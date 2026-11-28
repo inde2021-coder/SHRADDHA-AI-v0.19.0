@@ -604,6 +604,14 @@ class AkkpsBrowserOperator:
                 option_field = forms.first.get_by_label(field.label, exact=True)
                 if option_field.count() == 0:
                     option_field = forms.first.get_by_placeholder(field.label, exact=True)
+                if option_field.count() == 0:
+                    selects = forms.first.locator("select")
+                    indexes = selects.evaluate_all(
+                        "(elements, exact) => elements.map((e, i) => ({i, match: e.name === exact || e.id === exact})).filter(x => x.match).map(x => x.i)",
+                        field.label,
+                    )
+                    if len(indexes) == 1:
+                        option_field = selects.nth(indexes[0])
                 if option_field.count() != 1:
                     raise RuntimeError(f"Dropdown {label!r} is missing or ambiguous.")
                 options = [" ".join(text.split()) for text in option_field.locator("option").all_text_contents()]
