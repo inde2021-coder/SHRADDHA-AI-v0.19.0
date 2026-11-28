@@ -1367,7 +1367,17 @@ class AkkpsRunnerActivity : Activity() {
                 e.success===true && !!String(e.recordId||'').trim() &&
                 /(boundary|plot|map|kml)/i.test(String(e.path||'')) &&
                 Number(e.at||0)>=preparedAt &&
-                (String(e.plotId||'')===plotId || String(e.recordId||'')===plotId || String(e.path||'').includes(plotId)) &&
+                (() => {
+                  const returnedPlotId=String(e.plotId||'').trim().toLowerCase();
+                  const expectedPlotId=String(plotId||'').trim().toLowerCase();
+                  const pathSegments=String(e.path||'').split('/').filter(Boolean).map(part=>{
+                    try{return decodeURIComponent(part).toLowerCase();}catch(_){return part.toLowerCase();}
+                  });
+                  // A Record ID is not a Plot ID. Require an explicit matching Plot ID
+                  // or an exact Plot ID path segment in the observed write endpoint.
+                  if(returnedPlotId) return returnedPlotId===expectedPlotId;
+                  return pathSegments.includes(expectedPlotId);
+                })() &&
                 Date.now()-Number(e.at||0)<=15*60*1000);
               const last=recent.sort((a,b)=>Number(b.at)-Number(a.at))[0]||null;
               return JSON.stringify(last?{
