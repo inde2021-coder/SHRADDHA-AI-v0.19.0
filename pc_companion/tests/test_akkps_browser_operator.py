@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 
-from pc_companion.akkps_browser_operator import AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id, _is_approved_akkps_api_url, _repeater_row_shape_unchanged, _pending_boundary_reopen_matches, _pending_boundary_upload_matches
+from pc_companion.akkps_browser_operator import AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id, _is_approved_akkps_api_url, _repeater_row_shape_unchanged, _pending_boundary_reopen_matches, _pending_boundary_upload_matches, _pending_document_upload_is_fresh
 
 
 class AkkpsBrowserOperatorTests(unittest.TestCase):
@@ -16,6 +16,22 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
     def test_rejects_credentials_in_url(self):
         with self.assertRaises(ValueError):
             validate_akkps_url("https://user:pass@www.akkps.ngo")
+
+    def test_document_upload_attachment_expires_and_is_page_bound(self):
+        pending = {
+            "page_url": "https://www.akkps.ngo/runner/farmers/new",
+            "created_at": 100.0
+        }
+        self.assertTrue(_pending_document_upload_is_fresh(
+            pending, pending["page_url"], now=120.0
+        ))
+        self.assertFalse(_pending_document_upload_is_fresh(
+            pending, "https://www.akkps.ngo/runner/plots/new", now=120.0
+        ))
+        self.assertFalse(_pending_document_upload_is_fresh(
+            pending, pending["page_url"], now=701.0
+        ))
+        self.assertFalse(_pending_document_upload_is_fresh(None, pending["page_url"], now=120.0))
 
     def test_kml_upload_requires_same_recent_field_file_plot_and_page(self):
         pending = {
