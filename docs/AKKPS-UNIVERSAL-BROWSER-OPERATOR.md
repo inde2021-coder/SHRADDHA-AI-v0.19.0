@@ -96,3 +96,6 @@ No stealth, CAPTCHA bypass, MFA bypass, or access-control bypass is implemented.
 - A match is reported only as supporting visual evidence. A mismatch or missing fingerprint remains uncertain; the workflow never retries an upload automatically.
 - If AKKPS renders polygons in canvas/WebGL or uses non-SVG geometry, the fingerprint is unavailable by design.
 - Final acceptance still requires the owner to reopen the same Plot in the authenticated AKKPS Runner and visually confirm that the saved boundary is present and correct. Map count, vector-layer hints, or an SVG fingerprint alone must never be labelled verified persistence.
+
+
+KML attachment is bound to the active Plot ID and exact visible field. The KML filename must contain the Plot ID; before Upload, the companion rechecks the same field, file name, size, last-modified time, page URL and recent confirmation window. Navigation, browser close, changed attachment or expired review clears/invalidates this pending upload context. The Android typed command surface allows a larger bounded JSON payload for AWD fill; it does not bypass Windows protocol validation.
