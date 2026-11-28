@@ -1291,6 +1291,8 @@ class PcCompanionApp:
                     ok = bool(result.get("upload_verified"))
                 elif operation == "upload_boundary_kml":
                     ok = bool(result.get("boundary_upload_verified"))
+                elif operation == "reopen_plot_after_boundary_upload":
+                    ok = bool(result.get("reopened") and result.get("same_plot_route"))
                 elif operation == "activate_map_tool":
                     ok = bool(result.get("tool_active_verified"))
                 elif operation == "add_awd_row":
@@ -1359,6 +1361,8 @@ class PcCompanionApp:
             if not messagebox.askyesno("Shraddha AI - Confirm local file attachment", json.dumps(preview, ensure_ascii=False, indent=2), parent=self.root):
                 raise RuntimeError("Windows user cancelled file attachment.")
             result = operator.attach_boundary_kml(field, path) if is_kml else operator.attach_document(field, path)
+        elif operation == "reopen_plot_after_boundary_upload":
+            result = operator.reopen_plot_map_after_upload(action["record_id"])
         elif operation in {"upload_document", "upload_boundary_kml"}:
             button = action["button"]
             is_kml = operation == "upload_boundary_kml"
