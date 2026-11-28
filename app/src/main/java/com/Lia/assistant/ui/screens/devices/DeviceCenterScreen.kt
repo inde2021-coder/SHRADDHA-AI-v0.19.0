@@ -349,7 +349,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     )
                 }
                 Text(
-                    "बोलकर या लिखकर PC चलाएँ। AKKPS उदाहरण: “akkps map inspect”, “akkps autocomplete Village | Jabalpur | Jabalpur”, “akkps map draw Draw polygon”, “akkps boundary reopen BOUNDARY-ID”. AWD fill के लिए “akkps awd fill {\\\"Start date\\\":\\\"2026-11-28\\\"}”. हर action पर Windows PC की अलग अनुमति जरूरी है।",
+                    "बोलकर या लिखकर PC चलाएँ। AKKPS उदाहरण: “akkps map inspect”, “akkps autocomplete Village | Jabalpur | Jabalpur”, “akkps map draw Draw polygon”, “akkps boundary reopen BOUNDARY-ID”. AWD fill के लिए “akkps awd fill {\"Start date\":\"2026-11-28\"}”. हर action पर Windows PC की अलग अनुमति जरूरी है।",
                     color = colors.textSecondary, fontSize = 10.sp
                 )
             }
