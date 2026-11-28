@@ -131,7 +131,8 @@ object AkkpsPageInventory {
             val previous = segments.getOrNull(index - 1)?.lowercase().orEmpty()
             when {
                 segment.isBlank() -> ""
-                previous in setOf("farmers", "plots", "awd-reports") && segment != "new" -> ":id"
+                previous in setOf("farmers", "plots", "awd-reports") &&
+                    segment !in setOf("new", "create-boundary", "create-land-map") -> ":id"
                 segment.matches(Regex("[0-9]{3,}")) -> ":id"
                 segment.matches(Regex("(?i)[0-9a-f]{8}-[0-9a-f-]{27,}")) -> ":id"
                 else -> segment.take(60)
