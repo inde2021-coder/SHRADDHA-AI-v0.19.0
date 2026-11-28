@@ -19,7 +19,37 @@ object PcCommandInterpreter {
             "open akkps data sync" to "data sync", "akkps किसान खोलो" to "farmers",
             "akkps प्लॉट खोलो" to "plots", "akkps एडब्ल्यूडी रिपोर्ट खोलो" to "awd reports"
         )
+
+        val workflow = JSONObject().put("kind", "akkps_workflow")
+        val workflowMatch = Regex("^akkps (?:map inspect|inspect map)$", RegexOption.IGNORE_CASE).matches(command)
+        val workflowVerify = Regex("^akkps (?:map verify|verify map)$", RegexOption.IGNORE_CASE).matches(command)
+        val awdAdd = Regex("^akkps awd add (.+?)\\s*\\|\\s*(.+)$", RegexOption.IGNORE_CASE).find(command)
+        val awdFill = Regex("^akkps awd fill (\\{.*})$", RegexOption.IGNORE_CASE).find(command)
+        val autocomplete = Regex("^akkps autocomplete (.+?)\\s*\\|\\s*(.+?)\\s*\\|\\s*(.+)$", RegexOption.IGNORE_CASE).find(command)
+        val mapTool = Regex("^akkps map (draw|edit) (.+)$", RegexOption.IGNORE_CASE).find(command)
+        val docAttach = Regex("^akkps document attach (.+)$", RegexOption.IGNORE_CASE).find(command)
+        val docUpload = Regex("^akkps document upload (.+)$", RegexOption.IGNORE_CASE).find(command)
+        val kmlAttach = Regex("^akkps boundary attach (.+)$", RegexOption.IGNORE_CASE).find(command)
+        val kmlUpload = Regex("^akkps boundary upload (.+)$", RegexOption.IGNORE_CASE).find(command)
         when {
+            workflowMatch -> JSONObject().put("kind", "akkps_workflow").put("operation", "inspect_map")
+            workflowVerify -> JSONObject().put("kind", "akkps_workflow").put("operation", "verify_map_layers")
+            awdAdd != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "add_awd_row")
+                .put("section", awdAdd.groupValues[1].trim()).put("button", awdAdd.groupValues[2].trim())
+            awdFill != null -> {
+                val values = JSONObject(awdFill.groupValues[1])
+                require(values.length() in 1..30) { "AWD fill के लिए 1-30 field values दें।" }
+                JSONObject().put("kind", "akkps_workflow").put("operation", "fill_awd_row").put("values", values)
+            }
+            autocomplete != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "autocomplete")
+                .put("field", autocomplete.groupValues[1].trim()).put("query", autocomplete.groupValues[2].trim())
+                .put("option", autocomplete.groupValues[3].trim())
+            mapTool != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "activate_map_tool")
+                .put("tool", mapTool.groupValues[1].lowercase()).put("button", mapTool.groupValues[2].trim())
+            docAttach != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "attach_document").put("field", docAttach.groupValues[1].trim())
+            docUpload != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "upload_document").put("button", docUpload.groupValues[1].trim())
+            kmlAttach != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "attach_boundary_kml").put("field", kmlAttach.groupValues[1].trim())
+            kmlUpload != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "upload_boundary_kml").put("button", kmlUpload.groupValues[1].trim())
             lower in akkpsModules -> JSONObject().put("kind", "akkps_module").put("module", akkpsModules.getValue(lower))
             lower in setOf("open akkps", "open terramark", "akkps खोलो", "टेरामार्क खोलो") ->
                 JSONObject().put("kind", "akkps_open")
