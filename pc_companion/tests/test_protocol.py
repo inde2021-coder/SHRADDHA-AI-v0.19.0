@@ -160,6 +160,9 @@ class AkkpsProtocolTests(unittest.TestCase):
             self.assertEqual(validate_remote_action(action), action)
         invalid = [
             {"kind": "akkps_workflow", "operation": "execute_script", "script": "alert(1)"},
+            {"kind": "akkps_workflow", "operation": ["inspect_map"]},
+            {"kind": "akkps_workflow", "operation": "activate_map_tool", "tool": [], "button": "Draw polygon"},
+            {"kind": [], "operation": "inspect_map"},
             {"kind": "akkps_workflow", "operation": "add_awd_row", "section": "drying events"},
             {"kind": "akkps_workflow", "operation": "fill_awd_row", "values": {"OTP": "123456"}},
             {"kind": "akkps_workflow", "operation": "fill_awd_row", "values": {"Date": "x" * 2001}},
