@@ -10,7 +10,7 @@ object PcCommandInterpreter {
         val rawCommand = input.trim()
         val command = rawCommand.replace(Regex("\\s+"), " ")
         require(command.isNotBlank()) { "पहले command लिखें या बोलें।" }
-        require(command.length <= 500) { "Command बहुत लंबा है।" }
+        require(rawCommand.length <= 8500) { "Command बहुत लंबा है।" }
         val lower = command.lowercase()
 
         val akkpsModules = mapOf(
@@ -25,7 +25,7 @@ object PcCommandInterpreter {
         val workflowVerify = Regex("^akkps (?:map verify|verify map)$", RegexOption.IGNORE_CASE).matches(command)
         val awdAdd = Regex("^akkps awd add (.+?)\\s*\\|\\s*(.+)$", RegexOption.IGNORE_CASE).find(command)
         val awdAddNatural = Regex("^akkps awd add (.+?)\\s+(?:button|with add button)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)
-        val awdFill = Regex("^akkps awd fill (\\{.*})$", RegexOption.IGNORE_CASE).find(rawCommand)
+        val awdFill = Regex("^akkps awd fill (\\{.*})$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).find(rawCommand)
         val autocomplete = Regex("^akkps autocomplete (.+?)\\s*\\|\\s*(.+?)\\s*\\|\\s*(.+)$", RegexOption.IGNORE_CASE).find(command)
         val autocompleteNatural = Regex("^akkps autocomplete (.+?)\\s+search\\s+(.+?)\\s+(?:choose|select)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)
         val mapTool = Regex("^akkps map (draw|edit) (.+)$", RegexOption.IGNORE_CASE).find(command)
