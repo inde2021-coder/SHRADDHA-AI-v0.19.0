@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 
-from pc_companion.akkps_browser_operator import AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response
+from pc_companion.akkps_browser_operator import AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot
 
 
 class AkkpsBrowserOperatorTests(unittest.TestCase):
@@ -71,8 +71,8 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
     def test_server_save_verification_requires_success_record_id_and_approved_host(self):
         url = "https://www.akkps.ngo/api/runner/plots"
         self.assertEqual(
-            verified_record_response("POST", url, 201, {"success": True, "plotId": "PLOT-101"}),
-            "PLOT-101"
+            verified_record_response("POST", url, 201, {"success": True, "recordId": "RECORD-101"}),
+            "RECORD-101"
         )
         self.assertIsNone(verified_record_response("POST", url, 200, {"success": True}))
         self.assertIsNone(verified_record_response("POST", url, 500, {"success": True, "plotId": "PLOT-101"}))
@@ -96,6 +96,28 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
             "BOUNDARY-8"
         )
         self.assertIsNone(verified_record_response("POST", url, 201, {"boundaryId": "BOUNDARY-7"}))
+
+    def test_boundary_response_requires_record_id_and_exact_plot_relationship(self):
+        endpoint = "https://www.akkps.ngo/api/plots/PLOT-101/boundary"
+        payload = {"success": True, "recordId": "BOUNDARY-7", "plotId": "PLOT-101"}
+        self.assertEqual(verified_record_response("POST", endpoint, 201, payload), "BOUNDARY-7")
+        self.assertEqual(boundary_response_matches_plot(payload, endpoint, "PLOT-101"),
+                         (True, "response_plot_id"))
+        self.assertEqual(boundary_response_matches_plot(
+            {"success": True, "recordId": "BOUNDARY-7", "plotId": "PLOT-102"},
+            endpoint, "PLOT-101"
+        ), (False, "response_plot_id_mismatch"))
+        self.assertEqual(boundary_response_matches_plot(
+            {"success": True, "recordId": "BOUNDARY-7"},
+            endpoint, "PLOT-101"
+        ), (True, "exact_endpoint_path_segment"))
+        self.assertEqual(boundary_response_matches_plot(
+            {"success": True, "recordId": "BOUNDARY-7"},
+            "https://www.akkps.ngo/api/plots/PLOT-1010/boundary", "PLOT-101"
+        ), (False, "plot_identity_not_returned_or_in_endpoint"))
+        self.assertIsNone(verified_record_response(
+            "POST", endpoint, 201, {"success": True, "plotId": "PLOT-101"}
+        ))
 
     def test_kml_ring_validator_rejects_self_intersections_and_zero_area(self):
         self.assertTrue(_simple_polygon_ring([
