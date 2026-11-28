@@ -24,6 +24,10 @@ class LiaToolCatalogTest {
         assertTrue(description.contains("akkps_runner"))
         assertTrue(description.contains("akkps_inspect"))
         assertTrue(description.contains("akkps_module"))
+        assertTrue(description.contains("akkps_workflow"))
+        assertTrue(description.contains("fill_awd_row"))
+        assertTrue(description.contains("autocomplete"))
+        assertTrue(description.contains("upload_boundary_kml"))
         assertFalse("Catalog must not advertise unsupported screenshot actions", description.contains("screenshot"))
         assertFalse("Catalog must not advertise unsupported web_search actions", description.contains("web_search"))
     }
