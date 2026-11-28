@@ -80,6 +80,7 @@ No stealth, CAPTCHA bypass, MFA bypass, or access-control bypass is implemented.
 - Android exposes **Verify Document Upload** after the user uses the portal's own upload action. It requires a recent same-origin HTTPS write response with an explicit success indicator and a returned document/file/attachment ID. File picker selection is attachment only.
 - Windows document upload uses the same conservative outcome: a 2xx response without explicit success and a document/file/attachment ID remains uncertain; do not retry until the portal is checked.
 - Boundary upload and Save→Reopen require the active authenticated URL to identify the exact Plot record. A typed Plot ID alone is not sufficient.
+- Boundary response verification requires both a distinct returned Record ID and an independently matching Plot identity: an explicit response `plotId` must match exactly, or the observed same-origin write endpoint must contain the exact Plot ID as a path segment. A `plotId` alone is never accepted as a Record ID; substring matches are rejected. If the relationship cannot be established, the result remains uncertain.
 - Post-reload map/vector-layer hints are still not proof of exact polygon identity or persistence. The authorized Runner session must visually compare the saved boundary on the same Plot; unknown endpoint or map-engine behavior is not guessed.
 
 
