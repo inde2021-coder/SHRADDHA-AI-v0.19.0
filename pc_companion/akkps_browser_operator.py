@@ -135,6 +135,27 @@ def _pending_boundary_reopen_matches(pending, record_id: str, plot_id: str, page
     )
 
 
+def _pending_boundary_upload_matches(pending, field_label: str, file_metadata: list, page_url: str, plot_id: str, now: float | None = None) -> bool:
+    """Require the same reviewed KML field/file/Plot/page within a short confirmation window."""
+    if not isinstance(pending, dict):
+        return False
+    current = time.monotonic() if now is None else now
+    created_at = pending.get("created_at")
+    expected = [{
+        "name": pending.get("file_name"),
+        "size": pending.get("file_size"),
+        "last_modified": pending.get("file_mtime_ms")
+    }]
+    return (
+        isinstance(created_at, (int, float)) and
+        0 <= current - created_at <= 600 and
+        pending.get("field_label") == field_label and
+        pending.get("page_url") == page_url and
+        pending.get("plot_id") == plot_id and
+        file_metadata == expected
+    )
+
+
 def boundary_response_matches_plot(payload, response_url: str, expected_plot_id: str) -> tuple[bool, str]:
     """Require explicit response Plot identity or an exact Plot ID endpoint path segment."""
     expected = str(expected_plot_id or "").strip().casefold()
@@ -1124,7 +1145,8 @@ class AkkpsBrowserOperator:
         self._pending_boundary_upload = {
             "field_label": label, "file_name": path.name, "file_size": path.stat().st_size,
             "file_mtime_ms": path.stat().st_mtime_ns // 1_000_000,
-            "page_url": self.page.url, "plot_id": route_plot_id
+            "page_url": self.page.url, "plot_id": route_plot_id,
+            "created_at": time.monotonic()
         }
         return {
             "field": label, "file_name": path.name, "file_attached": True,
@@ -1196,10 +1218,9 @@ class AkkpsBrowserOperator:
                 metadata = item.evaluate("""(e) => e.files ? [...e.files].map(f => ({
                     name: f.name, size: f.size, last_modified: f.lastModified
                 })) : []""")
-                if metadata == [{
-                    "name": pending["file_name"], "size": pending["file_size"],
-                    "last_modified": pending["file_mtime_ms"]
-                }]:
+                if _pending_boundary_upload_matches(
+                        pending, pending["field_label"], metadata, self.page.url,
+                        route_plot_id):
                     matching_fields.append(item)
         if len(matching_fields) != 1:
             raise RuntimeError("The exact reviewed KML field/file changed or became ambiguous; boundary upload blocked.")
