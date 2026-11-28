@@ -135,6 +135,7 @@ object ActionExecutor {
                                     val rawValue = values.opt(key)
                                     if (rawValue !is String) return result.put("status", "error").put("message", "AWD values must be text strings.")
                                     val value = rawValue.trim()
+                                    if (cleanValues.has(label)) return result.put("status", "error").put("message", "Duplicate normalized AWD field labels are not allowed.")
                                     if (label.isBlank() || label.length > 100 || value.isBlank() || value.length > 2000 ||
                                         Regex("(?i)\\b(password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|captcha|security code|verification code|secret key|recovery phrase)\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी").containsMatchIn(label + " " + value)) {
                                         return result.put("status", "error").put("message", "Unsafe or invalid AWD field/value.")
