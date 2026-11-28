@@ -109,7 +109,7 @@ object ActionExecutor {
                     }
                     "akkps_workflow" -> {
                         val operation = args.optString("operation").trim().lowercase()
-                        val allowed = setOf("inspect_map", "verify_map_layers", "add_awd_row", "fill_awd_row", "autocomplete", "activate_map_tool", "attach_document", "upload_document", "attach_boundary_kml", "upload_boundary_kml")
+                        val allowed = setOf("inspect_map", "verify_map_layers", "add_awd_row", "fill_awd_row", "autocomplete", "activate_map_tool", "attach_document", "upload_document", "attach_boundary_kml", "upload_boundary_kml", "reopen_plot_after_boundary_upload")
                         if (operation !in allowed) return result.put("status", "error").put("message", "Unsupported AKKPS workflow operation.")
                         action.put("operation", operation)
                         fun requiredText(key: String, limit: Int): String? {
@@ -162,6 +162,11 @@ object ActionExecutor {
                             "upload_document", "upload_boundary_kml" -> {
                                 val button = requiredText("button", 100) ?: return result.put("status", "error").put("message", "Exact upload button label required.")
                                 action.put("button", button)
+                            }
+                            "reopen_plot_after_boundary_upload" -> {
+                                val recordId = requiredText("record_id", 120) ?: return result.put("status", "error").put("message", "Verified boundary Record ID required.")
+                                if (!recordId.matches(Regex("[A-Za-z0-9_-]{1,120}"))) return result.put("status", "error").put("message", "Boundary Record ID format invalid.")
+                                action.put("record_id", recordId)
                             }
                         }
                     }
