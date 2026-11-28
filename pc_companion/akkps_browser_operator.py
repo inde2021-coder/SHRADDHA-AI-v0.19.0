@@ -1261,9 +1261,12 @@ class AkkpsBrowserOperator:
               e.getAttribute('aria-label') || e.name || e.id || 'unlabelled file input',
             accept: e.accept || '', visible: visible(e)
           }));
-          const engine = window.L ? 'leaflet' :
+          // Prefer the unique rendered map root's concrete engine class; bundled map
+          // libraries may intentionally hide their globals inside module scope.
+          const rootEngine = maps.length === 1 && maps[0].kind !== 'labelled-map' ? maps[0].kind : null;
+          const engine = rootEngine || (window.L ? 'leaflet' :
             (window.mapboxgl ? 'mapbox-gl' : (window.google && window.google.maps ? 'google-maps' :
-            (window.ol ? 'openlayers' : (window.maplibregl ? 'maplibre' : 'unknown'))));
+            (window.ol ? 'openlayers' : (window.maplibregl ? 'maplibre' : 'unknown')))));
           const vectorLayerHints = document.querySelectorAll(
             '.leaflet-overlay-pane svg path, .ol-overlaycontainer svg path, [data-layer-type*="polygon" i], [data-geometry-type="polygon" i]'
           ).length;
