@@ -450,7 +450,7 @@ class AkkpsBrowserOperator:
               label: labelFor(e), name: clean(e.name || e.id),
               type: clean(e.tagName.toLowerCase() === "select" ? "select" : (e.type || e.tagName.toLowerCase())).toLowerCase(),
               required: !!e.required, disabled: !!e.disabled, readOnly: !!e.readOnly, multiple: !!e.multiple,
-              options: e.tagName === 'SELECT' ? [...e.options].map(o => clean(o.label || o.textContent)).filter(Boolean).slice(0, 80) : []
+              optionCount: e.tagName === 'SELECT' ? e.options.length : 0
             }));
           const links = [...document.querySelectorAll('nav a, header a, aside a, [role=navigation] a')]
             .filter(visible).map(a => a.href).filter(h => h.startsWith(location.origin)).slice(0, 100);
