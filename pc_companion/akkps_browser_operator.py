@@ -119,6 +119,17 @@ def _is_distinct_boundary_record_id(record_id: str | None, plot_id: str | None) 
     return bool(record and plot and record != plot)
 
 
+def _pending_boundary_reopen_matches(pending, record_id: str, plot_id: str, page_url: str) -> bool:
+    """Bind a reopen request to the exact verified upload and unchanged Plot URL."""
+    return (
+        isinstance(pending, dict) and
+        bool(record_id and plot_id and page_url) and
+        pending.get("record_id") == record_id and
+        pending.get("plot_id") == plot_id and
+        pending.get("page_url") == page_url
+    )
+
+
 def boundary_response_matches_plot(payload, response_url: str, expected_plot_id: str) -> tuple[bool, str]:
     """Require explicit response Plot identity or an exact Plot ID endpoint path segment."""
     expected = str(expected_plot_id or "").strip().casefold()
@@ -1215,9 +1226,8 @@ class AkkpsBrowserOperator:
         if not (route == "/runner/plots" or route.startswith("/runner/plots/")):
             raise RuntimeError("Open the same AKKPS Runner Plot page before reopening the saved boundary.")
         plot_id_before = _runner_plot_route_id(before_url)
-        pending = self._pending_boundary_reopen
-        if (not plot_id_before or not pending or pending.get("record_id") != record_id or
-                pending.get("plot_id") != plot_id_before or pending.get("page_url") != before_url):
+        if not plot_id_before or not _pending_boundary_reopen_matches(
+                self._pending_boundary_reopen, record_id, plot_id_before, before_url):
             raise RuntimeError("Reopen requires the exact Record ID from the immediately preceding verified upload on this same Plot page.")
         self.page.reload(wait_until="domcontentloaded", timeout=30000)
         self.page.wait_for_timeout(900)
