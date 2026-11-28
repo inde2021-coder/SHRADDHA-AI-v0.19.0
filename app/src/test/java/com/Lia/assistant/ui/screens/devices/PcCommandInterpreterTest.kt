@@ -43,6 +43,13 @@ class PcCommandInterpreterTest {
         assertFalse(PcCommandInterpreter.parse("open file C:/Windows/win.ini").isSuccess)
         assertFalse(PcCommandInterpreter.parse("open folder //server/share").isSuccess)
     }
+    @Test fun rejectsCaptchaAndVerificationSecretsFromTypedCommands() {
+        assertFalse(PcCommandInterpreter.parse("type CAPTCHA 123456").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("type security code 123456").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("type secret key abcdef").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("type कैप्चा 123456").isSuccess)
+    }
+
     @Test fun rejectsUnknownAndSensitiveCommands() {
         assertFalse(PcCommandInterpreter.parse("do anything").isSuccess)
         assertFalse(PcCommandInterpreter.parse("type my password 123").isSuccess)
