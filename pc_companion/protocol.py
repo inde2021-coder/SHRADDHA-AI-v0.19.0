@@ -142,6 +142,21 @@ def validate_remote_action(action):
         }
         if operation not in operations:
             return None
+        operation_fields = {
+            "inspect_map": {"kind", "operation"},
+            "verify_map_layers": {"kind", "operation"},
+            "add_awd_row": {"kind", "operation", "section", "button"},
+            "fill_awd_row": {"kind", "operation", "values"},
+            "autocomplete": {"kind", "operation", "field", "query", "option"},
+            "activate_map_tool": {"kind", "operation", "tool", "button"},
+            "attach_document": {"kind", "operation", "field"},
+            "upload_document": {"kind", "operation", "button"},
+            "attach_boundary_kml": {"kind", "operation", "field"},
+            "upload_boundary_kml": {"kind", "operation", "button"},
+            "reopen_plot_after_boundary_upload": {"kind", "operation", "record_id"}
+        }
+        if set(action) - operation_fields[operation]:
+            return None
         clean["operation"] = operation
         def safe_label(key, limit=100):
             value = action.get(key)
