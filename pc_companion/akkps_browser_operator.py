@@ -1431,9 +1431,9 @@ class AkkpsBrowserOperator:
           const engine = rootEngine || (window.L ? 'leaflet' :
             (window.mapboxgl ? 'mapbox-gl' : (window.google && window.google.maps ? 'google-maps' :
             (window.ol ? 'openlayers' : (window.maplibregl ? 'maplibre' : 'unknown')))));
-          const vectorLayerHints = document.querySelectorAll(
+          const vectorLayerHints = [...document.querySelectorAll(
             '.leaflet-overlay-pane svg path, .ol-overlaycontainer svg path, [data-layer-type*="polygon" i], [data-geometry-type="polygon" i]'
-          ).length;
+          )].filter(visible).length;
           return {engine, maps, controls, uploads, vectorLayerHints};
         }""")
         return {"page": _safe_runner_location(self.page.url)[1],
