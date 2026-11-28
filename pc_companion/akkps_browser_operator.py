@@ -135,6 +135,19 @@ def _pending_boundary_reopen_matches(pending, record_id: str, plot_id: str, page
     )
 
 
+def _pending_document_upload_is_fresh(pending, page_url: str, now: float | None = None) -> bool:
+    """Require a recent document attachment on the unchanged authenticated page."""
+    if not isinstance(pending, dict) or not page_url:
+        return False
+    current = time.monotonic() if now is None else now
+    created_at = pending.get("created_at")
+    return (
+        isinstance(created_at, (int, float)) and
+        0 <= current - created_at <= 600 and
+        pending.get("page_url") == page_url
+    )
+
+
 def _pending_boundary_upload_matches(pending, field_label: str, file_metadata: list, page_url: str, plot_id: str, now: float | None = None) -> bool:
     """Require the same reviewed KML field/file/Plot/page within a short confirmation window."""
     if not isinstance(pending, dict):
@@ -970,7 +983,9 @@ class AkkpsBrowserOperator:
         if count != 1:
             raise RuntimeError("Document selection could not be verified.")
         self._pending_document_upload = {
-            "field_label": label, "file_name": path.name, "file_size": path.stat().st_size, "file_mtime_ms": path.stat().st_mtime_ns // 1_000_000, "page_url": self.page.url
+            "field_label": label, "file_name": path.name, "file_size": path.stat().st_size,
+            "file_mtime_ms": path.stat().st_mtime_ns // 1_000_000,
+            "page_url": self.page.url, "created_at": time.monotonic()
         }
         return {"field": label, "file_name": path.name, "file_attached": True, "file_count": count,
                 "upload_submitted": False, "record_submitted": False}
@@ -982,8 +997,9 @@ class AkkpsBrowserOperator:
             raise ValueError("An exact visible Upload/Attach button label is required.")
         validate_runner_url(self.page.url)
         pending = self._pending_document_upload
-        if not pending or pending.get("page_url") != self.page.url:
-            raise RuntimeError("Attach and verify a document in its exact field on this page before uploading.")
+        if not _pending_document_upload_is_fresh(pending, self.page.url):
+            self._pending_document_upload = None
+            raise RuntimeError("Attach and verify the document on this exact page within the last ten minutes before uploading.")
         forms = self.page.locator("form:visible")
         if forms.count() != 1:
             raise RuntimeError("Expected exactly one visible document form.")
