@@ -50,6 +50,31 @@ class PcCommandInterpreterTest {
         assertFalse(PcCommandInterpreter.parse("type कैप्चा 123456").isSuccess)
     }
 
+    @Test fun parsesPairedAkkpsWorkflowCommands() {
+        val inspect = PcCommandInterpreter.parse("akkps map inspect").getOrThrow()
+        assertEquals("akkps_workflow", inspect.getString("kind"))
+        assertEquals("inspect_map", inspect.getString("operation"))
+        val add = PcCommandInterpreter.parse("akkps awd add Drying events | Add row").getOrThrow()
+        assertEquals("add_awd_row", add.getString("operation"))
+        assertEquals("Drying events", add.getString("section"))
+        val autocomplete = PcCommandInterpreter.parse("akkps autocomplete Village | Jabalpur | Jabalpur").getOrThrow()
+        assertEquals("autocomplete", autocomplete.getString("operation"))
+        assertEquals("Jabalpur", autocomplete.getString("option"))
+        val draw = PcCommandInterpreter.parse("akkps map draw Draw polygon").getOrThrow()
+        assertEquals("draw", draw.getString("tool"))
+        val attach = PcCommandInterpreter.parse("akkps document attach Farmer photo").getOrThrow()
+        assertEquals("attach_document", attach.getString("operation"))
+        val upload = PcCommandInterpreter.parse("akkps boundary upload Upload boundary").getOrThrow()
+        assertEquals("upload_boundary_kml", upload.getString("operation"))
+    }
+
+    @Test fun parsesAwdNewestRowJsonAndRejectsMalformedJson() {
+        val parsed = PcCommandInterpreter.parse("akkps awd fill {\"Start date\":\"2026-11-28\"}").getOrThrow()
+        assertEquals("fill_awd_row", parsed.getString("operation"))
+        assertEquals("2026-11-28", parsed.getJSONObject("values").getString("Start date"))
+        assertFalse(PcCommandInterpreter.parse("akkps awd fill {bad json}").isSuccess)
+    }
+
     @Test fun rejectsUnknownAndSensitiveCommands() {
         assertFalse(PcCommandInterpreter.parse("do anything").isSuccess)
         assertFalse(PcCommandInterpreter.parse("type my password 123").isSuccess)
