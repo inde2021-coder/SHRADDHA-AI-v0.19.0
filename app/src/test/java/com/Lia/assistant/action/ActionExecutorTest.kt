@@ -12,5 +12,6 @@ class ActionExecutorTest {
         assertNull(ActionExecutor.safePairedPcAppName("x".repeat(81)))
         assertNull(ActionExecutor.safePairedPcAppName("C:/Windows"))
         assertNull(ActionExecutor.safePairedPcAppName("..\\secret"))
+        assertNull(ActionExecutor.safePairedPcAppName("Notepad\\u0000"))
     }
 }
