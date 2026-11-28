@@ -1174,18 +1174,37 @@ class AkkpsBrowserOperator:
         forms = self.page.locator("form:visible")
         if forms.count() != 1:
             raise RuntimeError("Expected exactly one visible Plot boundary form.")
+        pending = self._pending_boundary_upload
+        route_plot_id = _runner_plot_route_id(self.page.url)
+        if (not pending or pending.get("page_url") != self.page.url or
+                pending.get("plot_id") != route_plot_id or not route_plot_id):
+            raise RuntimeError("Attach and review a KML on this exact Plot page immediately before uploading.")
         files = forms.first.locator('input[type="file"]')
-        selected_kml = []
+        matching_fields = []
         for index in range(files.count()):
             item = files.nth(index)
-            names = item.evaluate("(e) => e.files ? [...e.files].map(f => f.name) : []")
-            selected_kml.extend(name for name in names if str(name).casefold().endswith(".kml"))
-        if len(selected_kml) != 1:
-            raise RuntimeError("Select exactly one reviewed KML boundary file before portal upload.")
-        route_plot_id = _runner_plot_route_id(self.page.url)
-        if not route_plot_id:
-            raise RuntimeError("The active URL does not identify one exact Plot record; boundary upload is blocked.")
-        if route_plot_id not in Path(selected_kml[0]).stem.casefold():
+            accessible = item.get_attribute("aria-label") or item.get_attribute("name") or item.get_attribute("id") or ""
+            labels = item.evaluate("""(e) => {
+                const values = [...(e.labels || [])].map(x => (x.innerText || '').replace(/\\s+/g, ' ').trim());
+                const ids = (e.getAttribute('aria-labelledby') || '').split(/\\s+/).filter(Boolean);
+                values.push(...ids.map(id => document.getElementById(id)?.innerText || ''));
+                const wrapper = e.closest('label');
+                if (wrapper) values.push(wrapper.innerText || '');
+                return values;
+            }""")
+            if pending["field_label"] == accessible or pending["field_label"] in labels:
+                metadata = item.evaluate("""(e) => e.files ? [...e.files].map(f => ({
+                    name: f.name, size: f.size, last_modified: f.lastModified
+                })) : []""")
+                if metadata == [{
+                    "name": pending["file_name"], "size": pending["file_size"],
+                    "last_modified": pending["file_mtime_ms"]
+                }]:
+                    matching_fields.append(item)
+        if len(matching_fields) != 1:
+            raise RuntimeError("The exact reviewed KML field/file changed or became ambiguous; boundary upload blocked.")
+        selected_kml = [pending["file_name"]]
+        if route_plot_id.casefold() not in Path(selected_kml[0]).stem.casefold():
             raise RuntimeError("Selected KML does not match the active Plot ID; upload was blocked.")
         button = forms.first.get_by_role("button", name=label, exact=True)
         if button.count() != 1 or not button.first.is_visible() or not button.first.is_enabled():
@@ -1210,12 +1229,15 @@ class AkkpsBrowserOperator:
             response = response_info.value
         except Exception:
             self._pending_boundary_reopen = None
+            if clicked:
+                self._pending_boundary_upload = None
             return {
                 "clicked": clicked, "boundary_upload_verified": False,
                 "outcome": "uncertain", "automatic_retry": False,
                 "record_submitted": False, "selected_file": selected_kml[0],
                 "pre_save_polygon_path_count": pre_save_path_count
             }
+        self._pending_boundary_upload = None
         try:
             payload = response.json()
         except Exception:
