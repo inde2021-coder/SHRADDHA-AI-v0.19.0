@@ -1359,7 +1359,7 @@ class PcCompanionApp:
                 elif operation == "add_awd_row":
                     ok = bool(result.get("row_added"))
                 elif operation == "fill_awd_row":
-                    ok = set(result.get("filled_fields", [])) == set(action.get("values", {}).keys())
+                    ok = {" ".join(str(x).split()) for x in result.get("filled_fields", [])} == {" ".join(str(x).split()) for x in action.get("values", {}).keys()}
                 elif operation == "autocomplete":
                     ok = bool(result.get("selection_verified"))
                 elif operation in {"attach_document", "attach_boundary_kml"}:
