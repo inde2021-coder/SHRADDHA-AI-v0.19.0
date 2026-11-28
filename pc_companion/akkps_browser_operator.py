@@ -94,6 +94,13 @@ def verified_record_response(method: str, url: str, status: int, payload):
     return value[:100] if value and len(value) <= 100 else None
 
 
+def _is_distinct_boundary_record_id(record_id: str | None, plot_id: str | None) -> bool:
+    """A boundary Record ID must be present and must not merely echo its parent Plot ID."""
+    record = str(record_id or "").strip().casefold()
+    plot = str(plot_id or "").strip().casefold()
+    return bool(record and plot and record != plot)
+
+
 def boundary_response_matches_plot(payload, response_url: str, expected_plot_id: str) -> tuple[bool, str]:
     """Require explicit response Plot identity or an exact Plot ID endpoint path segment."""
     expected = str(expected_plot_id or "").strip().casefold()
@@ -1153,7 +1160,7 @@ class AkkpsBrowserOperator:
         plot_match, plot_match_source = boundary_response_matches_plot(
             payload, response.url, route_plot_id
         )
-        verified = bool(record_id) and record_id.casefold() != route_plot_id.casefold() and plot_match
+        verified = _is_distinct_boundary_record_id(record_id, route_plot_id) and plot_match
         return {
             "clicked": True, "http_status": response.status,
             "boundary_upload_verified": verified, "record_id": record_id,
