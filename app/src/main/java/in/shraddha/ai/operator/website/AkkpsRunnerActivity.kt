@@ -798,8 +798,9 @@ class AkkpsRunnerActivity : Activity() {
                 const labels=[...(e.labels||[])].map(x=>x.innerText||"");
                 const ids=(e.getAttribute("aria-labelledby")||"").split(/\s+/).filter(Boolean);
                 labels.push(...ids.map(id=>document.getElementById(id)?.innerText||""));
+                labels.push(e.closest("label")?.innerText||"");
                 labels.push(e.getAttribute("aria-label")||"",e.name||"",e.id||"");
-                return labels.map(norm).some(x=>x===key || x.includes(key));
+                return labels.map(norm).some(x=>x===key);
               });
               if(matches.length!==1) return JSON.stringify({status:"file_field_ambiguous",count:matches.length});
               window.__akkpsPendingDocumentFieldLabel=__LABEL__;
