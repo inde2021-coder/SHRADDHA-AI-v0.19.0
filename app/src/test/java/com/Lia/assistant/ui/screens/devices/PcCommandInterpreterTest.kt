@@ -66,6 +66,9 @@ class PcCommandInterpreterTest {
         assertEquals("attach_document", attach.getString("operation"))
         val upload = PcCommandInterpreter.parse("akkps boundary upload Upload boundary").getOrThrow()
         assertEquals("upload_boundary_kml", upload.getString("operation"))
+        val reopen = PcCommandInterpreter.parse("akkps boundary reopen BOUNDARY-101").getOrThrow()
+        assertEquals("reopen_plot_after_boundary_upload", reopen.getString("operation"))
+        assertEquals("BOUNDARY-101", reopen.getString("record_id"))
     }
 
     @Test fun parsesAwdNewestRowJsonAndRejectsMalformedJson() {
