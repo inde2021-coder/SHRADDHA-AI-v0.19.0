@@ -790,8 +790,12 @@ class AkkpsBrowserOperator:
         for label, value, field in planned:
             if field.evaluate("(e) => e.tagName.toLowerCase()") == "select":
                 field.select_option(label=value)
+                actual = field.locator("option:checked").inner_text().strip()
             else:
                 field.fill(value)
+                actual = field.input_value()
+            if actual != value:
+                raise RuntimeError(f"New AWD row field {label!r} did not retain the requested value; review it manually.")
             filled.append(label)
         self._last_repeater_snapshot = None
         return {
@@ -823,8 +827,8 @@ class AkkpsBrowserOperator:
         selection = field.first.evaluate("""(e, expected) => {
             const norm = s => String(s || '').normalize('NFKC').replace(/\\s+/g, ' ').trim().toLocaleLowerCase();
             const ids = [...new Set([
-                ...(e.getAttribute('aria-controls') || '').split(/\\s+/),
-                ...(e.getAttribute('aria-owns') || '').split(/\\s+/)
+                ...(e.getAttribute('aria-controls') || '').split(/\s+/),
+                ...(e.getAttribute('aria-owns') || '').split(/\s+/)
             ].filter(Boolean))];
             if (!ids.length) return {status: 'suggestion_panel_unlinked'};
             const panels = ids.map(id => document.getElementById(id)).filter(Boolean);
@@ -886,7 +890,7 @@ class AkkpsBrowserOperator:
             accessible = item.get_attribute("aria-label") or item.get_attribute("name") or item.get_attribute("id") or ""
             labels = item.evaluate("""(e) => {
                 const values = [...(e.labels || [])].map(x => (x.innerText || '').trim());
-                const ids = (e.getAttribute('aria-labelledby') || '').split(/\\s+/).filter(Boolean);
+                const ids = (e.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean);
                 values.push(...ids.map(id => document.getElementById(id)?.innerText || ''));
                 const wrapper = e.closest('label');
                 if (wrapper) values.push(wrapper.innerText || '');
@@ -937,7 +941,7 @@ class AkkpsBrowserOperator:
             accessible = item.get_attribute("aria-label") or item.get_attribute("name") or item.get_attribute("id") or ""
             labels = item.evaluate("""(e) => {
                 const values = [...(e.labels || [])].map(x => (x.innerText || '').trim());
-                const ids = (e.getAttribute('aria-labelledby') || '').split(/\\s+/).filter(Boolean);
+                const ids = (e.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean);
                 values.push(...ids.map(id => document.getElementById(id)?.innerText || ''));
                 const wrapper = e.closest('label');
                 if (wrapper) values.push(wrapper.innerText || '');
