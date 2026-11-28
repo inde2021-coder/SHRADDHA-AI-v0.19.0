@@ -323,7 +323,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     value = commandText,
                     onValueChange = { commandText = it.take(500) },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = "जैसे: Open Notepad, akkps map inspect, akkps awd add Drying events | Add row"
+                    placeholder = "जैसे: Open Notepad, akkps map inspect, akkps awd add Drying events button Add row"
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     NovaButton(
@@ -349,7 +349,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     )
                 }
                 Text(
-                    "बोलकर या लिखकर PC चलाएँ। AKKPS उदाहरण: “akkps map inspect”, “akkps autocomplete Village | Jabalpur | Jabalpur”, “akkps map draw Draw polygon”, “akkps boundary reopen BOUNDARY-ID”. AWD fill के लिए “akkps awd fill {\"Start date\":\"2026-11-28\"}”. हर action पर Windows PC की अलग अनुमति जरूरी है।",
+                    "बोलकर या लिखकर PC चलाएँ। AKKPS voice उदाहरण: “akkps map inspect”, “akkps awd add Drying events button Add row”, “akkps autocomplete Village search Jabalpur choose Jabalpur”, “akkps map draw Draw polygon”. Text में autocomplete के लिए “akkps autocomplete Village | Jabalpur | Jabalpur” और boundary reopen के लिए “akkps boundary reopen BOUNDARY-ID” लिखें। AWD fill JSON text command से दें। हर action पर Windows PC की अलग अनुमति जरूरी है।",
                     color = colors.textSecondary, fontSize = 10.sp
                 )
             }
