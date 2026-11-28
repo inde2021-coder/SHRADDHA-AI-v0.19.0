@@ -95,7 +95,7 @@ object ActionExecutor {
                 if (!peer.online) return result.put("status", "error").put("message", "${peer.name} अभी offline है; कोई PC command नहीं भेजी गई।")
                 val action = JSONObject().put("kind", kind)
                 when (kind) {
-                    "hardware_status", "back", "home", "screenshot", "akkps_open", "akkps_runner", "akkps_inspect" -> Unit
+                    "hardware_status", "back", "home", "akkps_open", "akkps_runner", "akkps_inspect" -> Unit
                     "akkps_module" -> {
                         val module = args.optString("module").trim().lowercase()
                         if (module !in setOf("farmers", "plots", "awd reports", "profile", "data sync")) return result.put("status", "error").put("message", "Unknown AKKPS Runner module.")
@@ -114,18 +114,13 @@ object ActionExecutor {
                     }
                     "open_app" -> {
                         val name = args.optString("name").trim()
-                        if (name.isBlank() || name.length > 100) return result.put("status", "error").put("message", "PC app का नाम 1-100 characters होना चाहिए।")
-                        action.put("name", name)
+                        if (name.isBlank() || name.length > 80 || name.any { it == '\\' || it == '/' || it == ':' } || ".." in name) return result.put("status", "error").put("message", "PC app का नाम 1-80 सुरक्षित characters का होना चाहिए; path या shell fragment नहीं।")
+                        action.put("appName", name)
                     }
                     "scroll" -> {
                         val amount = args.optInt("amount", 0)
                         if (amount !in -10..10 || amount == 0) return result.put("status", "error").put("message", "Scroll amount -10 से 10 के बीच non-zero होना चाहिए।")
                         action.put("amount", amount)
-                    }
-                    "web_search" -> {
-                        val query = args.optString("query").trim()
-                        if (query.length !in 2..160) return result.put("status", "error").put("message", "PC web search query 2-160 characters की होनी चाहिए।")
-                        action.put("query", query)
                     }
                     else -> return result.put("status", "error").put("message", "Unsupported PC control kind.")
                 }
