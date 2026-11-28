@@ -162,6 +162,8 @@ class AkkpsProtocolTests(unittest.TestCase):
             {"kind": "akkps_workflow", "operation": "add_awd_row", "section": "drying events"},
             {"kind": "akkps_workflow", "operation": "fill_awd_row", "values": {"OTP": "123456"}},
             {"kind": "akkps_workflow", "operation": "fill_awd_row", "values": {"Date": "x" * 2001}},
+            {"kind": "akkps_workflow", "operation": "fill_awd_row", "values": {"Date": "one", " Date ": "two"}},
+            {"kind": "akkps_workflow", "operation": "fill_awd_row", "values": {f"Field {i}": "x" * 2000 for i in range(5)}},
             {"kind": "akkps_workflow", "operation": "autocomplete", "field": "Village", "query": "J", "option": "Village"},
             {"kind": "akkps_workflow", "operation": "activate_map_tool", "tool": "delete", "button": "Delete polygon"},
             {"kind": "akkps_workflow", "operation": "attach_document", "field": "Password"},
