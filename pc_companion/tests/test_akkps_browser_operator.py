@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from types import SimpleNamespace
 
 from pc_companion.akkps_browser_operator import AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id, _is_approved_akkps_api_url, _repeater_row_shape_unchanged, _pending_boundary_reopen_matches, _pending_boundary_upload_matches, _pending_document_upload_is_fresh
 
@@ -16,6 +17,23 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
     def test_rejects_credentials_in_url(self):
         with self.assertRaises(ValueError):
             validate_akkps_url("https://user:pass@www.akkps.ngo")
+
+    def test_navigation_invalidates_stale_boundary_reopen_but_not_its_own_reload(self):
+        operator = AkkpsBrowserOperator(tempfile.mkdtemp())
+        frame = object()
+        operator._page = SimpleNamespace(main_frame=frame)
+        operator._pending_boundary_reopen = {"record_id": "BOUNDARY-1"}
+        operator._boundary_pre_save_signature = "before"
+        operator._boundary_pre_save_plot_id = "PLOT-1"
+        operator._on_main_frame_navigated(frame)
+        self.assertIsNone(operator._pending_boundary_reopen)
+        self.assertIsNone(operator._boundary_pre_save_signature)
+        operator._pending_boundary_reopen = {"record_id": "BOUNDARY-2"}
+        operator._boundary_pre_save_signature = "before-2"
+        operator._boundary_reopen_in_progress = True
+        operator._on_main_frame_navigated(frame)
+        self.assertEqual(operator._pending_boundary_reopen["record_id"], "BOUNDARY-2")
+        self.assertEqual(operator._boundary_pre_save_signature, "before-2")
 
     def test_document_upload_attachment_expires_and_is_page_bound(self):
         pending = {
