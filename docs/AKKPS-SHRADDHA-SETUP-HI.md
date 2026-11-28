@@ -37,7 +37,9 @@
 ## अभी की सीमाएँ
 - Password, OTP, CAPTCHA, hidden inputs और browser cookies AI नहीं पढ़ता।
 - Aadhaar/document, signature, land deed और field photos आप website के file picker से स्वयं चुनें।
-- AWD के repeated drying/reflooding dates, fertilizer rows, field visits, autocomplete और map boundary drawing के लिए अलग page-specific automation चाहिए; generic field fill इन्हें complete नहीं मानता।
+- AWD repeated rows के लिए पहले exact section में Add-row action चलाएँ, फिर उसी newest row के exact field labels और values दें। Autocomplete में exact field, search text और exact suggestion दें; अनुमानित option नहीं चुना जाता। Windows remote commands: `akkps awd add <section> | <Add button>`, `akkps awd fill {"Exact field":"value"}`, `akkps autocomplete <field> | <query> | <exact option>`।
+- Windows से document/KML attachment और upload अलग-अलग actions हैं; file Windows पर ही चुनी जाती है और upload से पहले अलग approval आता है।
+- Map में `akkps map inspect`, `akkps map draw <exact button>` या `edit` से map/tool जाँचें या activate करें। Vertices आप स्वयं place/move करें; AI geometry नहीं बनाता। Boundary upload के बाद returned Record ID से `akkps boundary reopen <Record ID>` चलाकर उसी Plot को reload करें। SVG fingerprint केवल supporting evidence है—server-side polygon persistence का प्रमाण नहीं।
 - Admin/Coordinator, delete, bulk update, payment और approval actions इस workflow में बंद हैं।
 - Private account पर वास्तविक save की पुष्टि अधिकृत account owner ही कर सकता है।
 
