@@ -3,7 +3,7 @@ import json
 import math
 import re
 
-_ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module"}
+_ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow"}
 _ALLOWED_CHORDS = {"enter", "escape", "tab", "ctrl+c", "ctrl+f", "ctrl+z", "alt+tab", "alt+left", "alt+right", "ctrl+s", "ctrl+a", "ctrl+v", "ctrl+x", "shift+tab"}
 _DEVICE_ID = re.compile(r"^[a-f0-9]{24}$")
 _SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
@@ -72,6 +72,7 @@ def validate_remote_action(action):
         "akkps_runner": {"kind"},
         "akkps_inspect": {"kind"},
         "akkps_module": {"kind", "module"},
+        "akkps_workflow": {"kind", "operation", "section", "button", "values", "field", "query", "option", "tool"},
     }
     if set(action) - allowed_fields[kind]:
         return None
@@ -132,6 +133,58 @@ def validate_remote_action(action):
         if module not in {"farmers", "plots", "awd reports", "profile", "data sync"}:
             return None
         clean["module"] = module
+    elif kind == "akkps_workflow":
+        operation = action.get("operation")
+        operations = {
+            "inspect_map", "verify_map_layers", "add_awd_row", "fill_awd_row",
+            "autocomplete", "activate_map_tool", "attach_document", "upload_document",
+            "attach_boundary_kml", "upload_boundary_kml"
+        }
+        if operation not in operations:
+            return None
+        clean["operation"] = operation
+        def safe_label(key, limit=100):
+            value = action.get(key)
+            if not isinstance(value, str) or not value.strip() or len(value.strip()) > limit or _SECRET_TEXT.search(value):
+                return None
+            return value.strip()
+        if operation == "add_awd_row":
+            section, button = safe_label("section"), safe_label("button", 80)
+            if not section or not button:
+                return None
+            clean.update(section=section, button=button)
+        elif operation == "fill_awd_row":
+            values = action.get("values")
+            if not isinstance(values, dict) or not 1 <= len(values) <= 30:
+                return None
+            normalized = {}
+            for label, value in values.items():
+                if (not isinstance(label, str) or not label.strip() or len(label.strip()) > 100 or
+                        _SECRET_TEXT.search(label) or not isinstance(value, str) or
+                        not value.strip() or len(value) > 2000 or _SECRET_TEXT.search(value)):
+                    return None
+                normalized[label.strip()] = value
+            clean["values"] = normalized
+        elif operation == "autocomplete":
+            field, query, option = safe_label("field"), safe_label("query", 160), safe_label("option", 160)
+            if not field or not query or not option:
+                return None
+            clean.update(field=field, query=query, option=option)
+        elif operation == "activate_map_tool":
+            tool, button = action.get("tool"), safe_label("button")
+            if tool not in {"draw", "edit"} or not button:
+                return None
+            clean.update(tool=tool, button=button)
+        elif operation in {"attach_document", "attach_boundary_kml"}:
+            field = safe_label("field")
+            if not field:
+                return None
+            clean["field"] = field
+        elif operation in {"upload_document", "upload_boundary_kml"}:
+            button = safe_label("button")
+            if not button:
+                return None
+            clean["button"] = button
     elif kind == "scroll":
         amount = action.get("amount", 5)
         if not isinstance(amount, int) or isinstance(amount, bool) or not -20 <= amount <= 20 or amount == 0:
