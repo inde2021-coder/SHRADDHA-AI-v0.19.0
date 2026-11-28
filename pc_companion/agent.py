@@ -1364,7 +1364,7 @@ class PcCompanionApp:
                     ok = bool(result.get("selection_verified"))
                 elif operation in {"attach_document", "attach_boundary_kml"}:
                     ok = bool(result.get("file_attached"))
-                elif operation == "inspect_map":
+                elif operation in {"inspect_map", "verify_map_layers"}:
                     ok = bool(result.get("maps"))
                 else:
                     ok = True
