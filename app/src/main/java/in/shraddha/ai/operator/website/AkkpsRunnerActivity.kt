@@ -867,10 +867,20 @@ class AkkpsRunnerActivity : Activity() {
                         labels.push(e.placeholder||"",e.getAttribute("aria-label")||"");
                         return labels.map(norm).some(x=>x===label || x.includes(label));
                       });
-                      const options=[...document.querySelectorAll('[role="option"]')]
-                        .filter(e=>e.getClientRects().length && getComputedStyle(e).display!=="none" &&
-                          getComputedStyle(e).visibility!=="hidden" && norm(e.innerText||e.getAttribute("aria-label"))===key);
                       if(fieldMatches.length!==1) return JSON.stringify({status:"field_changed"});
+                      const target=fieldMatches[0];
+                      const panelIds=[...new Set([
+                        ...(target.getAttribute("aria-controls")||"").split(/\\s+/),
+                        ...(target.getAttribute("aria-owns")||"").split(/\\s+/)
+                      ].filter(Boolean))];
+                      if(!panelIds.length) return JSON.stringify({status:"suggestion_panel_unlinked"});
+                      const panels=panelIds.map(id=>document.getElementById(id)).filter(Boolean);
+                      if(!panels.length) return JSON.stringify({status:"suggestion_panel_missing"});
+                      const options=panels.flatMap(panel=>[
+                        ...(panel.matches('[role="option"]')?[panel]:[]),
+                        ...panel.querySelectorAll('[role="option"]')
+                      ]).filter(e=>e.getClientRects().length && getComputedStyle(e).display!=="none" &&
+                        getComputedStyle(e).visibility!=="hidden" && norm(e.innerText||e.getAttribute("aria-label"))===key);
                       if(options.length!==1) return JSON.stringify({status:"option_ambiguous",count:options.length});
                       options[0].click();
                       return JSON.stringify({status:"clicked"});
@@ -911,7 +921,9 @@ class AkkpsRunnerActivity : Activity() {
                             }
                         }, 250)
                         "option_ambiguous" -> status.text =
-                            "Exact suggestion " + query + " unique नहीं मिला (" + chosen.optInt("count") + "); कोई option auto-select नहीं किया।"
+                            "इस field के suggestion panel में exact option unique नहीं मिला (" + chosen.optInt("count") + "); कोई option auto-select नहीं किया।"
+                        "suggestion_panel_unlinked", "suggestion_panel_missing" -> status.text =
+                            "इस autocomplete field का अपना suggestion panel पहचान नहीं पाया; सुरक्षित रूप से चयन रोक दिया।"
                         else -> status.text = "Autocomplete selection verify नहीं हुई; website पर manually जाँचें।"
                     }
                 }
