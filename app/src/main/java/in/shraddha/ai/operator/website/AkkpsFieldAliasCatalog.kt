@@ -8,7 +8,7 @@ object AkkpsFieldAliasCatalog {
     private val aliases = mapOf(
         "survey number" to "surveyNumber", "survey no" to "surveyNumber", "खसरा नंबर" to "surveyNumber", "सर्वे नंबर" to "surveyNumber",
         "plot number" to "plotNumber", "plot no" to "plotNumber", "प्लॉट नंबर" to "plotNumber",
-        "village" to "villageBlockNumber", "village block" to "villageBlockNumber", "गाँव" to "villageBlockNumber", "गांव" to "villageBlockNumber",
+        "village" to "village", "village block" to "villageBlockNumber", "गाँव" to "villageBlockNumber", "गांव" to "villageBlockNumber",
         "remarks" to "remarks", "टिप्पणी" to "remarks",
         "total land area" to "totalLandAreaAcres", "total land area acres" to "totalLandAreaAcres", "कुल भूमि क्षेत्र" to "totalLandAreaAcres",
         "paddy area" to "paddyAreaCoveredAcres", "paddy area covered" to "paddyAreaCoveredAcres", "paddy area covered acres" to "paddyAreaCoveredAcres", "धान क्षेत्र" to "paddyAreaCoveredAcres",
@@ -28,7 +28,7 @@ object AkkpsFieldAliasCatalog {
         "drainage" to "drainage", "जल निकासी" to "drainage",
         "irrigation source" to "irrigationSource", "सिंचाई का स्रोत" to "irrigationSource",
         "pump type" to "pumpType", "पंप का प्रकार" to "pumpType",
-        "pumping hours per season" to "pumpingHoursSeason", "प्रति मौसम पंपिंग घंटे" to "pumpingHoursSeason",
+        "pumping hours per season" to "pumpingHoursSeason", "pumping hours season" to "pumpingHoursSeason", "प्रति मौसम पंपिंग घंटे" to "pumpingHoursSeason",
         "electricity kwh" to "electricityKwh", "बिजली यूनिट" to "electricityKwh",
         "visit date" to "visitDate", "दौरे की तारीख" to "visitDate",
         "visitor" to "visitorName", "field visitor" to "visitorName", "निरीक्षक" to "visitorName",
@@ -109,7 +109,7 @@ object AkkpsFieldAliasCatalog {
     fun normalizeLabel(raw: String): String =
         Normalizer.normalize(raw, Normalizer.Form.NFKC)
             .lowercase(Locale.ROOT)
-            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
 
