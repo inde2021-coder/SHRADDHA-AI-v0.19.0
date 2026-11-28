@@ -1287,12 +1287,14 @@ class PcCompanionApp:
         if threading.get_ident() == self.ui_thread_id:
             return callback()
         completed = threading.Event()
+        started = threading.Event()
         abandoned = threading.Event()
         outcome = {}
         def run_callback():
             if abandoned.is_set():
                 completed.set()
                 return
+            started.set()
             try:
                 outcome["value"] = callback()
             except BaseException as exc:
@@ -1301,8 +1303,12 @@ class PcCompanionApp:
                 completed.set()
         self.root.after(0, run_callback)
         if not completed.wait(timeout_seconds):
-            abandoned.set()
-            raise TimeoutError("Windows UI thread did not complete the AKKPS action in time.")
+            if not started.is_set():
+                abandoned.set()
+                raise TimeoutError("Windows UI thread did not start the AKKPS action in time.")
+            # Once a local approval dialog or browser action has started, wait for its
+            # actual outcome rather than sending a timeout result and a later success.
+            completed.wait()
         if "error" in outcome:
             raise outcome["error"]
         return outcome.get("value")
