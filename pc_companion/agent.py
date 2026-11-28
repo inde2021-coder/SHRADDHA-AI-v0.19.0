@@ -735,9 +735,15 @@ class PcCompanionApp:
                                        action_id, action_kind)
                 return
             if action.get("kind") in {"akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow"}:
-                self._invoke_on_ui_thread(
-                    lambda: self._approve_and_execute_akkps_remote(action, peer_id, action_id, action_kind, approval_summary)
-                )
+                try:
+                    self._invoke_on_ui_thread(
+                        lambda: self._approve_and_execute_akkps_remote(action, peer_id, action_id, action_kind, approval_summary)
+                    )
+                except Exception as exc:
+                    message = f"AKKPS UI-thread action was not completed: {str(exc)[:160]}"
+                    self.status_var.set(message)
+                    self._send_e2e_message(peer_id, "remote_action_result",
+                                           {"ok": False, "result": message[:240]}, action_id, action_kind)
                 return
             approved = messagebox.askyesno(
                 "Shraddha AI • Approve this exact PC action",
@@ -1281,8 +1287,12 @@ class PcCompanionApp:
         if threading.get_ident() == self.ui_thread_id:
             return callback()
         completed = threading.Event()
+        abandoned = threading.Event()
         outcome = {}
         def run_callback():
+            if abandoned.is_set():
+                completed.set()
+                return
             try:
                 outcome["value"] = callback()
             except BaseException as exc:
@@ -1291,6 +1301,7 @@ class PcCompanionApp:
                 completed.set()
         self.root.after(0, run_callback)
         if not completed.wait(timeout_seconds):
+            abandoned.set()
             raise TimeoutError("Windows UI thread did not complete the AKKPS action in time.")
         if "error" in outcome:
             raise outcome["error"]
@@ -1310,6 +1321,7 @@ class PcCompanionApp:
                                    action_id, action_kind)
             return
         self._execute(action, peer_id, action_id)
+
     def _execute(self, action, peer_id=None, action_id=None):
         ok = False
         message = "Action failed."
