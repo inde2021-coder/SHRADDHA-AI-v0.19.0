@@ -153,6 +153,7 @@ class AkkpsProtocolTests(unittest.TestCase):
             {"kind": "akkps_workflow", "operation": "upload_document", "button": "Upload document"},
             {"kind": "akkps_workflow", "operation": "attach_boundary_kml", "field": "Plot boundary KML"},
             {"kind": "akkps_workflow", "operation": "upload_boundary_kml", "button": "Upload boundary"},
+            {"kind": "akkps_workflow", "operation": "reopen_plot_after_boundary_upload", "record_id": "BOUNDARY-101"},
         ]
         for action in valid:
             self.assertEqual(validate_remote_action(action), action)
@@ -166,6 +167,7 @@ class AkkpsProtocolTests(unittest.TestCase):
             {"kind": "akkps_workflow", "operation": "attach_document", "field": "Password"},
             {"kind": "akkps_workflow", "operation": "upload_document", "button": "Submit record"},
             {"kind": "akkps_workflow", "operation": "inspect_map", "path": "C:/secret"},
+            {"kind": "akkps_workflow", "operation": "reopen_plot_after_boundary_upload", "record_id": "../PLOT-101"},
         ]
         for action in invalid:
             self.assertIsNone(validate_remote_action(action))
