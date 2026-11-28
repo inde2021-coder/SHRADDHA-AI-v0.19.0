@@ -169,6 +169,8 @@ class AkkpsProtocolTests(unittest.TestCase):
             {"kind": "akkps_workflow", "operation": "attach_document", "field": "Password"},
             {"kind": "akkps_workflow", "operation": "upload_document", "button": "Submit record"},
             {"kind": "akkps_workflow", "operation": "inspect_map", "path": "C:/secret"},
+            {"kind": "akkps_workflow", "operation": "inspect_map", "button": "Upload"},
+            {"kind": "akkps_workflow", "operation": "autocomplete", "field": "Village", "query": "Jabalpur", "option": "Jabalpur", "record_id": "PLOT-1"},
             {"kind": "akkps_workflow", "operation": "reopen_plot_after_boundary_upload", "record_id": "../PLOT-101"},
         ]
         for action in invalid:
