@@ -44,6 +44,7 @@ class AkkpsRunnerActivity : Activity() {
     private var pendingDocumentFieldLabel: String? = null
     private var pendingDocumentUploadFieldLabel: String? = null
     private var pendingDocumentUploadPreparedAt = 0L
+    private var pendingDocumentUploadPageUrl: String? = null
     private var pendingBoundaryUploadUri: Uri? = null
     private var pendingBoundaryUploadPlotId: String? = null
     private var pendingBoundaryUploadPreparedAt = 0L
@@ -277,6 +278,16 @@ class AkkpsRunnerActivity : Activity() {
                     return false
                 }
                 override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                    if (pendingDocumentFieldLabel != null && web.url.orEmpty() != url) {
+                        pendingDocumentFieldLabel = null
+                        uploadCallback?.onReceiveValue(null)
+                        uploadCallback = null
+                    }
+                    if (pendingDocumentUploadPageUrl != null && pendingDocumentUploadPageUrl != url) {
+                        pendingDocumentUploadFieldLabel = null
+                        pendingDocumentUploadPreparedAt = 0L
+                        pendingDocumentUploadPageUrl = null
+                    }
                     if (pendingAwdRepeaterSection != null) {
                         pendingAwdRepeaterSection = null
                         pendingAwdRepeaterUrl = null
@@ -782,6 +793,7 @@ class AkkpsRunnerActivity : Activity() {
     private fun openDocumentField(fieldLabel: String) {
         pendingDocumentUploadFieldLabel = null
         pendingDocumentUploadPreparedAt = 0L
+        pendingDocumentUploadPageUrl = null
         val route = AkkpsRunnerRouteCatalog.match(web.url.orEmpty())
         if (route == null || route.module !in setOf(AkkpsRunnerModule.FARMERS, AkkpsRunnerModule.PLOTS, AkkpsRunnerModule.AWD_REPORTS) ||
             !(route.isCreateRoute || route.isDetailRoute)) {
@@ -1345,7 +1357,8 @@ class AkkpsRunnerActivity : Activity() {
         }
         val fieldLabel = pendingDocumentUploadFieldLabel
         val preparedAt = pendingDocumentUploadPreparedAt
-        if (fieldLabel.isNullOrBlank() || preparedAt <= 0L) {
+        val preparedUrl = pendingDocumentUploadPageUrl
+        if (fieldLabel.isNullOrBlank() || preparedAt <= 0L || preparedUrl != web.url.orEmpty()) {
             status.text = "पहले exact document field में file attach करें; पुराने upload response को नया upload नहीं माना जाएगा।"
             return
         }
@@ -1372,6 +1385,7 @@ class AkkpsRunnerActivity : Activity() {
             if (result?.optBoolean("verified") == true) {
                 pendingDocumentUploadFieldLabel = null
                 pendingDocumentUploadPreparedAt = 0L
+                pendingDocumentUploadPageUrl = null
                 status.text = "AKKPS document upload server response verified • Document ID: " +
                     result.optString("documentId") + " • HTTP " + result.optInt("httpStatus")
             } else {
@@ -2920,6 +2934,7 @@ Return exact JSON only. Do not include prose or markdown."""
         pendingDocumentFieldLabel = null
         pendingDocumentUploadFieldLabel = null
         pendingDocumentUploadPreparedAt = 0L
+        pendingDocumentUploadPageUrl = null
         pendingBoundaryUploadUri?.let { runCatching { revokeUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
         pendingBoundaryUploadUri = null
         pendingBoundaryUploadPlotId = null
