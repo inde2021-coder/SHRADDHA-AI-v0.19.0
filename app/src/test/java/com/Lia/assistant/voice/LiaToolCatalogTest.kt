@@ -28,6 +28,7 @@ class LiaToolCatalogTest {
         assertTrue(description.contains("fill_awd_row"))
         assertTrue(description.contains("autocomplete"))
         assertTrue(description.contains("upload_boundary_kml"))
+        assertTrue(description.contains("reopen_plot_after_boundary_upload"))
         assertFalse("Catalog must not advertise unsupported screenshot actions", description.contains("screenshot"))
         assertFalse("Catalog must not advertise unsupported web_search actions", description.contains("web_search"))
     }
