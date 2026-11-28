@@ -1364,8 +1364,10 @@ class PcCompanionApp:
                     ok = bool(result.get("selection_verified"))
                 elif operation in {"attach_document", "attach_boundary_kml"}:
                     ok = bool(result.get("file_attached"))
-                elif operation in {"inspect_map", "verify_map_layers"}:
+                elif operation == "inspect_map":
                     ok = bool(result.get("maps"))
+                elif operation == "verify_map_layers":
+                    ok = bool(result.get("maps")) and int(result.get("visible_vector_layer_hints", 0) or 0) > 0
                 else:
                     ok = True
                 message = json.dumps(result, ensure_ascii=False)[:12000]
