@@ -347,6 +347,15 @@ class AkkpsRunnerActivity : Activity() {
                         return false
                     }
                     val preparedBoundary = pendingBoundaryUploadUri
+                    val boundaryAgeMs = System.currentTimeMillis() - pendingBoundaryUploadPreparedAt
+                    val preparedBoundaryFresh = preparedBoundary != null &&
+                        pendingBoundaryUploadPreparedAt > 0L && boundaryAgeMs in 0..(10 * 60 * 1000L)
+                    if (preparedBoundary != null && !preparedBoundaryFresh) {
+                        runCatching { revokeUriPermission(preparedBoundary, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                        pendingBoundaryUploadUri = null
+                        pendingBoundaryUploadPlotId = null
+                        pendingBoundaryUploadPreparedAt = 0L
+                    }
                     val acceptedTypes = params.acceptTypes.orEmpty()
                     // Attach automatically only when the portal explicitly declares KML.
                     // Generic/empty file inputs must never receive a boundary by accident.
@@ -354,7 +363,7 @@ class AkkpsRunnerActivity : Activity() {
                         type.trim().lowercase().contains("kml")
                     }
                     val currentPlotId = plotIdInput.text.toString().trim()
-                    if (preparedBoundary != null && acceptsKml &&
+                    if (preparedBoundaryFresh && acceptsKml &&
                         pendingBoundaryUploadPlotId == currentPlotId && plotRouteMatches(currentPlotId) &&
                         AkkpsRunnerRouteCatalog.match(web.url.orEmpty())?.module == AkkpsRunnerModule.PLOTS) {
                         AlertDialog.Builder(this@AkkpsRunnerActivity)
