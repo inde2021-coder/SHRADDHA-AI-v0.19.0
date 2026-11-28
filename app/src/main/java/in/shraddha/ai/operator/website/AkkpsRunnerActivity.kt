@@ -55,6 +55,8 @@ class AkkpsRunnerActivity : Activity() {
     private var pendingAwdRepeaterSection: String? = null
     private var pendingAwdRepeaterUrl: String? = null
     private var pendingAwdRepeaterBaseline = -1
+                        pendingAwdRepeaterExpectedCount = -1
+    private var pendingAwdRepeaterExpectedCount = -1
     private var pendingAwdRepeaterSignature: String? = null
     private var pendingGeolocationCallback: android.webkit.GeolocationPermissions.Callback? = null
     private var pendingGeolocationOrigin: String? = null
@@ -653,6 +655,7 @@ class AkkpsRunnerActivity : Activity() {
                 web.evaluateJavascript(verify) { checkRaw ->
                     val check = runCatching { JSONObject(decode(checkRaw)) }.getOrNull()
                     if (check?.optBoolean("added") == true) {
+                        pendingAwdRepeaterExpectedCount = check.optInt("after", -1)
                         status.text = "AWD में $sectionLabel की एक नई खाली row जुड़ी। अब इसी नई row के values voice command से दें; अभी कोई record submit नहीं हुआ।"
                     } else {
                         pendingAwdRepeaterSection = null
@@ -669,7 +672,8 @@ class AkkpsRunnerActivity : Activity() {
     /** Fill only the fields appended to the most recently added AWD section row. */
     private fun fillLatestAwdRepeater(values: List<Pair<String, String>>) {
         val section = pendingAwdRepeaterSection ?: return
-        if (pendingAwdRepeaterUrl != web.url.orEmpty() || pendingAwdRepeaterBaseline < 0) {
+        if (pendingAwdRepeaterUrl != web.url.orEmpty() || pendingAwdRepeaterBaseline < 0 ||
+            pendingAwdRepeaterExpectedCount <= pendingAwdRepeaterBaseline) {
             pendingAwdRepeaterSection = null
             pendingAwdRepeaterUrl = null
             pendingAwdRepeaterBaseline = -1
@@ -705,9 +709,9 @@ class AkkpsRunnerActivity : Activity() {
               const section=headings[0].closest("fieldset,section,[data-section],[role=group]");
               if(!section) return JSON.stringify({status:"section_changed"});
               const fields=[...section.querySelectorAll("input,select,textarea")];
-              const baseline=__BASELINE__, expected=__SIGNATURE__;
+              const baseline=__BASELINE__, expectedCount=__EXPECTED_COUNT__, expected=__SIGNATURE__;
               const signature=fields.map(e=>[e.tagName,e.type||"",e.name||"",e.id||"",e.placeholder||""]);
-              if(fields.length<=baseline || JSON.stringify(signature.slice(0,baseline))!==JSON.stringify(expected))
+              if(fields.length!==expectedCount || fields.length<=baseline || JSON.stringify(signature.slice(0,baseline))!==JSON.stringify(expected))
                 return JSON.stringify({status:"row_changed"});
               const labelOf=e=>{
                 const labels=[...(e.labels||[])].map(x=>x.innerText||"");
@@ -747,6 +751,7 @@ class AkkpsRunnerActivity : Activity() {
         """.trimIndent()
             .replace("__SECTION__", JSONObject.quote(section))
             .replace("__BASELINE__", pendingAwdRepeaterBaseline.toString())
+            .replace("__EXPECTED_COUNT__", pendingAwdRepeaterExpectedCount.toString())
             .replace("__SIGNATURE__", pendingAwdRepeaterSignature ?: "[]")
             .replace("__VALUES__", payload.toString())
         web.evaluateJavascript(script) { raw ->
