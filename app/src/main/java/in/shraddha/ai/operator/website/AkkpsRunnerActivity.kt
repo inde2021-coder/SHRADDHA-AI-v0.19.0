@@ -916,7 +916,7 @@ class AkkpsRunnerActivity : Activity() {
                                     const ids=(e.getAttribute("aria-labelledby")||"").split(/\s+/).filter(Boolean);
                                     labels.push(...ids.map(id=>document.getElementById(id)?.innerText||""));
                                     labels.push(e.closest("label")?.innerText||"",e.placeholder||"",e.getAttribute("aria-label")||"");
-                                    return labels.map(norm).some(x=>x===label || x.includes(label));
+                                    return labels.map(norm).some(x=>x===label);
                                   });
                                   if(matches.length!==1) return JSON.stringify({status:"field_changed"});
                                   const value=String(matches[0].value||"").trim();
