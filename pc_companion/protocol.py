@@ -216,10 +216,10 @@ def validate_remote_action(action):
                 return None
             clean["button"] = button
         elif operation == "reopen_plot_after_boundary_upload":
-            record_id = safe_label("record_id", 120)
-            if not record_id or not re.fullmatch(r"[A-Za-z0-9_-]{1,120}", record_id):
+            record_id = action.get("record_id")
+            if not isinstance(record_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,120}", record_id.strip()):
                 return None
-            clean["record_id"] = record_id
+            clean["record_id"] = record_id.strip()
         if len(json.dumps(clean, ensure_ascii=False, separators=(",", ":"))) > 8000:
             return None
     elif kind == "scroll":
