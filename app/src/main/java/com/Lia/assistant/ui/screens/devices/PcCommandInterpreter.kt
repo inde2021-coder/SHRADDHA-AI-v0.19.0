@@ -12,6 +12,13 @@ object PcCommandInterpreter {
         require(command.isNotBlank()) { "पहले command लिखें या बोलें।" }
         require(rawCommand.length <= 8500) { "Command बहुत लंबा है।" }
         val lower = command.lowercase()
+        fun safeWorkflowText(value: String): String {
+            val text = value.trim()
+            require(text.isNotBlank() && !secretPattern.containsMatchIn(text)) {
+                "Credential, OTP, PIN या CAPTCHA सामग्री remote AKKPS command में नहीं भेजी जा सकती।"
+            }
+            return text
+        }
 
         val akkpsModules = mapOf(
             "open akkps farmers" to "farmers", "open akkps farmer" to "farmers",
@@ -40,25 +47,33 @@ object PcCommandInterpreter {
             awdAdd != null || awdAddNatural != null -> {
                 val match = awdAdd ?: awdAddNatural!!
                 JSONObject().put("kind", "akkps_workflow").put("operation", "add_awd_row")
-                    .put("section", match.groupValues[1].trim()).put("button", match.groupValues[2].trim())
+                    .put("section", safeWorkflowText(match.groupValues[1])).put("button", safeWorkflowText(match.groupValues[2]))
             }
             awdFill != null -> {
                 val values = JSONObject(awdFill.groupValues[1])
                 require(values.length() in 1..30) { "AWD fill के लिए 1-30 field values दें।" }
+                val keys = values.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val value = values.opt(key)
+                    require(value is String && value.isNotBlank()) { "AWD values केवल non-empty text strings होनी चाहिए।" }
+                    safeWorkflowText(key)
+                    safeWorkflowText(value)
+                }
                 JSONObject().put("kind", "akkps_workflow").put("operation", "fill_awd_row").put("values", values)
             }
             autocomplete != null || autocompleteNatural != null -> {
                 val match = autocomplete ?: autocompleteNatural!!
                 JSONObject().put("kind", "akkps_workflow").put("operation", "autocomplete")
-                    .put("field", match.groupValues[1].trim()).put("query", match.groupValues[2].trim())
-                    .put("option", match.groupValues[3].trim())
+                    .put("field", safeWorkflowText(match.groupValues[1])).put("query", safeWorkflowText(match.groupValues[2]))
+                    .put("option", safeWorkflowText(match.groupValues[3]))
             }
             mapTool != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "activate_map_tool")
-                .put("tool", mapTool.groupValues[1].lowercase()).put("button", mapTool.groupValues[2].trim())
-            docAttach != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "attach_document").put("field", docAttach.groupValues[1].trim())
-            docUpload != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "upload_document").put("button", docUpload.groupValues[1].trim())
-            kmlAttach != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "attach_boundary_kml").put("field", kmlAttach.groupValues[1].trim())
-            kmlUpload != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "upload_boundary_kml").put("button", kmlUpload.groupValues[1].trim())
+                .put("tool", mapTool.groupValues[1].lowercase()).put("button", safeWorkflowText(mapTool.groupValues[2]))
+            docAttach != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "attach_document").put("field", safeWorkflowText(docAttach.groupValues[1]))
+            docUpload != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "upload_document").put("button", safeWorkflowText(docUpload.groupValues[1]))
+            kmlAttach != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "attach_boundary_kml").put("field", safeWorkflowText(kmlAttach.groupValues[1]))
+            kmlUpload != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "upload_boundary_kml").put("button", safeWorkflowText(kmlUpload.groupValues[1]))
             kmlReopen != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "reopen_plot_after_boundary_upload").put("record_id", kmlReopen.groupValues[1])
             lower in akkpsModules -> JSONObject().put("kind", "akkps_module").put("module", akkpsModules.getValue(lower))
             lower in setOf("open akkps", "open terramark", "akkps खोलो", "टेरामार्क खोलो") ->
