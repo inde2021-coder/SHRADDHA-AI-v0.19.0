@@ -842,8 +842,8 @@ class AkkpsRunnerActivity : Activity() {
                   const labels=[...(e.labels||[])].map(x=>x.innerText||"");
                   const ids=(e.getAttribute("aria-labelledby")||"").split(/\s+/).filter(Boolean);
                   labels.push(...ids.map(id=>document.getElementById(id)?.innerText||""));
-                  labels.push(e.placeholder||"",e.getAttribute("aria-label")||"");
-                  return labels.map(norm).some(x=>x===key || x.includes(key));
+                  labels.push(e.closest("label")?.innerText||"",e.placeholder||"",e.getAttribute("aria-label")||"");
+                  return labels.map(norm).some(x=>x===key);
                 });
               if(candidates.length!==1 || candidates[0].disabled || candidates[0].readOnly)
                 return JSON.stringify({status:"field_ambiguous",count:candidates.length});
@@ -877,8 +877,8 @@ class AkkpsRunnerActivity : Activity() {
                         const labels=[...(e.labels||[])].map(x=>x.innerText||"");
                         const ids=(e.getAttribute("aria-labelledby")||"").split(/\s+/).filter(Boolean);
                         labels.push(...ids.map(id=>document.getElementById(id)?.innerText||""));
-                        labels.push(e.placeholder||"",e.getAttribute("aria-label")||"");
-                        return labels.map(norm).some(x=>x===label || x.includes(label));
+                        labels.push(e.closest("label")?.innerText||"",e.placeholder||"",e.getAttribute("aria-label")||"");
+                        return labels.map(norm).some(x=>x===label);
                       });
                       if(fieldMatches.length!==1) return JSON.stringify({status:"field_changed"});
                       const target=fieldMatches[0];
@@ -915,7 +915,7 @@ class AkkpsRunnerActivity : Activity() {
                                     const labels=[...(e.labels||[])].map(x=>x.innerText||"");
                                     const ids=(e.getAttribute("aria-labelledby")||"").split(/\s+/).filter(Boolean);
                                     labels.push(...ids.map(id=>document.getElementById(id)?.innerText||""));
-                                    labels.push(e.placeholder||"",e.getAttribute("aria-label")||"");
+                                    labels.push(e.closest("label")?.innerText||"",e.placeholder||"",e.getAttribute("aria-label")||"");
                                     return labels.map(norm).some(x=>x===label || x.includes(label));
                                   });
                                   if(matches.length!==1) return JSON.stringify({status:"field_changed"});
