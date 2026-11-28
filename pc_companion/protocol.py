@@ -47,7 +47,7 @@ def validate_remote_action(action):
     if not isinstance(action, dict):
         return None
     kind = action.get("kind")
-    if kind not in _ALLOWED:
+    if not isinstance(kind, str) or kind not in _ALLOWED:
         return None
     # Reject unknown fields rather than silently accepting client-supplied scripts,
     # commands, paths or future protocol fields that this version does not understand.
@@ -135,6 +135,8 @@ def validate_remote_action(action):
         clean["module"] = module
     elif kind == "akkps_workflow":
         operation = action.get("operation")
+        if not isinstance(operation, str):
+            return None
         operations = {
             "inspect_map", "verify_map_layers", "add_awd_row", "fill_awd_row",
             "autocomplete", "activate_map_tool", "attach_document", "upload_document",
@@ -192,7 +194,7 @@ def validate_remote_action(action):
             clean.update(field=field, query=query, option=option)
         elif operation == "activate_map_tool":
             tool, button = action.get("tool"), safe_label("button")
-            if (tool not in {"draw", "edit"} or not button or
+            if (not isinstance(tool, str) or tool not in {"draw", "edit"} or not button or
                     re.search(r"(save|upload|submit|delete|remove|clear|cancel|reset|जमा|सबमिट|हटाएं|मिटाएं|साफ)", button, re.I) or
                     not re.search(r"(draw|polygon|edit|vertex|boundary|geometry|point|बहुभुज|सीमा|बिंदु|रेखा|नक्शा|मानचित्र|संपादित)", button, re.I)):
                 return None
