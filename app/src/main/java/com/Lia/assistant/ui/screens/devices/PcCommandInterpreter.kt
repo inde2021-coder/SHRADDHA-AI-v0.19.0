@@ -24,7 +24,7 @@ object PcCommandInterpreter {
         val workflowMatch = Regex("^akkps (?:map inspect|inspect map)$", RegexOption.IGNORE_CASE).matches(command)
         val workflowVerify = Regex("^akkps (?:map verify|verify map)$", RegexOption.IGNORE_CASE).matches(command)
         val awdAdd = Regex("^akkps awd add (.+?)\\s*\\|\\s*(.+)$", RegexOption.IGNORE_CASE).find(command)
-        val awdFill = Regex("^akkps awd fill (\\{.*})$", RegexOption.IGNORE_CASE).find(command)
+        val awdFill = Regex("^akkps awd fill (\\{.*})$", RegexOption.IGNORE_CASE).find(rawCommand)
         val autocomplete = Regex("^akkps autocomplete (.+?)\\s*\\|\\s*(.+?)\\s*\\|\\s*(.+)$", RegexOption.IGNORE_CASE).find(command)
         val mapTool = Regex("^akkps map (draw|edit) (.+)$", RegexOption.IGNORE_CASE).find(command)
         val docAttach = Regex("^akkps document attach (.+)$", RegexOption.IGNORE_CASE).find(command)
