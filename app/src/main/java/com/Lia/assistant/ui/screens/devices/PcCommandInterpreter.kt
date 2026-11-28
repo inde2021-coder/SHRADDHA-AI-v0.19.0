@@ -31,6 +31,7 @@ object PcCommandInterpreter {
         val docUpload = Regex("^akkps document upload (.+)$", RegexOption.IGNORE_CASE).find(command)
         val kmlAttach = Regex("^akkps boundary attach (.+)$", RegexOption.IGNORE_CASE).find(command)
         val kmlUpload = Regex("^akkps boundary upload (.+)$", RegexOption.IGNORE_CASE).find(command)
+        val kmlReopen = Regex("^akkps boundary reopen ([A-Za-z0-9_-]{1,120})$", RegexOption.IGNORE_CASE).find(command)
         when {
             workflowMatch -> JSONObject().put("kind", "akkps_workflow").put("operation", "inspect_map")
             workflowVerify -> JSONObject().put("kind", "akkps_workflow").put("operation", "verify_map_layers")
@@ -50,6 +51,7 @@ object PcCommandInterpreter {
             docUpload != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "upload_document").put("button", docUpload.groupValues[1].trim())
             kmlAttach != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "attach_boundary_kml").put("field", kmlAttach.groupValues[1].trim())
             kmlUpload != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "upload_boundary_kml").put("button", kmlUpload.groupValues[1].trim())
+            kmlReopen != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "reopen_plot_after_boundary_upload").put("record_id", kmlReopen.groupValues[1])
             lower in akkpsModules -> JSONObject().put("kind", "akkps_module").put("module", akkpsModules.getValue(lower))
             lower in setOf("open akkps", "open terramark", "akkps खोलो", "टेरामार्क खोलो") ->
                 JSONObject().put("kind", "akkps_open")
