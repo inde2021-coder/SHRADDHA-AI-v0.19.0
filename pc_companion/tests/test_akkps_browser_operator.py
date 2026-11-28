@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 
-from pc_companion.akkps_browser_operator import AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id, _is_approved_akkps_api_url, _repeater_row_shape_unchanged
+from pc_companion.akkps_browser_operator import AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id, _is_approved_akkps_api_url, _repeater_row_shape_unchanged, _pending_boundary_reopen_matches
 
 
 class AkkpsBrowserOperatorTests(unittest.TestCase):
@@ -16,6 +16,26 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
     def test_rejects_credentials_in_url(self):
         with self.assertRaises(ValueError):
             validate_akkps_url("https://user:pass@www.akkps.ngo")
+
+    def test_boundary_reopen_requires_exact_pending_upload_record_plot_and_url(self):
+        pending = {
+            "record_id": "BOUNDARY-101",
+            "plot_id": "PLOT-42",
+            "page_url": "https://www.akkps.ngo/runner/plots/PLOT-42"
+        }
+        self.assertTrue(_pending_boundary_reopen_matches(
+            pending, "BOUNDARY-101", "PLOT-42", pending["page_url"]
+        ))
+        self.assertFalse(_pending_boundary_reopen_matches(
+            pending, "BOUNDARY-102", "PLOT-42", pending["page_url"]
+        ))
+        self.assertFalse(_pending_boundary_reopen_matches(
+            pending, "BOUNDARY-101", "PLOT-43", pending["page_url"]
+        ))
+        self.assertFalse(_pending_boundary_reopen_matches(
+            pending, "BOUNDARY-101", "PLOT-42", "https://www.akkps.ngo/runner/plots/PLOT-99"
+        ))
+        self.assertFalse(_pending_boundary_reopen_matches(None, "BOUNDARY-101", "PLOT-42", pending["page_url"]))
 
     def test_awd_repeater_fill_requires_exact_post_add_field_count(self):
         self.assertTrue(_repeater_row_shape_unchanged(8, 8))
