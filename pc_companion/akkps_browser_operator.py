@@ -348,6 +348,7 @@ class AkkpsBrowserOperator:
         self._boundary_pre_save_signature = None
         self._boundary_pre_save_plot_id = None
         self._pending_boundary_reopen = None
+        self._boundary_reopen_in_progress = False
         self._pending_document_upload = None
         self._pending_boundary_upload = None
 
@@ -364,6 +365,10 @@ class AkkpsBrowserOperator:
         self._last_repeater_snapshot = None
         self._pending_document_upload = None
         self._pending_boundary_upload = None
+        if not self._boundary_reopen_in_progress:
+            self._pending_boundary_reopen = None
+            self._boundary_pre_save_signature = None
+            self._boundary_pre_save_plot_id = None
 
     def start(self, start_url: str = DEFAULT_HOME):
         validate_runner_url(start_url)
@@ -1344,7 +1349,11 @@ class AkkpsBrowserOperator:
         if not plot_id_before or not _pending_boundary_reopen_matches(
                 self._pending_boundary_reopen, record_id, plot_id_before, before_url):
             raise RuntimeError("Reopen requires the exact Record ID from the immediately preceding verified upload on this same Plot page.")
-        self.page.reload(wait_until="domcontentloaded", timeout=30000)
+        self._boundary_reopen_in_progress = True
+        try:
+            self.page.reload(wait_until="domcontentloaded", timeout=30000)
+        finally:
+            self._boundary_reopen_in_progress = False
         self.page.wait_for_timeout(900)
         validate_runner_url(self.page.url)
         after = urlparse(self.page.url)
