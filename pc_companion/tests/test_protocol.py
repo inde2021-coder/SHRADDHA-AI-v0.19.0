@@ -114,6 +114,10 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsNone(remote_action_approval_summary("", {"kind": "home"}))
         self.assertIsNone(remote_action_approval_summary("peer", {"kind": "exec"}))
 
+    def test_unimplemented_remote_kinds_are_rejected(self):
+        self.assertIsNone(validate_remote_action({"kind": "screenshot"}))
+        self.assertIsNone(validate_remote_action({"kind": "web_search", "query": "AKKPS"}))
+
     def test_unknown_action_is_rejected(self):
         self.assertIsNone(validate_remote_action({"kind": "exec", "command": "calc.exe"}))
 
