@@ -343,7 +343,7 @@ class AkkpsBrowserWindow:
             result = self.operator.upload_boundary_kml_after_confirmation(label)
             if result.get("boundary_upload_verified"):
                 record_id = str(result.get("record_id") or "")
-                self.status.set("AKKPS boundary upload response verified • Record ID: " + record_id)
+                self.status.set("AKKPS boundary response verified • Record ID: " + record_id + " • Plot ID: " + str(result.get("plot_id")) + " • relation: " + str(result.get("plot_id_match_source")))
                 if messagebox.askyesno(
                     "Re-open saved Plot map",
                     "AKKPS returned success and a record ID. Reload the same authenticated Plot page now and inspect the map again?",
