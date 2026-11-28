@@ -11,7 +11,7 @@ class AkkpsSensitiveFieldPolicyTest {
             assertTrue(AkkpsSensitiveFieldPolicy.isSensitive(type, "Field"))
         }
         for (label in listOf("Password", "OTP", "One-time code", "PIN", "CVV", "CAPTCHA",
-            "Security Code", "Verification Code", "Recovery Phrase", "पासवर्ड", "ओटीपी", "पिन")) {
+            "Security Code", "Verification Code", "Recovery Phrase", "पासवर्ड", "ओटीपी", "पिन", "कैप्चा", "सुरक्षा कोड", "सत्यापन कोड", "गुप्त कुंजी")) {
             assertTrue(label, AkkpsSensitiveFieldPolicy.isSensitive("text", label))
         }
     }
