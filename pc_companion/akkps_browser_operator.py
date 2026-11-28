@@ -778,7 +778,7 @@ class AkkpsBrowserOperator:
         }
 
     def choose_autocomplete_option(self, field_label: str, query: str, exact_option: str):
-        """Choose one exact visible autocomplete suggestion after a user-reviewed query."""
+        """Choose an exact suggestion only from the listbox explicitly owned by this field."""
         field_label = " ".join(str(field_label or "").split())
         query = str(query or "").strip()
         exact_option = " ".join(str(exact_option or "").split())
@@ -797,18 +797,39 @@ class AkkpsBrowserOperator:
         if field.count() != 1 or not field.first.is_visible() or not field.first.is_enabled():
             raise RuntimeError("Autocomplete field is missing, ambiguous or disabled.")
         field.first.fill(query)
-        suggestions = self.page.get_by_role("option", name=exact_option, exact=True)
-        count = suggestions.count()
-        if count != 1 or not suggestions.first.is_visible() or not suggestions.first.is_enabled():
-            raise RuntimeError("The exact autocomplete suggestion is not uniquely visible; nothing was selected.")
-        suggestions.first.click()
         self.page.wait_for_timeout(150)
-        still_visible = self.page.get_by_role("option", name=exact_option, exact=True).count()
+        selection = field.first.evaluate("""(e, expected) => {
+            const norm = s => String(s || '').normalize('NFKC').replace(/\\s+/g, ' ').trim().toLocaleLowerCase();
+            const ids = [...new Set([
+                ...(e.getAttribute('aria-controls') || '').split(/\\s+/),
+                ...(e.getAttribute('aria-owns') || '').split(/\\s+/)
+            ].filter(Boolean))];
+            if (!ids.length) return {status: 'suggestion_panel_unlinked'};
+            const panels = ids.map(id => document.getElementById(id)).filter(Boolean);
+            if (!panels.length) return {status: 'suggestion_panel_missing'};
+            const options = panels.flatMap(panel => [
+                ...(panel.matches('[role="option"]') ? [panel] : []),
+                ...panel.querySelectorAll('[role="option"]')
+            ]).filter(option => option.getClientRects().length &&
+                getComputedStyle(option).display !== 'none' &&
+                getComputedStyle(option).visibility !== 'hidden' &&
+                norm(option.innerText || option.getAttribute('aria-label')) === norm(expected));
+            if (options.length !== 1) return {status: 'option_ambiguous', count: options.length};
+            options[0].click();
+            return {status: 'clicked'};
+        }""", exact_option)
+        if selection.get("status") != "clicked":
+            raise RuntimeError(
+                "The exact suggestion was not uniquely available in this field's linked panel: " +
+                str(selection.get("status"))
+            )
+        self.page.wait_for_timeout(150)
         selected_value = field.first.evaluate("(e) => String(e.value || '').trim()")
-        if still_visible or selected_value.casefold() != exact_option.casefold():
+        if selected_value.casefold() != exact_option.casefold():
             raise RuntimeError("Autocomplete selection could not be verified from the selected field value; review it manually.")
         return {"field": field_label, "selected_option": exact_option,
-                "selection_verified": True, "submitted": False}
+                "selection_verified": True, "suggestion_panel_scoped": True,
+                "submitted": False}
 
     def attach_document(self, field_label: str, file_path: str | Path):
         """Attach a user-selected document to one exact file input; does not upload/submit."""
