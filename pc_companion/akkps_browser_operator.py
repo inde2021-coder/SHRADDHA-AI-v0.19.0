@@ -13,6 +13,7 @@ from urllib.parse import unquote, urlparse
 import json
 import re
 import hashlib
+import time
 
 ALLOWED_HOSTS = {"www.akkps.ngo", "akkps.ngo"}
 DEFAULT_HOME = "https://www.akkps.ngo"
@@ -119,11 +120,15 @@ def _is_distinct_boundary_record_id(record_id: str | None, plot_id: str | None) 
     return bool(record and plot and record != plot)
 
 
-def _pending_boundary_reopen_matches(pending, record_id: str, plot_id: str, page_url: str) -> bool:
-    """Bind a reopen request to the exact verified upload and unchanged Plot URL."""
+def _pending_boundary_reopen_matches(pending, record_id: str, plot_id: str, page_url: str, now: float | None = None) -> bool:
+    """Bind a reopen request to the exact recent upload and unchanged Plot URL."""
+    if not isinstance(pending, dict) or not record_id or not plot_id or not page_url:
+        return False
+    created_at = pending.get("created_at")
+    current = time.monotonic() if now is None else now
     return (
-        isinstance(pending, dict) and
-        bool(record_id and plot_id and page_url) and
+        isinstance(created_at, (int, float)) and
+        0 <= current - created_at <= 600 and
         pending.get("record_id") == record_id and
         pending.get("plot_id") == plot_id and
         pending.get("page_url") == page_url
@@ -1199,7 +1204,7 @@ class AkkpsBrowserOperator:
         )
         verified = _is_distinct_boundary_record_id(record_id, route_plot_id) and plot_match
         self._pending_boundary_reopen = (
-            {"record_id": record_id, "plot_id": route_plot_id, "page_url": self.page.url}
+            {"record_id": record_id, "plot_id": route_plot_id, "page_url": self.page.url, "created_at": time.monotonic()}
             if verified else None
         )
         return {
