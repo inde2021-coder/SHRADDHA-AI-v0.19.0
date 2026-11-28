@@ -7,7 +7,7 @@ import java.util.Locale
 internal object AkkpsSubmitTargetPolicy {
     private fun normalize(value: String): String =
         Normalizer.normalize(value, Normalizer.Form.NFKC)
-            .trim().lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .trim().lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ")
             .replace(Regex("\\s+"), " ").trim()
 
     fun hasValidKeys(keys: List<String>): Boolean {
