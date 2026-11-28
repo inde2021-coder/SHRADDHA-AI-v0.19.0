@@ -297,6 +297,7 @@ class AkkpsBrowserOperator:
         self._last_repeater_snapshot = None
         self._boundary_pre_save_signature = None
         self._boundary_pre_save_plot_id = None
+        self._pending_boundary_reopen = None
         self._pending_document_upload = None
 
     @property
@@ -1154,6 +1155,7 @@ class AkkpsBrowserOperator:
         route_plot_id = _runner_plot_route_id(self.page.url)
         self._boundary_pre_save_signature, pre_save_path_count = self._visible_polygon_render_fingerprint()
         self._boundary_pre_save_plot_id = route_plot_id
+        self._pending_boundary_reopen = None
         clicked = False
         try:
             with self.page.expect_response(
@@ -1167,6 +1169,7 @@ class AkkpsBrowserOperator:
                 clicked = True
             response = response_info.value
         except Exception:
+            self._pending_boundary_reopen = None
             return {
                 "clicked": clicked, "boundary_upload_verified": False,
                 "outcome": "uncertain", "automatic_retry": False,
@@ -1184,6 +1187,10 @@ class AkkpsBrowserOperator:
             payload, response.url, route_plot_id
         )
         verified = _is_distinct_boundary_record_id(record_id, route_plot_id) and plot_match
+        self._pending_boundary_reopen = (
+            {"record_id": record_id, "plot_id": route_plot_id, "page_url": self.page.url}
+            if verified else None
+        )
         return {
             "clicked": True, "http_status": response.status,
             "boundary_upload_verified": verified, "record_id": record_id,
@@ -1208,8 +1215,10 @@ class AkkpsBrowserOperator:
         if not (route == "/runner/plots" or route.startswith("/runner/plots/")):
             raise RuntimeError("Open the same AKKPS Runner Plot page before reopening the saved boundary.")
         plot_id_before = _runner_plot_route_id(before_url)
-        if not plot_id_before:
-            raise RuntimeError("The current URL does not identify one exact Plot record; reopen verification is blocked.")
+        pending = self._pending_boundary_reopen
+        if (not plot_id_before or not pending or pending.get("record_id") != record_id or
+                pending.get("plot_id") != plot_id_before or pending.get("page_url") != before_url):
+            raise RuntimeError("Reopen requires the exact Record ID from the immediately preceding verified upload on this same Plot page.")
         self.page.reload(wait_until="domcontentloaded", timeout=30000)
         self.page.wait_for_timeout(900)
         validate_runner_url(self.page.url)
@@ -1228,6 +1237,7 @@ class AkkpsBrowserOperator:
         fingerprint_matches = bool(self._boundary_pre_save_plot_id == plot_id_before and before_signature and after_signature and before_signature == after_signature)
         self._boundary_pre_save_signature = None
         self._boundary_pre_save_plot_id = None
+        self._pending_boundary_reopen = None
         return {
             "reopened": True, "same_plot_route": True, "plot_id": plot_id_before,
             "record_id": record_id, "map_count_after_reload": map_count,
