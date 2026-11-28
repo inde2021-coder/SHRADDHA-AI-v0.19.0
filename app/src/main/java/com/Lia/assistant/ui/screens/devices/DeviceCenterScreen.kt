@@ -323,7 +323,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     value = commandText,
                     onValueChange = { commandText = it.take(500) },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = "जैसे: Open Notepad, volume 50, scroll down, type Hello"
+                    placeholder = "जैसे: Open Notepad, akkps map inspect, akkps awd add Drying events | Add row"
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     NovaButton(
@@ -349,7 +349,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     )
                 }
                 Text(
-                    "एक ही जगह बोलकर या लिखकर PC चलाएँ। उदाहरण: “desktop दिखाओ”, “Notepad खोलो”, “ऊपर scroll करो”, “type नमस्ते”, “volume 40”. हर control PC पर आपकी अनुमति के बाद ही चलेगा।",
+                    "बोलकर या लिखकर PC चलाएँ। AKKPS उदाहरण: “akkps map inspect”, “akkps autocomplete Village | Jabalpur | Jabalpur”, “akkps map draw Draw polygon”, “akkps boundary reopen BOUNDARY-ID”. AWD fill के लिए “akkps awd fill {\\\"Start date\\\":\\\"2026-11-28\\\"}”. हर action पर Windows PC की अलग अनुमति जरूरी है।",
                     color = colors.textSecondary, fontSize = 10.sp
                 )
             }
