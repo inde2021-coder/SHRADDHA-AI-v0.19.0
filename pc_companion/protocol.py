@@ -169,7 +169,7 @@ def validate_remote_action(action):
             clean["values"] = normalized
         elif operation == "autocomplete":
             field, query, option = safe_label("field"), safe_label("query", 160), safe_label("option", 160)
-            if not field or not query or not option:
+            if not field or not query or len(query) < 2 or not option:
                 return None
             clean.update(field=field, query=query, option=option)
         elif operation == "activate_map_tool":
