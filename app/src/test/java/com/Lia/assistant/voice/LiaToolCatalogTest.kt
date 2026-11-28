@@ -20,6 +20,10 @@ class LiaToolCatalogTest {
         val pcTool = (0 until declarations.length()).mapNotNull { declarations.optJSONObject(it) }
             .first { it.optString("name") == "control_paired_pc" }
         val description = pcTool.optString("description")
+        val pcParams = pcTool.optJSONObject("parameters")?.optJSONObject("properties")
+        assertTrue(pcParams?.has("operation") == true)
+        assertTrue(pcParams?.has("values") == true)
+        assertTrue(pcParams?.has("record_id") == true)
         assertTrue(description.contains("akkps_open"))
         assertTrue(description.contains("akkps_runner"))
         assertTrue(description.contains("akkps_inspect"))
