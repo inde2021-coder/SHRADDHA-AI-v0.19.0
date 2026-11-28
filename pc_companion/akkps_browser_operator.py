@@ -279,7 +279,7 @@ class FieldInfo:
     disabled: bool
     read_only: bool = False
     multiple: bool = False
-    options: tuple[str, ...] = ()
+    option_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -481,7 +481,7 @@ class AkkpsBrowserOperator:
                 label=label, name=item.get("name", ""), input_type=kind,
                 required=bool(item.get("required")), disabled=bool(item.get("disabled")),
                 read_only=bool(item.get("readOnly")), multiple=bool(item.get("multiple")),
-                options=tuple(" ".join(str(option).split())[:120] for option in item.get("options", ())[:80]),
+                option_count=max(0, min(int(item.get("optionCount", 0) or 0), 200)),
             ))
         safe_url, safe_title = _safe_runner_location(data["url"])
         safe_links = []
@@ -583,10 +583,20 @@ class AkkpsBrowserOperator:
                 raise RuntimeError(f"Field {label!r} is disabled or read-only.")
             if field.multiple or field.input_type in SENSITIVE_TYPES or field.input_type in UNFILLABLE_TYPES or field.input_type in {"checkbox", "radio"}:
                 raise RuntimeError(f"Field {label!r} is not an auto-fillable text/select field.")
-            if field.input_type == "select" and str(value) not in field.options:
-                raise RuntimeError(f"Value {value!r} is not an exact visible option for {label!r}.")
+            if field.input_type == "select":
+                forms = self.page.locator("form:visible")
+                if forms.count() != 1:
+                    raise RuntimeError("The page form changed during dropdown validation.")
+                option_field = forms.first.get_by_label(field.label, exact=True)
+                if option_field.count() == 0:
+                    option_field = forms.first.get_by_placeholder(field.label, exact=True)
+                if option_field.count() != 1:
+                    raise RuntimeError(f"Dropdown {label!r} is missing or ambiguous.")
+                options = [" ".join(text.split()) for text in option_field.locator("option").all_text_contents()]
+                if str(value) not in options:
+                    raise RuntimeError(f"Value {value!r} is not an exact visible option for {label!r}.")
             preview.append({"field": field.label, "value": str(value), "required": field.required,
-                            "available_options": list(field.options) if field.input_type == "select" else []})
+                            "option_count": field.option_count if field.input_type == "select" else 0})
         return {"page": inventory.title, "url": inventory.url, "changes": preview,
                 "requires_user_confirmation": True, "submitted": False}
 
