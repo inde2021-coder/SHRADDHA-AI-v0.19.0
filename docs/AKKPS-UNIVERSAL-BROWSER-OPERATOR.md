@@ -28,6 +28,8 @@ From the paired Android PC command surface, these commands are supported:
 - `Inspect AKKPS` — return a bounded inventory of visible page structure.
 - `Open AKKPS Farmers`, `Open AKKPS Plots`, `Open AKKPS AWD Reports`, `Open AKKPS Profile`, or `Open AKKPS Data Sync` — navigate only to the exact allow-listed Runner module routes.
 
+The paired Android-to-Windows command protocol intentionally exposes only portal open, Runner open, page inspection and allow-listed module navigation. The detailed Windows AWD repeated-row, autocomplete, document upload and map Draw/Edit/KML actions are currently operated from the Windows AKKPS Operator window after local user review; they are not remote `control_paired_pc` command kinds. Android's dedicated Runner has its own corresponding on-device workflows. Do not describe these page-specific Windows actions as remotely callable until a separately reviewed command schema and local confirmation path are implemented.
+
 Every remote command still requires the Windows companion's local approval. Submit is a separate local confirmation. The Windows operator reports record server verification only when it observes an approved-origin POST/PUT/PATCH response with a 2xx status, an explicit success indicator and a record ID. Document upload verification separately requires a document/file/attachment ID and the exact selected field/file. Otherwise the result remains uncertain and the operator warns against retrying until the record list is checked.
 
 ## Page-specific AWD, autocomplete and document workflows
