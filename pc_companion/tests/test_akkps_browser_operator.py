@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 
-from pc_companion.akkps_browser_operator import AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id, _is_approved_akkps_api_url, _repeater_row_shape_unchanged, _pending_boundary_reopen_matches
+from pc_companion.akkps_browser_operator import AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id, _is_approved_akkps_api_url, _repeater_row_shape_unchanged, _pending_boundary_reopen_matches, _pending_boundary_upload_matches
 
 
 class AkkpsBrowserOperatorTests(unittest.TestCase):
@@ -16,6 +16,34 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
     def test_rejects_credentials_in_url(self):
         with self.assertRaises(ValueError):
             validate_akkps_url("https://user:pass@www.akkps.ngo")
+
+    def test_kml_upload_requires_same_recent_field_file_plot_and_page(self):
+        pending = {
+            "field_label": "Plot boundary KML",
+            "file_name": "PLOT-42-boundary.kml",
+            "file_size": 512,
+            "file_mtime_ms": 123456,
+            "page_url": "https://www.akkps.ngo/runner/plots/PLOT-42",
+            "plot_id": "PLOT-42",
+            "created_at": 100.0
+        }
+        metadata = [{"name": "PLOT-42-boundary.kml", "size": 512, "last_modified": 123456}]
+        self.assertTrue(_pending_boundary_upload_matches(
+            pending, "Plot boundary KML", metadata, pending["page_url"], "PLOT-42", now=120.0
+        ))
+        self.assertFalse(_pending_boundary_upload_matches(
+            pending, "Different field", metadata, pending["page_url"], "PLOT-42", now=120.0
+        ))
+        self.assertFalse(_pending_boundary_upload_matches(
+            pending, "Plot boundary KML", metadata, pending["page_url"], "PLOT-43", now=120.0
+        ))
+        changed_file = [{"name": "PLOT-42-boundary.kml", "size": 513, "last_modified": 123456}]
+        self.assertFalse(_pending_boundary_upload_matches(
+            pending, "Plot boundary KML", changed_file, pending["page_url"], "PLOT-42", now=120.0
+        ))
+        self.assertFalse(_pending_boundary_upload_matches(
+            pending, "Plot boundary KML", metadata, pending["page_url"], "PLOT-42", now=701.0
+        ))
 
     def test_boundary_reopen_requires_exact_pending_upload_record_plot_and_url(self):
         pending = {
