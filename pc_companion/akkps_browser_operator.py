@@ -166,8 +166,10 @@ def _simple_polygon_ring(ring: list[tuple[float, float]]) -> bool:
     def intersects(a, b, c, d):
         o1, o2 = orientation(a, b, c), orientation(a, b, d)
         o3, o4 = orientation(c, d, a), orientation(c, d, b)
-        if ((o1 > 1e-12 and o2 < -1e-12) or (o1 < -1e-12 and o2 > 1e-12)) and \\
-           ((o3 > 1e-12 and o4 < -1e-12) or (o3 < -1e-12 and o4 > 1e-12)):
+        if (
+            ((o1 > 1e-12 and o2 < -1e-12) or (o1 < -1e-12 and o2 > 1e-12)) and
+            ((o3 > 1e-12 and o4 < -1e-12) or (o3 < -1e-12 and o4 > 1e-12))
+        ):
             return True
         return ((abs(o1) <= 1e-12 and on_segment(a, b, c)) or
                 (abs(o2) <= 1e-12 and on_segment(a, b, d)) or
