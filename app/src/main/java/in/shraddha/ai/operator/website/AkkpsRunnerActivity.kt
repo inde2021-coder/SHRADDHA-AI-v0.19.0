@@ -2779,6 +2779,8 @@ Return exact JSON only. Do not include prose or markdown."""
             pendingDocumentFieldLabel = null
             if (selected.isNullOrEmpty()) {
                 pendingDocumentUploadFieldLabel = null
+                pendingDocumentUploadPreparedAt = 0L
+                pendingDocumentUploadPageUrl = null
                 status.text = "Document picker रद्द हुआ; कोई file attach नहीं हुई।"
             } else if (!fieldLabel.isNullOrBlank()) {
                 val verify = """
@@ -2791,8 +2793,9 @@ Return exact JSON only. Do not include prose or markdown."""
                         const labels=[...(e.labels||[])].map(x=>x.innerText||"");
                         const ids=(e.getAttribute("aria-labelledby")||"").split(/\s+/).filter(Boolean);
                         labels.push(...ids.map(id=>document.getElementById(id)?.innerText||""));
+                        labels.push(e.closest("label")?.innerText||"");
                         labels.push(e.getAttribute("aria-label")||"",e.name||"",e.id||"");
-                        return labels.map(norm).some(x=>x===key || x.includes(key));
+                        return labels.map(norm).some(x=>x===key);
                       });
                       if(matches.length!==1) return JSON.stringify({attached:false});
                       const names=[...(matches[0].files||[])].map(f=>f.name).filter(Boolean);
@@ -2804,6 +2807,7 @@ Return exact JSON only. Do not include prose or markdown."""
                     if (result?.optBoolean("attached") == true) {
                         pendingDocumentUploadFieldLabel = fieldLabel
                         pendingDocumentUploadPreparedAt = System.currentTimeMillis()
+                        pendingDocumentUploadPageUrl = web.url.orEmpty()
                         status.text = "$fieldLabel में ${result.optString("name")} file attach हुई। अभी AKKPS पर upload नहीं हुई; Upload अलग से करें।"
                     } else {
                         status.text = "File picker से selection लौटी, लेकिन $fieldLabel field में attachment verify नहीं हुई। Upload न करें; manually जाँचें।"
