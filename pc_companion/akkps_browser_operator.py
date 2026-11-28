@@ -56,11 +56,24 @@ def _is_explicit_submit_label(label: str) -> bool:
     }
 
 
+def _is_approved_akkps_api_url(url: str) -> bool:
+    """Accept HTTPS API responses only from the AKKPS root domain or its true subdomains."""
+    try:
+        parsed = urlparse(str(url or ""))
+        host = (parsed.hostname or "").casefold()
+        return (
+            parsed.scheme == "https" and
+            (host == "akkps.ngo" or host.endswith(".akkps.ngo")) and
+            parsed.port in (None, 443) and
+            not parsed.username and not parsed.password
+        )
+    except ValueError:
+        return False
+
+
 def verified_record_response(method: str, url: str, status: int, payload):
     """Return a record ID only for a successful, approved-origin Runner write response."""
-    try:
-        validate_akkps_url(url)
-    except ValueError:
+    if not _is_approved_akkps_api_url(url):
         return None
     if str(method or "").upper() not in {"POST", "PUT", "PATCH"}:
         return None
@@ -947,14 +960,13 @@ class AkkpsBrowserOperator:
             raise RuntimeError("Exact Upload control is missing, ambiguous or disabled.")
         if (button.first.get_attribute("type") or "").casefold() != "button":
             raise RuntimeError("Upload control may submit the whole record; refusing this action.")
-        origin = urlparse(self.page.url).netloc.casefold()
         response = None
         clicked = False
         try:
             with self.page.expect_response(
                 lambda item: (
                     item.request.method.upper() in {"POST", "PUT"} and
-                    urlparse(item.url).netloc.casefold() == origin and
+                    _is_approved_akkps_api_url(item.url) and
                     bool(re.search(r"(upload|document|attachment|file)", urlparse(item.url).path, re.I))
                 ), timeout=20000
             ) as response_info:
@@ -1130,13 +1142,12 @@ class AkkpsBrowserOperator:
         route_plot_id = _runner_plot_route_id(self.page.url)
         self._boundary_pre_save_signature, pre_save_path_count = self._visible_polygon_render_fingerprint()
         self._boundary_pre_save_plot_id = route_plot_id
-        origin = urlparse(self.page.url).netloc.casefold()
         clicked = False
         try:
             with self.page.expect_response(
                 lambda item: (
                     item.request.method.upper() in {"POST", "PUT", "PATCH"} and
-                    urlparse(item.url).netloc.casefold() == origin and
+                    _is_approved_akkps_api_url(item.url) and
                     bool(re.search(r"(boundary|plot|map|kml)", urlparse(item.url).path, re.I))
                 ), timeout=25000
             ) as response_info:
