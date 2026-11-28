@@ -1,6 +1,7 @@
 package com.Lia.assistant.voice
 
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class LiaToolCatalogTest {
@@ -23,5 +24,7 @@ class LiaToolCatalogTest {
         assertTrue(description.contains("akkps_runner"))
         assertTrue(description.contains("akkps_inspect"))
         assertTrue(description.contains("akkps_module"))
+        assertFalse("Catalog must not advertise unsupported screenshot actions", description.contains("screenshot"))
+        assertFalse("Catalog must not advertise unsupported web_search actions", description.contains("web_search"))
     }
 }
