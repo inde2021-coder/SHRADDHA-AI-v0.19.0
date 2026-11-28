@@ -111,6 +111,12 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
         self.assertEqual(verified_record_response("POST", endpoint, 201, payload), "BOUNDARY-7")
         self.assertEqual(boundary_response_matches_plot(payload, endpoint, "PLOT-101"),
                          (True, "response_plot_id"))
+        nested_payload = {"success": True, "data": {
+            "boundary": {"id": "BOUNDARY-9", "plotId": "PLOT-101"}
+        }}
+        self.assertEqual(verified_record_response("POST", endpoint, 201, nested_payload), "BOUNDARY-9")
+        self.assertEqual(boundary_response_matches_plot(nested_payload, endpoint, "PLOT-101"),
+                         (True, "response_plot_id"))
         self.assertEqual(boundary_response_matches_plot(
             {"success": True, "recordId": "BOUNDARY-7", "plotId": "PLOT-102"},
             endpoint, "PLOT-101"
