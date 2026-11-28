@@ -1382,6 +1382,8 @@ class AkkpsRunnerActivity : Activity() {
               const last=recent.sort((a,b)=>Number(b.at)-Number(a.at))[0]||null;
               return JSON.stringify(last?{
                 verified:true, recordId:String(last.recordId).slice(0,100),
+                plotId:String(last.plotId||plotId).slice(0,100),
+                plotIdMatchSource:String(last.plotId||'').trim()?'response_plot_id':'exact_endpoint_path_segment',
                 path:String(last.path).slice(0,180), httpStatus:Number(last.httpStatus)
               }:{verified:false});
             })()
@@ -1398,10 +1400,10 @@ class AkkpsRunnerActivity : Activity() {
                 pendingBoundaryReopenPlotId = currentPlotId
                 pendingBoundaryReopenUrl = web.url.orEmpty()
                 pendingBoundaryReopenAfterLoad = false
-                status.text = "AKKPS boundary write response verified • Record ID: $recordId • अब AKKPS Map Reopen दबाकर reload के बाद जाँचें।"
+                status.text = "AKKPS boundary response verified • Record ID: $recordId • Plot ID: " + result.optString("plotId") + " • संबंध: " + result.optString("plotIdMatchSource") + " • अब Map Reopen दबाएँ।"
                 AlertDialog.Builder(this)
                     .setTitle("Boundary server response verified")
-                    .setMessage("AKKPS ने 2xx success response और Record ID $recordId दिया। अब AKKPS Map Reopen दबाएँ; पेज reload होगा और map/layer evidence दोबारा जाँचा जाएगा।")
+                    .setMessage("AKKPS ने 2xx success response, Record ID $recordId और Plot ID " + result.optString("plotId") + " का संबंध verify किया (" + result.optString("plotIdMatchSource") + ")। अब AKKPS Map Reopen दबाएँ; पेज reload होगा और map/layer evidence दोबारा जाँचा जाएगा।")
                     .setPositiveButton("ठीक है", null)
                     .show()
             } else {
