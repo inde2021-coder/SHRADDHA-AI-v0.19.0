@@ -19,9 +19,15 @@ internal object AkkpsRunnerSubmitIntentPolicy {
             .trim()
 
     private fun finalSegment(raw: String): Pair<String, Int> {
-        val separator = maxOf(raw.lastIndexOf(';'), raw.lastIndexOf('\n'))
-        return if (separator >= 0) raw.substring(separator + 1).trim() to separator
-        else raw.trim() to -1
+        val hardSeparator = maxOf(raw.lastIndexOf(';'), raw.lastIndexOf('\n'))
+        if (hardSeparator >= 0) return raw.substring(hardSeparator + 1).trim() to hardSeparator
+        // A comma may separate a standalone voice instruction, but never split an assignment
+        // value where commas are ordinary data.
+        if ('=' !in raw && ':' !in raw) {
+            val softSeparator = maxOf(raw.lastIndexOf(','), raw.lastIndexOf('，'), raw.lastIndexOf('、'))
+            if (softSeparator >= 0) return raw.substring(softSeparator + 1).trim() to softSeparator
+        }
+        return raw.trim() to -1
     }
 
     fun isExplicit(raw: String): Boolean {
