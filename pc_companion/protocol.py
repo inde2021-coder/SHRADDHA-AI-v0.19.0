@@ -72,7 +72,7 @@ def validate_remote_action(action):
         "akkps_runner": {"kind"},
         "akkps_inspect": {"kind"},
         "akkps_module": {"kind", "module"},
-        "akkps_workflow": {"kind", "operation", "section", "button", "values", "field", "query", "option", "tool"},
+        "akkps_workflow": {"kind", "operation", "section", "button", "values", "field", "query", "option", "tool", "record_id"},
     }
     if set(action) - allowed_fields[kind]:
         return None
@@ -138,7 +138,7 @@ def validate_remote_action(action):
         operations = {
             "inspect_map", "verify_map_layers", "add_awd_row", "fill_awd_row",
             "autocomplete", "activate_map_tool", "attach_document", "upload_document",
-            "attach_boundary_kml", "upload_boundary_kml"
+            "attach_boundary_kml", "upload_boundary_kml", "reopen_plot_after_boundary_upload"
         }
         if operation not in operations:
             return None
@@ -197,6 +197,11 @@ def validate_remote_action(action):
                     re.search(r"(submit|delete|remove|clear|जमा|सबमिट|हटाएं)", button, re.I)):
                 return None
             clean["button"] = button
+        elif operation == "reopen_plot_after_boundary_upload":
+            record_id = safe_label("record_id", 120)
+            if not record_id or not re.fullmatch(r"[A-Za-z0-9_-]{1,120}", record_id):
+                return None
+            clean["record_id"] = record_id
     elif kind == "scroll":
         amount = action.get("amount", 5)
         if not isinstance(amount, int) or isinstance(amount, bool) or not -20 <= amount <= 20 or amount == 0:
