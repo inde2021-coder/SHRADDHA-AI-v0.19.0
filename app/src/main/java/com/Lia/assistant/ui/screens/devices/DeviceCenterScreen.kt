@@ -323,7 +323,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     text = "Request PC Control",
                     onClick = {
                         status = if (DeviceLinkManager.requestRemoteControl(peer.id, 5)) {
-                            "PC पर approval दें। Approval के बाद voice/text commands काम करेंगे।"
+                            "Windows PC पर “Allow paired-device PC + AKKPS actions” चालू करके request approve करें। उसके बाद हर command पर अलग approval आएगा।"
                         } else "Request नहीं भेजा गया। Connection जाँचें।"
                     },
                     enabled = connected && peer.online && peerTrusted,
