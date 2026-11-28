@@ -8,7 +8,7 @@ object AkkpsFieldAliasCatalog {
     private val aliases = mapOf(
         "survey number" to "surveyNumber", "survey no" to "surveyNumber", "खसरा नंबर" to "surveyNumber", "सर्वे नंबर" to "surveyNumber",
         "plot number" to "plotNumber", "plot no" to "plotNumber", "प्लॉट नंबर" to "plotNumber",
-        "village" to "village", "village block" to "villageBlockNumber", "गाँव" to "villageBlockNumber", "गांव" to "villageBlockNumber",
+        "village" to "village", "गाँव" to "village", "गांव" to "village", "village block" to "villageBlockNumber",
         "remarks" to "remarks", "टिप्पणी" to "remarks",
         "total land area" to "totalLandAreaAcres", "total land area acres" to "totalLandAreaAcres", "कुल भूमि क्षेत्र" to "totalLandAreaAcres",
         "paddy area" to "paddyAreaCoveredAcres", "paddy area covered" to "paddyAreaCoveredAcres", "paddy area covered acres" to "paddyAreaCoveredAcres", "धान क्षेत्र" to "paddyAreaCoveredAcres",
