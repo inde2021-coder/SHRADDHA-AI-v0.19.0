@@ -80,6 +80,10 @@ class PcCommandInterpreterTest {
         assertEquals("fill_awd_row", parsed.getString("operation"))
         assertEquals("2026-11-28", parsed.getJSONObject("values").getString("Start date"))
         assertFalse(PcCommandInterpreter.parse("akkps awd fill {bad json}").isSuccess)
+        val longValue = "x".repeat(700)
+        val longCommand = "akkps awd fill {\\n  \\"Drying remarks\\": \\"$longValue\\"\\n}"
+        val longParsed = PcCommandInterpreter.parse(longCommand).getOrThrow()
+        assertEquals(longValue, longParsed.getJSONObject("values").getString("Drying remarks"))
     }
 
     @Test fun rejectsUnknownAndSensitiveCommands() {
