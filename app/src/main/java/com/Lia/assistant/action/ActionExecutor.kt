@@ -107,6 +107,62 @@ object ActionExecutor {
                         if (module !in setOf("farmers", "plots", "awd reports", "profile", "data sync")) return result.put("status", "error").put("message", "Unknown AKKPS Runner module.")
                         action.put("module", module)
                     }
+                    "akkps_workflow" -> {
+                        val operation = args.optString("operation").trim().lowercase()
+                        val allowed = setOf("inspect_map", "verify_map_layers", "add_awd_row", "fill_awd_row", "autocomplete", "activate_map_tool", "attach_document", "upload_document", "attach_boundary_kml", "upload_boundary_kml")
+                        if (operation !in allowed) return result.put("status", "error").put("message", "Unsupported AKKPS workflow operation.")
+                        action.put("operation", operation)
+                        fun requiredText(key: String, limit: Int): String? {
+                            val value = args.optString(key).trim()
+                            val secret = Regex("(?i)\\b(password|passcode|otp|pin|cvv|captcha|security code|verification code|secret key)\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी")
+                            if (value.isBlank() || value.length > limit || secret.containsMatchIn(value)) return null
+                            return value
+                        }
+                        when (operation) {
+                            "add_awd_row" -> {
+                                val section = requiredText("section", 100) ?: return result.put("status", "error").put("message", "Exact AWD section required.")
+                                val button = requiredText("button", 80) ?: return result.put("status", "error").put("message", "Exact Add-row button label required.")
+                                action.put("section", section).put("button", button)
+                            }
+                            "fill_awd_row" -> {
+                                val values = args.optJSONObject("values") ?: return result.put("status", "error").put("message", "AWD field values object required.")
+                                if (values.length() !in 1..30) return result.put("status", "error").put("message", "Provide 1-30 AWD field values.")
+                                val cleanValues = JSONObject()
+                                val keys = values.keys()
+                                while (keys.hasNext()) {
+                                    val key = keys.next()
+                                    val label = key.trim()
+                                    val value = values.optString(key)
+                                    if (label.isBlank() || label.length > 100 || value.isBlank() || value.length > 2000 ||
+                                        Regex("(?i)\\b(password|passcode|otp|pin|cvv|captcha|security code|verification code|secret key)\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी").containsMatchIn(label + " " + value)) {
+                                        return result.put("status", "error").put("message", "Unsafe or invalid AWD field/value.")
+                                    }
+                                    cleanValues.put(label, value)
+                                }
+                                action.put("values", cleanValues)
+                            }
+                            "autocomplete" -> {
+                                val field = requiredText("field", 100) ?: return result.put("status", "error").put("message", "Exact autocomplete field label required.")
+                                val query = requiredText("query", 160) ?: return result.put("status", "error").put("message", "Autocomplete query required.")
+                                val option = requiredText("option", 160) ?: return result.put("status", "error").put("message", "Exact autocomplete option required.")
+                                action.put("field", field).put("query", query).put("option", option)
+                            }
+                            "activate_map_tool" -> {
+                                val tool = args.optString("tool").trim().lowercase()
+                                val button = requiredText("button", 100) ?: return result.put("status", "error").put("message", "Exact Draw/Edit button label required.")
+                                if (tool !in setOf("draw", "edit")) return result.put("status", "error").put("message", "Map tool must be draw or edit.")
+                                action.put("tool", tool).put("button", button)
+                            }
+                            "attach_document", "attach_boundary_kml" -> {
+                                val field = requiredText("field", 100) ?: return result.put("status", "error").put("message", "Exact document field label required.")
+                                action.put("field", field)
+                            }
+                            "upload_document", "upload_boundary_kml" -> {
+                                val button = requiredText("button", 100) ?: return result.put("status", "error").put("message", "Exact upload button label required.")
+                                action.put("button", button)
+                            }
+                        }
+                    }
                     "set_volume", "set_brightness" -> {
                         val percent = args.optInt("percent", -1)
                         if (percent !in 0..100) return result.put("status", "error").put("message", "PC percent 0 से 100 के बीच होना चाहिए।")
