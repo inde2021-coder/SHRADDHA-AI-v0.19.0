@@ -40,10 +40,24 @@ class AkkpsRunnerCommandParserTest {
     }
 
     @Test fun trailingSubmitAfterLastValueIsDetectedAndRemovedFromValue() {
-        val parsed = AkkpsRunnerCommandParser.parse("create farmer Farmer Name=Ram Kumar; Village=Rampur submit")
+        val parsed = AkkpsRunnerCommandParser.parse("create farmer Farmer Name=Ram Kumar; Village=Rampur; submit")
         assertTrue(parsed.issues.toString(), parsed.issues.isEmpty())
         assertEquals(listOf("Ram Kumar", "Rampur"), parsed.assignments.map { it.second })
         assertTrue(parsed.submit)
+    }
+
+    @Test fun submitLikeWordsInsideFieldValuesNeverTriggerSubmit() {
+        val submitValue = AkkpsRunnerCommandParser.parse("Remarks=Please submit this report")
+        assertFalse(submitValue.submit)
+        assertEquals("Please submit this report", submitValue.assignments.single().second)
+
+        val saveValue = AkkpsRunnerCommandParser.parse("Remarks=Please save the water")
+        assertFalse(saveValue.submit)
+        assertEquals("Please save the water", saveValue.assignments.single().second)
+
+        val trailingWord = AkkpsRunnerCommandParser.parse("Village=Rampur submit")
+        assertFalse(trailingWord.submit)
+        assertEquals("Rampur submit", trailingWord.assignments.single().second)
     }
 
     @Test fun preservesCommasInsideValues() {
