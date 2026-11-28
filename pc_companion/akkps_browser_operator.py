@@ -357,6 +357,14 @@ class AkkpsBrowserOperator:
             raise RuntimeError("Browser is not open. Start it and sign in manually first.")
         return self._page
 
+    def _on_main_frame_navigated(self, frame):
+        """Invalidate page-scoped pending form actions whenever the user changes page."""
+        if self._page is None or frame != self._page.main_frame:
+            return
+        self._last_repeater_snapshot = None
+        self._pending_document_upload = None
+        self._pending_boundary_upload = None
+
     def start(self, start_url: str = DEFAULT_HOME):
         validate_runner_url(start_url)
         if self._page is not None:
@@ -378,6 +386,7 @@ class AkkpsBrowserOperator:
                 viewport={"width": 1440, "height": 900},
             )
             self._page = self._context.pages[0] if self._context.pages else self._context.new_page()
+            self._page.on("framenavigated", self._on_main_frame_navigated)
             self._page.goto(start_url, wait_until="domcontentloaded", timeout=45000)
             return self.inventory()
         except Exception:
