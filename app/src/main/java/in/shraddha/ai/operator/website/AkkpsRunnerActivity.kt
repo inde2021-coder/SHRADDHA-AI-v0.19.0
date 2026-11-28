@@ -55,7 +55,6 @@ class AkkpsRunnerActivity : Activity() {
     private var pendingAwdRepeaterSection: String? = null
     private var pendingAwdRepeaterUrl: String? = null
     private var pendingAwdRepeaterBaseline = -1
-                        pendingAwdRepeaterExpectedCount = -1
     private var pendingAwdRepeaterExpectedCount = -1
     private var pendingAwdRepeaterSignature: String? = null
     private var pendingGeolocationCallback: android.webkit.GeolocationPermissions.Callback? = null
