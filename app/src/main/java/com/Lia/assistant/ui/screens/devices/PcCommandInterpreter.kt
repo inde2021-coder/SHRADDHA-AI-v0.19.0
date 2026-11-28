@@ -7,7 +7,8 @@ object PcCommandInterpreter {
     private val secretPattern = Regex("(?i)\\b(password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|security code|verification code|captcha|secret key|recovery phrase)\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी")
 
     fun parse(input: String): Result<JSONObject> = runCatching {
-        val command = input.trim().replace(Regex("\\s+"), " ")
+        val rawCommand = input.trim()
+        val command = rawCommand.replace(Regex("\\s+"), " ")
         require(command.isNotBlank()) { "पहले command लिखें या बोलें।" }
         require(command.length <= 500) { "Command बहुत लंबा है।" }
         val lower = command.lowercase()
