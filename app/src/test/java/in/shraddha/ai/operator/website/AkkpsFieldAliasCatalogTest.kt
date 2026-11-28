@@ -62,6 +62,14 @@ class AkkpsFieldAliasCatalogTest {
         }
     }
 
+    @Test fun distinguishesVillageFromVillageBlockNumberAliases() {
+        assertEquals("village", AkkpsFieldAliasCatalog.canonicalKey("Village"))
+        assertEquals("village", AkkpsFieldAliasCatalog.canonicalKey("गाँव"))
+        assertEquals("village", AkkpsFieldAliasCatalog.canonicalKey("गांव"))
+        assertEquals("villageBlockNumber", AkkpsFieldAliasCatalog.canonicalKey("Village / Block Number"))
+        assertEquals("villageBlockNumber", AkkpsFieldAliasCatalog.canonicalKey("गाँव ब्लॉक नंबर"))
+    }
+
     @Test fun normalisedLabelsAreRecognisedWithoutChangingUnknownFields() {
         assertTrue(AkkpsFieldAliasCatalog.isKnownAlias("  FARMER   CODE "))
         assertEquals("Custom Field", AkkpsFieldAliasCatalog.canonicalKey("Custom Field"))
