@@ -857,9 +857,13 @@ class AkkpsRunnerActivity : Activity() {
                       const key=norm(__QUERY__), label=norm(__LABEL__);
                       const forms=[...document.querySelectorAll("form")].filter(f=>f.getClientRects().length);
                       if(forms.length!==1) return JSON.stringify({status:"form_ambiguous"});
-                      const fields=[...forms[0].querySelectorAll("input:not([type]),input[type=text],input[type=search]")];
+                      const visible=e=>!!(e && e.getClientRects().length &&
+                        getComputedStyle(e).display!=="none" && getComputedStyle(e).visibility!=="hidden");
+                      const fields=[...forms[0].querySelectorAll("input:not([type]),input[type=text],input[type=search]")].filter(visible);
                       const fieldMatches=fields.filter(e=>{
                         const labels=[...(e.labels||[])].map(x=>x.innerText||"");
+                        const ids=(e.getAttribute("aria-labelledby")||"").split(/\\s+/).filter(Boolean);
+                        labels.push(...ids.map(id=>document.getElementById(id)?.innerText||""));
                         labels.push(e.placeholder||"",e.getAttribute("aria-label")||"");
                         return labels.map(norm).some(x=>x===label || x.includes(label));
                       });
