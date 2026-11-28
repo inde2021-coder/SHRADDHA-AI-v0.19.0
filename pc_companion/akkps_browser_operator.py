@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 import json
 import re
 import hashlib
@@ -74,7 +74,7 @@ def verified_record_response(method: str, url: str, status: int, payload):
     data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
     record_id = next((payload.get(key) or data.get(key) for key in
                       ("recordId", "boundaryId", "geometryId", "mapId",
-                       "farmerId", "plotId", "reportId", "id")
+                       "farmerId", "reportId", "id")
                       if payload.get(key) or data.get(key)), None)
     if not record_id:
         for parent in (payload.get("boundary"), payload.get("geometry"), payload.get("map"),
