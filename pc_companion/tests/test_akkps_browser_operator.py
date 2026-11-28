@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 
-from pc_companion.akkps_browser_operator import AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot
+from pc_companion.akkps_browser_operator import AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id
 
 
 class AkkpsBrowserOperatorTests(unittest.TestCase):
@@ -118,6 +118,13 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
         self.assertIsNone(verified_record_response(
             "POST", endpoint, 201, {"success": True, "plotId": "PLOT-101"}
         ))
+
+    def test_boundary_record_id_must_not_echo_parent_plot_id(self):
+        self.assertTrue(_is_distinct_boundary_record_id("BOUNDARY-7", "PLOT-101"))
+        self.assertFalse(_is_distinct_boundary_record_id("PLOT-101", "PLOT-101"))
+        self.assertFalse(_is_distinct_boundary_record_id(" plot-101 ", "PLOT-101"))
+        self.assertFalse(_is_distinct_boundary_record_id("", "PLOT-101"))
+        self.assertFalse(_is_distinct_boundary_record_id("BOUNDARY-7", ""))
 
     def test_kml_ring_validator_rejects_self_intersections_and_zero_area(self):
         self.assertTrue(_simple_polygon_ring([
