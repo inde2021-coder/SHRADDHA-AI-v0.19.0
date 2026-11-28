@@ -891,7 +891,7 @@ class AkkpsBrowserOperator:
         if count != 1:
             raise RuntimeError("Document selection could not be verified.")
         self._pending_document_upload = {
-            "field_label": label, "file_name": path.name, "page_url": self.page.url
+            "field_label": label, "file_name": path.name, "file_size": path.stat().st_size, "file_mtime_ms": path.stat().st_mtime_ns // 1_000_000, "page_url": self.page.url
         }
         return {"field": label, "file_name": path.name, "file_attached": True, "file_count": count,
                 "upload_submitted": False, "record_submitted": False}
@@ -926,8 +926,14 @@ class AkkpsBrowserOperator:
         if len(matches) != 1:
             raise RuntimeError("The exact previously selected document field is missing or ambiguous; upload blocked.")
         target_file = matches[0]
-        selected_names = target_file.evaluate("(e) => e.files ? [...e.files].map(f => f.name) : []")
-        if selected_names != [pending["file_name"]]:
+        selected_metadata = target_file.evaluate("""(e) => e.files ? [...e.files].map(f => ({
+            name: f.name, size: f.size, last_modified: f.lastModified
+        })) : []""")
+        expected_metadata = [{
+            "name": pending["file_name"], "size": pending["file_size"],
+            "last_modified": pending["file_mtime_ms"]
+        }]
+        if selected_metadata != expected_metadata:
             raise RuntimeError("The selected file no longer matches the reviewed document field/file; upload blocked.")
         button = forms.first.get_by_role("button", name=label, exact=True)
         if button.count() != 1 or not button.first.is_visible() or not button.first.is_enabled():
