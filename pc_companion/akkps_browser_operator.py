@@ -270,6 +270,7 @@ class AkkpsBrowserOperator:
         self._last_repeater_snapshot = None
         self._boundary_pre_save_signature = None
         self._boundary_pre_save_plot_id = None
+        self._pending_document_upload = None
 
     @property
     def page(self):
@@ -840,7 +841,14 @@ class AkkpsBrowserOperator:
         for index in range(candidates.count()):
             item = candidates.nth(index)
             accessible = item.get_attribute("aria-label") or item.get_attribute("name") or item.get_attribute("id") or ""
-            labels = item.evaluate("(e) => [...(e.labels || [])].map(x => (x.innerText || '').trim())")
+            labels = item.evaluate("""(e) => {
+                const values = [...(e.labels || [])].map(x => (x.innerText || '').trim());
+                const ids = (e.getAttribute('aria-labelledby') || '').split(/\\s+/).filter(Boolean);
+                values.push(...ids.map(id => document.getElementById(id)?.innerText || ''));
+                const wrapper = e.closest('label');
+                if (wrapper) values.push(wrapper.innerText || '');
+                return values;
+            }""")
             if label == accessible or label in labels:
                 matches.append(item)
         if len(matches) != 1:
@@ -861,7 +869,10 @@ class AkkpsBrowserOperator:
         count = target.evaluate("(e) => e.files ? e.files.length : 0")
         if count != 1:
             raise RuntimeError("Document selection could not be verified.")
-        return {"field": label, "file_attached": True, "file_count": count,
+        self._pending_document_upload = {
+            "field_label": label, "file_name": path.name, "page_url": self.page.url
+        }
+        return {"field": label, "file_name": path.name, "file_attached": True, "file_count": count,
                 "upload_submitted": False, "record_submitted": False}
 
     def upload_attached_document_after_confirmation(self, upload_button_label: str):
@@ -870,15 +881,33 @@ class AkkpsBrowserOperator:
         if not label or len(label) > 80 or SENSITIVE_LABEL.search(label) or _safe_action_label(label) != "Upload":
             raise ValueError("An exact visible Upload/Attach button label is required.")
         validate_runner_url(self.page.url)
+        pending = self._pending_document_upload
+        if not pending or pending.get("page_url") != self.page.url:
+            raise RuntimeError("Attach and verify a document in its exact field on this page before uploading.")
         forms = self.page.locator("form:visible")
         if forms.count() != 1:
             raise RuntimeError("Expected exactly one visible document form.")
         files = forms.first.locator('input[type="file"]')
-        selected = 0
+        matches = []
         for index in range(files.count()):
-            selected += int(files.nth(index).evaluate("(e) => e.files ? e.files.length : 0"))
-        if selected < 1:
-            raise RuntimeError("Choose and review a document before uploading.")
+            item = files.nth(index)
+            accessible = item.get_attribute("aria-label") or item.get_attribute("name") or item.get_attribute("id") or ""
+            labels = item.evaluate("""(e) => {
+                const values = [...(e.labels || [])].map(x => (x.innerText || '').trim());
+                const ids = (e.getAttribute('aria-labelledby') || '').split(/\\s+/).filter(Boolean);
+                values.push(...ids.map(id => document.getElementById(id)?.innerText || ''));
+                const wrapper = e.closest('label');
+                if (wrapper) values.push(wrapper.innerText || '');
+                return values;
+            }""")
+            if pending["field_label"] == accessible or pending["field_label"] in labels:
+                matches.append(item)
+        if len(matches) != 1:
+            raise RuntimeError("The exact previously selected document field is missing or ambiguous; upload blocked.")
+        target_file = matches[0]
+        selected_names = target_file.evaluate("(e) => e.files ? [...e.files].map(f => f.name) : []")
+        if selected_names != [pending["file_name"]]:
+            raise RuntimeError("The selected file no longer matches the reviewed document field/file; upload blocked.")
         button = forms.first.get_by_role("button", name=label, exact=True)
         if button.count() != 1 or not button.first.is_visible() or not button.first.is_enabled():
             raise RuntimeError("Exact Upload control is missing, ambiguous or disabled.")
@@ -899,8 +928,11 @@ class AkkpsBrowserOperator:
                 clicked = True
             response = response_info.value
         except Exception:
+            if clicked:
+                self._pending_document_upload = None
             return {"clicked": clicked, "upload_verified": False, "outcome": "uncertain",
                     "automatic_retry": False, "record_submitted": False}
+        self._pending_document_upload = None
         explicit_success = False
         document_id = ""
         try:
