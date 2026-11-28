@@ -75,6 +75,7 @@ def join_with_pairing_code(base_url, device_name, code):
 class PcCompanionApp:
     def __init__(self, root):
         self.root = root
+        self.ui_thread_id = threading.get_ident()
         self.root.title("Shraddha AI • Windows PC Companion")
         self.root.geometry("560x470")
         self.root.minsize(520, 430)
@@ -733,6 +734,11 @@ class PcCompanionApp:
                                        {"ok": False, "result": "Local approval summary validation failed."},
                                        action_id, action_kind)
                 return
+            if action.get("kind") in {"akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow"}:
+                self._invoke_on_ui_thread(
+                    lambda: self._approve_and_execute_akkps_remote(action, peer_id, action_id, action_kind, approval_summary)
+                )
+                return
             approved = messagebox.askyesno(
                 "Shraddha AI • Approve this exact PC action",
                 approval_summary + "\\n\\nApprove only this single action? A separate approval is required for every command."
@@ -1270,6 +1276,40 @@ class PcCompanionApp:
             "nonce": nonce, "ciphertext": ciphertext
         })
 
+    def _invoke_on_ui_thread(self, callback, timeout_seconds=180):
+        """Run browser/Tk work on the thread that created the Tk root and Playwright session."""
+        if threading.get_ident() == self.ui_thread_id:
+            return callback()
+        completed = threading.Event()
+        outcome = {}
+        def run_callback():
+            try:
+                outcome["value"] = callback()
+            except BaseException as exc:
+                outcome["error"] = exc
+            finally:
+                completed.set()
+        self.root.after(0, run_callback)
+        if not completed.wait(timeout_seconds):
+            raise TimeoutError("Windows UI thread did not complete the AKKPS action in time.")
+        if "error" in outcome:
+            raise outcome["error"]
+        return outcome.get("value")
+
+    def _approve_and_execute_akkps_remote(self, action, peer_id, action_id, action_kind, approval_summary):
+        """Show the per-action approval and run AKKPS browser work on the Playwright owner thread."""
+        approved = messagebox.askyesno(
+            "Shraddha AI - Approve this exact AKKPS action",
+            approval_summary + "\\n\\nApprove only this single AKKPS action? No whole-record Submit is exposed.",
+            parent=self.root
+        )
+        if not approved:
+            self.status_var.set("AKKPS remote action rejected by the local Windows user.")
+            self._send_e2e_message(peer_id, "remote_action_result",
+                                   {"ok": False, "result": "Rejected by local Windows user."},
+                                   action_id, action_kind)
+            return
+        self._execute(action, peer_id, action_id)
     def _execute(self, action, peer_id=None, action_id=None):
         ok = False
         message = "Action failed."
@@ -1284,6 +1324,9 @@ class PcCompanionApp:
                     )
                 )
                 message = json.dumps(result, ensure_ascii=False)[:1200] if isinstance(result, dict) else str(result)
+            elif action.get("kind") in {"akkps_open", "akkps_runner", "akkps_inspect", "akkps_module"}:
+                message = self._run_akkps_action(action.get("kind"), action.get("module"))
+                ok = True
             elif action.get("kind") == "akkps_workflow":
                 result = self._run_akkps_workflow(action)
                 operation = action.get("operation")
