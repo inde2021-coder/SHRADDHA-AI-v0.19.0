@@ -165,7 +165,10 @@ def validate_remote_action(action):
                         _SECRET_TEXT.search(label) or not isinstance(value, str) or
                         not value.strip() or len(value) > 2000 or _SECRET_TEXT.search(value)):
                     return None
-                normalized[label.strip()] = value
+                normalized_label = label.strip()
+                if normalized_label in normalized:
+                    return None
+                normalized[normalized_label] = value
             clean["values"] = normalized
         elif operation == "autocomplete":
             field, query, option = safe_label("field"), safe_label("query", 160), safe_label("option", 160)
@@ -202,6 +205,8 @@ def validate_remote_action(action):
             if not record_id or not re.fullmatch(r"[A-Za-z0-9_-]{1,120}", record_id):
                 return None
             clean["record_id"] = record_id
+        if len(json.dumps(clean, ensure_ascii=False, separators=(",", ":"))) > 8000:
+            return None
     elif kind == "scroll":
         amount = action.get("amount", 5)
         if not isinstance(amount, int) or isinstance(amount, bool) or not -20 <= amount <= 20 or amount == 0:
