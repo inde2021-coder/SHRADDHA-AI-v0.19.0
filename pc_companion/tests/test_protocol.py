@@ -174,6 +174,16 @@ class AkkpsProtocolTests(unittest.TestCase):
         for action in invalid:
             self.assertIsNone(validate_remote_action(action))
 
+    def test_remote_approval_summary_shows_exact_akkps_workflow_payload(self):
+        action = {
+            "kind": "akkps_workflow", "operation": "autocomplete",
+            "field": "Village", "query": "Jabalpur", "option": "Jabalpur"
+        }
+        summary = remote_action_approval_summary("0123456789abcdef01234567", action)
+        self.assertIn('"operation": "autocomplete"', summary)
+        self.assertIn('"field": "Village"', summary)
+        self.assertIn('"option": "Jabalpur"', summary)
+
     def test_akkps_workflow_envelope_binds_exact_kind(self):
         action = {"kind": "akkps_workflow", "operation": "inspect_map"}
         self.assertEqual(validate_remote_action_envelope(action, "akkps_workflow"), action)
