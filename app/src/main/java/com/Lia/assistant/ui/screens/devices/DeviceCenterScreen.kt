@@ -120,6 +120,11 @@ fun DeviceCenterScreen(navController: NavController) {
                     "peer_status" -> status = message.optString("name", "Device") + ": " +
                         if (message.optBoolean("online")) "online" else "offline"
                     "remote_action_result" -> status = (if (message.optBoolean("ok")) "PC action succeeded: " else "PC action failed: ") + message.optString("result").take(4000)
+                    "control_result", "control_response" -> status = if (message.optBoolean("approved")) {
+                        "Windows PC ने 5 मिनट के लिए remote control अनुमति दी है। हर AKKPS action पर अलग approval आएगा।"
+                    } else {
+                        "Windows PC ने remote control अनुमति नहीं दी। कोई command execute नहीं होगी।"
+                    }
                     else -> status = message.optString("type", "Relay message received")
                 }
             }
