@@ -94,6 +94,35 @@ def verified_record_response(method: str, url: str, status: int, payload):
     return value[:100] if value and len(value) <= 100 else None
 
 
+def boundary_response_matches_plot(payload, response_url: str, expected_plot_id: str) -> tuple[bool, str]:
+    """Require explicit response Plot identity or an exact Plot ID endpoint path segment."""
+    expected = str(expected_plot_id or "").strip().casefold()
+    if not expected:
+        return False, "missing_expected_plot_id"
+    if not isinstance(payload, dict):
+        payload = {}
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+    boundary = payload.get("boundary") if isinstance(payload.get("boundary"), dict) else {}
+    data_boundary = data.get("boundary") if isinstance(data.get("boundary"), dict) else {}
+    plot = payload.get("plot") if isinstance(payload.get("plot"), dict) else {}
+    data_plot = data.get("plot") if isinstance(data.get("plot"), dict) else {}
+    returned = next((str(value).strip().casefold() for value in (
+        payload.get("plotId"), data.get("plotId"),
+        boundary.get("plotId"), data_boundary.get("plotId"),
+        plot.get("id"), data_plot.get("id")
+    ) if value is not None and str(value).strip()), "")
+    if returned:
+        return returned == expected, "response_plot_id" if returned == expected else "response_plot_id_mismatch"
+    segments = []
+    try:
+        segments = [unquote(part).casefold() for part in urlparse(response_url).path.split("/") if part]
+    except Exception:
+        pass
+    if expected in segments:
+        return True, "exact_endpoint_path_segment"
+    return False, "plot_identity_not_returned_or_in_endpoint"
+
+
 def _simple_polygon_ring(ring: list[tuple[float, float]]) -> bool:
     """Reject zero-area and self-intersecting closed longitude/latitude rings."""
     if len(ring) < 4 or ring[0] != ring[-1]:
@@ -1062,10 +1091,17 @@ class AkkpsBrowserOperator:
         record_id = verified_record_response(
             response.request.method, response.url, response.status, payload
         )
+        plot_match, plot_match_source = boundary_response_matches_plot(
+            payload, response.url, route_plot_id
+        )
+        verified = bool(record_id) and plot_match
         return {
             "clicked": True, "http_status": response.status,
-            "boundary_upload_verified": bool(record_id), "record_id": record_id,
-            "outcome": "verified" if record_id else "uncertain",
+            "boundary_upload_verified": verified, "record_id": record_id,
+            "plot_id": route_plot_id if verified else None,
+            "plot_id_relationship_verified": plot_match,
+            "plot_id_match_source": plot_match_source,
+            "outcome": "verified" if verified else "uncertain",
             "automatic_retry": False, "record_submitted": False,
             "selected_file": selected_kml[0],
             "pre_save_polygon_path_count": pre_save_path_count
