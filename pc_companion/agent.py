@@ -1297,7 +1297,7 @@ class PcCompanionApp:
             started.set()
             try:
                 outcome["value"] = callback()
-            except BaseException as exc:
+            except Exception as exc:
                 outcome["error"] = exc
             finally:
                 completed.set()
