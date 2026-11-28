@@ -141,6 +141,40 @@ class AkkpsProtocolTests(unittest.TestCase):
         self.assertIsNone(validate_remote_action({"kind": "akkps_module", "module": "admin"}))
         self.assertIsNone(validate_remote_action({"kind": "akkps_module", "module": "farmers", "url": "https://evil.example"}))
 
+    def test_akkps_workflow_awd_payloads_are_strictly_allowlisted(self):
+        valid = [
+            {"kind": "akkps_workflow", "operation": "inspect_map"},
+            {"kind": "akkps_workflow", "operation": "verify_map_layers"},
+            {"kind": "akkps_workflow", "operation": "add_awd_row", "section": "drying events", "button": "Add row"},
+            {"kind": "akkps_workflow", "operation": "fill_awd_row", "values": {"Start date": "2026-11-28"}},
+            {"kind": "akkps_workflow", "operation": "autocomplete", "field": "Village", "query": "Jabalpur", "option": "Jabalpur"},
+            {"kind": "akkps_workflow", "operation": "activate_map_tool", "tool": "draw", "button": "Draw polygon"},
+            {"kind": "akkps_workflow", "operation": "attach_document", "field": "Farmer photo"},
+            {"kind": "akkps_workflow", "operation": "upload_document", "button": "Upload document"},
+            {"kind": "akkps_workflow", "operation": "attach_boundary_kml", "field": "Plot boundary KML"},
+            {"kind": "akkps_workflow", "operation": "upload_boundary_kml", "button": "Upload boundary"},
+        ]
+        for action in valid:
+            self.assertEqual(validate_remote_action(action), action)
+        invalid = [
+            {"kind": "akkps_workflow", "operation": "execute_script", "script": "alert(1)"},
+            {"kind": "akkps_workflow", "operation": "add_awd_row", "section": "drying events"},
+            {"kind": "akkps_workflow", "operation": "fill_awd_row", "values": {"OTP": "123456"}},
+            {"kind": "akkps_workflow", "operation": "fill_awd_row", "values": {"Date": "x" * 2001}},
+            {"kind": "akkps_workflow", "operation": "autocomplete", "field": "Village", "query": "J", "option": "Village"},
+            {"kind": "akkps_workflow", "operation": "activate_map_tool", "tool": "delete", "button": "Delete polygon"},
+            {"kind": "akkps_workflow", "operation": "attach_document", "field": "Password"},
+            {"kind": "akkps_workflow", "operation": "upload_document", "button": "Submit record"},
+            {"kind": "akkps_workflow", "operation": "inspect_map", "path": "C:/secret"},
+        ]
+        for action in invalid:
+            self.assertIsNone(validate_remote_action(action))
+
+    def test_akkps_workflow_envelope_binds_exact_kind(self):
+        action = {"kind": "akkps_workflow", "operation": "inspect_map"}
+        self.assertEqual(validate_remote_action_envelope(action, "akkps_workflow"), action)
+        self.assertIsNone(validate_remote_action_envelope(action, "akkps_module"))
+
     def test_akkps_actions_are_argument_free_and_allowlisted(self):
         from pc_companion.protocol import validate_remote_action
         for kind in ("akkps_open", "akkps_runner", "akkps_inspect"):
