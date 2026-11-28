@@ -58,6 +58,10 @@ class AkkpsRunnerCommandParserTest {
         val trailingWord = AkkpsRunnerCommandParser.parse("Village=Rampur submit")
         assertFalse(trailingWord.submit)
         assertEquals("Rampur submit", trailingWord.assignments.single().second)
+
+        val commaValue = AkkpsRunnerCommandParser.parse("Remarks=Please, submit")
+        assertFalse(commaValue.submit)
+        assertEquals("Please, submit", commaValue.assignments.single().second)
     }
 
     @Test fun preservesCommasInsideValues() {
