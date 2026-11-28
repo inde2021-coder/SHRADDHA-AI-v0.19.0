@@ -905,6 +905,14 @@ class AkkpsBrowserOperator:
         field = form.get_by_label(field_label, exact=True)
         if field.count() == 0:
             field = form.get_by_placeholder(field_label, exact=True)
+        if field.count() == 0:
+            candidates = form.locator("input:not([type]),input[type=text],input[type=search]")
+            indexes = candidates.evaluate_all(
+                "(elements, exact) => elements.map((e, i) => ({i, match: e.name === exact || e.id === exact})).filter(x => x.match).map(x => x.i)",
+                field_label,
+            )
+            if len(indexes) == 1:
+                field = candidates.nth(indexes[0])
         if field.count() != 1 or not field.first.is_visible() or not field.first.is_enabled():
             raise RuntimeError("Autocomplete field is missing, ambiguous or disabled.")
         field.first.fill(query)
