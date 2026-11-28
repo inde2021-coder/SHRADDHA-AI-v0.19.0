@@ -150,7 +150,9 @@ def validate_remote_action(action):
             return value.strip()
         if operation == "add_awd_row":
             section, button = safe_label("section"), safe_label("button", 80)
-            if not section or not button:
+            if (not section or not button or
+                    not re.search(r"(add|row|जोड़|पंक्ति)", button, re.I) or
+                    re.search(r"(submit|delete|remove|clear|cancel|reset|जमा|सबमिट|हटाएं|मिटाएं)", button, re.I)):
                 return None
             clean.update(section=section, button=button)
         elif operation == "fill_awd_row":
@@ -172,7 +174,9 @@ def validate_remote_action(action):
             clean.update(field=field, query=query, option=option)
         elif operation == "activate_map_tool":
             tool, button = action.get("tool"), safe_label("button")
-            if tool not in {"draw", "edit"} or not button:
+            if (tool not in {"draw", "edit"} or not button or
+                    re.search(r"(save|upload|submit|delete|remove|clear|cancel|reset|जमा|सबमिट|हटाएं|मिटाएं|साफ)", button, re.I) or
+                    not re.search(r"(draw|polygon|edit|vertex|boundary|geometry|point|बहुभुज|सीमा|बिंदु|रेखा|नक्शा|मानचित्र|संपादित)", button, re.I)):
                 return None
             clean.update(tool=tool, button=button)
         elif operation in {"attach_document", "attach_boundary_kml"}:
@@ -183,6 +187,14 @@ def validate_remote_action(action):
         elif operation in {"upload_document", "upload_boundary_kml"}:
             button = safe_label("button")
             if not button:
+                return None
+            if operation == "upload_document" and (
+                    not re.search(r"(upload|attach|अपलोड|संलग्न)", button, re.I) or
+                    re.search(r"(submit|delete|remove|clear|जमा|सबमिट|हटाएं)", button, re.I)):
+                return None
+            if operation == "upload_boundary_kml" and (
+                    not re.search(r"(boundary|kml|upload|save|सीमा|अपलोड)", button, re.I) or
+                    re.search(r"(submit|delete|remove|clear|जमा|सबमिट|हटाएं)", button, re.I)):
                 return None
             clean["button"] = button
     elif kind == "scroll":
