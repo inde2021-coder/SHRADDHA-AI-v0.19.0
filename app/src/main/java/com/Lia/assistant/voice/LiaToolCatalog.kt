@@ -120,7 +120,7 @@ object LiaToolCatalog {
                 params = mapOf(
                     "target_device_id" to "Exact paired Windows device ID shown in Device Universe",
                     "kind" to "One of hardware_status, set_volume, set_brightness, power, open_app, back, home, scroll, akkps_open, akkps_runner, akkps_inspect, akkps_module, akkps_workflow",
-                    "operation" to "For akkps_workflow: inspect_map, verify_map_layers, add_awd_row, fill_awd_row, autocomplete, activate_map_tool, attach_document, upload_document, attach_boundary_kml, upload_boundary_kml",
+                    "operation" to "For power: shutdown/restart/sleep; for akkps_workflow: inspect_map, verify_map_layers, add_awd_row, fill_awd_row, autocomplete, activate_map_tool, attach_document, upload_document, attach_boundary_kml, upload_boundary_kml",
                     "section" to "Exact AWD repeated section label for add_awd_row",
                     "button" to "Exact visible Add/Upload/Draw/Edit button label for the selected workflow",
                     "values" to "JSON object of exact AWD newest-row field labels and user-provided text values for fill_awd_row",
@@ -130,7 +130,6 @@ object LiaToolCatalog {
                     "tool" to "draw or edit for activate_map_tool",
                     "module" to "Exact AKKPS Runner module for akkps_module: farmers, plots, awd reports, profile, or data sync",
                     "percent" to "0-100 for set_volume or set_brightness",
-                    "operation" to "shutdown, restart, or sleep for power",
                     "name" to "Installed application name for open_app",
                     "amount" to "Scroll amount -10..10",
                     "user_confirmed" to "yes only after the user explicitly confirms a shutdown/restart/sleep command"
