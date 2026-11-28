@@ -93,6 +93,14 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
         self.assertFalse(_repeater_row_shape_unchanged(7, 8))
         self.assertFalse(_repeater_row_shape_unchanged(8, None))
 
+    def test_inventory_field_metadata_never_contains_dropdown_option_values(self):
+        field = FieldInfo(
+            label="Linked Farmer", name="farmerId", input_type="select",
+            required=False, disabled=False, option_count=12
+        )
+        self.assertEqual(field.option_count, 12)
+        self.assertFalse(hasattr(field, "options"))
+
     def test_inventory_redacts_record_specific_urls_and_dynamic_action_text(self):
         safe_url, title = _safe_runner_location("https://www.akkps.ngo/runner/farmers/farmer-928374/edit?phone=999")
         self.assertEqual(safe_url, "https://www.akkps.ngo/runner/farmers")
