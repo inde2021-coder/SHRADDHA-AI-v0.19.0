@@ -1286,7 +1286,25 @@ class PcCompanionApp:
                 message = json.dumps(result, ensure_ascii=False)[:1200] if isinstance(result, dict) else str(result)
             elif action.get("kind") == "akkps_workflow":
                 result = self._run_akkps_workflow(action)
-                ok = True
+                operation = action.get("operation")
+                if operation == "upload_document":
+                    ok = bool(result.get("upload_verified"))
+                elif operation == "upload_boundary_kml":
+                    ok = bool(result.get("boundary_upload_verified"))
+                elif operation == "activate_map_tool":
+                    ok = bool(result.get("tool_active_verified"))
+                elif operation == "add_awd_row":
+                    ok = bool(result.get("row_added"))
+                elif operation == "fill_awd_row":
+                    ok = set(result.get("filled_fields", [])) == set(action.get("values", {}).keys())
+                elif operation == "autocomplete":
+                    ok = bool(result.get("selection_verified"))
+                elif operation in {"attach_document", "attach_boundary_kml"}:
+                    ok = bool(result.get("file_attached"))
+                elif operation == "inspect_map":
+                    ok = bool(result.get("maps"))
+                else:
+                    ok = True
                 message = json.dumps(result, ensure_ascii=False)[:12000]
             else:
                 ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds(), akkps_handler=self._run_akkps_action)
