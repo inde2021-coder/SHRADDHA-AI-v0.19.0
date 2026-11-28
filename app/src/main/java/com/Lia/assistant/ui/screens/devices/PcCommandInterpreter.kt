@@ -20,7 +20,6 @@ object PcCommandInterpreter {
             "akkps प्लॉट खोलो" to "plots", "akkps एडब्ल्यूडी रिपोर्ट खोलो" to "awd reports"
         )
 
-        val workflow = JSONObject().put("kind", "akkps_workflow")
         val workflowMatch = Regex("^akkps (?:map inspect|inspect map)$", RegexOption.IGNORE_CASE).matches(command)
         val workflowVerify = Regex("^akkps (?:map verify|verify map)$", RegexOption.IGNORE_CASE).matches(command)
         val awdAdd = Regex("^akkps awd add (.+?)\\s*\\|\\s*(.+)$", RegexOption.IGNORE_CASE).find(command)
