@@ -4,7 +4,7 @@ package `in`.shraddha.ai.operator.website
 internal object AkkpsSensitiveFieldPolicy {
     private val sensitiveLabel = Regex(
         "(?i)\\b(password|passcode|otp|one.?time|pin|cvv|cvc|captcha|verification|security.?code|secret.?key|recovery.?phrase)\\b|" +
-            "पासवर्ड|ओटीपी|पिन|गुप्त कुंजी|सत्यापन कोड"
+            "पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|गुप्त कुंजी|सत्यापन कोड"
     )
     private val sensitiveTypes = setOf("password", "hidden", "file")
 
