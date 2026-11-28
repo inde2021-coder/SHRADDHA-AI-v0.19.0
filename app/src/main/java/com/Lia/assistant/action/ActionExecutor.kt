@@ -19,6 +19,12 @@ import org.json.JSONObject
 
 object ActionExecutor {
 
+    internal fun safePairedPcAppName(raw: String): String? {
+        val name = raw.trim()
+        if (name.isBlank() || name.length > 80 || name.any { it == '\\' || it == '/' || it == ':' } || ".." in name) return null
+        return name
+    }
+
     suspend fun execute(context: Context, toolName: String, args: JSONObject, withinMainBrainTask: Boolean = false): JSONObject {
         val result = JSONObject()
 
@@ -113,8 +119,8 @@ object ActionExecutor {
                         action.put("operation", operation)
                     }
                     "open_app" -> {
-                        val name = args.optString("name").trim()
-                        if (name.isBlank() || name.length > 80 || name.any { it == '\\' || it == '/' || it == ':' } || ".." in name) return result.put("status", "error").put("message", "PC app का नाम 1-80 सुरक्षित characters का होना चाहिए; path या shell fragment नहीं।")
+                        val name = safePairedPcAppName(args.optString("name"))
+                            ?: return result.put("status", "error").put("message", "PC app का नाम 1-80 सुरक्षित characters का होना चाहिए; path या shell fragment नहीं।")
                         action.put("appName", name)
                     }
                     "scroll" -> {
