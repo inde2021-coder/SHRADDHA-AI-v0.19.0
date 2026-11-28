@@ -4,7 +4,7 @@ import org.json.JSONObject
 
 /** Small, allow-listed Hindi/English command parser for the paired Windows companion. */
 object PcCommandInterpreter {
-    private val secretPattern = Regex("(?i)\\b(password|passcode|otp|one[- ]time code|pin|cvv|recovery phrase)\\b|पासवर्ड|ओटीपी|पिन")
+    private val secretPattern = Regex("(?i)\\b(password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|security code|verification code|captcha|secret key|recovery phrase)\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी")
 
     fun parse(input: String): Result<JSONObject> = runCatching {
         val command = input.trim().replace(Regex("\\s+"), " ")
