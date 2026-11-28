@@ -80,6 +80,9 @@ class PcCommandInterpreterTest {
         assertEquals("fill_awd_row", parsed.getString("operation"))
         assertEquals("2026-11-28", parsed.getJSONObject("values").getString("Start date"))
         assertFalse(PcCommandInterpreter.parse("akkps awd fill {bad json}").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("akkps awd fill {\\"Password\\":\\"do-not-send\\"}").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("akkps awd fill {\\"Remarks\\":123}").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("akkps autocomplete Village | otp 123456 | otp 123456").isSuccess)
         val longValue = "x".repeat(700)
         val longCommand = "akkps awd fill {\n  \"Drying remarks\": \"$longValue\"\n}"
         val longParsed = PcCommandInterpreter.parse(longCommand).getOrThrow()
