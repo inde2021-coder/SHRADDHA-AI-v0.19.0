@@ -825,7 +825,7 @@ class AkkpsBrowserOperator:
         field.first.fill(query)
         self.page.wait_for_timeout(150)
         selection = field.first.evaluate("""(e, expected) => {
-            const norm = s => String(s || '').normalize('NFKC').replace(/\\s+/g, ' ').trim().toLocaleLowerCase();
+            const norm = s => String(s || '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLocaleLowerCase();
             const ids = [...new Set([
                 ...(e.getAttribute('aria-controls') || '').split(/\s+/),
                 ...(e.getAttribute('aria-owns') || '').split(/\s+/)
@@ -1065,7 +1065,7 @@ class AkkpsBrowserOperator:
         matches = []
         for index in range(candidates.count()):
             item = candidates.nth(index)
-            labels = item.evaluate("(e) => [...(e.labels || [])].map(x => (x.innerText || '').replace(/\\s+/g, ' ').trim())")
+            labels = item.evaluate("(e) => [...(e.labels || [])].map(x => (x.innerText || '').replace(/\s+/g, ' ').trim())")
             hints = [item.get_attribute(key) or "" for key in ("aria-label", "name", "id", "placeholder")]
             if label in labels or label in hints:
                 matches.append(item)
@@ -1099,7 +1099,7 @@ class AkkpsBrowserOperator:
             const fill = (e.getAttribute('fill') || getComputedStyle(e).fill || '').trim();
             return d.length > 8 && fill && fill !== 'none' && fill !== 'transparent';
           }).map(e => ({
-            d: (e.getAttribute('d') || '').replace(/\\s+/g, ' ').trim(),
+            d: (e.getAttribute('d') || '').replace(/\s+/g, ' ').trim(),
             cls: String(e.getAttribute('class') || '').trim(),
             fillRule: e.getAttribute('fill-rule') || '',
             fill: e.getAttribute('fill') || getComputedStyle(e).fill || ''
@@ -1239,7 +1239,7 @@ class AkkpsBrowserOperator:
         data = self.page.evaluate("""() => {
           const visible = e => !!(e && (e.offsetWidth || e.offsetHeight || e.getClientRects().length));
           const clean = e => (e.innerText || e.getAttribute('aria-label') || e.getAttribute('title') || '')
-            .replace(/\\s+/g, ' ').trim().slice(0, 100);
+            .replace(/\s+/g, ' ').trim().slice(0, 100);
           const mapSelector = '.leaflet-container, .mapboxgl-map, .ol-viewport, .gm-style, ' +
             '[data-testid*="map" i], [role=application][aria-label*=map i], [aria-label*=map i]';
           const candidates = [...document.querySelectorAll(mapSelector)].filter(visible);
@@ -1327,7 +1327,7 @@ class AkkpsBrowserOperator:
         controls = map_scope.locator("button,[role=button],a[title],a[aria-label]")
         matches = controls.evaluate_all("""(items, wanted) => items.map((e, i) => ({
           i, label: String(e.innerText || e.getAttribute('aria-label') ||
-            e.getAttribute('title') || '').replace(/\\s+/g, ' ').trim(),
+            e.getAttribute('title') || '').replace(/\s+/g, ' ').trim(),
           visible: !!(e.getClientRects().length && getComputedStyle(e).display !== 'none' &&
             getComputedStyle(e).visibility !== 'hidden'),
           disabled: !!e.disabled
@@ -1392,7 +1392,7 @@ class AkkpsBrowserOperator:
             catch (_) { counts[selector] = 0; }
           }
           const status = [...document.querySelectorAll('[role=status],[aria-live],.leaflet-draw-tooltip')]
-            .filter(visible).map(e => (e.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 120))
+            .filter(visible).map(e => (e.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 120))
             .filter(Boolean).slice(0, 10);
           return {layerEvidence: counts, status};
         }""")
