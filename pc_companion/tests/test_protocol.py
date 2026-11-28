@@ -43,7 +43,12 @@ class ProtocolTests(unittest.TestCase):
             "UPI PIN 1234",
             "CVV 123",
             "यह ओटीपी 654321 है",
-            "पासवर्ड बदलें"
+            "पासवर्ड बदलें",
+            "CAPTCHA 123456",
+            "security code 123456",
+            "verification code 654321",
+            "secret key abcdef",
+            "यह कैप्चा 123456 है"
         ):
             self.assertIsNone(validate_remote_action({"kind": "type", "text": text}))
 
