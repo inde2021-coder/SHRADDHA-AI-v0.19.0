@@ -862,7 +862,7 @@ class AkkpsRunnerActivity : Activity() {
                       const fields=[...forms[0].querySelectorAll("input:not([type]),input[type=text],input[type=search]")].filter(visible);
                       const fieldMatches=fields.filter(e=>{
                         const labels=[...(e.labels||[])].map(x=>x.innerText||"");
-                        const ids=(e.getAttribute("aria-labelledby")||"").split(/\\s+/).filter(Boolean);
+                        const ids=(e.getAttribute("aria-labelledby")||"").split(/\s+/).filter(Boolean);
                         labels.push(...ids.map(id=>document.getElementById(id)?.innerText||""));
                         labels.push(e.placeholder||"",e.getAttribute("aria-label")||"");
                         return labels.map(norm).some(x=>x===label || x.includes(label));
