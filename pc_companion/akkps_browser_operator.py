@@ -1153,7 +1153,7 @@ class AkkpsBrowserOperator:
         plot_match, plot_match_source = boundary_response_matches_plot(
             payload, response.url, route_plot_id
         )
-        verified = bool(record_id) and plot_match
+        verified = bool(record_id) and record_id.casefold() != route_plot_id.casefold() and plot_match
         return {
             "clicked": True, "http_status": response.status,
             "boundary_upload_verified": verified, "record_id": record_id,
