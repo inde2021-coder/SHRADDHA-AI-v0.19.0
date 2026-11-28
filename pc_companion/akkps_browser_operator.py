@@ -1100,7 +1100,14 @@ class AkkpsBrowserOperator:
         matches = []
         for index in range(candidates.count()):
             item = candidates.nth(index)
-            labels = item.evaluate("(e) => [...(e.labels || [])].map(x => (x.innerText || '').replace(/\s+/g, ' ').trim())")
+            labels = item.evaluate("""(e) => {
+                const values = [...(e.labels || [])].map(x => (x.innerText || '').replace(/\\s+/g, ' ').trim());
+                const ids = (e.getAttribute('aria-labelledby') || '').split(/\\s+/).filter(Boolean);
+                values.push(...ids.map(id => document.getElementById(id)?.innerText || ''));
+                const wrapper = e.closest('label');
+                if (wrapper) values.push(wrapper.innerText || '');
+                return values;
+            }""")
             hints = [item.get_attribute(key) or "" for key in ("aria-label", "name", "id", "placeholder")]
             if label in labels or label in hints:
                 matches.append(item)
