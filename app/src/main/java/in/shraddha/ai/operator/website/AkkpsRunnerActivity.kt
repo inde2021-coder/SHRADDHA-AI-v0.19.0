@@ -1381,6 +1381,7 @@ class AkkpsRunnerActivity : Activity() {
                 ['POST','PUT','PATCH'].includes(String(e.method||'').toUpperCase()) &&
                 Number(e.httpStatus)>=200 && Number(e.httpStatus)<300 &&
                 e.success===true && !!String(e.recordId||'').trim() &&
+                String(e.recordId||'').trim().toLowerCase()!==String(plotId||'').trim().toLowerCase() &&
                 /(boundary|plot|map|kml)/i.test(String(e.path||'')) &&
                 Number(e.at||0)>=preparedAt &&
                 (() => {
