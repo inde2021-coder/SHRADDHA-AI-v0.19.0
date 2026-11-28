@@ -321,7 +321,7 @@ fun DeviceCenterScreen(navController: NavController) {
                 )
                 NovaTextField(
                     value = commandText,
-                    onValueChange = { commandText = it.take(500) },
+                    onValueChange = { commandText = it.take(8500) },
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = "जैसे: Open Notepad, akkps map inspect, akkps awd add Drying events button Add row"
                 )
