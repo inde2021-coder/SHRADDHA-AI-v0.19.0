@@ -1689,9 +1689,14 @@ class AkkpsRunnerActivity : Activity() {
                   const parsed=typeof body==='string'?JSON.parse(body):body;
                   const path=new URL(url,location.href).pathname;
                   const data=parsed?.data||{};
+                  const boundary=parsed?.boundary||data?.boundary||{};
+                  const geometry=parsed?.geometry||data?.geometry||{};
+                  const map=parsed?.map||data?.map||{};
                   const id=parsed?.recordId||parsed?.boundaryId||parsed?.geometryId||parsed?.mapId||parsed?.id||
-                    data?.recordId||data?.boundaryId||data?.geometryId||data?.mapId||data?.id||'';
-                  const plotId=parsed?.plotId||data?.plotId||parsed?.plot?.id||data?.plot?.id||'';
+                    data?.recordId||data?.boundaryId||data?.geometryId||data?.mapId||data?.id||
+                    boundary?.id||geometry?.id||map?.id||'';
+                  const plotId=parsed?.plotId||data?.plotId||boundary?.plotId||
+                    parsed?.plot?.id||data?.plot?.id||'';
                   const state=String(parsed?.status||data?.status||'').toLowerCase();
                   const message=String(parsed?.message||parsed?.error||data?.message||'').slice(0,160);
                   const recordWrite=/\b(plot|plots|farmer|farmers|awd|report|records|boundary|map|maps|kml)\b/i.test(path);
