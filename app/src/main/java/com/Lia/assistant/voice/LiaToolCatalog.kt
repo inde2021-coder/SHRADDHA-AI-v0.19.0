@@ -116,10 +116,18 @@ object LiaToolCatalog {
         array.put(
             GeminiToolUtils.functionDecl(
                 name = "control_paired_pc",
-                description = "Sends a typed command to one already paired Windows PC through the encrypted device relay. The user must identify the exact paired device ID shown in Device Universe; never guess a target. Supported kind values: hardware_status, set_volume (percent 0-100), set_brightness (percent 0-100), power (operation shutdown/restart/sleep; ALWAYS ask the user for explicit confirmation before calling), open_app (name), back, home, scroll (amount -10..10), akkps_open, akkps_runner, akkps_inspect, akkps_module (module: farmers, plots, awd reports, profile, data sync). AKKPS commands operate only the user-authorized visible Edge session; login stays manual and each remote action still needs local PC approval. This opens Device Control and requests fresh time-limited approval from the target PC before sending. The Windows companion performs its own per-action confirmation and reports the result; a queued request is not proof of execution.",
+                description = "Sends a typed command to one already paired Windows PC through the encrypted device relay. The user must identify the exact paired device ID shown in Device Universe; never guess a target. Supported kind values: hardware_status, set_volume, set_brightness, power, open_app, back, home, scroll, akkps_open, akkps_runner, akkps_inspect, akkps_module, and akkps_workflow. AKKPS workflow operations: inspect_map, verify_map_layers, add_awd_row (section + exact Add button), fill_awd_row (values object for newest verified row), autocomplete (field + query + exact option), activate_map_tool (draw/edit + exact button), attach_document (field; Windows user chooses local file), upload_document (exact Upload button), attach_boundary_kml (field; Windows user chooses local KML), upload_boundary_kml (exact boundary Upload button). No arbitrary file paths, scripts, portal record Submit or geometry automation are accepted. Login remains manual. Every action needs fresh PC permission and a separate Windows per-action approval; file selection and portal upload require additional local confirmation. A queued request is not proof of execution.",
                 params = mapOf(
                     "target_device_id" to "Exact paired Windows device ID shown in Device Universe",
-                    "kind" to "One of hardware_status, set_volume, set_brightness, power, open_app, back, home, scroll, akkps_open, akkps_runner, akkps_inspect, akkps_module",
+                    "kind" to "One of hardware_status, set_volume, set_brightness, power, open_app, back, home, scroll, akkps_open, akkps_runner, akkps_inspect, akkps_module, akkps_workflow",
+                    "operation" to "For akkps_workflow: inspect_map, verify_map_layers, add_awd_row, fill_awd_row, autocomplete, activate_map_tool, attach_document, upload_document, attach_boundary_kml, upload_boundary_kml",
+                    "section" to "Exact AWD repeated section label for add_awd_row",
+                    "button" to "Exact visible Add/Upload/Draw/Edit button label for the selected workflow",
+                    "values" to "JSON object of exact AWD newest-row field labels and user-provided text values for fill_awd_row",
+                    "field" to "Exact visible autocomplete or document field label",
+                    "query" to "User-confirmed autocomplete search text",
+                    "option" to "Exact autocomplete suggestion to select",
+                    "tool" to "draw or edit for activate_map_tool",
                     "module" to "Exact AKKPS Runner module for akkps_module: farmers, plots, awd reports, profile, or data sync",
                     "percent" to "0-100 for set_volume or set_brightness",
                     "operation" to "shutdown, restart, or sleep for power",
