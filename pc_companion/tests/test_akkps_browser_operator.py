@@ -36,7 +36,12 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
         self.assertFalse(_pending_boundary_reopen_matches(
             pending, "BOUNDARY-101", "PLOT-42", "https://www.akkps.ngo/runner/plots/PLOT-99", now=120.0
         ))
-        self.assertFalse(_pending_boundary_reopen_matches(None, "BOUNDARY-101", "PLOT-42", pending["page_url"]))
+        self.assertFalse(_pending_boundary_reopen_matches(
+            pending, "BOUNDARY-101", "PLOT-42", pending["page_url"], now=800.0
+        ))
+        self.assertFalse(_pending_boundary_reopen_matches(
+            None, "BOUNDARY-101", "PLOT-42", pending["page_url"], now=120.0
+        ))
 
     def test_awd_repeater_fill_requires_exact_post_add_field_count(self):
         self.assertTrue(_repeater_row_shape_unchanged(8, 8))
