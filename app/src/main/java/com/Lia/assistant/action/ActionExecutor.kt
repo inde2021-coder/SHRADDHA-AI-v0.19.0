@@ -164,8 +164,8 @@ object ActionExecutor {
                                 action.put("button", button)
                             }
                             "reopen_plot_after_boundary_upload" -> {
-                                val recordId = requiredText("record_id", 120) ?: return result.put("status", "error").put("message", "Verified boundary Record ID required.")
-                                if (!recordId.matches(Regex("[A-Za-z0-9_-]{1,120}"))) return result.put("status", "error").put("message", "Boundary Record ID format invalid.")
+                                val recordId = args.optString("record_id").trim()
+                                if (!recordId.matches(Regex("[A-Za-z0-9_-]{1,120}"))) return result.put("status", "error").put("message", "Verified boundary Record ID format invalid.")
                                 action.put("record_id", recordId)
                             }
                         }
