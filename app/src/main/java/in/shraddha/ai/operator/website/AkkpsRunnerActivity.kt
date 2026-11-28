@@ -281,6 +281,7 @@ class AkkpsRunnerActivity : Activity() {
                         pendingAwdRepeaterSection = null
                         pendingAwdRepeaterUrl = null
                         pendingAwdRepeaterBaseline = -1
+                        pendingAwdRepeaterExpectedCount = -1
                         pendingAwdRepeaterSignature = null
                     }
                     super.onPageStarted(view, url, favicon)
@@ -290,6 +291,7 @@ class AkkpsRunnerActivity : Activity() {
                         pendingAwdRepeaterSection = null
                         pendingAwdRepeaterUrl = null
                         pendingAwdRepeaterBaseline = -1
+                        pendingAwdRepeaterExpectedCount = -1
                         pendingAwdRepeaterSignature = null
                     }
                     if (AkkpsWebsiteProfile.allowsRunnerNavigation(url)) {
@@ -660,6 +662,7 @@ class AkkpsRunnerActivity : Activity() {
                         pendingAwdRepeaterSection = null
                         pendingAwdRepeaterUrl = null
                         pendingAwdRepeaterBaseline = -1
+                        pendingAwdRepeaterExpectedCount = -1
                         pendingAwdRepeaterSignature = null
                         status.text = "AWD row addition verify नहीं हुई। कोई values नहीं भरी गईं; page जाँचें।"
                     }
@@ -676,6 +679,7 @@ class AkkpsRunnerActivity : Activity() {
             pendingAwdRepeaterSection = null
             pendingAwdRepeaterUrl = null
             pendingAwdRepeaterBaseline = -1
+            pendingAwdRepeaterExpectedCount = -1
             pendingAwdRepeaterSignature = null
             status.text = "AWD form बदल गया है; नए row को सुरक्षित रूप से target नहीं कर सकते।"
             return
@@ -759,6 +763,7 @@ class AkkpsRunnerActivity : Activity() {
                 pendingAwdRepeaterSection = null
                 pendingAwdRepeaterUrl = null
                 pendingAwdRepeaterBaseline = -1
+                pendingAwdRepeaterExpectedCount = -1
                 pendingAwdRepeaterSignature = null
                 status.text = "नई AWD row के " + values.size + " fields भरकर verify हुए। Record submit नहीं हुआ; बाकी form review करें।"
             } else {
