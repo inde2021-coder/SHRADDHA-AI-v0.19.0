@@ -870,8 +870,8 @@ class AkkpsRunnerActivity : Activity() {
                       if(fieldMatches.length!==1) return JSON.stringify({status:"field_changed"});
                       const target=fieldMatches[0];
                       const panelIds=[...new Set([
-                        ...(target.getAttribute("aria-controls")||"").split(/\\s+/),
-                        ...(target.getAttribute("aria-owns")||"").split(/\\s+/)
+                        ...(target.getAttribute("aria-controls")||"").split(/\s+/),
+                        ...(target.getAttribute("aria-owns")||"").split(/\s+/)
                       ].filter(Boolean))];
                       if(!panelIds.length) return JSON.stringify({status:"suggestion_panel_unlinked"});
                       const panels=panelIds.map(id=>document.getElementById(id)).filter(Boolean);
@@ -1167,7 +1167,7 @@ class AkkpsRunnerActivity : Activity() {
                               const matches = [...mapScope.querySelectorAll('button,[role=button],a[title],a[aria-label]')]
                                 .filter(visible).filter(e => {
                                   const text = String(e.innerText || e.getAttribute('aria-label') ||
-                                    e.getAttribute('title') || '').replace(/\\s+/g,' ').trim();
+                                    e.getAttribute('title') || '').replace(/\s+/g,' ').trim();
                                   return text === label;
                                 });
                               if (matches.length !== 1) return JSON.stringify({
@@ -2740,13 +2740,13 @@ Return exact JSON only. Do not include prose or markdown."""
             } else if (!fieldLabel.isNullOrBlank()) {
                 val verify = """
                     (() => {
-                      const norm=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/\\s+/g," ").trim();
+                      const norm=s=>String(s||"").normalize("NFKC").toLowerCase().replace(/\s+/g," ").trim();
                       const key=norm(__LABEL__);
                       const forms=[...document.querySelectorAll("form")].filter(f=>f.getClientRects().length);
                       if(forms.length!==1) return JSON.stringify({attached:false});
                       const matches=[...forms[0].querySelectorAll('input[type="file"]')].filter(e=>{
                         const labels=[...(e.labels||[])].map(x=>x.innerText||"");
-                        const ids=(e.getAttribute("aria-labelledby")||"").split(/\\s+/).filter(Boolean);
+                        const ids=(e.getAttribute("aria-labelledby")||"").split(/\s+/).filter(Boolean);
                         labels.push(...ids.map(id=>document.getElementById(id)?.innerText||""));
                         labels.push(e.getAttribute("aria-label")||"",e.name||"",e.id||"");
                         return labels.map(norm).some(x=>x===key || x.includes(key));
