@@ -315,6 +315,7 @@ class AkkpsBrowserOperator:
         self._boundary_pre_save_plot_id = None
         self._pending_boundary_reopen = None
         self._pending_document_upload = None
+        self._pending_boundary_upload = None
 
     @property
     def page(self):
@@ -359,9 +360,17 @@ class AkkpsBrowserOperator:
                     self._playwright.stop()
             finally:
                 self._context = self._playwright = self._page = None
+                self._pending_document_upload = None
+                self._pending_boundary_upload = None
+                self._pending_boundary_reopen = None
+                self._last_repeater_snapshot = None
 
     def navigate(self, url: str):
         validate_runner_url(url)
+        self._pending_document_upload = None
+        self._pending_boundary_upload = None
+        self._pending_boundary_reopen = None
+        self._last_repeater_snapshot = None
         self.page.goto(url, wait_until="domcontentloaded", timeout=45000)
         return self.inventory()
 
@@ -1079,8 +1088,11 @@ class AkkpsBrowserOperator:
         if not (route == "/runner/plots" or route.startswith("/runner/plots/")):
             raise RuntimeError("KML boundary attachment is allowed only in the AKKPS Runner Plots workflow.")
         route_plot_id = _runner_plot_route_id(self.page.url)
-        if route_plot_id and route_plot_id not in path.stem.casefold():
+        if not route_plot_id:
+            raise RuntimeError("The active URL does not identify one exact Plot record; KML attachment is blocked.")
+        if route_plot_id.casefold() not in path.stem.casefold():
             raise ValueError("KML filename must include the active Plot ID to prevent attaching another Plot's boundary.")
+        self._pending_boundary_upload = None
         forms = self.page.locator("form:visible")
         if forms.count() != 1:
             raise RuntimeError("Expected exactly one visible Plot boundary form.")
@@ -1102,6 +1114,11 @@ class AkkpsBrowserOperator:
         verified = target.evaluate("(e, name) => !!e.files && e.files.length === 1 && e.files[0].name === name", path.name)
         if not verified:
             raise RuntimeError("KML attachment could not be verified in the selected Plot form.")
+        self._pending_boundary_upload = {
+            "field_label": label, "file_name": path.name, "file_size": path.stat().st_size,
+            "file_mtime_ms": path.stat().st_mtime_ns // 1_000_000,
+            "page_url": self.page.url, "plot_id": route_plot_id
+        }
         return {
             "field": label, "file_name": path.name, "file_attached": True,
             "portal_uploaded": False, "record_submitted": False,
