@@ -1353,7 +1353,7 @@ class PcCompanionApp:
                 elif operation == "upload_boundary_kml":
                     ok = bool(result.get("boundary_upload_verified"))
                 elif operation == "reopen_plot_after_boundary_upload":
-                    ok = bool(result.get("reopened") and result.get("same_plot_route"))
+                    ok = bool(result.get("reopened") and result.get("same_plot_route") and result.get("map_count_after_reload", 0) > 0)
                 elif operation == "activate_map_tool":
                     ok = bool(result.get("tool_active_verified"))
                 elif operation == "add_awd_row":
