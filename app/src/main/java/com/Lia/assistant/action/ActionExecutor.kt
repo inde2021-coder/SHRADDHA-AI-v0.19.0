@@ -21,7 +21,7 @@ object ActionExecutor {
 
     internal fun safePairedPcAppName(raw: String): String? {
         val name = raw.trim()
-        if (name.isBlank() || name.length > 80 || name.any { it == '\\' || it == '/' || it == ':' } || ".." in name) return null
+        if (name.isBlank() || name.length > 80 || name.any { it == '\\' || it == '/' || it == ':' || it == '\u0000' } || ".." in name) return null
         return name
     }
 
