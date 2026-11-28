@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 
-from pc_companion.akkps_browser_operator import AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id, _is_approved_akkps_api_url
+from pc_companion.akkps_browser_operator import AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id, _is_approved_akkps_api_url, _repeater_row_shape_unchanged
 
 
 class AkkpsBrowserOperatorTests(unittest.TestCase):
@@ -16,6 +16,12 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
     def test_rejects_credentials_in_url(self):
         with self.assertRaises(ValueError):
             validate_akkps_url("https://user:pass@www.akkps.ngo")
+
+    def test_awd_repeater_fill_requires_exact_post_add_field_count(self):
+        self.assertTrue(_repeater_row_shape_unchanged(8, 8))
+        self.assertFalse(_repeater_row_shape_unchanged(9, 8))
+        self.assertFalse(_repeater_row_shape_unchanged(7, 8))
+        self.assertFalse(_repeater_row_shape_unchanged(8, None))
 
     def test_inventory_redacts_record_specific_urls_and_dynamic_action_text(self):
         safe_url, title = _safe_runner_location("https://www.akkps.ngo/runner/farmers/farmer-928374/edit?phone=999")
