@@ -43,6 +43,7 @@ class AkkpsRunnerActivity : Activity() {
     private var uploadCallback: android.webkit.ValueCallback<Array<Uri>>? = null
     private var pendingDocumentFieldLabel: String? = null
     private var pendingDocumentUploadFieldLabel: String? = null
+    private var pendingDocumentUploadPreparedAt = 0L
     private var pendingBoundaryUploadUri: Uri? = null
     private var pendingBoundaryUploadPlotId: String? = null
     private var pendingBoundaryUploadPreparedAt = 0L
@@ -770,6 +771,8 @@ class AkkpsRunnerActivity : Activity() {
 
     /** Open the website's own file picker for one exact visible document field. */
     private fun openDocumentField(fieldLabel: String) {
+        pendingDocumentUploadFieldLabel = null
+        pendingDocumentUploadPreparedAt = 0L
         val route = AkkpsRunnerRouteCatalog.match(web.url.orEmpty())
         if (route == null || route.module !in setOf(AkkpsRunnerModule.FARMERS, AkkpsRunnerModule.PLOTS, AkkpsRunnerModule.AWD_REPORTS) ||
             !(route.isCreateRoute || route.isDetailRoute)) {
@@ -1329,26 +1332,35 @@ class AkkpsRunnerActivity : Activity() {
             status.text = "पहले authenticated AKKPS Runner page खोलें।"
             return
         }
+        val fieldLabel = pendingDocumentUploadFieldLabel
+        val preparedAt = pendingDocumentUploadPreparedAt
+        if (fieldLabel.isNullOrBlank() || preparedAt <= 0L) {
+            status.text = "पहले exact document field में file attach करें; पुराने upload response को नया upload नहीं माना जाएगा।"
+            return
+        }
         val script = """
             (() => {
+              const preparedAt=__PREPARED_AT__;
               const events=Array.isArray(window.__akkpsSubmitEvents)?window.__akkpsSubmitEvents:[];
               const recent=events.filter(e=>e && e.documentUpload===true &&
                 ['POST','PUT','PATCH'].includes(String(e.method||'').toUpperCase()) &&
                 Number(e.httpStatus)>=200 && Number(e.httpStatus)<300 &&
                 e.success===true && !!String(e.documentId||'').trim() &&
                 String(e.documentFieldLabel||'')===__FIELD_LABEL__ &&
-                Date.now()-Number(e.at||0)<=15*60*1000);
+                Number(e.at||0)>=preparedAt && Date.now()-Number(e.at||0)<=15*60*1000);
               const last=recent.sort((a,b)=>Number(b.at)-Number(a.at))[0]||null;
               return JSON.stringify(last?{
                 verified:true, documentId:String(last.documentId).slice(0,100),
                 path:String(last.path||'').slice(0,160), httpStatus:Number(last.httpStatus)
               }:{verified:false});
             })()
-        """.trimIndent().replace("__FIELD_LABEL__", JSONObject.quote(pendingDocumentUploadFieldLabel.orEmpty()))
+        """.trimIndent().replace("__FIELD_LABEL__", JSONObject.quote(fieldLabel))
+            .replace("__PREPARED_AT__", preparedAt.toString())
         web.evaluateJavascript(script) { raw ->
             val result = runCatching { JSONObject(decode(raw)) }.getOrNull()
             if (result?.optBoolean("verified") == true) {
                 pendingDocumentUploadFieldLabel = null
+                pendingDocumentUploadPreparedAt = 0L
                 status.text = "AKKPS document upload server response verified • Document ID: " +
                     result.optString("documentId") + " • HTTP " + result.optInt("httpStatus")
             } else {
@@ -2761,6 +2773,7 @@ Return exact JSON only. Do not include prose or markdown."""
                     val result = runCatching { JSONObject(decode(raw)) }.getOrNull()
                     if (result?.optBoolean("attached") == true) {
                         pendingDocumentUploadFieldLabel = fieldLabel
+                        pendingDocumentUploadPreparedAt = System.currentTimeMillis()
                         status.text = "$fieldLabel में ${result.optString("name")} file attach हुई। अभी AKKPS पर upload नहीं हुई; Upload अलग से करें।"
                     } else {
                         status.text = "File picker से selection लौटी, लेकिन $fieldLabel field में attachment verify नहीं हुई। Upload न करें; manually जाँचें।"
@@ -2890,6 +2903,7 @@ Return exact JSON only. Do not include prose or markdown."""
         uploadCallback?.onReceiveValue(null); uploadCallback=null
         pendingDocumentFieldLabel = null
         pendingDocumentUploadFieldLabel = null
+        pendingDocumentUploadPreparedAt = 0L
         pendingBoundaryUploadUri?.let { runCatching { revokeUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
         pendingBoundaryUploadUri = null
         pendingBoundaryUploadPlotId = null
