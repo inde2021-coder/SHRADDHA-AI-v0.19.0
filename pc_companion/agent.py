@@ -1284,6 +1284,10 @@ class PcCompanionApp:
                     )
                 )
                 message = json.dumps(result, ensure_ascii=False)[:1200] if isinstance(result, dict) else str(result)
+            elif action.get("kind") == "akkps_workflow":
+                result = self._run_akkps_workflow(action)
+                ok = True
+                message = json.dumps(result, ensure_ascii=False)[:12000]
             else:
                 ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds(), akkps_handler=self._run_akkps_action)
             self.status_var.set(message)
@@ -1301,6 +1305,52 @@ class PcCompanionApp:
             if peer_id and action_id:
                 self._send_e2e_message(peer_id, "remote_action_result",
                                        {"ok": False, "result": message[:240]}, action_id, action.get("kind", ""))
+
+    def _run_akkps_workflow(self, action):
+        """Run one allow-listed AKKPS page workflow after per-action Windows approval."""
+        from tkinter import messagebox, filedialog
+        operator = self.akkps_operator
+        if operator._page is None:
+            raise RuntimeError("पहले Windows AKKPS Operator खोलें और स्वयं authenticated Runner में login करें।")
+        operation = action.get("operation")
+        if operation == "inspect_map":
+            result = operator.inspect_map_boundary()
+        elif operation == "verify_map_layers":
+            result = operator.verify_map_boundary_layers()
+        elif operation == "add_awd_row":
+            result = operator.add_repeated_entry(action["section"], action["button"])
+        elif operation == "fill_awd_row":
+            values = action["values"]
+            preview = operator.preview_latest_repeated_entry(values)
+            prompt = "Review exact field values. Only the newest verified row will be filled; no record Submit.\\n\\n" + json.dumps(preview, ensure_ascii=False, indent=2)[:6000]
+            if not messagebox.askyesno("Shraddha AI - Confirm AWD newest row", prompt, parent=self.root):
+                raise RuntimeError("Windows user cancelled AWD row fill.")
+            result = operator.fill_latest_repeated_entry(values)
+        elif operation == "autocomplete":
+            result = operator.choose_autocomplete_option(action["field"], action["query"], action["option"])
+        elif operation == "activate_map_tool":
+            result = operator.activate_map_tool(action["tool"], action["button"])
+        elif operation in {"attach_document", "attach_boundary_kml"}:
+            field = action["field"]
+            is_kml = operation == "attach_boundary_kml"
+            filetypes = [("KML boundary", "*.kml")] if is_kml else [("PDF and images", "*.pdf *.jpg *.jpeg *.png")]
+            path = filedialog.askopenfilename(parent=self.root, title="Choose reviewed AKKPS file", filetypes=filetypes)
+            if not path:
+                raise RuntimeError("Windows file selection cancelled; no file was attached.")
+            preview = {"field": field, "file_name": Path(path).name, "action": "Attach to exact visible field only; no portal upload or record Submit"}
+            if not messagebox.askyesno("Shraddha AI - Confirm local file attachment", json.dumps(preview, ensure_ascii=False, indent=2), parent=self.root):
+                raise RuntimeError("Windows user cancelled file attachment.")
+            result = operator.attach_boundary_kml(field, path) if is_kml else operator.attach_document(field, path)
+        elif operation in {"upload_document", "upload_boundary_kml"}:
+            button = action["button"]
+            is_kml = operation == "upload_boundary_kml"
+            preview = {"button": button, "action": "Upload selected document/boundary only; never submit the Plot/record"}
+            if not messagebox.askyesno("Shraddha AI - Confirm portal upload", json.dumps(preview, ensure_ascii=False, indent=2), parent=self.root):
+                raise RuntimeError("Windows user cancelled portal upload.")
+            result = operator.upload_boundary_kml_after_confirmation(button) if is_kml else operator.upload_attached_document_after_confirmation(button)
+        else:
+            raise ValueError("Unsupported AKKPS workflow operation.")
+        return result
 
     def _run_akkps_action(self, kind, module=None):
         if kind == "akkps_module":
