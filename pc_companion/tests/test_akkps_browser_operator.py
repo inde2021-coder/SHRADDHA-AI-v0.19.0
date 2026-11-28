@@ -21,19 +21,20 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
         pending = {
             "record_id": "BOUNDARY-101",
             "plot_id": "PLOT-42",
-            "page_url": "https://www.akkps.ngo/runner/plots/PLOT-42"
+            "page_url": "https://www.akkps.ngo/runner/plots/PLOT-42",
+            "created_at": 100.0
         }
         self.assertTrue(_pending_boundary_reopen_matches(
-            pending, "BOUNDARY-101", "PLOT-42", pending["page_url"]
+            pending, "BOUNDARY-101", "PLOT-42", pending["page_url"], now=120.0
         ))
         self.assertFalse(_pending_boundary_reopen_matches(
-            pending, "BOUNDARY-102", "PLOT-42", pending["page_url"]
+            pending, "BOUNDARY-102", "PLOT-42", pending["page_url"], now=120.0
         ))
         self.assertFalse(_pending_boundary_reopen_matches(
-            pending, "BOUNDARY-101", "PLOT-43", pending["page_url"]
+            pending, "BOUNDARY-101", "PLOT-43", pending["page_url"], now=120.0
         ))
         self.assertFalse(_pending_boundary_reopen_matches(
-            pending, "BOUNDARY-101", "PLOT-42", "https://www.akkps.ngo/runner/plots/PLOT-99"
+            pending, "BOUNDARY-101", "PLOT-42", "https://www.akkps.ngo/runner/plots/PLOT-99", now=120.0
         ))
         self.assertFalse(_pending_boundary_reopen_matches(None, "BOUNDARY-101", "PLOT-42", pending["page_url"]))
 
