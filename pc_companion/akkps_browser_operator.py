@@ -30,6 +30,11 @@ UNFILLABLE_TYPES = {"button", "submit", "reset", "image"}
 SENSITIVE_LABEL = re.compile(r"\b(password|passcode|otp|one.?time|pin|cvv|cvc|captcha|verification|security.?code|secret.?key|recovery.?phrase)\b|पासवर्ड|ओटीपी|पिन|गुप्त कुंजी|सत्यापन कोड", re.I)
 
 
+def _repeater_row_shape_unchanged(actual_count: int, expected_count: int) -> bool:
+    """Only fill the row if the section still has exactly the post-add field count."""
+    return type(actual_count) is int and type(expected_count) is int and expected_count > 0 and actual_count == expected_count
+
+
 def validate_akkps_url(url: str) -> str:
     """Allow only HTTPS pages on the two explicitly configured AKKPS domains."""
     raw = str(url or "").strip()
@@ -712,7 +717,8 @@ class AkkpsBrowserOperator:
         self._last_repeater_snapshot = {
             "section": section_label, "url": self.page.url,
             "baseline_signature": baseline_signature,
-            "baseline_field_count": before
+            "baseline_field_count": before,
+            "expected_field_count": after
         }
         return {
             "section": section_label, "fields_before": before, "fields_after": after,
@@ -734,8 +740,8 @@ class AkkpsBrowserOperator:
         section = self._awd_section(snapshot["section"])
         fields = section.locator("input,select,textarea")
         baseline = int(snapshot["baseline_field_count"])
-        if fields.count() <= baseline:
-            raise RuntimeError("The new AWD row is no longer present in the selected section.")
+        if not _repeater_row_shape_unchanged(fields.count(), snapshot.get("expected_field_count")):
+            raise RuntimeError("The AWD section changed after the row was added; refusing to fill a different or later row.")
         current_signature = fields.evaluate_all(
             "(els) => els.map(e => [e.tagName, e.type || '', e.name || '', e.id || '', e.placeholder || ''])"
         )
