@@ -132,7 +132,9 @@ object ActionExecutor {
                                 while (keys.hasNext()) {
                                     val key = keys.next()
                                     val label = key.trim()
-                                    val value = values.optString(key)
+                                    val rawValue = values.opt(key)
+                                    if (rawValue !is String) return result.put("status", "error").put("message", "AWD values must be text strings.")
+                                    val value = rawValue.trim()
                                     if (label.isBlank() || label.length > 100 || value.isBlank() || value.length > 2000 ||
                                         Regex("(?i)\\b(password|passcode|otp|pin|cvv|captcha|security code|verification code|secret key)\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी").containsMatchIn(label + " " + value)) {
                                         return result.put("status", "error").put("message", "Unsafe or invalid AWD field/value.")
