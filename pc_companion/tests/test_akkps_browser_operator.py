@@ -263,14 +263,52 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
         self.assertNotIn("value", sample)
 
     def test_batch_preview_requires_unique_visible_non_sensitive_fields(self):
+        class OptionLocator:
+            def all_text_contents(self):
+                return ["Male", "Female", "Other"]
+
+        class SelectLocator:
+            def count(self):
+                return 1
+
+            def locator(self, _selector):
+                return OptionLocator()
+
+        class FormLocator:
+            first = None
+
+            def __init__(self):
+                self.first = self
+
+            def get_by_label(self, label, exact=True):
+                return SelectLocator() if label == "Farmer Gender" and exact else EmptyLocator()
+
+            def get_by_placeholder(self, _label, exact=True):
+                return EmptyLocator()
+
+        class EmptyLocator:
+            def count(self):
+                return 0
+
+        class FormsLocator:
+            first = FormLocator()
+
+            def count(self):
+                return 1
+
+        class FakePage:
+            def locator(self, selector):
+                return FormsLocator() if selector == "form:visible" else EmptyLocator()
+
         with tempfile.TemporaryDirectory() as folder:
             operator = AkkpsBrowserOperator(folder)
+            operator._page = FakePage()
             operator.inventory = lambda: PageInventory(
                 url="https://www.akkps.ngo/runner/farmers/new",
                 title="New Farmer", links=(),
                 fields=(
                     FieldInfo("Farmer Name", "name", "text", True, False),
-                    FieldInfo("Farmer Gender", "gender", "select", True, False, options=("Male", "Female", "Other")),
+                    FieldInfo("Farmer Gender", "gender", "select", True, False, option_count=3),
                     FieldInfo("Phone Number", "phone", "tel", True, False),
                     FieldInfo("Password", "password", "password", False, False),
                 ),
@@ -279,7 +317,8 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
             preview = operator.preview({"Farmer Name": "Test Farmer", "Phone Number": "9999999999", "Farmer Gender": "Female"})
             self.assertEqual(len(preview["changes"]), 3)
             gender = next(item for item in preview["changes"] if item["field"] == "Farmer Gender")
-            self.assertEqual(gender["available_options"], ["Male", "Female", "Other"])
+            self.assertEqual(gender["option_count"], 3)
+            self.assertNotIn("available_options", gender)
             self.assertFalse(preview["submitted"])
             with self.assertRaises(RuntimeError):
                 operator.preview({"Unknown Field": "x"})
