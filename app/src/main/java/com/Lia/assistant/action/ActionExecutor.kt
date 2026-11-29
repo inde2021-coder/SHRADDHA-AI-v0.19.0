@@ -16,6 +16,7 @@ import `in`.shraddha.ai.operator.CommandFollowUpContextRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.CancellationException
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -913,8 +914,10 @@ object ActionExecutor {
             val firebaseIdToken = try {
                 firebaseUser.getIdToken(false).await().token
                     ?: throw IllegalStateException("Could not obtain Firebase owner authentication token.")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
-                continuation.resume(Result.failure(error))
+                if (continuation.isActive) continuation.resume(Result.failure(error))
                 return@suspendCancellableCoroutine
             }
             DeviceLinkManager.publishSocialPost(
