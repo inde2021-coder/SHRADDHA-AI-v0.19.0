@@ -64,6 +64,14 @@ class SharedTaskScheduler(
         require(entries.size + tasks.size <= MAX_BATCH) {
             "Main Brain task history is full; finish or clear unresolved tasks before queuing more work"
         }
+        // SharedPreferences is the durable encrypted snapshot backend. Bound the aggregate
+        // payload, not just each task, so a large queue cannot exceed its practical storage
+        // budget and make every subsequent scheduler mutation fail.
+        val aggregateChars = entries.values.sumOf { it.task.id.length + it.task.title.length + it.task.payload.length } +
+            tasks.sumOf { it.id.length + it.title.length + it.payload.length }
+        require(aggregateChars <= MAX_TOTAL_TASK_CHARS) {
+            "Offline task queue storage limit reached; complete or clear older tasks before adding more."
+        }
 
         val created = tasks.map { task ->
             Snapshot(task, State.PENDING, ++sequence).also { entries[task.id] = it }
@@ -301,6 +309,7 @@ class SharedTaskScheduler(
         private const val MAX_RETAINED_TERMINAL = 500
         private const val MAX_DEPENDENCIES = 256
         private const val MAX_PAYLOAD_CHARS = 32_000
+        private const val MAX_TOTAL_TASK_CHARS = 400_000
         private val ID_PATTERN = Regex("[A-Za-z0-9_-]{1,64}")
     }
 }
