@@ -104,7 +104,6 @@ class ReminderBootReceiver : BroadcastReceiver() {
             else DailyBriefingReceiver.cancel(context)
             val raw = preferences.getString("tasks", "[]") ?: "[]"
             val tasks = org.json.JSONArray(raw)
-            val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val now = System.currentTimeMillis()
             for (i in 0 until tasks.length()) {
                 val task = tasks.getJSONObject(i)
