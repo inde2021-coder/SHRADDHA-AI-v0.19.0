@@ -86,7 +86,10 @@ async function waitForXMediaProcessing(endpoint, mediaId, processing, accessToke
     } catch { fail(502, 'X ' + label + ' processing status is unknown; inspect the account before retrying'); }
     const statusData = await status.json().catch(() => ({}));
     if (!status.ok) fail(502, statusData.errors?.[0]?.message || 'X ' + label + ' status check failed');
-    processing = statusData.data?.processing_info;
+    if (!statusData.data?.processing_info || typeof statusData.data.processing_info.state !== 'string') {
+      fail(502, 'X ' + label + ' status response omitted processing state; inspect the account before retrying');
+    }
+    processing = statusData.data.processing_info;
   }
   if (processing && processing.state !== 'succeeded') {
     fail(504, 'X is still processing the ' + label + '. Check the account before retrying.');
