@@ -31,7 +31,7 @@ class AppBuilderProjectCodecTest {
         assertTrue(source.contains("fun StarterScreen(onAction: (String) -> Unit = {})"))
         assertTrue(source.contains("OutlinedTextField"))
         assertTrue(source.contains("onAction: (String) -> Unit"))
-        assertTrue(source.contains("onAction(\\"continueFlow\\")"))
+        assertTrue(source.contains("""onAction("continueFlow")"""))
         assertTrue(source.contains("HorizontalDivider()"))
     }
 
