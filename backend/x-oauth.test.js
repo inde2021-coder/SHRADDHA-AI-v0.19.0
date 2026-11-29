@@ -72,7 +72,7 @@ test('X OAuth state is single-use and callback replay is rejected', async () => 
       refresh_token: 'x-refresh-token-valid-abcdefghijklmnopqrstuvwxyz', expires_in: 3600
     }), { status: 200 })
   });
-  const start = manager.start('owner-uid-123');
+  const start = await manager.start('owner-uid-123');
   const state = new URL(start.authorizationUrl).searchParams.get('state');
   await manager.complete('authorization-code-12345', state);
   await assert.rejects(() => manager.complete('authorization-code-12345', state), /expired or was already used/);
@@ -90,7 +90,7 @@ test('X OAuth refuses tokens without required media.write and tweet.write scopes
       scope: 'tweet.read users.read'
     }), { status: 200 })
   });
-  const start = manager.start('owner-uid-123');
+  const start = await manager.start('owner-uid-123');
   const state = new URL(start.authorizationUrl).searchParams.get('state');
   await assert.rejects(() => manager.complete('authorization-code-12345', state), /media.write/);
 });
