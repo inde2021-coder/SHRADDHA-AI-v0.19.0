@@ -36,6 +36,27 @@ class SecureBackupCodecTest {
         } catch (_: IllegalArgumentException) { }
     }
 
+    @Test fun clearsPassphraseBuffersAfterSuccessfulEncryptionAndDecryption() {
+        val encryptPassphrase = "correct horse battery".toCharArray()
+        val envelope = SecureBackupCodec.encrypt("private backup", encryptPassphrase)
+        assertTrue(encryptPassphrase.all { it == '\u0000' })
+
+        val decryptPassphrase = "correct horse battery".toCharArray()
+        assertEquals("private backup", SecureBackupCodec.decrypt(envelope, decryptPassphrase))
+        assertTrue(decryptPassphrase.all { it == '\u0000' })
+    }
+
+    @Test fun clearsPassphraseBufferWhenAuthenticationFails() {
+        val envelope = SecureBackupCodec.encrypt("private backup", "correct horse battery".toCharArray())
+        val wrongPassphrase = "incorrect passphrase".toCharArray()
+        try {
+            SecureBackupCodec.decrypt(envelope, wrongPassphrase)
+            throw AssertionError("Wrong passphrase must fail")
+        } catch (_: IllegalArgumentException) {
+            assertTrue(wrongPassphrase.all { it == '\u0000' })
+        }
+    }
+
     @Test fun rejectsWeakPassphrasesAndUnsupportedVersions() {
         try {
             SecureBackupCodec.encrypt("data", "short".toCharArray())
