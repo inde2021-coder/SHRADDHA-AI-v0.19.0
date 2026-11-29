@@ -44,16 +44,21 @@ class ReminderBootReceiver : BroadcastReceiver() {
         /** Rebuilds pending task alarms after reboot, package update, or encrypted backup restore. */
         /** Best-effort entry point for Android lifecycle broadcasts. */
         fun restore(context: Context) {
-            runCatching { restoreOrThrow(context) }
+            runCatching { restoreInternal(context, waitForWorkCancellation = false) }
         }
 
         /** Strict variant used by backup restore so alarm failures trigger rollback. */
         fun restoreOrThrow(context: Context) {
+            restoreInternal(context, waitForWorkCancellation = true)
+        }
+
+        private fun restoreInternal(context: Context, waitForWorkCancellation: Boolean) {
             val preferences = context.getSharedPreferences("shraddha_task_planner", Context.MODE_PRIVATE)
             // Remove stale one-time/periodic research work. The single 08:00 briefing alarm
             // will enqueue the opted-in research worker on its next run.
-            WorkManager.getInstance(context.applicationContext)
-                .cancelUniqueWork(DailyBriefingResearchWorker.UNIQUE_WORK).result.get()
+            val cancellation = WorkManager.getInstance(context.applicationContext)
+                .cancelUniqueWork(DailyBriefingResearchWorker.UNIQUE_WORK)
+            if (waitForWorkCancellation) cancellation.result.get()
             if (preferences.getBoolean("daily_briefing_enabled", false)) DailyBriefingReceiver.scheduleNext(context)
             else DailyBriefingReceiver.cancel(context)
             val raw = preferences.getString("tasks", "[]") ?: "[]"
