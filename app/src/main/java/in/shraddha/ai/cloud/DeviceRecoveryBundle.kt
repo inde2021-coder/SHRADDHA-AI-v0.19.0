@@ -202,9 +202,21 @@ object DeviceRecoveryBundle {
             encoded.fill(0)
         }
         val root = JSONObject(raw)
-        val version = root.optInt("version", -1)
+        val versionValue = root.opt("version")
+        require(versionValue is Number && versionValue.toDouble().isFinite() &&
+            versionValue.toDouble() % 1.0 == 0.0) { "Recovery bundle version must be a whole number." }
+        val version = versionValue.toInt()
         require(version in 1..3) { "Unsupported recovery bundle version" }
-        val sourceItems = root.optJSONObject("items") ?: error("Recovery bundle is missing its records")
+        if (root.has("createdAt") && !root.isNull("createdAt")) {
+            val createdAt = root.opt("createdAt")
+            require(createdAt is Number && createdAt.toDouble().isFinite() &&
+                createdAt.toDouble() > 0.0 && createdAt.toDouble() % 1.0 == 0.0) {
+                "Recovery bundle creation timestamp is invalid."
+            }
+        }
+        val itemsValue = root.opt("items")
+        require(itemsValue is JSONObject) { "Recovery bundle is missing its records" }
+        val sourceItems = itemsValue
         require(sourceItems.length() <= 1000) { "Recovery bundle contains too many records" }
         val records = linkedMapOf<String, String>()
         val keys = sourceItems.keys()
@@ -229,12 +241,17 @@ object DeviceRecoveryBundle {
         var graph = "[]"
         if (version in 2..3) {
             val expectedSchema = if (version == 3) "shraddha-device-recovery-v3" else "shraddha-device-recovery-v2"
-            require(root.optString("schema") == expectedSchema) { "Recovery bundle schema mismatch" }
+            require(root.strictString("schema", "") == expectedSchema) { "Recovery bundle schema mismatch" }
             val preferences = root.optJSONObject("preferences") ?: error("Recovery preferences are missing")
             val projectValue = preferences.opt("activeProject")
             require(projectValue == null || projectValue is String) { "Active project backup must be text" }
             project = projectValue as? String ?: ""
-            twin = preferences.optJSONObject("digitalTwin") ?: error("Digital twin preferences are malformed")
+            val twinValue = preferences.opt("digitalTwin")
+            require(twinValue is JSONObject) { "Digital twin preferences are malformed" }
+            twin = twinValue
+            twin.strictString("name", "")
+            twin.strictString("language", "Hindi")
+            twin.strictString("style", "step-by-step")
             val graphValue = preferences.opt("knowledgeGraph")
             require(graphValue == null || graphValue is String) { "Knowledge graph backup must be text" }
             graph = graphValue as? String ?: if (version == 3) "" else "[]"
@@ -267,10 +284,10 @@ object DeviceRecoveryBundle {
         for (index in 0 until legacy.length()) {
             val item = legacy.getJSONObject(index)
             val id = item.optString("id").ifBlank { "legacy-$index" }
-            val label = item.optString("label")
-            val kind = item.optString("kind", "Note")
-            val note = item.optString("note")
-            val updatedAt = item.optLong("updatedAt", item.optLong("updated", System.currentTimeMillis()))
+            val label = item.strictString("label", "")
+            val kind = item.strictString("kind", "Note")
+            val note = item.strictString("note", "")
+            val updatedAt = item.strictLong("updatedAt", item.strictLong("updated", System.currentTimeMillis()))
                 .takeIf { it > 0L } ?: System.currentTimeMillis()
             require(id == id.trim() && ids.add(id)) { "Legacy knowledge graph contains a duplicate or malformed note ID" }
             require(label.isNotBlank() && label.length <= 160 && kind.length <= 40 && note.length <= 1_000) {
@@ -357,3 +374,19 @@ object DeviceRecoveryBundle {
             .putString("style", twin.optString("style", "step-by-step"))
             .commit()
 }
+
+private fun JSONObject.strictString(key: String, default: String): String {
+    if (!has(key) || isNull(key)) return default
+    val value = opt(key)
+    require(value is String) { "Recovery field '$key' must be text." }
+    return value
+}
+
+private fun JSONObject.strictLong(key: String, default: Long): Long {
+    if (!has(key) || isNull(key)) return default
+    val value = opt(key)
+    require(value is Number && value.toDouble().isFinite() &&
+        value.toDouble() % 1.0 == 0.0) { "Recovery field '$key' must be a whole number." }
+    return value.toLong()
+}
+
