@@ -137,7 +137,7 @@ async function readRawBody(req, limit = 16 * 1024) {
 
 function validTwilioStatusSignature(req, rawBody) {
   const authToken = process.env.TWILIO_AUTH_TOKEN || '';
-  const publicOrigin = String(process.env.PUBLIC_ORIGIN || '').replace(/\\/$/, '');
+  const publicOrigin = String(process.env.PUBLIC_ORIGIN || '').replace(/\/$/, '');
   if (!authToken || !publicOrigin.startsWith('https://')) return false;
   const params = new URLSearchParams(rawBody);
   const fields = [...params.entries()].sort(([a], [b]) => a.localeCompare(b));
@@ -292,7 +292,7 @@ const server = http.createServer(async (req, res) => {
       const errorCode = params.get('ErrorCode') || '';
       if (!/^SM[0-9a-f]{32}$/i.test(messageSid) ||
           !['accepted', 'queued', 'sending', 'sent', 'delivered', 'read', 'undelivered', 'failed'].includes(messageStatus) ||
-          (errorCode && !/^\\d{1,10}$/.test(errorCode))) {
+          (errorCode && !/^\d{1,10}$/.test(errorCode))) {
         return json(res, 400, { error: 'Invalid Twilio status payload' });
       }
       const { db } = getSocialAdmin();
@@ -446,7 +446,7 @@ const server = http.createServer(async (req, res) => {
       }
       const destination = intent.channel === 'whatsapp' ? `whatsapp:${intent.to}` : intent.to;
       const source = intent.channel === 'whatsapp' ? (from.startsWith('whatsapp:') ? from : `whatsapp:${from}`) : from;
-      const form = new URLSearchParams({ To: destination, From: source, Body: intent.text, StatusCallback: String(process.env.PUBLIC_ORIGIN || '').replace(/\\/$/, '') + '/api/webhooks/twilio/status' });
+      const form = new URLSearchParams({ To: destination, From: source, Body: intent.text, StatusCallback: String(process.env.PUBLIC_ORIGIN || '').replace(/\/$/, '') + '/api/webhooks/twilio/status' });
       let upstream;
       try {
         upstream = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(process.env.TWILIO_ACCOUNT_SID)}/Messages.json`, {
@@ -1471,7 +1471,7 @@ wss.on('connection', (ws, ctx) => {
       const target = session.devices.get(targetId);
       const requestId = typeof msg.requestId === 'string' ? msg.requestId : '';
       const transferId = typeof msg.transferId === 'string' ? msg.transferId : '';
-      const name = typeof msg.fileName === 'string' ? msg.fileName.replace(/[\\/\x00-\x1f]/g, '_').slice(0, 120) : '';
+      const name = typeof msg.fileName === 'string' ? msg.fileName.replace(/[\/\x00-\x1f]/g, '_').slice(0, 120) : '';
       // Preserve JSON types; do not coerce strings or booleans into valid numeric manifests.
       const size = msg.sizeBytes, chunks = msg.chunkCount;
       const digest = typeof msg.sha256 === 'string' ? msg.sha256.toLowerCase() : '';
