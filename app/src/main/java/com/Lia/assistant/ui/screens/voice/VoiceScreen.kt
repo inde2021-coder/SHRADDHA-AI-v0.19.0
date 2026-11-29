@@ -114,6 +114,25 @@ fun VoiceScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val voicePackLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            offlineModelStatus = "Importing local Shraddha voice pack into private storage…"
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    OfflineShraddhaVoiceRuntime.installFromTree(
+                        context, uri, OfflineShraddhaVoiceRuntime.Language.HINDI
+                    )
+                }
+                offlineModelStatus = result.fold(
+                    { it.detail },
+                    { it.localizedMessage ?: "Local voice pack import failed." }
+                )
+            }
+        }
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -207,6 +226,22 @@ fun VoiceScreen(
                     }
                     Text("Pawari/Powari: community data collection and native-speaker validation required; not yet supported offline.", color = colors.textSecondary, fontSize = 10.sp)
                     val selectedStatus = IndicConformerRuntime.status(context, offlineLanguage)
+                    if (offlineLanguage == IndicConformerRuntime.Language.HINDI) {
+                        val localVoiceStatus = OfflineShraddhaVoiceRuntime.status(
+                            context, OfflineShraddhaVoiceRuntime.Language.HINDI
+                        )
+                        Text(
+                            text = "Local Shraddha voice: ${localVoiceStatus.detail}",
+                            color = if (localVoiceStatus.ready) colors.accent else colors.textSecondary,
+                            fontSize = 10.sp
+                        )
+                        NovaButton(
+                            text = "IMPORT LOCAL SHRADDHA VOICE PACK",
+                            onClick = { voicePackLauncher.launch(null) },
+                            enabled = !isActive,
+                            type = NovaButtonType.SECONDARY
+                        )
+                    }
                     Text(
                         text = offlineModelStatus.ifBlank { selectedStatus.detail },
                         color = if (selectedStatus.availability == IndicConformerRuntime.Availability.READY) colors.accent else colors.textSecondary,
