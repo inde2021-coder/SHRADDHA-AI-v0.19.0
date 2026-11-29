@@ -37,6 +37,12 @@ class LocalAuditTrailInstrumentedTest {
         assertTrue(trail.exportText().getOrThrow().contains("permission_check"))
     }
 
+    @Test fun auditValidationEnforcesUtf8ByteLimitBelowCharacterLimit() = withIsolatedAuditState { _, trail, _, _ ->
+        val multibyte = "😀".repeat(20_001)
+        assertTrue(multibyte.length < 80_000)
+        assertTrue("UTF-8 byte overflow must be rejected", trail.validateExportText(multibyte).isFailure)
+    }
+
     @Test fun auditRestoreRejectsExtraDelimitersWithoutReplacingExistingHistory() = withIsolatedAuditState { _, trail, _, _ ->
         assertTrue(trail.append("keep_me", "completed", "preserve").isSuccess)
         val malformed = "${System.currentTimeMillis()} | event | outcome | detail | injected"
