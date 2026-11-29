@@ -209,8 +209,9 @@ class ShraddhaAccessibilityService : AccessibilityService() {
     ): Boolean {
         if (fileName.isBlank()) return false
         fun observePicker(): Boolean {
-            val fresh = captureVisibleScreen()
-            if (fresh == null || !FilePickerPackagePolicy.allows(fresh.packageName)) return false
+            val fresh = captureVisibleScreen() ?: return false
+            // The final selection may return to the calling app; that transition
+            // must still be observed even though it is no longer a picker package.
             return onFreshObservation(fresh)
         }
         fun waitForUi(): Boolean = try {
@@ -261,9 +262,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         // The query must be visible in the uniquely identified search field before selecting a result.
         val querySnapshot = captureVisibleScreen() ?: return false
         val queryMatches = querySnapshot.elements.filter { element ->
-            element.editable && !element.password && element.text == fileName.take(240) &&
-                (element.hintText.equals("Search", true) || element.id.contains("search", true) ||
-                    element.description.contains("search", true))
+            element.editable && !element.password && element.text == fileName.take(240)
         }
         if (queryMatches.size != 1) return false
 
