@@ -165,6 +165,126 @@ object Cad3dExport {
         }
     }
 
+    /** Parametric primitive: centered box with outward-facing triangle winding. */
+    fun createBox(name: String, width: Double, height: Double, depth: Double): Result<CadMesh> = runCatching {
+        requirePositiveDimension(width, "width"); requirePositiveDimension(height, "height"); requirePositiveDimension(depth, "depth")
+        val x = width / 2.0; val y = height / 2.0; val z = depth / 2.0
+        val vertices = listOf(
+            CadVertex(-x,-y,-z), CadVertex(x,-y,-z), CadVertex(x,y,-z), CadVertex(-x,y,-z),
+            CadVertex(-x,-y,z), CadVertex(x,-y,z), CadVertex(x,y,z), CadVertex(-x,y,z)
+        )
+        val faces = listOf(
+            CadTriangle(0,2,1), CadTriangle(0,3,2), CadTriangle(4,5,6), CadTriangle(4,6,7),
+            CadTriangle(0,1,5), CadTriangle(0,5,4), CadTriangle(3,7,6), CadTriangle(3,6,2),
+            CadTriangle(0,4,7), CadTriangle(0,7,3), CadTriangle(1,2,6), CadTriangle(1,6,5)
+        )
+        CadMesh(name, vertices, faces).also { validate(it).getOrThrow() }
+    }
+
+    /** Parametric cylinder with flat triangulated caps. */
+    fun createCylinder(name: String, radius: Double, height: Double, segments: Int = 32): Result<CadMesh> = runCatching {
+        requirePositiveDimension(radius, "radius"); requirePositiveDimension(height, "height")
+        require(segments in 8..256) { "Cylinder segments must be between 8 and 256." }
+        val vertices = ArrayList<CadVertex>(segments * 2 + 2)
+        val half = height / 2.0
+        repeat(segments) { i ->
+            val angle = 2.0 * Math.PI * i / segments
+            vertices += CadVertex(radius * kotlin.math.cos(angle), -half, radius * kotlin.math.sin(angle))
+        }
+        repeat(segments) { i ->
+            val angle = 2.0 * Math.PI * i / segments
+            vertices += CadVertex(radius * kotlin.math.cos(angle), half, radius * kotlin.math.sin(angle))
+        }
+        val bottomCenter = vertices.size; vertices += CadVertex(0.0, -half, 0.0)
+        val topCenter = vertices.size; vertices += CadVertex(0.0, half, 0.0)
+        val faces = ArrayList<CadTriangle>(segments * 4)
+        repeat(segments) { i ->
+            val next = (i + 1) % segments
+            faces += CadTriangle(i, next, segments + next)
+            faces += CadTriangle(i, segments + next, segments + i)
+            faces += CadTriangle(bottomCenter, next, i)
+            faces += CadTriangle(topCenter, segments + i, segments + next)
+        }
+        CadMesh(name, vertices, faces).also { validate(it).getOrThrow() }
+    }
+
+    /** UV sphere with non-degenerate single-vertex poles. */
+    fun createSphere(name: String, radius: Double, segments: Int = 24, rings: Int = 12): Result<CadMesh> = runCatching {
+        requirePositiveDimension(radius, "radius")
+        require(segments in 8..128 && rings in 4..64) { "Sphere segments must be 8–128 and rings 4–64." }
+        val vertices = ArrayList<CadVertex>(2 + (rings - 1) * segments)
+        vertices += CadVertex(0.0, radius, 0.0)
+        for (ring in 1 until rings) {
+            val phi = Math.PI * ring / rings
+            repeat(segments) { i ->
+                val theta = 2.0 * Math.PI * i / segments
+                vertices += CadVertex(radius * kotlin.math.sin(phi) * kotlin.math.cos(theta), radius * kotlin.math.cos(phi), radius * kotlin.math.sin(phi) * kotlin.math.sin(theta))
+            }
+        }
+        val bottom = vertices.size; vertices += CadVertex(0.0, -radius, 0.0)
+        val faces = ArrayList<CadTriangle>(segments * (rings - 1) * 2)
+        repeat(segments) { i ->
+            val next = (i + 1) % segments
+            faces += CadTriangle(0, 1 + i, 1 + next)
+        }
+        for (ring in 0 until rings - 2) {
+            val first = 1 + ring * segments
+            val second = first + segments
+            repeat(segments) { i ->
+                val next = (i + 1) % segments
+                faces += CadTriangle(first + i, second + i, second + next)
+                faces += CadTriangle(first + i, second + next, first + next)
+            }
+        }
+        val lastRing = 1 + (rings - 2) * segments
+        repeat(segments) { i ->
+            val next = (i + 1) % segments
+            faces += CadTriangle(bottom, lastRing + next, lastRing + i)
+        }
+        CadMesh(name, vertices, faces).also { validate(it).getOrThrow() }
+    }
+
+    fun translate(mesh: CadMesh, dx: Double, dy: Double, dz: Double): Result<CadMesh> = transform(mesh) { v ->
+        CadVertex(v.x + dx, v.y + dy, v.z + dz)
+    }
+
+    fun scale(mesh: CadMesh, sx: Double, sy: Double, sz: Double): Result<CadMesh> = runCatching {
+        require(listOf(sx, sy, sz).all { it.isFinite() && kotlin.math.abs(it) in 1.0e-6..1.0e6 }) {
+            "Scale factors must be finite, non-zero and within the supported range."
+        }
+        val scaled = mesh.copy(vertices = mesh.vertices.map { CadVertex(it.x * sx, it.y * sy, it.z * sz) })
+        validate(scaled).getOrThrow()
+        scaled
+    }
+
+    fun rotate(mesh: CadMesh, axis: Char, degrees: Double): Result<CadMesh> = runCatching {
+        require(axis.lowercaseChar() in setOf('x', 'y', 'z') && degrees.isFinite() && kotlin.math.abs(degrees) <= 360_000.0) {
+            "Rotation needs X, Y or Z axis and a finite angle up to 360000 degrees."
+        }
+        val radians = Math.toRadians(degrees % 360.0)
+        val c = kotlin.math.cos(radians); val s = kotlin.math.sin(radians)
+        val rotated = mesh.copy(vertices = mesh.vertices.map { v ->
+            when (axis.lowercaseChar()) {
+                'x' -> CadVertex(v.x, v.y * c - v.z * s, v.y * s + v.z * c)
+                'y' -> CadVertex(v.x * c + v.z * s, v.y, -v.x * s + v.z * c)
+                else -> CadVertex(v.x * c - v.y * s, v.x * s + v.y * c, v.z)
+            }
+        })
+        validate(rotated).getOrThrow()
+        rotated
+    }
+
+    private fun transform(mesh: CadMesh, point: (CadVertex) -> CadVertex): Result<CadMesh> = runCatching {
+        validate(mesh).getOrThrow()
+        val transformed = mesh.copy(vertices = mesh.vertices.map(point))
+        validate(transformed).getOrThrow()
+        transformed
+    }
+
+    private fun requirePositiveDimension(value: Double, label: String) {
+        require(value.isFinite() && value in 1.0e-6..1.0e6) { "CAD $label must be finite, positive and within the supported range." }
+    }
+
     private fun normal(a: CadVertex, b: CadVertex, c: CadVertex): CadVertex? {
         val ux = b.x - a.x; val uy = b.y - a.y; val uz = b.z - a.z
         val vx = c.x - a.x; val vy = c.y - a.y; val vz = c.z - a.z
