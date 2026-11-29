@@ -85,7 +85,7 @@ internal object BackupCoverageManifest {
         val expectedIncluded = when (version) {
             LEGACY_VERSION -> versionOneIncluded
             PREVIOUS_VERSION -> versionSevenIncluded
-            VERSION_SIX -> versionSixIncluded
+            VERSION_SIX -> versionSevenIncluded
             VERSION_FIVE -> versionSixIncluded
             VERSION_FOUR -> versionFourIncluded
             VERSION_THREE -> versionThreeIncluded
@@ -95,7 +95,7 @@ internal object BackupCoverageManifest {
         require(readNames(value, "included") == expectedIncluded) {
             "Backup coverage manifest does not match the supported included data sections."
         }
-        val expectedExcluded = if (version == VERSION) excluded else legacyExcluded
+        val expectedExcluded = if (version >= 7) excluded else legacyExcluded
         require(readNames(value, "excluded") == expectedExcluded) {
             "Backup coverage manifest does not match the documented excluded device data."
         }
