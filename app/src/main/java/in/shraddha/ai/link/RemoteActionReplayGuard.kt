@@ -19,7 +19,7 @@ class RemoteActionReplayGuard(
     private val seen = LinkedHashMap<String, Long>()
 
     fun claim(peerId: String, actionId: String): Boolean {
-        if (peerId.isBlank() || peerId.length > 80 ||
+        if (!peerId.matches(Regex("[A-Za-z0-9_-]{1,80}")) ||
             !actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) || ttlMs <= 0L
         ) return false
 
@@ -48,7 +48,7 @@ class RemoteActionReplayGuard(
      * Wall-clock rollback fails closed instead of expiring claims prematurely.
      */
     fun claimPersisted(context: Context, peerId: String, actionId: String): Boolean {
-        if (peerId.isBlank() || peerId.length > 80 ||
+        if (!peerId.matches(Regex("[A-Za-z0-9_-]{1,80}")) ||
             !actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) || ttlMs <= 0L
         ) return false
         synchronized(lock) {
@@ -67,7 +67,7 @@ class RemoteActionReplayGuard(
                     val peer = item.optString("peer")
                     val id = item.optString("action")
                     val claimedAt = item.optLong("at", Long.MIN_VALUE)
-                    if (peer.isBlank() || peer.length > 80 ||
+                    if (!peer.matches(Regex("[A-Za-z0-9_-]{1,80}")) ||
                         !id.matches(Regex("[A-Za-z0-9_-]{12,64}")) || claimedAt <= 0L
                     ) return false
                     val age = now - claimedAt
