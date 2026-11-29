@@ -238,6 +238,10 @@ class UniversalVisibleTaskPlannerTest {
         assertNotNull(
             UniversalVisibleTaskPlanner.parseAndValidate(back, "don't go back", snapshot).error
         )
+        val home = """{"steps":[{"action":"HOME","expectedVisibleText":"Home screen"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(home, "do not go home", snapshot).error
+        )
         val scrollable = snapshot.copy(elements = snapshot.elements + ScreenElement(
             "feed", "Feed", "", "RecyclerView", Rect(0,100,300,500), false, false, true, false
         ))
