@@ -25,9 +25,16 @@ def sha256(path: Path) -> str:
 
 
 def package_training_data(csv_path: Path, audio_dir: Path, output_dir: Path) -> dict:
+    # Reject symlink entry points before resolving paths.
+    if csv_path.is_symlink() or audio_dir.is_symlink() or output_dir.is_symlink():
+        raise ValueError("CSV, source audio directory and output directory must not be symbolic links.")
     csv_path, audio_dir, output_dir = csv_path.resolve(), audio_dir.resolve(), output_dir.resolve()
+    if not csv_path.is_file():
+        raise ValueError("Dataset CSV does not exist or is not a regular file.")
     if not audio_dir.is_dir():
-        raise ValueError("Audio directory does not exist.")
+        raise ValueError("Audio directory does not exist or is not a directory.")
+    if output_dir.exists() and not output_dir.is_dir():
+        raise ValueError("Output path exists but is not a directory.")
     output_audio = output_dir / "audio"
     if output_audio == audio_dir or output_audio.is_relative_to(audio_dir):
         raise ValueError("Output audio directory must not be inside the source audio directory.")
@@ -52,8 +59,12 @@ def package_training_data(csv_path: Path, audio_dir: Path, output_dir: Path) -> 
                 record_id = row["record_id"].strip()
                 source_audio = audio_dir / row["audio_filename"].strip()
                 target_audio = output_audio / f"{record_id}.wav"
-                if not source_audio.is_file():
-                    raise ValueError(f"Audio disappeared during packaging: {row['audio_filename']}")
+                # Re-check immediately before copying to reduce the validation/copy
+                # race window and prevent a swapped symlink from escaping the source.
+                if source_audio.is_symlink() or not source_audio.is_file():
+                    raise ValueError(f"Audio disappeared or became a symbolic link during packaging: {row['audio_filename']}")
+                if source_audio.resolve().parent != audio_dir:
+                    raise ValueError(f"Audio path escaped the approved source directory: {row['audio_filename']}")
                 shutil.copyfile(source_audio, target_audio)
                 digest = sha256(target_audio)
                 checksums.append(f"{digest}  audio/{target_audio.name}")
