@@ -1,5 +1,8 @@
 package com.Lia.assistant.ui.screens.forge
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,12 +19,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.navigation.NavController
 import com.Lia.assistant.forge.ForgeController
 import com.Lia.assistant.forge.ForgePhase
+import com.Lia.assistant.forge.WebsiteProjectArchive
 import com.Lia.assistant.ui.components.NovaButton
 import com.Lia.assistant.ui.components.NovaButtonType
 import com.Lia.assistant.ui.components.NovaEmptyState
@@ -41,6 +49,23 @@ fun ForgeScreen(
     var editInput by remember { mutableStateOf("") }
     var useFallbackScene by remember { mutableStateOf(false) }
     var startMessage by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val exportArchive = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val htmlFile = ForgeController.state.value.file
+        if (uri != null && htmlFile != null && htmlFile.exists()) {
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val html = htmlFile.readText()
+                        val output = context.contentResolver.openOutputStream(uri) ?: error("Could not open selected ZIP destination.")
+                        output.use { WebsiteProjectArchive.write(html, it, htmlFile.nameWithoutExtension).getOrThrow() }
+                    }
+                }
+                result.onSuccess { Toast.makeText(context, "Website project ZIP exported.", Toast.LENGTH_SHORT).show() }
+                    .onFailure { Toast.makeText(context, it.localizedMessage ?: "ZIP export failed.", Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
 
     Box(
         modifier = modifier
@@ -119,6 +144,7 @@ fun ForgeScreen(
                         ForgeController.reset()
                         navController.popBackStack()
                     }
+                    ,onExport = { exportArchive.launch("shraddha-website.zip") }
                 )
             }
 
