@@ -94,7 +94,7 @@ object IndicConformerRuntime {
     )
     private var activeRecognizerLanguage: Language? = null
     private var activeRecognizer: OfflineRecognizer? = null
-    private val verifiedArtifactFingerprints = mutableMapOf<String, Pair<Long, Long>>()
+    private val verifiedArtifactFingerprints = mutableMapOf<String, Triple<Long, Long, String>>()
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS)
@@ -212,7 +212,6 @@ object IndicConformerRuntime {
 
     /** Offline one-utterance decode; input is mono Float32 PCM sampled at 16 kHz. */
     @Synchronized
-    @Synchronized
     fun transcribe(context: Context, language: Language, pcm16kMono: FloatArray): String {
         validateOfflineIndicPcm(pcm16kMono)
         val current = status(context, language)
@@ -256,10 +255,10 @@ object IndicConformerRuntime {
     private fun matchesPinnedDigest(file: File, expectedSha: String): Boolean {
         if (!file.isFile) return false
         val key = file.absolutePath
-        val fingerprint = file.length() to file.lastModified()
+        val fingerprint = Triple(file.length(), file.lastModified(), expectedSha.lowercase())
         if (verifiedArtifactFingerprints[key] == fingerprint) return true
         val actual = runCatching { sha256File(file) }.getOrNull() ?: return false
-        if ((file.length() to file.lastModified()) != fingerprint || !actual.equals(expectedSha, true)) {
+        if (Triple(file.length(), file.lastModified(), expectedSha.lowercase()) != fingerprint || !actual.equals(expectedSha, true)) {
             verifiedArtifactFingerprints.remove(key)
             return false
         }
