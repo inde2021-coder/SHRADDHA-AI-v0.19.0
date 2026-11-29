@@ -27,7 +27,7 @@ The authenticated Social Publisher supports:
 - Telegram Bot API: text and bounded image/video posts to the configured chat/channel.
 - Mastodon API: text and bounded image/video status posts; visibility defaults to `unlisted`.
 - Bluesky AT Protocol: text posts using a dedicated app password.
-- X API v2: text posts using an OAuth 2.0 user access token with write permission.
+- X API v2: text posts up to 280 Unicode code points using an OAuth 2.0 user access token with write permission.
 - LinkedIn Posts API: text posts using the configured member/organization author URN.
 - Facebook Pages: text, image and video posts.
 - Instagram professional accounts: Feed image, Reel, Story image and Story video publishing.
