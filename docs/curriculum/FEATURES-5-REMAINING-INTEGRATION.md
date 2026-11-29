@@ -148,3 +148,11 @@ This section supersedes earlier "remaining work" bullets where they conflict wit
 - Verification remains pending on GitHub Actions; no merge, production deployment, or real-account publishing has been performed.
 
 - CAD preview now includes a user-controlled orbit/yaw slider; grid snapping remains optional and applies only to XYZ Move deltas. Full scene hierarchy, constraints and material authoring are still open.
+
+
+### Additional hardening after the previous update
+- Matter commissioning now includes Google Play services Home SDK and Home module delivery metadata; code-only UI wiring without the SDK dependency is no longer the intended state.
+- App Builder imports external JSON projects, escapes Kotlin keyword package segments (for example `in`), and rejects reserved Kotlin identifiers before source generation.
+- CAD adds a parametric cone primitive alongside Box, Cylinder and Sphere.
+- YouTube resumable records now include a SHA-256 fingerprint of the original private video. Resume verifies the complete file content before asking YouTube for the acknowledged offset; same-size file replacement is blocked.
+- X OAuth refuses authorization tokens that do not grant both `tweet.write` and `media.write`. X video and GIF uploads wait for provider processing before creating the post.
