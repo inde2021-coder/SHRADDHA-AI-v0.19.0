@@ -106,6 +106,18 @@ class CurriculumProgressStoreInstrumentedTest {
         }
     }
 
+    @Test fun curriculumBackupRejectsGuardianAndUnknownFields() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = CurriculumProgressStore(context)
+        val valid = """{"completedVerses":["1.1"],"completedPacks":["curriculum_baby_care_0_2_v1"]}"""
+        assertTrue(store.validateProgressBackup(valid).isSuccess)
+
+        val forbiddenGuardianState = """{"completedVerses":[],"completedPacks":[],"guardianMode":true,"dailyLimitMinutes":5}"""
+        assertFalse(store.validateProgressBackup(forbiddenGuardianState).isSuccess)
+        assertFalse(store.validateProgressBackup("""{"completedVerses":{},"completedPacks":[]}""").isSuccess)
+        assertFalse(store.validateProgressBackup("""{"completedVerses":[],"completedPacks":[],"futureField":true}""").isSuccess)
+    }
+
     @Test fun verseProgressRejectsReferencesOutsideActualChapterCounts() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = CurriculumProgressStore(context)
