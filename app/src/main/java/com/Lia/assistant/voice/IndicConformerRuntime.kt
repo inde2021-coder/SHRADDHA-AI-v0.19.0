@@ -66,9 +66,8 @@ object IndicConformerRuntime {
     }
     data class Status(val language: Language, val availability: Availability, val detail: String)
 
-    // Hindi and Sanskrit digests are pinned from publisher Xet metadata; shared tokenizer
-    // digest is pinned from the byte-identical published multilingual vocabulary mirror.
-    // Marathi remains blocked until its exact ONNX SHA-256 is independently confirmed.
+    // Hindi/Sanskrit use the pinned IndicConformer export; Marathi uses the published
+    // sherpa-onnx release manifest with exact model and language-token SHA-256 pins.
     private val packs = mapOf(
         Language.HINDI to Pack(
             Language.HINDI,
@@ -79,10 +78,10 @@ object IndicConformerRuntime {
         ),
         Language.MARATHI to Pack(
             Language.MARATHI,
-            "https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx/resolve/main/mr/model.int8.onnx",
-            null,
-            "https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx/resolve/1a1e39e88931f4d6f19642085dcad5c47353d965/tokens.txt",
-            "ee60967630213f31951817ac8b402b92ec18cce80718a24a49b388e56672dfb2"
+            "https://github.com/saeedtechshop/transly-speech-packs/releases/download/indic-v1/indicconformer-mr-int8-matmul.onnx",
+            "2f175ac95ba94df5e70fb24a59619c4f0c892f62ac6dca353268f3d596a89289",
+            "https://github.com/saeedtechshop/transly-speech-packs/releases/download/indic-v1/indicconformer-mr-tokens.txt",
+            "1fa2b1c57360011169a4c47d987b41662ab1187c11fcbfa2af2bd827560b2f65"
         ),
         Language.SANSKRIT to Pack(
             Language.SANSKRIT,
