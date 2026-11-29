@@ -10,8 +10,9 @@ import org.json.JSONObject
  * never make an incomplete export look like a complete device image.
  */
 internal object BackupCoverageManifest {
-    private const val VERSION = 7
-    private const val PREVIOUS_VERSION = 6
+    private const val VERSION = 8
+    private const val PREVIOUS_VERSION = 7
+    private const val VERSION_SIX = 6
     private const val VERSION_FIVE = 5
     private const val VERSION_FOUR = 4
     private const val VERSION_THREE = 3
@@ -31,6 +32,7 @@ internal object BackupCoverageManifest {
         "main_brain_offline_task_queue",
         "device_people_care_and_task_records",
         "akkps_runner_module_inventory",
+        "akkps_common_field_defaults",
         "expert_studio_results",
         "project_lab_plans_and_workflows",
         "multi_agent_evidence",
@@ -41,7 +43,8 @@ internal object BackupCoverageManifest {
         "operator_workflow_checkpoints"
     )
 
-    private val versionSixIncluded = included.filterNot { it == "akkps_runner_module_inventory" }
+    private val versionSevenIncluded = included.filterNot { it == "akkps_common_field_defaults" }
+    private val versionSixIncluded = versionSevenIncluded.filterNot { it == "akkps_runner_module_inventory" }
     private val versionFourIncluded = versionSixIncluded.filterNot { it == "device_people_care_and_task_records" }
     private val versionThreeIncluded = versionFourIncluded.filterNot { it == "main_brain_offline_task_queue" }
     private val versionTwoIncluded = versionThreeIncluded.filterNot { it == "akkps_plot_boundaries_and_gps_drafts" }
@@ -73,7 +76,7 @@ internal object BackupCoverageManifest {
             "Unsupported backup coverage manifest version."
         }
         val version = value.optInt("version", -1)
-        require(version in setOf(VERSION, PREVIOUS_VERSION, VERSION_FIVE, VERSION_FOUR, VERSION_THREE, VERSION_TWO, LEGACY_VERSION)) {
+        require(version in setOf(VERSION, PREVIOUS_VERSION, VERSION_SIX, VERSION_FIVE, VERSION_FOUR, VERSION_THREE, VERSION_TWO, LEGACY_VERSION)) {
             "Unsupported backup coverage manifest version."
         }
         require(value.opt("kind") == "user_data_backup_not_full_device_image") {
@@ -81,7 +84,8 @@ internal object BackupCoverageManifest {
         }
         val expectedIncluded = when (version) {
             LEGACY_VERSION -> versionOneIncluded
-            PREVIOUS_VERSION -> included
+            PREVIOUS_VERSION -> versionSevenIncluded
+            VERSION_SIX -> versionSixIncluded
             VERSION_FIVE -> versionSixIncluded
             VERSION_FOUR -> versionFourIncluded
             VERSION_THREE -> versionThreeIncluded
