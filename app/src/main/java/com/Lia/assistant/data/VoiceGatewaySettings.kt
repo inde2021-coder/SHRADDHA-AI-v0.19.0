@@ -246,6 +246,13 @@ object VoiceGatewaySettings {
     }
 
     /** Calls a server-side provider over authenticated HTTPS; null means it is not configured there. */
+    /**
+     * Serialize metered provider calls so concurrent council agents cannot all pass the
+     * monthly preflight against the same stale spend total before usage is recorded.
+     * The single in-flight request can still exceed the configured limit; its measured
+     * usage is recorded and all subsequent calls are stopped.
+     */
+    @Synchronized
     fun executeAgent(
         context: Context,
         provider: String,
