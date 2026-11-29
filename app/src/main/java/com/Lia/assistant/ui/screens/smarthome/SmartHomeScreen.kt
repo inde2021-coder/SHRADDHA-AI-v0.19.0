@@ -234,7 +234,7 @@ fun SmartHomeScreen(navController: NavController) {
             }, type = NovaButtonType.TEXT)
         }
         NovaGlassCard { Text(status, color = colors.textSecondary) }
-        Text("This build uses the HTTPS Home Assistant REST adapter with explicit per-action confirmation and a service allowlist. MQTT, Matter commissioning and vendor-specific local radios need their respective broker/hardware adapters; they are not falsely shown as connected.", color = colors.textSecondary)
+        Text("Matter QR commissioning uses Google Play services and the Google Home fabric. Home Assistant discovery is a separate integration. All device-control actions still require explicit confirmation and an allowlisted service.", color = colors.textSecondary)
     }
     if (mqttConfirm) {
         AlertDialog(onDismissRequest = { mqttConfirm = false }, title = { Text("Confirm MQTT command") },
