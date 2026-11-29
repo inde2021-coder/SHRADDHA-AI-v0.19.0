@@ -43,7 +43,7 @@ class BackupCoverageManifestTest {
         val previous = BackupCoverageManifest.create()
         val included = previous.getJSONArray("included")
         val currentNames = (0 until included.length()).map { included.getString(it) }
-            .filterNot { it in setOf("personal_knowledge_timeline_skills_and_routines", "akkps_plot_boundaries_and_gps_drafts") }
+            .filterNot { it in setOf("personal_knowledge_timeline_skills_and_routines", "akkps_plot_boundaries_and_gps_drafts", "main_brain_offline_task_queue") }
         previous.put("version", 1)
             .put("included", JSONArray(currentNames))
 
@@ -55,8 +55,18 @@ class BackupCoverageManifestTest {
         val previous = BackupCoverageManifest.create()
         val included = previous.getJSONArray("included")
         val names = (0 until included.length()).map { included.getString(it) }
-            .filterNot { it == "akkps_plot_boundaries_and_gps_drafts" }
+            .filterNot { it in setOf("akkps_plot_boundaries_and_gps_drafts", "main_brain_offline_task_queue") }
         previous.put("version", 2).put("included", JSONArray(names))
+        BackupCoverageManifest.validate(previous)
+    }
+
+    @Test
+    fun versionThreeManifestRemainsRestorable() {
+        val previous = BackupCoverageManifest.create()
+        val included = previous.getJSONArray("included")
+        val names = (0 until included.length()).map { included.getString(it) }
+            .filterNot { it == "main_brain_offline_task_queue" }
+        previous.put("version", 3).put("included", JSONArray(names))
         BackupCoverageManifest.validate(previous)
     }
 
