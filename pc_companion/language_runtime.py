@@ -154,14 +154,17 @@ class IndicTrans2Runtime:
             raise LanguageRuntimeError(f"Could not load local IndicTrans2 {direction} checkpoint: {exc}") from exc
 
     def translate(self, text: str, source: str, target: str) -> str:
-        source_code, target_code = SUPPORTED_TRANSLATION.get(source), SUPPORTED_TRANSLATION.get(target)
+        source_key = source.strip().lower() if isinstance(source, str) else ""
+        target_key = target.strip().lower() if isinstance(target, str) else ""
+        source_code = SUPPORTED_TRANSLATION.get(source_key)
+        target_code = SUPPORTED_TRANSLATION.get(target_key)
         if not source_code or not target_code:
             raise LanguageRuntimeError("Supported languages: Hindi, English, Marathi and Sanskrit. Pawari remains disabled until community validation.")
-        if not isinstance(text, str) or not text.strip() or len(text) > 5000:
-            raise LanguageRuntimeError("Translation text must contain 1–5000 characters.")
-        if source == target:
+        if not isinstance(text, str) or not text.strip() or len(text) > 5000 or "\\x00" in text:
+            raise LanguageRuntimeError("Translation text must contain 1–5000 valid characters.")
+        if source_key == target_key:
             return text.strip()
-        direction = "en-indic" if source == "en" else "indic-en" if target == "en" else "indic-indic"
+        direction = "en-indic" if source_key == "en" else "indic-en" if target_key == "en" else "indic-indic"
         self._load_direction(direction)
         try:
             batch = self._processor.preprocess_batch([text.strip()], src_lang=source_code, tgt_lang=target_code)
