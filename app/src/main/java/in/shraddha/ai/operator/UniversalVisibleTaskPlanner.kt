@@ -250,7 +250,6 @@ object UniversalVisibleTaskPlanner {
         expected: String,
         previous: List<UniversalVisibleStep>
     ): Boolean {
-        val sendLabels = setOf("send", "send message", "भेजें", "भेजो", "सेंड")
         if (!isSendTarget(sendTarget)) return false
         val sendVerbs = listOf("send", "भेजो", "भेजना", "भेजें", "सेंड")
         val explicitVerb = sendVerbs.any { command.contains(it, ignoreCase = true) } &&
