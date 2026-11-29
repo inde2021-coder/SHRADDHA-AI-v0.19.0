@@ -115,8 +115,11 @@ fun SocialPublishingScreen(navController: NavController) {
         if (busy || !file.isFile) return
         busy = true
         scope.launch {
-            val video = file.extension.lowercase() in setOf("mp4", "mov", "webm")
+            val extension = file.extension.lowercase()
+            val video = extension in setOf("mp4", "mov", "webm")
             val selectedKind = when {
+                platform == "x" && extension == "gif" -> "gif"
+                platform == "x" && video -> "video"
                 platform == "instagram" && video -> "reel"
                 platform == "facebook" && video -> "video"
                 video -> "video"
@@ -236,7 +239,7 @@ fun SocialPublishingScreen(navController: NavController) {
             }
             OutlinedTextField(value = text, onValueChange = { text = if (platform == "x") it.takeCodePoints(280) else it.take(5000) }, label = { Text("Post text") }, modifier = Modifier.fillMaxWidth(), minLines = 6)
             Text(if (platform == "x") "${text.codePointCount(0, text.length)}/280 characters • X weighted-length rules may be stricter" else "${text.length}/5000 characters", color = colors.textSecondary)
-            if (platform == "x") Text("X API v2 supports text posts and JPEG/PNG image attachments in this flow. OAuth user token is configured on the backend.", color = colors.textSecondary)
+            if (platform == "x") Text("X supports text, JPEG/PNG images, MP4 video and GIF attachments in this flow. Publishing uses the configured X user access token on the backend.", color = colors.textSecondary)
             if (platform == "instagram" || platform == "facebook") {
                 Text(if (platform == "instagram") "Instagram media type" else "Facebook Page media type", color = colors.accent)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -285,7 +288,7 @@ fun SocialPublishingScreen(navController: NavController) {
             NovaGlassCard {
                 Text("POST MEDIA", color = colors.accent)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    (if (platform == "x") listOf("image") else listOf("image", "video")).forEach { kind ->
+                    (if (platform == "x") listOf("image", "video", "gif") else listOf("image", "video")).forEach { kind ->
                         FilterChip(selected = mediaKind == kind, enabled = !busy && !mediaPickerOpen, onClick = {
                             mediaKind = kind
                             mediaBase64 = ""
@@ -297,7 +300,9 @@ fun SocialPublishingScreen(navController: NavController) {
                 }
                 NovaButton(text = if (busy) "PREPARING…" else "SELECT IMAGE / VIDEO (MAX 8 MiB)", onClick = {
                     val types = when {
-                        platform == "x" -> arrayOf("image/jpeg", "image/png")
+                        platform == "x" && mediaKind == "image" -> arrayOf("image/jpeg", "image/png")
+                        platform == "x" && mediaKind == "video" -> arrayOf("video/mp4")
+                        platform == "x" && mediaKind == "gif" -> arrayOf("image/gif")
                         mediaKind == "image" && platform == "telegram" -> arrayOf("image/jpeg", "image/png")
                         mediaKind == "image" -> arrayOf("image/jpeg", "image/png", "image/webp")
                         platform == "telegram" -> arrayOf("video/mp4")
@@ -319,7 +324,7 @@ fun SocialPublishingScreen(navController: NavController) {
                     if (mediaBase64.isNotBlank()) "Attached: ${mediaFileName} • ${mediaMimeType}" else "Image/video is encoded on-device and uploaded only after you confirm the exact post.",
                     color = colors.textSecondary
                 )
-                Text("Binary media is limited to 8 MiB for Telegram and Mastodon. Scheduled binary-media posts are not supported yet.", color = colors.textSecondary)
+                Text("Binary media is limited to 8 MiB for X, Telegram and Mastodon. X supports JPEG/PNG images, MP4 video and GIF; Telegram/Mastodon formats follow their provider limits. Scheduled binary-media posts are not supported yet.", color = colors.textSecondary)
             }
         }
 
