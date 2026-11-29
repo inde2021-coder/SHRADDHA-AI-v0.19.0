@@ -2,11 +2,14 @@ package com.Lia.assistant.voice
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import `in`.shraddha.ai.brain.LocalOfflineLlm
 import `in`.shraddha.ai.brain.PersistentChatMemory
 import `in`.shraddha.ai.brain.OfflineCommandEngine
+import `in`.shraddha.ai.operator.OfflineUniversalCommandParser
+import `in`.shraddha.ai.operator.OperatorActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -122,7 +125,24 @@ class OfflineIndicVoiceSession(
                     val proposalText = "ऑफलाइन कमांड पहचानी गई: ${commandProposal.summary}. इसे चलाने से पहले स्पष्ट अनुमति और पुष्टि आवश्यक है।"
                     PersistentChatMemory.record(context, "Assistant", proposalText)
                     onBrainResponse(proposalText)
-                    onStatus("Offline command recognized • confirmation required")
+                    // Hand only deterministic, locally supported actions to the compact
+                    // operator review screen. Nothing runs automatically: the user must
+                    // inspect the transcript and tap the command button.
+                    val operatorCommand = OfflineUniversalCommandParser.parse(transcript)
+                    if (operatorCommand.step != null) {
+                        runCatching {
+                            context.startActivity(Intent(context, OperatorActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                putExtra("mobile_voice_command", transcript)
+                            })
+                        }.onSuccess {
+                            onStatus("Offline command ready • review it and tap कमांड चलाएँ to confirm")
+                        }.onFailure {
+                            onStatus("Offline command recognized • open Operator to review and confirm")
+                        }
+                    } else {
+                        onStatus("Offline command recognized • this action needs its dedicated safe confirmation flow")
+                    }
                     return@launch
                 }
                 val modelPath = context.getSharedPreferences(MODEL_PREFS, Context.MODE_PRIVATE)
