@@ -15,7 +15,13 @@ object AppBuilderProjectCodec {
     private val kotlinKeywords = setOf(
         "as", "break", "class", "continue", "do", "else", "false", "for", "fun", "if",
         "in", "interface", "is", "null", "object", "package", "return", "super", "this",
-        "throw", "true", "try", "typealias", "typeof", "val", "var", "when", "while"
+        "throw", "true", "try", "typealias", "typeof", "val", "var", "when", "while",
+        "abstract", "annotation", "by", "catch", "companion", "constructor", "const", "crossinline",
+        "data", "delegate", "dynamic", "enum", "expect", "external", "field", "file", "final",
+        "finally", "get", "import", "infix", "init", "inline", "inner", "internal", "lateinit",
+        "noinline", "open", "operator", "out", "override", "param", "private", "property",
+        "protected", "public", "receiver", "reified", "sealed", "set", "setparam", "suspend",
+        "tailrec", "vararg", "where"
     )
 
     fun validate(project: AppBuilderProject): Result<AppBuilderProject> = runCatching {
