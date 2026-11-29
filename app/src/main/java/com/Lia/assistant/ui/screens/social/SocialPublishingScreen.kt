@@ -126,7 +126,7 @@ fun SocialPublishingScreen(navController: NavController) {
                 when (platform) {
                     "instagram", "facebook" -> SocialPublishingClient.uploadSharedMediaFile(context, file, platform, selectedKind)
                         .also { mediaUrl = it; mediaBase64 = ""; mediaMimeType = ""; mediaFileName = "" }
-                    "telegram", "mastodon" -> SocialPublishingClient.encodeSharedBinaryMediaFile(file, platform, selectedKind).also {
+                    "telegram", "mastodon", "x" -> SocialPublishingClient.encodeSharedBinaryMediaFile(file, platform, selectedKind).also {
                         mediaBase64 = it.getString("mediaBase64")
                         mediaMimeType = it.getString("mimeType")
                         mediaFileName = it.getString("fileName")
@@ -174,7 +174,7 @@ fun SocialPublishingScreen(navController: NavController) {
                 when (action) {
                     "publish" -> SocialPublishingClient.publish(
                         context, platform, text.trim(),
-                        mediaKind.takeIf { platform in setOf("instagram", "facebook") || (platform in setOf("telegram", "mastodon") && mediaBase64.isNotBlank()) },
+                        mediaKind.takeIf { platform in setOf("instagram", "facebook") || (platform in setOf("telegram", "mastodon", "x") && mediaBase64.isNotBlank()) },
                         mediaUrl.trim().takeIf { platform == "instagram" || platform == "facebook" },
                         mediaBase64.takeIf { it.isNotBlank() },
                         mediaMimeType.takeIf { it.isNotBlank() },
@@ -229,7 +229,7 @@ fun SocialPublishingScreen(navController: NavController) {
             }
             OutlinedTextField(value = text, onValueChange = { text = if (platform == "x") it.takeCodePoints(280) else it.take(5000) }, label = { Text("Post text") }, modifier = Modifier.fillMaxWidth(), minLines = 6)
             Text(if (platform == "x") "${text.codePointCount(0, text.length)}/280 characters • X weighted-length rules may be stricter" else "${text.length}/5000 characters", color = colors.textSecondary)
-            if (platform == "x") Text("X API v2 text-only publishing. OAuth user token is configured on the backend; media attachments are not available for X.", color = colors.textSecondary)
+            if (platform == "x") Text("X API v2 supports text posts and JPEG/PNG image attachments in this flow. OAuth user token is configured on the backend.", color = colors.textSecondary)
             if (platform == "instagram" || platform == "facebook") {
                 Text(if (platform == "instagram") "Instagram media type" else "Facebook Page media type", color = colors.accent)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -274,7 +274,7 @@ fun SocialPublishingScreen(navController: NavController) {
             }
         }
 
-        if (platform == "telegram" || platform == "mastodon") {
+        if (platform in setOf("telegram", "mastodon", "x")) {
             NovaGlassCard {
                 Text("POST MEDIA", color = colors.accent)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -289,9 +289,13 @@ fun SocialPublishingScreen(navController: NavController) {
                     }
                 }
                 NovaButton(text = if (busy) "PREPARING…" else "SELECT IMAGE / VIDEO (MAX 8 MiB)", onClick = {
-                    val types = if (mediaKind == "image" && platform == "telegram") arrayOf("image/jpeg", "image/png")
-                        else if (mediaKind == "image") arrayOf("image/jpeg", "image/png", "image/webp")
-                        else if (platform == "telegram") arrayOf("video/mp4") else arrayOf("video/mp4", "video/quicktime")
+                    val types = when {
+                        platform == "x" -> arrayOf("image/jpeg", "image/png")
+                        mediaKind == "image" && platform == "telegram" -> arrayOf("image/jpeg", "image/png")
+                        mediaKind == "image" -> arrayOf("image/jpeg", "image/png", "image/webp")
+                        platform == "telegram" -> arrayOf("video/mp4")
+                        else -> arrayOf("video/mp4", "video/quicktime")
+                    }
                     mediaBase64 = ""
                     mediaMimeType = ""
                     mediaFileName = ""
