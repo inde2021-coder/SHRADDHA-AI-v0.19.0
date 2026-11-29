@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
 /** Persistent, network-aware queue for user-requested multi-agent work. */
@@ -158,6 +159,11 @@ object BackgroundTaskQueue {
                     .setRequiredNetworkType(NetworkType.CONNECTED)
                     .build()
             )
+            .setBackoffCriteria(
+                androidx.work.BackoffPolicy.EXPONENTIAL,
+                30,
+                TimeUnit.SECONDS
+            )
             .addTag(TAG)
             .build()
 
@@ -188,7 +194,12 @@ object BackgroundTaskQueue {
         val scheduler = MainBrainSchedulerRuntime.get(context.applicationContext)
         val state = scheduler.get(taskId)?.state
         if (state == SharedTaskScheduler.State.PENDING || state == SharedTaskScheduler.State.RUNNING) {
-            scheduler.cancel(taskId)
+            runCatching { scheduler.cancel(taskId) }
+                .onFailure { error ->
+                    // WorkManager cancellation can race the worker's final state commit.
+                    // Preserve the authoritative terminal state instead of crashing the UI.
+                    Log.w(LOG_TAG, "Task cancellation raced with a terminal state for $taskId", error)
+                }
         }
     }
 }
