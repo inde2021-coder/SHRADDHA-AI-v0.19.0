@@ -83,7 +83,8 @@ fun OfflineTaskHandoffScreen(navController: NavController) {
         HorizontalDivider()
         Text("TASK HISTORY (${tasks.size})")
         if (tasks.isEmpty()) Text("No background tasks yet.")
-        tasks.sortedByDescending { it.submittedOrder }.forEach { item ->
+        if (tasks.size > 100) Text("Showing the latest 100 tasks.")
+        tasks.sortedByDescending { it.submittedOrder }.take(100).forEach { item ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(item.task.title)
