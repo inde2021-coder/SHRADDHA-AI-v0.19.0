@@ -329,4 +329,23 @@ class DeviceRecoveryBundleInstrumentedTest {
             .toString()
         assertTrue(DeviceRecoveryBundle.preview(invalidPerson).isFailure)
     }
+
+    @Test fun recoveryRejectsCreationTimestampBeyondAllowedClockSkew() {
+        val futureBundle = JSONObject()
+            .put("version", 3)
+            .put("schema", "shraddha-device-recovery-v3")
+            .put("createdAt", System.currentTimeMillis() + 48L * 60L * 60L * 1000L)
+            .put("items", JSONObject())
+            .put("memory", "")
+            .put("preferences", JSONObject()
+                .put("activeProject", "")
+                .put("digitalTwin", JSONObject())
+                .put("knowledgeGraph", "KG1"))
+            .toString()
+
+        assertTrue(
+            "A recovery bundle dated more than 24 hours in the future must be rejected",
+            DeviceRecoveryBundle.preview(futureBundle).isFailure
+        )
+    }
 }
