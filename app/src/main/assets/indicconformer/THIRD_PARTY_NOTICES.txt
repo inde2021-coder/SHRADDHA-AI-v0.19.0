@@ -1,0 +1,32 @@
+Shraddha AI — Offline IndicConformer ASR notices
+
+Hindi and Sanskrit offline speech-recognition artifacts are downloaded on demand from:
+https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx
+
+Model family: AI4Bharat IndicConformer CTC, exported to ONNX and quantized for sherpa-onnx.
+Export repository license: Apache License 2.0.
+Underlying AI4Bharat model/source attribution: AI4Bharat (IIT Madras), MIT License.
+Source project:
+https://github.com/AI4Bharat/IndicConformerASR
+
+Pinned Hindi model revision:
+1a1e39e88931f4d6f19642085dcad5c47353d965
+Artifact: hi/model.int8.onnx
+SHA-256: 915c71e04dd7e5378a4057fdebb252b3a587188e4e99db6d7ce0909ad5ad05fa
+
+Pinned Sanskrit model revision:
+46e904e48b5fc622eaf99588f827744cc0ba8d76
+Artifact: sa/model.int8.onnx
+SHA-256: 08a878cdc31ef93c2a05545dbd0c44c5a95b3884d0754104beed984262a5b981
+
+Shared tokenizer revision:
+1a1e39e88931f4d6f19642085dcad5c47353d965
+Artifact: tokens.txt
+SHA-256: ee60967630213f31951817ac8b402b92ec18cce80718a24a49b388e56672dfb2
+
+The app verifies the pinned SHA-256 digest before installing or loading each downloaded artifact.
+No model weights are bundled in the APK. Model downloads are user-initiated and stored in app-private storage.
+
+Sherpa-ONNX runtime:
+https://github.com/k2-fsa/sherpa-onnx
+Refer to the sherpa-onnx distribution for its own license and third-party notices.
