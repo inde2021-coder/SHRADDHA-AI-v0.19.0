@@ -61,7 +61,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import `in`.shraddha.ai.future.CouncilCostBudget
-import `in`.shraddha.ai.brain.PersistentChatMemory
 import com.Lia.assistant.voice.ConversationMemory
 import `in`.shraddha.ai.operator.VoiceToolActionJournal
 import com.Lia.assistant.data.LanguagePreference
@@ -125,6 +124,7 @@ private fun SettingsScreenContent(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var screenOcrEnabled by remember { mutableStateOf(context.getSharedPreferences("shraddha_privacy", android.content.Context.MODE_PRIVATE).getBoolean("on_device_screen_ocr", false)) }
+    var allowOnlineAi by remember { mutableStateOf(`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)) }
 
     var expandedSettingsGroup by remember { mutableStateOf<String?>(null) }
     var showHomeDesignDialog by remember { mutableStateOf(false) }
@@ -246,10 +246,7 @@ private fun SettingsScreenContent(
                             LanguagePreference.AUTO -> LanguagePreference.HINDI
                             LanguagePreference.HINDI -> LanguagePreference.HINGLISH
                             LanguagePreference.HINGLISH -> LanguagePreference.ENGLISH
-                            LanguagePreference.ENGLISH -> LanguagePreference.MARATHI
-                            LanguagePreference.MARATHI -> LanguagePreference.SANSKRIT
-                            LanguagePreference.SANSKRIT -> LanguagePreference.PAWARI
-                            LanguagePreference.PAWARI -> LanguagePreference.AUTO
+                            LanguagePreference.ENGLISH -> LanguagePreference.AUTO
                         }
                         appState.applyLanguage(context, nextLang)
                     }
@@ -442,6 +439,29 @@ private fun SettingsScreenContent(
                         val nextProvider = providers[(currentIndex + 1) % providers.size]
                         appState.applyAiProvider(context, nextProvider)
                         android.widget.Toast.makeText(context, "AI provider: $nextProvider", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                )
+                NovaSettingsRow(
+                    title = "Allow Online AI",
+                    subtitle = "Off by default. When enabled, cloud AI features may send the content needed for that feature to the configured provider. Provider pricing and quotas vary; this is consent, not a spending cap.",
+                    icon = Icons.Default.Security,
+                    switch = allowOnlineAi,
+                    onCheckedChange = { enabled ->
+                        val saved = `in`.shraddha.ai.link.DeviceLinkManager.updateOnlineAiConsent(context, enabled)
+                        if (saved) {
+                            allowOnlineAi = enabled
+                            if (!enabled) {
+                                com.Lia.assistant.voice.VoiceSessionManager.stop()
+                                com.Lia.assistant.voice.VoiceForegroundService.stop(context)
+                                com.Lia.assistant.voice.ShraddhaSpeechClient.stopPlayback()
+                                context.stopService(android.content.Intent(context, `in`.shraddha.ai.vision.LiveEyesCameraService::class.java))
+                            }
+                        } else {
+                            android.widget.Toast.makeText(context,
+                                "Online AI consent could not be saved. The previous setting remains active.",
+                                android.widget.Toast.LENGTH_LONG).show()
+                            allowOnlineAi = `in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)
+                        }
                     }
                 )
                 NovaSettingsRow(
@@ -713,7 +733,7 @@ private fun SettingsScreenContent(
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
-                        "Set a monthly USD ceiling. The council records provider-reported tokens after each response and stops before starting another provider call when the estimated spend crosses the limit. A zero/blank limit disables enforcement.",
+                        "Set an estimated monthly USD spend ceiling for metered Main Brain text-provider calls. Provider-reported tokens are priced after each response; once the estimate reaches the limit, further metered calls are blocked. The response that crosses the limit may already have been billed. Calls without reliable token counters (including Live voice and custom TTS) are blocked while a limit is enabled. A zero/blank limit disables enforcement. This is not a provider-side hard spending cap.",
                         color = colors.textSecondary,
                         fontSize = 12.sp
                     )
