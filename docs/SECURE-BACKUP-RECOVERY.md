@@ -8,6 +8,12 @@
 - The encrypted payload is capped at 1.5 MB before encryption. The backup UI must keep the exported file in user-controlled storage.
 - Restore accepts the supported `shraddha-backup-v2` and `shraddha-backup-v3` payload schemas.
 
+## Device recovery bundle
+
+- New device-recovery snapshots use schema v3 and serialize the current encrypted Personal Knowledge Graph, not only the deprecated legacy preferences mirror.
+- Restore validates the graph and stores it back in the Android-Keystore encrypted graph slot. Existing device-recovery v1 and v2 bundles remain readable and their legacy graph arrays are migrated into the current encrypted store.
+- Recovery bundle limits are enforced against UTF-8 bytes, including multibyte Hindi and other Unicode text.
+
 ## User data included in the current v3 backup
 
 - Assistant preferences and the separate DataStore identity/personality/language/voice values.
@@ -40,4 +46,4 @@ The encrypted payload is parsed and bounded before user state is mutated. Each s
 
 This is a best-effort multi-store rollback, not a single filesystem transaction: Android storage providers, Keystore failures, or a second storage failure during rollback can prevent perfect recovery. Keep the original encrypted backup and do not uninstall the old device until the restored device has been reviewed.
 
-Older v2/v3 backups that do not contain newer optional sections remain readable; absent sections are left unchanged on the target device rather than guessed or silently cleared.
+Portable v2 backups and device-recovery v1/v2 bundles remain readable. Older portable backups that do not contain newer optional sections leave those sections unchanged on the target device rather than guessing or silently clearing them.
