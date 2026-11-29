@@ -3,6 +3,8 @@ package `in`.shraddha.ai.cad
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Test
 
 class CadProjectCodecTest {
@@ -21,7 +23,8 @@ class CadProjectCodecTest {
 
     @Test fun rejectsOutOfRangeFaceIndicesAndDegenerateGeometry() {
         val valid = CadProjectCodec.encode(sample()).getOrThrow()
-        val invalid = valid.replaceFirst(Regex("""\[0,1,2\]"""), "[0,1,999999]")
-        assertTrue(CadProjectCodec.decode(invalid).isFailure)
+        val json = JSONObject(valid)
+        json.getJSONArray("triangles").put(0, JSONArray().put(0).put(1).put(999999))
+        assertTrue(CadProjectCodec.decode(json.toString()).isFailure)
     }
 }
