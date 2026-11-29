@@ -9,7 +9,8 @@ import org.json.JSONObject
  * and the observed runner module inventory. Authentication/session material is never included.
  */
 class AkkpsPortableBackupStore(context: Context) {
-    private val encrypted = EncryptedFeatureStore(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val encrypted = EncryptedFeatureStore(appContext)
     private val prefixes = setOf("akkps_boundary_", "akkps_runner_observed_module_inventory_v1", "akkps_runner_module_inventory_v1")
     private val boundaryKey = Regex("akkps_boundary_[a-f0-9]{32}")
     private val draftKey = Regex("akkps_boundary_draft_[a-f0-9]{32}")
@@ -21,7 +22,7 @@ class AkkpsPortableBackupStore(context: Context) {
             .put("records", JSONObject().apply {
                 records.toSortedMap().forEach { (key, value) -> put(key, value) }
             })
-            .put("commonFields", AkkpsLocalCommonFieldMemory.snapshot(context).also {
+            .put("commonFields", AkkpsLocalCommonFieldMemory.snapshot(appContext).also {
                 AkkpsLocalCommonFieldMemory.validateBackup(it).getOrThrow()
             })
     }
@@ -65,7 +66,7 @@ class AkkpsPortableBackupStore(context: Context) {
         }
         encrypted.replaceAllWithPrefixes(values, prefixes).getOrThrow()
         if (value.optInt("version", -1) >= 2) {
-            AkkpsLocalCommonFieldMemory.restoreSnapshot(context, value.getJSONObject("commonFields")).getOrThrow()
+            AkkpsLocalCommonFieldMemory.restoreSnapshot(appContext, value.getJSONObject("commonFields")).getOrThrow()
         }
     }
 }
