@@ -157,7 +157,10 @@ class LiveEyesCameraService : Service() {
                             val localContext = local.toContext()
                             if (localContext.isNotBlank()) {
                                 VoiceSessionManager.updateLiveVisualContext(localContext)
-                                EncryptedFeatureStore(applicationContext).put(PREF_OBSERVATION, localContext).getOrThrow()
+                                EncryptedFeatureStore(applicationContext).apply {
+                                    put(PREF_OBSERVATION, localContext).getOrThrow()
+                                    put(PREF_OBSERVATION_AT, System.currentTimeMillis().toString()).getOrThrow()
+                                }
                                 updateNotification("Live environment awareness active • local objects/text detected")
                             }
                         }
@@ -254,7 +257,10 @@ class LiveEyesCameraService : Service() {
     override fun onDestroy() {
         stopped = true
         publishState(STATE_OFF)
-        EncryptedFeatureStore(applicationContext).remove(PREF_OBSERVATION)
+        EncryptedFeatureStore(applicationContext).apply {
+            remove(PREF_OBSERVATION)
+            remove(PREF_OBSERVATION_AT)
+        }
         closeCamera()
         getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
         super.onDestroy()
@@ -277,12 +283,24 @@ class LiveEyesCameraService : Service() {
         private const val PREF_STATE = "state"
         private const val PREF_PID = "pid"
         private const val PREF_OBSERVATION = "live_eyes_latest_observation"
+        private const val PREF_OBSERVATION_AT = "live_eyes_latest_observation_at"
+        private const val OBSERVATION_MAX_AGE_MS = 60_000L
         const val STATE_OFF = "OFF"
         const val STATE_STARTING = "STARTING"
         const val STATE_ACTIVE = "ACTIVE"
 
-        fun getLatestObservation(context: Context): String =
-            EncryptedFeatureStore(context.applicationContext).get(PREF_OBSERVATION).getOrDefault("")
+        fun getLatestObservation(context: Context): String {
+            if (getState(context) != STATE_ACTIVE) return ""
+            val store = EncryptedFeatureStore(context.applicationContext)
+            val timestamp = store.get(PREF_OBSERVATION_AT).getOrDefault("").toLongOrNull() ?: return ""
+            val age = System.currentTimeMillis() - timestamp
+            if (age !in 0..OBSERVATION_MAX_AGE_MS) {
+                store.remove(PREF_OBSERVATION)
+                store.remove(PREF_OBSERVATION_AT)
+                return ""
+            }
+            return store.get(PREF_OBSERVATION).getOrDefault("").take(1_200)
+        }
 
         fun getState(context: Context): String {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
