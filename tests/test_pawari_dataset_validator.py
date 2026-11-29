@@ -80,6 +80,26 @@ class PawariDatasetValidatorTests(unittest.TestCase):
             self.assertTrue(result["ok"])
             self.assertEqual(result["training_eligible_count"], 1)
 
+    def test_transcription_consent_no_blocks_training(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "data.csv"
+            self.write_csv(path, [sample(consent_transcription="NO")])
+            result = validate_csv(path)
+            self.assertTrue(result["ok"])
+            self.assertEqual(result["training_eligible_count"], 0)
+
+    def test_withdrawal_of_any_consent_blocks_training(self):
+        for field in (
+            "consent_transcription", "consent_research", "consent_public_release",
+            "consent_commercial_training", "consent_voice_synthesis",
+        ):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as td:
+                path = Path(td) / "data.csv"
+                self.write_csv(path, [sample(**{field: "WITHDRAWN"})])
+                result = validate_csv(path)
+                self.assertTrue(result["ok"])
+                self.assertEqual(result["training_eligible_count"], 0)
+
     def test_duplicate_ids_are_rejected(self):
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "data.csv"
