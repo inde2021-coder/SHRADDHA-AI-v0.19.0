@@ -103,7 +103,7 @@ object SocialPublishingClient {
         }
         require(mime in allowed) { "Choose a supported image or video file." }
         val declaredSize = context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
-        require(declaredSize <= 8L * 1024L * 1024L) { "Telegram and Mastodon media uploads are limited to 8 MiB." }
+        require(declaredSize <= 8L * 1024L * 1024L) { "X, Telegram and Mastodon media uploads are limited to 8 MiB." }
         val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
             val output = WipingByteArrayOutputStream()
             val buffer = ByteArray(8192)
@@ -172,7 +172,12 @@ object SocialPublishingClient {
         val allowed = when (platform) {
             "telegram" -> if (mediaKind == "image") setOf("image/jpeg", "image/png") else if (mediaKind == "video") setOf("video/mp4") else emptySet()
             "mastodon" -> if (mediaKind == "image") setOf("image/jpeg", "image/png", "image/webp") else if (mediaKind == "video") setOf("video/mp4", "video/quicktime") else emptySet()
-            else -> if (mediaKind == "image") setOf("image/jpeg", "image/png") else emptySet()
+            else -> when (mediaKind) {
+                "image" -> setOf("image/jpeg", "image/png")
+                "video" -> setOf("video/mp4")
+                "gif" -> setOf("image/gif")
+                else -> emptySet()
+            }
         }
         require(mime in allowed) { "The shared file type is not supported for this platform and media type." }
         val bytes = file.inputStream().use { input ->
@@ -197,6 +202,7 @@ object SocialPublishingClient {
             "image/webp" -> "webp"
             "video/mp4" -> "mp4"
             "video/quicktime" -> "mov"
+            "image/gif" -> "gif"
             else -> error("Unsupported shared media type.")
         }
         val encoded = try { Base64.encodeToString(bytes, Base64.NO_WRAP) } finally { bytes.fill(0) }
