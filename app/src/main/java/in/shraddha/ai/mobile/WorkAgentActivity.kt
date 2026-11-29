@@ -548,8 +548,13 @@ class WorkAgentActivity : AppCompatActivity() {
     }
 
     private fun observeBackgroundTask(id: UUID) {
-        WorkManager.getInstance(applicationContext).getWorkInfoByIdLiveData(id).observe(this) { info ->
-            if (info == null || isFinishing || isDestroyed) return@observe
+        WorkManager.getInstance(applicationContext)
+            .getWorkInfosForUniqueWorkLiveData(`in`.shraddha.ai.future.BackgroundTaskQueue.uniqueWorkName(id))
+            .observe(this) { infos ->
+            if (infos.isNullOrEmpty() || isFinishing || isDestroyed) return@observe
+            // Recovery may create a fresh WorkRequest for the same durable scheduler task.
+            // Prefer its active request; otherwise display the latest terminal result.
+            val info = infos.firstOrNull { !it.state.isFinished } ?: infos.last()
             val stage = info.progress.getString(`in`.shraddha.ai.future.BackgroundTaskQueue.KEY_PROGRESS_ROLE)
             val index = info.progress.getInt(`in`.shraddha.ai.future.BackgroundTaskQueue.KEY_PROGRESS_INDEX, 0)
             val total = info.progress.getInt(`in`.shraddha.ai.future.BackgroundTaskQueue.KEY_PROGRESS_TOTAL, 5)
