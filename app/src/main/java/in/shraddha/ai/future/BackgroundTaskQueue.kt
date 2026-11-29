@@ -160,12 +160,23 @@ object BackgroundTaskQueue {
     private fun schedulerTaskId(workId: UUID): String =
         "bg_" + workId.toString().replace("-", "")
 
-    fun uniqueWorkName(id: UUID): String = uniqueWorkName(schedulerTaskId(id))
+    fun uniqueWorkName(id: UUID): String = UNIQUE_WORK_PREFIX + id.toString()
 
-    private fun uniqueWorkName(taskId: String): String = UNIQUE_WORK_PREFIX + taskId
+    private fun uniqueWorkName(taskId: String): String =
+        UNIQUE_WORK_PREFIX + (workIdFromSchedulerTaskId(taskId)?.toString()
+            ?: error("Invalid persisted background task identifier"))
 
-    private fun isValidSchedulerTaskId(taskId: String): Boolean =
-        taskId.startsWith("bg_") && taskId.removePrefix("bg_").matches(Regex("[0-9a-fA-F]{32}"))
+    private fun isValidSchedulerTaskId(taskId: String): Boolean = workIdFromSchedulerTaskId(taskId) != null
+
+    private fun workIdFromSchedulerTaskId(taskId: String): UUID? {
+        if (!taskId.startsWith("bg_")) return null
+        val compact = taskId.removePrefix("bg_")
+        if (!compact.matches(Regex("[0-9a-fA-F]{32}"))) return null
+        val canonical = compact.substring(0, 8) + "-" +
+            compact.substring(8, 12) + "-" + compact.substring(12, 16) + "-" +
+            compact.substring(16, 20) + "-" + compact.substring(20, 32)
+        return runCatching { UUID.fromString(canonical) }.getOrNull()
+    }
 
     fun cancel(context: Context, id: UUID) {
         val taskId = schedulerTaskId(id)
