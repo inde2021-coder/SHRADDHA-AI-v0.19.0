@@ -19,6 +19,7 @@ internal object OfflineUniversalCommandParser {
     private val prefixes = listOf(
         Regex("^(?:please\\s+)?(?:open|launch|start)\\s+(.+?)[.!?]*$", RegexOption.IGNORE_CASE),
         Regex("^(?:कृपया\\s+)?(.+?)\\s+(?:खोलो|खोलना|चालू\\s+करो)[.!?]*$", RegexOption.IGNORE_CASE),
+        Regex("^(?:please\\s+)?(.+?)\\s+(?:kholo|kholna|chalu\\s+karo)[.!?]*$", RegexOption.IGNORE_CASE),
         Regex("^(?:open|launch|start)\\s+(.+?)\\s+(?:app|application)[.!?]*$", RegexOption.IGNORE_CASE)
     )
 
