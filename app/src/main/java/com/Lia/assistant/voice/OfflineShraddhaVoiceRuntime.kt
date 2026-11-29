@@ -114,21 +114,14 @@ object OfflineShraddhaVoiceRuntime {
             // every payload file before activating the pack.
             val declaredFiles = manifest.optJSONObject("files")
                 ?: error("Voice pack manifest must include a files object with SHA-256 digests.")
-            val actualFiles = staging.walkTopDown().filter { it.isFile && it.name != "voice-pack.json" }
-                .associateBy { it.relativeTo(staging).invariantSeparatorsPath }
-            check(actualFiles.isNotEmpty() && actualFiles.size <= 5_000 &&
-                declaredFiles.length() == actualFiles.size) {
-                "Voice pack manifest file list does not match the imported payload."
-            }
-            actualFiles.forEach { (relativePath, file) ->
-                val expected = declaredFiles.optString(relativePath).lowercase()
-                check(expected.matches(Regex("[a-f0-9]{64}"))) {
-                    "Voice pack manifest has no valid SHA-256 for $relativePath."
-                }
-                check(sha256File(file).equals(expected, true)) {
-                    "Voice pack SHA-256 verification failed for $relativePath."
+            val declaredDigests = buildMap {
+                val keys = declaredFiles.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    put(key, declaredFiles.optString(key))
                 }
             }
+            VoicePackIntegrity.verify(staging, declaredDigests).getOrThrow()
             check(staging.walkTopDown().filter { it.isFile }.sumOf { it.length() } <= 475L * 1024L * 1024L) {
                 "Complete voice pack exceeded the 475 MB total storage limit."
             }
@@ -201,19 +194,6 @@ object OfflineShraddhaVoiceRuntime {
                 }
             }
         }
-    }
-
-    private fun sha256File(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun packSha256(directory: File): String {
