@@ -15,6 +15,13 @@ test('only supported platforms and bounded non-empty posts are accepted', () => 
   assert.throws(() => validatePublishIntent({ platform: 'telegram', text: 'x'.repeat(5001), preview: 'x'.repeat(5001), confirmed: true }), /1-5000/);
 });
 
+test('X text publishing requires the exact preview and accepts text-only posts', () => {
+  assert.deepEqual(validatePublishIntent({ platform: 'x', text: 'Hello from Shraddha', preview: 'Hello from Shraddha', confirmed: true }),
+    { platform: 'x', text: 'Hello from Shraddha' });
+  assert.throws(() => validatePublishIntent({ platform: 'x', text: 'Hello', preview: 'Changed', confirmed: true }), /exact post preview/);
+  assert.throws(() => validatePublishIntent({ platform: 'x', text: 'Hello', preview: 'Hello', confirmed: true, mediaKind: 'video', mediaUrl: 'https://cdn.example/video.mp4' }), /Public media URLs/);
+});
+
 test('Mastodon server URL must be a public HTTPS origin', () => {
   assert.equal(validateMastodonOrigin('https://mastodon.social'), 'https://mastodon.social');
   for (const url of ['http://mastodon.social', 'https://localhost', 'https://127.0.0.1', 'https://mastodon.social/api', 'https://user:pass@mastodon.social']) {
