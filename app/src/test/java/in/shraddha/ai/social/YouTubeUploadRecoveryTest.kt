@@ -25,7 +25,7 @@ class YouTubeUploadRecoveryTest {
                 tags = emptyList()
             )
             assertTrue(YouTubeUploadRecovery.verifyFile(file, record).isSuccess)
-            file.writeBytes("changed video bytes".toByteArray())
+            file.writeBytes("original video bytEs".toByteArray())
             assertTrue(YouTubeUploadRecovery.verifyFile(file, record).isFailure)
         } finally {
             file.delete()
