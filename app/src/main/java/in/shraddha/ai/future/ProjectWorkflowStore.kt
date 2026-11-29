@@ -52,19 +52,26 @@ class ProjectWorkflowStore(context: Context) {
             }
     }
 
-    /** Replaces the workflow journal atomically; RUNNING records are always restored as PAUSED. */
     @Synchronized
-    fun restoreFromBackup(snapshots: List<ProjectWorkflowSnapshot>): Result<Unit> = runCatching {
+    fun validateBackupSnapshots(snapshots: List<ProjectWorkflowSnapshot>): Result<Unit> = runCatching {
         require(snapshots.size <= 20) { "Backup contains too many Project Lab workflow checkpoints." }
         require(snapshots.map { it.projectId }.distinct().size == snapshots.size) {
             "Backup contains duplicate Project Lab workflow IDs."
         }
-        val safeSnapshots = snapshots.map { snapshot ->
+        snapshots.forEach { snapshot ->
             validateId(snapshot.projectId)
-            require(snapshot.updatedAt > 0L && snapshot.revision >= 1L)
+            require(snapshot.updatedAt > 0L && snapshot.revision >= 1L && snapshot.message.length <= 1000)
             require(snapshot.completedMilestoneIds.distinct().size == snapshot.completedMilestoneIds.size &&
                 snapshot.completedMilestoneIds.all { it.matches(MILESTONE_ID) })
             require(snapshot.currentMilestoneId == null || snapshot.currentMilestoneId.matches(MILESTONE_ID))
+        }
+    }
+
+    /** Replaces the workflow journal atomically; RUNNING records are always restored as PAUSED. */
+    @Synchronized
+    fun restoreFromBackup(snapshots: List<ProjectWorkflowSnapshot>): Result<Unit> = runCatching {
+        validateBackupSnapshots(snapshots).getOrThrow()
+        val safeSnapshots = snapshots.map { snapshot ->
             if (snapshot.state == ProjectWorkflowState.RUNNING) snapshot.copy(
                 state = ProjectWorkflowState.PAUSED,
                 message = "Restored from backup. Review the last checkpoint before resuming; no action was replayed."
