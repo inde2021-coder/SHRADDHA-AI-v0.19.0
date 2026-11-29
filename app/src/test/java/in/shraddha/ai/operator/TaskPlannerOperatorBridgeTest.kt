@@ -27,7 +27,7 @@ class TaskPlannerOperatorBridgeTest {
         val executed = mutableListOf<String>()
         val bridge = TaskPlannerOperatorBridge(executeVerified = { step, _ -> executed += step.target; true })
         bridge.createPlan("bridge-2", "Sensitive action", listOf(
-            PlannedOperatorAction("send", "Send message", OperatorStep(OperatorActionType.CLICK_TEXT, target = "Send", explicitlyAuthorizedByUser = true, requiredContextText = "Rahul"),
+            PlannedOperatorAction("send", "Send message", OperatorStep(OperatorActionType.CLICK_TEXT, target = "Send", expectedVisibleText = "Hello Rahul", explicitlyAuthorizedByUser = true, requiredContextText = "Rahul", expectedMessageText = "Hello Rahul"),
                 risk = Risk.SENSITIVE, requiresApproval = true)
         ))
         val waiting = bridge.start()
@@ -45,7 +45,7 @@ class TaskPlannerOperatorBridgeTest {
             false
         })
         bridge.createPlan("bridge-3", "Fail safely", listOf(
-            PlannedOperatorAction("send", "Send", OperatorStep(OperatorActionType.CLICK_TEXT, target = "Send", explicitlyAuthorizedByUser = true, requiredContextText = "Rahul"),
+            PlannedOperatorAction("send", "Send", OperatorStep(OperatorActionType.CLICK_TEXT, target = "Send", expectedVisibleText = "Hello Rahul", explicitlyAuthorizedByUser = true, requiredContextText = "Rahul", expectedMessageText = "Hello Rahul"),
                 risk = Risk.SENSITIVE, requiresApproval = true)
         ))
         bridge.start()
@@ -93,7 +93,7 @@ class TaskPlannerOperatorBridgeTest {
                 OperatorStep(
                     OperatorActionType.CLICK_TEXT,
                     target = "Send to all",
-                    expectedVisibleText = "Message sent",
+                    expectedVisibleText = "Hello Rahul",
                     explicitlyAuthorizedByUser = true,
                     requiredContextText = "Rahul",
                     expectedMessageText = "Hello Rahul"
