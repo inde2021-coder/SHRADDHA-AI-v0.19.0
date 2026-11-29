@@ -312,10 +312,13 @@ object SocialPublishingClient {
                 "Facebook scheduled media posts require an uploaded image or video."
             }
         }
+        require(idempotencyKey == null || idempotencyKey.matches(Regex("[A-Za-z0-9_-]{16,80}"))) {
+            "Scheduled-post idempotency key is invalid."
+        }
         val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase before scheduling posts.")
         val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
         return withContext(Dispatchers.IO) {
-            val stableId = idempotencyKey?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{16,80}")) }
+            val stableId = idempotencyKey
                 ?: stableScheduleIdempotencyKey(context, platform, text, scheduledAt, mediaKind, mediaUrl)
             val result = request(context, "/api/social/schedule", JSONObject()
                 .put("platform", platform).put("text", text).put("preview", text).put("confirmed", true)
