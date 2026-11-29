@@ -185,6 +185,7 @@ class UserBackupManager(context: Context) {
             .put("deviceUserRecords", deviceUserRecordsBackup)
             .put("peopleMemoryRecords", peopleMemoryJson)
             .put("operatorWorkflowCheckpoints", operatorWorkflowCheckpointsJson)
+        BackupCoverageManifest.validatePayload(payload.getJSONObject("coverageManifest"), payload)
         val serialized = payload.toString()
         val serializedBytes = serialized.toByteArray(Charsets.UTF_8)
         try {
