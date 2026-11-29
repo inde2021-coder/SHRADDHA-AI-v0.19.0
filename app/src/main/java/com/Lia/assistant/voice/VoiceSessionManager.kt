@@ -74,6 +74,7 @@ object VoiceSessionManager {
     @Volatile private var client: GeminiLiveClient? = null
     @Volatile private var audioIO: LiveAudioIO? = null
     @Volatile private var offlineVoiceSession: OfflineIndicVoiceSession? = null
+    @Volatile private var latestUserTranscript: String? = null
     private var appContext: Context? = null
 
     private var reconnectJob: Job? = null
@@ -359,6 +360,7 @@ object VoiceSessionManager {
             override fun onInputTranscript(text: String) {
                 if (sessionEpoch.get() != currentEpoch) return
                 VoiceLatencyTracker.markUserTurnStart()
+                latestUserTranscript = text.take(3000)
                 ConversationMemory.recordTurn(MemoryRole.USER, text)
                 scope.launch { PersistentChatMemory.record(currentContext, "User", text) }
                 val detected = LanguageDetector.detect(text)
@@ -381,10 +383,16 @@ object VoiceSessionManager {
 
                 if (name == "run_universal_command") {
                     val response = runCatching {
-                        val command = args.optString("command").trim()
-                        require(command.isNotBlank() && command.length <= 3000) {
-                            "Universal command must contain 1-3000 characters."
+                        val spokenCommand = latestUserTranscript?.trim().orEmpty()
+                        latestUserTranscript = null
+                        val proposedCommand = args.optString("command").trim()
+                        require(spokenCommand.isNotBlank() && spokenCommand.length <= 3000) {
+                            "No fresh user voice transcript is available for this Universal command."
                         }
+                        require(proposedCommand == spokenCommand) {
+                            "The AI-proposed command did not exactly match the user's latest spoken instruction; no action was started."
+                        }
+                        val command = spokenCommand
                         val launch = android.content.Intent(
                             currentContext, `in`.shraddha.ai.operator.OperatorActivity::class.java
                         ).apply {
