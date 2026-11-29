@@ -55,7 +55,10 @@ internal object KnowledgeGraphCodec {
                     val node = KnowledgeNode(dec(p[1]), dec(p[2]), dec(p[3]), dec(p[4]), p[5].toLong())
                     require(node.id.isNotBlank() && node.id.length <= 120 && node.id == node.id.trim()) { "Invalid knowledge node ID" }
                     require(node.label.isNotBlank() && node.label.length <= 160 && node.label == node.label.trim()) { "Invalid knowledge node title" }
-                    require(node.kind.length <= 40 && node.note.length <= 1000) { "Knowledge node fields exceed their limits" }
+                    require(node.kind.length <= 40 && node.kind == node.kind.trim() &&
+                        node.note.length <= 1000 && node.updatedAt > 0L) {
+                        "Knowledge node fields exceed their limits"
+                    }
                     require(nodes.put(node.id, node) == null) { "Duplicate knowledge node ID" }
                     require(nodes.size <= MAX_NODES) { "Too many knowledge nodes" }
                 }
@@ -63,7 +66,8 @@ internal object KnowledgeGraphCodec {
                     val p = line.split("|")
                     require(p.size == 4) { "Invalid knowledge relationship record" }
                     val edge = KnowledgeEdge(dec(p[1]), dec(p[2]), dec(p[3]))
-                    require(edge.fromId.length <= 120 && edge.toId.length <= 120 && edge.relation.length in 1..60) {
+                    require(edge.fromId.length <= 120 && edge.toId.length <= 120 &&
+                        edge.relation.length in 1..60 && edge.relation == edge.relation.trim()) {
                         "Knowledge relationship fields exceed their limits"
                     }
                     require(edge !in edges) { "Duplicate knowledge relationship" }
