@@ -78,8 +78,9 @@ class LanguageLabDialog:
             text_value = incoming.get("1.0", "end").strip()
             import os
             model_dir = os.environ.get("SHRADDHA_TRANSLATION_MODEL_DIR", "").strip()
-            if not model_dir:
-                self.status.set("Set SHRADDHA_TRANSLATION_MODEL_DIR to a local IndicTrans2 checkpoint.")
+            direction_envs = ("SHRADDHA_TRANSLATION_EN_INDIC_MODEL_DIR", "SHRADDHA_TRANSLATION_INDIC_EN_MODEL_DIR", "SHRADDHA_TRANSLATION_INDIC_INDIC_MODEL_DIR")
+            if not model_dir and not all(os.environ.get(key, "").strip() for key in direction_envs):
+                self.status.set("Configure SHRADDHA_TRANSLATION_MODEL_DIR with all three direction folders, or set all three direction-specific model paths.")
                 return
             if not text_value:
                 self.status.set("Enter text to translate.")
@@ -89,7 +90,7 @@ class LanguageLabDialog:
                     from .language_runtime import IndicTrans2Runtime
                 except (ImportError, ValueError):
                     from language_runtime import IndicTrans2Runtime
-                return IndicTrans2Runtime(model_dir).translate(text_value, source_code, target_code)
+                return IndicTrans2Runtime(model_dir or None).translate(text_value, source_code, target_code)
             self._run(task, lambda value: (outgoing.delete("1.0", "end"), outgoing.insert("1.0", value)))
         ttk.Button(page, text="TRANSLATE OFFLINE", command=translate).pack(anchor="w", pady=6)
 
