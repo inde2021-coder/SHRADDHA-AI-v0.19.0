@@ -124,7 +124,7 @@ fun SmartHomeScreen(navController: NavController) {
         }
         selected?.let { entity ->
             NovaGlassCard {
-                Text("CONTROL • ${entity.name}", color = colors.accent)
+                Text((if (entity.domain in setOf("light", "switch", "fan", "climate", "cover")) "CONTROL" else "SENSOR DETAILS") + " • ${entity.name}", color = colors.accent)
                 when (entity.domain) {
                     "light", "switch", "fan" -> listOf("turn_on", "turn_off", "toggle").forEach { service ->
                         NovaButton(text = service.replace('_', ' ').uppercase(), onClick = { pendingService = service; showConfirm = true }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
