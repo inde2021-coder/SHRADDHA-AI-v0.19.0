@@ -194,13 +194,9 @@ class ShraddhaAccessibilityService : AccessibilityService() {
             while (node != null && !node.isClickable && !isSensitiveNode(node)) node = node.parent
             // A safe-looking text child must never authorize clicking a sensitive ancestor.
             if (node == null || !node.isClickable || isSensitiveNode(node)) null else node
-        }.distinctBy { node ->
-            val bounds = Rect().also { node.getBoundsInScreen(it) }
-            listOf(node.viewIdResourceName.orEmpty(), node.className?.toString().orEmpty(),
-                node.text?.toString().orEmpty(), node.contentDescription?.toString().orEmpty(),
-                bounds.left, bounds.top, bounds.right, bounds.bottom).joinToString(":")
         }
-        // Ambiguous labels are refused; the agent must inspect the screen and ask which one.
+        // Never collapse distinct Accessibility nodes by matching labels or geometry.
+        // Identical-looking controls remain ambiguous and must stop rather than guess.
         if (candidates.size != 1) return false
         val selected = candidates.single()
         if (!expectedId.isNullOrBlank() && !expectedId.startsWith("node_")) {
