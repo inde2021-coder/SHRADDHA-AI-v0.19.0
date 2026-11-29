@@ -7,7 +7,27 @@ import java.security.MessageDigest
 internal object VoicePackIntegrity {
     fun verify(root: File, declared: Map<String, String>): Result<Unit> = runCatching {
         require(root.isDirectory) { "Voice pack root is not a directory." }
-        val actual = root.walkTopDown()
+        val rootPath = root.toPath().toAbsolutePath().normalize()
+        val canonicalRoot = root.canonicalFile.toPath()
+        require(rootPath == canonicalRoot) {
+            "Voice pack root must not be a symbolic link."
+        }
+        val entries = root.walkTopDown().toList()
+        require(entries.size <= MAX_FILES + MAX_DIRECTORIES + 1) {
+            "Voice pack contains too many files or directories."
+        }
+        entries.forEach { entry ->
+            val lexicalPath = entry.toPath().toAbsolutePath().normalize()
+            val canonicalPath = entry.canonicalFile.toPath()
+            require(lexicalPath == canonicalPath && canonicalPath.startsWith(canonicalRoot)) {
+                "Voice pack contains a symbolic link or path escaping its approved folder."
+            }
+        }
+        val manifest = File(root, "voice-pack.json")
+        require(!manifest.exists() || manifest.toPath().toAbsolutePath().normalize() == manifest.canonicalFile.toPath()) {
+            "Voice pack manifest must not be a symbolic link."
+        }
+        val actual = entries
             .filter { it.isFile && it.relativeTo(root).invariantSeparatorsPath != "voice-pack.json" }
             .associateBy { it.relativeTo(root).invariantSeparatorsPath }
         require(actual.isNotEmpty() && actual.size <= MAX_FILES) {
@@ -41,5 +61,6 @@ internal object VoicePackIntegrity {
     }
 
     private const val MAX_FILES = 5_000
+    private const val MAX_DIRECTORIES = 500
     private val SHA256_PATTERN = Regex("[a-f0-9]{64}")
 }
