@@ -483,7 +483,8 @@ class MainBrain(
                 val recipient = visibleStep.requiredContextText.ifBlank { "recipient not verified" }
                 val message = parsed.steps.take(index)
                     .lastOrNull { it.action == OperatorActionType.TYPE_TEXT }?.value.orEmpty()
-                "SEND to $recipient: \"${message.take(55)}\""            } else {
+                "SEND to $recipient: \"${message.take(55)}\""
+            } else {
                 "${typed.action}: ${typed.target.ifBlank { "current screen" }}"
             }
             PlannedOperatorAction(
