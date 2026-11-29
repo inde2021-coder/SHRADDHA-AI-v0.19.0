@@ -83,6 +83,29 @@ class PersonMemoryStore(context: Context) {
         check(encrypted.remove(STORE_KEY)) { "People Memory could not be cleared." }
     }
 
+
+    /** Export consented records for an already encrypted, user-initiated backup envelope. */
+    @Synchronized
+    fun exportForBackup(): Result<List<Person>> = list()
+
+    @Synchronized
+    fun validateBackupRecords(records: List<Person>): Result<Unit> = runCatching {
+        require(records.size <= MAX_PEOPLE) { "Backup contains too many People Memory records." }
+        require(records.map { it.id }.distinct().size == records.size) { "Backup contains duplicate People Memory IDs." }
+        records.forEach { person ->
+            require(person.id.matches(Regex("[A-Za-z0-9_-]{8,64}"))) { "Backup contains an invalid People Memory ID." }
+            require(person.name.trim().length in 1..100) { "Backup contains an invalid People Memory name." }
+            require(person.relationship.length <= 60 && person.notes.length <= 1_000) { "Backup contains oversized People Memory fields." }
+            require(person.consentedAt > 0L && person.updatedAt >= person.consentedAt) { "Backup contains invalid People Memory consent timestamps." }
+        }
+    }
+
+    @Synchronized
+    fun restoreFromBackup(records: List<Person>): Result<Unit> = runCatching {
+        validateBackupRecords(records).getOrThrow()
+        encrypted.put(STORE_KEY, encode(records)).getOrThrow()
+    }
+
     private fun readAll(): List<Person> {
         val raw = encrypted.get(STORE_KEY).getOrThrow()
         if (raw.isBlank()) return emptyList()
