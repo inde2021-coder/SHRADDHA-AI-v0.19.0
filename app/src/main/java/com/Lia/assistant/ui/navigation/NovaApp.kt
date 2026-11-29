@@ -156,7 +156,6 @@ fun NovaApp(appState: NovaAppState) {
                     composable("youtube_publisher") { YouTubePublishScreen(navController) }
                     composable("cad_export") { CadExportScreen(navController) }
                     composable("app_builder") { AppBuilderStudioScreen() }
-                    composable("app_builder") { AppBuilderStudioScreen() }
 
                     // Flavor-specific routes (e.g. accessibility disclosure in direct)
                     registerAccessibilityDisclosureRoute(navController)
