@@ -33,6 +33,8 @@ private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
 
 private const val MAX_SOCIAL_MEDIA_BYTES = 100L * 1024L * 1024L
 
+class SocialPublishRequestException(message: String, val requiresManualReview: Boolean) : IOException(message)
+
 /** Enforces the media cap even for SAF providers that report an unknown descriptor length. */
 internal class BoundedMediaInputStream(input: InputStream, private val maxBytes: Long) : FilterInputStream(input) {
     private var consumed = 0L
@@ -193,9 +195,9 @@ object SocialPublishingClient {
         JSONObject().put("mediaBase64", encoded).put("mimeType", mime).put("fileName", file.name.take(100).ifBlank { "shraddha-upload.$extension" })
     }
 
-    private fun stablePublishRequestId(
-        context: Context, platform: String, text: String, mediaKind: String?,
-        mediaUrl: String?, mediaBase64: String?, mimeType: String?, fileName: String?
+    private fun publishFingerprint(
+        platform: String, text: String, mediaKind: String?, mediaUrl: String?,
+        mediaBase64: String?, mimeType: String?, fileName: String?
     ): String {
         val mediaDigest = mediaBase64?.let {
             MessageDigest.getInstance("SHA-256").digest(it.toByteArray(Charsets.UTF_8))
@@ -203,8 +205,15 @@ object SocialPublishingClient {
         }.orEmpty()
         val identity = listOf(platform, text, mediaKind.orEmpty(), mediaUrl.orEmpty(), mediaDigest, mimeType.orEmpty(), fileName.orEmpty())
             .joinToString("\u0000")
-        val fingerprint = MessageDigest.getInstance("SHA-256")
+        return MessageDigest.getInstance("SHA-256")
             .digest(identity.toByteArray(Charsets.UTF_8)).joinToString("") { byte -> "%02x".format(byte) }
+    }
+
+    private fun stablePublishRequestId(
+        context: Context, platform: String, text: String, mediaKind: String?,
+        mediaUrl: String?, mediaBase64: String?, mimeType: String?, fileName: String?
+    ): String {
+        val fingerprint = publishFingerprint(platform, text, mediaKind, mediaUrl, mediaBase64, mimeType, fileName)
         val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
         val key = "request_$fingerprint"
         synchronized(SocialPublishingClient) {
@@ -215,6 +224,18 @@ object SocialPublishingClient {
                 "Could not save the social publish request ID safely; no post was submitted."
             }
             return created
+        }
+    }
+
+    /** Clear only after the user manually checked the provider account for an existing post. */
+    fun clearUncertainPublishRequest(
+        context: Context, platform: String, text: String, mediaKind: String?,
+        mediaUrl: String?, mediaBase64: String?, mimeType: String?, fileName: String?
+    ): Boolean {
+        val fingerprint = publishFingerprint(platform, text, mediaKind, mediaUrl, mediaBase64, mimeType, fileName)
+        val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
+        synchronized(SocialPublishingClient) {
+            return preferences.edit().remove("request_$fingerprint").commit()
         }
     }
 
@@ -290,7 +311,12 @@ object SocialPublishingClient {
         http.newCall(builder.build()).execute().use { response ->
             val raw = response.body?.string().orEmpty()
             val json = runCatching { JSONObject(raw) }.getOrElse { error("Social gateway returned invalid JSON.") }
-            if (!response.isSuccessful) error(json.optString("error").ifBlank { "Social request failed (HTTP ${response.code})." })
+            if (!response.isSuccessful) {
+                throw SocialPublishRequestException(
+                    json.optString("error").ifBlank { "Social request failed (HTTP ${response.code})." },
+                    requiresManualReview = json.optString("outcome") == "uncertain" || json.optBoolean("duplicate")
+                )
+            }
             return json
         }
     }
