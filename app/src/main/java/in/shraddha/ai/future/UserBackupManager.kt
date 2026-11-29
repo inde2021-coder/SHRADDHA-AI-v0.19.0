@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import `in`.shraddha.ai.brain.PersistentChatMemory
 import `in`.shraddha.ai.brain.PersonMemoryStore
+import `in`.shraddha.ai.brain.PersonalKnowledgeStore
 import `in`.shraddha.ai.brain.LocalKnowledgeDocumentStore
 import `in`.shraddha.ai.brain.UnifiedMemoryRepository
 import `in`.shraddha.ai.learning.CurriculumProgressStore
@@ -115,6 +116,8 @@ class UserBackupManager(context: Context) {
                 put(JSONObject().put("key", record.key).put("value", record.value))
             }
         }
+        val personalKnowledgeStore = PersonalKnowledgeStore(app)
+        val personalKnowledgeBackup = personalKnowledgeStore.exportForBackup().getOrThrow()
         val peopleMemoryStore = PersonMemoryStore(app)
         val peopleMemoryRecords = peopleMemoryStore.exportForBackup().getOrThrow()
         val peopleMemoryJson = JSONArray().apply {
@@ -134,6 +137,7 @@ class UserBackupManager(context: Context) {
             }
         }
         requireJsonSize(personalMemoryJson.toString(), 300_000, "Personal memory records exceed the backup size budget.")
+        requireJsonSize(personalKnowledgeBackup.toString(), 500_000, "Personal knowledge timeline, approved skills and routines exceed the backup size budget.")
         requireJsonSize(peopleMemoryJson.toString(), 250_000, "People Memory records exceed the backup size budget.")
         requireJsonSize(operatorWorkflowCheckpointsJson.toString(), 450_000, "App workflow checkpoints exceed the backup size budget.")
         requireJsonSize(appProfilesJson.toString(), 350_000, "Learned app profiles exceed the backup size budget. Remove unused profiles and retry.")
@@ -164,6 +168,7 @@ class UserBackupManager(context: Context) {
             .put("curriculumProgress", curriculumProgress)
             .put("learnedAppProfiles", appProfilesJson)
             .put("personalMemoryRecords", personalMemoryJson)
+            .put("personalKnowledgeRecords", personalKnowledgeBackup)
             .put("peopleMemoryRecords", peopleMemoryJson)
             .put("operatorWorkflowCheckpoints", operatorWorkflowCheckpointsJson)
         val serialized = payload.toString()
@@ -387,6 +392,11 @@ class UserBackupManager(context: Context) {
                 UnifiedMemoryRepository.MemoryRecord(item.getString("key"), item.getString("value"))
             }
         } else emptyList()
+        val hasPersonalKnowledgeRecords = backup.has("personalKnowledgeRecords")
+        val restoredPersonalKnowledge = if (hasPersonalKnowledgeRecords) {
+            backup.optJSONObject("personalKnowledgeRecords")
+                ?: error("Personal knowledge records backup section is malformed.")
+        } else JSONObject()
         val hasPeopleMemoryRecords = backup.has("peopleMemoryRecords")
         val restoredPeopleMemoryRecords = if (hasPeopleMemoryRecords) {
             val array = backup.optJSONArray("peopleMemoryRecords")
@@ -439,6 +449,8 @@ class UserBackupManager(context: Context) {
         val workflowCheckpointStore = WorkflowCheckpointStore(app)
         val localMemoryRepository = UnifiedMemoryRepository(app)
         val peopleMemoryStore = PersonMemoryStore(app)
+        val personalKnowledgeStore = PersonalKnowledgeStore(app)
+        if (hasPersonalKnowledgeRecords) personalKnowledgeStore.validateBackup(restoredPersonalKnowledge).getOrThrow()
         if (hasPersonalMemoryRecords) localMemoryRepository.validateBackupRecords(restoredPersonalMemoryRecords).getOrThrow()
         if (hasPeopleMemoryRecords) peopleMemoryStore.validateBackupRecords(restoredPeopleMemoryRecords).getOrThrow()
         if (hasOperatorWorkflowCheckpoints) workflowCheckpointStore.validateBackupRecords(restoredOperatorWorkflowCheckpoints).getOrThrow()
@@ -489,6 +501,7 @@ class UserBackupManager(context: Context) {
         val oldAppProfiles = if (hasLearnedAppProfiles) appProfileStore.exportForBackup().getOrThrow() else emptyList()
         val oldPersonalMemoryRecords = if (hasPersonalMemoryRecords) localMemoryRepository.exportLocalRecordsForBackup().getOrThrow() else emptyList()
         val oldPeopleMemoryRecords = if (hasPeopleMemoryRecords) peopleMemoryStore.exportForBackup().getOrThrow() else emptyList()
+        val oldPersonalKnowledge = if (hasPersonalKnowledgeRecords) personalKnowledgeStore.exportForBackup().getOrThrow() else JSONObject()
         val oldOperatorWorkflowCheckpoints = if (hasOperatorWorkflowCheckpoints) workflowCheckpointStore.exportForBackup().getOrThrow() else emptyMap()
 
         try {
@@ -571,6 +584,7 @@ class UserBackupManager(context: Context) {
         if (hasCurriculumProgress) curriculumStore.restoreProgressFromBackup(restoredCurriculumProgress).getOrThrow()
         if (hasLearnedAppProfiles) appProfileStore.restoreFromBackup(restoredAppProfiles).getOrThrow()
         if (hasPersonalMemoryRecords) localMemoryRepository.restoreLocalRecordsFromBackup(restoredPersonalMemoryRecords).getOrThrow()
+        if (hasPersonalKnowledgeRecords) personalKnowledgeStore.restoreFromBackup(restoredPersonalKnowledge).getOrThrow()
         if (hasPeopleMemoryRecords) peopleMemoryStore.restoreFromBackup(restoredPeopleMemoryRecords).getOrThrow()
         if (hasOperatorWorkflowCheckpoints) workflowCheckpointStore.restoreFromBackup(restoredOperatorWorkflowCheckpoints).getOrThrow()
         ReminderBootReceiver.restoreOrThrow(app)
@@ -621,6 +635,7 @@ class UserBackupManager(context: Context) {
             if (hasCurriculumProgress) rollbackStep("curriculum progress") { curriculumStore.restoreProgressFromBackup(oldCurriculumProgress).getOrThrow() }
             if (hasLearnedAppProfiles) rollbackStep("learned app profiles") { appProfileStore.restoreFromBackup(oldAppProfiles).getOrThrow() }
             if (hasPersonalMemoryRecords) rollbackStep("personal memory records") { localMemoryRepository.restoreLocalRecordsFromBackup(oldPersonalMemoryRecords).getOrThrow() }
+            if (hasPersonalKnowledgeRecords) rollbackStep("personal knowledge records") { personalKnowledgeStore.restoreFromBackup(oldPersonalKnowledge).getOrThrow() }
             if (hasPeopleMemoryRecords) rollbackStep("People Memory records") { peopleMemoryStore.restoreFromBackup(oldPeopleMemoryRecords).getOrThrow() }
             if (hasOperatorWorkflowCheckpoints) rollbackStep("operator workflow checkpoints") { workflowCheckpointStore.restoreFromBackup(oldOperatorWorkflowCheckpoints).getOrThrow() }
             rollbackStep("original reminder schedules") { ReminderBootReceiver.restoreOrThrow(app) }
