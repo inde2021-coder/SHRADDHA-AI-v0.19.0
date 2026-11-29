@@ -90,9 +90,17 @@ Blocked by required external inputs:
 Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physical microphone tests and model quality evaluation remain deferred until coding scope is complete. No test-pass, build-pass, merge or deployment claim is made here.
 
 
+## Module 7 — Backup & Restore (device people/care/task records)
+
+- Added portable backup for the encrypted person_directory, kids_profile, kids_care_log and task_inbox record families already supported by Device Recovery.
+- Export includes only those four exact key families. Restore rejects unknown keys and validates the record structure using the Device Recovery validation policy before atomically replacing the selected encrypted families.
+- The user backup manager captures a rollback snapshot and restores it if a later step fails.
+- Manifest version 5 declares this additional category; versions 1–4 remain compatible.
+- Added an Android instrumentation round-trip test for all four record families. It has not been run.
+
 ## Module 7 — Backup & Restore (coverage manifest update)
 
-- The current coverage manifest is version 4 and includes assistant/user preferences, knowledge and memory stores, Personal Knowledge timeline/skills/routines, AKKPS plot data, the offline Main Brain task queue, and the previously documented project/operator/curriculum sections.
+- The current coverage manifest is version 5 and includes assistant/user preferences, knowledge and memory stores, Personal Knowledge timeline/skills/routines, AKKPS plot data, the offline Main Brain task queue, device people/care/task records, and the previously documented project/operator/curriculum sections.
 - Manifest versions 1, 2 and 3 remain accepted with their original included-section lists; old backups without a manifest remain readable.
 - Secrets, biometrics, Android Keystore keys, live capture/permission state, downloaded models/voice packs, external app data and paired-device secrets remain excluded.
 
