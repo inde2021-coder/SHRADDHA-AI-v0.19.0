@@ -108,17 +108,47 @@ class MainBrainSchedulerStore(context: Context) {
         backup
     }
 
+    /** Exact scheduler snapshot for rollback on the same device; unlike portable restore it preserves states. */
     @Synchronized
-    fun validateBackup(value: JSONArray): Result<List<SharedTaskScheduler.Snapshot>> = runCatching {
+    fun snapshotForRollback(): Result<JSONArray> = runCatching {
+        val snapshot = JSONArray().apply {
+            load().forEach { item ->
+                put(JSONObject()
+                    .put("id", item.task.id)
+                    .put("title", item.task.title)
+                    .put("dependsOn", JSONArray().apply { item.task.dependsOn.sorted().forEach { put(it) } })
+                    .put("priority", item.task.priority)
+                    .put("payload", item.task.payload)
+                    .put("state", item.state.name)
+                    .put("submittedOrder", item.submittedOrder)
+                    .put("error", item.error ?: JSONObject.NULL))
+            }
+        }
+        validateRollbackSnapshot(snapshot).getOrThrow()
+        snapshot
+    }
+
+    @Synchronized
+    fun validateRollbackSnapshot(value: JSONArray): Result<List<SharedTaskScheduler.Snapshot>> =
+        validateSnapshots(value, cancelUnfinished = false)
+
+    @Synchronized
+    fun validateBackup(value: JSONArray): Result<List<SharedTaskScheduler.Snapshot>> =
+        validateSnapshots(value, cancelUnfinished = true)
+
+    private fun validateSnapshots(
+        value: JSONArray,
+        cancelUnfinished: Boolean
+    ): Result<List<SharedTaskScheduler.Snapshot>> = runCatching {
         require(value.length() <= 200) { "Offline task backup exceeds the task limit." }
         val snapshots = (0 until value.length()).map { index ->
             val item = value.getJSONObject(index)
             val dependencies = item.getJSONArray("dependsOn")
             require(dependencies.length() <= 50) { "Offline task has too many dependencies." }
             val dependencyIds = (0 until dependencies.length()).map { dependencies.getString(it) }
-            require(dependencyIds.distinct().size == dependencyIds.size) { "Offline task contains duplicate dependencies." }
+            require(dependencyIds.distinct().size == dependencyIds.size) { "Offline task has duplicate dependencies." }
             val savedState = SharedTaskScheduler.State.valueOf(item.getString("state"))
-            val mustNotResume = savedState in setOf(
+            val mustNotResume = cancelUnfinished && savedState in setOf(
                 SharedTaskScheduler.State.PENDING,
                 SharedTaskScheduler.State.RUNNING,
                 SharedTaskScheduler.State.FAILED
@@ -139,8 +169,15 @@ class MainBrainSchedulerStore(context: Context) {
             )
         }
         val validator = SharedTaskScheduler()
-        validator.restore(snapshots)
+        if (snapshots.isNotEmpty()) validator.restore(snapshots)
         validator.snapshot()
+    }
+
+    @Synchronized
+    fun restoreSnapshotForRollback(value: JSONArray): Result<Unit> = runCatching {
+        val validator = SharedTaskScheduler()
+        validator.restore(validateRollbackSnapshot(value).getOrThrow())
+        save(validator.snapshot())
     }
 
     @Synchronized
