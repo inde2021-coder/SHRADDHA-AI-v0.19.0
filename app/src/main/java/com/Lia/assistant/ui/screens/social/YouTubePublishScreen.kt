@@ -1,8 +1,10 @@
 package com.Lia.assistant.ui.screens.social
 
+import android.app.Activity
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,10 +13,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import `in`.shraddha.ai.social.YouTubeVideoPublisher
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.Scope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -36,6 +40,25 @@ fun YouTubePublishScreen(navController: NavController) {
     var progress by remember { mutableStateOf(0f) }
     var status by remember { mutableStateOf("Select a video. Upload uses your own Google OAuth authorization.") }
     var publishedUrl by remember { mutableStateOf("") }
+
+    val googleAuthorization = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            runCatching {
+                Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(result.data).accessToken
+            }.onSuccess { token ->
+                accessToken = token.orEmpty()
+                status = if (accessToken.length >= 20) "Google account authorized for YouTube uploads." else "Google returned no usable upload access token."
+            }.onFailure { error ->
+                accessToken = ""
+                status = "Google authorization failed: ${error.localizedMessage ?: "permission not granted"}"
+            }
+        } else {
+            accessToken = ""
+            status = "Google authorization cancelled. No video was uploaded."
+        }
+    }
 
     val chooseVideo = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -110,15 +133,43 @@ fun YouTubePublishScreen(navController: NavController) {
                 else OutlinedButton(onClick = { privacy = value }, enabled = !busy) { Text(value.uppercase()) }
             }
         }
-        OutlinedTextField(
-            value = accessToken,
-            onValueChange = { accessToken = it.take(8192) },
-            label = { Text("Google OAuth access token") },
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !busy,
-            supportingText = { Text("Paste a short-lived token from your authorized Google OAuth flow. Never paste an API key here.") }
-        )
+        Button(
+            onClick = {
+                status = "Requesting Google permission for YouTube uploads…"
+                val request = AuthorizationRequest.builder()
+                    .setRequestedScopes(listOf(Scope("https://www.googleapis.com/auth/youtube.upload")))
+                    .build()
+                Identity.getAuthorizationClient(context)
+                    .authorize(request)
+                    .addOnSuccessListener { authorization ->
+                        if (authorization.hasResolution()) {
+                            val pending = authorization.pendingIntent
+                            if (pending == null) {
+                                status = "Google requires authorization but did not provide a consent screen."
+                            } else {
+                                googleAuthorization.launch(IntentSenderRequest.Builder(pending.intentSender).build())
+                            }
+                        } else {
+                            accessToken = authorization.accessToken.orEmpty()
+                            status = if (accessToken.length >= 20) "Google account authorized for YouTube uploads."
+                                else "Google did not return an upload access token."
+                        }
+                    }
+                    .addOnFailureListener { error ->
+                        accessToken = ""
+                        status = "Google authorization failed: ${error.localizedMessage ?: "check OAuth app configuration"}"
+                    }
+            },
+            enabled = !busy
+        ) { Text(if (accessToken.length >= 20) "REAUTHORIZE GOOGLE ACCOUNT" else "CONNECT GOOGLE ACCOUNT") }
+        if (accessToken.length >= 20) {
+            Text("Google upload permission granted for this screen session.")
+            OutlinedButton(onClick = { accessToken = ""; status = "Google account disconnected from this screen." }, enabled = !busy) {
+                Text("Disconnect Google")
+            }
+        } else {
+            Text("Google account permission is requested securely when you connect. The access token stays in memory only.")
+        }
         Button(
             onClick = {
                 val selected = videoFile ?: return@Button
