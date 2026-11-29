@@ -49,6 +49,7 @@ fun PeopleMemoryScreen(navController: NavController) {
     var relationship by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var consent by remember { mutableStateOf(false) }
+    var allowOnlineAiContext by remember { mutableStateOf(false) }
     var people by remember { mutableStateOf(emptyList<PersonMemoryStore.Person>()) }
     var status by remember { mutableStateOf("People Memory is encrypted on this device and requires explicit permission.") }
     var busy by remember { mutableStateOf(false) }
@@ -66,7 +67,12 @@ fun PeopleMemoryScreen(navController: NavController) {
         }
     }
 
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(Unit) {
+        refresh()
+        val sharing = withContext(Dispatchers.IO) { store.isOnlineAiContextAllowed() }
+        sharing.onSuccess { allowOnlineAiContext = it }
+            .onFailure { status = it.message ?: "Could not read AI-sharing permission." }
+    }
 
     Column(
         Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState())
@@ -96,6 +102,22 @@ fun PeopleMemoryScreen(navController: NavController) {
                     Checkbox(checked = consent, onCheckedChange = { consent = it }, enabled = !busy)
                     Text("I have this person's permission (or guardian authorization).", color = colors.textSecondary)
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = allowOnlineAiContext, onCheckedChange = { enabled ->
+                        if (busy) return@Checkbox
+                        busy = true
+                        scope.launch {
+                            val saved = withContext(Dispatchers.IO) { store.setOnlineAiContextConsent(enabled) }
+                            saved.onSuccess {
+                                allowOnlineAiContext = enabled
+                                status = if (enabled) "Online AI may use these notes during your voice sessions." else "People Memory stays local and is not added to online AI prompts."
+                            }.onFailure { status = it.message ?: "Could not save AI-sharing permission." }
+                            busy = false
+                        }
+                    }, enabled = !busy)
+                    Text("Separately allow these notes in online AI voice context (off by default).", color = colors.textSecondary)
+                }
+                Text("Without this separate permission, People Memory remains on this device and is never added to cloud voice prompts.", color = colors.textSecondary)
                 NovaButton(
                     text = if (busy) "SAVING…" else "SAVE WITH CONSENT",
                     enabled = !busy && consent && name.isNotBlank(),
