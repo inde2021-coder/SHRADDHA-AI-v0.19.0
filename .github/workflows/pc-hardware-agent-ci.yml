@@ -9,6 +9,7 @@ on:
       - feature/akkps-universal-browser-operator
       - integration/shraddha-complete-coding-final
       - integration/shraddha-complete-coding-v2
+      - integration/shraddha-complete-coding-final
     paths:
       - "pc_companion/**"
       - "tests/test_pawari_dataset_validator.py"
