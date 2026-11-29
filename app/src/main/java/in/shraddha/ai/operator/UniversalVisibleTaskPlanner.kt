@@ -97,7 +97,7 @@ object UniversalVisibleTaskPlanner {
                     if (isHighImpactTarget(target)) {
                         val isSendButton = target.lowercase().trim() in setOf("send", "send message", "भेजें", "भेजो", "सेंड")
                         if (isSendButton) {
-                            requiredContext = explicitSendRecipient(userCommand, steps).orEmpty()
+                            requiredContext = explicitSendRecipient(userCommand, steps, expected).orEmpty()
                             explicitlyAuthorized = requiredContext.isNotBlank() &&
                                 isExplicitSendSequence(userCommand, target, expected, steps)
                             if (!explicitlyAuthorized) {
@@ -222,10 +222,16 @@ object UniversalVisibleTaskPlanner {
 
     private fun explicitSendRecipient(
         command: String,
-        previous: List<UniversalVisibleStep>
+        previous: List<UniversalVisibleStep>,
+        expectedMessage: String
     ): String? {
         val navigationLabels = setOf("chats", "chat", "search", "messages", "message", "contacts", "खोज", "चैट", "संदेश", "संपर्क")
-        return previous.lastOrNull {
+        val messageIndex = previous.indexOfLast {
+            it.action == OperatorActionType.TYPE_TEXT &&
+                it.value == expectedMessage && expectedMessage.isNotBlank()
+        }
+        if (messageIndex <= 0) return null
+        return previous.take(messageIndex).lastOrNull {
             it.action == OperatorActionType.CLICK_TEXT &&
                 it.target.lowercase().trim() !in navigationLabels &&
                 containsMention(command, it.target)
@@ -249,11 +255,7 @@ object UniversalVisibleTaskPlanner {
                 it.value == expected && command.contains(it.value, ignoreCase = true)
         }
         val navigationLabels = setOf("chats", "search", "messages", "contacts", "खोज", "चैट", "संदेश")
-        val explicitRecipientWasSelected = previous.any {
-            it.action == OperatorActionType.CLICK_TEXT &&
-                it.target.lowercase().trim() !in navigationLabels &&
-                containsMention(command, it.target)
-        }
+        val explicitRecipientWasSelected = explicitSendRecipient(command, previous, expected) != null
         return messageWasTyped && explicitRecipientWasSelected
     }
 
