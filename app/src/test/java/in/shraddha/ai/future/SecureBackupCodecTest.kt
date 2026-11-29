@@ -1,6 +1,12 @@
 package `in`.shraddha.ai.future
 
 import java.util.Base64
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -96,6 +102,39 @@ class SecureBackupCodecTest {
             throw AssertionError("Overlong decryption passphrase must be rejected")
         } catch (_: IllegalArgumentException) {
             assertTrue(tooLong.all { it == '\u0000' })
+        }
+    }
+
+    @Test fun rejectsAuthenticatedPayloadWithMalformedUtf8() {
+        val sourcePassphrase = "correct horse battery".toCharArray()
+        val salt = ByteArray(16).also(SecureRandom()::nextBytes)
+        val iv = ByteArray(12).also(SecureRandom()::nextBytes)
+        val spec = PBEKeySpec(sourcePassphrase, salt, 210_000, 256)
+        val keyBytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            .generateSecret(spec).encoded
+        spec.clearPassword()
+        sourcePassphrase.fill('\u0000')
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(128, iv))
+        cipher.updateAAD("ShraddhaAI:SBA1".toByteArray(Charsets.UTF_8))
+        val ciphertext = cipher.doFinal(byteArrayOf(0xC3.toByte(), 0x28))
+        keyBytes.fill(0)
+        val envelope = listOf(
+            "SBA1",
+            Base64.getUrlEncoder().withoutPadding().encodeToString(salt),
+            Base64.getUrlEncoder().withoutPadding().encodeToString(iv),
+            Base64.getUrlEncoder().withoutPadding().encodeToString(ciphertext)
+        ).joinToString(".")
+        salt.fill(0)
+        iv.fill(0)
+        ciphertext.fill(0)
+
+        val passphrase = "correct horse battery".toCharArray()
+        try {
+            SecureBackupCodec.decrypt(envelope, passphrase)
+            throw AssertionError("Authenticated malformed UTF-8 must not be accepted")
+        } catch (_: Exception) {
+            assertTrue(passphrase.all { it == '\u0000' })
         }
     }
 
