@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import `in`.shraddha.ai.brain.PersistentChatMemory
 import `in`.shraddha.ai.brain.LocalKnowledgeDocumentStore
+import `in`.shraddha.ai.learning.CurriculumProgressStore
 import com.Lia.assistant.data.LanguagePreference
 import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.data.Personality
@@ -83,6 +84,7 @@ class UserBackupManager(context: Context) {
             }
         }
         val councilEvidence = CouncilEvidenceStore(app).exportForBackup().getOrThrow()
+        val curriculumProgress = CurriculumProgressStore(app).exportProgressForBackup().toString()
         val councilJson = JSONArray().apply {
             councilEvidence.toSortedMap().forEach { (key, value) ->
                 put(JSONObject().put("key", key).put("value", value))
@@ -111,6 +113,7 @@ class UserBackupManager(context: Context) {
             .put("projectLabPlans", projectPlansJson)
             .put("projectWorkflowCheckpoints", workflowJson)
             .put("multiAgentEvidence", councilJson)
+            .put("curriculumProgress", curriculumProgress)
         val serialized = payload.toString()
         require(serialized.toByteArray(Charsets.UTF_8).size <= 1_400_000) {
             "Complete backup exceeds the portable backup size limit. Remove older knowledge documents or evidence and retry."
@@ -239,6 +242,8 @@ class UserBackupManager(context: Context) {
                 }
             }
         } else emptyMap()
+        val hasCurriculumProgress = backup.has("curriculumProgress")
+        val restoredCurriculumProgress = if (hasCurriculumProgress) backup.optString("curriculumProgress") else ""
 
         // Snapshot every affected store before the first mutation so a failed restore can roll back.
         val oldGraph = PersistentKnowledgeGraph(app).load().getOrThrow()
@@ -264,6 +269,8 @@ class UserBackupManager(context: Context) {
         val oldProjectWorkflows = if (hasProjectWorkflows) workflowStore.exportForBackup().getOrThrow() else emptyList()
         val councilStore = CouncilEvidenceStore(app)
         val oldCouncilEvidence = if (hasCouncilEvidence) councilStore.exportForBackup().getOrThrow() else emptyMap()
+        val curriculumStore = CurriculumProgressStore(app)
+        val oldCurriculumProgress = if (hasCurriculumProgress) curriculumStore.exportProgressForBackup().toString() else ""
 
         try {
         PersistentKnowledgeGraph(app).save(graph).getOrThrow()
@@ -325,6 +332,7 @@ class UserBackupManager(context: Context) {
             workflowStore.restoreFromBackup(restoredProjectWorkflows).getOrThrow()
         }
         if (hasCouncilEvidence) councilStore.restoreFromBackup(restoredCouncilEvidence).getOrThrow()
+        if (hasCurriculumProgress) curriculumStore.restoreProgressFromBackup(restoredCurriculumProgress).getOrThrow()
         ReminderBootReceiver.restore(app)
         LocalAuditTrail(app).append("backup_restore", "completed", "encrypted user-selected backup")
         } catch (restoreFailure: Exception) {
@@ -358,6 +366,7 @@ class UserBackupManager(context: Context) {
             if (hasProjectLabPlans) runCatching { projectPlans.restoreJsonFromBackup(oldProjectPlansJson).getOrThrow() }
             if (hasProjectWorkflows) runCatching { workflowStore.restoreFromBackup(oldProjectWorkflows).getOrThrow() }
             if (hasCouncilEvidence) runCatching { councilStore.restoreFromBackup(oldCouncilEvidence).getOrThrow() }
+            if (hasCurriculumProgress) runCatching { curriculumStore.restoreProgressFromBackup(oldCurriculumProgress).getOrThrow() }
             runCatching { ReminderBootReceiver.restore(app) }
             throw IllegalStateException(
                 "Backup restore failed. The app attempted to roll back all changed data; verify the current backup and local state.",
