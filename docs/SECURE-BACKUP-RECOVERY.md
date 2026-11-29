@@ -25,7 +25,7 @@
 - Expert Studio saved results.
 - Project Lab plans and workflow checkpoints.
 - Multi-agent evidence and curriculum lesson completion.
-- Learned app profiles, semantic anchors, and saved workflow definitions.
+- Learned app profiles, semantic anchors, saved workflow definitions, and encrypted app-workflow checkpoints (up to 200). Any checkpoint captured mid-execution is restored as failed with stale screen evidence cleared; it cannot be resumed blindly.
 - Encrypted device-local Personal Timeline, Skill, and Routine memory records (up to 100 records / 250 KB); Firebase cloud copies are not exported or changed.
 
 Saved app workflows are restored as data only. Restore does not execute them. Interrupted Project Lab workflows are restored paused; queued/running multi-agent operations are marked failed for review rather than replayed. Daily research is rescheduled in the standard 08:00 slot when the restored opt-in and topics are present.
