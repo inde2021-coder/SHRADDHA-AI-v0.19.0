@@ -4,11 +4,16 @@ import android.content.Context
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit as WaitTimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /** HTTPS-only, allowlisted Home Assistant REST adapter. No arbitrary service or script execution. */
 class HomeAssistantGateway(context: Context) {
@@ -65,6 +70,80 @@ class HomeAssistantGateway(context: Context) {
                 )
             }.sortedBy { it.name.lowercase() }
         }
+    }
+
+    /**
+     * Discovers entities created by Home Assistant's official Matter integration through
+     * its authenticated WebSocket entity registry. Commissioning/pairing remains in the
+     * platform Matter controller; this method only discovers already-commissioned devices.
+     */
+    fun listMatterEntities(): Result<List<Entity>> = runCatching {
+        val config = loadConfig().getOrThrow() ?: error("Configure Home Assistant first.")
+        val states = listEntities().getOrThrow().associateBy { it.entityId }
+        val wsUrl = config.baseUrl.replaceFirst("https://", "wss://") + "/api/websocket"
+        val done = CountDownLatch(1)
+        val failure = AtomicReference<Throwable?>(null)
+        val found = AtomicReference<List<Entity>>(emptyList())
+        val clientForSocket = OkHttpClient.Builder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(0, TimeUnit.MILLISECONDS)
+            .build()
+        val socketRef = AtomicReference<WebSocket?>(null)
+        val commandSent = java.util.concurrent.atomic.AtomicBoolean(false)
+        val request = Request.Builder().url(wsUrl).build()
+        val socket = clientForSocket.newWebSocket(request, object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                try {
+                    val message = JSONObject(text)
+                    when (message.optString("type")) {
+                        "auth_required" -> webSocket.send(JSONObject().put("type", "auth").put("access_token", config.token).toString())
+                        "auth_ok" -> {
+                            if (commandSent.compareAndSet(false, true)) {
+                                webSocket.send(JSONObject().put("id", 1).put("type", "config/entity_registry/list").toString())
+                            }
+                        }
+                        "auth_invalid" -> {
+                            failure.set(IllegalStateException("Home Assistant rejected the saved WebSocket token."))
+                            done.countDown()
+                            webSocket.close(1000, "authentication rejected")
+                        }
+                        "result" -> if (message.optInt("id") == 1) {
+                            check(message.optBoolean("success")) { "Home Assistant Matter registry query failed." }
+                            val rows = message.optJSONArray("result") ?: JSONArray()
+                            val matter = ArrayList<Entity>()
+                            for (index in 0 until rows.length()) {
+                                val row = rows.optJSONObject(index) ?: continue
+                                if (!row.optString("platform").equals("matter", ignoreCase = true)) continue
+                                val entityId = row.optString("entity_id")
+                                if (!ENTITY_ID.matches(entityId)) continue
+                                val entity = states[entityId] ?: continue
+                                if (isSupportedEntityDomain(entity.domain)) matter += entity
+                            }
+                            found.set(matter.distinctBy { it.entityId }.sortedBy { it.name.lowercase() })
+                            done.countDown()
+                            webSocket.close(1000, "Matter discovery complete")
+                        }
+                    }
+                } catch (error: Throwable) {
+                    failure.compareAndSet(null, error)
+                    done.countDown()
+                    webSocket.close(1011, "Matter discovery error")
+                }
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) {
+                failure.compareAndSet(null, t)
+                done.countDown()
+            }
+        })
+        socketRef.set(socket)
+        if (!done.await(18, WaitTimeUnit.SECONDS)) {
+            socketRef.get()?.cancel()
+            error("Matter device discovery timed out. Check Home Assistant WebSocket access.")
+        }
+        clientForSocket.dispatcher.executorService.shutdown()
+        failure.get()?.let { throw it }
+        found.get()
     }
 
     /** Every call is a specific allowlisted service and requires a fresh explicit confirmation. */
