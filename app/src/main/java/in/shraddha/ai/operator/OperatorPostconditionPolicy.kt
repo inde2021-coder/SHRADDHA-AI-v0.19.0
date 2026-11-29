@@ -36,10 +36,10 @@ object OperatorPostconditionPolicy {
             }
             return before.packageName != after.packageName && exactAttachment
         }
-        if (step.explicitlyAuthorizedByUser) {
-            // For a send, the exact dictated body must appear as a new non-editable item
-            // and must no longer remain in any editable composer. An old matching message
-            // is not evidence that this send happened.
+        if (step.explicitlyAuthorizedByUser && isSendTarget(step.target)) {
+            // Only a Send control uses message-delivery verification. Other authorized
+            // actions (Like/Follow/Share/Comment) must reach their own action-specific
+            // postconditions below; authorization is not a postcondition type.
             val alreadyPresent = before.elements.any { element ->
                 !element.password && !element.editable && containsExpected(element, expected)
             }
@@ -83,6 +83,11 @@ object OperatorPostconditionPolicy {
 
     private fun normalize(value: String): String =
         value.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+
+    private fun isSendTarget(target: String): Boolean {
+        val normalized = normalize(target)
+        return normalized.contains("send") || normalized.contains("भेज") || normalized.contains("सेंड")
+    }
 
     private fun isLikeTarget(target: String) =
         target in setOf("like", "like button", "लाइक", "पसंद")
