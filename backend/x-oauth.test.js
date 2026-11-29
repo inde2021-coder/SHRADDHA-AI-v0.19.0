@@ -62,7 +62,10 @@ test('X OAuth state is single-use and callback replay is rejected', async () => 
   const manager = createXOAuthManager({
     collection: fakeCollection(), clientId: CLIENT_ID,
     redirectUri: 'https://shraddha.example/api/social/x/oauth/callback',
-    encryptionKey: KEY, fetchImpl: async () => new Response('{}', { status: 400 })
+    encryptionKey: KEY, fetchImpl: async () => new Response(JSON.stringify({
+      access_token: 'x-access-token-valid-abcdefghijklmnopqrstuvwxyz',
+      refresh_token: 'x-refresh-token-valid-abcdefghijklmnopqrstuvwxyz', expires_in: 3600
+    }), { status: 200 })
   });
   const start = manager.start('owner-uid-123');
   const state = new URL(start.authorizationUrl).searchParams.get('state');
