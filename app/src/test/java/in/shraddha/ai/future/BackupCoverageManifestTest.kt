@@ -178,6 +178,47 @@ class BackupCoverageManifestTest {
     }
 
     @Test
+    fun generatedManifestMustMatchActualPayloadSections() {
+        val manifest = BackupCoverageManifest.create()
+        val payload = completePayload()
+        BackupCoverageManifest.validatePayload(manifest, payload)
+
+        payload.remove("peopleMemoryRecords")
+        assertTrue(runCatching {
+            BackupCoverageManifest.validatePayload(manifest, payload)
+        }.isFailure)
+    }
+
+    @Test
+    fun currentManifestRequiresAkkpsCommonDefaultsPayload() {
+        val manifest = BackupCoverageManifest.create()
+        val payload = completePayload()
+        val akkps = JSONObject().put("version", 1).put("records", JSONObject())
+        payload.put("akkpsLocalRecords", akkps)
+
+        assertTrue(runCatching {
+            BackupCoverageManifest.validatePayload(manifest, payload)
+        }.isFailure)
+    }
+
+    private fun completePayload() = JSONObject().apply {
+        listOf(
+            "settings", "assistantName", "knowledgeGraph", "tasks",
+            "dailyBriefingEnabled", "dailyResearchEnabled", "dailyResearchTopics",
+            "digitalTwin", "conversationMemoryEnabled", "conversationRecap", "auditTrail",
+            "personalKnowledgeDocuments", "personalKnowledgeRecords", "akkpsLocalRecords",
+            "mainBrainOfflineTasks", "deviceUserRecords", "expertStudioResults",
+            "projectLabPlans", "projectWorkflowCheckpoints", "multiAgentEvidence",
+            "curriculumProgress", "learnedAppProfiles", "personalMemoryRecords",
+            "peopleMemoryRecords", "operatorWorkflowCheckpoints"
+        ).forEach { key -> put(key, JSONObject()) }
+        put("akkpsLocalRecords", JSONObject()
+            .put("version", 2)
+            .put("records", JSONObject())
+            .put("commonFields", JSONObject()))
+    }
+
+    @Test
     fun unknownManifestVersionIsRejected() {
         val manifest = BackupCoverageManifest.create().put("version", 99)
         assertTrue(runCatching { BackupCoverageManifest.validate(manifest) }.isFailure)
