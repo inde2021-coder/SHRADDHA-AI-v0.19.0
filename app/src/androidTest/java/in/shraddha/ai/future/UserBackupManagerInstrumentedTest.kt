@@ -13,6 +13,7 @@ import `in`.shraddha.ai.brain.PersonMemoryStore
 import `in`.shraddha.ai.brain.PersonalKnowledgeStore
 import `in`.shraddha.ai.brain.EncryptedFeatureStore
 import `in`.shraddha.ai.cloud.DeviceUserRecordsBackupStore
+import `in`.shraddha.ai.operator.website.AkkpsLocalCommonFieldMemory
 import `in`.shraddha.ai.operator.website.AkkpsBoundary
 import `in`.shraddha.ai.operator.website.AkkpsBoundaryStore
 import `in`.shraddha.ai.operator.website.AkkpsBoundaryDraftStore
@@ -320,6 +321,33 @@ class UserBackupManagerInstrumentedTest {
             }
         } finally {
             portable.restoreFromBackup(original).getOrThrow()
+        }
+    }
+
+    @Test
+    fun encryptedBackupRoundTripsOnlyApprovedAkkpsCommonDefaults() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val expected = listOf(
+            "district" to "Jabalpur",
+            "block" to "Panagar",
+            "tehsil" to "Panagar"
+        )
+        val original = AkkpsLocalCommonFieldMemory.snapshot(context)
+        try {
+            AkkpsLocalCommonFieldMemory.rememberVerified(
+                context, expected.map { it.first to it.second }
+            )
+            val envelope = UserBackupManager(context).export("akkps defaults backup".toCharArray())
+            AkkpsLocalCommonFieldMemory.restoreSnapshot(context, JSONObject()).getOrThrow()
+
+            val restored = UserBackupManager(context).restore(
+                envelope, "akkps defaults backup".toCharArray()
+            )
+            assertTrue("AKKPS common defaults should restore", restored.isSuccess)
+            val values = AkkpsLocalCommonFieldMemory.snapshot(context)
+            expected.forEach { (key, value) -> assertEquals(value, values.getString(key)) }
+        } finally {
+            AkkpsLocalCommonFieldMemory.restoreSnapshot(context, original).getOrThrow()
         }
     }
 
