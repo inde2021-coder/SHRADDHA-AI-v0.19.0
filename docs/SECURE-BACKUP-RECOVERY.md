@@ -12,7 +12,7 @@
 
 - New device-recovery snapshots use schema v3 and serialize the current encrypted Personal Knowledge Graph, not only the deprecated legacy preferences mirror.
 - Restore validates the graph and stores it back in the Android-Keystore encrypted graph slot. Existing device-recovery v1 and v2 bundles remain readable and their legacy graph arrays are migrated into the current encrypted store.
-- Recovery bundle limits are enforced against UTF-8 bytes, including multibyte Hindi and other Unicode text.
+- Recovery bundle and knowledge-graph limits are enforced against UTF-8 bytes, including multibyte Hindi and other Unicode text; the graph codec also bounds node, edge, and record counts.
 - An in-flight `EXECUTING` UI workflow checkpoint is restored as `FAILED`, with stale screen evidence cleared, so a possibly completed action cannot be blindly replayed on the new device.
 
 ## User data included in the current v3 backup
