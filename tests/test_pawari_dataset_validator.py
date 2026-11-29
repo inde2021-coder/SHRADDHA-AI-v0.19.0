@@ -150,6 +150,28 @@ class PawariDatasetValidatorTests(unittest.TestCase):
             self.assertFalse(result["ok"])
             self.assertTrue(any(e["code"] == "AUDIO_METADATA_MISMATCH" for e in result["errors"]))
 
+    def test_audio_symlink_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            audio = root / "audio"
+            audio.mkdir()
+            external = root / "outside.wav"
+            with wave.open(str(external), "wb") as output:
+                output.setnchannels(1)
+                output.setsampwidth(2)
+                output.setframerate(16000)
+                output.writeframes(b"\\x00\\x00" * 320)
+            link = audio / "sample.wav"
+            try:
+                link.symlink_to(external)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks are unavailable on this platform.")
+            path = root / "data.csv"
+            self.write_csv(path, [sample()])
+            result = validate_csv(path, audio)
+            self.assertFalse(result["ok"])
+            self.assertTrue(any(e["code"] == "AUDIO_SYMLINK" for e in result["errors"]))
+
     def test_stereo_pcm_wav_is_accepted_when_metadata_matches(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
