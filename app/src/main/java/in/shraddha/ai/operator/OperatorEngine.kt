@@ -187,7 +187,7 @@ class OperatorEngine(
             OperatorActionType.BACK -> ShraddhaAccessibilityService.goBack()
             OperatorActionType.HOME -> ShraddhaAccessibilityService.goHome()
             OperatorActionType.SCROLL_FORWARD -> ShraddhaAccessibilityService.scrollForward(
-                scrollTarget?.id, scrollTarget?.className, scrollTarget?.bounds
+                scrollTarget?.id, scrollTarget?.className, scrollTarget?.bounds, scrollTarget?.packageName
             )
             OperatorActionType.SCROLL_BACKWARD -> ShraddhaAccessibilityService.scrollBackward(
                 scrollTarget?.id, scrollTarget?.className, scrollTarget?.bounds
