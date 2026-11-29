@@ -48,6 +48,7 @@ class ReminderRestoreInstrumentedTest {
                 }
             }
             editor.commit()
+            ReminderAlarmScheduler.cancel(context, 77L)
             runCatching { ReminderBootReceiver.restore(context) }
         }
     }
