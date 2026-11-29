@@ -88,7 +88,7 @@ export function createXOAuthManager({
       if (!response.ok || typeof tokens.access_token !== 'string' || tokens.access_token.length < 20 ||
           typeof tokens.refresh_token !== 'string' || tokens.refresh_token.length < 20 ||
           !['tweet.write', 'media.write'].every(scope => grantedScopes.has(scope))) {
-        fail(502, tokens.error_description || 'X did not return an offline-access token. Check OAuth app scopes and callback URL.');
+        fail(502, tokens.error_description || 'X did not return valid offline-access credentials with tweet.write and media.write scopes. Check OAuth app permissions and callback URL.');
       }
       const expiresIn = Number(tokens.expires_in);
       if (!Number.isFinite(expiresIn) || expiresIn < 60 || expiresIn > 365 * 24 * 60 * 60) fail(502, 'X returned an invalid access-token lifetime');
