@@ -109,8 +109,30 @@ class BackupCoverageManifestTest {
         val included = previous.getJSONArray("included")
         val names = (0 until included.length()).map { included.getString(it) }
             .filterNot { it == "akkps_common_field_defaults" }
-        previous.put("version", 7).put("included", JSONArray(names))
+        previous.put("version", 7)
+            .put("included", JSONArray(names))
+            .put("excluded", versionEightExcluded())
         BackupCoverageManifest.validate(previous)
+    }
+
+    @Test
+    fun versionEightManifestRemainsRestorable() {
+        val previous = BackupCoverageManifest.create()
+            .put("version", 8)
+            .put("excluded", versionEightExcluded())
+        BackupCoverageManifest.validate(previous)
+    }
+
+    private fun versionEightExcluded() = JSONArray().apply {
+        put("api_keys_and_authentication_secrets")
+        put("biometric_templates_and_device_keystore_keys")
+        put("microphone_camera_and_accessibility_runtime_state")
+        put("downloaded_model_weights_and_voice_pack_files")
+        put("temporary_caches_and_runtime_databases")
+        put("android_permissions_and_external_app_data")
+        put("paired_device_private_keys_and_live_sessions")
+        put("assistant_avatar_and_external_media_files")
+        put("external_source_files_and_uri_grants")
     }
 
     private fun legacyExcluded() = JSONArray().apply {
