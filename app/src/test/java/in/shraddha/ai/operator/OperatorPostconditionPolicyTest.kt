@@ -144,6 +144,34 @@ class OperatorPostconditionPolicyTest {
         assertFalse(OperatorPostconditionPolicy.verify(step, before, after))
     }
 
+    @Test fun duplicateVisibleCopiesCannotVerifyMessageDelivery() {
+        val before = snapshot(element("Send", Rect(0, 0, 80, 40), clickable = true))
+        val after = snapshot(
+            element("Hello Rahul", Rect(0, 200, 300, 250)),
+            element("Hello Rahul", Rect(0, 270, 300, 320))
+        )
+        val step = OperatorStep(
+            OperatorActionType.CLICK_TEXT,
+            target = "Send",
+            expectedVisibleText = "Hello Rahul",
+            explicitlyAuthorizedByUser = true
+        )
+        assertFalse(OperatorPostconditionPolicy.verify(step, before, after))
+    }
+
+    @Test fun messageVisibleInDifferentPackageCannotVerifyDelivery() {
+        val before = snapshot(element("Send", Rect(0, 0, 80, 40), clickable = true))
+        val after = snapshot(element("Hello Rahul", Rect(0, 200, 300, 250)))
+            .copy(packageName = "com.android.systemui")
+        val step = OperatorStep(
+            OperatorActionType.CLICK_TEXT,
+            target = "Send",
+            expectedVisibleText = "Hello Rahul",
+            explicitlyAuthorizedByUser = true
+        )
+        assertFalse(OperatorPostconditionPolicy.verify(step, before, after))
+    }
+
     @Test fun unsupportedOrAmbiguousSocialPostconditionsFailClosed() {
         val before = snapshot(
             element("Like", Rect(0, 0, 100, 40), clickable = true),
