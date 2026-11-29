@@ -1,0 +1,77 @@
+# Shraddha AI — Modules 2–6 implementation status
+
+Working branch: `integration/shraddha-complete-coding-v2`
+
+This document separates source-code implementation from model/data availability and validation. It is not a release-readiness claim.
+
+## Module 2 — Local AI Brain
+
+Implemented in source:
+- Added `LocalBrainCoordinator` to execute the existing offline-first policy.
+- A local-model failure or empty response is surfaced; it does not silently retry through a cloud provider.
+- Cloud execution is reachable only when the policy explicitly selects the free API route after network availability, user opt-in and quota checks.
+- Wired the coordinator into the Android on-device LLM action and the local Indic microphone conversation path.
+- Added regression test source for local failure/no-cloud fallback, opt-in gating, authorized free API routing and private document knowledge priority.
+
+Pending:
+- Connect the encrypted local knowledge/document retrieval path to the general conversational coordinator.
+- Validate the model import, LiteRT-LM backend selection and real-device memory/latency on target phones.
+
+## Module 3 — Offline TTS
+
+Implemented in source:
+- Android local Piper/VITS runtime now accepts Hindi (`hi`), Marathi (`mr`), Sanskrit (`sa`) and English (`en`) voice-pack profiles.
+- The Voice screen derives import controls from the language enum.
+- The offline microphone response path selects the matching Marathi/Sanskrit voice pack and speaks only when that local pack is installed and verified.
+- No Android/Google TTS or cloud fallback is added to this path.
+
+Pending:
+- Actual licensed Marathi and Sanskrit voice-pack files must be supplied/imported and evaluated. The app does not bundle or invent voice weights.
+- Native-speaker pronunciation and intelligibility checks are required before claiming language quality.
+- PC IndicF5 adapter remains Hindi/Marathi only; it is not a substitute for the Android local voice packs.
+
+## Module 4 — Offline Translation
+
+Implemented in source:
+- Windows Language Lab exposes Hindi, English, Marathi and Sanskrit.
+- IndicTrans2 routes each request to a direction-specific local checkpoint: `en-indic`, `indic-en` or `indic-indic`.
+- Checkpoints load from local-only paths; remote model code and implicit downloads are not used.
+- Individual environment paths or a root folder with all three checkpoints are supported.
+- Missing direction-specific checkpoints fail closed with an actionable error.
+
+Pending:
+- Install the three licensed local IndicTrans2 checkpoints and verify all requested directions on the user's Windows hardware.
+- Android-native offline translation UI/runtime integration is not yet complete.
+- Sanskrit/Marathi translation quality must be measured on held-out reviewed sentences.
+
+## Module 5 — Marathi offline ASR
+
+Implemented in source:
+- Added a Marathi sherpa-onnx IndicConformer release model and its matching language-specific token table.
+- Pinned the model SHA-256 to `2f175ac95ba94df5e70fb24a59619c4f0c892f62ac6dca353268f3d596a89289`.
+- Pinned the tokenizer SHA-256 to `1fa2b1c57360011169a4c47d987b41662ab1187c11fcbfa2af2bd827560b2f65`.
+- User-initiated download uses the same verified partial-file, checksum and recovery path as the other IndicConformer packs.
+- Marathi is selectable through the existing offline voice session and microphone pipeline.
+- Added attribution and configuration test source.
+
+Pending:
+- Download and load the artifact on Android, then validate real microphone Hindi/Marathi separation, long utterances, memory and latency on physical devices.
+- Tests and build are deliberately not run during this coding phase.
+
+## Module 6 — Pawari
+
+Implemented in source:
+- Retained fail-closed behavior: Pawari is not mapped to Hindi/Marathi and is not advertised as a supported ASR, TTS or translation model.
+- Dataset validator now requires pseudonymous speaker IDs and explicit `train`/`dev`/`test` assignments.
+- Validator rejects speaker leakage across splits.
+- Updated field-collection CSV template and guidance to capture speaker-disjoint splits.
+- Added regression test source for split leakage and invalid split labels.
+
+Blocked by required external inputs:
+- No verified, licensed Pawari audio/text corpus is currently present in the repository.
+- Community fluent speakers from Balaghat, Seoni, Gondia and Bhandara must confirm their own variety labels, review transcripts and pronunciation, and provide separate consent for transcription, research, commercial training and voice synthesis.
+- A genuine Pawari ASR/TTS/translation model cannot be created or validated from an empty dataset. Do not synthesize fake Pawari data or label Hindi output as Pawari.
+
+## Validation phase
+
+Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physical microphone tests and model quality evaluation remain deferred until coding scope is complete. No test-pass, build-pass, merge or deployment claim is made here.
