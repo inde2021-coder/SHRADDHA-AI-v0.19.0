@@ -750,7 +750,7 @@ class PcCompanionApp:
                     )
                     if not approved:
                         self._send_e2e_message(peer_id, "translation_response",
-                            {"ok": False, "error": "Translation was declined on the Windows PC."}, request_id)
+                            {"ok": False, "error": "Translation was declined on the Windows PC.", "sourceLanguage": source, "targetLanguage": target}, request_id)
                         self.status_var.set("Translation request declined locally.")
                         return
                     self.status_var.set("Loading local offline translation model…")
