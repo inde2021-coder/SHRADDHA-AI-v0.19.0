@@ -13,7 +13,6 @@ class OfflineUniversalCommandParserTest {
     @Test fun parsesHindiAndHinglishAppLaunch() {
         assertEquals("WhatsApp", OfflineUniversalCommandParser.parse("WhatsApp खोलो").step?.target)
         assertEquals("YouTube", OfflineUniversalCommandParser.parse("YouTube chalu karo").step?.target)
-            .also { /* unsupported Hinglish verb remains safely unmatched */ }
     }
 
     @Test fun rejectsAmbiguousOrDangerousCommands() {
