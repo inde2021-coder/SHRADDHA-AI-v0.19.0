@@ -140,8 +140,13 @@ class UserBackupManager(context: Context) {
             .put("curriculumProgress", curriculumProgress)
             .put("learnedAppProfiles", appProfilesJson)
         val serialized = payload.toString()
-        require(serialized.toByteArray(Charsets.UTF_8).size <= 1_400_000) {
-            "Complete backup exceeds the portable backup size limit. Remove older knowledge documents or evidence and retry."
+        val serializedBytes = serialized.toByteArray(Charsets.UTF_8)
+        try {
+            require(serializedBytes.size <= 1_400_000) {
+                "Complete backup exceeds the portable backup size limit. Remove older knowledge documents or evidence and retry."
+            }
+        } finally {
+            serializedBytes.fill(0)
         }
         SecureBackupCodec.encrypt(serialized, passphrase)
     } finally {
