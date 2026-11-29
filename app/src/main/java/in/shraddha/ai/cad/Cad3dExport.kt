@@ -76,6 +76,47 @@ object Cad3dExport {
         }
     }
 
+    /** Imports the geometry subset of Wavefront OBJ (v/f); normals, UVs and materials are ignored. */
+    fun parseObj(source: String, modelName: String = "Imported Model"): Result<CadMesh> = runCatching {
+        require(source.toByteArray(StandardCharsets.UTF_8).size <= MAX_OUTPUT_BYTES) { "OBJ source exceeds the 64 MiB safety limit." }
+        val vertices = ArrayList<CadVertex>()
+        val faces = ArrayList<CadTriangle>()
+        source.lineSequence().forEachIndexed { lineIndex, rawLine ->
+            val line = rawLine.substringBefore('#').trim()
+            if (line.isEmpty()) return@forEachIndexed
+            val parts = line.split(Regex("\\s+"))
+            when (parts.first()) {
+                "v" -> {
+                    require(parts.size >= 4) { "OBJ line ${lineIndex + 1}: vertex needs x, y and z." }
+                    require(vertices.size < MAX_VERTICES) { "OBJ contains too many vertices." }
+                    vertices += CadVertex(parts[1].toDouble(), parts[2].toDouble(), parts[3].toDouble())
+                }
+                "f" -> {
+                    require(parts.size >= 4) { "OBJ line ${lineIndex + 1}: face needs at least three vertices." }
+                    val indices = parts.drop(1).map { token ->
+                        val rawIndex = token.substringBefore('/').toInt()
+                        require(rawIndex != 0) { "OBJ indices cannot be zero." }
+                        val resolved = if (rawIndex > 0) rawIndex - 1 else vertices.size + rawIndex
+                        require(resolved in vertices.indices) { "OBJ line ${lineIndex + 1}: face index is outside the vertex list." }
+                        resolved
+                    }
+                    require(faces.size.toLong() + indices.size - 2 <= MAX_TRIANGLES) { "OBJ contains too many faces." }
+                    for (index in 1 until indices.lastIndex) {
+                        faces += CadTriangle(indices[0], indices[index], indices[index + 1])
+                    }
+                }
+            }
+        }
+        val mesh = CadMesh(modelName, vertices, faces)
+        validate(mesh).getOrThrow()
+        mesh
+    }
+
+    fun importObj(file: File, modelName: String = file.nameWithoutExtension): Result<CadMesh> = runCatching {
+        require(file.isFile && file.length() in 1..MAX_OUTPUT_BYTES) { "OBJ file is missing, empty or too large." }
+        parseObj(file.readText(StandardCharsets.UTF_8), modelName).getOrThrow()
+    }
+
     fun toObj(mesh: CadMesh): String {
         validate(mesh).getOrThrow()
         return buildString {
