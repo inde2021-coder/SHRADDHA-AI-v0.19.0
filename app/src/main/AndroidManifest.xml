@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -49,6 +49,7 @@
         <!-- Request delivery of the optional Google Play services Home/Matter module. -->
         <service
             android:name="com.google.android.gms.metadata.ModuleDependencies"
+            tools:ignore="MissingClass"
             android:enabled="false"
             android:exported="false">
             <intent-filter>
