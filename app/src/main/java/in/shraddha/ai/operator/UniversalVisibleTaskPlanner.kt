@@ -39,7 +39,7 @@ object UniversalVisibleTaskPlanner {
             val target = item.optString("target").trim()
             val value = item.optString("value")
             val expected = item.optString("expectedVisibleText").trim()
-            if (target.length > 120 || value.length > 2000 || expected.length > 120) {
+            if (target.length > 120 || value.length > 1000 || expected.length > 120) {
                 return Result(error = "Step $index की सीमा पार हुई।")
             }
             if (!screenMayHaveChanged && expected.isNotBlank() && snapshot.elements.any { element ->
