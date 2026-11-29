@@ -194,6 +194,7 @@ object ConversationMemory {
             val oldTurns = turns.toList()
             val oldEnabled = persistenceEnabled
             val oldContext = appContext
+            val oldPersistenceError = persistenceError
             try {
                 appContext = app
                 turns.clear()
@@ -222,6 +223,7 @@ object ConversationMemory {
                 turns.addAll(oldTurns)
                 persistenceEnabled = oldEnabled
                 appContext = oldContext
+                persistenceError = oldPersistenceError
                 runCatching {
                     val editor = prefs.edit().clear()
                     oldPrefs.forEach { (key, raw) ->
