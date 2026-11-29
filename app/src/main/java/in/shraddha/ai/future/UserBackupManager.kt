@@ -167,6 +167,12 @@ class UserBackupManager(context: Context) {
         val backup = JSONObject(SecureBackupCodec.decrypt(envelope, passphrase))
         val schema = backup.strictOptionalString("schema", "")
         require(schema in setOf("shraddha-backup-v2", "shraddha-backup-v3")) { "Unsupported backup schema" }
+        // Reject malformed provenance metadata before any store is inspected or mutated.
+        if (backup.has("createdAt") && !backup.isNull("createdAt")) {
+            require(backup.strictOptionalLong("createdAt", 0L) > 0L) {
+                "Backup creation timestamp must be a positive whole number."
+            }
+        }
         val settingsValue = backup.opt("settings")
         require(settingsValue == null || settingsValue is JSONObject) { "Backup settings section is malformed." }
         val settings = settingsValue as? JSONObject ?: JSONObject()
