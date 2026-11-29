@@ -18,6 +18,11 @@ class OfflineUniversalCommandParserTest {
         assertEquals("Camera", OfflineUniversalCommandParser.parse("Camera खोलो").step?.target)
     }
 
+    @Test fun parsesExplicitSanskritAppLaunchCommands() {
+        assertEquals("Camera", OfflineUniversalCommandParser.parse("चित्रग्राहकं उद्घाटय").step?.target)
+        assertEquals("YouTube", OfflineUniversalCommandParser.parse("यूट्यूब उद्घाटय").step?.target)
+        assertEquals("WhatsApp", OfflineUniversalCommandParser.parse("व्हाट्सएप उद्घाटय").step?.target)
+    }
     @Test fun parsesHindiAndSanskritNavigationCommands() {
         assertEquals(OperatorActionType.HOME, OfflineUniversalCommandParser.parse("होम स्क्रीन पर जाओ").step?.action)
         assertEquals(OperatorActionType.HOME, OfflineUniversalCommandParser.parse("गृहं गच्छ").step?.action)
