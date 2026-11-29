@@ -20,7 +20,7 @@ def valid_pairing_ids(session_id, device_id):
 
 def claim_remote_action_id(seen_actions, peer_id, action_id, now, ttl_seconds=600, max_entries=4096):
     """Claim an action ID without evicting any still-live replay receipt."""
-    if not isinstance(seen_actions, dict) or not isinstance(peer_id, str) or not peer_id.strip() or len(peer_id) > 80:
+    if not isinstance(seen_actions, dict) or not isinstance(peer_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{1,80}", peer_id) is None:
         return False
     if not isinstance(action_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) is None:
         return False
