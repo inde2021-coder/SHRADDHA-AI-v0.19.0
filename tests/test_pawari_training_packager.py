@@ -57,6 +57,8 @@ class PawariTrainingPackagerTests(unittest.TestCase):
     def test_packages_only_eligible_records_with_audio_hashes_and_split_tags(self):
         result = package_training_data(self.csv, self.audio, self.output)
         self.assertEqual(result["records_packaged"], 1)
+        self.assertFalse(result["model_training_allowed"])
+        self.assertTrue(result["training_blockers"])
         self.assertTrue((self.output / "audio/record_0001.wav").is_file())
         manifest = (self.output / "manifest.jsonl").read_text(encoding="utf-8")
         self.assertIn('"dataset_split": "train"', manifest)
