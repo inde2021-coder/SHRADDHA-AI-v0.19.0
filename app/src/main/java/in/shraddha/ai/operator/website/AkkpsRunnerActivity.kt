@@ -1856,9 +1856,17 @@ class AkkpsRunnerActivity : Activity() {
                     status.text = "कार्ड से स्पष्ट labelled fields नहीं मिले। साफ तस्वीर लें या आवाज़ से जानकारी दें।"
                 } else {
                     command.setText(parsed.toRunnerCommand())
-                    val missing = parsed.missing.joinToString()
-                    val missingText = if (missing.isBlank()) "मुख्य fields मिलीं" else "अभी जानकारी चाहिए: $missing"
-                    status.text = "स्थानीय OCR ने ${parsed.assignments.size} candidate fields पहचाने। $missingText। हर मान जाँचें/सुधारें। कोई field स्वतः submit नहीं हुई।"
+                    val missing = parsed.missing.joinToString { key ->
+                        when (key) {
+                            "farmerName" -> "किसान का नाम"
+                            "farmerId" -> "किसान पंजीयन/ID"
+                            "village" -> "गाँव"
+                            "district" -> "जिला"
+                            else -> key
+                        }
+                    }
+                    val missingText = if (missing.isBlank()) "मुख्य जानकारी मिली" else "अभी यह जानकारी चाहिए: $missing"
+                    status.text = "स्थानीय OCR ने ${parsed.assignments.size} candidate fields पहचाने। $missingText। नीचे values जाँचें/सुधारें; कोई field स्वतः submit नहीं हुई।"
                 }
             }.addOnFailureListener { error ->
                 closeRecognizers()
