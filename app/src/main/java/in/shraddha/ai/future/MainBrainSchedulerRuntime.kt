@@ -5,8 +5,8 @@ import org.json.JSONObject
 
 /**
  * Process-wide scheduler shared by the foreground Operator and WorkManager adapters.
- * The encrypted store restores pending work after process death; interrupted RUNNING work
- * is failed closed by the store and must be reviewed before a new attempt.
+ * The encrypted store restores pending work after process death; interrupted side effects
+ * are failed closed and only provider-only council tasks may be automatically re-queued.
  */
 object MainBrainSchedulerRuntime {
     @Volatile private var scheduler: SharedTaskScheduler? = null
@@ -20,20 +20,25 @@ object MainBrainSchedulerRuntime {
             )
         }
         scheduler ?: run {
-                val store = MainBrainSchedulerStore(context.applicationContext)
-                SharedTaskScheduler(1) { snapshots ->
-                    try {
-                        store.save(snapshots)
-                    } catch (error: Exception) {
-                        persistenceFailure = error
-                        throw error
-                    }
-                }.also { created ->
-                    store.load().takeIf { it.isNotEmpty() }?.let(created::restore)
-                    // These adapters are synchronous/foreground-only. If the process died
-                    // before claim, there is no WorkManager worker to recover them.
-                    created.snapshot().filter { it.state == SharedTaskScheduler.State.PENDING }.forEach { item ->
-                        val kind = runCatching { JSONObject(item.task.payload).optString("kind") }.getOrDefault("")
+            val appContext = context.applicationContext
+            val store = MainBrainSchedulerStore(appContext)
+            SharedTaskScheduler(1) { snapshots ->
+                try {
+                    store.save(snapshots)
+                } catch (error: Exception) {
+                    persistenceFailure = error
+                    throw error
+                }
+            }.also { created ->
+                store.load().takeIf { it.isNotEmpty() }?.let(created::restore)
+
+                // These adapters are synchronous/foreground-only. If the process died
+                // before claim, there is no WorkManager worker to recover them.
+                created.snapshot()
+                    .filter { it.state == SharedTaskScheduler.State.PENDING }
+                    .forEach { item ->
+                        val kind = runCatching { JSONObject(item.task.payload).optString("kind") }
+                            .getOrDefault("")
                         if (kind in setOf("voice_tool", "form_extraction", "website_forge", "learned_workflow")) {
                             created.failPending(
                                 item.task.id,
@@ -41,8 +46,12 @@ object MainBrainSchedulerRuntime {
                             )
                         }
                     }
-                    scheduler = created
-                }
+
+                // Repair the commit gap between encrypted scheduler persistence and
+                // WorkManager enqueue. Only the provider-only council adapter is retry-safe.
+                BackgroundTaskQueue.recoverPersistedTasks(appContext, created)
+                scheduler = created
             }
         }
+    }
 }
