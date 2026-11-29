@@ -117,7 +117,7 @@ object DeviceLinkManager {
     private val peerKeys = ConcurrentHashMap<String, PeerKeyState>()
     // Reject duplicate authenticated actions for the same peer within this process/session.
     private val remoteActionReplayGuard = RemoteActionReplayGuard()
-    data class RemoteActionResult(val peerId: String, val actionId: String, val actionKind: String, val ok: Boolean, val result: String, val outcome: String = "", val automaticRetry: Boolean = false)
+    data class RemoteActionResult(val peerId: String, val actionId: String, val actionKind: String, val ok: Boolean, val result: String, val outcome: String = "", val automaticRetry: Boolean = false, val evidence: RemoteActionEvidenceContract.Evidence? = null)
     private class PendingRemoteAction(val peerId: String, val actionKind: String) {
         val completed = CountDownLatch(1)
         @Volatile var result: RemoteActionResult? = null
@@ -309,8 +309,7 @@ object DeviceLinkManager {
                                             )) {
                                             pending.result = RemoteActionResult(
                                                 peerId, actionId, actionKind, succeeded, resultText,
-                                                evidence, decision.outcome,
-                                                decision.automaticRetry
+                                                decision.outcome, decision.automaticRetry, evidence
                                             )
                                             pending.completed.countDown()
                                         }
