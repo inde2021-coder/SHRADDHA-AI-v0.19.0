@@ -75,7 +75,7 @@ class BackupCoverageManifestTest {
         val previous = BackupCoverageManifest.create()
         val included = previous.getJSONArray("included")
         val names = (0 until included.length()).map { included.getString(it) }
-            .filterNot { it == "device_people_care_and_task_records" }
+            .filterNot { it in setOf("device_people_care_and_task_records", "akkps_runner_module_inventory") }
         previous.put("version", 4).put("included", JSONArray(names))
         BackupCoverageManifest.validate(previous)
     }
