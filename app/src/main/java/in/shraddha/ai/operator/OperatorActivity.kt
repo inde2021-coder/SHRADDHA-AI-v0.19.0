@@ -577,6 +577,12 @@ class OperatorActivity : Activity() {
         }
         root.addView(log, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
         setContentView(ScrollView(this).apply { isFillViewport = true; addView(root) })
+        // Voice tool hand-offs enter the same live-screen planner automatically; the
+        // consent dialog and step-specific approval gates remain in force.
+        if (intent.getBooleanExtra("auto_plan_mobile_voice_command", false) &&
+            commandInput.text.toString().isNotBlank()) {
+            commandInput.post { routeNaturalCommand() }
+        }
     }
 
     private fun captureVoiceCommand() {
