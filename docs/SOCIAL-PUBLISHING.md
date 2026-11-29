@@ -26,7 +26,7 @@ When no provider gateway is configured, Android can use its local SMS service or
 The authenticated Social Publisher supports:
 - Telegram Bot API: text and bounded image/video posts to the configured chat/channel.
 - Mastodon API: text and bounded image/video status posts; visibility defaults to `unlisted`.
-- Bluesky AT Protocol: text posts using a dedicated app password.
+- Bluesky AT Protocol: text posts using a dedicated app password.\n- X API v2: text posts using an OAuth 2.0 user access token with write permission.
 - LinkedIn Posts API: text posts using the configured member/organization author URN.
 - Facebook Pages: text, image and video posts.
 - Instagram professional accounts: Feed image, Reel, Story image and Story video publishing.
@@ -90,6 +90,6 @@ A due job is claimed before the provider call. Failed or ambiguous outcomes are 
 - LinkedIn text is limited to 3000 characters by this connector.
 - Telegram and Mastodon media uploads are bounded to 8 MiB by the backend.
 - Android Firebase Storage media selection allows up to 100 MiB for Meta media URLs; Meta's own format, duration, aspect-ratio, account and API limits still apply.
-- YouTube video upload, comment/analytics management, editing/deleting published posts, and automatic browser login are not provided.
+- YouTube video upload, X media upload, comment/analytics management, editing/deleting published posts, and automatic browser login are not provided.
 - Android image/video shares are copied into the app-private inbox and can be explicitly attached from the Social Publisher. The user still chooses the destination platform, reviews the exact post/media and confirms publishing; the share receiver never publishes automatically.
 - Never automate social website logins or store a user's social account password. Use official APIs and dedicated tokens/app passwords only.
