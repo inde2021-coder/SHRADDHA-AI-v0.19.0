@@ -23,7 +23,7 @@ class OperatorActionJournalRecoveryTest {
     }
 
     @Test fun uncertainLikeFollowShareAndCommentRequireManualInspection() {
-        listOf("Like", "Follow", "Share", "Comment").forEach { target ->
+        listOf("Like", "Follow", "Share", "Forward", "Comment", "Submit", "Publish", "Pay", "Delete").forEach { target ->
             assertEquals(
                 "target=$target",
                 OperatorActionJournal.Recovery.REVIEW_REQUIRED,
