@@ -221,7 +221,6 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         expectedBounds: Rect? = null
     ): Boolean {
         val root = rootInActiveWindow ?: return false
-        if (!expectedPackage.isNullOrBlank() && root.packageName?.toString() != expectedPackage) return false
         val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
         val candidates = mutableListOf<AccessibilityNodeInfo>()
         queue.add(root)
@@ -373,6 +372,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         val wanted = target.trim()
         if (wanted.isBlank() || value.length > 4000) return false
         val root = rootInActiveWindow ?: return false
+        if (!expectedPackage.isNullOrBlank() && root.packageName?.toString() != expectedPackage) return false
         val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
         val candidates = mutableListOf<AccessibilityNodeInfo>()
         queue.add(root)
