@@ -1,4 +1,4 @@
-package in.shraddha.ai.brain
+package `in`.shraddha.ai.brain
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
