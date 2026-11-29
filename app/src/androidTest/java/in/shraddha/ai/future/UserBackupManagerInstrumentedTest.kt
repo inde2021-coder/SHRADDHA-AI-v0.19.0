@@ -169,6 +169,7 @@ class UserBackupManagerInstrumentedTest {
             assertEquals("Friend", person.relationship)
             assertEquals("User-approved note", person.notes)
             assertEquals(1_800_000_000_000L, person.consentedAt)
+            assertTrue(!store.isOnlineAiContextAllowed().getOrThrow())
         } finally {
             store.restoreSnapshotForRollback(original).getOrThrow()
             assertTrue(store.isOnlineAiContextAllowed().getOrThrow())
