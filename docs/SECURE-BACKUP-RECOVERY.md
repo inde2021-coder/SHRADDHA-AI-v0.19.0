@@ -19,6 +19,7 @@
 - Project Lab plans and workflow checkpoints.
 - Multi-agent evidence and curriculum lesson completion.
 - Learned app profiles, semantic anchors, and saved workflow definitions.
+- Encrypted device-local Personal Timeline, Skill, and Routine memory records (up to 100 records / 250 KB); Firebase cloud copies are not exported or changed.
 
 Saved app workflows are restored as data only. Restore does not execute them. Interrupted Project Lab workflows are restored paused; queued/running multi-agent operations are marked failed for review rather than replayed. Daily research is rescheduled in the standard 08:00 slot when the restored opt-in and topics are present.
 
@@ -26,7 +27,7 @@ Saved app workflows are restored as data only. Restore does not execute them. In
 
 - API keys, provider credentials, gateway tokens, Firebase credentials, pairing secrets, and other device-bound authentication material.
 - Android Keystore keys, biometrics, guardian PINs, PIN lockout state, and device-specific permissions.
-- The separate Firebase/Firestore cloud memory vault, local standalone memory records outside the conversation recap, contacts, messages, call history, and private media.
+- The separate Firebase/Firestore cloud memory vault, contacts, messages, call history, and private media.
 - Pending Android alarms and WorkManager job identifiers; supported reminder and opted-in daily research schedules are rebuilt from restored preferences.
 - Installed/quarantined Skill Factory packs and local Piper/Sherpa voice model files. Reinstall/re-import these separately and re-check publisher, licence, and model provenance on the destination device.
 - Live phone calls, messages, WhatsApp actions, website submissions, and other pending external side effects.
