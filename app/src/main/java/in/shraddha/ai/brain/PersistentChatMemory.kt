@@ -18,9 +18,13 @@ object PersistentChatMemory {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getBoolean(ENABLED_KEY, false)
 
-    fun setEnabled(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putBoolean(ENABLED_KEY, enabled).apply()
+    fun setEnabled(context: Context, enabled: Boolean) = synchronized(lock) {
+        val app = context.applicationContext
+        if (!enabled) {
+            check(SecureMemoryVault(app).clear()) { "Could not clear encrypted conversation memory." }
+        }
+        check(app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(ENABLED_KEY, enabled).commit()) { "Could not save encrypted conversation memory preference." }
     }
 
     fun recap(context: Context): String? {
@@ -34,6 +38,7 @@ object PersistentChatMemory {
         val safeText = text.trim().take(MAX_TURN_CHARS)
         if (safeText.isEmpty() || !isEnabled(context)) return@runCatching
         synchronized(lock) {
+            if (!isEnabled(context)) return@synchronized
             val vault = SecureMemoryVault(context.applicationContext)
             val existing = vault.load().getOrElse { "" }
             vault.save(mergeRecap(existing, role, safeText)).getOrThrow()
@@ -47,10 +52,12 @@ object PersistentChatMemory {
     }
 
     fun restore(context: Context, recap: String): Result<Unit> = runCatching {
-        require(isEnabled(context)) { "Turn on Encrypted Conversation Memory before restoring a recap." }
-        val safe = recap.trim()
-        require(safe.isNotEmpty() && safe.length <= 12_000) { "Restored recap must contain 1–12,000 characters." }
-        SecureMemoryVault(context.applicationContext).save(safe).getOrThrow()
+        synchronized(lock) {
+            require(isEnabled(context)) { "Turn on Encrypted Conversation Memory before restoring a recap." }
+            val safe = recap.trim()
+            require(safe.isNotEmpty() && safe.length <= 12_000) { "Restored recap must contain 1–12,000 characters." }
+            SecureMemoryVault(context.applicationContext).save(safe).getOrThrow()
+        }
     }
 
     fun clear(context: Context): Boolean =
