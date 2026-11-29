@@ -6,6 +6,7 @@ object EngineeringExports {
         require(values.all { it.isFinite() && it > 0.0 }) { "All dimensions must be finite and greater than zero." }
         require(widthMm <= 500.0 && heightMm <= 500.0 && thicknessMm <= 50.0) { "Plate dimensions exceed the supported 500 x 500 x 50 mm envelope." }
         require(holeDiameterMm <= minOf(widthMm, heightMm) / 3.0) { "Hole diameter is too large for the plate." }
+        require(edgeOffsetMm >= holeDiameterMm / 2.0) { "Mounting holes must remain fully inside the plate boundary." }
         require(edgeOffsetMm * 2.0 + holeDiameterMm < minOf(widthMm, heightMm)) { "Hole offset leaves no valid mounting area." }
         listOf(
             "// Shraddha AI — parametric mounting plate",
