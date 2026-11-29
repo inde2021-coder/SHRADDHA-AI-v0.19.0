@@ -105,8 +105,10 @@ export function validateMediaAttachment(body, platform) {
   const allowed = kind === 'image'
     ? (platform === 'telegram' || platform === 'x' ? new Set(['image/jpeg', 'image/png']) : new Set(['image/jpeg', 'image/png', 'image/webp']))
     : kind === 'video'
-      ? (platform === 'telegram' ? new Set(['video/mp4']) : platform === 'mastodon' ? new Set(['video/mp4', 'video/quicktime']) : new Set())
-      : new Set();
+      ? (platform === 'telegram' ? new Set(['video/mp4']) : platform === 'mastodon' ? new Set(['video/mp4', 'video/quicktime']) : platform === 'x' ? new Set(['video/mp4']) : new Set())
+      : kind === 'gif' && platform === 'x'
+        ? new Set(['image/gif'])
+        : new Set();
   if (!allowed.has(mimeType)) throw new Error('Media type and MIME type are not supported');
   if (typeof body.mediaBase64 !== 'string' || body.mediaBase64.length < 8 || body.mediaBase64.length > 11_200_000 ||
       !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(body.mediaBase64)) {
