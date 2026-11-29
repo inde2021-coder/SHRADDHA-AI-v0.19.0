@@ -39,7 +39,7 @@ Automatic routing requires a deployed gateway and at least one provider API key.
 
 ## Authorized social publishing
 
-`POST /api/social/publish` is protected by the gateway token, Firebase owner identity and rate limit. It supports Telegram Bot API and Mastodon text/image/video posts, Bluesky and LinkedIn text posts, Facebook Page image/video posts, and Instagram professional-account Feed/Reel/Story publishing. The Android Social Publisher and voice tool use exact-preview approval; publishing requests require a stable request ID and a Firestore-backed replay claim before provider dispatch. An ambiguous provider result is not automatically retried. Scheduled posts are owner-scoped in Firestore and dispatched by the authenticated scheduler workflow.
+`POST /api/social/publish` is protected by the gateway token, Firebase owner identity and rate limit. It supports Telegram Bot API and Mastodon text/image/video posts, Bluesky, LinkedIn and X text posts, Facebook Page image/video posts, and Instagram professional-account Feed/Reel/Story publishing. The Android Social Publisher and voice tool use exact-preview approval; publishing requests require a stable request ID and a Firestore-backed replay claim before provider dispatch. An ambiguous provider result is not automatically retried. Scheduled posts are owner-scoped in Firestore and dispatched by the authenticated scheduler workflow.
 
 Server-only configuration:
 - Telegram: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
