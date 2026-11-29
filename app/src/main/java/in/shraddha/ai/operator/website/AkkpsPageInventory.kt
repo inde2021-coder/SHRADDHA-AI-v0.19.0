@@ -44,6 +44,25 @@ object AkkpsPageInventory {
         return runCatching { JSONObject(raw) }.getOrNull()
     }
 
+    /** Build the minimal field metadata allowed to leave the device for AI mapping. */
+    fun aiMappingPage(module: String, fields: JSONArray): JSONObject {
+        val safeFields = JSONArray()
+        for (i in 0 until minOf(fields.length(), 80)) {
+            val item = fields.optJSONObject(i) ?: continue
+            val label = item.optString("label").trim().take(100)
+            val type = item.optString("type").trim().take(20)
+            if (label.isBlank() || AkkpsSensitiveFieldPolicy.isSensitive(type, label)) continue
+            safeFields.put(JSONObject()
+                .put("label", label)
+                .put("required", item.optBoolean("required"))
+                .put("tag", item.optString("tag").take(12))
+                .put("type", type))
+        }
+        return JSONObject()
+            .put("title", module.trim().uppercase().take(40))
+            .put("fields", safeFields)
+    }
+
     fun summary(page: JSONObject): String {
         val modules = page.optJSONArray("modules")?.length() ?: 0
         val actions = page.optJSONArray("actions")?.length() ?: 0
