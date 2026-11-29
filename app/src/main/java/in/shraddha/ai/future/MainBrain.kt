@@ -485,8 +485,8 @@ class MainBrain(
             )
             val approvalTitle = if (visibleStep.explicitlyAuthorizedByUser) {
                 val recipient = visibleStep.requiredContextText.ifBlank { "recipient not verified" }
-                val message = parsed.steps.take(index)
-                    .lastOrNull { it.action == OperatorActionType.TYPE_TEXT }?.value.orEmpty()
+                val message = parsed.steps.getOrNull(index - 1)
+                    ?.takeIf { it.action == OperatorActionType.TYPE_TEXT }?.value.orEmpty()
                 "SEND to $recipient: \"${message.take(55)}\""
             } else {
                 "${typed.action}: ${typed.target.ifBlank { "current screen" }}"
@@ -722,7 +722,9 @@ class MainBrain(
                         .put("value", action.step.value)
                         .put("expectedVisibleText", action.step.expectedVisibleText)
                         .put("requiresConfirmation", action.step.requiresConfirmation)
-                        .put("explicitlyAuthorizedByUser", action.step.explicitlyAuthorizedByUser)))
+                        .put("explicitlyAuthorizedByUser", action.step.explicitlyAuthorizedByUser)
+                        .put("requiredContextText", action.step.requiredContextText.take(160))
+                        .put("expectedMessageText", action.step.expectedMessageText.take(2000))))
             }
         }
         return JSONObject().put("id", request.id).put("title", request.title)
@@ -747,7 +749,9 @@ class MainBrain(
                     value = step.optString("value"),
                     expectedVisibleText = step.optString("expectedVisibleText"),
                     requiresConfirmation = step.optBoolean("requiresConfirmation"),
-                    explicitlyAuthorizedByUser = step.optBoolean("explicitlyAuthorizedByUser")
+                    explicitlyAuthorizedByUser = step.optBoolean("explicitlyAuthorizedByUser"),
+                    requiredContextText = step.optString("requiredContextText").take(160),
+                    expectedMessageText = step.optString("expectedMessageText").take(2000)
                 ),
                 dependsOn = (0 until actionDependencies.length()).map { actionDependencies.getString(it) }.toSet(),
                 priority = item.optInt("priority", 3),
