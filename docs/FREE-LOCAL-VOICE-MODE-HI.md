@@ -38,9 +38,9 @@ Android now has an optional sherpa-onnx Piper/VITS playback runtime. It accepts 
 - `tokens.txt`
 - `espeak-ng-data/`
 
-In the Voice screen, choose **Import Local Shraddha Voice Pack** while Hindi offline mode is selected. The pack is copied into app-private storage, size-bounded, and its model SHA-256 fingerprint is recorded and checked again before synthesis. This fingerprint detects later file changes; it does not authenticate the publisher, prove the model is a unique Shraddha voice, or establish a license. Use only a model you are authorized to use.
+In the Voice screen, import the Hindi and/or English local voice pack using the separate import controls. The pack is copied into app-private storage, size-bounded, and its model SHA-256 fingerprint is recorded and checked again before synthesis. This fingerprint detects later file changes; it does not authenticate the publisher, prove the model is a unique Shraddha voice, or establish a license. Use only a model you are authorized to use.
 
-Hindi offline answers are spoken locally only when that pack is installed. Marathi and Sanskrit currently remain transcript/text-response paths without local branded TTS. No Google/Android TTS or cloud fallback is invoked by this local playback path. English pack import/output still needs UI and conversation-language integration.
+Hindi answers and predominantly English answers are spoken locally only when the matching pack is installed. Marathi and Sanskrit currently remain transcript/text-response paths without local branded TTS. No Google/Android TTS or cloud fallback is invoked by this local playback path. English input recognition remains limited by the currently selected Indic ASR model.
 
 ## Required product behavior
 
