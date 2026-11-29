@@ -108,15 +108,8 @@ class YouTubeVideoPublisher(
                     client.newCall(request).execute().use { response ->
                     if (response.code == 308) {
                         val acceptedRange = response.header("Range")
-                        if (acceptedRange != null) {
-                            require(acceptedRange.startsWith("bytes=0-")) { "YouTube returned an invalid resumable upload range." }
-                            val acceptedEnd = acceptedRange.substringAfterLast('-').toLongOrNull()
-                                ?: error("YouTube returned an invalid resumable upload offset.")
-                            nextOffset = acceptedEnd + 1L
-                            require(nextOffset in (offset + 1L)..(offset + length.toLong())) {
-                                "YouTube acknowledged an unexpected upload range."
-                            }
-                        }
+                            ?: error("YouTube did not confirm the accepted byte range. Upload stopped safely; check upload status before retrying.")
+                        nextOffset = nextOffsetFromRange(acceptedRange, offset, length)
                         onProgress(nextOffset, total)
                     } else if (response.code == 200 || response.code == 201) {
                         val payload = response.body?.string().orEmpty()
@@ -153,6 +146,18 @@ class YouTubeVideoPublisher(
                 put("tags", org.json.JSONArray(metadata.tags))
             })
             put("status", JSONObject().put("privacyStatus", metadata.privacyStatus))
+        }
+
+        fun nextOffsetFromRange(range: String, currentOffset: Long, chunkLength: Int): Long {
+            require(currentOffset >= 0L && chunkLength > 0) { "Invalid local upload range." }
+            require(range.matches(Regex("bytes=0-[0-9]+"))) { "YouTube returned an invalid resumable upload range." }
+            val acceptedEnd = range.substringAfterLast('-').toLongOrNull()
+                ?: error("YouTube returned an invalid resumable upload offset.")
+            val next = acceptedEnd + 1L
+            require(next in (currentOffset + 1L)..(currentOffset + chunkLength.toLong())) {
+                "YouTube acknowledged an unexpected upload range."
+            }
+            return next
         }
 
         fun isTrustedUploadUrl(value: String): Boolean = runCatching {
