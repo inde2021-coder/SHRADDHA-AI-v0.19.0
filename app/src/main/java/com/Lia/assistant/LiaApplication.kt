@@ -12,6 +12,12 @@ class LiaApplication : Application() {
         super.onCreate()
         DeviceLinkManager.initialize(this)
         installCrashHandler()
+        // Recover encrypted, retry-safe offline council tasks on every process start,
+        // not only when the user opens the Work Agent screen.
+        Thread({
+            runCatching { `in`.shraddha.ai.future.MainBrainSchedulerRuntime.get(applicationContext) }
+                .onFailure { android.util.Log.e("ShraddhaTaskRecovery", "Offline task recovery could not start; queued work remains encrypted and is not reported complete.", it) }
+        }, "shraddha-offline-task-recovery").apply { isDaemon = true }.start()
     }
 
     private fun installCrashHandler() {
