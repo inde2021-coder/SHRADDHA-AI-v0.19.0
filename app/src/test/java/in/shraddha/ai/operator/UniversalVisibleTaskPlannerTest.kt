@@ -180,4 +180,18 @@ class UniversalVisibleTaskPlannerTest {
     }
 
 
+
+    @Test fun typingForcesNextTargetToBeResolvedFromTheUpdatedLiveScreen() {
+        val json = """{"steps":[
+            {"action":"TYPE_TEXT","target":"Search or type URL","value":"Rahul"},
+            {"action":"CLICK_TEXT","target":"Rahul Sharma"}
+        ]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            json, "type Rahul and select Rahul Sharma", snapshot
+        )
+        assertNull(result.error)
+        assertTrue("Autocomplete result must be resolved after typing, not from the stale screen.",
+            result.steps[1].requiresRuntimeTargetResolution)
+    }
+
 }
