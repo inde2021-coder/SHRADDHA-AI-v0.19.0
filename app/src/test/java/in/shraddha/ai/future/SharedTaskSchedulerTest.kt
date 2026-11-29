@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SharedTaskSchedulerTest {
+
+    @Test
+    fun restoringEmptySnapshotClearsQueue() {
+        val scheduler = SharedTaskScheduler()
+        scheduler.submitAll(listOf(SharedTaskScheduler.Task("old_task", "Old task")))
+
+        scheduler.restore(emptyList())
+
+        assertTrue(scheduler.snapshot().isEmpty())
+    }
+
     @Test fun singleTaskUsesTheSameQueueAndMustBeClaimedBeforeCompletion() {
         val scheduler = SharedTaskScheduler()
         scheduler.submitAll(listOf(SharedTaskScheduler.Task("one", "Single task")))
