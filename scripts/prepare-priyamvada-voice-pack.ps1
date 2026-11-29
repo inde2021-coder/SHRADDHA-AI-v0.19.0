@@ -1,7 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$OutputDirectory = (Join-Path $PWD "Shraddha-Priyamvada-Hindi-Voice-Pack"),
-    [switch]$SkipDownload
+    [string]$OutputDirectory = (Join-Path $PWD "Shraddha-Priyamvada-Hindi-Voice-Pack")
 )
 
 $ErrorActionPreference = "Stop"
@@ -12,12 +11,8 @@ $extract = Join-Path $work "extract"
 New-Item -ItemType Directory -Force -Path $work, $extract | Out-Null
 
 try {
-    if (-not $SkipDownload) {
-        Write-Host "Downloading official sherpa-onnx Priyamvada Hindi model archive..."
-        Invoke-WebRequest -Uri $archiveUrl -OutFile $archive
-    } else {
-        throw "-SkipDownload is not supported yet; use the official archive download."
-    }
+    Write-Host "Downloading official sherpa-onnx Priyamvada Hindi model archive..."
+    Invoke-WebRequest -Uri $archiveUrl -OutFile $archive
 
     Write-Host "Extracting archive..."
     & tar.exe -xjf $archive -C $extract
