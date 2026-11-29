@@ -108,7 +108,7 @@ object AppBuilderProjectCodec {
             "    override fun onCreate(savedInstanceState: Bundle?) {\n" +
             "        super.onCreate(savedInstanceState)\n        setContent {\n" +
             "            MaterialTheme {\n" +
-            "                " + p.id + "Screen(onAction = { action ->\n" +
+            "                " + p.id + "(onAction = { action ->\n" +
             "                    Toast.makeText(this, \"Action: \" + action, Toast.LENGTH_SHORT).show()\n" +
             "                })\n            }\n        }\n    }\n}\n"
         val xmlLabel = p.name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
