@@ -102,9 +102,13 @@ class LiveEyesCameraService : Service() {
             } }
         }
         updateNotification(
-            if (cloudEnabled && backendReady) "Live Eyes active • local + consented cloud understanding"
-            else if (cloudEnabled) "Live Eyes active • local-only (secure cloud backend unavailable)"
-            else "Live Eyes active • on-device OCR and object tracking only"
+            when {
+                cloudEnabled && backendReady && translationConsent -> "Live Eyes active • consented scene analysis + live translation"
+                cloudEnabled && backendReady -> "Live Eyes active • local + consented cloud scene understanding"
+                translationConsent && backendReady -> "Live Eyes active • consented live translation"
+                cloudEnabled || translationConsent -> "Live Eyes active • local-only (secure cloud consent or backend unavailable)"
+                else -> "Live Eyes active • on-device OCR and object tracking only"
+            }
         )
         openHeadlessCamera(if (backendReady) config.baseUrl else "", if (backendReady) config.gatewayToken else "")
         return START_NOT_STICKY
@@ -198,11 +202,15 @@ class LiveEyesCameraService : Service() {
                     if (translationAllowedNow) {
                         liveTranslationSession?.offerFrame(jpeg)
                     } else {
-                        liveTranslationSession?.stop()
+                        val activeTranslation = liveTranslationSession
+                        activeTranslation?.stop()
                         liveTranslationSession = null
+                        if (activeTranslation != null) {
+                            updateNotification("Live Eyes active • live translation paused (online AI consent is off)")
+                        }
                     }
                     val cloudConsent = getSharedPreferences(AMBIENT_PREFS, Context.MODE_PRIVATE)
-                        .getBoolean(PREF_CLOUD_ANALYSIS_ENABLED, false)
+                        .getBoolean(PREF_CLOUD_ANALYSIS_ENABLED, false) && OnlineAiConsent.isAllowed(this)
                     val backendReadyNow = baseUrl.startsWith("https://") && token.isNotBlank()
                     if (!AmbientIntelligencePolicy.mayAnalyzeCloudFrame(
                             cameraPermissionGranted = true,
