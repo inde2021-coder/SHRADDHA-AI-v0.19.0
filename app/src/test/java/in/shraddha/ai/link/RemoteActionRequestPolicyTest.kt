@@ -1,4 +1,4 @@
-package \`in\`.shraddha.ai.link
+package `in`.shraddha.ai.link
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -34,6 +34,31 @@ class RemoteActionRequestPolicyTest {
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "type", "text" to "UPI PIN")))
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "open_app", "appName" to "../cmd.exe")))
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "open_app", "appName" to "C:/Windows")))
+    }
+
+    @Test fun rejectsUnicodeAndSpacingObfuscatedSecretsOnAndroidReceiver() {
+        val blocked = listOf(
+            "o\u200Btp 123456",
+            "p a s s w o r d example",
+            "o t p 123456",
+            "U P I PIN 1234",
+            "security code 123456",
+            "recovery phrase words here",
+            "secret key abcdef",
+            "यह ओटीपी 654321 है",
+            "पासवर्ड बदलें",
+            "यह कैप्चा 123456 है"
+        )
+        blocked.forEach { value ->
+            assertFalse("Should reject sensitive text: $value",
+                RemoteActionRequestPolicy.isValid(mapOf("kind" to "type", "text" to value)))
+        }
+    }
+
+    @Test fun clickTextRemainsAllowedForFindingSensitiveLabelsWithoutTypingThem() {
+        assertTrue(RemoteActionRequestPolicy.isValid(
+            mapOf("kind" to "click_text", "text" to "Password")
+        ))
     }
 
     @Test fun enforcesTextAndAppNameBounds() {
