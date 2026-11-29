@@ -267,8 +267,10 @@ object DeviceLinkManager {
                             }
                             when (kind) {
                                 "remote_action" -> {
-                                    if (payload.optString("kind").isNotBlank() &&
-                                        remoteActionReplayGuard.claim(peerId, actionId)) {
+                                    val replayContext = appContext
+                                    val replayClaimed = replayContext != null &&
+                                        remoteActionReplayGuard.claimPersisted(replayContext, peerId, actionId)
+                                    if (payload.optString("kind").isNotBlank() && replayClaimed) {
                                         onRemoteActionWithId?.invoke(peerId, actionId, payload)
                                     } else {
                                         onStatus?.invoke("Duplicate or invalid remote action blocked.")
@@ -794,11 +796,19 @@ object DeviceLinkManager {
         if (pendingRemoteActions.putIfAbsent(actionId, pending) != null) return null
         try {
             if (!sendActionWithId(targetDeviceId, actionId, action)) return null
-            if (!pending.completed.await(timeoutMs, TimeUnit.MILLISECONDS)) return null
+            if (!pending.completed.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+                val decision = RemoteActionResultPolicy.uncertainTimeout()
+                return RemoteActionResult(targetDeviceId, actionId, actionKind, decision.success,
+                    decision.result, decision.outcome, decision.automaticRetry)
+            }
             return pending.result
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
-            return null
+            val decision = RemoteActionResultPolicy.uncertainTimeout(
+                "Waiting for the authenticated Windows result was interrupted after dispatch. The action outcome is unknown. Inspect the target application; do not resend automatically."
+            )
+            return RemoteActionResult(targetDeviceId, actionId, actionKind, decision.success,
+                decision.result, decision.outcome, decision.automaticRetry)
         } finally {
             pendingRemoteActions.remove(actionId, pending)
         }
