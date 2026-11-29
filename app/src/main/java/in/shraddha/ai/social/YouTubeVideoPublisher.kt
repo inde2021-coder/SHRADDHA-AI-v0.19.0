@@ -15,6 +15,9 @@ class YouTubeVideoPublisher(
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .writeTimeout(0, TimeUnit.MILLISECONDS)
+        // OAuth bearer tokens must never be forwarded to an HTTP redirect target.
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
 ) {
     data class Metadata(
@@ -101,7 +104,8 @@ class YouTubeVideoPublisher(
                     .put(body)
                     .build()
                 var nextOffset = offset + length
-                client.newCall(request).execute().use { response ->
+                try {
+                    client.newCall(request).execute().use { response ->
                     if (response.code == 308) {
                         val acceptedRange = response.header("Range")
                         if (acceptedRange != null) {
@@ -123,6 +127,10 @@ class YouTubeVideoPublisher(
                     } else {
                         throw IllegalStateException("YouTube upload failed at byte $offset (HTTP ${response.code}). Do not blindly retry; check the YouTube Studio upload status first.")
                     }
+                    }
+                } finally {
+                    // Release the per-chunk video buffer as soon as OkHttp finishes using it.
+                    bytes.fill(0)
                 }
                 offset = nextOffset
             }
