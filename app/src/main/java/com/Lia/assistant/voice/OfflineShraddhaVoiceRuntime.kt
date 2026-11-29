@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicLong
  * downloaded implicitly. This runtime has no network client and never falls back to Android TTS.
  */
 object OfflineShraddhaVoiceRuntime {
-    enum class Language(val folder: String) { HINDI("hi"), ENGLISH("en") }
+    enum class Language(val folder: String) { HINDI("hi"), MARATHI("mr"), SANSKRIT("sa"), ENGLISH("en") }
     data class Status(val ready: Boolean, val detail: String)
 
     @Volatile private var activeTrack: AudioTrack? = null
