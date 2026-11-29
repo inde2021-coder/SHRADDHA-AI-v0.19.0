@@ -143,6 +143,7 @@ class UserBackupManagerInstrumentedTest {
     fun encryptedBackupRoundTripsConsentGatedPeopleMemory() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = PersonMemoryStore(context)
+        store.setOnlineAiContextConsent(true).getOrThrow()
         val original = store.snapshotForRollback().getOrThrow()
         val personId = "backup-person-0001"
         try {
@@ -170,6 +171,7 @@ class UserBackupManagerInstrumentedTest {
             assertEquals(1_800_000_000_000L, person.consentedAt)
         } finally {
             store.restoreSnapshotForRollback(original).getOrThrow()
+            assertTrue(store.isOnlineAiContextAllowed().getOrThrow())
         }
     }
 
