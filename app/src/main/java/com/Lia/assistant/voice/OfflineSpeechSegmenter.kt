@@ -8,7 +8,7 @@ package com.Lia.assistant.voice
  */
 internal class OfflineSpeechSegmenter(
     private val maxSamples: Int = 16_000 * 60,
-    private val silenceChunksToEnd: Int = 25,
+    private val silenceChunksToEnd: Int = 50,
     private val speechRmsThreshold: Float = 0.010f,
     private val minSpeechSamples: Int = 4_000
 ) {
