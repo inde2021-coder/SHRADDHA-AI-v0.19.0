@@ -519,6 +519,33 @@ class WorkAgentActivity : AppCompatActivity() {
             }
         if (backgroundWorkIds.isNotEmpty()) status.text = "Restoring ${backgroundWorkIds.size} background task(s)…"
         persistTrackedBackgroundTasks()
+        showInterruptedTasksForReview()
+    }
+
+    /** Surfaces interrupted foreground/device work without silently replaying side effects. */
+    private fun showInterruptedTasksForReview() {
+        val scheduler = runCatching {
+            `in`.shraddha.ai.future.MainBrainSchedulerRuntime.get(applicationContext)
+        }.getOrNull() ?: return
+        val prefs = getSharedPreferences("shraddha_work_agent", MODE_PRIVATE)
+        val shown = prefs.getStringSet("reviewed_interrupted_task_ids", emptySet()).orEmpty().toMutableSet()
+        val interrupted = scheduler.snapshot().filter { item ->
+            item.state == `in`.shraddha.ai.future.SharedTaskScheduler.State.FAILED &&
+                item.error.orEmpty().startsWith("Process stopped") &&
+                item.task.id !in shown
+        }
+        interrupted.forEach { item ->
+            addMessage(
+                "assistant",
+                "एक task process रुकने के कारण पूरा नहीं हुआ और सुरक्षा के लिए दोबारा execute नहीं किया गया। " +
+                    "काम: ${item.task.title.take(120)} • कारण: ${item.error.orEmpty().take(180)} • " +
+                    "Task ID: ${item.task.id}. स्थिति जाँचकर इसे नया task बनाकर शुरू करें।"
+            )
+            shown.add(item.task.id)
+        }
+        if (interrupted.isNotEmpty()) {
+            prefs.edit().putStringSet("reviewed_interrupted_task_ids", shown.toSet()).apply()
+        }
     }
 
     /** Queues multiple durable jobs; each is independently observed and the latest can be stopped. */
