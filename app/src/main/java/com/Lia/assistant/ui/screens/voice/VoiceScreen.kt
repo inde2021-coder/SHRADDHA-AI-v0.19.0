@@ -94,9 +94,11 @@ fun VoiceScreen(
     // SHA-256 verification can read hundreds of megabytes. Never hash model files during
     // Compose rendering or on the main thread; refresh status asynchronously per language.
     LaunchedEffect(context, offlineLanguage) {
-        selectedModelStatus = withContext(Dispatchers.IO) {
+        val refreshed = withContext(Dispatchers.IO) {
             IndicConformerRuntime.status(context.applicationContext, offlineLanguage)
         }
+        selectedModelStatus = refreshed
+        offlineModelStatus = refreshed.detail
     }
 
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
