@@ -90,6 +90,12 @@ Blocked by required external inputs:
 Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physical microphone tests and model quality evaluation remain deferred until coding scope is complete. No test-pass, build-pass, merge or deployment claim is made here.
 
 
+## Module 7 — Backup & Restore (AKKPS Runner inventory)
+
+- Added the second encrypted AKKPS Runner inventory family, which records the inspected module/capability checklist separately from the observed-route inventory.
+- Restore validates the versioned module inventory with its codec before replacing the encrypted local record.
+- Coverage manifest version 6 includes this category; versions 1–5 remain accepted.
+
 ## Module 7 — Backup & Restore (device people/care/task records)
 
 - Added portable backup for the encrypted person_directory, kids_profile, kids_care_log and task_inbox record families already supported by Device Recovery.
@@ -100,7 +106,7 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 
 ## Module 7 — Backup & Restore (coverage manifest update)
 
-- The current coverage manifest is version 5 and includes assistant/user preferences, knowledge and memory stores, Personal Knowledge timeline/skills/routines, AKKPS plot data, the offline Main Brain task queue, device people/care/task records, and the previously documented project/operator/curriculum sections.
+- The current coverage manifest is version 6 and includes assistant/user preferences, knowledge and memory stores, Personal Knowledge timeline/skills/routines, AKKPS plot data, the offline Main Brain task queue, device people/care/task records, the AKKPS Runner capability inventory, and the previously documented project/operator/curriculum sections.
 - Manifest versions 1, 2 and 3 remain accepted with their original included-section lists; old backups without a manifest remain readable.
 - Secrets, biometrics, Android Keystore keys, live capture/permission state, downloaded models/voice packs, external app data and paired-device secrets remain excluded.
 
