@@ -1998,6 +1998,11 @@ class AkkpsRunnerActivity : Activity() {
                 isCreateRoute = route?.isCreateRoute == true,
                 isDetailRoute = route?.isDetailRoute == true
             )
+            val currentObservedRoute = observedRoutes.firstOrNull { it.path == route?.module?.basePath }
+                ?: route?.let { AkkpsObservedRunnerRoutePolicy.validate(it.module.label, it.module.basePath, web.url.orEmpty()) }
+            if (currentObservedRoute != null) {
+                runCatching { AkkpsObservedModuleInventoryStore(this).record(currentObservedRoute, capabilities) }
+            }
             val available = capabilities.filter { it.state == CapabilityState.AVAILABLE }
                 .map { it.operation.name.lowercase().replace('_', ' ') }
             val unknown = capabilities.count { it.state == CapabilityState.UNKNOWN }
