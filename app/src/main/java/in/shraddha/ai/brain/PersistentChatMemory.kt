@@ -11,6 +11,10 @@ object PersistentChatMemory {
     private const val ENABLED_KEY = "remember_conversations"
     private const val MAX_TURNS = 12
     private const val MAX_TURN_CHARS = 1_000
+    private val sensitiveContent = Regex(
+        "(?i)\\b(password|passcode|otp|one[- ]time code|pin|cvv|cvc|card number|account number|upi pin)\\b|पासवर्ड|पासकोड|ओटीपी|ओ टी पी|वन टाइम पासवर्ड|सुरक्षा कोड|यूपीआई पिन|पिन|सीवीवी"
+    )
+    private val longNumber = Regex("(?<!\\d)\\d{4,16}(?!\\d)")
 
     private val lock = Any()
 
@@ -36,7 +40,8 @@ object PersistentChatMemory {
     fun record(context: Context, role: String, text: String): Result<Unit> = runCatching {
         require(role == "User" || role == "Assistant") { "Unsupported memory role" }
         val safeText = text.trim().take(MAX_TURN_CHARS)
-        if (safeText.isEmpty() || !isEnabled(context)) return@runCatching
+        if (safeText.isEmpty() || sensitiveContent.containsMatchIn(safeText) ||
+            longNumber.containsMatchIn(safeText) || !isEnabled(context)) return@runCatching
         synchronized(lock) {
             if (!isEnabled(context)) return@synchronized
             val vault = SecureMemoryVault(context.applicationContext)
