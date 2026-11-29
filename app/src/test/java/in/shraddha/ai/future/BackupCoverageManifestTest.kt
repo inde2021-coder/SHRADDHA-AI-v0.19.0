@@ -123,6 +123,18 @@ class BackupCoverageManifestTest {
         BackupCoverageManifest.validate(previous)
     }
 
+    @Test
+    fun versionNineManifestRemainsRestorable() {
+        val previous = BackupCoverageManifest.create()
+            .put("version", 9)
+            .put("excluded", versionNineExcluded())
+        BackupCoverageManifest.validate(previous)
+    }
+
+    private fun versionNineExcluded() = versionEightExcluded().put(
+        "external_action_journals_and_pending_side_effects"
+    )
+
     private fun versionEightExcluded() = JSONArray().apply {
         put("api_keys_and_authentication_secrets")
         put("biometric_templates_and_device_keystore_keys")
