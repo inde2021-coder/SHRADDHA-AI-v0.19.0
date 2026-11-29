@@ -56,6 +56,7 @@ class OfflineIndicVoiceSession(
         val epoch = sessionEpoch.incrementAndGet()
         appContext = context.applicationContext
         selectedLanguage = language
+        commandRepeatGate.reset()
         val status = IndicConformerRuntime.status(context, language)
         if (status.availability != IndicConformerRuntime.Availability.READY) {
             running.set(false)
@@ -249,6 +250,7 @@ class OfflineIndicVoiceSession(
 
     @Synchronized
     fun stop() {
+        commandRepeatGate.reset()
         if (!running.getAndSet(false)) return
         sessionEpoch.incrementAndGet()
         synchronized(segmentLock) {
