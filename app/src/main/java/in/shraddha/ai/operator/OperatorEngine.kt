@@ -182,7 +182,7 @@ class OperatorEngine(
             }
             OperatorActionType.TYPE_TEXT -> ShraddhaAccessibilityService.fillEditableField(
                 step.target, step.value.take(2000),
-                beforeField?.id, beforeField?.className, beforeField?.bounds
+                beforeField?.id, beforeField?.className, beforeField?.bounds, beforeField?.packageName
             )
             OperatorActionType.BACK -> ShraddhaAccessibilityService.goBack()
             OperatorActionType.HOME -> ShraddhaAccessibilityService.goHome()
