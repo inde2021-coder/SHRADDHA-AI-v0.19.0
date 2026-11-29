@@ -88,22 +88,11 @@ class OperatorEngine(
         emit(OperatorEvent(OperatorTaskState.VERIFYING, "कार्रवाई के बाद स्क्रीन दोबारा जाँची जा रही है…"))
         Thread.sleep(450)
         val after = observe() ?: run { record("operator_action", "verification_unavailable", step, before); return false }
-        val expectedVisible = if (step.explicitlyAuthorizedByUser) {
-            // Verify the exact dictated message as a conversation item, not merely in the composer.
-            val sentItemVisible = after.elements.any { element ->
-                !element.editable && !element.password &&
-                    (element.text.contains(step.expectedVisibleText, true) ||
-                        element.description.contains(step.expectedVisibleText, true))
-            }
-            val composerStillContains = after.elements.any { element ->
-                element.editable && !element.password &&
-                    (element.text.contains(step.expectedVisibleText, true) ||
-                        element.description.contains(step.expectedVisibleText, true))
-            }
-            step.expectedVisibleText.isNotBlank() && sentItemVisible && !composerStillContains
-        } else step.expectedVisibleText.isNotBlank() && after.elements.any {
-            it.text.contains(step.expectedVisibleText, true) || it.description.contains(step.expectedVisibleText, true)
-        }
+        // A generic screen-wide text match is not enough for social/send actions:
+        // verify the state change against the original control region or the exact
+        // non-editable message item, never against a stale composer/toast elsewhere.
+        val expectedVisible = step.expectedVisibleText.isNotBlank() &&
+            OperatorPostconditionPolicy.verify(step, before, after)
         val screenChanged = screenFingerprint(before) != screenFingerprint(after)
         val actionVerified = if (step.action == OperatorActionType.SELECT_FILE) {
             screenChanged && expectedVisible
