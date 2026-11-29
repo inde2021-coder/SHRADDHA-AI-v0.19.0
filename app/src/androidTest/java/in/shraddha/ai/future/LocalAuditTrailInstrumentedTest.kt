@@ -65,7 +65,8 @@ class LocalAuditTrailInstrumentedTest {
 
         assertTrue(trail.append("temporary_after_snapshot", "completed").isSuccess)
         assertTrue(trail.restoreSnapshotForRollback(snapshot).isSuccess)
-        val restored = trail.exportText().getOrThrow()
+        val restored = trail.snapshotForRollback().getOrThrow()
+        assertEquals(snapshot, restored)
         assertTrue(restored.contains("history_0"))
         assertFalse(restored.contains("temporary_after_snapshot"))
     }
