@@ -15,7 +15,7 @@ class UniversalVisibleTaskPlannerTest {
         )
     )
     @Test fun acceptsOnlyVisibleUniqueTargetsAndLiteralUserValues() {
-        val json = """{"steps":[{"action":"TYPE_TEXT","target":"Search or type URL","value":"weather in Bhopal"},{"action":"CLICK_TEXT","target":"Search"}]}"""
+        val json = """{"steps":[{"action":"TYPE_TEXT","target":"Search or type URL","value":"weather in Bhopal"},{"action":"CLICK_TEXT","target":"Search","expectedVisibleText":"Search results"}]}"""
         val result = UniversalVisibleTaskPlanner.parseAndValidate(json, "type weather in Bhopal and press Search", snapshot)
         assertNull(result.error)
         assertEquals(2, result.steps.size)
@@ -45,4 +45,282 @@ class UniversalVisibleTaskPlannerTest {
         val bad = """{"steps":[{"action":"DELETE","target":"file"}]}"""
         assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(bad, "delete file", snapshot).error)
     }
+    @Test fun permitsExplicitSingleRecipientSendOnlyWithExactTypedMessage() {
+        // The composer and Send control appear only after the recipient is selected.
+        val messagingScreen = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "rahul", "Rahul", "", "TextView", Rect(0,100,100,140), true, false, false, false
+        ))
+        val json = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Rahul","expectedVisibleText":"Message"},
+            {"action":"TYPE_TEXT","target":"Message","value":"I will reach in 10 minutes"},
+            {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"I will reach in 10 minutes"}
+        ]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            json, "WhatsApp पर Rahul को I will reach in 10 minutes भेजो", messagingScreen
+        )
+        assertNull(result.error)
+        assertTrue(result.steps.last().explicitlyAuthorizedByUser)
+        assertEquals("Rahul", result.steps.last().requiredContextText)
+    }
+
+    @Test fun alternateSendLabelsStillRequireRecipientContext() {
+        val screen = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "rahul", "Rahul", "", "TextView", Rect(0,100,100,140), true, false, false, false
+        ))
+        val plan = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Rahul","expectedVisibleText":"Message"},
+            {"action":"TYPE_TEXT","target":"Message","value":"Hello Rahul"},
+            {"action":"CLICK_TEXT","target":"Send message now","expectedVisibleText":"Hello Rahul"}
+        ]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(plan, "WhatsApp पर Rahul को Hello Rahul भेजो", screen)
+        assertNull(result.error)
+        assertEquals("Rahul", result.steps.last().requiredContextText)
+    }
+
+    @Test fun recipientMustBeSelectedBeforeTheExactMessageIsTyped() {
+        val plan = """{"steps":[
+            {"action":"TYPE_TEXT","target":"Message","value":"Hello Rahul"},
+            {"action":"CLICK_TEXT","target":"Rahul","expectedVisibleText":"Message"},
+            {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"Hello Rahul"}
+        ]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "WhatsApp पर Rahul को Hello Rahul भेजो", snapshot
+        )
+        assertNotNull(result.error)
+    }
+    @Test fun rejectsSendWithoutExplicitRecipientOrExactMessage() {
+        val messagingScreen = snapshot.copy(elements = snapshot.elements + listOf(
+            ScreenElement("message", "", "Message", "EditText", Rect(0,150,100,190), false, true, false, false, hintText = "Message"),
+            ScreenElement("send", "Send", "", "Button", Rect(0,200,100,240), true, false, false, false)
+        ))
+        val json = """{"steps":[
+            {"action":"TYPE_TEXT","target":"Message","value":"Hello"},
+            {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"Hello"}
+        ]}"""
+        assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(json, "send Hello", messagingScreen).error)
+    }
+
+    @Test fun allowsTargetsOnlyAfterAVisibleScreenTransitionAndRechecksAtExecution() {
+        val json = """{"steps":[
+            {"action":"OPEN_APP","target":"WhatsApp"},
+            {"action":"CLICK_TEXT","target":"Chats","expectedVisibleText":"Search"},
+            {"action":"TYPE_TEXT","target":"Search","value":"Rahul"}
+        ]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            json, "WhatsApp खोलो और Rahul को खोजो", snapshot
+        )
+        assertNull(result.error)
+        assertTrue(result.steps[1].requiresRuntimeTargetResolution)
+        assertTrue(result.steps[2].requiresRuntimeTargetResolution)
+    }
+
+
+    @Test fun acceptsExactUserNamedFileSelectionAndReverseScroll() {
+        val json = """{"steps":[
+            {"action":"SELECT_FILE","target":"invoice.pdf","expectedVisibleText":"invoice.pdf"},
+            {"action":"SCROLL_BACKWARD","expectedVisibleText":"Older messages"}
+        ]}"""
+        val scrollableSnapshot = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "feed", "Feed", "", "RecyclerView", Rect(0,100,300,500), false, false, true, false
+        ))
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            json, "attach invoice.pdf and scroll back", scrollableSnapshot
+        )
+        assertNull(result.error)
+        assertEquals(OperatorActionType.SELECT_FILE, result.steps[0].action)
+        assertTrue(result.steps[1].action == OperatorActionType.SCROLL_BACKWARD)
+    }
+
+
+    @Test fun rejectsScrollWhenNoScrollableSurfaceWasObserved() {
+        val json = """{"steps":[{"action":"SCROLL_BACKWARD"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(json, "scroll back", snapshot).error
+        )
+    }
+
+    @Test fun rejectsInventedOrUnmentionedFileSelection() {
+        val json = """{"steps":[{"action":"SELECT_FILE","target":"secret.pdf"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(json, "attach invoice.pdf", snapshot).error
+        )
+        val empty = """{"steps":[{"action":"SELECT_FILE","target":""}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(empty, "attach a file", snapshot).error
+        )
+    }
+
+
+    @Test fun rejectsTrailingContentAfterAValidPlan() {
+        val valid = """{"steps":[{"action":"CLICK_TEXT","target":"Search","expectedVisibleText":"Search results"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(
+                valid + " unexpected", "press Search", snapshot
+            ).error
+        )
+    }
+
+    @Test fun acceptsWhitespaceAfterAValidPlan() {
+        val valid = """{"steps":[{"action":"CLICK_TEXT","target":"Search","expectedVisibleText":"Search results"}]}"""
+        assertNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(
+                valid + "   \n\t", "press Search", snapshot
+            ).error
+        )
+    }
+
+    @Test fun explicitShareReachesApprovalGateButUnrequestedShareIsRejected() {
+        val withShare = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "share", "Share", "", "Button", Rect(0,100,100,140), true, false, false, false
+        ))
+        val valid = """{"steps":[{"action":"CLICK_TEXT","target":"Share","expectedVisibleText":"Shared"}]}"""
+        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
+            valid, "share this post with Rahul", withShare
+        )
+        assertNull(accepted.error)
+        assertFalse(accepted.steps.single().explicitlyAuthorizedByUser)
+
+        val invalid = UniversalVisibleTaskPlanner.parseAndValidate(
+            valid, "open this post", withShare
+        )
+        assertNotNull(invalid.error)
+    }
+
+
+    @Test fun likeRequiresExplicitIntentAndVerifiedLikedState() {
+        val withLike = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "like", "Like", "", "Button", Rect(0,100,100,140), true, false, false, false
+        ))
+        val valid = """{"steps":[{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}]}"""
+        assertNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(valid, "like the first reel", withLike).error
+        )
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(valid, "open the first reel", withLike).error
+        )
+        val noPostcondition = """{"steps":[{"action":"CLICK_TEXT","target":"Like"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(noPostcondition, "like the first reel", withLike).error
+        )
+    }
+
+
+
+    @Test fun typingForcesNextTargetToBeResolvedFromTheUpdatedLiveScreen() {
+        val json = """{"steps":[
+            {"action":"TYPE_TEXT","target":"Search or type URL","value":"Rahul"},
+            {"action":"CLICK_TEXT","target":"Rahul Sharma","expectedVisibleText":"Rahul Sharma"}
+        ]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            json, "type Rahul and select Rahul Sharma", snapshot
+        )
+        assertNull(result.error)
+        assertTrue("Autocomplete result must be resolved after typing, not from the stale screen.",
+            result.steps[1].requiresRuntimeTargetResolution)
+    }
+
+
+    @Test fun rejectsClicksWithoutAnExplicitPostcondition() {
+        val plan = """{"steps":[{"action":"CLICK_TEXT","target":"Search"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(plan, "press Search", snapshot).error
+        )
+    }
+
+    @Test fun rejectsNavigationActionsThatWereNotRequested() {
+        val home = """{"steps":[{"action":"HOME"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(home, "search for Rahul", snapshot).error
+        )
+        val back = """{"steps":[{"action":"BACK","expectedVisibleText":"Previous page"}]}"""
+        assertNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(back, "go back", snapshot).error
+        )
+        val missingPostcondition = """{"steps":[{"action":"BACK"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(missingPostcondition, "go back", snapshot).error
+        )
+    }
+
+    @Test fun rejectsVisibleButUnrequestedTargetsOutsideCommandScope() {
+        val withAds = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "ads", "Ads", "", "Button", Rect(0,100,100,140), true, false, false, false
+        ))
+        val plan = """{"steps":[
+            {"action":"TYPE_TEXT","target":"Search or type URL","value":"weather"},
+            {"action":"CLICK_TEXT","target":"Ads"}
+        ]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(plan, "type weather and search", withAds).error
+        )
+    }
+
+    @Test fun rejectsExplicitlyNegatedAppLaunchAndNavigation() {
+        val open = """{"steps":[{"action":"OPEN_APP","target":"WhatsApp"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(open, "don't open WhatsApp", snapshot).error
+        )
+        val back = """{"steps":[{"action":"BACK","expectedVisibleText":"Previous page"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(back, "don't go back", snapshot).error
+        )
+        val home = """{"steps":[{"action":"HOME","expectedVisibleText":"Home screen"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(home, "do not go home", snapshot).error
+        )
+        val scrollable = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "feed", "Feed", "", "RecyclerView", Rect(0,100,300,500), false, false, true, false
+        ))
+        val scroll = """{"steps":[{"action":"SCROLL_FORWARD","expectedVisibleText":"Older posts"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(scroll, "don't scroll down", scrollable).error
+        )
+    }
+
+    @Test fun rejectsNegatedSendAndLikeEvenWhenThePlanOtherwiseLooksValid() {
+        val messagingScreen = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "rahul", "Rahul", "", "TextView", Rect(0,100,100,140), true, false, false, false
+        ))
+        val send = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Rahul","expectedVisibleText":"Message"},
+            {"action":"TYPE_TEXT","target":"Message","value":"I will reach in 10 minutes"},
+            {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"I will reach in 10 minutes"}
+        ]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(
+                send, "WhatsApp पर Rahul को I will reach in 10 minutes भेजो, लेकिन मत भेजना", messagingScreen
+            ).error
+        )
+        val withLike = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "like", "Like", "", "Button", Rect(0,100,100,140), true, false, false, false
+        ))
+        val like = """{"steps":[{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(like, "don't like this post", withLike).error
+        )
+    }
+
+    @Test fun defersScrollTargetResolutionUntilAfterNavigation() {
+        val plan = """{"steps":[
+            {"action":"OPEN_APP","target":"WhatsApp"},
+            {"action":"SCROLL_FORWARD","expectedVisibleText":"Older messages"}
+        ]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "open WhatsApp and scroll down", snapshot
+        )
+        assertNull(result.error)
+        assertTrue(result.steps.last().requiresRuntimeTargetResolution)
+    }
+
+    @Test fun rejectsAmbiguousInitialScrollContainers() {
+        val ambiguous = snapshot.copy(elements = snapshot.elements + listOf(
+            ScreenElement("feed1", "", "", "RecyclerView", Rect(0,100,300,300), false, false, true, false),
+            ScreenElement("feed2", "", "", "RecyclerView", Rect(0,310,300,500), false, false, true, false)
+        ))
+        val plan = """{"steps":[{"action":"SCROLL_FORWARD","expectedVisibleText":"Older messages"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(plan, "scroll down", ambiguous).error
+        )
+    }
+
 }
