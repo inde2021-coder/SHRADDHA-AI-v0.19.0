@@ -42,11 +42,6 @@ try {
     }
     Copy-Item $espeak (Join-Path $OutputDirectory "espeak-ng-data") -Recurse -Force
 
-    $modelCard = Get-ChildItem -Path $extract -Filter "MODEL_CARD" -File -Recurse | Select-Object -First 1
-    if ($modelCard) {
-        Copy-Item $modelCard.FullName (Join-Path $OutputDirectory "MODEL_CARD.source") -Force
-    }
-
     $licenseText = @'
 Priyamvada Hindi Piper voice model — source and licensing notice
 
