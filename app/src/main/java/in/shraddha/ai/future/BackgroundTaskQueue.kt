@@ -190,7 +190,12 @@ object BackgroundTaskQueue {
     fun cancel(context: Context, id: UUID) {
         val taskId = schedulerTaskId(id)
         WorkManager.getInstance(context.applicationContext).cancelUniqueWork(uniqueWorkName(taskId))
-        val scheduler = MainBrainSchedulerRuntime.get(context.applicationContext)
+        val scheduler = runCatching {
+            MainBrainSchedulerRuntime.get(context.applicationContext)
+        }.getOrElse { error ->
+            Log.e(LOG_TAG, "WorkManager cancellation was requested, but scheduler state could not be updated for $taskId", error)
+            return
+        }
         val state = scheduler.get(taskId)?.state
         if (state == SharedTaskScheduler.State.PENDING || state == SharedTaskScheduler.State.RUNNING) {
             runCatching { scheduler.cancel(taskId) }
