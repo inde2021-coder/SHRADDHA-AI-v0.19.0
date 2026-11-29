@@ -53,7 +53,7 @@ class YouTubeVideoPublisher(
         }
         require(metadata.privacyStatus in setOf("private", "unlisted", "public")) { "Invalid YouTube privacy setting." }
         require(metadata.categoryId.matches(Regex("[0-9]{1,3}"))) { "Invalid YouTube category ID." }
-        require(metadata.tags.size <= 30 && metadata.tags.all { it.length in 1..100 && it.none { c -> c.isISOControl() } }) {
+        require(metadata.tags.size <= 30 && metadata.tags.sumOf { it.length } <= 500 && metadata.tags.all { it.length in 1..100 && it.none { c -> c.isISOControl() } }) {
             "Video tags are invalid."
         }
         require(token.length in 20..8_192 && token.none { it.isWhitespace() }) { "A valid user-authorized OAuth access token is required." }
