@@ -52,7 +52,7 @@ class UniversalVisibleTaskPlannerTest {
             ScreenElement("send", "Send", "", "Button", Rect(0,200,100,240), true, false, false, false)
         ))
         val json = """{"steps":[
-            {"action":"CLICK_TEXT","target":"Rahul"},
+            {"action":"CLICK_TEXT","target":"Rahul","expectedVisibleText":"Message"},
             {"action":"TYPE_TEXT","target":"Message","value":"I will reach in 10 minutes"},
             {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"I will reach in 10 minutes"}
         ]}"""
