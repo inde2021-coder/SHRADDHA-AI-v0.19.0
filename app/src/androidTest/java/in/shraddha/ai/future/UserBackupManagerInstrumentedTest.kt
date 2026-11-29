@@ -7,8 +7,57 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.Lia.assistant.data.NovaPreferences
 
 class UserBackupManagerInstrumentedTest {
+    @Test
+    fun encryptedBackupRoundTripsAndNeverRestoresActiveMicrophoneFlags() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val nova = context.getSharedPreferences("nova_prefs", Context.MODE_PRIVATE)
+        val planner = context.getSharedPreferences("shraddha_task_planner", Context.MODE_PRIVATE)
+        val oldNova = nova.all.toMap()
+        val oldPlanner = planner.all.toMap()
+        try {
+            val envelope = UserBackupManager(context).export("correct horse battery".toCharArray())
+            nova.edit()
+                .putBoolean(NovaPreferences.Keys.VOICE_SESSION_ENABLED, true)
+                .putBoolean(NovaPreferences.Keys.WAKE_WORD_ENABLED, true)
+                .putString(NovaPreferences.Keys.USER_NAME, "Temporary Test Value")
+                .commit()
+            planner.edit().putString("tasks", "[]").commit()
+
+            val restored = UserBackupManager(context).restore(
+                envelope,
+                "correct horse battery".toCharArray()
+            )
+
+            assertTrue("A valid encrypted backup should restore", restored.isSuccess)
+            assertEquals(oldPlanner["tasks"], planner.all["tasks"])
+            assertEquals(false, nova.getBoolean(NovaPreferences.Keys.VOICE_SESSION_ENABLED, true))
+            assertEquals(false, nova.getBoolean(NovaPreferences.Keys.WAKE_WORD_ENABLED, true))
+            assertEquals(oldNova[NovaPreferences.Keys.USER_NAME], nova.all[NovaPreferences.Keys.USER_NAME])
+        } finally {
+            restorePreferences(nova, oldNova)
+            restorePreferences(planner, oldPlanner)
+            runCatching { ReminderBootReceiver.restore(context) }
+        }
+    }
+
+    private fun restorePreferences(preferences: android.content.SharedPreferences, values: Map<String, *>) {
+        val editor = preferences.edit().clear()
+        values.forEach { (key, value) ->
+            when (value) {
+                is String -> editor.putString(key, value)
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+                is Float -> editor.putFloat(key, value)
+                is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+            }
+        }
+        editor.commit()
+    }
+
     @Test
     fun invalidLearnedProfileIsRejectedBeforeAnyPreferenceMutation() {
         val context = ApplicationProvider.getApplicationContext<Context>()
