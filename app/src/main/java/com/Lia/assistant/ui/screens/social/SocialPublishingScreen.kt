@@ -278,7 +278,7 @@ fun SocialPublishingScreen(navController: NavController) {
             NovaGlassCard {
                 Text("POST MEDIA", color = colors.accent)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("image", "video").forEach { kind ->
+                    (if (platform == "x") listOf("image") else listOf("image", "video")).forEach { kind ->
                         FilterChip(selected = mediaKind == kind, enabled = !busy && !mediaPickerOpen, onClick = {
                             mediaKind = kind
                             mediaBase64 = ""
