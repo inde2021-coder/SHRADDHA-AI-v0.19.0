@@ -58,6 +58,13 @@ class SharedTaskScheduler(
         }
         validateAcyclic(tasks)
 
+        // Keep the encrypted snapshot bounded over long-running use. Completed history is
+        // retained for recent UI/debug context, while dependency ancestors remain available.
+        pruneTerminal(protectedRoots = tasks.flatMap { it.dependsOn }.toSet())
+        require(entries.size + tasks.size <= MAX_BATCH) {
+            "Main Brain task history is full; finish or clear unresolved tasks before queuing more work"
+        }
+
         val created = tasks.map { task ->
             Snapshot(task, State.PENDING, ++sequence).also { entries[task.id] = it }
         }
@@ -230,6 +237,36 @@ class SharedTaskScheduler(
         notifyChanged()
     }
 
+    private fun pruneTerminal(protectedRoots: Set<String>) {
+        val protected = mutableSetOf<String>()
+        fun protectWithAncestors(taskId: String) {
+            if (!protected.add(taskId)) return
+            entries[taskId]?.task?.dependsOn?.forEach(::protectWithAncestors)
+        }
+
+        entries.values
+            .filter { it.state == State.PENDING || it.state == State.RUNNING }
+            .forEach { protectWithAncestors(it.task.id) }
+        protectedRoots.forEach(::protectWithAncestors)
+
+        val terminal = entries.values.filter {
+            it.state == State.SUCCEEDED || it.state == State.FAILED || it.state == State.CANCELLED
+        }
+        val recentIds = terminal.sortedByDescending { it.submittedOrder }
+            .take(MAX_RETAINED_TERMINAL)
+            .map { it.task.id }
+            .toSet()
+        val keepIds = protected + recentIds
+        val removableIds = terminal.asSequence()
+            .map { it.task.id }
+            .filter { it !in keepIds }
+            .toList()
+        if (removableIds.isNotEmpty()) {
+            removableIds.forEach(entries::remove)
+            notifyChanged()
+        }
+    }
+
     private fun notifyChanged() {
         onChanged?.invoke(entries.values.sortedBy { it.submittedOrder })
     }
@@ -261,6 +298,7 @@ class SharedTaskScheduler(
 
     companion object {
         private const val MAX_BATCH = 10_000
+        private const val MAX_RETAINED_TERMINAL = 500
         private const val MAX_DEPENDENCIES = 256
         private const val MAX_PAYLOAD_CHARS = 32_000
         private val ID_PATTERN = Regex("[A-Za-z0-9_-]{1,64}")
