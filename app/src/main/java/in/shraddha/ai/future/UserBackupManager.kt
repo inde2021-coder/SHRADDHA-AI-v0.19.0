@@ -668,7 +668,10 @@ class UserBackupManager(context: Context) {
                 runBlocking(Dispatchers.IO) {
                     app.assistantDataStore.edit { preferences ->
                         preferences.clear()
-                        preferences.putAll(*oldAssistantSettings.asMap().toList().toTypedArray())
+                        @Suppress("UNCHECKED_CAST")
+                        oldAssistantSettings.asMap().forEach { (key, value) ->
+                            preferences[key as androidx.datastore.preferences.core.Preferences.Key<Any>] = value
+                        }
                     }
                     VoiceSessionManager.refreshInstructions(app)
                 }
