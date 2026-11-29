@@ -23,18 +23,24 @@ internal object AkkpsLocalCommonFieldMemory {
     fun isReusableCommonField(label: String): Boolean =
         normalize(label) in allowedKeys
 
-    fun rememberVerified(context: Context, values: List<Pair<String, String>>) {
+    fun rememberVerified(context: Context, values: List<Pair<String, String>>): Result<Unit> = runCatching {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val saved = runCatching { JSONObject(prefs.getString(KEY_VALUES, "{}").orEmpty()) }
-            .getOrElse { JSONObject() }
+        val raw = prefs.getString(KEY_VALUES, "{}").orEmpty()
+        require(raw.length <= 4_096) { "AKKPS common-field storage exceeds its limit; existing defaults were preserved." }
+        val saved = JSONObject(raw)
+        validateBackup(saved).getOrThrow()
         values.forEach { (field, value) ->
             val key = normalize(field)
             val cleanValue = value.trim()
-            if (key in allowedKeys && cleanValue.isNotBlank() && cleanValue.length <= 100) {
+            if (key in allowedKeys.map(::normalize) && cleanValue.isNotBlank() &&
+                cleanValue.length <= 100 && cleanValue.none { it.isISOControl() }) {
                 saved.put(key, cleanValue)
             }
         }
-        prefs.edit().putString(KEY_VALUES, saved.toString()).apply()
+        validateBackup(saved).getOrThrow()
+        check(prefs.edit().putString(KEY_VALUES, saved.toString()).commit()) {
+            "Could not save AKKPS common-field defaults; existing defaults were preserved."
+        }
     }
 
     fun exportForBackup(context: Context): Result<JSONObject> = runCatching {
