@@ -291,6 +291,27 @@ class UserBackupManagerInstrumentedTest {
                 SharedTaskScheduler.State.CANCELLED,
                 store.load().single { it.task.id == "interrupted_task_001" }.state
             )
+
+            val failedCouncil = SharedTaskScheduler()
+            failedCouncil.submitAll(listOf(
+                SharedTaskScheduler.Task(
+                    id = "failed_council_001",
+                    title = "Background council",
+                    payload = """{"kind":"background_council","goal":"review"}"""
+                )
+            ))
+            failedCouncil.failPending("failed_council_001", "Previous provider request failed.")
+            store.save(failedCouncil.snapshot())
+            val failedEnvelope = UserBackupManager(context).export("failed council backup".toCharArray())
+            store.restoreFromBackup(store.exportForBackup().getOrThrow()).getOrThrow()
+            val failedRestored = UserBackupManager(context).restore(
+                failedEnvelope, "failed council backup".toCharArray()
+            )
+            assertTrue("Failed council task backup should restore", failedRestored.isSuccess)
+            assertEquals(
+                SharedTaskScheduler.State.CANCELLED,
+                store.load().single { it.task.id == "failed_council_001" }.state
+            )
         } finally {
             store.restoreFromBackup(original).getOrThrow()
         }
