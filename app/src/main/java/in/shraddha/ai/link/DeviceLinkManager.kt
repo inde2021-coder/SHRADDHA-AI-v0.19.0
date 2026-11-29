@@ -45,7 +45,7 @@ object DeviceLinkManager {
     @Volatile var onCameraFrame: ((String, ByteArray) -> Unit)? = null
     @Volatile var onPeerMessage: ((JSONObject) -> Unit)? = null
     @Volatile var onFileTransferMessage: ((JSONObject) -> Unit)? = null
-    @Volatile var onRemoteActionResult: ((String, String, String) -> Unit)? = null
+    @Volatile var onRemoteActionResult: ((String, String, String) -> Unit)? = null\n    @Volatile var onRemoteActionEvidenceResultWithId: ((String, String, String, Boolean, String, RemoteActionEvidenceContract.Evidence?) -> Unit)? = null
 
     @Volatile var onE2EVerification: ((String, String) -> Unit)? = null
     private val e2eCrypto by lazy { DeviceE2ECrypto.create() }
@@ -205,9 +205,31 @@ object DeviceLinkManager {
                                     }
                                 }
                                 "remote_action_result" -> {
-                                    onRemoteActionResult?.invoke(peerId, msg.optString("actionKind"), payload.optString("result"))
-                                    onPeerMessage?.invoke(JSONObject().put("type", "remote_action_result").put("fromDeviceId", peerId)
-                                        .put("actionId", actionId).put("actionKind", msg.optString("actionKind")).put("ok", payload.optBoolean("ok")).put("result", payload.optString("result")))
+                                    val actionKind = msg.optString("actionKind").trim()
+                                    if (!actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) ||
+                                        actionKind.isBlank() || actionKind.length > 32 ||
+                                        !payload.has("ok") || !payload.has("result") ||
+                                        payload.optString("result").length > 14000) {
+                                        onStatus?.invoke("Malformed remote action result blocked.")
+                                        return
+                                    }
+                                    val evidence = if (payload.has("evidence")) {
+                                        RemoteActionEvidenceContract.parse(payload, actionId, actionKind)
+                                    } else null
+                                    val reportedSuccess = payload.optBoolean("ok", false)
+                                    val evidenceRequired = actionKind == "akkps_workflow"
+                                    val succeeded = reportedSuccess && (!evidenceRequired || evidence != null)
+                                    val resultText = if (reportedSuccess && evidenceRequired && evidence == null) {
+                                        "Windows companion reported success, but no valid target-application evidence was supplied. Result remains unverified. " +
+                                            payload.optString("result").take(1000)
+                                    } else payload.optString("result")
+                                    onRemoteActionResult?.invoke(peerId, actionKind, resultText)
+                                    onRemoteActionEvidenceResultWithId?.invoke(peerId, actionId, actionKind, succeeded, resultText, evidence)
+                                    val forwarded = JSONObject().put("type", "remote_action_result").put("fromDeviceId", peerId)
+                                        .put("actionId", actionId).put("actionKind", actionKind)
+                                        .put("ok", succeeded).put("result", resultText)
+                                    if (evidence != null) forwarded.put("evidence", payload.optJSONObject("evidence"))
+                                    onPeerMessage?.invoke(forwarded)
                                 }
                                 "file_transfer_chunk" -> {
                                     payload.put("type", "file_transfer_chunk").put("fromDeviceId", peerId)
