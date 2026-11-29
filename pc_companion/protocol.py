@@ -243,6 +243,53 @@ def validate_remote_action_envelope(payload, action_kind):
     return action
 
 
+def valid_remote_action_evidence(evidence, action_id, action_kind):
+    """Validate the v1 target-application evidence envelope before it is sent to Android."""
+    if not isinstance(evidence, dict):
+        return False
+    if not isinstance(action_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) is None:
+        return False
+    if evidence.get("contract_version") != 1 or evidence.get("action_id") != action_id:
+        return False
+    if evidence.get("action_kind") != action_kind or not isinstance(action_kind, str) or not 1 <= len(action_kind) <= 32:
+        return False
+    target = evidence.get("target_application")
+    window = evidence.get("target_window")
+    source = evidence.get("source")
+    kind = evidence.get("kind")
+    if not isinstance(target, str) or not 1 <= len(target.strip()) <= 200:
+        return False
+    if not isinstance(window, str) or not 1 <= len(window.strip()) <= 240:
+        return False
+    if source not in {"windows_accessibility", "windows_browser_dom"}:
+        return False
+    if kind not in {
+        "VISIBLE_STATE_CHANGED", "MESSAGE_VISIBLE_IN_TARGET", "SENT_ITEM_VISIBLE",
+        "FORM_SUBMISSION_CONFIRMED", "RECORD_ID_CONFIRMED", "UPLOAD_RESPONSE_CONFIRMED",
+        "POST_RELOAD_STATE_CONFIRMED"
+    }:
+        return False
+    observed = evidence.get("observed_at_epoch_ms")
+    if not _number(observed) or observed <= 0:
+        return False
+    before = evidence.get("before_fingerprint")
+    after = evidence.get("after_fingerprint")
+    if not isinstance(before, str) or re.fullmatch(r"[a-fA-F0-9]{64}", before) is None:
+        return False
+    if not isinstance(after, str) or re.fullmatch(r"[a-fA-F0-9]{64}", after) is None:
+        return False
+    if before == after and kind != "POST_RELOAD_STATE_CONFIRMED":
+        return False
+    summary = evidence.get("state_summary")
+    if not isinstance(summary, str) or not summary.strip() or len(summary) > 1000:
+        return False
+    for field in ("record_id", "parent_record_id"):
+        value = evidence.get(field, "")
+        if not isinstance(value, str) or len(value) > 160:
+            return False
+    return True
+
+
 def remote_action_result_kind_matches(payload, action_kind):
     """Require the decrypted result payload to bind the same kind as its relay envelope."""
     return (
