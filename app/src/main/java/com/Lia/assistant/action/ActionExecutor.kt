@@ -904,22 +904,18 @@ object ActionExecutor {
             })
         }.isSuccess
 
-    private suspend fun publishSocialPost(baseUrl: String, gatewayToken: String, platform: String, exactText: String): Result<String> =
-        suspendCancellableCoroutine { continuation ->
-            val firebaseUser = FirebaseAuth.getInstance().currentUser
-                ?: run {
-                    continuation.resume(Result.failure(IllegalStateException("Sign in to the authorized Firebase owner account before social publishing.")))
-                    return@suspendCancellableCoroutine
-                }
-            val firebaseIdToken = try {
-                firebaseUser.getIdToken(false).await().token
-                    ?: throw IllegalStateException("Could not obtain Firebase owner authentication token.")
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                if (continuation.isActive) continuation.resume(Result.failure(error))
-                return@suspendCancellableCoroutine
-            }
+    private suspend fun publishSocialPost(baseUrl: String, gatewayToken: String, platform: String, exactText: String): Result<String> {
+        val firebaseUser = FirebaseAuth.getInstance().currentUser
+            ?: return Result.failure(IllegalStateException("Sign in to the authorized Firebase owner account before social publishing."))
+        val firebaseIdToken = try {
+            firebaseUser.getIdToken(false).await().token
+                ?: throw IllegalStateException("Could not obtain Firebase owner authentication token.")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            return Result.failure(error)
+        }
+        return suspendCancellableCoroutine { continuation ->
             DeviceLinkManager.publishSocialPost(
                 baseUrl, gatewayToken, platform, exactText,
                 userConfirmed = true, confirmedPlatform = platform, confirmedText = exactText,
@@ -929,6 +925,7 @@ object ActionExecutor {
                 if (continuation.isActive) continuation.resume(response)
             }
         }
+    }
 
 
     private fun lookupContactWithFollowUp(context: Context, query: String): ContactLookupResult? {
