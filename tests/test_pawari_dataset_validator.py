@@ -52,6 +52,9 @@ class PawariDatasetValidatorTests(unittest.TestCase):
             result = validate_csv(path)
             self.assertTrue(result["ok"])
             self.assertEqual(result["training_eligible_count"], 1)
+            self.assertFalse(result["collection_minimum_met"])
+            self.assertFalse(result["model_release_allowed"])
+            self.assertEqual(result["eligible_profile_counts"]["pawari-balaghat-mp"], 1)
 
     def test_blank_consent_fails_closed(self):
         with tempfile.TemporaryDirectory() as td:
