@@ -446,7 +446,7 @@ const server = http.createServer(async (req, res) => {
       }
       const destination = intent.channel === 'whatsapp' ? `whatsapp:${intent.to}` : intent.to;
       const source = intent.channel === 'whatsapp' ? (from.startsWith('whatsapp:') ? from : `whatsapp:${from}`) : from;
-      const form = new URLSearchParams({ To: destination, From: source, Body: intent.text });
+      const form = new URLSearchParams({ To: destination, From: source, Body: intent.text, StatusCallback: String(process.env.PUBLIC_ORIGIN || '').replace(/\\/$/, '') + '/api/webhooks/twilio/status' });
       let upstream;
       try {
         upstream = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(process.env.TWILIO_ACCOUNT_SID)}/Messages.json`, {
@@ -460,7 +460,7 @@ const server = http.createServer(async (req, res) => {
         });
       } catch {
         await messageReplayGuard.markUnknown(intent.requestId, intent.fingerprint);
-        return json(res, 502, { error: 'Messaging provider outcome is unknown; check provider status before retrying with the same request.' });
+        return json(res, 502, { error: 'Messaging provider outcome is unknown; check provider status before retrying with the same request.', reason: 'provider_outcome_unknown', duplicate: true });
       }
       const response = await upstream.json().catch(() => ({}));
       if (!upstream.ok || !response.sid) {
@@ -469,7 +469,7 @@ const server = http.createServer(async (req, res) => {
         } else {
           await messageReplayGuard.markFailed(intent.requestId, intent.fingerprint);
         }
-        return json(res, 502, { error: String(response.message || 'Messaging provider rejected the message').slice(0, 240) });
+        return json(res, 502, { error: String(response.message || 'Messaging provider rejected the message').slice(0, 240), reason: upstream.status >= 500 || upstream.ok ? 'provider_outcome_unknown' : 'provider_rejected', duplicate: upstream.status >= 500 || upstream.ok });
       }
       await messageReplayGuard.markSent(intent.requestId, intent.fingerprint);
       return json(res, 200, {
