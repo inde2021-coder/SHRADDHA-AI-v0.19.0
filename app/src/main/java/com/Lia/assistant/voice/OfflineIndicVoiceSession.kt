@@ -113,7 +113,28 @@ class OfflineIndicVoiceSession(
                 if (!running.get() || sessionEpoch.get() != epoch) return@launch
                 PersistentChatMemory.record(context, "Assistant", answer)
                 onBrainResponse(answer)
-                onStatus("Offline " + language.label + " • Brain response ready")
+                // Offline recognition and reasoning remain local. Speak only with an explicitly
+                // installed local Shraddha/Piper voice pack; never fall back to Android or cloud TTS.
+                val voiceLanguage = when (language) {
+                    IndicConformerRuntime.Language.HINDI -> OfflineShraddhaVoiceRuntime.Language.HINDI
+                    IndicConformerRuntime.Language.MARATHI,
+                    IndicConformerRuntime.Language.SANSKRIT -> null
+                }
+                if (voiceLanguage == null) {
+                    onStatus("Offline " + language.label + " • text response ready; local branded voice pack is not available for this language")
+                } else {
+                    val voiceStatus = OfflineShraddhaVoiceRuntime.status(context, voiceLanguage)
+                    if (!voiceStatus.ready) {
+                        onStatus("Offline " + language.label + " • text response ready; " + voiceStatus.detail)
+                    } else {
+                        onStatus("Offline " + language.label + " • speaking with local Shraddha voice")
+                        OfflineShraddhaVoiceRuntime.speak(context, answer, voiceLanguage)
+                            .onFailure { failure ->
+                                onStatus("Offline text response ready; local voice playback failed: " +
+                                    (failure.localizedMessage ?: "unknown audio error"))
+                            }
+                    }
+                }
             } catch (error: Exception) {
                 // A decoder/LLM failure must not leave the microphone recording indefinitely.
                 // Stop first to invalidate queued segments and release AudioRecord, then surface it.
