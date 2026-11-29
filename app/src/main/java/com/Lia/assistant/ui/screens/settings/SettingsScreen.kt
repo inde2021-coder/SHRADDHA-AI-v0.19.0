@@ -586,6 +586,12 @@ private fun SettingsScreenContent(
                         onClick = { navController.navigate("forge") }
                     )
                     NovaSettingsRow(
+                        title = "YouTube Video Publishing",
+                        subtitle = "Upload videos with your own Google OAuth authorization",
+                        icon = Icons.Default.Build,
+                        onClick = { navController.navigate("youtube_publisher") }
+                    )
+                    NovaSettingsRow(
                         title = "CAD / 3D Export",
                         subtitle = "Import OBJ and export OBJ, STL or PLY locally",
                         icon = Icons.Default.Build,
