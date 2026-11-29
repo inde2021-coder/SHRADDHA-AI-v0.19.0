@@ -117,7 +117,7 @@ class OperatorPostconditionPolicyTest {
         )
         val sent = snapshot(
             element("Rahul", Rect(10, 10, 160, 50)),
-            element("Hello Rahul", Rect(0, 200, 300, 250))
+            element("Hello Rahul", Rect(0, 200, 300, 250), description = "You • Sent")
         )
         assertFalse(OperatorPostconditionPolicy.verify(step, before, stillInComposer))
         assertTrue(OperatorPostconditionPolicy.verify(step, before, sent))
@@ -132,7 +132,7 @@ class OperatorPostconditionPolicyTest {
             explicitlyAuthorizedByUser = true,
             requiredContextText = "Rahul"
         )
-        val sent = snapshot(element("Rahul", Rect(10, 10, 160, 50)), element("Hello Rahul", Rect(0, 200, 300, 250)))
+        val sent = snapshot(element("Rahul", Rect(10, 10, 160, 50)), element("Hello Rahul", Rect(0, 200, 300, 250), description = "You • Sent"))
         assertTrue(OperatorPostconditionPolicy.verify(step, before, sent))
         val composerOnly = snapshot(element("Rahul", Rect(10, 10, 160, 50)), element("Hello Rahul", Rect(0, 100, 300, 150), editable = true))
         assertFalse(OperatorPostconditionPolicy.verify(step, before, composerOnly))
