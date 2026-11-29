@@ -18,8 +18,23 @@ class IndicConformerDeviceSmokeTest {
         val status = IndicConformerRuntime.status(context, language)
         assumeTrue("${language.label} offline pack must be downloaded and SHA-256 verified first: ${status.detail}",
             status.availability == IndicConformerRuntime.Availability.READY)
-        val transcript = IndicConformerRuntime.transcribe(context, language, FloatArray(16_000))
-        assertNotNull(transcript)
+        // Silence is deliberately used as a deterministic, privacy-safe smoke input.
+        // The native recognizer may either return a transcript or correctly reject silence
+        // with the runtime's explicit "no words" validation. Both prove the model loaded
+        // and decode completed; native/model initialization errors must still fail the test.
+        val result = runCatching {
+            IndicConformerRuntime.transcribe(context, language, FloatArray(16_000))
+        }
+        val transcript = result.getOrNull()
+        if (transcript != null) {
+            assertNotNull(transcript)
+        } else {
+            val failure = result.exceptionOrNull()
+            org.junit.Assert.assertTrue(
+                "Native inference failed before transcript validation: ${failure?.message}",
+                failure?.message?.contains("returned no words", ignoreCase = true) == true
+            )
+        }
     }
 
     @Test fun hindiModelLoadsAndRunsOnDeviceWithoutNetworkFallback() {
