@@ -92,6 +92,7 @@ fun VisualLensScreen(navController: NavController) {
         mutableStateOf(context.getSharedPreferences(LiveEyesCameraService.AMBIENT_PREFS, android.content.Context.MODE_PRIVATE)
             .getBoolean(LiveEyesCameraService.PREF_LIVE_TRANSLATION_ENABLED, false))
     }
+    var liveTranslationText by remember { mutableStateOf("") }
 
     val controller = remember(context) {
         LifecycleCameraController(context).apply {
@@ -120,8 +121,9 @@ fun VisualLensScreen(navController: NavController) {
     }
     LaunchedEffect(context) {
         while (true) {
-            backgroundEyes = LiveEyesCameraService.getState(context) == LiveEyesCameraService.STATE_ACTIVE ||
-                LiveEyesCameraService.getState(context) == LiveEyesCameraService.STATE_STARTING
+            val state = LiveEyesCameraService.getState(context)
+            backgroundEyes = state == LiveEyesCameraService.STATE_ACTIVE || state == LiveEyesCameraService.STATE_STARTING
+            liveTranslationText = LiveEyesCameraService.getLatestTranslation(context)
             delay(700)
         }
     }
@@ -239,6 +241,14 @@ fun VisualLensScreen(navController: NavController) {
                     modifier = Modifier.align(Alignment.TopStart).padding(14.dp)
                         .clip(RoundedCornerShape(10.dp)).background(Color(0x99090D16)).padding(horizontal = 10.dp, vertical = 6.dp)
                 )
+                if (liveTranslationText.isNotBlank()) {
+                    Text(
+                        liveTranslationText,
+                        color = Color.White,
+                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                            .background(Color(0xDD090D16)).padding(horizontal = 14.dp, vertical = 12.dp)
+                    )
+                }
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Default.CameraAlt, contentDescription = null, tint = Color(0xFFBDA4FF))
