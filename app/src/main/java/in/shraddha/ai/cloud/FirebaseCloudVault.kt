@@ -297,7 +297,7 @@ class FirebaseCloudVault(private val context: Context) {
     }
 
 
-    /** Uploads an encrypted recovery bundle to Firebase Storage (up to 1.4 MB plaintext). */
+    /** Uploads a passphrase-encrypted device backup envelope to Firebase Storage (up to 2.1 MB before cloud encryption). */
     fun signInAndUploadStorageBundle(email: String, password: String, bundleJson: String): Result<String> = runCatching {
         require(bundleJson.isNotBlank() && bundleJson.length <= MAX_CLOUD_BACKUP_ENVELOPE_CHARS) {
             "Encrypted device backup must be 1-2,100,000 characters before cloud encryption."
