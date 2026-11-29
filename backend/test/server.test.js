@@ -130,7 +130,7 @@ test('provider catalog exposes only safe configuration, model and capability met
   assert.equal(JSON.stringify(body).includes('sk-test-openai-key'), false);
 });
 
-test('SMS and WhatsApp relay requires exact preview, E.164 recipient and a unique request ID', async () => {
+test('SMS and WhatsApp relay validates intent before requiring Firebase owner identity', async () => {
   const endpoint = `${baseUrl}/api/messages/send`;
   const headers = { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` };
   const base = { channel: 'whatsapp', to: '+919876543210', text: 'नमस्ते', preview: 'नमस्ते', confirmed: true, requestId: 'message_request_123456' };
@@ -146,24 +146,15 @@ test('SMS and WhatsApp relay requires exact preview, E.164 recipient and a uniqu
   assert.equal(invalidNumber.status, 400);
   assert.match((await invalidNumber.json()).error, /E.164/i);
 
-  const missingDurableStore = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(base) });
-  assert.equal(missingDurableStore.status, 503);
-  assert.match((await missingDurableStore.json()).error, /Durable message-send protection/);
-  const repeatedWithoutStore = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(base) });
-  assert.equal(repeatedWithoutStore.status, 503);
-  assert.match((await repeatedWithoutStore.json()).error, /Durable message-send protection/);
-
-  const conflictingIdWithoutStore = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify({ ...base, text: 'different message', preview: 'different message' }) });
-  assert.equal(conflictingIdWithoutStore.status, 503);
-
-  const smsWithoutStore = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify({ ...base, channel: 'sms', requestId: 'message_request_123458' }) });
-  assert.equal(smsWithoutStore.status, 503);
-
   const previewMismatch = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify({ ...base, requestId: 'message_request_123459', preview: 'edited preview' }) });
   assert.equal(previewMismatch.status, 400);
   assert.match((await previewMismatch.json()).error, /exact recipient and message preview/);
-});
 
+  // A valid intent must still stop at the verified Firebase owner boundary.
+  const validButUnauthenticated = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(base) });
+  assert.equal(validButUnauthenticated.status, 401);
+  assert.match((await validButUnauthenticated.json()).error, /Firebase user ID token/i);
+});
 test('Edesy call bridge readiness is private and reports missing external provisioning honestly', async () => {
   const denied = await fetch(`${baseUrl}/api/telephony/edesy/status`);
   assert.equal(denied.status, 401);
