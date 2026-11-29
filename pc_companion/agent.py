@@ -27,7 +27,7 @@ import websocket
 from PIL import Image, ImageTk
 
 from actions import execute_action
-from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, remote_action_approval_summary, claim_remote_action_id
+from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, remote_action_approval_summary, claim_remote_action_id, valid_remote_action_evidence
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
 from reconnect import reconnect_delay_ms
@@ -1370,7 +1370,7 @@ class PcCompanionApp:
                             result.get("rendered_polygon_fingerprint_matches") is True and
                             re.fullmatch(r"[a-fA-F0-9]{64}", before_fp) and
                             re.fullmatch(r"[a-fA-F0-9]{64}", after_fp)):
-                        evidence = {
+                        candidate_evidence = {
                             "contract_version": 1, "action_id": action_id,
                             "action_kind": action.get("kind", ""),
                             "target_application": str(result.get("target_application", ""))[:200],
@@ -1383,6 +1383,8 @@ class PcCompanionApp:
                             "record_id": str(result.get("record_id", ""))[:160],
                             "parent_record_id": str(result.get("plot_id", ""))[:160]
                         }
+                        if valid_remote_action_evidence(candidate_evidence, action_id, action.get("kind", "")):
+                            evidence = candidate_evidence
                 elif operation == "activate_map_tool":
                     ok = bool(result.get("tool_active_verified"))
                 elif operation == "add_awd_row":
