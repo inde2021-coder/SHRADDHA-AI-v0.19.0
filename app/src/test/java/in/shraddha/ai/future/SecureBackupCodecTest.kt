@@ -67,6 +67,16 @@ class SecureBackupCodecTest {
         }
     }
 
+    @Test fun clearsPassphraseWhenDecryptRejectsUnsupportedEnvelope() {
+        val passphrase = "correct horse battery".toCharArray()
+        try {
+            SecureBackupCodec.decrypt("SBA9.a.b.c", passphrase)
+            throw AssertionError("Unsupported envelope must fail")
+        } catch (_: IllegalArgumentException) {
+            assertTrue(passphrase.all { it == '\\u0000' })
+        }
+    }
+
     @Test fun rejectsWeakPassphrasesAndUnsupportedVersions() {
         try {
             SecureBackupCodec.encrypt("data", "short".toCharArray())
