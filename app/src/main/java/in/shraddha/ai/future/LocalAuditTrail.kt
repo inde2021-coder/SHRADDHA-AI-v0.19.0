@@ -22,9 +22,9 @@ class LocalAuditTrail(context: Context) {
         val arr = JSONArray(store.get(key).getOrThrow().ifBlank { "[]" })
         arr.put(JSONObject()
             .put("at", System.currentTimeMillis())
-            .put("event", event.take(80))
-            .put("outcome", outcome.take(40))
-            .put("detail", detail.take(240)))
+            .put("event", event.filterNot { it.isISOControl() }.take(80))
+            .put("outcome", outcome.filterNot { it.isISOControl() }.take(40))
+            .put("detail", detail.filterNot { it.isISOControl() }.take(240)))
         while (arr.length() > 300) arr.remove(0)
         store.put(key, arr.toString()).getOrThrow()
     }
@@ -35,7 +35,7 @@ class LocalAuditTrail(context: Context) {
         val arr = JSONArray(store.get(key).getOrThrow().ifBlank { "[]" })
         (0 until arr.length()).mapNotNull { i ->
             arr.optJSONObject(i)?.let {
-                "${it.optLong("at")} | ${it.optString("event")} | ${it.optString("outcome")} | ${it.optString("detail")}"
+                "${it.optLong("at")} | ${it.optString("event").filterNot { ch -> ch.isISOControl() }.take(80)} | ${it.optString("outcome").filterNot { ch -> ch.isISOControl() }.take(40)} | ${it.optString("detail").filterNot { ch -> ch.isISOControl() }.take(240)}"
             }
         }.joinToString("\n")
     }
