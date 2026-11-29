@@ -118,6 +118,51 @@ internal object BackupCoverageManifest {
         }
     }
 
+    /**
+     * A manifest must describe sections that are actually present in the decrypted payload.
+     * This prevents a truncated or hand-edited export from claiming complete portable coverage.
+     */
+    fun validatePayload(value: JSONObject, payload: JSONObject) {
+        validate(value)
+        val version = value.getInt("version")
+        val requiredKeys = linkedMapOf(
+            "assistant_settings" to listOf("settings", "assistantName"),
+            "knowledge_graph" to listOf("knowledgeGraph"),
+            "task_planner_and_daily_research" to listOf("tasks", "dailyBriefingEnabled", "dailyResearchEnabled", "dailyResearchTopics"),
+            "digital_twin_preferences" to listOf("digitalTwin"),
+            "conversation_memory_recap" to listOf("conversationMemoryEnabled", "conversationRecap"),
+            "audit_trail" to listOf("auditTrail"),
+            "personal_knowledge_documents" to listOf("personalKnowledgeDocuments"),
+            "personal_knowledge_timeline_skills_and_routines" to listOf("personalKnowledgeRecords"),
+            "akkps_plot_boundaries_and_gps_drafts" to listOf("akkpsLocalRecords"),
+            "main_brain_offline_task_queue" to listOf("mainBrainOfflineTasks"),
+            "device_people_care_and_task_records" to listOf("deviceUserRecords"),
+            "akkps_runner_module_inventory" to listOf("akkpsLocalRecords"),
+            "akkps_common_field_defaults" to listOf("akkpsLocalRecords"),
+            "expert_studio_results" to listOf("expertStudioResults"),
+            "project_lab_plans_and_workflows" to listOf("projectLabPlans", "projectWorkflowCheckpoints"),
+            "multi_agent_evidence" to listOf("multiAgentEvidence"),
+            "curriculum_progress" to listOf("curriculumProgress"),
+            "learned_app_profiles" to listOf("learnedAppProfiles"),
+            "personal_memory_records" to listOf("personalMemoryRecords"),
+            "consent_gated_people_memory" to listOf("peopleMemoryRecords"),
+            "operator_workflow_checkpoints" to listOf("operatorWorkflowCheckpoints")
+        )
+        val names = readNames(value, "included")
+        names.flatMap { requiredKeys[it].orEmpty() }.distinct().forEach { key ->
+            require(payload.has(key) && !payload.isNull(key)) {
+                "Backup manifest claims '$key' coverage, but the payload section is missing."
+            }
+        }
+        if (version >= 8 && "akkps_common_field_defaults" in names) {
+            val akkps = payload.optJSONObject("akkpsLocalRecords")
+                ?: error("AKKPS portable backup section is malformed.")
+            require(akkps.optInt("version", -1) >= 2 && akkps.optJSONObject("commonFields") != null) {
+                "Backup manifest claims AKKPS common defaults, but that payload is missing."
+            }
+        }
+    }
+
     private fun readNames(value: JSONObject, key: String): List<String> {
         val array = value.optJSONArray(key) ?: error("Backup coverage manifest '$key' list is missing.")
         require(array.length() in 1..32) { "Backup coverage manifest '$key' list is invalid." }
