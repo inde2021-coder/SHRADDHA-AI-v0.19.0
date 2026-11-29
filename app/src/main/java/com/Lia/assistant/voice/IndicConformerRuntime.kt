@@ -102,6 +102,7 @@ object IndicConformerRuntime {
 
     fun canDownload(language: Language): Boolean = packs.getValue(language).checksumsPinned
 
+    /** May hash large model artifacts; always call from Dispatchers.IO, never from UI composition. */
     fun status(context: Context, language: Language): Status {
         val pack = packs.getValue(language)
         if (!pack.checksumsPinned) return Status(language, Availability.CHECKSUM_NOT_PINNED,
@@ -117,6 +118,7 @@ object IndicConformerRuntime {
     }
 
     /** Downloads only files with source-controlled SHA-256 pins; .part is verified before rename. */
+    /** Performs blocking network/file work; callers must dispatch this method to IO. */
     @Synchronized
     fun download(context: Context, language: Language, onProgress: (String) -> Unit = {}) {
         val pack = packs.getValue(language)
