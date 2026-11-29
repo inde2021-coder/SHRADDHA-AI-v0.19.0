@@ -120,17 +120,27 @@ test('Mastodon origin rejects nonstandard HTTPS ports', () => {
 
 
 
-test('Telegram and Mastodon binary publishing intents accept only explicit image/video attachments', () => {
+test('Telegram, Mastodon and X binary publishing intents accept only supported media attachments', () => {
   for (const platform of ['telegram', 'mastodon']) {
     const base = { platform, text: 'caption', preview: 'caption', confirmed: true, mediaBase64: Buffer.from('fake-media-bytes').toString('base64'), mimeType: 'image/jpeg', fileName: 'upload.jpg', mediaKind: 'image' };
     assert.deepEqual(validatePublishIntent(base), { platform, text: 'caption', mediaKind: 'image' });
     assert.throws(() => validatePublishIntent({ ...base, mediaKind: 'unknown' }), /image or video/);
     assert.throws(() => validatePublishIntent({ ...base, mediaUrl: 'https://cdn.example.com/x.jpg' }), /cannot include a public media URL/);
   }
-  assert.throws(() => validatePublishIntent({
+  const xVideo = validatePublishIntent({
     platform: 'x', text: 'caption', preview: 'caption', confirmed: true,
     mediaBase64: Buffer.from('fake-media-bytes').toString('base64'), mimeType: 'video/mp4', mediaKind: 'video'
-  }), /X supports image attachments only/);
+  });
+  assert.deepEqual(xVideo, { platform: 'x', text: 'caption', mediaKind: 'video' });
+  const xGif = validatePublishIntent({
+    platform: 'x', text: 'caption', preview: 'caption', confirmed: true,
+    mediaBase64: Buffer.from('fake-gif').toString('base64'), mimeType: 'image/gif', mediaKind: 'gif'
+  });
+  assert.deepEqual(xGif, { platform: 'x', text: 'caption', mediaKind: 'gif' });
+  assert.throws(() => validatePublishIntent({
+    platform: 'x', text: 'caption', preview: 'caption', confirmed: true,
+    mediaBase64: Buffer.from('fake-media-bytes').toString('base64'), mimeType: 'video/quicktime', mediaKind: 'video'
+  }), /Media type and MIME type/);
   assert.throws(() => validatePublishIntent({
     platform: 'bluesky', text: 'caption', preview: 'caption', confirmed: true,
     mediaBase64: Buffer.from('fake-media-bytes').toString('base64'), mimeType: 'image/jpeg', mediaKind: 'image'
