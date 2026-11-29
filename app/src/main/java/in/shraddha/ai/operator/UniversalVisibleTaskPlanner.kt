@@ -149,8 +149,8 @@ object UniversalVisibleTaskPlanner {
                         return Result(error = "हर navigation step के लिए नई स्क्रीन पर दिखने वाला exact postcondition text आवश्यक है।")
                     }
                     if (action in setOf(OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD) &&
-                        snapshot.elements.none { it.scrollable }) {
-                        return Result(error = "स्क्रीन पर कोई observed scrollable area नहीं है; scroll अनुमान से नहीं किया जाएगा।")
+                        !screenMayHaveChanged && snapshot.elements.count { it.scrollable } != 1) {
+                        return Result(error = "वर्तमान स्क्रीन पर एक unique scrollable area नहीं मिला; scroll अनुमान से नहीं किया जाएगा।")
                     }
                 }
             }
