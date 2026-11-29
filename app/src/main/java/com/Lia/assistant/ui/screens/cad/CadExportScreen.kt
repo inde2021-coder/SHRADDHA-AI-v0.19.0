@@ -75,7 +75,7 @@ fun CadExportScreen(navController: NavController) {
                             }
                             context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(content) }
                                 ?: error("Could not write the selected destination.")
-                            content.length()
+                            content.length
                         }
                     }
                     result.onSuccess { status = "Export complete: ${selected.vertices.size} vertices, ${selected.triangles.size} faces (${it} characters)." }
