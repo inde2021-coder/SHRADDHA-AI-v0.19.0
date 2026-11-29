@@ -225,7 +225,7 @@ This section describes the current `integration/shraddha-complete-coding-v2` bra
 - Learned workflow steps require explicit observable postconditions. Missing/blank postconditions and screen changes alone remain review-required.
 
 ### Remaining implementation gaps (not to be represented as shipped)
-- YouTube official video publishing and X media upload; X text publishing is now integrated through the official API v2.
+- YouTube direct resumable video upload is now implemented in `YouTubeVideoPublisher` and exposed from Social Publisher through a dedicated screen; it requires a user-issued OAuth access token and is not part of scheduled publishing. X image upload is now implemented through the official API v2 media endpoint; X video upload remains unavailable. These are source integrations and still require CI plus authorized-account/device verification.
 - Full Matter commissioning/device discovery and vendor-neutral device control. The source includes a TLS MQTT topic bridge and an allowlisted Home Assistant REST adapter, but MQTT devices must follow the configured topic contract and are not automatically discovered or mapped into Home Assistant entities.
 - Complete app-builder pipeline, rendered AI video export, CAD/3D geometry authoring/export, dedicated business ERP, device-farm orchestration and signed plugin sandbox.
 - Full generic browser/app automation across arbitrary sites and controls. Login, CAPTCHA, payment, account-security changes and unsupported canvas/protected controls remain manual or blocked.
