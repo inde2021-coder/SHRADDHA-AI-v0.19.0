@@ -170,6 +170,9 @@ object IndicConformerRuntime {
     fun transcribe(context: Context, language: Language, pcm16kMono: FloatArray): String {
         require(pcm16kMono.isNotEmpty()) { "Audio is empty." }
         require(pcm16kMono.size <= 16_000 * 60) { "Audio segment is longer than 60 seconds." }
+        require(pcm16kMono.all { it.isFinite() && it in -1.0f..1.0f }) {
+            "Audio contains invalid or out-of-range PCM samples."
+        }
         val current = status(context, language)
         check(current.availability == Availability.READY) { current.detail }
         val dir = modelDirectory(context, language)
