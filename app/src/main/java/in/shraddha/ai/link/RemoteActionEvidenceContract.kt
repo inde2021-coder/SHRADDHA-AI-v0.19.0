@@ -1,0 +1,83 @@
+package `in`.shraddha.ai.link
+
+import org.json.JSONObject
+
+/**
+ * Versioned evidence envelope shared by Android and the Windows companion.
+ *
+ * Authentication proves who sent the report. This contract separately binds the report
+ * to one action and one observed target-application state. It does not turn a relay ACK
+ * or a companion assertion into Android-side independent verification.
+ */
+internal object RemoteActionEvidenceContract {
+    const val VERSION = 1
+    private val actionIdPattern = Regex("[A-Za-z0-9_-]{12,64}")
+    private val fingerprintPattern = Regex("[a-fA-F0-9]{64}")
+    private val allowedSources = setOf("windows_accessibility", "windows_browser_dom")
+    private val allowedKinds = setOf(
+        "VISIBLE_STATE_CHANGED", "MESSAGE_VISIBLE_IN_TARGET", "SENT_ITEM_VISIBLE",
+        "FORM_SUBMISSION_CONFIRMED", "RECORD_ID_CONFIRMED", "UPLOAD_RESPONSE_CONFIRMED",
+        "POST_RELOAD_STATE_CONFIRMED"
+    )
+
+    data class Evidence(
+        val actionId: String,
+        val actionKind: String,
+        val targetApplication: String,
+        val targetWindow: String,
+        val source: String,
+        val kind: String,
+        val observedAtEpochMs: Long,
+        val beforeFingerprint: String,
+        val afterFingerprint: String,
+        val stateSummary: String,
+        val recordId: String = "",
+        val parentRecordId: String = ""
+    )
+
+    fun parse(payload: JSONObject, expectedActionId: String, expectedActionKind: String): Evidence? {
+        val raw = payload.optJSONObject("evidence") ?: return null
+        if (raw.optInt("contract_version", -1) != VERSION) return null
+        val evidence = Evidence(
+            actionId = raw.optString("action_id"),
+            actionKind = raw.optString("action_kind"),
+            targetApplication = raw.optString("target_application").trim(),
+            targetWindow = raw.optString("target_window").trim(),
+            source = raw.optString("source"),
+            kind = raw.optString("kind"),
+            observedAtEpochMs = raw.optLong("observed_at_epoch_ms", -1L),
+            beforeFingerprint = raw.optString("before_fingerprint"),
+            afterFingerprint = raw.optString("after_fingerprint"),
+            stateSummary = raw.optString("state_summary"),
+            recordId = raw.optString("record_id"),
+            parentRecordId = raw.optString("parent_record_id")
+        )
+        return evidence.takeIf {
+            it.actionId == expectedActionId && actionIdPattern.matches(it.actionId) &&
+                it.actionKind == expectedActionKind && it.actionKind.length in 1..32 &&
+                it.targetApplication.length in 1..200 && it.targetWindow.length in 1..240 &&
+                it.source in allowedSources && it.kind in allowedKinds &&
+                it.observedAtEpochMs > 0L &&
+                fingerprintPattern.matches(it.beforeFingerprint) &&
+                fingerprintPattern.matches(it.afterFingerprint) &&
+                it.beforeFingerprint != it.afterFingerprint &&
+                it.stateSummary.isNotBlank() && it.stateSummary.length <= 1000 &&
+                it.recordId.length <= 160 && it.parentRecordId.length <= 160
+        }
+    }
+
+    fun toJson(evidence: Evidence): JSONObject = JSONObject()
+        .put("contract_version", VERSION)
+        .put("action_id", evidence.actionId)
+        .put("action_kind", evidence.actionKind)
+        .put("target_application", evidence.targetApplication)
+        .put("target_window", evidence.targetWindow)
+        .put("source", evidence.source)
+        .put("kind", evidence.kind)
+        .put("observed_at_epoch_ms", evidence.observedAtEpochMs)
+        .put("before_fingerprint", evidence.beforeFingerprint)
+        .put("after_fingerprint", evidence.afterFingerprint)
+        .put("state_summary", evidence.stateSummary)
+        .put("record_id", evidence.recordId)
+        .put("parent_record_id", evidence.parentRecordId)
+}
