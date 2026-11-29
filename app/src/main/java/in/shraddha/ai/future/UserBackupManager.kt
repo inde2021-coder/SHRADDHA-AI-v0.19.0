@@ -131,7 +131,7 @@ class UserBackupManager(context: Context) {
             .put("dailyResearchTopics", planner.getString(DailyBriefingResearchWorker.KEY_SAVED_TOPICS, "").orEmpty().take(1000))
             .put("conversationMemoryEnabled", memoryEnabled)
             .put("conversationRecap", if (memoryEnabled) PersistentChatMemory.recap(app).orEmpty() else "")
-            .put("auditTrail", LocalAuditTrail(app).exportText().getOrThrow().let { auditText -> auditText.substring(0, minOf(80_000, auditText.length)) })
+            .put("auditTrail", boundAuditExport(LocalAuditTrail(app).exportText().getOrThrow()))
             .put("personalKnowledgeDocuments", documentsJson)
             .put("expertStudioResults", expertJson)
             .put("projectLabPlans", projectPlansJson)
@@ -490,6 +490,21 @@ class UserBackupManager(context: Context) {
             )
         }
     }
+    /** Keeps complete, newest audit rows; never truncates a row into an unrestorable backup. */
+    private fun boundAuditExport(raw: String, maxChars: Int = 80_000): String {
+        if (raw.length <= maxChars) return raw
+        val rows = raw.lineSequence().filter { it.isNotBlank() }.toList()
+        val retained = ArrayDeque<String>()
+        var total = 0
+        for (row in rows.asReversed()) {
+            val added = row.length + if (retained.isEmpty()) 0 else 1
+            if (total + added > maxChars) break
+            retained.addFirst(row)
+            total += added
+        }
+        return retained.joinToString("\\n")
+    }
+
     private fun cancelTaskAlarms(tasks: JSONArray) {
         val alarm = app.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         for (index in 0 until tasks.length()) {
