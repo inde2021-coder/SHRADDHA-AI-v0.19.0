@@ -21,6 +21,7 @@ import com.Lia.assistant.forge.ForgeController
 import com.Lia.assistant.agent.social.SocialShareHandoff
 import com.Lia.assistant.ui.screens.about.AboutScreen
 import com.Lia.assistant.ui.screens.agents.AgentCouncilScreen
+import com.Lia.assistant.ui.screens.agents.OfflineTaskHandoffScreen
 import com.Lia.assistant.ui.screens.chat.ChatScreen
 import com.Lia.assistant.ui.screens.debug.DebugScreen
 import com.Lia.assistant.ui.screens.devices.DeviceCenterScreen
@@ -132,6 +133,7 @@ fun NovaApp(appState: NovaAppState) {
                     composable("about") { AboutScreen(navController) }
                     composable("debug") { DebugScreen(navController) }
                     composable("forge") { ForgeScreen(navController) }
+                    composable("offline_task_handoff") { OfflineTaskHandoffScreen(navController) }
                     composable("agent_council") {
                         AgentCouncilScreen(
                             onBack = { navController.popBackStack() },
