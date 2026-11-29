@@ -230,6 +230,7 @@ object VoiceSessionManager {
                 _state.value = NovaOrbState.ERROR
                 _isActive.value = false
                 _muted.value = true
+                VoiceForegroundService.stop(application)
                 return@launch
             }
             if (status.availability != IndicConformerRuntime.Availability.READY) {
@@ -238,6 +239,7 @@ object VoiceSessionManager {
                 _state.value = NovaOrbState.ERROR
                 _isActive.value = false
                 _muted.value = true
+                VoiceForegroundService.stop(application)
                 return@launch
             }
 
