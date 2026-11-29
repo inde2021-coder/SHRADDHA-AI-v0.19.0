@@ -54,6 +54,7 @@ Pending:
 - Android UI exposes paired-PC translation and result copy. This is a PC-assisted offline path, not an Android-native offline model. Actual local checkpoint files, runtime compatibility, and end-to-end device validation remain prerequisites.
 - Added the actual paired-PC translation controls to the Android Device Center: bounded text input, source/target language codes, trusted-online-peer gating, request submission, response display and copy. Windows decline responses now also echo the exact source/target pair so Android's strict response policy can accept a legitimate declined request. This closes a protocol/UI mismatch discovered during integration review.
 - Hardened Android response correlation: each pending request now records peer, creation time, source language and target language. A response is accepted only when all four match, its ID is valid, its age is within ten minutes, and its success/error payload is bounded. The pending entry is atomically consumed only after validation; a mismatched peer cannot consume another request. Added JVM policy tests for peer/language mismatch, expiry, malformed IDs and payload bounds.
+- Pending-request cleanup now removes both expired and future-dated entries (for example after a device wall-clock rollback), so invalid requests cannot occupy the 20-request capacity indefinitely. Expired/future entries are also removed when explicitly consumed.
 
 ## Module 5 — Marathi offline ASR
 
