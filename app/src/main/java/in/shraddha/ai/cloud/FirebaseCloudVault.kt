@@ -323,6 +323,8 @@ class FirebaseCloudVault(private val context: Context) {
                     "Encrypted cloud backup exceeds the 3 MB Storage limit."
                 }
                 val now = System.currentTimeMillis()
+                val checksum = MessageDigest.getInstance("SHA-256").digest(bytes)
+                    .joinToString("") { "%02x".format(it) }
                 val revisionId = "backup_${now}_${UUID.randomUUID().toString().take(8)}"
                 val storagePath = "users/${user.uid}/backups/${revisionId}.enc"
                 val storage = FirebaseStorage.getInstance(app)
@@ -330,17 +332,19 @@ class FirebaseCloudVault(private val context: Context) {
                 objectRef = uploadRef
                 val metadata = StorageMetadata.Builder()
                     .setContentType("application/octet-stream")
-                    .setCustomMetadata("format", "AES-256-GCM/PBKDF2-SHA256-v1")
+                    .setCustomMetadata("format", "AES-256-GCM/PBKDF2-SHA256-v2")
                     .setCustomMetadata("updatedAt", now.toString())
+                    .setCustomMetadata("sha256", checksum)
                     .build()
                 uploadRef.putBytes(bytes, metadata).await()
                 uploaded = true
                 val collection = FirebaseFirestore.getInstance(app).collection("users").document(user.uid).collection("storage_backups")
                 collection.document(revisionId).set(mapOf(
                     "storagePath" to storagePath,
-                    "format" to "AES-256-GCM/PBKDF2-SHA256-v1",
+                    "format" to "AES-256-GCM/PBKDF2-SHA256-v2",
                     "updatedAt" to now,
-                    "sizeBytes" to bytes.size.toLong()
+                    "sizeBytes" to bytes.size.toLong(),
+                    "sha256" to checksum
                 )).await()
                 metadataSaved = true
                 // Retention cleanup must never invalidate a successfully saved new revision.
@@ -402,8 +406,16 @@ class FirebaseCloudVault(private val context: Context) {
             if (!metadata.exists()) return@runBlocking null
             val storagePath = metadata.getString("storagePath") ?: error("Storage path is missing")
             require(storagePath == "users/${user.uid}/backups/${revisionId}.enc")
-            require(metadata.getString("format") == "AES-256-GCM/PBKDF2-SHA256-v1") {
+            val format = metadata.getString("format")
+            require(format == "AES-256-GCM/PBKDF2-SHA256-v1" ||
+                format == "AES-256-GCM/PBKDF2-SHA256-v2") {
                 "Storage backup record format is missing or unsupported."
+            }
+            val expectedChecksum = metadata.getString("sha256")
+            if (format == "AES-256-GCM/PBKDF2-SHA256-v2") {
+                require(expectedChecksum?.matches(Regex("[a-f0-9]{64}")) == true) {
+                    "Storage backup checksum is missing or invalid."
+                }
             }
             val size = metadata.getLong("sizeBytes") ?: error("Storage backup size is missing")
             val updatedAt = metadata.getLong("updatedAt") ?: error("Storage backup timestamp is missing")
@@ -413,7 +425,12 @@ class FirebaseCloudVault(private val context: Context) {
             val storageRef = FirebaseStorage.getInstance(app).reference.child(storagePath)
             val objectMetadata = storageRef.metadata.await()
             require(objectMetadata.contentType == "application/octet-stream")
-            require(objectMetadata.getCustomMetadata("format") == "AES-256-GCM/PBKDF2-SHA256-v1")
+            require(objectMetadata.getCustomMetadata("format") == format)
+            if (format == "AES-256-GCM/PBKDF2-SHA256-v2") {
+                require(objectMetadata.getCustomMetadata("sha256") == expectedChecksum) {
+                    "Storage object checksum does not match Firestore metadata."
+                }
+            }
             require(objectMetadata.getCustomMetadata("updatedAt") == updatedAt.toString()) {
                 "Storage object timestamp does not match Firestore metadata."
             }
@@ -423,6 +440,13 @@ class FirebaseCloudVault(private val context: Context) {
                 require(bytes.size.toLong() == size) { "Downloaded backup size does not match metadata" }
                 require(bytes.all { (it.toInt() and 0xff) in 0x21..0x7e }) {
                     "Downloaded encrypted backup contains invalid envelope characters."
+                }
+                if (format == "AES-256-GCM/PBKDF2-SHA256-v2") {
+                    val actualChecksum = MessageDigest.getInstance("SHA-256").digest(bytes)
+                        .joinToString("") { "%02x".format(it) }
+                    require(actualChecksum == expectedChecksum) {
+                        "Downloaded cloud backup failed its SHA-256 integrity check."
+                    }
                 }
                 decrypt(String(bytes, StandardCharsets.US_ASCII), password, MAX_CLOUD_STORAGE_ENCRYPTED_CHARS)
             } finally {
