@@ -2778,11 +2778,15 @@ Return exact JSON only. Do not include prose or markdown."""
                 o?.optBoolean("serverFailure") == true || o?.optBoolean("failed") == true -> "AKKPS API/UI ने error दिया। Record saved नहीं माना गया।"
                 o?.optBoolean("serverSuccess") == true -> {
                     // Save only district/block/tehsil after the server confirms a record ID.
-                    AkkpsLocalCommonFieldMemory.rememberVerified(
+                    val defaultsSaved = AkkpsLocalCommonFieldMemory.rememberVerified(
                         this,
                         expectedValues.filter { AkkpsLocalCommonFieldMemory.isReusableCommonField(it.first) }
-                    )
-                    "AKKPS server ने success response और Record ID ${o.optString("recordId")} दिया। Server response verified।"
+                    ).isSuccess
+                    if (defaultsSaved) {
+                        "AKKPS server ने success response और Record ID ${o.optString("recordId")} दिया। Server response verified।"
+                    } else {
+                        "AKKPS record server पर verified है, लेकिन local district/block/tehsil defaults save नहीं हुए। पुराने defaults सुरक्षित रखे गए।"
+                    }
                 }
                 !o?.optString("notice").isNullOrBlank() && o?.optBoolean("identity") == true ->
                     "AKKPS UI success notice और record values दिखे, लेकिन server Record ID नहीं मिला। Save अभी fully verified नहीं है।"
