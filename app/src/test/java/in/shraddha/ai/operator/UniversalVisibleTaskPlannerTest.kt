@@ -46,10 +46,9 @@ class UniversalVisibleTaskPlannerTest {
         assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(bad, "delete file", snapshot).error)
     }
     @Test fun permitsExplicitSingleRecipientSendOnlyWithExactTypedMessage() {
-        val messagingScreen = snapshot.copy(elements = snapshot.elements + listOf(
-            ScreenElement("rahul", "Rahul", "", "TextView", Rect(0,100,100,140), true, false, false, false),
-            ScreenElement("message", "", "Message", "EditText", Rect(0,150,100,190), false, true, false, false, hintText = "Message"),
-            ScreenElement("send", "Send", "", "Button", Rect(0,200,100,240), true, false, false, false)
+        // The composer and Send control appear only after the recipient is selected.
+        val messagingScreen = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "rahul", "Rahul", "", "TextView", Rect(0,100,100,140), true, false, false, false
         ))
         val json = """{"steps":[
             {"action":"CLICK_TEXT","target":"Rahul","expectedVisibleText":"Message"},
