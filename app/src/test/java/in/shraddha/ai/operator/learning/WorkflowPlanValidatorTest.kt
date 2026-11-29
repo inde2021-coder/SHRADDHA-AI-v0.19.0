@@ -24,7 +24,7 @@ class WorkflowPlanValidatorTest {
     @Test fun acceptsSupportedPlanWithExplicitTargets() {
         val result = WorkflowPlanValidator.validate(
             "com.example.crm", "Save customer",
-            listOf(step(), step("step-2", "BACK", "", "", expected = "")),
+            listOf(step(), step("step-2", "BACK", "", "", expected = "Previous screen")),
             emptyMap()
         )
         assertTrue(result.valid)
@@ -63,6 +63,14 @@ class WorkflowPlanValidatorTest {
                 step(id = "step-2", action = "TYPE", role = "input", label = "OTP", input = "otp")
             ),
             mapOf("otp" to "123456")
+        )
+        assertFalse(result.valid)
+    }
+
+    @Test fun rejectsStepWithoutObservablePostcondition() {
+        val result = WorkflowPlanValidator.validate(
+            "com.example.crm", "Unverifiable navigation",
+            listOf(step(action = "BACK", role = "", label = "", expected = "")), emptyMap()
         )
         assertFalse(result.valid)
     }
