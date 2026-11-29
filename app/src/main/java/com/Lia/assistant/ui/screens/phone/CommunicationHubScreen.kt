@@ -1,6 +1,7 @@
 package com.Lia.assistant.ui.screens.phone
 
 import android.content.Intent
+import com.Lia.assistant.action.MessageReviewActivity
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,20 +35,15 @@ import com.Lia.assistant.ui.components.NovaGlassCard
 import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
-import `in`.shraddha.ai.social.MessageSendClient
-import `in`.shraddha.ai.social.MessageSendException
-import kotlinx.coroutines.launch
 
 @Composable
 fun CommunicationHubScreen(navController: NavController) {
     val context = LocalContext.current
     val colors = LocalNovaColors.current
-    val scope = rememberCoroutineScope()
     var channel by remember { mutableStateOf("whatsapp") }
     var recipient by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var confirmed by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("SMS/WhatsApp messages are sent only after you review and confirm the exact recipient and text.") }
 
     Column(
@@ -66,8 +61,8 @@ fun CommunicationHubScreen(navController: NavController) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("CHANNEL", color = colors.accent)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = channel == "whatsapp", onClick = { channel = "whatsapp"; confirmed = false }, enabled = !busy, label = { Text("WhatsApp") })
-                    FilterChip(selected = channel == "sms", onClick = { channel = "sms"; confirmed = false }, enabled = !busy, label = { Text("SMS") })
+                    FilterChip(selected = channel == "whatsapp", onClick = { channel = "whatsapp"; confirmed = false }, enabled = true, label = { Text("WhatsApp") })
+                    FilterChip(selected = channel == "sms", onClick = { channel = "sms"; confirmed = false }, enabled = true, label = { Text("SMS") })
                 }
                 OutlinedTextField(
                     value = recipient,
@@ -86,37 +81,31 @@ fun CommunicationHubScreen(navController: NavController) {
                 )
                 Text("${message.length}/4000 • E.164 number required", color = colors.textSecondary)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = confirmed, onCheckedChange = { confirmed = it }, enabled = !busy)
-                    Text("I reviewed this exact recipient and message and authorize sending.", color = colors.textSecondary)
+                    Checkbox(checked = confirmed, onCheckedChange = { confirmed = it }, enabled = true)
+                    Text("I reviewed this exact recipient and message and authorize opening the final review.", color = colors.textSecondary)
                 }
                 NovaButton(
-                    text = if (busy) "SENDING…" else "CONFIRM & SEND ${channel.uppercase()}",
-                    enabled = !busy && confirmed && recipient.isNotBlank() && message.isNotBlank(),
+                    text = "OPEN FINAL MESSAGE REVIEW",
+                    enabled = confirmed && recipient.trim().matches(Regex("^\\\\+[1-9][0-9]{7,14}$")) && message.isNotBlank(),
                     onClick = {
-                        if (busy || !confirmed) return@NovaButton
-                        busy = true
-                        scope.launch {
-                            val result = runCatching {
-                                MessageSendClient.send(context, channel, recipient, message, exactPreviewConfirmed = confirmed)
-                            }
-                            result.onSuccess { receipt ->
-                                status = "Provider accepted the message. Channel: ${receipt.optString("channel")} • Status: ${receipt.optString("providerStatus")} • Reference: ${receipt.optString("messageId")}"
-                                confirmed = false
-                            }.onFailure { error ->
-                                status = if (error is MessageSendException && error.requiresManualReview) {
-                                    "OUTCOME NEEDS REVIEW: ${error.message} Do not create a new request ID or send a duplicate."
-                                } else {
-                                    "Not confirmed as sent: ${error.message ?: "Messaging service unavailable."}"
-                                }
-                            }
-                            busy = false
+                        if (!confirmed) return@NovaButton
+                        val review = Intent(context, MessageReviewActivity::class.java).apply {
+                            putExtra(MessageReviewActivity.EXTRA_CHANNEL, channel)
+                            putExtra(MessageReviewActivity.EXTRA_RECIPIENT, recipient.trim())
+                            putExtra(MessageReviewActivity.EXTRA_BODY, message)
                         }
+                        runCatching { context.startActivity(review) }
+                            .onSuccess {
+                                confirmed = false
+                                status = "Final review opened. Provider send happens only after the separate confirmation on that screen."
+                            }
+                            .onFailure { status = "Could not open final review: ${it.message ?: "unknown error"}" }
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(status, color = colors.textSecondary)
                 Text(
-                    "Sending requires the backend gateway, Firebase replay protection and Twilio channel credentials. WhatsApp delivery may also depend on approved templates and the recipient's messaging window.",
+                    "Final review uses the one-time approval and Firebase-authenticated provider gateway. Delivery may depend on Twilio credentials, WhatsApp templates and recipient messaging window. WhatsApp delivery may also depend on approved templates and the recipient's messaging window.",
                     color = colors.textSecondary
                 )
             }
