@@ -20,16 +20,17 @@ Pending:
 ## Module 3 — Offline TTS
 
 Implemented in source:
-- Windows companion has a local IndicF5 adapter for Hindi and Marathi, loading only user-installed local checkpoints.
-- Reference-voice synthesis requires explicit consent from the voice owner, a local reference clip and its exact transcript.
-- Android's current `ShraddhaSpeechClient` is a consent-gated HTTPS gateway client; it is not an offline TTS engine and has no Google/Android TTS fallback.
-- The capability catalog correctly marks Hindi, Marathi, Sanskrit and English Android TTS as not integrated until actual local voice runtimes and model packs are delivered.
+- Android `OfflineShraddhaVoiceRuntime` uses sherpa-onnx Piper/VITS on CPU for Hindi, Marathi, Sanskrit and English voice-pack profiles.
+- Voice packs are imported explicitly from a user-selected folder into app-private storage; model weights are not bundled or downloaded implicitly.
+- Offline Indic conversation calls the local TTS runtime only when the matching local pack is installed and its stored pack fingerprint still matches. Stop/cancel invalidates playback; no Google/Android TTS or cloud fallback is used.
+- The Voice screen exposes per-language local voice-pack import and status.
+- Import now requires `voice-pack.json` to list every payload file and its SHA-256. Missing, extra, malformed or mismatched hashes are rejected before pack activation.
+- Added the voice-pack folder/manifest format and trust/licensing guidance in `ANDROID-OFFLINE-VOICE-PACK-FORMAT.md`.
 
 Pending:
-- Android-native offline TTS runtime and signed/checksummed voice-pack import are not implemented yet.
-- Licensed Hindi/Marathi/Sanskrit/English voice model files must be supplied and integrated; IndicF5 reference voice cloning is not a substitute for a general multi-language offline TTS model.
-- Native-speaker pronunciation, intelligibility and latency checks are required before claiming language quality.
-- The Windows IndicF5 adapter is currently Hindi/Marathi only; it does not provide English, Sanskrit or Pawari TTS.
+- Licensed, publisher-authenticated Hindi, Marathi, Sanskrit and English voice packs still need to be supplied and imported; a manifest's self-declared hashes alone do not authenticate its publisher.
+- Native-speaker pronunciation, intelligibility, memory and latency checks are required before claiming language quality.
+- Sanskrit pronunciation needs specialist review. Pawari TTS remains blocked on community-specific consented data and review.
 
 ## Module 4 — Offline Translation
 
