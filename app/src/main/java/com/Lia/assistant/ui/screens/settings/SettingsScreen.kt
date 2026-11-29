@@ -572,6 +572,22 @@ private fun SettingsScreenContent(
         }
 
         SettingsGroupHeader(
+            title = "AI Automation",
+            expanded = expandedSettingsGroup == "AI Automation",
+            onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "AI Automation") null else "AI Automation" }
+        )
+        if (expandedSettingsGroup == "AI Automation") {
+            NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                NovaSettingsRow(
+                    title = "Offline Task Handoff",
+                    subtitle = "Queue, track and cancel background AI work",
+                    icon = Icons.Default.Build,
+                    onClick = { navController.navigate("offline_task_handoff") }
+                )
+            }
+        }
+
+        SettingsGroupHeader(
             title = "Creation & 3D Tools",
             expanded = expandedSettingsGroup == "Creation & 3D Tools",
             onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "Creation & 3D Tools") null else "Creation & 3D Tools" }
