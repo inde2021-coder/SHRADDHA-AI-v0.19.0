@@ -90,13 +90,23 @@ class MessageReviewActivity : Activity() {
                                     status.text = "Provider receipt: ${receipt.status.ifBlank { "accepted" }} • ID: ${receipt.messageId.take(32)}"
                                     sendButton.isEnabled = false
                                 }.onFailure { error ->
-                                    status.text = "Provider से भेजना पुष्ट नहीं हुआ: ${error.localizedMessage ?: "network/provider error"}"
-                                    fallbackChannel = channel
-                                    fallbackRecipient = recipient
-                                    fallbackBody = body
-                                    fallbackButton.visibility = android.view.View.VISIBLE
-                                    sendButton.isEnabled = true
-                                    sending = false
+                                    val ambiguous = error is ProviderMessageClient.SendFailure && error.requiresManualReview
+                                    status.text = if (ambiguous) {
+                                        "भेजने का परिणाम अभी स्पष्ट नहीं है। Provider status callback / console जाँचें। Duplicate से बचने के लिए अभी दोबारा न भेजें।\n${error.localizedMessage ?: "Manual review required."}"
+                                    } else {
+                                        "Provider से भेजना पुष्ट नहीं हुआ: ${error.localizedMessage ?: "network/provider error"}"
+                                    }
+                                    if (ambiguous) {
+                                        fallbackButton.visibility = android.view.View.GONE
+                                        sendButton.isEnabled = false
+                                    } else {
+                                        fallbackChannel = channel
+                                        fallbackRecipient = recipient
+                                        fallbackBody = body
+                                        fallbackButton.visibility = android.view.View.VISIBLE
+                                        sendButton.isEnabled = true
+                                        sending = false
+                                    }
                                 }
                             }
                         }.start()
