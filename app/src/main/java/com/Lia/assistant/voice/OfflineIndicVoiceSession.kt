@@ -129,6 +129,9 @@ class OfflineIndicVoiceSession(
                     } else {
                         onStatus("Offline " + language.label + " • speaking with local Shraddha voice")
                         OfflineShraddhaVoiceRuntime.speak(context, answer, voiceLanguage)
+                            .onSuccess {
+                                onStatus("Offline " + language.label + " • Brain response ready")
+                            }
                             .onFailure { failure ->
                                 onStatus("Offline text response ready; local voice playback failed: " +
                                     (failure.localizedMessage ?: "unknown audio error"))
