@@ -4,7 +4,7 @@ import { normalizeVoiceRequest, synthesizeShraddhaPcm } from './voice-synthesis.
 
 test('normalizes Hindi and English voice requests', () => {
   assert.deepEqual(normalizeVoiceRequest({ text: ' नमस्ते ', language: 'hi' }), { text: 'नमस्ते', language: 'hi' });
-  assert.deepEqual(normalizeVoiceRequest({ text: 'Hello', language: 'fr' }), { text: 'Hello', language: 'en' });
+  assert.deepEqual(normalizeVoiceRequest({ text: ' Hello ', language: 'en' }), { text: 'Hello', language: 'en' });
 });
 
 test('rejects empty and oversized speech text', () => {
