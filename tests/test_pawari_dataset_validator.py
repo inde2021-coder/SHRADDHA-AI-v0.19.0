@@ -2,8 +2,11 @@ import csv
 import tempfile
 import unittest
 import wave
+import sys
 from pathlib import Path
 
+# Direct script execution sets sys.path[0] to tests/, not the repository root.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.pawari_dataset_validator import validate_csv
 
 HEADERS = [
