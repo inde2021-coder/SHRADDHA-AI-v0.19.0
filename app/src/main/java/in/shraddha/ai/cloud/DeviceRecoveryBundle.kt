@@ -74,8 +74,13 @@ object DeviceRecoveryBundle {
             .put("memory", memory)
             .put("preferences", JSONObject().put("activeProject", project).put("digitalTwin", twin).put("knowledgeGraph", graph))
             .toString()
-        require(bundle.length <= maxCharacters) {
-            "Selected recovery bundle exceeds the 100 KB Firestore limit; remove older records first."
+        val encoded = bundle.toByteArray(Charsets.UTF_8)
+        try {
+            require(encoded.size <= maxCharacters) {
+                "Selected recovery bundle exceeds the 100 KB Firestore limit; remove older records first."
+            }
+        } finally {
+            encoded.fill(0)
         }
         bundle
     }
@@ -157,6 +162,12 @@ object DeviceRecoveryBundle {
 
     private fun parse(raw: String): Parsed {
         require(raw.isNotBlank() && raw.length <= MAX_BUNDLE_CHARS) { "Recovery bundle is empty or too large" }
+        val encoded = raw.toByteArray(Charsets.UTF_8)
+        try {
+            require(encoded.size <= MAX_BUNDLE_CHARS) { "Recovery bundle exceeds the UTF-8 size limit" }
+        } finally {
+            encoded.fill(0)
+        }
         val root = JSONObject(raw)
         val version = root.optInt("version", -1)
         require(version == 1 || version == 2) { "Unsupported recovery bundle version" }
