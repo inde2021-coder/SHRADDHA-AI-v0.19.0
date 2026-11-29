@@ -218,9 +218,11 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         forward: Boolean,
         expectedId: String? = null,
         expectedClassName: String? = null,
-        expectedBounds: Rect? = null
+        expectedBounds: Rect? = null,
+        expectedPackage: String? = null
     ): Boolean {
         val root = rootInActiveWindow ?: return false
+        if (!expectedPackage.isNullOrBlank() && root.packageName?.toString() != expectedPackage) return false
         val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
         val candidates = mutableListOf<AccessibilityNodeInfo>()
         queue.add(root)
@@ -517,13 +519,15 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         fun scrollForward(
             expectedId: String? = null,
             expectedClassName: String? = null,
-            expectedBounds: Rect? = null
-        ): Boolean = active?.performObservedScroll(true, expectedId, expectedClassName, expectedBounds) == true
+            expectedBounds: Rect? = null,
+            expectedPackage: String? = null
+        ): Boolean = active?.performObservedScroll(true, expectedId, expectedClassName, expectedBounds, expectedPackage) == true
         fun scrollBackward(
             expectedId: String? = null,
             expectedClassName: String? = null,
-            expectedBounds: Rect? = null
-        ): Boolean = active?.performObservedScroll(false, expectedId, expectedClassName, expectedBounds) == true
+            expectedBounds: Rect? = null,
+            expectedPackage: String? = null
+        ): Boolean = active?.performObservedScroll(false, expectedId, expectedClassName, expectedBounds, expectedPackage) == true
         fun goBack(): Boolean = active?.performGlobalAction(GLOBAL_ACTION_BACK) == true
     }
 }
