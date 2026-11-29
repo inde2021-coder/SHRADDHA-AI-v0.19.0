@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Animation
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Key
@@ -557,6 +558,12 @@ private fun SettingsScreenContent(
                     subtitle = "Start a voice session • mute or end it anytime",
                     icon = Icons.Default.VolumeUp,
                     onClick = { navController.navigate("voice") }
+                )
+                NovaSettingsRow(
+                    title = "WhatsApp, SMS & Calls",
+                    subtitle = "Review and confirm messages or open the phone dialer",
+                    icon = Icons.Default.Call,
+                    onClick = { navController.navigate("communication_hub") }
                 )
             }
         }
