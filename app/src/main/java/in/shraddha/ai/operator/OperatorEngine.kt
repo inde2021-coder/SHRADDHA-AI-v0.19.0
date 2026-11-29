@@ -168,7 +168,8 @@ class OperatorEngine(
         val ok = when (step.action) {
             OperatorActionType.OPEN_APP -> ShraddhaAccessibilityService.openApp(step.target)
             OperatorActionType.CLICK_TEXT -> ShraddhaAccessibilityService.clickVisibleText(
-                step.target, clickTarget?.id, clickTarget?.className, clickTarget?.bounds
+                step.target, clickTarget?.id, clickTarget?.className, clickTarget?.bounds,
+                clickTarget?.packageName
             )
             OperatorActionType.SELECT_FILE -> ShraddhaAccessibilityService.selectFileInPicker(step.target) { fresh ->
                 if (cancelled || fresh == null) false else {
