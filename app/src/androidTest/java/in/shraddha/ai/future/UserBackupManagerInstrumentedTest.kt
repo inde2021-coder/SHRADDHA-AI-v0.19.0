@@ -279,6 +279,19 @@ class UserBackupManagerInstrumentedTest {
             assertTrue(task.error.orEmpty().contains("was not resumed or replayed"))
             assertEquals("user-authored task details", task.task.payload)
 
+            val localPending = SharedTaskScheduler()
+            localPending.submitAll(listOf(
+                SharedTaskScheduler.Task(id = "rollback_pending_001", title = "Local rollback task")
+            ))
+            store.save(localPending.snapshot())
+            val localSnapshot = store.snapshotForRollback().getOrThrow()
+            store.restoreFromBackup(JSONArray()).getOrThrow()
+            store.restoreSnapshotForRollback(localSnapshot).getOrThrow()
+            assertEquals(
+                SharedTaskScheduler.State.PENDING,
+                store.load().single { it.task.id == "rollback_pending_001" }.state
+            )
+
             val running = SharedTaskScheduler()
             running.submitAll(listOf(
                 SharedTaskScheduler.Task(id = "interrupted_task_001", title = "Interrupted task")
