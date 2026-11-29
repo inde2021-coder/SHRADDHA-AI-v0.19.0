@@ -19,6 +19,22 @@ class ProjectPlanStore(context: Context) {
         }.sortedByDescending { it.createdAt }
     }
 
+    /** Snapshot and atomically replace the complete Project Lab plan collection. */
+    @Synchronized
+    fun exportForBackup(): Result<List<ProjectPlan>> = loadAll()
+
+    @Synchronized
+    fun restoreFromBackup(plans: List<ProjectPlan>): Result<Unit> = runCatching {
+        require(plans.size <= MAX_PLANS) { "Backup contains too many Project Lab plans." }
+        require(plans.map { it.id }.distinct().size == plans.size) { "Backup contains duplicate Project Lab plan IDs." }
+        plans.forEach(::validate)
+        val values = linkedMapOf<String, String>()
+        plans.forEach { values[key(it.id)] = encode(it) }
+        values[INDEX_KEY] = JSONArray(plans.sortedByDescending { it.createdAt }.map { it.id }).toString()
+        val oldKeys = readIndex().map(::key).toSet()
+        store.putAllAndRemove(values, oldKeys - values.keys).getOrThrow()
+    }
+
     @Synchronized
     fun save(plan: ProjectPlan): Result<List<ProjectPlan>> = runCatching {
         validate(plan)
