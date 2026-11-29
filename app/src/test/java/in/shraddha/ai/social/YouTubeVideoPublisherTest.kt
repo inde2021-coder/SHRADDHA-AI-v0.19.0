@@ -28,4 +28,12 @@ class YouTubeVideoPublisherTest {
         assertEquals("unlisted", json.getJSONObject("status").getString("privacyStatus"))
         assertEquals("Shraddha", json.getJSONObject("snippet").getJSONArray("tags").getString(0))
     }
+    @Test fun resumableUploadRequiresAndBoundsServerAcknowledgedRange() {
+        assertEquals(8_388_608L, YouTubeVideoPublisher.nextOffsetFromRange("bytes=0-8388607", 0L, 8 * 1024 * 1024))
+        assertEquals(4_194_304L, YouTubeVideoPublisher.nextOffsetFromRange("bytes=0-4194303", 0L, 8 * 1024 * 1024))
+        assertFalse(runCatching { YouTubeVideoPublisher.nextOffsetFromRange("bytes=0-8388608", 0L, 8 * 1024 * 1024) }.isSuccess)
+        assertFalse(runCatching { YouTubeVideoPublisher.nextOffsetFromRange("bytes=1-100", 0L, 8 * 1024 * 1024) }.isSuccess)
+        assertFalse(runCatching { YouTubeVideoPublisher.nextOffsetFromRange("bytes=0-10", 8_388_608L, 8 * 1024 * 1024) }.isSuccess)
+    }
+
 }
