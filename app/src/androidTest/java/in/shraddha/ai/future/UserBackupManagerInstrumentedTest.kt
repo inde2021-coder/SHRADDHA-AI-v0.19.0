@@ -303,7 +303,7 @@ class UserBackupManagerInstrumentedTest {
             failedCouncil.failPending("failed_council_001", "Previous provider request failed.")
             store.save(failedCouncil.snapshot())
             val failedEnvelope = UserBackupManager(context).export("failed council backup".toCharArray())
-            store.restoreFromBackup(store.exportForBackup().getOrThrow()).getOrThrow()
+            store.restoreFromBackup(JSONArray()).getOrThrow()
             val failedRestored = UserBackupManager(context).restore(
                 failedEnvelope, "failed council backup".toCharArray()
             )
