@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { pinnedHttpsJsonRequest } from './pinned-https.js';
+import { publishXImagePost } from './x-media-publisher.js';
 
 import {
   validateBlueskyCredentials, validateLinkedInAuthor, validateLinkedInVersion,
@@ -15,7 +16,7 @@ function fail(status, message, extra = {}) {
 
 /** Provider publisher shared by immediate and scheduled posts. */
 export async function publishSocialPost(body, intent, env = process.env, dependencies = {}) {
-  if (body.mediaBase64 !== undefined && !['telegram', 'mastodon'].includes(intent.platform)) {
+  if (body.mediaBase64 !== undefined && !['telegram', 'mastodon', 'x'].includes(intent.platform)) {
     fail(400, 'Media publishing is not enabled for this platform.');
   }
   if (body.mediaBase64 !== undefined && intent.platform === 'telegram' && intent.text.length > 1024) {
@@ -168,6 +169,10 @@ export async function publishSocialPost(body, intent, env = process.env, depende
       if (error.statusCode) throw error;
       fail(502, 'Bluesky service could not be reached');
     }
+  }
+
+  if (intent.platform === 'x' && body.mediaBase64 !== undefined) {
+    return publishXImagePost(body, intent, env);
   }
 
   if (intent.platform === 'x') {
