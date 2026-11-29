@@ -1,4 +1,4 @@
-package in.shraddha.ai.social
+package `in`.shraddha.ai.social
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
