@@ -186,17 +186,27 @@ fun DataVaultScreen(navController: NavController) {
                         val input = context.contentResolver.openInputStream(uri)
                             ?: error("Could not open the selected backup file.")
                         val bytes = input.use { stream ->
-                            val output = ByteArrayOutputStream()
-                            val buffer = ByteArray(8_192)
-                            var total = 0
-                            while (true) {
-                                val count = stream.read(buffer)
-                                if (count < 0) break
-                                total += count
-                                require(total <= 2_100_000) { "Encrypted backup exceeds the 2.1 MB import limit." }
-                                output.write(buffer, 0, count)
+                            val output = object : ByteArrayOutputStream() {
+                                fun clearSensitiveBuffer() {
+                                    buf.fill(0)
+                                    reset()
+                                }
                             }
-                            output.toByteArray()
+                            val buffer = ByteArray(8_192)
+                            try {
+                                var total = 0
+                                while (true) {
+                                    val count = stream.read(buffer)
+                                    if (count < 0) break
+                                    total += count
+                                    require(total <= 2_100_000) { "Encrypted backup exceeds the 2.1 MB import limit." }
+                                    output.write(buffer, 0, count)
+                                }
+                                output.toByteArray()
+                            } finally {
+                                buffer.fill(0)
+                                output.clearSensitiveBuffer()
+                            }
                         }
                         try {
                             String(bytes, StandardCharsets.UTF_8).also {
