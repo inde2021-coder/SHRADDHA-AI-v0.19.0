@@ -135,7 +135,8 @@ object UniversalVisibleTaskPlanner {
             )
             if (action in setOf(
                     OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT,
-                    OperatorActionType.BACK, OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD, OperatorActionType.SELECT_FILE
+                    OperatorActionType.BACK, OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD,
+                    OperatorActionType.SELECT_FILE, OperatorActionType.TYPE_TEXT
                 )) screenMayHaveChanged = true
         }
         return Result(steps = steps)
