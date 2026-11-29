@@ -5,6 +5,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ExternalActionEvidencePolicyTest {
+    private var captureSequence = 0L
     private fun element(text: String, editable: Boolean = false) = ScreenElement(
         id = text.lowercase().replace(" ", "_"), text = text, description = "",
         className = if (editable) "EditText" else "TextView",
@@ -14,7 +15,7 @@ class ExternalActionEvidencePolicyTest {
 
     private fun screen(pkg: String, vararg elements: ScreenElement) = ScreenSnapshot(
         packageName = pkg, activityName = "ConversationActivity",
-        capturedAt = 10L, elements = elements.toList()
+        capturedAt = ++captureSequence, elements = elements.toList()
     )
 
     private fun verify(pkg: String, before: ScreenSnapshot, after: ScreenSnapshot) =
@@ -55,4 +56,18 @@ class ExternalActionEvidencePolicyTest {
             whatsappBefore, after, "Hello Rahul", ""
         ))
     }
+    @Test fun rejectsNonFreshOrReversedTargetSnapshots() {
+        val before = screen("com.whatsapp", element("Rahul"))
+        val stale = ScreenSnapshot(
+            packageName = "com.whatsapp", activityName = "ConversationActivity",
+            capturedAt = before.capturedAt, elements = listOf(element("Rahul"), element("Hello Rahul"))
+        )
+        val older = ScreenSnapshot(
+            packageName = "com.whatsapp", activityName = "ConversationActivity",
+            capturedAt = before.capturedAt - 1, elements = listOf(element("Rahul"), element("Hello Rahul"))
+        )
+        assertFalse(ExternalActionEvidencePolicy.verifyMessageDelivery(before, stale, "Hello Rahul", "Rahul"))
+        assertFalse(ExternalActionEvidencePolicy.verifyMessageDelivery(before, older, "Hello Rahul", "Rahul"))
+    }
+
 }
