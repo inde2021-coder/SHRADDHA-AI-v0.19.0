@@ -233,7 +233,11 @@ object VoiceSessionManager {
                         _isActive.value = false
                         _state.value = NovaOrbState.IDLE
                     } else {
-                        _state.value = NovaOrbState.LISTENING
+                        _state.value = if (message.contains("speaking with local Shraddha voice", true)) {
+                            NovaOrbState.SPEAKING
+                        } else {
+                            NovaOrbState.LISTENING
+                        }
                     }
                 }
             },
