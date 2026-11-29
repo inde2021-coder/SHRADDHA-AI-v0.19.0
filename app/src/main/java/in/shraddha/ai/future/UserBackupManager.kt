@@ -126,9 +126,22 @@ class UserBackupManager(context: Context) {
         val auditExport = backup.optString("auditTrail", "")
         require(auditExport.length <= 80_000) { "Audit history is too large" }
 
-        // All data is parsed and validated before existing app state is changed.
-        PersistentKnowledgeGraph(app).save(graph).getOrThrow()
+        // Snapshot every affected store before the first mutation so a failed restore can roll back.
+        val oldGraph = PersistentKnowledgeGraph(app).load().getOrThrow()
         val planner = app.getSharedPreferences("shraddha_task_planner", Context.MODE_PRIVATE)
+        val projectPrefs = app.getSharedPreferences("shraddha_projects", Context.MODE_PRIVATE)
+        val twinPrefs = app.getSharedPreferences("shraddha_digital_twin", Context.MODE_PRIVATE)
+        val novaPrefs = app.getSharedPreferences("nova_prefs", Context.MODE_PRIVATE)
+        val oldPlanner = planner.all.toMap()
+        val oldProjectPrefs = projectPrefs.all.toMap()
+        val oldTwinPrefs = twinPrefs.all.toMap()
+        val oldNovaPrefs = novaPrefs.all.toMap()
+        val oldMemoryEnabled = PersistentChatMemory.isEnabled(app)
+        val oldMemoryRecap = PersistentChatMemory.recap(app).orEmpty()
+        val oldAudit = LocalAuditTrail(app).exportText().getOrThrow()
+
+        try {
+        PersistentKnowledgeGraph(app).save(graph).getOrThrow()
         val oldTasks = JSONArray(planner.getString("tasks", "[]") ?: "[]")
         val alarm = app.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         for (i in 0 until oldTasks.length()) {
@@ -142,7 +155,6 @@ class UserBackupManager(context: Context) {
             .putBoolean("daily_briefing_enabled", backup.optBoolean("dailyBriefingEnabled")).commit()) {
             "Could not restore task planner data"
         }
-        val projectPrefs = app.getSharedPreferences("shraddha_projects", Context.MODE_PRIVATE)
         val projectEditor = projectPrefs.edit()
         if (project.isBlank()) projectEditor.remove("active_project") else projectEditor.putString("active_project", project)
         check(projectEditor.commit()) { "Could not restore project data" }
@@ -179,5 +191,47 @@ class UserBackupManager(context: Context) {
         LocalAuditTrail(app).restoreExportText(auditExport).getOrThrow()
         ReminderBootReceiver.restore(app)
         LocalAuditTrail(app).append("backup_restore", "completed", "encrypted user-selected backup")
+        } catch (restoreFailure: Exception) {
+            // Restore preferences and domain stores; then re-arm the original reminders.
+            runCatching { PersistentKnowledgeGraph(app).save(oldGraph).getOrThrow() }
+            runCatching { restorePreferences(planner, oldPlanner) }
+            runCatching { restorePreferences(projectPrefs, oldProjectPrefs) }
+            runCatching { restorePreferences(twinPrefs, oldTwinPrefs) }
+            runCatching { restorePreferences(novaPrefs, oldNovaPrefs) }
+            runCatching {
+                if (oldMemoryEnabled) {
+                    PersistentChatMemory.setEnabled(app, true)
+                    if (oldMemoryRecap.isNotBlank()) PersistentChatMemory.restore(app, oldMemoryRecap).getOrThrow()
+                } else {
+                    PersistentChatMemory.setEnabled(app, false)
+                    PersistentChatMemory.clear(app)
+                }
+            }
+            runCatching { LocalAuditTrail(app).restoreExportText(oldAudit).getOrThrow() }
+            runCatching { ReminderBootReceiver.restore(app) }
+            throw IllegalStateException(
+                "Backup restore failed. The app attempted to roll back all changed data; verify the current backup and local state.",
+                restoreFailure
+            )
+        }
     }
+    private fun restorePreferences(
+        preferences: android.content.SharedPreferences,
+        snapshot: Map<String, *>
+    ) {
+        val editor = preferences.edit().clear()
+        snapshot.forEach { (key, value) ->
+            when (value) {
+                is String -> editor.putString(key, value)
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+                is Float -> editor.putFloat(key, value)
+                is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+                else -> error("Unsupported preference value while rolling back: $key")
+            }
+        }
+        check(editor.commit()) { "Could not roll back preferences: ${preferences.javaClass.simpleName}" }
+    }
+
 }
