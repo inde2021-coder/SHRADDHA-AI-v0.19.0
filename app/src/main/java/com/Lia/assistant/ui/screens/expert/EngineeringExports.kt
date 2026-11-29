@@ -55,7 +55,7 @@ object EngineeringExports {
             }
         }
         listOf(
-            "0", "SECTION", "2", "HEADER", "9", "$INSUNITS", "70", "4", "0", "ENDSEC",
+            "0", "SECTION", "2", "HEADER", "9", "\\$INSUNITS", "70", "4", "0", "ENDSEC",
             "0", "SECTION", "2", "ENTITIES"
         ).joinToString("\n") + "\n" + entities.joinToString("\n") + "\n0\nENDSEC\n0\nEOF\n"
     }
@@ -66,7 +66,7 @@ object EngineeringExports {
         }
         require(ledCount in 1..10) { "LED count must be between 1 and 10." }
         val rows = mutableListOf("Ref,Value,Footprint,PosX_mm,PosY_mm,Rotation,Side")
-        rows += "R1,Series resistor,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm, ${fmt(boardWidthMm / 2.0)},${fmt(boardHeightMm / 2.0)},0,top"
+        rows += "R1,Series resistor,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm,${fmt(boardWidthMm / 2.0)},${fmt(boardHeightMm / 2.0)},0,top"
         for (i in 0 until ledCount) {
             val x = boardWidthMm * (i + 1.0) / (ledCount + 1.0)
             rows += "D${i + 1},LED,LED_THT:LED_D5.0mm,${fmt(x)},${fmt(boardHeightMm * 0.25)},0,top"
