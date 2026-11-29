@@ -116,7 +116,9 @@ object CouncilCostBudget {
         if (readLimit(p) <= 0.0) return
         val month = YearMonth.now(ZoneOffset.UTC).toString()
         if (p.getString(KEY_MONTH, null) != month) {
-            p.edit().putString(KEY_MONTH, month).putString(KEY_SPEND, "0.0").putBoolean(KEY_UNKNOWN, false).commit()
+            check(p.edit().putString(KEY_MONTH, month).putString(KEY_SPEND, "0.0").putBoolean(KEY_UNKNOWN, false).commit()) {
+                "Could not initialize monthly API budget state."
+            }
         }
         check(p.edit().putBoolean(KEY_UNKNOWN, true).commit()) { "Could not persist unknown provider usage state." }
         throw IllegalStateException("Monthly API budget is enabled, but the HTTPS gateway returned no token usage for $provider/${model ?: "unknown model"}. The call may already have been billed; further council calls are stopped until usage pricing is reviewed.")
