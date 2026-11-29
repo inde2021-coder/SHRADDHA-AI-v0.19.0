@@ -110,6 +110,7 @@ class HomeAssistantGateway(context: Context) {
                         "result" -> if (message.optInt("id") == 1) {
                             check(message.optBoolean("success")) { "Home Assistant Matter registry query failed." }
                             val rows = message.optJSONArray("result") ?: JSONArray()
+                            require(rows.length() <= 5_000) { "Home Assistant Matter registry returned too many entities." }
                             val matter = ArrayList<Entity>()
                             for (index in 0 until rows.length()) {
                                 val row = rows.optJSONObject(index) ?: continue
