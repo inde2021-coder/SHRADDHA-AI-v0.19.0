@@ -104,13 +104,13 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 
 - Manifest version 9 explicitly excludes Command Execution, Operator Action and Voice Tool action journals. Their in-flight/uncertain state is tied to the original device and current external app state; copying it to another device could misrepresent whether a call, message, form submission or other side effect already occurred.
 - These journals are not replayed by backup restore. Portable workflow checkpoints remain a separate section and restore their interrupted steps as failed/review-required.
-- Versions 1–9 remain accepted with the exact historical coverage lists.
+- Versions 1–8 remain accepted with the exact historical coverage lists.
 
 ## Module 7 — Backup & Restore (AKKPS verified common defaults)
 
 - Added the local AKKPS administrative defaults (district, block and tehsil) to the portable AKKPS backup section.
 - The adapter only accepts the three approved administrative labels and bounded plain-text values. Existing malformed preference data causes export/update to fail closed instead of being silently replaced or omitted. Farmer identity, phone numbers, plot IDs, survey numbers and measurements are not part of this common-default record.
-- AKKPS portable section version 2 carries these defaults; version 1 remains restorable without them. The user-level coverage manifest is version 10.
+- AKKPS portable section version 2 carries these defaults; version 1 remains restorable without them. This category was introduced in manifest version 8 and remains included in the current version 11 manifest.
 - Added Android instrumentation coverage for encrypted backup round-trip and preservation of corrupt existing defaults. It has not been run.
 
 ## Module 7 — Backup & Restore (external media portability boundary)
