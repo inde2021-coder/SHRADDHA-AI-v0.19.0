@@ -459,6 +459,31 @@ class UserBackupManagerInstrumentedTest {
     }
 
     @Test
+    fun voiceConversationBackupRequiresExplicitOptInAndRejectsSensitiveTurns() {
+        val disabledWithHistory = JSONObject()
+            .put("version", 1)
+            .put("enabled", false)
+            .put("turns", JSONArray().put(
+                JSONObject().put("role", "USER").put("text", "Remember this harmless note")
+            ))
+        assertTrue(ConversationMemory.validateBackup(disabledWithHistory).isFailure)
+
+        val optedIn = JSONObject()
+            .put("version", 1)
+            .put("enabled", true)
+            .put("turns", JSONArray().put(
+                JSONObject().put("role", "USER").put("text", "Please remember my password is abc123")
+            ))
+        assertTrue(ConversationMemory.validateBackup(optedIn).isFailure)
+
+        val validDisabled = JSONObject()
+            .put("version", 1)
+            .put("enabled", false)
+            .put("turns", JSONArray())
+        assertTrue(ConversationMemory.validateBackup(validDisabled).isSuccess)
+    }
+
+    @Test
     fun invalidPersonalMemorySectionIsRejectedBeforeAnyPreferenceMutation() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val nova = context.getSharedPreferences("nova_prefs", Context.MODE_PRIVATE)
