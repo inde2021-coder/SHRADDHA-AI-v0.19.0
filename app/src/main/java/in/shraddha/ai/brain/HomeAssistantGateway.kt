@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 /** HTTPS-only, allowlisted Home Assistant REST adapter. No arbitrary service or script execution. */
 class HomeAssistantGateway(context: Context) {
     data class Config(val baseUrl: String, val token: String)
-    data class Entity(val entityId: String, val name: String, val state: String, val domain: String)
+    data class Entity(val entityId: String, val name: String, val state: String, val domain: String, val unit: String = "", val deviceClass: String = "")
 
     private val store = EncryptedFeatureStore(context.applicationContext)
     private val client = OkHttpClient.Builder()
@@ -55,8 +55,14 @@ class HomeAssistantGateway(context: Context) {
                 val domain = entityId.substringBefore('.', "")
                 if (!isSupportedEntityDomain(domain) || !ENTITY_ID.matches(entityId)) return@mapNotNull null
                 val attrs = item.optJSONObject("attributes") ?: JSONObject()
-                Entity(entityId, attrs.optString("friendly_name").ifBlank { entityId }.take(100),
-                    item.optString("state").take(80), domain)
+                Entity(
+                    entityId = entityId,
+                    name = attrs.optString("friendly_name").ifBlank { entityId }.take(100),
+                    state = item.optString("state").take(80),
+                    domain = domain,
+                    unit = attrs.optString("unit_of_measurement").take(24),
+                    deviceClass = attrs.optString("device_class").take(40)
+                )
             }.sortedBy { it.name.lowercase() }
         }
     }
