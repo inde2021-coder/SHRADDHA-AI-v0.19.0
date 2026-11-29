@@ -14,6 +14,20 @@ class AkkpsPerimeterTrack(
 ) {
     private val accepted = mutableListOf<AkkpsGeoPoint>()
     private var lastTimestampMillis: Long = Long.MIN_VALUE
+    private var skipNextSpeedCheck = false
+
+    /** Restore an encrypted partial walk; its historical timestamps are intentionally not fabricated. */
+    fun seed(points: List<AkkpsGeoPoint>) {
+        require(accepted.isEmpty()) { "Perimeter track is already initialized." }
+        require(points.size <= AkkpsBoundaryGeometry.MAX_POINTS)
+        points.forEach { point ->
+            require(point.latitude.isFinite() && point.longitude.isFinite() &&
+                point.latitude in -90.0..90.0 && point.longitude in -180.0..180.0)
+        }
+        accepted.addAll(points)
+        lastTimestampMillis = 0L
+        skipNextSpeedCheck = points.isNotEmpty()
+    }
 
     enum class AddResult { ACCEPTED, POOR_ACCURACY, TOO_CLOSE, OUT_OF_ORDER, IMPLAUSIBLE_JUMP }
     val points: List<AkkpsGeoPoint> get() = accepted.toList()
@@ -29,8 +43,10 @@ class AkkpsPerimeterTrack(
             val elapsed = (timestampMillis - lastTimestampMillis) / 1000.0
             val distance = distanceMeters(previous, point)
             if (distance < minPointSpacingMeters) return AddResult.TOO_CLOSE
-            if (elapsed <= 0.0 || distance / elapsed > maxPlausibleSpeedMetersPerSecond)
+            if (!skipNextSpeedCheck &&
+                (elapsed <= 0.0 || distance / elapsed > maxPlausibleSpeedMetersPerSecond))
                 return AddResult.IMPLAUSIBLE_JUMP
+            skipNextSpeedCheck = false
         }
         accepted += point
         lastTimestampMillis = timestampMillis
@@ -52,6 +68,7 @@ class AkkpsPerimeterTrack(
     fun clear() {
         accepted.clear()
         lastTimestampMillis = Long.MIN_VALUE
+        skipNextSpeedCheck = false
     }
 
     private fun distanceMeters(a: AkkpsGeoPoint, b: AkkpsGeoPoint): Double {
