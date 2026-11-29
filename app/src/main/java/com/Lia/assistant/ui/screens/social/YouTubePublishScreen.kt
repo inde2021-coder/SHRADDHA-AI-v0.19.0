@@ -1,0 +1,172 @@
+package com.Lia.assistant.ui.screens.social
+
+import android.os.Handler
+import android.os.Looper
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavController
+import `in`.shraddha.ai.social.YouTubeVideoPublisher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+@Composable
+fun YouTubePublishScreen(navController: NavController) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    var videoFile by remember { mutableStateOf<File?>(null) }
+    var mimeType by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var tags by remember { mutableStateOf("") }
+    var privacy by remember { mutableStateOf("private") }
+    var accessToken by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0f) }
+    var status by remember { mutableStateOf("Select a video. Upload uses your own Google OAuth authorization.") }
+    var publishedUrl by remember { mutableStateOf("") }
+
+    DisposableEffect(Unit) {
+        onDispose { videoFile?.delete() }
+    }
+
+    val chooseVideo = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            busy = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val type = context.contentResolver.getType(uri)
+                            ?: when (uri.toString().substringAfterLast('.').lowercase()) {
+                                "mp4" -> "video/mp4"
+                                "webm" -> "video/webm"
+                                "mov" -> "video/quicktime"
+                                else -> error("Unsupported video type. Select MP4, WebM or MOV.")
+                            }
+                        require(type in setOf("video/mp4", "video/webm", "video/quicktime")) { "Select MP4, WebM or MOV video." }
+                        val source = context.contentResolver.openInputStream(uri) ?: error("Cannot read selected video.")
+                        val target = File.createTempFile("shraddha_youtube_", ".video", context.cacheDir)
+                        try {
+                            source.use { input ->
+                                target.outputStream().buffered().use { output ->
+                                    val buffer = ByteArray(64 * 1024)
+                                    var total = 0L
+                                    while (true) {
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        total += count
+                                        require(total <= 20L * 1024L * 1024L * 1024L) { "Video exceeds the 20 GiB safety limit." }
+                                        output.write(buffer, 0, count)
+                                    }
+                                }
+                            }
+                            require(target.length() > 0L) { "Selected video is empty." }
+                            target to type
+                        } catch (error: Exception) {
+                            target.delete()
+                            throw error
+                        }
+                    }
+                }
+                result.onSuccess {
+                    videoFile?.delete()
+                    videoFile = it.first
+                    mimeType = it.second
+                    status = "Video ready: ${it.first.length() / (1024 * 1024)} MB • ${it.second}"
+                }.onFailure { status = "Video import failed: ${it.localizedMessage ?: "Unknown error"}" }
+                busy = false
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { navController.popBackStack() }) { Text("Back") }
+            Text("YouTube Publishing", modifier = Modifier.padding(top = 12.dp))
+        }
+        Text("YouTube Data API v3 • resumable upload")
+        Text("Google OAuth scope required: https://www.googleapis.com/auth/youtube.upload. Access token is used only in memory and is not saved.")
+        Button(onClick = { chooseVideo.launch(arrayOf("video/mp4", "video/webm", "video/quicktime")) }, enabled = !busy) {
+            Text(if (videoFile == null) "Choose video" else "Replace video")
+        }
+        videoFile?.let { Text("Selected: ${it.length() / (1024 * 1024)} MB") }
+        OutlinedTextField(value = title, onValueChange = { title = it.take(100) }, label = { Text("Video title") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
+        OutlinedTextField(value = description, onValueChange = { description = it.take(5000) }, label = { Text("Description") }, modifier = Modifier.fillMaxWidth(), minLines = 3, enabled = !busy)
+        OutlinedTextField(value = tags, onValueChange = { tags = it.take(500) }, label = { Text("Tags (comma separated)") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
+        Text("Privacy")
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("private", "unlisted", "public").forEach { value ->
+                if (privacy == value) Button(onClick = { privacy = value }, enabled = !busy) { Text(value.uppercase()) }
+                else OutlinedButton(onClick = { privacy = value }, enabled = !busy) { Text(value.uppercase()) }
+            }
+        }
+        OutlinedTextField(
+            value = accessToken,
+            onValueChange = { accessToken = it.take(8192) },
+            label = { Text("Google OAuth access token") },
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !busy,
+            supportingText = { Text("Paste a short-lived token from your authorized Google OAuth flow. Never paste an API key here.") }
+        )
+        Button(
+            onClick = {
+                val selected = videoFile ?: return@Button
+                val cleanTags = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                busy = true
+                progress = 0f
+                publishedUrl = ""
+                status = "Starting resumable upload…"
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        YouTubeVideoPublisher().publish(
+                            video = selected,
+                            mimeType = mimeType,
+                            metadata = YouTubeVideoPublisher.Metadata(
+                                title = title.trim(),
+                                description = description,
+                                privacyStatus = privacy,
+                                tags = cleanTags
+                            ),
+                            oauthAccessToken = accessToken
+                        ) { sent, total ->
+                            mainHandler.post {
+                                progress = if (total > 0) sent.toFloat() / total.toFloat() else 0f
+                                status = "Uploading ${(progress * 100).toInt()}%"
+                            }
+                        }
+                    }
+                    result.onSuccess {
+                        publishedUrl = it.watchUrl
+                        status = "YouTube accepted the upload. Verify processing and visibility in YouTube Studio."
+                        accessToken = ""
+                    }.onFailure {
+                        status = "Upload stopped: ${it.localizedMessage ?: "Unknown error"}. If connection failed, check YouTube Studio before retrying."
+                        accessToken = ""
+                    }
+                    busy = false
+                }
+            },
+            enabled = !busy && videoFile != null && title.isNotBlank() && accessToken.length >= 20,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Publish video") }
+        if (busy) LinearProgressIndicator(progress = progress.coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth())
+        Text(status)
+        if (publishedUrl.isNotBlank()) Text(publishedUrl)
+        Text("Publishing is a real external action. Choose privacy carefully; Public videos can be seen by anyone.")
+    }
+}
