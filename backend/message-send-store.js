@@ -55,7 +55,7 @@ export function createDurableMessageReplayGuard({ collection, now = () => Date.n
     async recordProviderStatus(providerMessageId, status, errorCode = '') {
       if (typeof providerMessageId !== 'string' || !/^SM[0-9a-f]{32}$/i.test(providerMessageId) ||
           !['accepted', 'queued', 'sending', 'sent', 'delivered', 'read', 'undelivered', 'failed'].includes(status) ||
-          (errorCode && !/^\\d{1,10}$/.test(errorCode))) return false;
+          (errorCode && !/^\d{1,10}$/.test(errorCode))) return false;
       const snapshot = await collection.where('providerMessageId', '==', providerMessageId).limit(1).get();
       if (snapshot.empty) return false;
       const doc = snapshot.docs[0];
