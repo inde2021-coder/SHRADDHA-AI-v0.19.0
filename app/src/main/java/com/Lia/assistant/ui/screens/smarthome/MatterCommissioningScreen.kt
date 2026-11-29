@@ -49,7 +49,7 @@ fun MatterCommissioningScreen(navController: NavController) {
             status = if (deviceName.isNotBlank()) {
                 "Matter commissioning completed successfully: " + deviceName
             } else {
-                "Matter commissioning completed successfully. Check Google Home for the commissioned device."
+                "Matter commissioning completed. The device is now in this phone's Android fabric; manage or share it from Android Settings."
             }
             pairingPayload = ""
         }.onFailure { error ->
@@ -74,7 +74,7 @@ fun MatterCommissioningScreen(navController: NavController) {
         busy = true
         status = "Preparing secure Matter commissioning…"
         val request = runCatching {
-            val builder = CommissioningRequest.builder().setStoreToGoogleFabric(true)
+            val builder = CommissioningRequest.builder()
             if (payload != null) builder.setOnboardingPayload(payload)
             builder.build()
         }.getOrElse {
@@ -89,7 +89,7 @@ fun MatterCommissioningScreen(navController: NavController) {
                     commissioningLauncher.launch(IntentSenderRequest.Builder(sender).build())
                 }.onFailure {
                     busy = false
-                    status = "Could not open the Google commissioning screen: " + (it.localizedMessage ?: "unknown error")
+                    status = "Could not open the Google Play services commissioning screen: " + (it.localizedMessage ?: "unknown error")
                 }
             }
             .addOnFailureListener { error ->
@@ -106,7 +106,7 @@ fun MatterCommissioningScreen(navController: NavController) {
             OutlinedButton(onClick = { navController.popBackStack() }, enabled = !busy) { Text("Back") }
             Text("Matter Device Setup", modifier = Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge)
         }
-        Text("Native QR commissioning • Google Home fabric", style = MaterialTheme.typography.titleMedium)
+        Text("Native QR commissioning • Android fabric", style = MaterialTheme.typography.titleMedium)
         Text("Leave the field empty to open Google's built-in QR scanner, or enter the exact Matter QR text (MT:…) / 11- or 21-digit setup code.")
         OutlinedTextField(
             value = pairingPayload,
