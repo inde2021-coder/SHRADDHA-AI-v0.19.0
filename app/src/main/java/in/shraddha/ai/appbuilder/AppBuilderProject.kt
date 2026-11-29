@@ -26,9 +26,13 @@ object AppBuilderProjectCodec {
 
     fun validate(project: AppBuilderProject): Result<AppBuilderProject> = runCatching {
         require(safeId.matches(project.id) && project.id !in kotlinKeywords) { "Project ID must be a safe Kotlin function name." }
-        require(project.name.isNotBlank() && project.name.length <= 80) { "Project name must contain 1–80 characters." }
+        require(project.name.isNotBlank() && project.name.length <= 80 && project.name.none { it.isISOControl() }) {
+            "Project name must contain 1–80 printable characters."
+        }
         require(safePackage.matches(project.packageName)) { "Enter a valid lowercase Android package name." }
-        require(project.screenTitle.isNotBlank() && project.screenTitle.length <= 80) { "Screen title must contain 1–80 characters." }
+        require(project.screenTitle.isNotBlank() && project.screenTitle.length <= 80 && project.screenTitle.none { it.isISOControl() }) {
+            "Screen title must contain 1–80 printable characters."
+        }
         require(project.components.size in 1..100) { "A screen must contain 1–100 components." }
         require(project.components.map { it.id }.distinct().size == project.components.size) { "Component IDs must be unique." }
         project.components.forEach { item ->
