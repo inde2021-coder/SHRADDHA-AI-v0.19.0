@@ -482,7 +482,7 @@ class MainBrain(
             )
             val safety = OperatorSafetyPolicy.assess(
                 typed.action.name, typed.target, typed.value,
-                typed.expectedVisibleText, typed.explicitlyAuthorizedByUser
+                typed.expectedVisibleText, typed.explicitlyAuthorizedByUser, typed.requiredContextText
             )
             val approvalTitle = if (visibleStep.explicitlyAuthorizedByUser) {
                 val recipient = visibleStep.requiredContextText.ifBlank { "recipient not verified" }
@@ -534,7 +534,8 @@ class MainBrain(
         request.actions.forEach { action ->
             val decision = OperatorSafetyPolicy.assess(
                 action.step.action.name, action.step.target, action.step.value,
-                action.step.expectedVisibleText, action.step.explicitlyAuthorizedByUser
+                action.step.expectedVisibleText, action.step.explicitlyAuthorizedByUser,
+                action.step.requiredContextText
             )
             require(decision.risk != OperatorSafetyPolicy.Risk.BLOCK) { decision.reason }
         }
