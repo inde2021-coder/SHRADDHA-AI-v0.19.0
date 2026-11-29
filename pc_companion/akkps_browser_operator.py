@@ -271,13 +271,12 @@ def validate_runner_url(url: str) -> str:
     segments = [part.casefold() for part in normalized.split("/") if part]
     if any(part in {"admin", "coordinator"} for part in segments):
         raise ValueError("AKKPS Admin and Coordinator routes are not available to Runner automation.")
-    allowed_runner = normalized == "/runner" or any(
-        normalized == prefix or normalized.startswith(prefix + "/")
-        for prefix in (
-            "/runner/farmers", "/runner/plots", "/runner/awd-reports",
-            "/runner/profile", "/runner/sync"
-        )
-    ) or normalized in {"/plots/new", "/awd-reports/new"}
+    # Discover authenticated Runner modules from the live dashboard rather than
+    # assuming the current hard-coded module catalog is complete. Admin/Coordinator
+    # paths remain blocked above; only same-origin /runner UI routes are accepted.
+    allowed_runner = normalized == "/runner" or normalized.startswith("/runner/") or normalized in {
+        "/plots/new", "/awd-reports/new"
+    }
     allowed_login = normalized in {"/", "/login", "/auth/login", "/signin", "/sign-in", "/auth/signin", "/otp", "/verify", "/two-factor"} or normalized.startswith("/auth/") or normalized.startswith("/login/")
     if not allowed_login and not allowed_runner:
         raise ValueError("Only AKKPS login/verification and allow-listed Runner modules are allowed.")
