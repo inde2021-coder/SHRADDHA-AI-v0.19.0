@@ -518,13 +518,23 @@ class UserBackupManager(context: Context) {
         ReminderBootReceiver.restoreOrThrow(app)
         LocalAuditTrail(app).append("backup_restore", "completed", "encrypted user-selected backup").getOrThrow()
         } catch (restoreFailure: Exception) {
-            // Restore preferences and domain stores; then re-arm the original reminders.
-            runCatching { PersistentKnowledgeGraph(app).save(oldGraph).getOrThrow() }
-            runCatching { restorePreferences(planner, oldPlanner) }
-            runCatching { restorePreferences(projectPrefs, oldProjectPrefs) }
-            runCatching { restorePreferences(twinPrefs, oldTwinPrefs) }
-            runCatching { restorePreferences(novaPrefs, oldNovaPrefs) }
-            runCatching {
+            // Attempt every rollback independently, but never hide a rollback failure.
+            // The caller must know whether recovery was complete or needs manual attention.
+            val rollbackFailures = mutableListOf<String>()
+            fun rollbackStep(label: String, action: () -> Unit) {
+                try {
+                    action()
+                } catch (rollbackError: Exception) {
+                    rollbackFailures += "$label: ${rollbackError.message ?: rollbackError::class.java.simpleName}"
+                }
+            }
+
+            rollbackStep("knowledge graph") { PersistentKnowledgeGraph(app).save(oldGraph).getOrThrow() }
+            rollbackStep("task planner preferences") { restorePreferences(planner, oldPlanner) }
+            rollbackStep("project preferences") { restorePreferences(projectPrefs, oldProjectPrefs) }
+            rollbackStep("digital twin preferences") { restorePreferences(twinPrefs, oldTwinPrefs) }
+            rollbackStep("assistant preferences") { restorePreferences(novaPrefs, oldNovaPrefs) }
+            rollbackStep("assistant DataStore") {
                 runBlocking(Dispatchers.IO) {
                     app.assistantDataStore.edit { preferences ->
                         preferences.clear()
@@ -533,7 +543,7 @@ class UserBackupManager(context: Context) {
                     VoiceSessionManager.refreshInstructions(app)
                 }
             }
-            runCatching {
+            rollbackStep("conversation memory") {
                 if (oldMemoryEnabled) {
                     PersistentChatMemory.setEnabled(app, true)
                     if (oldMemoryRecap.isNotBlank()) PersistentChatMemory.restore(app, oldMemoryRecap).getOrThrow()
@@ -543,20 +553,26 @@ class UserBackupManager(context: Context) {
                     check(PersistentChatMemory.clear(app)) { "Could not restore disabled conversation memory." }
                 }
             }
-            if (hasAuditTrail) runCatching { auditTrail.restoreSnapshotForRollback(oldAuditSnapshot).getOrThrow() }
-            runCatching { cancelTaskAlarms(cleanTasks) }
-            if (hasKnowledgeDocuments) runCatching { knowledgeStore.restorePersonalDocuments(oldKnowledgeDocuments).getOrThrow() }
-            if (hasExpertResults) runCatching { expertLibrary.restoreFromBackup(oldExpertEntries).getOrThrow() }
-            if (hasProjectLabPlans) runCatching { projectPlans.restoreJsonFromBackup(oldProjectPlansJson).getOrThrow() }
-            if (hasProjectWorkflows) runCatching { workflowStore.restoreFromBackup(oldProjectWorkflows).getOrThrow() }
-            if (hasCouncilEvidence) runCatching { councilStore.restoreFromBackup(oldCouncilEvidence).getOrThrow() }
-            if (hasCurriculumProgress) runCatching { curriculumStore.restoreProgressFromBackup(oldCurriculumProgress).getOrThrow() }
-            if (hasLearnedAppProfiles) runCatching { appProfileStore.restoreFromBackup(oldAppProfiles).getOrThrow() }
-            if (hasPersonalMemoryRecords) runCatching { localMemoryRepository.restoreLocalRecordsFromBackup(oldPersonalMemoryRecords).getOrThrow() }
-            if (hasOperatorWorkflowCheckpoints) runCatching { workflowCheckpointStore.restoreFromBackup(oldOperatorWorkflowCheckpoints).getOrThrow() }
-            runCatching { ReminderBootReceiver.restore(app) }
+            if (hasAuditTrail) rollbackStep("audit history") { auditTrail.restoreSnapshotForRollback(oldAuditSnapshot).getOrThrow() }
+            rollbackStep("restored task alarms") { cancelTaskAlarms(cleanTasks) }
+            if (hasKnowledgeDocuments) rollbackStep("personal knowledge documents") { knowledgeStore.restorePersonalDocuments(oldKnowledgeDocuments).getOrThrow() }
+            if (hasExpertResults) rollbackStep("Expert Studio results") { expertLibrary.restoreFromBackup(oldExpertEntries).getOrThrow() }
+            if (hasProjectLabPlans) rollbackStep("Project Lab plans") { projectPlans.restoreJsonFromBackup(oldProjectPlansJson).getOrThrow() }
+            if (hasProjectWorkflows) rollbackStep("Project Lab workflows") { workflowStore.restoreFromBackup(oldProjectWorkflows).getOrThrow() }
+            if (hasCouncilEvidence) rollbackStep("multi-agent evidence") { councilStore.restoreFromBackup(oldCouncilEvidence).getOrThrow() }
+            if (hasCurriculumProgress) rollbackStep("curriculum progress") { curriculumStore.restoreProgressFromBackup(oldCurriculumProgress).getOrThrow() }
+            if (hasLearnedAppProfiles) rollbackStep("learned app profiles") { appProfileStore.restoreFromBackup(oldAppProfiles).getOrThrow() }
+            if (hasPersonalMemoryRecords) rollbackStep("personal memory records") { localMemoryRepository.restoreLocalRecordsFromBackup(oldPersonalMemoryRecords).getOrThrow() }
+            if (hasOperatorWorkflowCheckpoints) rollbackStep("operator workflow checkpoints") { workflowCheckpointStore.restoreFromBackup(oldOperatorWorkflowCheckpoints).getOrThrow() }
+            rollbackStep("original reminder schedules") { ReminderBootReceiver.restoreOrThrow(app) }
+
+            val rollbackSummary = if (rollbackFailures.isEmpty()) {
+                "Previous data was restored successfully."
+            } else {
+                "Rollback was incomplete: " + rollbackFailures.joinToString("; ")
+            }
             throw IllegalStateException(
-                "Backup restore failed. The app attempted to roll back all changed data; verify the current backup and local state.",
+                "Backup restore failed. $rollbackSummary",
                 restoreFailure
             )
         }
