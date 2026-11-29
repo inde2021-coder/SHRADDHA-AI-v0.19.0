@@ -108,8 +108,6 @@ async def send_e2e_message(ws, peer_keys: dict, session_id: str, sender_id: str,
         envelope.update({"transferId": correlation, "index": index})
     elif kind in {"clipboard_payload", "task_handoff", "task_handoff_response", "translation_request", "translation_response"}:
         envelope.update({"requestId": correlation})
-        if kind == "data_share_payload":
-            envelope["category"] = category
     elif kind == "data_share_payload":
         envelope.update({"requestId": correlation, "category": category})
     else:
