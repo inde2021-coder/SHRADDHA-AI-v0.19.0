@@ -13,6 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -26,6 +27,7 @@ class OfflineIndicVoiceSession(
     companion object {
         private const val MODEL_PREFS = "shraddha_offline_model"
         private const val MODEL_PATH_KEY = "active_model_path"
+        private const val MAX_QUEUED_SEGMENTS = 2
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -33,7 +35,7 @@ class OfflineIndicVoiceSession(
     private val decoding = AtomicBoolean(false)
     private val sessionEpoch = AtomicLong(0)
     private val segmentLock = Any()
-    private var pendingSegment: FloatArray? = null
+    private val pendingSegments = ArrayDeque<FloatArray>()
     private val segmenter = OfflineSpeechSegmenter()
     private var selectedLanguage = IndicConformerRuntime.Language.HINDI
     private var appContext: Context? = null
@@ -72,15 +74,27 @@ class OfflineIndicVoiceSession(
     private fun acceptPcm16(bytes: ByteArray, epoch: Long) {
         if (!running.get() || sessionEpoch.get() != epoch || bytes.size < 2) return
         val completed = segmenter.accept(bytes, LiveAudioIO.calculateRms(bytes)) ?: return
+        var dropped = false
         val startNow = synchronized(segmentLock) {
             when {
-                !running.get() || sessionEpoch.get() != epoch -> false
+                !running.get() || sessionEpoch.get() != epoch -> {
+                    completed.fill(0f)
+                    false
+                }
                 decoding.compareAndSet(false, true) -> true
-                pendingSegment == null -> { pendingSegment = completed; false }
-                else -> { completed.fill(0f); false }
+                pendingSegments.size < MAX_QUEUED_SEGMENTS -> {
+                    pendingSegments.addLast(completed)
+                    false
+                }
+                else -> {
+                    completed.fill(0f)
+                    dropped = true
+                    false
+                }
             }
         }
         if (startNow) decodeSegment(completed, epoch, selectedLanguage)
+        else if (dropped) onStatus("Offline decoder busy • queue full; this utterance was discarded. Please pause briefly and repeat.")
     }
 
     private fun decodeSegment(pcm: FloatArray, epoch: Long, language: IndicConformerRuntime.Language) {
@@ -165,14 +179,12 @@ class OfflineIndicVoiceSession(
                 val next = synchronized(segmentLock) {
                     if (!running.get() || sessionEpoch.get() != epoch) {
                         if (sessionEpoch.get() == epoch) {
-                            pendingSegment?.fill(0f)
-                            pendingSegment = null
+                            while (pendingSegments.isNotEmpty()) pendingSegments.removeFirst().fill(0f)
                             decoding.set(false)
                         }
                         null
                     } else {
-                        val queued = pendingSegment
-                        pendingSegment = null
+                        val queued = if (pendingSegments.isEmpty()) null else pendingSegments.removeFirst()
                         if (queued == null) decoding.set(false)
                         queued
                     }
@@ -187,8 +199,7 @@ class OfflineIndicVoiceSession(
         if (!running.getAndSet(false)) return
         sessionEpoch.incrementAndGet()
         synchronized(segmentLock) {
-            pendingSegment?.fill(0f)
-            pendingSegment = null
+            while (pendingSegments.isNotEmpty()) pendingSegments.removeFirst().fill(0f)
             decoding.set(false)
         }
         runCatching { audio?.release() }
