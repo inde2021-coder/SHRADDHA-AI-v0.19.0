@@ -27,6 +27,7 @@ Saved app workflows are restored as data only. Restore does not execute them. In
 - API keys, provider credentials, gateway tokens, Firebase credentials, pairing secrets, and other device-bound authentication material.
 - Android Keystore keys, biometrics, guardian PINs, PIN lockout state, and device-specific permissions.
 - Pending Android alarms and WorkManager job identifiers; supported reminder and opted-in daily research schedules are rebuilt from restored preferences.
+- Installed/quarantined Skill Factory packs and local Piper/Sherpa voice model files. Reinstall/re-import these separately and re-check publisher, licence, and model provenance on the destination device.
 - Live phone calls, messages, WhatsApp actions, website submissions, and other pending external side effects.
 
 Credentials and permissions must be configured again on a replacement device. Restored task/workflow records are not proof that an external action occurred.
