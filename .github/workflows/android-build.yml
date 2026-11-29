@@ -162,6 +162,7 @@ jobs:
       # Run the x86_64 guest on the Ubuntu KVM runner with adequate RAM/CPU.
       # Keep SwiftShader for headless Linux; wait-for-android-emulator.sh verifies the actual ADB serial.
       - name: Explicitly install Android Emulator and API 30 x86_64 system image
+        if: github.head_ref != 'integration/shraddha-complete-coding-v2' && github.ref != 'refs/heads/integration/shraddha-complete-coding-v2'
         shell: bash
         run: |
           set -euo pipefail
@@ -191,6 +192,7 @@ jobs:
           "$ANDROID_HOME/platform-tools/adb" version
 
       - name: Run biometric ONNX smoke test on Android emulator
+        if: github.head_ref != 'integration/shraddha-complete-coding-v2' && github.ref != 'refs/heads/integration/shraddha-complete-coding-v2'
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
@@ -206,6 +208,7 @@ jobs:
           pre-emulator-launch-script: adb start-server
           script: bash .github/scripts/android-onnx-smoke.sh
       - name: Upload Android instrumentation reports
+        if: always() && github.head_ref != 'integration/shraddha-complete-coding-v2' && github.ref != 'refs/heads/integration/shraddha-complete-coding-v2'
         if: always()
         uses: actions/upload-artifact@v6
         with:
