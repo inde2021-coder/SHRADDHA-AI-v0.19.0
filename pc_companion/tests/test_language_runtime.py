@@ -44,6 +44,45 @@ class LanguageRuntimeTests(unittest.TestCase):
             self.assertEqual(runtime._checkpoint_dir("indic-en"), root / "indic-en")
             self.assertEqual(runtime._checkpoint_dir("indic-indic"), root / "indic-indic")
 
+    def test_indictrans2_loads_only_local_safe_weights_and_switches_model_to_eval(self):
+        import sys
+        from types import ModuleType
+        from unittest.mock import MagicMock, patch
+        from pc_companion.language_runtime import IndicTrans2Runtime
+
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = Path(directory) / "en-indic"
+            checkpoint.mkdir()
+            (checkpoint / "config.json").write_text("{}", encoding="utf-8")
+            torch = MagicMock()
+            torch.cuda.is_available.return_value = False
+            model = MagicMock()
+            model.to.return_value = model
+            auto_model = MagicMock()
+            auto_model.from_pretrained.return_value = model
+            auto_tokenizer = MagicMock()
+            toolkit = ModuleType("IndicTransToolkit")
+            toolkit.IndicProcessor = MagicMock()
+            transformers = ModuleType("transformers")
+            transformers.AutoModelForSeq2SeqLM = auto_model
+            transformers.AutoTokenizer = auto_tokenizer
+            modules = {
+                "torch": torch,
+                "transformers": transformers,
+                "IndicTransToolkit": toolkit,
+            }
+            runtime = IndicTrans2Runtime(directory)
+            with patch.dict(sys.modules, modules):
+                runtime._load_direction("en-indic")
+            auto_tokenizer.from_pretrained.assert_called_once_with(
+                str(checkpoint.resolve()), local_files_only=True
+            )
+            auto_model.from_pretrained.assert_called_once_with(
+                str(checkpoint.resolve()), local_files_only=True, use_safetensors=True
+            )
+            model.eval.assert_called_once_with()
+            self.assertEqual(runtime._loaded_key, f"en-indic:{checkpoint.resolve()}")
+
     def test_translation_does_not_guess_missing_direction_model(self):
         with tempfile.TemporaryDirectory() as directory:
             runtime = __import__("pc_companion.language_runtime", fromlist=["IndicTrans2Runtime"]).IndicTrans2Runtime(directory)
