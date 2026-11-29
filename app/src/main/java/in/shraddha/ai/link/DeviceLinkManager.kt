@@ -369,7 +369,7 @@ object DeviceLinkManager {
                                     val expectedPeer = pendingTranslations[requestId]
                                     val ok = payload.optBoolean("ok", false)
                                     val validPayload = requestId.matches(Regex("[A-Za-z0-9_-]{12,64}")) &&
-                                        expectedPeer?.first == peerId && expectedPeer.second > System.currentTimeMillis() &&
+                                        expectedPeer != null && expectedPeer.first == peerId && expectedPeer.second > System.currentTimeMillis() &&
                                         if (ok) payload.optString("translation").isNotBlank() &&
                                             payload.optString("translation").length <= 20000
                                         else payload.optString("error").isNotBlank() &&
