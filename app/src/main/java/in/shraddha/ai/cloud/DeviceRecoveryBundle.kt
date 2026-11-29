@@ -1,5 +1,7 @@
 package `in`.shraddha.ai.cloud
 
+import java.math.BigDecimal
+
 import android.content.Context
 import com.Lia.assistant.voice.VoiceSessionManager
 import `in`.shraddha.ai.brain.EncryptedFeatureStore
@@ -388,8 +390,13 @@ private fun JSONObject.strictString(key: String, default: String): String {
 private fun JSONObject.strictLong(key: String, default: Long): Long {
     if (!has(key) || isNull(key)) return default
     val value = opt(key)
-    require(value is Number && value.toDouble().isFinite() &&
-        value.toDouble() % 1.0 == 0.0) { "Recovery field '$key' must be a whole number." }
-    return value.toLong()
+    require(value is Number) { "Recovery field '$key' must be a whole number." }
+    return try {
+        BigDecimal(value.toString()).longValueExact()
+    } catch (_: ArithmeticException) {
+        throw IllegalArgumentException("Recovery field '$key' must be a whole number within the supported range.")
+    } catch (_: NumberFormatException) {
+        throw IllegalArgumentException("Recovery field '$key' must be a whole number.")
+    }
 }
 
