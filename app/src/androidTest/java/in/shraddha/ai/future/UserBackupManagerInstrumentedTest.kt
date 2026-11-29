@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.Lia.assistant.data.NovaPreferences
+import `in`.shraddha.ai.brain.UnifiedMemoryRepository
 
 class UserBackupManagerInstrumentedTest {
     @Test
@@ -17,7 +18,11 @@ class UserBackupManagerInstrumentedTest {
         val planner = context.getSharedPreferences("shraddha_task_planner", Context.MODE_PRIVATE)
         val oldNova = nova.all.toMap()
         val oldPlanner = planner.all.toMap()
+        val memory = UnifiedMemoryRepository(context)
+        val oldMemoryValue = memory.listLocalRecords().getOrThrow()
+            .firstOrNull { it.key == "backup_roundtrip_test" }?.value
         try {
+            memory.save("backup_roundtrip_test", "saved local timeline value").getOrThrow()
             val envelope = UserBackupManager(context).export("correct horse battery".toCharArray())
             nova.edit()
                 .putBoolean(NovaPreferences.Keys.VOICE_SESSION_ENABLED, true)
@@ -25,6 +30,7 @@ class UserBackupManagerInstrumentedTest {
                 .putString(NovaPreferences.Keys.USER_NAME, "Temporary Test Value")
                 .commit()
             planner.edit().putString("tasks", "[]").commit()
+            memory.save("backup_roundtrip_test", "temporary local value").getOrThrow()
 
             val restored = UserBackupManager(context).restore(
                 envelope,
@@ -36,7 +42,13 @@ class UserBackupManagerInstrumentedTest {
             assertEquals(false, nova.getBoolean(NovaPreferences.Keys.VOICE_SESSION_ENABLED, true))
             assertEquals(false, nova.getBoolean(NovaPreferences.Keys.WAKE_WORD_ENABLED, true))
             assertEquals(oldNova[NovaPreferences.Keys.USER_NAME], nova.all[NovaPreferences.Keys.USER_NAME])
+            assertEquals(
+                "saved local timeline value",
+                memory.load("backup_roundtrip_test").getOrThrow().value
+            )
         } finally {
+            if (oldMemoryValue == null) memory.delete("backup_roundtrip_test").getOrThrow()
+            else memory.save("backup_roundtrip_test", oldMemoryValue).getOrThrow()
             restorePreferences(nova, oldNova)
             restorePreferences(planner, oldPlanner)
             runCatching { ReminderBootReceiver.restore(context) }
