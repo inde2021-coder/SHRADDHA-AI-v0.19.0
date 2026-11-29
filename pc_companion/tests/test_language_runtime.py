@@ -165,7 +165,25 @@ class LanguageRuntimeTests(unittest.TestCase):
             samples, rate = _read_pcm16_mono(path)
             self.assertEqual(rate, 16000)
             self.assertEqual(len(samples), 320)
+            self.assertEqual(samples.typecode, "f")
             self.assertTrue(all(sample == 0.0 for sample in samples))
+
+    def test_stereo_pcm_is_downmixed_to_packed_float32_mono(self):
+        import array
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "stereo.wav"
+            frames = array.array("h", [32767, -32768, 16384, 16384])
+            with wave.open(str(path), "wb") as output:
+                output.setnchannels(2)
+                output.setsampwidth(2)
+                output.setframerate(16000)
+                output.writeframes(frames.tobytes())
+            samples, rate = _read_pcm16_mono(path)
+            self.assertEqual(rate, 16000)
+            self.assertEqual(samples.typecode, "f")
+            self.assertEqual(len(samples), 2)
+            self.assertAlmostEqual(samples[0], -1.0 / 65536.0, places=6)
+            self.assertAlmostEqual(samples[1], 0.5, places=6)
 
     def test_wrong_sample_rate_fails_with_actionable_error(self):
         with tempfile.TemporaryDirectory() as directory:
