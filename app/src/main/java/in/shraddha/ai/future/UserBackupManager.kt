@@ -551,16 +551,27 @@ class UserBackupManager(context: Context) {
     }
 
     /** Keeps complete, newest audit rows; never truncates a row into an unrestorable backup. */
-    private fun boundAuditExport(raw: String, maxChars: Int = 80_000): String {
-        if (raw.length <= maxChars) return raw
+    /** Keeps complete, newest audit rows within the UTF-8 byte budget. */
+    private fun boundAuditExport(raw: String, maxBytes: Int = 80_000): String {
+        val rawBytes = raw.toByteArray(Charsets.UTF_8)
+        try {
+            if (rawBytes.size <= maxBytes) return raw
+        } finally {
+            rawBytes.fill(0)
+        }
         val rows = raw.lineSequence().filter { it.isNotBlank() }.toList()
         val retained = ArrayDeque<String>()
         var total = 0
         for (row in rows.asReversed()) {
-            val added = row.length + if (retained.isEmpty()) 0 else 1
-            if (total + added > maxChars) break
-            retained.addFirst(row)
-            total += added
+            val rowBytes = row.toByteArray(Charsets.UTF_8)
+            try {
+                val added = rowBytes.size + if (retained.isEmpty()) 0 else 1
+                if (total + added > maxBytes) break
+                retained.addFirst(row)
+                total += added
+            } finally {
+                rowBytes.fill(0)
+            }
         }
         return retained.joinToString("\n")
     }
