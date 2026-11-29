@@ -535,7 +535,7 @@ class UserBackupManager(context: Context) {
         val oldPeopleMemoryRecords = if (hasPeopleMemoryRecords) peopleMemoryStore.exportForBackup().getOrThrow() else emptyList()
         val oldPersonalKnowledge = if (hasPersonalKnowledgeRecords) personalKnowledgeStore.exportForBackup().getOrThrow() else JSONObject()
         val oldAkkpsLocalRecords = if (hasAkkpsLocalRecords) akkpsBackupStore.exportForBackup().getOrThrow() else JSONObject()
-        val oldMainBrainOfflineTasks = if (hasMainBrainOfflineTasks) mainBrainSchedulerStore.exportForBackup().getOrThrow() else JSONArray()
+        val oldMainBrainOfflineTasks = if (hasMainBrainOfflineTasks) mainBrainSchedulerStore.snapshotForRollback().getOrThrow() else JSONArray()
         val oldDeviceUserRecords = if (hasDeviceUserRecords) deviceUserRecordsStore.exportForBackup().getOrThrow() else JSONObject()
         val oldOperatorWorkflowCheckpoints = if (hasOperatorWorkflowCheckpoints) workflowCheckpointStore.exportForBackup().getOrThrow() else emptyMap()
 
@@ -674,7 +674,7 @@ class UserBackupManager(context: Context) {
             if (hasLearnedAppProfiles) rollbackStep("learned app profiles") { appProfileStore.restoreFromBackup(oldAppProfiles).getOrThrow() }
             if (hasPersonalMemoryRecords) rollbackStep("personal memory records") { localMemoryRepository.restoreLocalRecordsFromBackup(oldPersonalMemoryRecords).getOrThrow() }
             if (hasDeviceUserRecords) rollbackStep("device people/care/task records") { deviceUserRecordsStore.restoreFromBackup(oldDeviceUserRecords).getOrThrow() }
-            if (hasMainBrainOfflineTasks) rollbackStep("offline Main Brain task queue") { mainBrainSchedulerStore.restoreFromBackup(oldMainBrainOfflineTasks).getOrThrow() }
+            if (hasMainBrainOfflineTasks) rollbackStep("offline Main Brain task queue") { mainBrainSchedulerStore.restoreSnapshotForRollback(oldMainBrainOfflineTasks).getOrThrow() }
             if (hasAkkpsLocalRecords) rollbackStep("AKKPS local plot records") { akkpsBackupStore.restoreFromBackup(oldAkkpsLocalRecords).getOrThrow() }
             if (hasPersonalKnowledgeRecords) rollbackStep("personal knowledge records") { personalKnowledgeStore.restoreFromBackup(oldPersonalKnowledge).getOrThrow() }
             if (hasPeopleMemoryRecords) rollbackStep("People Memory records") { peopleMemoryStore.restoreFromBackup(oldPeopleMemoryRecords).getOrThrow() }
