@@ -56,7 +56,7 @@ This ledger separates existing partial code from production-complete capability.
 - The current UI is an OBJ import/export utility; it is not a CAD authoring workspace.
 
 ### Remaining work
-- Interactive geometry authoring/editing tools, primitive creation, transforms, snapping, constraints, dimensions, materials, scene hierarchy, camera controls, and undo/redo are not implemented as a complete workflow.
+- Parametric Box/Cylinder/Sphere creation, Move/Scale/Rotate controls, a 30-step in-memory Undo stack, model bounds and an auto-fit wireframe preview are now present in the CAD screen. A full authoring workflow still needs snapping, constraints, dimensions, materials, scene hierarchy, interactive camera controls and persistent projects.
 - STEP/IGES and native parametric CAD support are not present.
 - Add mesh preview and round-trip interoperability checks, binary STL/PLY where needed, and robust large-model streaming rather than constructing all output in memory.
 - Add export/import UI for the supported formats and explicit units/scale metadata.
@@ -84,7 +84,7 @@ These five feature areas remain open until implementation, UI integration, permi
 
 - OBJ import now rejects source files with more than 1,000,000 lines, individual lines over 1 MiB, and faces containing more than 4,096 vertices. These bounds stop pathological single-line and polygon inputs before large parser allocations; regression tests were added but not run.
 
-- Existing Android background-task enqueue now normalizes and allowlists output language (`AUTO`, `HI`, `EN`, `MR`, `SA`) before persisting the task; unsupported values are rejected before scheduler submission. The existing handoff screen now shows Marathi (`MR`) as an available option. Regression tests were added but not run.
+- Existing Android background-task enqueue now normalizes and allowlists output language (`AUTO`, `HI`, `EN`, `MR`, `SA`) before persisting the task; unsupported values are rejected before scheduler submission. The existing handoff screen now shows Marathi (`MR`) as an available option. Regression tests were added but not run.\n- App Builder now has a safe declarative project model, versioned JSON codec, deterministic Compose source generator, and a first visual studio composable. Model validation and generator regression tests were added. Navigation wiring, durable save/load, isolated Android build and artifact lifecycle remain outstanding.\n- YouTube's selected source video is now copied into app-private files storage and is no longer deleted when an upload attempt fails; this preserves the original bytes for manual recovery. The resumable upload URL and acknowledged offset are still not durably stored, so automatic resume after process death is not yet complete.
 
 - Android's existing paired-PC remote-action receiver now applies NFKC normalization, strips invisible Unicode format controls, and checks compact and deliberately spaced secret terms before accepting typed text. This aligns Android's receiver-side secret-input protection with the Windows companion validator; the existing click-text path remains available for locating UI labels without typing into them. Regression cases were added for zero-width OTP, spaced password/OTP/UPI PIN, Hindi OTP/password/CAPTCHA, recovery phrase, and secret-key text. Tests have not yet been run.
 
