@@ -403,7 +403,8 @@ class UserBackupManager(context: Context) {
         val oldAssistantSettings = runBlocking(Dispatchers.IO) { app.assistantDataStore.data.first() }
         val oldMemoryEnabled = PersistentChatMemory.isEnabled(app)
         val oldMemoryRecap = PersistentChatMemory.recap(app).orEmpty()
-        val oldAudit = if (hasAuditTrail) LocalAuditTrail(app).exportText().getOrThrow() else ""
+        val auditTrail = LocalAuditTrail(app)
+        val oldAuditSnapshot = if (hasAuditTrail) auditTrail.snapshotForRollback().getOrThrow() else ""
         val oldKnowledgeDocuments = if (hasKnowledgeDocuments) knowledgeStore.exportPersonalDocuments().getOrThrow() else emptyList()
         val oldExpertEntries = if (hasExpertResults) expertLibrary.exportForBackup().getOrThrow() else emptyList()
         val oldProjectPlansJson = if (hasProjectLabPlans) projectPlans.exportJson().getOrThrow() else ""
@@ -523,7 +524,7 @@ class UserBackupManager(context: Context) {
                     check(PersistentChatMemory.clear(app)) { "Could not restore disabled conversation memory." }
                 }
             }
-            if (hasAuditTrail) runCatching { LocalAuditTrail(app).restoreExportText(oldAudit).getOrThrow() }
+            if (hasAuditTrail) runCatching { auditTrail.restoreSnapshotForRollback(oldAuditSnapshot).getOrThrow() }
             runCatching { cancelTaskAlarms(cleanTasks) }
             if (hasKnowledgeDocuments) runCatching { knowledgeStore.restorePersonalDocuments(oldKnowledgeDocuments).getOrThrow() }
             if (hasExpertResults) runCatching { expertLibrary.restoreFromBackup(oldExpertEntries).getOrThrow() }
