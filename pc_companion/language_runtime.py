@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import wave
+import threading
 from pathlib import Path
 from typing import Optional
 
@@ -106,6 +107,7 @@ class IndicTrans2Runtime:
         self._processor = None
         self._torch = None
         self._device = "cpu"
+        self._lock = threading.RLock()
 
     def _checkpoint_dir(self, direction: str) -> Path:
         configured = os.environ.get(self.MODEL_ENV[direction], "").strip()
@@ -122,6 +124,10 @@ class IndicTrans2Runtime:
         return path
 
     def _load_direction(self, direction: str) -> None:
+        with self._lock:
+            self._load_direction_locked(direction)
+
+    def _load_direction_locked(self, direction: str) -> None:
         path = self._checkpoint_dir(direction)
         key = f"{direction}:{path}"
         if self._loaded_key == key and self._model is not None:
@@ -137,6 +143,8 @@ class IndicTrans2Runtime:
             ) from exc
         self._model = None
         self._tokenizer = None
+        self._processor = None
+        self._loaded_key = None
         gc.collect()
         try:
             device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -144,6 +152,7 @@ class IndicTrans2Runtime:
             model = AutoModelForSeq2SeqLM.from_pretrained(
                 str(path), local_files_only=True, use_safetensors=True
             ).to(device)
+            model.eval()
             self._torch = torch
             self._device = device
             self._tokenizer = tokenizer
@@ -154,6 +163,10 @@ class IndicTrans2Runtime:
             raise LanguageRuntimeError(f"Could not load local IndicTrans2 {direction} checkpoint: {exc}") from exc
 
     def translate(self, text: str, source: str, target: str) -> str:
+        with self._lock:
+            return self._translate_locked(text, source, target)
+
+    def _translate_locked(self, text: str, source: str, target: str) -> str:
         source_key = source.strip().lower() if isinstance(source, str) else ""
         target_key = target.strip().lower() if isinstance(target, str) else ""
         source_code = SUPPORTED_TRANSLATION.get(source_key)
@@ -176,6 +189,8 @@ class IndicTrans2Runtime:
             result = output[0].strip() if output else ""
             if not result:
                 raise LanguageRuntimeError("IndicTrans2 returned an empty translation.")
+            if len(result) > 20_000:
+                raise LanguageRuntimeError("IndicTrans2 output exceeded the 20,000-character safety limit.")
             return result
         except LanguageRuntimeError:
             raise
