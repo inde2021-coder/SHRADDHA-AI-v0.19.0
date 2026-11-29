@@ -3103,15 +3103,11 @@ class MainActivity : AppCompatActivity() {
                     else "Task offer was not accepted: " + msg.optString("note", "No reason supplied")
                 }
             } else if (msg.optString("type") == "translation_response" &&
-                DeviceLinkManager.consumePcTranslationResponse(msg.optString("fromDeviceId"), msg.optString("requestId"))) {
+                DeviceLinkManager.consumePcTranslationResponse(msg.optString("fromDeviceId"), msg.optString("requestId")) &&
+                (if (msg.optBoolean("ok", false))
+                    msg.optString("translation").isNotBlank() && msg.optString("translation").length <= 20000
+                else msg.optString("error").isNotBlank() && msg.optString("error").length <= 500)) {
                 val ok = msg.optBoolean("ok", false)
-                val hasValidText = msg.has("translation") && msg.optString("translation").isNotBlank() &&
-                    msg.optString("translation").length <= 20000
-                val validFailure = msg.has("error") && msg.optString("error").isNotBlank() && msg.optString("error").length <= 500
-                if ((ok && !hasValidText) || (!ok && !validFailure)) {
-                    status.text = "Malformed Windows translation response rejected."
-                    return@onPeerMessage
-                }
                 val translated = msg.optString("translation").take(20000)
                 val error = msg.optString("error").take(500)
                 runOnUiThread {
@@ -3128,6 +3124,8 @@ class MainActivity : AppCompatActivity() {
                         }.show()
                     status.text = if (ok) "Windows offline translation received." else "Windows offline translation failed: $error"
                 }
+            } else if (msg.optString("type") == "translation_response") {
+                status.text = "Unsolicited, expired, or malformed Windows translation response rejected."
             } else if (msg.optString("type") == "data_share_request") {
                 handleIncomingShareRequest(msg)
             } else if (msg.optString("type") == "data_share_result") {
