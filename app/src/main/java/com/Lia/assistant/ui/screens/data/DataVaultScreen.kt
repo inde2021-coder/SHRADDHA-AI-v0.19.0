@@ -683,7 +683,7 @@ fun DataVaultScreen(navController: NavController) {
             onDismissRequest = { showRestoreConfirmation = false; pendingImport = null; passphrase = ""; confirmation = "" },
             title = { Text("Restore this backup?") },
             text = {
-                Text("This can replace assistant preferences, tasks, knowledge graph, active project, digital-twin settings and conversation memory. API keys, gateway tokens, biometrics and device-pairing secrets are not restored. Continue only if you trust the file. This operation cannot be automatically rolled back.")
+                Text("This can replace assistant preferences, tasks, knowledge graph, active project, digital-twin settings and conversation memory. API keys, gateway tokens, biometrics and device-pairing secrets are not restored. Continue only if you trust the file. If a storage write fails, the app attempts to restore the previous local data and reminders.")
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -700,7 +700,7 @@ fun DataVaultScreen(navController: NavController) {
                         }
                         status = result.fold(
                             onSuccess = { "Backup restored. Reopen affected screens to refresh their state." },
-                            onFailure = { it.message ?: "Backup restore failed. Existing data may need review if a storage write failed." }
+                            onFailure = { it.message ?: "Backup restore failed. The app attempted rollback; review local data and reminders before continuing." }
                         )
                         isBusy = false
                     }
