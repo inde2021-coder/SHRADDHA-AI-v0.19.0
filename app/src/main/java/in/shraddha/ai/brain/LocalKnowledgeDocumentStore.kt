@@ -402,7 +402,9 @@ class LocalKnowledgeDocumentStore(context: Context) {
                 .toString()
         }
         values[INDEX_KEY] = JSONArray((bundledIds + ids).sorted()).toString()
-        val oldPersonalKeys = currentIds.filterNot { it.startsWith("curriculum_") }.map { DOC_PREFIX + it }.toSet()
+        val oldPersonalKeys = store.getAllWithPrefixes(setOf(DOC_PREFIX)).getOrThrow().keys.filterNot { key ->
+            key.removePrefix(DOC_PREFIX).startsWith("curriculum_")
+        }
         store.putAllAndRemove(values, oldPersonalKeys - values.keys).getOrThrow()
     }
 
