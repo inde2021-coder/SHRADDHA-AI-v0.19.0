@@ -743,13 +743,42 @@ class AkkpsBrowserOperator:
         validate_runner_url(self.page.url)
         if self.page.locator("form:visible").count() != 1:
             raise RuntimeError("The form changed before field entry; no fields were filled.")
+        snapshots = []
+        for label, _value, field in planned:
+            is_select = field.evaluate("(e) => e.tagName.toLowerCase()") == "select"
+            old_value = (field.locator("option:checked").first.inner_text().strip() if is_select else field.input_value())
+            snapshots.append((label, field, is_select, old_value))
         filled = []
-        for label, value, field in planned:
-            if field.evaluate("(e) => e.tagName.toLowerCase()") == "select":
-                field.select_option(label=value)
-            else:
-                field.fill(value)
-            filled.append(label)
+        try:
+            for label, value, field in planned:
+                is_select = field.evaluate("(e) => e.tagName.toLowerCase()") == "select"
+                if is_select:
+                    field.select_option(label=value)
+                    actual = field.locator("option:checked").first.inner_text().strip()
+                else:
+                    field.fill(value)
+                    actual = field.input_value()
+                if actual != value:
+                    raise RuntimeError(f"Field {label!r} did not retain the reviewed value.")
+                filled.append(label)
+        except Exception as exc:
+            rollback_errors = []
+            for label, field, is_select, old_value in reversed(snapshots):
+                try:
+                    if is_select:
+                        field.select_option(label=old_value)
+                        restored = field.locator('option:checked').first.inner_text().strip()
+                    else:
+                        field.fill(old_value)
+                        restored = field.input_value()
+                    if restored != old_value:
+                        raise RuntimeError("restored value mismatch")
+                except Exception:
+                    rollback_errors.append(label)
+            if rollback_errors:
+                raise RuntimeError("AKKPS batch entry failed and rollback could not be verified for: " + ", ".join(rollback_errors) + ". Review the visible form before continuing.") from exc
+            raise RuntimeError("AKKPS batch entry failed; previously changed fields were restored and verified. " + str(exc)) from exc
+
         return {"page": preview["page"], "filled_fields": filled,
                 "submitted": False, "requires_separate_submit_confirmation": True}
 
