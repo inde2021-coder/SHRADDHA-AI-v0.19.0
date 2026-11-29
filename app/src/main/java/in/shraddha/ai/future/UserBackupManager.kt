@@ -123,6 +123,8 @@ class UserBackupManager(context: Context) {
         val recap = backup.optString("conversationRecap", "")
         require(recap.length <= 12_000) { "Conversation recap is too large" }
         val restoreMemory = backup.optBoolean("conversationMemoryEnabled") && recap.isNotBlank()
+        val auditExport = backup.optString("auditTrail", "")
+        require(auditExport.length <= 80_000) { "Audit history is too large" }
 
         // All data is parsed and validated before existing app state is changed.
         PersistentKnowledgeGraph(app).save(graph).getOrThrow()
@@ -174,6 +176,7 @@ class UserBackupManager(context: Context) {
             PersistentChatMemory.setEnabled(app, false)
             PersistentChatMemory.clear(app)
         }
+        LocalAuditTrail(app).restoreExportText(auditExport).getOrThrow()
         ReminderBootReceiver.restore(app)
         LocalAuditTrail(app).append("backup_restore", "completed", "encrypted user-selected backup")
     }
