@@ -2,10 +2,29 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
-from pc_companion.akkps_browser_operator import AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id, _is_approved_akkps_api_url, _repeater_row_shape_unchanged, _pending_boundary_reopen_matches, _pending_boundary_upload_matches, _pending_document_upload_is_fresh
+from pc_companion.akkps_browser_operator import AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id, _is_approved_akkps_api_url, _repeater_row_shape_unchanged, _pending_boundary_reopen_matches, _pending_boundary_upload_matches, _pending_document_upload_is_fresh, boundary_reopen_persistence_verified
 
 
 class AkkpsBrowserOperatorTests(unittest.TestCase):
+    def test_polygon_persistence_requires_explicit_reloaded_server_evidence(self):
+        base = {
+            "reopened": True,
+            "same_plot_route": True,
+            "map_count_after_reload": 1,
+            "polygon_persistence_verified": False
+        }
+        self.assertFalse(boundary_reopen_persistence_verified(base))
+        self.assertFalse(boundary_reopen_persistence_verified({
+            **base, "polygon_persistence_verified": True, "same_plot_route": False
+        }))
+        self.assertTrue(boundary_reopen_persistence_verified({
+            **base, "polygon_persistence_verified": True
+        }))
+        self.assertFalse(boundary_reopen_persistence_verified({
+            **base, "polygon_persistence_verified": True, "map_count_after_reload": True
+        }))
+        self.assertFalse(boundary_reopen_persistence_verified(None))
+
     def test_allows_only_https_approved_hosts(self):
         self.assertEqual(validate_akkps_url("https://www.akkps.ngo"), "https://www.akkps.ngo")
 
