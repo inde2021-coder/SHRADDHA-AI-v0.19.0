@@ -59,7 +59,7 @@ object AppBuilderProjectCodec {
         val body = p.components.joinToString("\n") { item ->
             when (item.type) {
                 AppComponent.Type.TEXT -> "        Text(text = \"" + escape(item.label) + "\")"
-                AppComponent.Type.BUTTON -> "        Button(onClick = { /* TODO: wire " + item.action.ifBlank { item.id } + " */ }) { Text(\"" + escape(item.label) + "\") }"
+                AppComponent.Type.BUTTON -> "        Button(onClick = { onAction(\"" + escape(item.action.ifBlank { item.id }) + "\") }) { Text(\"" + escape(item.label) + "\") }"
                 AppComponent.Type.TEXT_FIELD -> "        var " + item.id + " by remember { mutableStateOf(\"" + escape(item.value) + "\") }\n" +
                     "        OutlinedTextField(value = " + item.id + ", onValueChange = { " + item.id + " = it }, label = { Text(\"" + escape(item.label) + "\") })"
                 AppComponent.Type.SPACER -> "        Spacer(modifier = Modifier.height(12.dp))"
