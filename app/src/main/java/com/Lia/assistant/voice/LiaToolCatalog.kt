@@ -245,9 +245,9 @@ object LiaToolCatalog {
         array.put(
             GeminiToolUtils.functionDecl(
                 name = "execute_social_media_task",
-                description = "Prepares a text post for Telegram, Mastodon, Bluesky or LinkedIn. mode defaults to DRAFT and never publishes. For PUBLISH, the first call returns the exact platform and text preview with confirmation_required. Show that exact preview to the user and ask for explicit approval. Only after approval call again with user_confirmed=yes, confirmed_platform equal to the preview platform, and confirmed_text byte-for-byte equal to the preview text. A changed platform or text requires new approval. Only text posts are supported; no media upload, Reels, Stories or scheduled posts.",
+                description = "Prepares a text post for Telegram, Mastodon, Bluesky, LinkedIn or X. mode defaults to DRAFT and never publishes. For PUBLISH, the first call returns the exact platform and text preview with confirmation_required. Show that exact preview to the user and ask for explicit approval. Only after approval call again with user_confirmed=yes, confirmed_platform equal to the preview platform, and confirmed_text byte-for-byte equal to the preview text. A changed platform or text requires new approval. Only text posts are supported; no media upload, Reels, Stories or scheduled posts.",
                 params = mapOf(
-                    "platform" to "One of: 'telegram', 'mastodon', 'bluesky', 'linkedin'",
+                    "platform" to "One of: 'telegram', 'mastodon', 'bluesky', 'linkedin', 'x'",
                     "action" to "Use 'TEXT_POST' or 'CREATE_POST' for a text-only post",
                     "text" to "Exact text to prepare or publish",
                     "caption" to "Optional alias for text when text is omitted",
