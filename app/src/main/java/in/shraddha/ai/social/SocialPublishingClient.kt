@@ -367,6 +367,33 @@ object SocialPublishingClient {
         }
     }
 
+    suspend fun startXOAuth(context: Context): String {
+        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase before connecting X.")
+        val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
+        return withContext(Dispatchers.IO) {
+            val result = request(context, "/api/social/x/oauth/start", JSONObject(), idToken)
+            result.getString("authorizationUrl").also { url ->
+                require(url.startsWith("https://twitter.com/i/oauth2/authorize?") || url.startsWith("https://x.com/i/oauth2/authorize?")) {
+                    "The gateway returned an unexpected X authorization URL."
+                }
+            }
+        }
+    }
+
+    suspend fun xOAuthStatus(context: Context): Boolean {
+        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase to check the X connection.")
+        val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
+        return withContext(Dispatchers.IO) {
+            request(context, "/api/social/x/oauth/status", JSONObject(), idToken).optBoolean("connected")
+        }
+    }
+
+    suspend fun disconnectXOAuth(context: Context) {
+        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase before disconnecting X.")
+        val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
+        withContext(Dispatchers.IO) { request(context, "/api/social/x/oauth/disconnect", JSONObject(), idToken) }
+    }
+
     private fun request(context: Context, path: String, payload: JSONObject, firebaseIdToken: String? = null, methodGet: Boolean = false): JSONObject {
         val config = VoiceGatewaySettings.get(context)
         require(config.readError == null) { config.readError ?: "Gateway settings could not be read." }
