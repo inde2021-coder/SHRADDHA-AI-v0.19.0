@@ -43,12 +43,21 @@ class LocalAuditTrail(context: Context) {
     /** Exact encrypted-store payload snapshot used only for best-effort restore rollback. */
     @Synchronized
     fun snapshotForRollback(): Result<String> = runCatching {
-        store.get(key).getOrThrow().ifBlank { "[]" }
+        val snapshot = store.get(key).getOrThrow().ifBlank { "[]" }
+        validateRollbackSnapshot(snapshot)
+        snapshot
     }
 
     /** Restores a previously captured local audit snapshot without the portable text-export cap. */
     @Synchronized
     fun restoreSnapshotForRollback(snapshot: String): Result<Unit> = runCatching {
+        require(snapshot.length <= 100_000) { "Local audit rollback snapshot is too large" }
+        validateRollbackSnapshot(snapshot)
+        check(legacyPrefs.edit().remove("events").commit()) { "Could not purge legacy plaintext audit history" }
+        store.put(key, snapshot).getOrThrow()
+    }
+
+    private fun validateRollbackSnapshot(snapshot: String) {
         require(snapshot.length <= 100_000) { "Local audit rollback snapshot is too large" }
         val records = JSONArray(snapshot)
         require(records.length() <= 300) { "Local audit rollback snapshot contains too many records" }
@@ -61,8 +70,6 @@ class LocalAuditTrail(context: Context) {
                 "Local audit rollback snapshot contains an invalid record"
             }
         }
-        check(legacyPrefs.edit().remove("events").commit()) { "Could not purge legacy plaintext audit history" }
-        store.put(key, snapshot).getOrThrow()
     }
 
     /**
