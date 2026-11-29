@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import android.os.Handler
 import android.os.Looper
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.ConcurrentHashMap
 import okhttp3.*
@@ -55,6 +56,12 @@ object DeviceLinkManager {
     private val peerKeys = ConcurrentHashMap<String, PeerKeyState>()
     // Reject duplicate authenticated actions for the same peer within this process/session.
     private val remoteActionReplayGuard = RemoteActionReplayGuard()
+    data class RemoteActionResult(val peerId: String, val actionId: String, val actionKind: String, val ok: Boolean, val result: String)
+    private class PendingRemoteAction(val peerId: String, val actionKind: String) {
+        val completed = CountDownLatch(1)
+        @Volatile var result: RemoteActionResult? = null
+    }
+    private val pendingRemoteActions = ConcurrentHashMap<String, PendingRemoteAction>()
 
     data class PairedDeviceSnapshot(val id: String, val name: String, val online: Boolean, val platform: String)
     private val pairedDeviceSnapshots = ConcurrentHashMap<String, PairedDeviceSnapshot>()
@@ -675,6 +682,35 @@ object DeviceLinkManager {
         if (kind.isBlank() || kind.length > 64) return false
         return sendEncryptedPeerMessage(targetDeviceId, "remote_action", action, actionId, -1, kind)
     }
+    /**
+     * Dispatch one paired-PC action and wait for its authenticated, actionId-correlated result.
+     * Must be called from a worker thread, never the Android main thread. A timeout is an
+     * uncertain outcome: callers must inspect the target app before considering a retry.
+     */
+    fun sendActionAndAwaitResult(
+        targetDeviceId: String,
+        action: JSONObject,
+        timeoutMs: Long = 45000
+    ): RemoteActionResult? {
+        if (Looper.myLooper() == Looper.getMainLooper()) return null
+        if (targetDeviceId.isBlank() || timeoutMs !in 1L..60000L) return null
+        val actionKind = action.optString("kind").trim()
+        if (actionKind.isBlank() || actionKind.length > 32 || !isE2ETrusted(targetDeviceId)) return null
+        val actionId = java.util.UUID.randomUUID().toString().replace("-", "")
+        val pending = PendingRemoteAction(targetDeviceId, actionKind)
+        if (pendingRemoteActions.putIfAbsent(actionId, pending) != null) return null
+        try {
+            if (!sendActionWithId(targetDeviceId, actionId, action)) return null
+            if (!pending.completed.await(timeoutMs, TimeUnit.MILLISECONDS)) return null
+            return pending.result
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return null
+        } finally {
+            pendingRemoteActions.remove(actionId, pending)
+        }
+    }
+
     fun sendRemoteActionResult(targetDeviceId: String, actionId: String, actionKind: String, result: String): Boolean {
         if (!actionId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
         return sendEncryptedPeerMessage(targetDeviceId, "remote_action_result", JSONObject().put("result", result.take(14000)), actionId, -1, actionKind.take(32))
