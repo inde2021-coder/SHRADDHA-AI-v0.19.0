@@ -66,10 +66,10 @@ class OperatorSafetyPolicyTest {
         assertEquals("UPI account number postcondition", OperatorSafetyPolicy.Risk.BLOCK, OperatorSafetyPolicy.assess("TYPE", "Field", "", "UPI account number").risk)
     }
 
-    @Test fun explicitSingleRecipientSendCanProceedButGenericSendStillNeedsApproval() {
+    @Test fun everySendRequiresStepSpecificApprovalEvenWhenUserRequestedIt() {
         assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
             OperatorSafetyPolicy.assess("CLICK_TEXT", "Send", "", "Hello").risk)
-        assertEquals(OperatorSafetyPolicy.Risk.LOW,
+        assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
             OperatorSafetyPolicy.assess(
                 "CLICK_TEXT", "Send", "", "Hello", explicitlyAuthorizedByUser = true
             ).risk)
