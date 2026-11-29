@@ -39,7 +39,7 @@ internal object RemoteActionEvidenceContract {
     fun requiresTargetEvidence(operation: String): Boolean =
         operation in setOf(
             "upload_document", "upload_boundary_kml", "reopen_plot_after_boundary_upload",
-            "add_awd_row", "fill_awd_row", "autocomplete"
+            "add_awd_row", "fill_awd_row", "autocomplete", "activate_map_tool"
         )
 
     fun parse(payload: JSONObject, expectedActionId: String, expectedActionKind: String): Evidence? {
