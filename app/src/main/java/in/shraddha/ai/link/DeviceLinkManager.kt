@@ -267,8 +267,10 @@ object DeviceLinkManager {
                             }
                             when (kind) {
                                 "remote_action" -> {
-                                    if (payload.optString("kind").isNotBlank() &&
-                                        remoteActionReplayGuard.claim(peerId, actionId)) {
+                                    val replayContext = appContext
+                                    val replayClaimed = replayContext != null &&
+                                        remoteActionReplayGuard.claimPersisted(replayContext, peerId, actionId)
+                                    if (payload.optString("kind").isNotBlank() && replayClaimed) {
                                         onRemoteActionWithId?.invoke(peerId, actionId, payload)
                                     } else {
                                         onStatus?.invoke("Duplicate or invalid remote action blocked.")
