@@ -38,7 +38,7 @@ class RemoteActionResultPolicyTest {
         assertFalse(missingEvidence.automaticRetry)
     }
 
-    @Test fun ordinaryReadOnlyRemoteResultKeepsReportedSuccessButNeverAutoRetries() {
+    @Test fun remoteResultsNeverRequestAutomaticRetry() {
         val decision = RemoteActionResultPolicy.decide(
             reportedSuccess = true,
             evidenceRequired = false,
@@ -49,7 +49,7 @@ class RemoteActionResultPolicyTest {
         )
         assertTrue(decision.success)
         assertEquals("COMPLETED", decision.outcome)
-        assertTrue(decision.automaticRetry)
+        assertFalse(decision.automaticRetry)
     }
 
     @Test fun acceptsOnlyExactPeerActionAndKind() {
