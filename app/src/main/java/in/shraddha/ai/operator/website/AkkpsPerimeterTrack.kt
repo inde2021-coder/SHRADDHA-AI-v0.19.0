@@ -10,7 +10,8 @@ class AkkpsPerimeterTrack(
     private val maxAccuracyMeters: Float = 8f,
     private val minPointSpacingMeters: Double = 2.0,
     private val maxPlausibleSpeedMetersPerSecond: Double = 4.5,
-    private val maxClosureGapMeters: Double = 20.0
+    private val maxClosureGapMeters: Double = 20.0,
+    private val maxResumeGapMeters: Double = 25.0
 ) {
     private val accepted = mutableListOf<AkkpsGeoPoint>()
     private var lastTimestampMillis: Long = Long.MIN_VALUE
@@ -35,15 +36,17 @@ class AkkpsPerimeterTrack(
     fun add(point: AkkpsGeoPoint, accuracyMeters: Float, timestampMillis: Long): AddResult {
         require(point.latitude.isFinite() && point.longitude.isFinite() &&
             point.latitude in -90.0..90.0 && point.longitude in -180.0..180.0)
+        if (accepted.size >= AkkpsBoundaryGeometry.MAX_POINTS) return AddResult.POINT_LIMIT_REACHED
         if (!accuracyMeters.isFinite() || accuracyMeters < 0f || accuracyMeters > maxAccuracyMeters)
             return AddResult.POOR_ACCURACY
         if (timestampMillis <= lastTimestampMillis) return AddResult.OUT_OF_ORDER
-        if (accepted.size >= AkkpsBoundaryGeometry.MAX_POINTS) return AddResult.POINT_LIMIT_REACHED
         val previous = accepted.lastOrNull()
         if (previous != null) {
             val elapsed = (timestampMillis - lastTimestampMillis) / 1000.0
             val distance = distanceMeters(previous, point)
             if (distance < minPointSpacingMeters) return AddResult.TOO_CLOSE
+            if (skipNextSpeedCheck && distance > maxResumeGapMeters)
+                return AddResult.IMPLAUSIBLE_JUMP
             if (!skipNextSpeedCheck &&
                 (elapsed <= 0.0 || distance / elapsed > maxPlausibleSpeedMetersPerSecond))
                 return AddResult.IMPLAUSIBLE_JUMP
