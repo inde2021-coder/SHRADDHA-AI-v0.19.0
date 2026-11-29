@@ -95,7 +95,7 @@ object UniversalVisibleTaskPlanner {
                         }
                     }
                     if (isHighImpactTarget(target)) {
-                        val isSendButton = target.lowercase().trim() in setOf("send", "send message", "भेजें", "भेजो", "सेंड")
+                        val isSendButton = isSendTarget(target)
                         if (isSendButton) {
                             requiredContext = explicitSendRecipient(userCommand, steps, expected).orEmpty()
                             explicitlyAuthorized = requiredContext.isNotBlank() &&
@@ -187,6 +187,12 @@ object UniversalVisibleTaskPlanner {
     private fun isLikeTarget(value: String): Boolean =
         value.lowercase().trim() in setOf("like", "like button", "लाइक", "पसंद")
 
+    private fun isSendTarget(value: String): Boolean {
+        val normalized = value.lowercase(Locale.ROOT).trim()
+        return normalized in setOf("send", "send message", "भेजें", "भेजो", "सेंड") ||
+            normalized.contains("send") || normalized.contains("भेज") || normalized.contains("सेंड")
+    }
+
     private fun isHighImpactTarget(value: String): Boolean {
         val normalized = value.lowercase().trim()
         val blocked = listOf(
@@ -245,7 +251,7 @@ object UniversalVisibleTaskPlanner {
         previous: List<UniversalVisibleStep>
     ): Boolean {
         val sendLabels = setOf("send", "send message", "भेजें", "भेजो", "सेंड")
-        if (sendTarget.lowercase().trim() !in sendLabels) return false
+        if (!isSendTarget(sendTarget)) return false
         val sendVerbs = listOf("send", "भेजो", "भेजना", "भेजें", "सेंड")
         val explicitVerb = sendVerbs.any { command.contains(it, ignoreCase = true) } &&
             !hasNegatedIntent(command, sendVerbs)
