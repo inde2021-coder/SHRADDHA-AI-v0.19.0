@@ -3,9 +3,26 @@ package `in`.shraddha.ai.future
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class ReminderRestoreInstrumentedTest {
+    @Test
+    fun reminderPendingIntentIdentityDoesNotCollideForLongIdsWithSameLegacyHash() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val firstId = 1L
+        val secondId = 4_294_967_296L
+        assertTrue(firstId.hashCode() == secondId.hashCode())
+        val first = ReminderAlarmScheduler.pendingIntent(context, firstId, "First", "")
+        val second = ReminderAlarmScheduler.pendingIntent(context, secondId, "Second", "")
+        try {
+            assertNotEquals("URI-keyed reminder PendingIntents must remain distinct", first, second)
+        } finally {
+            first.cancel()
+            second.cancel()
+        }
+    }
+
     @Test
     fun strictRestoreRejectsMalformedPlannerDataInsteadOfReportingSuccess() {
         val context = ApplicationProvider.getApplicationContext<Context>()
