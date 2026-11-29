@@ -132,9 +132,9 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 
 - Added portable export/restore for the encrypted Main Brain dependency task queue. Queue contents are decrypted only in memory for the outer passphrase-encrypted backup; the Android Keystore key itself is never exported.
 - Restore validates task IDs, titles, priorities, payload limits, dependency uniqueness/graph constraints and queue bounds before mutating the local queue.
-- RUNNING tasks are converted to FAILED with an explicit interrupted-execution reason; they are never replayed automatically. Failed dependencies propagate to dependent pending tasks through the scheduler's restore policy.
+- PENDING, RUNNING and FAILED tasks are converted to CANCELLED with an explicit restore-review reason; this prevents BackgroundTaskQueue from automatically re-enqueueing even previously failed provider-only council jobs after cross-device restore. Failed dependencies propagate to dependent pending tasks through the scheduler's restore policy.
 - Empty task-queue restore is now supported and covered by a JVM regression test.
-- The backup manager snapshots the previous queue for rollback. Android instrumentation coverage was added for a pending task round-trip and RUNNING-task safety; tests have not been run.
+- The backup manager snapshots the previous queue for rollback. Android instrumentation coverage was added for a pending task round-trip and pending, running and failed task non-replay safety; tests have not been run.
 
 ## Module 7 — Backup & Restore (AKKPS local data coverage)
 
