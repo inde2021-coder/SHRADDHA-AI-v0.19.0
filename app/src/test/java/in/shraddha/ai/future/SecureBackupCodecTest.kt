@@ -63,7 +63,7 @@ class SecureBackupCodecTest {
             SecureBackupCodec.encrypt("private backup", weakPassphrase)
             throw AssertionError("Weak passphrase must fail")
         } catch (_: IllegalArgumentException) {
-            assertTrue(weakPassphrase.all { it == '\\u0000' })
+            assertTrue(weakPassphrase.all { it == '\u0000' })
         }
     }
 
