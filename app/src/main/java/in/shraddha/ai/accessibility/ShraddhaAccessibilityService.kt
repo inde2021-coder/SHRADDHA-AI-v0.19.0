@@ -203,18 +203,75 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         return candidates.single().performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
 
-    private fun selectFileInPicker(fileName: String): Boolean {
+    private fun selectFileInPicker(
+        fileName: String,
+        onFreshObservation: (ScreenSnapshot?) -> Boolean = { it != null }
+    ): Boolean {
         if (fileName.isBlank()) return false
-        val pickerRoot = rootInActiveWindow ?: return false
-        val pickerPackage = pickerRoot.packageName?.toString().orEmpty()
-        if (!FilePickerPackagePolicy.allows(pickerPackage)) return false
-        if (clickVisibleText(fileName)) return true
-        // Common Android DocumentsUI search flow. Only interacts with a visible search control.
-        val openedSearch = clickVisibleText("Search") || clickVisibleText("Search files") || clickVisibleText("Search in")
-        if (!openedSearch) return false
-        if (!setFocusedText(fileName.take(240))) return false
-        try { Thread.sleep(650) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); return false }
-        return clickVisibleText(fileName)
+        fun observePicker(): Boolean {
+            val fresh = captureVisibleScreen()
+            if (fresh == null || !FilePickerPackagePolicy.allows(fresh.packageName)) return false
+            return onFreshObservation(fresh)
+        }
+        fun waitForUi(): Boolean = try {
+            Thread.sleep(450)
+            observePicker()
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+
+        var pickerRoot = rootInActiveWindow ?: return false
+        if (!FilePickerPackagePolicy.allows(pickerRoot.packageName?.toString().orEmpty())) return false
+
+        // Resolve the exact file against the current picker, then observe the result.
+        if (clickVisibleText(fileName)) return waitForUi()
+
+        // Opening search is its own transition: re-capture before resolving the input.
+        val openedSearch = clickVisibleText("Search") ||
+            clickVisibleText("Search files") || clickVisibleText("Search in")
+        if (!openedSearch || !waitForUi()) return false
+
+        pickerRoot = rootInActiveWindow ?: return false
+        if (!FilePickerPackagePolicy.allows(pickerRoot.packageName?.toString().orEmpty())) return false
+        val searchFields = mutableListOf<AccessibilityNodeInfo>()
+        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(pickerRoot)
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 500) {
+            val node = queue.removeFirst()
+            visited++
+            if (node.isVisibleToUser && node.isEditable && !isSensitiveNode(node)) {
+                val labels = listOf(node.viewIdResourceName.orEmpty(), node.hintText?.toString().orEmpty(),
+                    node.text?.toString().orEmpty(), node.contentDescription?.toString().orEmpty())
+                if (labels.any { label -> label.equals("Search", true) ||
+                    label.equals("Search files", true) || label.equals("Search in", true) }) {
+                    searchFields += node
+                }
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+        }
+        if (searchFields.size != 1) return false
+        val field = searchFields.single()
+        if (!field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, fileName.take(240))
+        })) return false
+        if (!waitForUi()) return false
+
+        // The query must be visible in the uniquely identified search field before selecting a result.
+        val querySnapshot = captureVisibleScreen() ?: return false
+        val queryMatches = querySnapshot.elements.filter { element ->
+            element.editable && !element.password && element.text == fileName.take(240) &&
+                (element.hintText.equals("Search", true) || element.id.contains("search", true) ||
+                    element.description.contains("search", true))
+        }
+        if (queryMatches.size != 1) return false
+
+        // Re-resolve the exact filename on the latest picker tree, never on the pre-search tree.
+        pickerRoot = rootInActiveWindow ?: return false
+        if (!FilePickerPackagePolicy.allows(pickerRoot.packageName?.toString().orEmpty())) return false
+        if (!clickVisibleText(fileName)) return false
+        return waitForUi()
     }
 
     /**
@@ -318,7 +375,10 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         fun clickByResourceId(resourceId: String): Boolean = active?.clickByResourceId(resourceId) ?: false
         fun fillEditableField(target: String, value: String): Boolean = active?.fillEditableField(target, value) ?: false
         fun fillByResourceId(resourceId: String, value: String): Boolean = active?.fillByResourceId(resourceId, value) ?: false
-        fun selectFileInPicker(fileName: String): Boolean = active?.selectFileInPicker(fileName) ?: false
+        fun selectFileInPicker(
+            fileName: String,
+            onFreshObservation: (ScreenSnapshot?) -> Boolean = { it != null }
+        ): Boolean = active?.selectFileInPicker(fileName, onFreshObservation) ?: false
         fun remoteTap(x: Float, y: Float): Boolean = active?.performRemoteTap(x, y) ?: false
         fun remoteSwipe(x1: Float, y1: Float, x2: Float, y2: Float): Boolean = active?.performRemoteSwipe(x1, y1, x2, y2) ?: false
         fun applyRemoteAction(action: JSONObject): Boolean {
