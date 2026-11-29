@@ -14,6 +14,26 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 
+internal fun sha256File(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().buffered().use { input ->
+        val buffer = ByteArray(1024 * 1024)
+        try {
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        } finally {
+            buffer.fill(0)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
+
+internal fun isSha256Digest(value: String?): Boolean =
+    value != null && value.matches(Regex("(?i)[a-f0-9]{64}"))
+
 internal fun validateOfflineIndicPcm(pcm16kMono: FloatArray) {
     require(pcm16kMono.isNotEmpty()) { "Audio is empty." }
     require(pcm16kMono.size <= 16_000 * 60) { "Audio segment is longer than 60 seconds." }
@@ -42,7 +62,7 @@ object IndicConformerRuntime {
         val language: Language, val modelUrl: String, val modelSha256: String?,
         val tokensUrl: String, val tokensSha256: String?
     ) {
-        val checksumsPinned: Boolean get() = isSha256(modelSha256) && isSha256(tokensSha256)
+        val checksumsPinned: Boolean get() = isSha256Digest(modelSha256) && isSha256Digest(tokensSha256)
     }
     data class Status(val language: Language, val availability: Availability, val detail: String)
 
@@ -113,7 +133,7 @@ object IndicConformerRuntime {
     }
 
     private fun downloadVerified(url: String, expectedSha: String, destination: File, onProgress: (String) -> Unit) {
-        require(isSha256(expectedSha)) { "A pinned SHA-256 digest is required." }
+        require(isSha256Digest(expectedSha)) { "A pinned SHA-256 digest is required." }
         val partial = File(destination.parentFile, destination.name + ".part")
         val backup = File(destination.parentFile, destination.name + ".bak")
         // Recover an interrupted replacement before cleaning any temporary files. If the
@@ -168,7 +188,7 @@ object IndicConformerRuntime {
                     }
                 }
             }
-            if (!sha256(partial).equals(expectedSha, true)) {
+            if (!sha256File(partial).equals(expectedSha, true)) {
                 throw SecurityException("SHA-256 mismatch. Downloaded file deleted; it will not be loaded.")
             }
             if (destination.exists()) {
@@ -235,7 +255,7 @@ object IndicConformerRuntime {
         val key = file.absolutePath
         val fingerprint = file.length() to file.lastModified()
         if (verifiedArtifactFingerprints[key] == fingerprint) return true
-        val actual = runCatching { sha256(file) }.getOrNull() ?: return false
+        val actual = runCatching { sha256File(file) }.getOrNull() ?: return false
         if ((file.length() to file.lastModified()) != fingerprint || !actual.equals(expectedSha, true)) {
             verifiedArtifactFingerprints.remove(key)
             return false
@@ -247,21 +267,5 @@ object IndicConformerRuntime {
     private fun modelDirectory(context: Context, language: Language) =
         File(context.noBackupFilesDir, "speech/indicconformer/${language.code}")
 
-    private fun sha256(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().buffered().use { input ->
-            val buffer = ByteArray(1024 * 1024)
-            try {
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    digest.update(buffer, 0, count)
-                }
-            } finally {
-                buffer.fill(0)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
-    private fun isSha256(value: String?) = value != null && value.matches(Regex("(?i)[a-f0-9]{64}"))
+
 }
