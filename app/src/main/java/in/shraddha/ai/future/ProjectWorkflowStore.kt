@@ -40,6 +40,7 @@ class ProjectWorkflowStore(context: Context) {
             .toSortedMap()
             .values
             .filter { it.isNotBlank() }
+            .also { require(it.size <= 20) { "Project workflow history exceeds the portable backup limit; archive or remove old projects first." } }
             .map { decode(it) }
             .map { snapshot ->
                 if (snapshot.state == ProjectWorkflowState.RUNNING) snapshot.copy(
