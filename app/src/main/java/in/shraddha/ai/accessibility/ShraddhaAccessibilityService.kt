@@ -178,11 +178,13 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         label: String,
         expectedId: String? = null,
         expectedClassName: String? = null,
-        expectedBounds: Rect? = null
+        expectedBounds: Rect? = null,
+        expectedPackage: String? = null
     ): Boolean {
         val wanted = label.trim()
         if (wanted.isBlank()) return false
         val root = rootInActiveWindow ?: return false
+        if (!expectedPackage.isNullOrBlank() && root.packageName?.toString() != expectedPackage) return false
         val matches = root.findAccessibilityNodeInfosByText(wanted)
             .filter { it.isVisibleToUser && !isSensitiveNode(it) }
         val exact = matches.filter {
@@ -285,7 +287,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         if (!FilePickerPackagePolicy.allows(pickerRoot.packageName?.toString().orEmpty())) return false
 
         // Resolve the exact file against the current picker, then observe the result.
-        if (clickVisibleText(fileName)) return waitForUi()
+        if (clickVisibleText(fileName, expectedPackage = pickerRoot.packageName?.toString())) return waitForUi()
 
         // Resolve exactly one search control from a fresh picker snapshot. Never try
         // several labels in sequence: an uncertain first click must not trigger a second.
@@ -303,7 +305,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
             .firstOrNull { it.trim().lowercase(java.util.Locale.ROOT) in searchLabels }
             ?.trim().orEmpty()
         if (searchLabel.isBlank() || !clickVisibleText(
-                searchLabel, searchTarget.id, searchTarget.className, searchTarget.bounds
+                searchLabel, searchTarget.id, searchTarget.className, searchTarget.bounds, searchTarget.packageName
             )) return false
         if (!waitForUi()) return false
 
@@ -351,7 +353,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         // Re-resolve the exact filename on the latest picker tree, never on the pre-search tree.
         pickerRoot = rootInActiveWindow ?: return false
         if (!FilePickerPackagePolicy.allows(pickerRoot.packageName?.toString().orEmpty())) return false
-        if (!clickVisibleText(fileName)) return false
+        if (!clickVisibleText(fileName, expectedPackage = pickerRoot.packageName?.toString())) return false
         return waitForUi()
     }
 
@@ -477,8 +479,9 @@ class ShraddhaAccessibilityService : AccessibilityService() {
             label: String,
             expectedId: String? = null,
             expectedClassName: String? = null,
-            expectedBounds: Rect? = null
-        ): Boolean = active?.clickVisibleText(label, expectedId, expectedClassName, expectedBounds) ?: false
+            expectedBounds: Rect? = null,
+            expectedPackage: String? = null
+        ): Boolean = active?.clickVisibleText(label, expectedId, expectedClassName, expectedBounds, expectedPackage) ?: false
         fun clickByResourceId(resourceId: String): Boolean = active?.clickByResourceId(resourceId) ?: false
         fun fillEditableField(
             target: String,
