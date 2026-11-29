@@ -414,7 +414,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
             val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
             queue.add(root)
             var count = 0
-            while (queue.isNotEmpty() && count < 180) {
+            while (queue.isNotEmpty() && count < 500) {
                 val node = queue.removeFirst(); count++
                 val rect = Rect(); node.getBoundsInScreen(rect)
                 if (node.isVisibleToUser && (node.text != null || node.contentDescription != null ||
