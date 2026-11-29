@@ -37,7 +37,7 @@ fun YouTubePublishScreen(navController: NavController) {
     var status by remember { mutableStateOf("Select a video. Upload uses your own Google OAuth authorization.") }
     var publishedUrl by remember { mutableStateOf("") }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(videoFile) {
         onDispose { videoFile?.delete() }
     }
 
