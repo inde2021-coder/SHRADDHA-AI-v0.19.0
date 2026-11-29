@@ -134,6 +134,37 @@ class DeviceRecoveryBundleInstrumentedTest {
         assertTrue(preview.hasKnowledgeGraph)
     }
 
+    @Test fun legacyRecoveryRejectsDuplicateKnowledgeNodeIds() {
+        val duplicateNodes = org.json.JSONArray()
+            .put(JSONObject().put("id", "same").put("label", "First").put("kind", "Note"))
+            .put(JSONObject().put("id", "same").put("label", "Second").put("kind", "Note"))
+        val bundle = JSONObject()
+            .put("version", 2)
+            .put("schema", "shraddha-device-recovery-v2")
+            .put("items", JSONObject())
+            .put("memory", "")
+            .put("preferences", JSONObject()
+                .put("activeProject", "")
+                .put("digitalTwin", JSONObject())
+                .put("knowledgeGraph", duplicateNodes.toString()))
+            .toString()
+        assertTrue("Duplicate legacy knowledge nodes must be rejected", DeviceRecoveryBundle.preview(bundle).isFailure)
+    }
+
+    @Test fun recoveryV3RejectsMalformedKnowledgeGraphCodecPayload() {
+        val bundle = JSONObject()
+            .put("version", 3)
+            .put("schema", "shraddha-device-recovery-v3")
+            .put("items", JSONObject())
+            .put("memory", "")
+            .put("preferences", JSONObject()
+                .put("activeProject", "")
+                .put("digitalTwin", JSONObject())
+                .put("knowledgeGraph", "KG1\\nE|YQ|cmVsYXRpb24|Yg"))
+            .toString()
+        assertTrue("V3 graph payload with dangling relationships must be rejected", DeviceRecoveryBundle.preview(bundle).isFailure)
+    }
+
     @Test fun recoveryPreviewEnforcesUtf8ByteLimitForMultibyteContent() {
         val oversizedUtf8 = JSONObject()
             .put("version", 2)
