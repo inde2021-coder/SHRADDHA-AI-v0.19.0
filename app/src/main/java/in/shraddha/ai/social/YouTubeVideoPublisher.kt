@@ -48,7 +48,7 @@ class YouTubeVideoPublisher(
         require(metadata.title.isNotBlank() && metadata.title.length <= 100 && metadata.title.none { it.isISOControl() }) {
             "Video title must contain 1–100 safe characters."
         }
-        require(metadata.description.length <= 5_000 && metadata.description.none { it.isISOControl() && it != '\\n' && it != '\\t' }) {
+        require(metadata.description.length <= 5_000 && metadata.description.none { it.isISOControl() && it.code !in setOf(10, 9) }) {
             "Video description is too long or contains control characters."
         }
         require(metadata.privacyStatus in setOf("private", "unlisted", "public")) { "Invalid YouTube privacy setting." }
