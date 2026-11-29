@@ -36,4 +36,10 @@ class OperatorTargetResolutionPolicyTest {
         assertNull(resolve(" ", Target("one", "Save")))
         assertNull(resolve("Delete", Target("one", "Save")))
     }
+    @Test fun rejectsTwoDistinctNodesEvenWhenTheirLabelsAndGeometryLookIdentical() {
+        val first = Target("node_14", "Open")
+        val second = Target("node_27", "Open")
+        assertNull(resolve("Open", first, second))
+    }
+
 }
