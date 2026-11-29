@@ -21,6 +21,17 @@ class ProtocolTests(unittest.TestCase):
         self.assertFalse(remote_action_result_kind_matches({"action_kind": "akkps_workflow"}, ""))
         self.assertFalse(remote_action_result_kind_matches([], "akkps_workflow"))
 
+    def test_android_phone_result_requires_exact_typed_payload(self):
+        from pc_companion.protocol import valid_phone_remote_action_result
+        valid = {"ok": True, "result": "VISIBLE_UI_CHANGE_DETECTED", "action_kind": "tap"}
+        self.assertTrue(valid_phone_remote_action_result(valid, "tap"))
+        self.assertFalse(valid_phone_remote_action_result({**valid, "extra": "ignored"}, "tap"))
+        self.assertFalse(valid_phone_remote_action_result({**valid, "ok": 1}, "tap"))
+        self.assertFalse(valid_phone_remote_action_result({**valid, "result": ""}, "tap"))
+        self.assertFalse(valid_phone_remote_action_result({**valid, "result": "x" * 14001}, "tap"))
+        self.assertFalse(valid_phone_remote_action_result({**valid, "action_kind": "back"}, "tap"))
+        self.assertFalse(valid_phone_remote_action_result([], "tap"))
+
     def test_remote_action_replay_guard_rejects_unsafe_peer_identifiers(self):
         for peer in ("", " ", "peer:admin", "../peer", "peer\\\\name", "peer with spaces"):
             receipts = {}
