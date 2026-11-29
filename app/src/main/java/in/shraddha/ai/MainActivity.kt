@@ -1146,6 +1146,56 @@ class MainActivity : AppCompatActivity() {
                         }.show()
                 }
             })
+            addView(actionButton("TRANSLATE ON PAIRED WINDOWS PC", "Encrypted text handoff • Windows user approval required • local model only") {
+                val target = targetDevice.text.toString().trim()
+                if (target.isBlank() || !peerIds.contains(target)) {
+                    status.text = "पहले online paired Windows PC चुनें।"
+                    return@actionButton
+                }
+                val textInput = EditText(this@MainActivity).apply {
+                    hint = "Translate this text (maximum 5,000 characters)"
+                    minLines = 4
+                    maxLines = 8
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                }
+                val source = Spinner(this@MainActivity).apply {
+                    adapter = android.widget.ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                        arrayOf("Hindi (hi)", "Marathi (mr)", "Sanskrit (sa)", "English (en)"))
+                }
+                val destination = Spinner(this@MainActivity).apply {
+                    adapter = android.widget.ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                        arrayOf("English (en)", "Hindi (hi)", "Marathi (mr)", "Sanskrit (sa)"))
+                }
+                val panel = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(20), dp(8), dp(20), dp(8))
+                    addView(textInput)
+                    addView(source)
+                    addView(destination)
+                }
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Offline translation on Windows")
+                    .setView(panel)
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Send securely", null)
+                    .create().also { dialog ->
+                        dialog.setOnShowListener {
+                            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                                val languageCodes = arrayOf("hi", "mr", "sa", "en")
+                                val from = languageCodes[source.selectedItemPosition.coerceIn(0, 3)]
+                                val to = arrayOf("en", "hi", "mr", "sa")[destination.selectedItemPosition.coerceIn(0, 3)]
+                                val requestId = DeviceLinkManager.requestPcTranslation(target, textInput.text.toString(), from, to)
+                                if (requestId == null) {
+                                    status.text = "Text/language invalid है या encrypted PC connection उपलब्ध नहीं है।"
+                                } else {
+                                    status.text = "Translation request securely भेजी गई ($requestId). Windows पर approval जरूरी है।"
+                                    dialog.dismiss()
+                                }
+                            }
+                        }
+                        dialog.show()
+                    }
+            })
             addView(actionButton("VIEW TASK INBOX", "दूसरे paired devices से स्वीकार किए गए task plans") {
                 val tasks = runCatching { JSONArray(EncryptedFeatureStore(this@MainActivity).get("task_inbox").getOrDefault("[]")) }.getOrDefault(JSONArray())
                 if (tasks.length() == 0) {
@@ -3051,6 +3101,24 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     status.text = if (msg.optBoolean("accepted")) "Task " + msg.optString("taskId") + " accepted by " + msg.optString("fromDeviceName", "paired device") + "."
                     else "Task offer was not accepted: " + msg.optString("note", "No reason supplied")
+                }
+            } else if (msg.optString("type") == "translation_response") {
+                val ok = msg.optBoolean("ok", false)
+                val translated = msg.optString("translation").take(20000)
+                val error = msg.optString("error").take(500)
+                runOnUiThread {
+                    android.app.AlertDialog.Builder(this@MainActivity)
+                        .setTitle(if (ok) "Offline translation received" else "Offline translation unavailable")
+                        .setMessage(if (ok && translated.isNotBlank()) translated else error.ifBlank { "Windows PC ने translation पूरी नहीं की।" })
+                        .setPositiveButton("Close", null)
+                        .setNeutralButton(if (ok) "Copy" else "OK") { _, _ ->
+                            if (ok && translated.isNotBlank()) {
+                                val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Shraddha AI translation", translated))
+                                Toast.makeText(this@MainActivity, "Translation copied.", Toast.LENGTH_SHORT).show()
+                            }
+                        }.show()
+                    status.text = if (ok) "Windows offline translation received." else "Windows offline translation failed: $error"
                 }
             } else if (msg.optString("type") == "data_share_request") {
                 handleIncomingShareRequest(msg)
