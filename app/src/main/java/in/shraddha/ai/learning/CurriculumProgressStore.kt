@@ -148,9 +148,11 @@ class CurriculumProgressStore(context: Context) {
     @Synchronized
     fun exportProgressForBackup(): JSONObject {
         val state = readState()
-        return JSONObject()
+        val backup = JSONObject()
             .put("completedVerses", JSONArray(state.stringSet("completedVerses").sorted()))
             .put("completedPacks", JSONArray(state.stringSet("completedPacks").sorted()))
+        validateProgressBackup(backup.toString()).getOrThrow()
+        return backup
     }
 
     /** Validates lesson completion without changing guardian PINs or local safety state. */
