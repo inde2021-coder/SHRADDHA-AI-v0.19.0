@@ -9,7 +9,7 @@ export function validatePublishIntent(body) {
     throw new Error('Post text must be 1-5000 characters');
   }
   const platform = String(body.platform || '').toLowerCase();
-  if (!['telegram', 'mastodon', 'bluesky', 'linkedin', 'facebook', 'instagram'].includes(platform)) throw new Error('Unsupported social platform');
+  if (!['telegram', 'mastodon', 'bluesky', 'linkedin', 'facebook', 'instagram', 'x'].includes(platform)) throw new Error('Unsupported social platform');
   const text = body.text;
   if (platform === 'bluesky' && [...text].length > 300) throw new Error('Bluesky posts must be at most 300 characters');
   if (platform === 'linkedin' && text.length > 3000) throw new Error('LinkedIn posts must be at most 3000 characters');
