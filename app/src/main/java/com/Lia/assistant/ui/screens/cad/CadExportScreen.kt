@@ -23,9 +23,32 @@ fun CadExportScreen(navController: NavController) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var mesh by remember { mutableStateOf<CadMesh?>(null) }
+    val undo = remember { mutableStateListOf<CadMesh>() }
     var pendingFormat by remember { mutableStateOf(CadExportFormat.OBJ) }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Import an OBJ model to begin. No model is uploaded to a server.") }
+    var modelName by remember { mutableStateOf("My Model") }
+    var a by remember { mutableStateOf("100") }
+    var b by remember { mutableStateOf("100") }
+    var c by remember { mutableStateOf("100") }
+    var status by remember { mutableStateOf("Create a primitive or import an OBJ model. Geometry stays on this device.") }
+
+    fun applyEdit(result: Result<CadMesh>) {
+        result.onSuccess { next ->
+            mesh?.let { undo.add(it) }
+            if (undo.size > 30) undo.removeAt(0)
+            mesh = next
+            status = "Model updated: ${next.vertices.size} vertices • ${next.triangles.size} triangles."
+        }.onFailure { status = "CAD operation failed: ${it.localizedMessage ?: "Invalid dimensions"}" }
+    }
+
+    fun values(): Triple<Double, Double, Double>? {
+        val x = a.toDoubleOrNull(); val y = b.toDoubleOrNull(); val z = c.toDoubleOrNull()
+        if (x == null || y == null || z == null || listOf(x, y, z).any { !it.isFinite() }) {
+            status = "Enter valid finite numeric dimensions."
+            return null
+        }
+        return Triple(x, y, z)
+    }
 
     val openObj = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -47,12 +70,8 @@ fun CadExportScreen(navController: NavController) {
                         Cad3dExport.parseObj(source, "Imported Model").getOrThrow()
                     }
                 }
-                result.onSuccess {
-                    mesh = it
-                    status = "Imported ${it.vertices.size} vertices and ${it.triangles.size} triangles. Review the model before exporting."
-                }.onFailure {
-                    status = "Import failed: ${it.localizedMessage ?: "Invalid OBJ file"}"
-                }
+                result.onSuccess { undo.clear(); mesh = it; status = "Imported ${it.vertices.size} vertices and ${it.triangles.size} triangles." }
+                    .onFailure { status = "Import failed: ${it.localizedMessage ?: "Invalid OBJ file"}" }
                 busy = false
             }
         }
@@ -61,9 +80,8 @@ fun CadExportScreen(navController: NavController) {
     val saveExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) {
             val selected = mesh
-            if (selected == null) {
-                status = "Import a model first."
-            } else {
+            if (selected == null) status = "Create or import a model first."
+            else {
                 busy = true
                 scope.launch {
                     val result = withContext(Dispatchers.IO) {
@@ -86,48 +104,74 @@ fun CadExportScreen(navController: NavController) {
         }
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { navController.popBackStack() }) { Text("Back") }
-            Text("CAD / 3D Export", modifier = Modifier.padding(top = 12.dp))
+            Text("CAD / 3D Studio", modifier = Modifier.padding(top = 12.dp))
         }
-        Text("Local model conversion")
-        Text("OBJ import • OBJ / STL / PLY export. Geometry stays on this device.")
+        Text("Local parametric mesh authoring • OBJ import • OBJ / STL / PLY export")
+        OutlinedTextField(value = modelName, onValueChange = { modelName = it.take(80) }, label = { Text("Model name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("1. Import model")
-                Button(onClick = { openObj.launch(arrayOf("text/*", "application/octet-stream", "model/obj")) }, enabled = !busy) {
-                    Text("Choose OBJ file")
+                Text("1. Create primitive")
+                Text("Dimensions: width/radius • height • depth (model units)")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(a, { a = it.take(16) }, label = { Text("A") }, modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(b, { b = it.take(16) }, label = { Text("B") }, modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(c, { c = it.take(16) }, label = { Text("C") }, modifier = Modifier.weight(1f), singleLine = true)
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { values()?.let { (x,y,z) -> applyEdit(Cad3dExport.createBox(modelName, x,y,z)) } }, enabled = !busy) { Text("Box") }
+                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCylinder(modelName, r,h)) } }, enabled = !busy) { Text("Cylinder") }
+                    Button(onClick = { values()?.let { (r,_,_) -> applyEdit(Cad3dExport.createSphere(modelName, r)) } }, enabled = !busy) { Text("Sphere") }
+                }
+                OutlinedButton(onClick = { openObj.launch(arrayOf("text/*", "application/octet-stream", "model/obj")) }, enabled = !busy) { Text("Import OBJ") }
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("2. Transform selected model")
+                Text("A/B/C fields act as X/Y/Z translation, scale factors, or rotation angle input.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { mesh?.let { applyEdit(Cad3dExport.translate(it, a.toDoubleOrNull() ?: Double.NaN, b.toDoubleOrNull() ?: Double.NaN, c.toDoubleOrNull() ?: Double.NaN)) } }, enabled = mesh != null && !busy) { Text("Move XYZ") }
+                    OutlinedButton(onClick = { mesh?.let { applyEdit(Cad3dExport.scale(it, a.toDoubleOrNull() ?: Double.NaN, b.toDoubleOrNull() ?: Double.NaN, c.toDoubleOrNull() ?: Double.NaN)) } }, enabled = mesh != null && !busy) { Text("Scale XYZ") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf('X','Y','Z').forEach { axis ->
+                        OutlinedButton(onClick = { mesh?.let { applyEdit(Cad3dExport.rotate(it, axis, a.toDoubleOrNull() ?: Double.NaN)) } }, enabled = mesh != null && !busy) { Text("Rotate $axis") }
+                    }
+                    OutlinedButton(onClick = { if (undo.isNotEmpty()) { mesh = undo.removeAt(undo.lastIndex); status = "Last CAD operation undone." } }, enabled = undo.isNotEmpty() && !busy) { Text("Undo") }
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("3. Model inspection")
                 val current = mesh
-                if (current != null) {
+                if (current == null) Text("No model loaded.")
+                else {
+                    Text("Name: ${current.name}")
                     Text("Vertices: ${current.vertices.size}")
                     Text("Triangles: ${current.triangles.size}")
-                } else {
-                    Text("No model loaded.")
+                    val xs = current.vertices.map { it.x }; val ys = current.vertices.map { it.y }; val zs = current.vertices.map { it.z }
+                    Text("Bounds X: ${"%.3f".format(xs.minOrNull())} … ${"%.3f".format(xs.maxOrNull())}")
+                    Text("Bounds Y: ${"%.3f".format(ys.minOrNull())} … ${"%.3f".format(ys.maxOrNull())}")
+                    Text("Bounds Z: ${"%.3f".format(zs.minOrNull())} … ${"%.3f".format(zs.maxOrNull())}")
                 }
             }
         }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("2. Export format")
+                Text("4. Export")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     CadExportFormat.values().forEach { format ->
-                        if (pendingFormat == format) {
-                            Button(onClick = { pendingFormat = format }, enabled = !busy) { Text(format.extension.uppercase()) }
-                        } else {
-                            OutlinedButton(onClick = { pendingFormat = format }, enabled = !busy) { Text(format.extension.uppercase()) }
-                        }
+                        if (pendingFormat == format) Button(onClick = { pendingFormat = format }, enabled = !busy) { Text(format.extension.uppercase()) }
+                        else OutlinedButton(onClick = { pendingFormat = format }, enabled = !busy) { Text(format.extension.uppercase()) }
                     }
                 }
-                Button(
-                    onClick = { saveExport.launch("shraddha_model.${pendingFormat.extension}") },
-                    enabled = mesh != null && !busy,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Export ${pendingFormat.extension.uppercase()}") }
+                Button(onClick = { saveExport.launch("${modelName.ifBlank { "shraddha_model" }}.${pendingFormat.extension}") }, enabled = mesh != null && !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text("Export ${pendingFormat.extension.uppercase()}")
+                }
             }
         }
         if (busy) CircularProgressIndicator()
