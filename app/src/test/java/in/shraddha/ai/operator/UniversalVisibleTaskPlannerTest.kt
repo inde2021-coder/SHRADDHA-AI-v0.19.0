@@ -225,4 +225,45 @@ class UniversalVisibleTaskPlannerTest {
         )
     }
 
+    @Test fun rejectsExplicitlyNegatedAppLaunchAndNavigation() {
+        val open = """{"steps":[{"action":"OPEN_APP","target":"WhatsApp"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(open, "don't open WhatsApp", snapshot).error
+        )
+        val back = """{"steps":[{"action":"BACK"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(back, "don't go back", snapshot).error
+        )
+        val scrollable = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "feed", "Feed", "", "RecyclerView", Rect(0,100,300,500), false, false, true, false
+        ))
+        val scroll = """{"steps":[{"action":"SCROLL_FORWARD","expectedVisibleText":"Older posts"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(scroll, "don't scroll down", scrollable).error
+        )
+    }
+
+    @Test fun rejectsNegatedSendAndLikeEvenWhenThePlanOtherwiseLooksValid() {
+        val messagingScreen = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "rahul", "Rahul", "", "TextView", Rect(0,100,100,140), true, false, false, false
+        ))
+        val send = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Rahul","expectedVisibleText":"Message"},
+            {"action":"TYPE_TEXT","target":"Message","value":"I will reach in 10 minutes"},
+            {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"I will reach in 10 minutes"}
+        ]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(
+                send, "WhatsApp पर Rahul को I will reach in 10 minutes भेजो, लेकिन मत भेजना", messagingScreen
+            ).error
+        )
+        val withLike = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "like", "Like", "", "Button", Rect(0,100,100,140), true, false, false, false
+        ))
+        val like = """{"steps":[{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(like, "don't like this post", withLike).error
+        )
+    }
+
 }
