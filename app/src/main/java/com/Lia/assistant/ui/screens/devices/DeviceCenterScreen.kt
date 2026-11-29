@@ -61,6 +61,14 @@ private data class LinkedPeer(
     val online: Boolean
 )
 
+private data class IncomingTaskHandoff(
+    val fromDeviceId: String,
+    val taskId: String,
+    val title: String,
+    val description: String,
+    val steps: List<String>
+)
+
 @Composable
 fun DeviceCenterScreen(navController: NavController) {
     val context = LocalContext.current
@@ -87,6 +95,10 @@ fun DeviceCenterScreen(navController: NavController) {
     var translationSource by remember { mutableStateOf("hi") }
     var translationTarget by remember { mutableStateOf("mr") }
     var translationBusy by remember { mutableStateOf(false) }
+    var taskTitle by remember { mutableStateOf("") }
+    var taskDescription by remember { mutableStateOf("") }
+    var taskSteps by remember { mutableStateOf("") }
+    var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
 
     DisposableEffect(context) {
         DeviceLinkManager.initialize(context)
@@ -130,6 +142,36 @@ fun DeviceCenterScreen(navController: NavController) {
                             translationOutput = message.optString("translation").take(20000)
                             status = "Windows PC से offline translation प्राप्त हुआ।"
                         } else status = "Offline translation नहीं हुआ: " + message.optString("error").take(400)
+                    }
+                    "task_handoff" -> {
+                        val task = message.optJSONObject("task")
+                        val taskId = task?.optString("id").orEmpty()
+                        val expiresAt = message.optLong("expiresAt", 0L)
+                        val now = System.currentTimeMillis()
+                        if (task != null && taskId.matches(Regex("[A-Za-z0-9_-]{12,64}")) &&
+                            expiresAt in (now + 1)..(now + 15 * 60_000L) &&
+                            task.optString("title").isNotBlank() && task.optString("description").isNotBlank()) {
+                            val rawSteps = task.optJSONArray("steps")
+                            val steps = (0 until (rawSteps?.length() ?: 0)).take(12)
+                                .mapNotNull { rawSteps?.optString(it)?.takeIf(String::isNotBlank)?.take(300) }
+                            incomingTask = IncomingTaskHandoff(
+                                fromDeviceId = message.optString("fromDeviceId"),
+                                taskId = taskId,
+                                title = task.optString("title").take(120),
+                                description = task.optString("description").take(3_000),
+                                steps = steps
+                            )
+                            status = "नया encrypted task handoff आया है। स्वीकार करने से पहले विवरण जाँचें।"
+                        } else {
+                            status = "Expired or malformed task handoff blocked."
+                        }
+                    }
+                    "task_handoff_response" -> {
+                        status = if (message.optBoolean("accepted")) {
+                            "Paired device ने task handoff स्वीकार किया: " + message.optString("note").take(300)
+                        } else {
+                            "Paired device ने task handoff अस्वीकार किया: " + message.optString("note").take(300)
+                        }
                     }
                     "remote_action_result" -> {
                         val companionEvidenceReceived = message.optJSONObject("evidence") != null
@@ -385,6 +427,23 @@ fun DeviceCenterScreen(navController: NavController) {
                         enabled = connected && peer.online && peerTrusted && !busy && commandText.isNotBlank()
                     )
                 }
+                Text("TASK HANDOFF • ANDROID ↔ WINDOWS", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                NovaTextField(value = taskTitle, onValueChange = { taskTitle = it.take(120) }, modifier = Modifier.fillMaxWidth(), placeholder = "Task title")
+                NovaTextField(value = taskDescription, onValueChange = { taskDescription = it.take(3000) }, modifier = Modifier.fillMaxWidth(), placeholder = "Task description")
+                NovaTextField(value = taskSteps, onValueChange = { taskSteps = it.take(3600) }, modifier = Modifier.fillMaxWidth(), placeholder = "Steps (one per line, max 12)")
+                NovaButton(
+                    text = "Send encrypted task handoff",
+                    onClick = {
+                        val steps = taskSteps.lineSequence().map(String::trim).filter(String::isNotBlank).take(12).toList()
+                        val sent = DeviceLinkManager.sendTaskHandoff(peer.id, taskTitle, taskDescription, steps)
+                        status = if (sent) "Task handoff securely sent; paired device must review and accept it."
+                            else "Task नहीं भेजा गया। Title, description और secure connection जाँचें।"
+                        if (sent) { taskTitle = ""; taskDescription = ""; taskSteps = "" }
+                    },
+                    enabled = connected && peer.online && peerTrusted && taskTitle.isNotBlank() && taskDescription.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("हर task encrypted peer channel पर भेजा जाता है और 15 मिनट में expire होता है। Receiver को अलग से accept/reject करना होगा; इससे कोई task अपने-आप execute नहीं होता।", color = colors.textSecondary, fontSize = 10.sp)
                 Text("OFFLINE TRANSLATION • WINDOWS PC", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 NovaTextField(value = translationInput, onValueChange = { translationInput = it.take(5000) }, modifier = Modifier.fillMaxWidth(), placeholder = "अनुवाद के लिए text लिखें (अधिकतम 5000 अक्षर)")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -432,6 +491,39 @@ fun DeviceCenterScreen(navController: NavController) {
                 type = NovaButtonType.TEXT
             )
         }
+    }
+
+    incomingTask?.let { task ->
+        AlertDialog(
+            onDismissRequest = { incomingTask = null },
+            title = { Text("Review incoming task") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(task.title, fontWeight = FontWeight.Bold)
+                    Text(task.description)
+                    if (task.steps.isNotEmpty()) {
+                        Text("Steps", fontWeight = FontWeight.SemiBold)
+                        task.steps.forEachIndexed { index, step -> Text((index + 1).toString() + ". " + step) }
+                    }
+                    Text("यह केवल task handoff है। Accept करने से कोई action अपने-आप execute नहीं होगा।")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val sent = DeviceLinkManager.respondTaskHandoff(task.fromDeviceId, task.taskId, true, "Reviewed and accepted")
+                    status = if (sent) "Task handoff accepted; no automatic execution was started."
+                        else "Task acceptance response नहीं भेजा जा सका।"
+                    incomingTask = null
+                }) { Text("Accept") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    val sent = DeviceLinkManager.respondTaskHandoff(task.fromDeviceId, task.taskId, false, "Declined by user")
+                    status = if (sent) "Task handoff declined." else "Task decline response नहीं भेजा जा सका।"
+                    incomingTask = null
+                }) { Text("Decline") }
+            }
+        )
     }
 
     pendingFingerprint?.let { (peerId, fingerprint) ->
