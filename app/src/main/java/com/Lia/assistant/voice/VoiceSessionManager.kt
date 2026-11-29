@@ -11,6 +11,7 @@ import com.Lia.assistant.data.LanguagePreference
 import com.Lia.assistant.data.Personality
 import com.Lia.assistant.data.PersonalityRepository
 import `in`.shraddha.ai.brain.PersistentChatMemory
+import `in`.shraddha.ai.brain.PersonMemoryStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CancellationException
@@ -364,11 +365,23 @@ object VoiceSessionManager {
         }.onFailure {
             _statusText.value = "Encrypted conversation memory is unavailable; saved context was not loaded."
         }.getOrNull()
+        // People Memory is included in cloud voice prompts only after a separate,
+        // explicit opt-in in the People Memory screen. Fail closed on storage errors.
+        val peopleContext = runCatching {
+            PersonMemoryStore(currentContext).onlineAiContextSummary().getOrThrow()
+        }.getOrElse {
+            _statusText.value = "People Memory sharing preference could not be verified; saved people were not shared."
+            ""
+        }
+        val combinedRecap = listOfNotNull(
+            recap?.takeIf { it.isNotBlank() },
+            peopleContext.takeIf { it.isNotBlank() }?.let { "USER-APPROVED PEOPLE MEMORY CONTEXT:\\n$it" }
+        ).joinToString("\\n\\n").take(8_000).ifBlank { null }
         val prompt = PersonalityPromptBuilder.build(
             personality = personality,
             language = language,
             detectedLanguage = _detectedLanguage.value,
-            recap = recap,
+            recap = combinedRecap,
             assistantName = assistantName
         )
 
