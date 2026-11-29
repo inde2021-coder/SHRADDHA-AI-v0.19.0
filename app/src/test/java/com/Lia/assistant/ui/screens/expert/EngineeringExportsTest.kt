@@ -19,11 +19,11 @@ class EngineeringExportsTest {
 
     @Test fun exportsMillimetreDxfOutlineWithFourMountingHoles() {
         val dxf = EngineeringExports.dxfMountingPlate(100.0, 60.0, 3.0, 4.0, 8.0).getOrThrow()
-        assertTrue(dxf.startsWith("0\\nSECTION\\n2\\nHEADER"))
-        assertTrue(dxf.contains("\\$INSUNITS\\n70\\n4"))
+        assertTrue(dxf.startsWith("0\nSECTION\n2\nHEADER"))
+        assertTrue(dxf.contains("\$INSUNITS\n70\n4"))
         assertEquals(4, Regex("(?m)^CIRCLE$").findAll(dxf).count())
         assertEquals(4, Regex("(?m)^LINE$").findAll(dxf).count())
-        assertTrue(dxf.endsWith("0\\nENDSEC\\n0\\nEOF\\n"))
+        assertTrue(dxf.endsWith("0\nENDSEC\n0\nEOF\n"))
         assertTrue(EngineeringExports.dxfMountingPlate(10.0, 10.0, 3.0, 4.0, 5.0).isFailure)
     }
 
