@@ -30,7 +30,7 @@ object VoiceGatewaySettings {
     private const val PAYLOAD = "config_ciphertext"
     private const val IV = "config_iv"
     private const val ALIAS = "shraddha_voice_gateway_aes_v1"
-    private data class ProviderCache(val baseUrl: String, val tokenFingerprint: String, val fetchedAt: Long, val providers: Set<String>)
+    private data class ProviderCache(val baseUrl: String, val tokenFingerprint: String, val fetchedAt: Long, val providers: Set<String>, val models: Map<String, String>)
     @Volatile private var providerCache: ProviderCache? = null
     private fun tokenFingerprint(token: String): String =
         MessageDigest.getInstance("SHA-256")
@@ -201,14 +201,37 @@ object VoiceGatewaySettings {
                 val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
                 throw GatewayRequestException(response.code, message.ifBlank { "Cloud provider status failed (HTTP " + response.code + ")." })
             }
-            val flags = JSONObject(raw).optJSONObject("providers") ?: error("Gateway provider status is malformed.")
+            val root = JSONObject(raw)
+            val flags = root.optJSONObject("providers") ?: error("Gateway provider status is malformed.")
             val providers = listOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
                 .filter { provider -> flags.optBoolean(if (provider == "CLAUDE") "anthropic" else provider.lowercase()) }
                 .toSet()
-            providerCache = ProviderCache(config.baseUrl, fingerprint, now, providers)
+            val models = linkedMapOf<String, String>()
+            val catalog = root.optJSONArray("catalog") ?: JSONArray()
+            for (index in 0 until minOf(catalog.length(), 10)) {
+                val item = catalog.optJSONObject(index) ?: continue
+                val name = item.optString("name").trim().lowercase()
+                val model = item.optString("model").trim()
+                if (name in setOf("gemini", "openai", "groq", "anthropic", "perplexity") &&
+                    model.isNotBlank() && model.length <= 160) models[name] = model
+            }
+            providerCache = ProviderCache(config.baseUrl, fingerprint, now, providers, models)
             return providers
         }
         }
+    }
+
+    /** Exact model selected by the authenticated gateway for a configured provider. */
+    fun configuredModel(context: Context, provider: String): String? {
+        val normalized = provider.trim().uppercase()
+        if (normalized !in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")) return null
+        val configured = configuredProviders(context) ?: return null
+        if (normalized !in configured) return null
+        val config = get(context)
+        val cache = providerCache ?: return null
+        if (cache.baseUrl != config.baseUrl || cache.tokenFingerprint != tokenFingerprint(config.gatewayToken)) return null
+        val key = if (normalized == "CLAUDE") "anthropic" else normalized.lowercase()
+        return cache.models[key]
     }
 
     /** Calls a server-side provider over authenticated HTTPS; null means it is not configured there. */
@@ -225,7 +248,13 @@ object VoiceGatewaySettings {
         if (config.baseUrl.isBlank() || config.gatewayToken.isBlank()) return null
         val normalized = provider.uppercase()
         if (normalized !in configuredProviders(context).orEmpty()) return null
-        `in`.shraddha.ai.future.CouncilCostBudget.ensureBudgetAllowsCall(context, normalized)
+        val model = configuredModel(context, normalized)
+        if (`in`.shraddha.ai.future.CouncilCostBudget.settings(context).monthlyLimitUsd > 0.0) {
+            require(!model.isNullOrBlank()) {
+                "Monthly API budget is enabled, but the authenticated gateway did not expose an exact model for $normalized. The request was blocked before dispatch."
+            }
+        }
+        `in`.shraddha.ai.future.CouncilCostBudget.ensureBudgetAllowsCall(context, normalized, model)
         val providerId = if (normalized == "CLAUDE") "anthropic" else normalized.lowercase()
         val combinedPrompt = "You are the " + role.take(40) + " agent in Shraddha AI.\n" +
             systemInstruction.take(1800) + "\n\n" + prompt.take(10_000)
