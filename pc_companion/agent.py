@@ -41,6 +41,10 @@ try:
 except ImportError:  # Running agent.py directly from the companion folder.
     from language_lab import LanguageLabDialog
 from file_transfer import FILE_CHUNK_BYTES, MAX_PC_FILE_BYTES, all_chunk_indexes, chunk_count_for_size, expected_chunk_bytes, take_chunk_window, validate_resume_indexes, valid_transfer_manifest, can_accept_incoming_transfer, requeue_rejected_chunk, prepare_retry_queue, sha256_file, TransferPersistenceError
+try:
+    from .akkps_browser_operator import boundary_reopen_persistence_verified
+except ImportError:
+    from akkps_browser_operator import boundary_reopen_persistence_verified
 
 SERVICE_NAME = "ShraddhaAI-PC-Companion"
 CONFIG_PATH = Path(os.environ.get("APPDATA", str(Path.home()))) / "ShraddhaAI" / "pc-companion.json"
@@ -1353,7 +1357,7 @@ class PcCompanionApp:
                 elif operation == "upload_boundary_kml":
                     ok = bool(result.get("boundary_upload_verified"))
                 elif operation == "reopen_plot_after_boundary_upload":
-                    ok = bool(result.get("reopened") and result.get("same_plot_route") and result.get("map_count_after_reload", 0) > 0)
+                    ok = boundary_reopen_persistence_verified(result)
                 elif operation == "activate_map_tool":
                     ok = bool(result.get("tool_active_verified"))
                 elif operation == "add_awd_row":
