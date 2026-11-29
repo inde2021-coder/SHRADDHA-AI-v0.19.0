@@ -108,12 +108,7 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 
 
 - Manifest version 11 explicitly excludes per-device privacy/notification consents, including online AI context consent, Firebase push/FCM opt-ins and Android permission grants. These require fresh user review on the destination device; restoring a data backup must not silently grant consent.
-- Versions 1–10 remain accepted with their exact historical coverage lists.
-
-## Module 7 — Backup & Restore (device-specific consent boundary)
-
-- Manifest version 12 explicitly excludes device-specific privacy and notification consent choices. These are not portable because Android permissions, notification access, accessibility access and user privacy choices must be reviewed and granted on the destination device.
-- Versions 1–10 remain accepted with the exact historical included/excluded lists. The version 11 regression test validates the new generated manifest.
+- Versions 1–11 remain accepted with their exact historical coverage lists.
 
 ## Module 7 — Backup & Restore (Firebase cloud-vault boundary)
 
@@ -136,7 +131,7 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 ## Module 7 — Backup & Restore (external media portability boundary)
 
 - Manifest version 7 explicitly excludes assistant avatar media, external source files, and Android content-URI permission grants. Personal Knowledge exports include the extracted text and source reference metadata, not the original external PDF/image file or its permission grant.
-- Versions 1–6 remain readable with their original exclusion list. Manifest versions 7–11 explicitly list external media and source-file URI grants as exclusions; no version claims to transfer model files, Android permissions, or a full device image.
+- Versions 1–6 remain readable with their original exclusion list. Manifest versions 7–12 explicitly list external media and source-file URI grants as exclusions; no version claims to transfer model files, Android permissions, or a full device image.
 
 ## Module 7 — Backup & Restore (AKKPS Runner inventory)
 
