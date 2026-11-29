@@ -17,6 +17,7 @@ class OfflineCommandEngineTest {
         assertEquals("flashlight_on", OfflineCommandEngine.recognize("दीपं प्रज्वालय")?.intent)
         assertEquals("send_message", OfflineCommandEngine.recognize("सन्देशं प्रेषय")?.intent)
         assertEquals("home", OfflineCommandEngine.recognize("गृहं गच्छ")?.intent)
+        assertEquals("home", OfflineCommandEngine.recognize("गृहं गच्छ।")?.intent)
     }
 
     @Test fun normalizesWhitespaceAndPunctuation() {
