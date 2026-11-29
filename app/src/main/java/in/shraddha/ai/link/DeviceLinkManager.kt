@@ -45,7 +45,8 @@ object DeviceLinkManager {
     @Volatile var onCameraFrame: ((String, ByteArray) -> Unit)? = null
     @Volatile var onPeerMessage: ((JSONObject) -> Unit)? = null
     @Volatile var onFileTransferMessage: ((JSONObject) -> Unit)? = null
-    @Volatile var onRemoteActionResult: ((String, String, String) -> Unit)? = null\n    @Volatile var onRemoteActionEvidenceResultWithId: ((String, String, String, Boolean, String, RemoteActionEvidenceContract.Evidence?) -> Unit)? = null
+    @Volatile var onRemoteActionResult: ((String, String, String) -> Unit)? = null
+    @Volatile var onRemoteActionEvidenceResultWithId: ((String, String, String, Boolean, String, RemoteActionEvidenceContract.Evidence?) -> Unit)? = null
 
     @Volatile var onE2EVerification: ((String, String) -> Unit)? = null
     private val e2eCrypto by lazy { DeviceE2ECrypto.create() }
