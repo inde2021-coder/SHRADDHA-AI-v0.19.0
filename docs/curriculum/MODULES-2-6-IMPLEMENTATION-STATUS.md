@@ -90,6 +90,14 @@ Blocked by required external inputs:
 Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physical microphone tests and model quality evaluation remain deferred until coding scope is complete. No test-pass, build-pass, merge or deployment claim is made here.
 
 
+## Module 7 — Backup & Restore (offline Main Brain queue coverage)
+
+- Added portable export/restore for the encrypted Main Brain dependency task queue. Queue contents are decrypted only in memory for the outer passphrase-encrypted backup; the Android Keystore key itself is never exported.
+- Restore validates task IDs, titles, priorities, payload limits, dependency uniqueness/graph constraints and queue bounds before mutating the local queue.
+- RUNNING tasks are converted to FAILED with an explicit interrupted-execution reason; they are never replayed automatically. Failed dependencies propagate to dependent pending tasks through the scheduler's restore policy.
+- Empty task-queue restore is now supported and covered by a JVM regression test.
+- The backup manager snapshots the previous queue for rollback. Android instrumentation coverage was added for a pending task round-trip and RUNNING-task safety; tests have not been run.
+
 ## Module 7 — Backup & Restore (AKKPS local data coverage)
 
 - Added a portable adapter for encrypted user-saved AKKPS plot boundaries, unfinished GPS boundary drafts, and the observed Runner module inventory.
