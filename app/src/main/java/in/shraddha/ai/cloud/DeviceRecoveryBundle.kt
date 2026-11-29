@@ -6,6 +6,8 @@ import `in`.shraddha.ai.brain.EncryptedFeatureStore
 import `in`.shraddha.ai.brain.SecureMemoryVault
 import `in`.shraddha.ai.operator.learning.AppTrainingProfile
 import `in`.shraddha.ai.operator.learning.AppProfileStore
+import `in`.shraddha.ai.operator.learning.WorkflowCheckpoint
+import `in`.shraddha.ai.operator.learning.WorkflowCheckpointPolicy
 import `in`.shraddha.ai.future.ExpertProjectLibrary
 import `in`.shraddha.ai.future.KnowledgeGraph
 import `in`.shraddha.ai.future.KnowledgeGraphCodec
@@ -303,12 +305,21 @@ object DeviceRecoveryBundle {
             key.startsWith("workflow_checkpoint_") -> {
                 require(key.matches(Regex("workflow_checkpoint_[a-f0-9]{32}")))
                 val checkpoint = JSONObject(value)
-                require(checkpoint.optString("packageName").isNotBlank())
-                require(checkpoint.optString("workflowName").isNotBlank())
-                require(checkpoint.optString("workflowHash").matches(Regex("[a-f0-9]{64}")))
-                val total = checkpoint.optInt("totalSteps", -1)
-                require(total in 1..100 && checkpoint.optInt("nextStep", -1) in 0..total)
-                require(checkpoint.optString("state") in setOf("READY", "PAUSED", "WAITING_CONFIRMATION", "EXECUTING", "FAILED"))
+                val snapshot = WorkflowCheckpoint(
+                    packageName = checkpoint.optString("packageName"),
+                    workflowName = checkpoint.optString("workflowName"),
+                    workflowHash = checkpoint.optString("workflowHash"),
+                    nextStep = checkpoint.optInt("nextStep", -1),
+                    totalSteps = checkpoint.optInt("totalSteps", -1),
+                    state = checkpoint.optString("state"),
+                    expectedText = checkpoint.optString("expectedText"),
+                    beforeScreenFingerprint = checkpoint.optString("beforeScreenFingerprint"),
+                    expectedTextAbsentBefore = checkpoint.optBoolean("expectedTextAbsentBefore", false),
+                    updatedAt = checkpoint.optLong("updatedAt")
+                )
+                require(WorkflowCheckpointPolicy.isValid(snapshot)) {
+                    "Workflow checkpoint contains invalid identity, progress, or recovery evidence."
+                }
             }
             key.startsWith("app_profile_") -> {
                 require(key.matches(Regex("app_profile_[a-f0-9]{32}")))
