@@ -1,5 +1,6 @@
 package com.Lia.assistant.ui.screens.smarthome
 
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -62,6 +63,11 @@ fun MatterCommissioningScreen(navController: NavController) {
     }
 
     fun startCommissioning() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) {
+            busy = false
+            status = "Native Matter commissioning requires Android 8.1 (API 27) or newer. This device's Android version is below the supported level."
+            return
+        }
         val payload = pairingPayload.trim().takeIf { it.isNotEmpty() }
         if (payload != null) {
             val valid = payload.startsWith("MT:", ignoreCase = true) ||
