@@ -172,9 +172,10 @@ class OperatorActionJournal(context: Context) {
             val target = actionTarget.trim().lowercase(java.util.Locale.ROOT)
             val externalSideEffect = listOf(
                 "send", "भेज", "सेंड", "like", "लाइक", "follow", "फॉलो",
-                "share", "शेयर", "comment", "कमेंट", "submit", "सबमिट",
-                "publish", "post", "delete", "remove", "pay", "transfer",
-                "भुगतान", "हटाओ", "मिटाओ"
+                "share", "शेयर", "forward", "फॉरवर्ड", "comment", "कमेंट",
+                "submit", "सबमिट", "publish", "post", "unfollow", "follow",
+                "delete", "remove", "pay", "transfer", "purchase", "buy",
+                "भुगतान", "हटाओ", "मिटाओ", "जमा करो", "प्रकाशित"
             ).any { target.contains(it) }
             // Generic visible text cannot prove a social/external side effect after a
             // process death. These actions always require a person to inspect the target
