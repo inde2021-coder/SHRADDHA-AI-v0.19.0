@@ -68,6 +68,10 @@ class AppBuilderProjectCodecTest {
             AppComponent("when", AppComponent.Type.TEXT_FIELD, "Value")
         ))
         assertFalse(AppBuilderProjectCodec.validate(keywordField).isSuccess)
+        val shadowedCallback = sample().copy(components = listOf(
+            AppComponent("onAction", AppComponent.Type.TEXT_FIELD, "Action")
+        ))
+        assertFalse(AppBuilderProjectCodec.validate(shadowedCallback).isSuccess)
     }
 
     @Test fun rejectsUnsupportedSchemaVersions() {
