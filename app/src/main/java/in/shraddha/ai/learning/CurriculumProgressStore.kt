@@ -144,6 +144,49 @@ class CurriculumProgressStore(context: Context) {
         return readState().optLong("guardianOverrideUntilMillis", 0L) > nowMillis
     }
 
+    /** Exports learning completion only. Guardian PINs, lockout state and usage are device-local. */
+    @Synchronized
+    fun exportProgressForBackup(): JSONObject {
+        val state = readState()
+        return JSONObject()
+            .put("completedVerses", JSONArray(state.stringSet("completedVerses").sorted()))
+            .put("completedPacks", JSONArray(state.stringSet("completedPacks").sorted()))
+    }
+
+    /** Restores lesson completion while preserving this device's guardian PIN and safety limits. */
+    @Synchronized
+    fun restoreProgressFromBackup(raw: String): Result<Unit> = runCatching {
+        require(raw.length <= 100_000) { "Curriculum progress backup is too large." }
+        val source = JSONObject(raw)
+        val verses = source.optJSONArray("completedVerses") ?: JSONArray()
+        val packs = source.optJSONArray("completedPacks") ?: JSONArray()
+        require(verses.length() <= 700 && packs.length() <= 100) { "Curriculum progress backup exceeds its record limits." }
+        val cleanVerses = linkedSetOf<String>()
+        for (index in 0 until verses.length()) {
+            val reference = verses.getString(index)
+            val parts = reference.split('.')
+            val chapter = parts.getOrNull(0)?.toIntOrNull()
+            val verse = parts.getOrNull(1)?.toIntOrNull()
+            require(parts.size == 2 && chapter != null && verse != null && chapter in 1..18 &&
+                verse in 1..GITA_CHAPTER_VERSE_COUNTS[chapter - 1]) {
+                "Curriculum backup contains an invalid verse reference."
+            }
+            require(cleanVerses.add(reference)) { "Curriculum backup contains duplicate verse references." }
+        }
+        val cleanPacks = linkedSetOf<String>()
+        for (index in 0 until packs.length()) {
+            val pack = packs.getString(index)
+            require(pack.matches(Regex("curriculum_[a-z0-9_]{3,60}"))) {
+                "Curriculum backup contains an invalid lesson pack ID."
+            }
+            require(cleanPacks.add(pack)) { "Curriculum backup contains duplicate lesson pack IDs." }
+        }
+        val state = readState()
+        state.put("completedVerses", JSONArray(cleanVerses.sorted()))
+            .put("completedPacks", JSONArray(cleanPacks.sorted()))
+        writeState(state)
+    }
+
     @Synchronized fun markVerseComplete(reference: String) {
         val parts = reference.split('.')
         val chapter = parts.getOrNull(0)?.toIntOrNull()
