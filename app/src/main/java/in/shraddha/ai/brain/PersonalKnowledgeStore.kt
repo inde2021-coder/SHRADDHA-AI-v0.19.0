@@ -242,7 +242,7 @@ class PersonalKnowledgeStore(context: Context) {
     /** Portable user-data export. Imported examples remain approval-gated after restore. */
     @Synchronized
     fun exportForBackup(): Result<JSONObject> = runCatching {
-        JSONObject()
+        val backup = JSONObject()
             .put("version", 1)
             .put("timeline", JSONArray().apply { readEvents().forEach { e ->
                 put(JSONObject().put("id", e.id).put("title", e.title).put("category", e.category)
@@ -257,6 +257,8 @@ class PersonalKnowledgeStore(context: Context) {
                     .put("actionSummary", e.actionSummary).put("enabled", e.enabled)
                     .put("requiresApproval", e.requiresApproval).put("updatedAt", e.updatedAt))
             } })
+        validateBackup(backup).getOrThrow()
+        backup
     }
 
     @Synchronized
