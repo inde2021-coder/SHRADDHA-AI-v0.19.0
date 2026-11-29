@@ -1,5 +1,7 @@
 package `in`.shraddha.ai.future
 
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import java.security.SecureRandom
 import java.util.Base64
@@ -78,7 +80,10 @@ object SecureBackupCodec {
                 throw IllegalArgumentException("Wrong passphrase or backup integrity check failed")
             }
             try {
-                String(clear, StandardCharsets.UTF_8)
+                StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(clear)).toString()
             } finally {
                 clear.fill(0)
             }
