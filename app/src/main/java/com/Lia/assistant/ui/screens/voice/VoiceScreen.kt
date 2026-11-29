@@ -183,14 +183,14 @@ fun VoiceScreen(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = if (hasKey) "Offline Voice" else "Offline Voice • Cloud Backend not configured",
+                        text = if (hasKey) "Offline Speech Input" else "Offline Speech Input • Cloud Backend not configured",
                         fontFamily = SerifFontFamily,
                         fontStyle = FontStyle.Italic,
                         fontSize = 17.sp,
                         color = colors.textPrimary
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("अपनी offline speech language चुनें", color = colors.textSecondary, fontSize = 12.sp)
+                    Text("ऑफलाइन माइक्रोफोन और स्थानीय speech recognition", color = colors.textSecondary, fontSize = 12.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         IndicConformerRuntime.Language.entries.forEach { language ->
                             Text(
@@ -248,7 +248,7 @@ fun VoiceScreen(
                         type = NovaButtonType.PRIMARY
                     )
                     if (offlineTranscript.isNotBlank()) Text("पहचाना गया: $offlineTranscript", color = colors.textPrimary, fontSize = 12.sp)
-                    if (offlineBrainResponse.isNotBlank()) Text(offlineBrainResponse, color = colors.textPrimary, fontSize = 12.sp)
+                    if (offlineBrainResponse.isNotBlank()) {\n                        Text(offlineBrainResponse, color = colors.textPrimary, fontSize = 12.sp)\n                        Text("यह उत्तर अभी text-only है। Local Shraddha voice model install होने तक कोई Google या cloud TTS fallback नहीं होगा।", color = colors.textSecondary, fontSize = 10.sp)\n                    }
                     if (!hasKey) {
                         NovaButton(text = "Configure Secure Backend", onClick = { navController.navigate("settings") }, type = NovaButtonType.TEXT)
                     }
