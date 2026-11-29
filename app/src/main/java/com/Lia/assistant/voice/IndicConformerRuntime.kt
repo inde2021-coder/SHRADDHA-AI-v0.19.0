@@ -12,6 +12,9 @@ import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 
 
 /** Preserve the last installed artifact after a process death during replacement. */
@@ -64,29 +67,31 @@ object IndicConformerRuntime {
             "ee60967630213f31951817ac8b402b92ec18cce80718a24a49b388e56672dfb2"
         )
     )
+    // Prevent a verified model from being replaced while the native recognizer is opening/using it.
+    // Readers may transcribe concurrently; installation is exclusive and atomic from their view.
+    private val modelLock = ReentrantReadWriteLock()
     private val http = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS)
         .callTimeout(30, TimeUnit.MINUTES).followRedirects(true).build()
 
     fun canDownload(language: Language): Boolean = packs.getValue(language).checksumsPinned
 
-    fun status(context: Context, language: Language): Status {
+    fun status(context: Context, language: Language): Status = modelLock.read {
         val pack = packs.getValue(language)
-        if (!pack.checksumsPinned) return Status(language, Availability.CHECKSUM_NOT_PINNED,
+        if (!pack.checksumsPinned) return@read Status(language, Availability.CHECKSUM_NOT_PINNED,
             "इस भाषा के model/token files के verified SHA-256 अभी pin नहीं हैं। सुरक्षा के लिए download/load रोका गया है।")
         val dir = modelDirectory(context, language)
         val model = File(dir, "model.int8.onnx")
         val tokens = File(dir, "tokens.txt")
-        if (!model.isFile) return Status(language, Availability.MODEL_MISSING, "Offline model डाउनलोड नहीं हुआ है।")
-        if (!tokens.isFile) return Status(language, Availability.TOKENS_MISSING, "Tokenizer file उपलब्ध नहीं है।")
+        if (!model.isFile) return@read Status(language, Availability.MODEL_MISSING, "Offline model डाउनलोड नहीं हुआ है।")
+        if (!tokens.isFile) return@read Status(language, Availability.TOKENS_MISSING, "Tokenizer file उपलब्ध नहीं है।")
         if (!sha256(model).equals(pack.modelSha256, true) || !sha256(tokens).equals(pack.tokensSha256, true))
-            return Status(language, Availability.INVALID_MODEL, "SHA-256 जाँच विफल। Model इस्तेमाल नहीं होगा।")
-        return Status(language, Availability.READY, "Offline ${language.label} model verified और तैयार है।")
+            return@read Status(language, Availability.INVALID_MODEL, "SHA-256 जाँच विफल। Model इस्तेमाल नहीं होगा।")
+        Status(language, Availability.READY, "Offline ${language.label} model verified और तैयार है।")
     }
 
     /** Downloads only files with source-controlled SHA-256 pins; .part is verified before rename. */
-    @Synchronized
-    fun download(context: Context, language: Language, onProgress: (String) -> Unit = {}) {
+    fun download(context: Context, language: Language, onProgress: (String) -> Unit = {}) = modelLock.write {
         val pack = packs.getValue(language)
         require(pack.checksumsPinned) {
             "${language.label} model download blocked: model और tokenizer SHA-256 pin नहीं हैं।"
@@ -160,7 +165,7 @@ object IndicConformerRuntime {
     }
 
     /** Offline one-utterance decode; input is mono Float32 PCM sampled at 16 kHz. */
-    fun transcribe(context: Context, language: Language, pcm16kMono: FloatArray): String {
+    fun transcribe(context: Context, language: Language, pcm16kMono: FloatArray): String = modelLock.read {
         require(pcm16kMono.isNotEmpty()) { "Audio is empty." }
         require(pcm16kMono.size <= 16_000 * 60) { "Audio segment is longer than 60 seconds." }
         val current = status(context, language)
@@ -177,7 +182,7 @@ object IndicConformerRuntime {
         )
         val recognizer = OfflineRecognizer(config = config)
         val stream = recognizer.createStream()
-        return try {
+        try {
             stream.acceptWaveform(pcm16kMono, sampleRate = 16_000)
             recognizer.decode(stream)
             recognizer.getResult(stream).text.trim()
