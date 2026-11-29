@@ -95,18 +95,23 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 
 
 - Manifest version 11 explicitly excludes per-device privacy/notification consents, including online AI context consent, Firebase push/FCM opt-ins and Android permission grants. These require fresh user review on the destination device; restoring a data backup must not silently grant consent.
-- Versions 1–10 remain accepted with their original historical coverage lists.
+- Versions 1–10 remain accepted with their exact historical coverage lists.
+
+## Module 7 — Backup & Restore (device-specific consent boundary)
+
+- Manifest version 11 explicitly excludes device-specific privacy and notification consent choices. These are not portable because Android permissions, notification access, accessibility access and user privacy choices must be reviewed and granted on the destination device.
+- Versions 1–10 remain accepted with the exact historical included/excluded lists. The version 11 regression test validates the new generated manifest.
 
 ## Module 7 — Backup & Restore (Firebase cloud-vault boundary)
 
 - Manifest version 10 explicitly states that remote Firebase vault copies and Firebase account credentials are not part of the local portable backup. The local encrypted memory records are included; remote records remain in Firebase and are not modified by portable restore.
-- Versions 1–9 remain accepted with their exact historical included/excluded lists. No Firebase login or cloud deletion is attempted during local backup/restore.
+- Versions 1–10 remain accepted with their exact historical included/excluded lists. No Firebase login or cloud deletion is attempted during local backup/restore.
 
 ## Module 7 — Backup & Restore (device-bound external action safety)
 
 - Manifest version 9 explicitly excludes Command Execution, Operator Action and Voice Tool action journals. Their in-flight/uncertain state is tied to the original device and current external app state; copying it to another device could misrepresent whether a call, message, form submission or other side effect already occurred.
 - These journals are not replayed by backup restore. Portable workflow checkpoints remain a separate section and restore their interrupted steps as failed/review-required.
-- Versions 1–8 remain accepted with the exact historical coverage lists.
+- Versions 1–10 remain accepted with the exact historical coverage lists.
 
 ## Module 7 — Backup & Restore (AKKPS verified common defaults)
 
@@ -118,7 +123,7 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 ## Module 7 — Backup & Restore (external media portability boundary)
 
 - Manifest version 7 explicitly excludes assistant avatar media, external source files, and Android content-URI permission grants. Personal Knowledge exports include the extracted text and source reference metadata, not the original external PDF/image file or its permission grant.
-- Versions 1–6 remain readable with their original exclusion list. The new manifest does not claim to transfer external media, model files, Android permissions, or a full device image.
+- Versions 1–6 remain readable with their original exclusion list. Manifest versions 7–11 explicitly list external media and source-file URI grants as exclusions; no version claims to transfer model files, Android permissions, or a full device image.
 
 ## Module 7 — Backup & Restore (AKKPS Runner inventory)
 
