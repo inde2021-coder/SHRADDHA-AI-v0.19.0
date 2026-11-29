@@ -21,7 +21,10 @@ object ProviderMessageClient {
         val duplicate: Boolean,
         val reason: String,
         override val message: String
-    ) : Exception(message)
+    ) : Exception(message) {
+        val requiresManualReview: Boolean
+            get() = duplicate || httpStatus == 502 || reason == "provider_outcome_unknown"
+    }
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -71,15 +74,21 @@ object ProviderMessageClient {
                 .header("X-Firebase-ID-Token", firebaseIdToken)
                 .post(payload)
                 .build()
-            client.newCall(request).execute().use { response ->
-                val raw = response.body?.string().orEmpty()
+            val response = try {
+                client.newCall(request).execute()
+            } catch (error: java.io.IOException) {
+                throw SendFailure(502, true, "provider_outcome_unknown",
+                    "Network outcome is unknown. Check provider status before attempting another send.")
+            }
+            response.use {
+                val raw = it.body?.string().orEmpty()
                 val body = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
-                if (!response.isSuccessful || !body.optBoolean("ok")) {
+                if (!it.isSuccessful || !body.optBoolean("ok")) {
                     throw SendFailure(
-                        httpStatus = response.code,
+                        httpStatus = it.code,
                         duplicate = body.optBoolean("duplicate"),
                         reason = body.optString("reason"),
-                        message = body.optString("error").ifBlank { "Provider send failed (HTTP ${response.code})." }
+                        message = body.optString("error").ifBlank { "Provider send failed (HTTP " + it.code + ")." }
                     )
                 }
                 require(body.optString("recipient") == recipientE164 && body.optString("channel") == channel) {
