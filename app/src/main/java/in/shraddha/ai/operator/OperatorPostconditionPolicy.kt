@@ -9,6 +9,19 @@ import java.util.Locale
  * text appeared elsewhere on the screen.
  */
 object OperatorPostconditionPolicy {
+    /**
+     * A Send action may proceed only when the exact recipient label is uniquely visible
+     * as non-editable content in the current live screen. Repeated names are ambiguous.
+     */
+    fun hasUniqueVisibleContext(snapshot: ScreenSnapshot, expected: String): Boolean {
+        val wanted = normalize(expected)
+        if (wanted.isBlank()) return false
+        val matches = snapshot.elements.filter { element ->
+            !element.password && !element.editable &&
+                listOf(element.text, element.description).any { normalize(it) == wanted }
+        }
+        return matches.size == 1
+    }
     fun verify(step: OperatorStep, before: ScreenSnapshot, after: ScreenSnapshot): Boolean {
         val expected = step.expectedVisibleText.trim()
         if (expected.isBlank()) return false
