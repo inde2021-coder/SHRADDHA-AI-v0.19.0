@@ -55,6 +55,12 @@ internal object OfflineUniversalCommandParser {
             return Result(message = "ऐप का नाम मान्य सीमा में नहीं है।")
         }
         val normalized = target.lowercase(Locale.ROOT)
+        val canonicalTarget = when (normalized) {
+            "कैमरा", "चित्रग्राहक", "चित्रयन्त्र" -> "Camera"
+            "व्हाट्सएप", "व्हाट्सऐप" -> "WhatsApp"
+            "यूट्यूब" -> "YouTube"
+            else -> target
+        }
         val blocked = listOf(
             "settings", "permission", "accessibility", "developer options",
             "सेटिंग", "अनुमति", "डेवलपर विकल्प"
@@ -63,8 +69,8 @@ internal object OfflineUniversalCommandParser {
             return Result(message = "सिस्टम सेटिंग खोलने का offline shortcut उपलब्ध नहीं है।")
         }
         return Result(
-            step = OperatorStep(action = OperatorActionType.OPEN_APP, target = target),
-            message = "ऑफलाइन कमांड: '$target' ऐप खोलना। कोई cloud planning या App Training आवश्यक नहीं।"
+            step = OperatorStep(action = OperatorActionType.OPEN_APP, target = canonicalTarget),
+            message = "ऑफलाइन कमांड: '$canonicalTarget' ऐप खोलना। कोई cloud planning या App Training आवश्यक नहीं।"
         )
     }
 }
