@@ -674,53 +674,28 @@ Rules:
                 val first = reply.text.indexOf('{')
                 val last = reply.text.lastIndexOf('}')
                 if (first < 0 || last <= first) error("AI ने JSON task plan नहीं दिया।")
-                val parsed = UniversalVisibleTaskPlanner.parseAndValidate(
-                    reply.text.substring(first, last + 1), command, snapshot
-                )
+                val plannerJson = reply.text.substring(first, last + 1)
+                val parsed = UniversalVisibleTaskPlanner.parseAndValidate(plannerJson, command, snapshot)
                 if (parsed.error != null) error(parsed.error)
                 if (parsed.steps.isEmpty()) error("इस कमांड के लिए कोई सुरक्षित supported action plan नहीं मिला।")
-                val planned = parsed.steps.mapIndexed { index, item ->
-                    val step = OperatorStep(
-                        action = item.action,
-                        target = item.target,
-                        value = item.value,
-                        expectedVisibleText = item.expectedVisibleText,
-                        requiresConfirmation = false,
-                        explicitlyAuthorizedByUser = item.explicitlyAuthorizedByUser
-                    )
-                    val safety = `in`.shraddha.ai.operator.security.OperatorSafetyPolicy.assess(
-                        step.action.name, step.target, step.value, step.expectedVisibleText,
-                        step.explicitlyAuthorizedByUser
-                    )
-                    require(safety.risk != `in`.shraddha.ai.operator.security.OperatorSafetyPolicy.Risk.BLOCK) {
-                        safety.reason
-                    }
-                    val needsApproval = safety.risk == `in`.shraddha.ai.operator.security.OperatorSafetyPolicy.Risk.CONFIRM
-                    PlannedOperatorAction(
-                        id = "ai_step_${index + 1}",
-                        title = item.action.name + if (item.target.isBlank()) "" else ": " + item.target.take(60),
-                        step = step,
-                        dependsOn = if (index == 0) emptySet() else setOf("ai_step_$index"),
-                        risk = if (needsApproval) Risk.SENSITIVE else Risk.READ_ONLY,
-                        requiresApproval = needsApproval
-                    )
-                }
-                planned
+                // Keep the validated JSON proposal intact. Main Brain re-captures the
+                // screen and validates it again immediately before creating the workflow.
+                plannerJson
             }
             runOnUiThread {
-                val planned = result.getOrNull()
-                if (planned == null) {
+                val plannerJson = result.getOrNull()
+                if (plannerJson == null) {
                     log.text = "Task plan रोका गया: " + (result.exceptionOrNull()?.localizedMessage ?: "अज्ञात त्रुटि") +
                         "\nकोई action execute नहीं हुआ।"
                 } else {
-                    log.text = "Verified UI targets के साथ ${planned.size} steps का plan तैयार है। Execution शुरू हो रहा है…"
-                    startUniversalWorkflow(command, planned)
+                    log.text = "AI plan तैयार है। Main Brain fresh screen लेकर दोबारा validation करेगा…"
+                    startUniversalWorkflow(command, plannerJson)
                 }
             }
         }.start()
     }
 
-    private fun startUniversalWorkflow(command: String, planned: List<PlannedOperatorAction>) {
+    private fun startUniversalWorkflow(command: String, plannerJson: String) {
         Thread {
             try {
                 val engine = OperatorEngine(
@@ -739,15 +714,7 @@ Rules:
                     },
                     context = this@OperatorActivity
                 )
-                val workflowId = "universal-" + java.util.UUID.randomUUID().toString().replace("-", "").take(16)
-                brain.enqueueOperatorWorkflow(
-                    `in`.shraddha.ai.future.MainBrain.WorkflowRequest(
-                        id = workflowId,
-                        title = command.take(120).ifBlank { "Universal command" },
-                        actions = planned
-                    )
-                )
-                val result = brain.startNextWorkflow()
+                val result = brain.executeUniversalVisibleCommand(command, plannerJson)
                 runOnUiThread { showMainBrainResult(brain, result) }
             } catch (error: Exception) {
                 runOnUiThread {
