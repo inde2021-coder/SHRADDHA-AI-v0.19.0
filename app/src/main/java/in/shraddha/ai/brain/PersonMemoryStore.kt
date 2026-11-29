@@ -44,6 +44,7 @@ class PersonMemoryStore(context: Context) {
 
         val people = readAll().associateBy { it.id }.toMutableMap()
         val existing = people[id]
+        require(existing == null || now >= existing.consentedAt) { "Updated time cannot precede the original consent." }
         val person = Person(
             id = id,
             name = cleanName,
@@ -94,8 +95,13 @@ class PersonMemoryStore(context: Context) {
         require(records.map { it.id }.distinct().size == records.size) { "Backup contains duplicate People Memory IDs." }
         records.forEach { person ->
             require(person.id.matches(Regex("[A-Za-z0-9_-]{8,64}"))) { "Backup contains an invalid People Memory ID." }
-            require(person.name.trim().length in 1..100) { "Backup contains an invalid People Memory name." }
-            require(person.relationship.length <= 60 && person.notes.length <= 1_000) { "Backup contains oversized People Memory fields." }
+            require(person.name == person.name.trim() && person.name.length in 1..100 &&
+                person.name.none { it.isISOControl() }) { "Backup contains an invalid People Memory name." }
+            require(person.relationship == person.relationship.trim() && person.notes == person.notes.trim() &&
+                person.relationship.length <= 60 && person.notes.length <= 1_000 &&
+                person.relationship.none { it.isISOControl() } && person.notes.none { it.isISOControl() }) {
+                "Backup contains invalid or oversized People Memory fields."
+            }
             require(person.consentedAt > 0L && person.updatedAt >= person.consentedAt) { "Backup contains invalid People Memory consent timestamps." }
         }
     }
