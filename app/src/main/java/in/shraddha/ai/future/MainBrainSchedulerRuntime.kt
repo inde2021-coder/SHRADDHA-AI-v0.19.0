@@ -1,6 +1,7 @@
 package `in`.shraddha.ai.future
 
 import android.content.Context
+import androidx.work.WorkManager
 import org.json.JSONObject
 
 /**
@@ -11,6 +12,32 @@ import org.json.JSONObject
 object MainBrainSchedulerRuntime {
     @Volatile private var scheduler: SharedTaskScheduler? = null
     @Volatile private var persistenceFailure: Throwable? = null
+
+    /**
+     * Replaces an already-live in-memory scheduler after portable restore. WorkManager jobs
+     * from the previous queue are cancelled first so a stale worker cannot continue against
+     * restored records. Rollback may explicitly re-enqueue only provider-only council work.
+     */
+    fun reloadFromStore(context: Context, resumeSafeCouncil: Boolean = false) = synchronized(this) {
+        val appContext = context.applicationContext
+        WorkManager.getInstance(appContext)
+            .cancelAllWorkByTag(BackgroundTaskQueue.TAG).result.get()
+        val current = scheduler ?: return@synchronized
+        val store = MainBrainSchedulerStore(appContext)
+        current.restore(store.load())
+        current.snapshot()
+            .filter { it.state == SharedTaskScheduler.State.PENDING }
+            .forEach { item ->
+                val kind = runCatching { JSONObject(item.task.payload).optString("kind") }.getOrDefault("")
+                if (kind in setOf("voice_tool", "form_extraction", "website_forge", "learned_workflow")) {
+                    current.failPending(
+                        item.task.id,
+                        "Queue restored locally after a failed backup operation; task was not replayed. Start it again explicitly."
+                    )
+                }
+            }
+        if (resumeSafeCouncil) BackgroundTaskQueue.recoverPersistedTasks(appContext, current)
+    }
 
     fun get(context: Context): SharedTaskScheduler = synchronized(this) {
         persistenceFailure?.let { error ->
