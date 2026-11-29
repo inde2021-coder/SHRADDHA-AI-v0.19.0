@@ -112,6 +112,38 @@ class OperatorPostconditionPolicyTest {
         assertTrue(OperatorPostconditionPolicy.verify(step, before, sent))
     }
 
+    @Test fun alternateSendControlLabelsStillUseMessageDeliveryVerification() {
+        val before = snapshot(element("Send message now", Rect(0, 0, 140, 40), clickable = true))
+        val step = OperatorStep(
+            OperatorActionType.CLICK_TEXT,
+            target = "Send message now",
+            expectedVisibleText = "Hello Rahul",
+            explicitlyAuthorizedByUser = true
+        )
+        val sent = snapshot(element("Hello Rahul", Rect(0, 200, 300, 250)))
+        assertTrue(OperatorPostconditionPolicy.verify(step, before, sent))
+        val composerOnly = snapshot(element("Hello Rahul", Rect(0, 100, 300, 150), editable = true))
+        assertFalse(OperatorPostconditionPolicy.verify(step, before, composerOnly))
+    }
+
+    @Test fun preexistingConversationMessageCannotProveANewSend() {
+        val before = snapshot(
+            element("Send", Rect(0, 0, 80, 40), clickable = true),
+            element("Hello Rahul", Rect(0, 200, 300, 250))
+        )
+        val after = snapshot(
+            element("Send", Rect(0, 0, 80, 40), clickable = true),
+            element("Hello Rahul", Rect(0, 200, 300, 250))
+        )
+        val step = OperatorStep(
+            OperatorActionType.CLICK_TEXT,
+            target = "Send",
+            expectedVisibleText = "Hello Rahul",
+            explicitlyAuthorizedByUser = true
+        )
+        assertFalse(OperatorPostconditionPolicy.verify(step, before, after))
+    }
+
     @Test fun unsupportedOrAmbiguousSocialPostconditionsFailClosed() {
         val before = snapshot(
             element("Like", Rect(0, 0, 100, 40), clickable = true),
