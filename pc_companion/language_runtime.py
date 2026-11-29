@@ -160,7 +160,7 @@ class IndicTrans2Runtime:
         target_code = SUPPORTED_TRANSLATION.get(target_key)
         if not source_code or not target_code:
             raise LanguageRuntimeError("Supported languages: Hindi, English, Marathi and Sanskrit. Pawari remains disabled until community validation.")
-        if not isinstance(text, str) or not text.strip() or len(text) > 5000 or "\\x00" in text:
+        if not isinstance(text, str) or not text.strip() or len(text) > 5000 or "\x00" in text:
             raise LanguageRuntimeError("Translation text must contain 1–5000 valid characters.")
         if source_key == target_key:
             return text.strip()
