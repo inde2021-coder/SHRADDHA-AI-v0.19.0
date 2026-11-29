@@ -25,6 +25,15 @@ class RemoteActionEvidenceContractTest {
         .put("record_id", "boundary-456")
         .put("parent_record_id", "123"))
 
+    @Test fun evidenceRequirementIsLimitedToPortalWriteAndReloadOperations() {
+        assertTrue(RemoteActionEvidenceContract.requiresTargetEvidence("upload_document"))
+        assertTrue(RemoteActionEvidenceContract.requiresTargetEvidence("upload_boundary_kml"))
+        assertTrue(RemoteActionEvidenceContract.requiresTargetEvidence("reopen_plot_after_boundary_upload"))
+        assertFalse(RemoteActionEvidenceContract.requiresTargetEvidence("inspect_map"))
+        assertFalse(RemoteActionEvidenceContract.requiresTargetEvidence("add_awd_row"))
+        assertFalse(RemoteActionEvidenceContract.requiresTargetEvidence("autocomplete"))
+    }
+
     @Test fun acceptsEvidenceBoundToExactActionAndTargetState() {
         val evidence = RemoteActionEvidenceContract.parse(
             payload(), "0123456789abcdef01234567", "akkps_workflow"
