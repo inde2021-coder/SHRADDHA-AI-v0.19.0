@@ -15,6 +15,25 @@ class SharedTaskSchedulerTest {
         assertTrue(scheduler.snapshot().isEmpty())
     }
 
+    @Test
+    fun restoreRejectsInvalidOrDuplicateSubmissionOrder() {
+        val scheduler = SharedTaskScheduler()
+        val first = SharedTaskScheduler.Snapshot(
+            SharedTaskScheduler.Task("one", "One"),
+            SharedTaskScheduler.State.PENDING,
+            1L
+        )
+        val duplicateOrder = SharedTaskScheduler.Snapshot(
+            SharedTaskScheduler.Task("two", "Two"),
+            SharedTaskScheduler.State.PENDING,
+            1L
+        )
+        assertTrue(runCatching { scheduler.restore(listOf(first, duplicateOrder)) }.isFailure)
+        assertTrue(runCatching {
+            scheduler.restore(listOf(first.copy(submittedOrder = 0L)))
+        }.isFailure)
+    }
+
     @Test fun singleTaskUsesTheSameQueueAndMustBeClaimedBeforeCompletion() {
         val scheduler = SharedTaskScheduler()
         scheduler.submitAll(listOf(SharedTaskScheduler.Task("one", "Single task")))
