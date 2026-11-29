@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.pawari_dataset_validator import validate_csv
 
 HEADERS = [
-    "record_id","profile_id","state","district","tehsil_or_block_optional","village_optional",
+    "record_id","profile_id","state","district","speaker_id","dataset_split","tehsil_or_block_optional","village_optional",
     "speaker_self_identified_variety","preferred_script","utterance_type","language_mix",
     "transcript_original_script","hindi_gloss","english_gloss","audio_filename","audio_format",
     "sample_rate_hz","bit_depth","recording_environment","consent_transcription","consent_research",
@@ -23,6 +23,7 @@ def sample(**overrides):
     row = {key: "x" for key in HEADERS}
     row.update({
         "record_id": "sample_0001", "profile_id": "pawari-balaghat-mp",
+        "speaker_id": "speaker_0001", "dataset_split": "train",
         "state": "Madhya Pradesh", "district": "Balaghat",
         "speaker_self_identified_variety": "Pawari (speaker's own label)",
         "preferred_script": "Devanagari", "utterance_type": "conversation",
@@ -102,6 +103,25 @@ class PawariDatasetValidatorTests(unittest.TestCase):
                 result = validate_csv(path)
                 self.assertTrue(result["ok"])
                 self.assertEqual(result["training_eligible_count"], 0)
+
+    def test_same_speaker_cannot_leak_across_splits(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "data.csv"
+            self.write_csv(path, [
+                sample(record_id="sample_0001", dataset_split="train"),
+                sample(record_id="sample_0002", dataset_split="test"),
+            ])
+            result = validate_csv(path)
+            self.assertFalse(result["ok"])
+            self.assertTrue(any(e["code"] == "SPEAKER_SPLIT_LEAKAGE" for e in result["errors"]))
+
+    def test_invalid_split_is_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "data.csv"
+            self.write_csv(path, [sample(dataset_split="validation")])
+            result = validate_csv(path)
+            self.assertFalse(result["ok"])
+            self.assertTrue(any(e["code"] == "INVALID_DATASET_SPLIT" for e in result["errors"]))
 
     def test_duplicate_ids_are_rejected(self):
         with tempfile.TemporaryDirectory() as td:
