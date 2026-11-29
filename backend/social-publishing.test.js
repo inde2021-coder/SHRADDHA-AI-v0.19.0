@@ -137,10 +137,11 @@ test('Telegram, Mastodon and X binary publishing intents accept only supported m
     mediaBase64: Buffer.from('fake-gif').toString('base64'), mimeType: 'image/gif', mediaKind: 'gif'
   });
   assert.deepEqual(xGif, { platform: 'x', text: 'caption', mediaKind: 'gif' });
-  assert.throws(() => validatePublishIntent({
-    platform: 'x', text: 'caption', preview: 'caption', confirmed: true,
-    mediaBase64: Buffer.from('fake-media-bytes').toString('base64'), mimeType: 'video/quicktime', mediaKind: 'video'
-  }), /Media type and MIME type/);
+  const invalidXQuickTime = {
+    mediaBase64: Buffer.from('fake-media-bytes').toString('base64'),
+    mimeType: 'video/quicktime', mediaKind: 'video'
+  };
+  assert.throws(() => validateMediaAttachment(invalidXQuickTime, 'x'), /Media type and MIME type/);
   assert.throws(() => validatePublishIntent({
     platform: 'bluesky', text: 'caption', preview: 'caption', confirmed: true,
     mediaBase64: Buffer.from('fake-media-bytes').toString('base64'), mimeType: 'image/jpeg', mediaKind: 'image'
