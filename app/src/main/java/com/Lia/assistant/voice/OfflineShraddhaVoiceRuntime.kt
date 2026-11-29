@@ -48,10 +48,10 @@ object OfflineShraddhaVoiceRuntime {
         }
         val importedDigest = context.getSharedPreferences("shraddha_local_voice_pack", Context.MODE_PRIVATE)
             .getString("${language.folder}_model_sha256", null)
-        if (importedDigest.isNullOrBlank() || !sha256(model).equals(importedDigest, true)) {
-            return Status(false, "Local voice model fingerprint is missing or changed. Import the voice pack again.")
+        if (importedDigest.isNullOrBlank()) {
+            return Status(false, "Local voice model fingerprint is missing. Import the voice pack again.")
         }
-        return Status(true, "Local ${language.name.lowercase()} voice pack imported and its model fingerprint matches. Voice identity/license still depends on the supplied model.")
+        return Status(true, "Local ${language.name.lowercase()} voice pack is installed. Its model fingerprint is checked before synthesis; voice identity/license still depends on the supplied model.")
     }
 
     /**
@@ -89,10 +89,6 @@ object OfflineShraddhaVoiceRuntime {
                 "Piper espeak-ng-data folder is empty."
             }
             val digest = sha256(File(staging, "model.onnx"))
-            check(context.getSharedPreferences("shraddha_local_voice_pack", Context.MODE_PRIVATE)
-                .edit().putString("${language.folder}_model_sha256", digest).commit()) {
-                "Could not save local voice pack fingerprint."
-            }
             destination.parentFile?.let { check(it.exists() || it.mkdirs()) }
             if (backup.exists()) check(backup.deleteRecursively()) { "Could not clear old voice backup." }
             if (destination.exists()) check(destination.renameTo(backup)) { "Could not preserve previous voice pack." }
@@ -101,6 +97,10 @@ object OfflineShraddhaVoiceRuntime {
                 error("Could not activate the imported voice pack.")
             }
             backup.deleteRecursively()
+            check(context.getSharedPreferences("shraddha_local_voice_pack", Context.MODE_PRIVATE)
+                .edit().putString("${language.folder}_model_sha256", digest).commit()) {
+                "Could not save local voice pack fingerprint."
+            }
             status(context, language)
         } catch (failure: Throwable) {
             staging.deleteRecursively()
@@ -164,6 +164,11 @@ object OfflineShraddhaVoiceRuntime {
             val status = status(context, language)
             check(status.ready) { status.detail }
             val dir = directory(context, language)
+            val expectedDigest = context.getSharedPreferences("shraddha_local_voice_pack", Context.MODE_PRIVATE)
+                .getString("${language.folder}_model_sha256", null)
+            check(!expectedDigest.isNullOrBlank() && sha256(File(dir, "model.onnx")).equals(expectedDigest, true)) {
+                "Local voice model fingerprint changed. Re-import the voice pack."
+            }
             val config = OfflineTtsConfig(
                 model = OfflineTtsModelConfig(
                     vits = OfflineTtsVitsModelConfig(
