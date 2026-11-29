@@ -57,10 +57,8 @@ class UserBackupManager(context: Context) {
             .put("voiceInputEnabled", prefs.getBoolean(NovaPreferences.Keys.VOICE_INPUT_ENABLED, true))
             .put("voiceSessionEnabled", prefs.getBoolean(NovaPreferences.Keys.VOICE_SESSION_ENABLED, false))
             .put("wakeWordEnabled", prefs.getBoolean(NovaPreferences.Keys.WAKE_WORD_ENABLED, false))
-            .put("wakeWordEnabled", prefs.getBoolean(NovaPreferences.Keys.WAKE_WORD_ENABLED, false))
             .put("hasOnboarded", prefs.getBoolean(NovaPreferences.Keys.HAS_ONBOARDED, false))
             .put("responseStyle", prefs.getString(NovaPreferences.Keys.RESPONSE_STYLE, ""))
-
             .put("orbStyle", prefs.getString(NovaPreferences.Keys.ORB_STYLE, "SATURN"))
             .put("personality", prefs.getString(NovaPreferences.Keys.PERSONALITY, Personality.NORMAL.name))
             .put("language", prefs.getString(NovaPreferences.Keys.LANGUAGE, LanguagePreference.AUTO.name))
