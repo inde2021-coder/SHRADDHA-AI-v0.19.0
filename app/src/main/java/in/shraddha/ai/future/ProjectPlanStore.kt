@@ -37,6 +37,14 @@ class ProjectPlanStore(context: Context) {
     }
 
     @Synchronized
+    fun milestoneIdsFromBackup(raw: String): Result<Map<String, Set<String>>> = runCatching {
+        validateJsonBackup(raw).getOrThrow()
+        val array = JSONObject(raw).getJSONArray("plans")
+        (0 until array.length()).map { decode(array.getJSONObject(it).toString()) }
+            .associate { plan -> plan.id to plan.milestones.map { it.id }.toSet() }
+    }
+
+    @Synchronized
     fun restoreJsonFromBackup(raw: String): Result<Unit> = runCatching {
         validateJsonBackup(raw).getOrThrow()
         val root = JSONObject(raw)
