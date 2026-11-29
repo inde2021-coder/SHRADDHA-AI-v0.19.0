@@ -318,7 +318,7 @@ fun VoiceScreen(
                                 }
                             }
                         },
-                        enabled = true,
+                        enabled = isActive || !isDownloadingOfflineModel,
                         type = NovaButtonType.PRIMARY
                     )
                     if (offlineTranscript.isNotBlank()) Text("पहचाना गया: $offlineTranscript", color = colors.textPrimary, fontSize = 12.sp)
