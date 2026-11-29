@@ -78,8 +78,9 @@ export function createXOAuthManager({
       const record = await stateCollection.firestore.runTransaction(async tx => {
         const snapshot = await tx.get(stateRef);
         if (!snapshot.exists) return null;
+        const stateRecord = snapshot.data();
         tx.delete(stateRef);
-        return snapshot.data();
+        return stateRecord;
       });
       const expiresAtMs = record?.expiresAt instanceof Date
         ? record.expiresAt.getTime()
