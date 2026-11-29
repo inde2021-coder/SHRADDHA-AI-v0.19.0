@@ -13,7 +13,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.navigation.NavController
 import `in`.shraddha.ai.cad.Cad3dExport
 import `in`.shraddha.ai.cad.CadExportFormat
