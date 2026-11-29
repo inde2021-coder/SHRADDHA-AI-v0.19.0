@@ -238,6 +238,50 @@ class UserBackupManagerInstrumentedTest {
         }
     }
 
+    @Test
+    fun encryptedBackupRoundTripsOfflineMainBrainTaskQueueWithoutReplayingRunningWork() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = MainBrainSchedulerStore(context)
+        val original = store.exportForBackup().getOrThrow()
+        try {
+            val scheduler = SharedTaskScheduler()
+            scheduler.submitAll(listOf(
+                SharedTaskScheduler.Task(
+                    id = "backup_task_001",
+                    title = "Portable offline task",
+                    priority = 2,
+                    payload = "user-authored task details"
+                )
+            ))
+            store.save(scheduler.snapshot())
+            val envelope = UserBackupManager(context).export("offline queue backup".toCharArray())
+            store.restoreFromBackup(JSONArray()).getOrThrow()
+
+            val restored = UserBackupManager(context).restore(
+                envelope, "offline queue backup".toCharArray()
+            )
+            assertTrue("Offline task queue should restore", restored.isSuccess)
+            val task = store.load().single { it.task.id == "backup_task_001" }
+            assertEquals(SharedTaskScheduler.State.PENDING, task.state)
+            assertEquals("user-authored task details", task.task.payload)
+
+            val running = SharedTaskScheduler()
+            running.submitAll(listOf(
+                SharedTaskScheduler.Task(id = "interrupted_task_001", title = "Interrupted task")
+            ))
+            running.claimReady()
+            store.save(running.snapshot())
+            val interrupted = store.exportForBackup().getOrThrow()
+            store.restoreFromBackup(interrupted).getOrThrow()
+            assertEquals(
+                SharedTaskScheduler.State.FAILED,
+                store.load().single { it.task.id == "interrupted_task_001" }.state
+            )
+        } finally {
+            store.restoreFromBackup(original).getOrThrow()
+        }
+    }
+
     private fun restorePreferences(preferences: android.content.SharedPreferences, values: Map<String, *>) {
         val editor = preferences.edit().clear()
         values.forEach { (key, value) ->
