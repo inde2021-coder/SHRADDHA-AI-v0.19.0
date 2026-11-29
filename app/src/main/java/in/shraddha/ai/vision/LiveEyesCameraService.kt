@@ -89,7 +89,10 @@ class LiveEyesCameraService : Service() {
                 targetLanguage = "hi",
                 onUpdate = { translated ->
                     if (!stopped) {
-                        EncryptedFeatureStore(applicationContext).put(PREF_TRANSLATION, translated.take(1_200))
+                        EncryptedFeatureStore(applicationContext).apply {
+                            put(PREF_TRANSLATION, translated.take(1_200)).getOrThrow()
+                            put(PREF_TRANSLATION_AT, System.currentTimeMillis().toString()).getOrThrow()
+                        }
                         VoiceSessionManager.updateLiveVisualContext("Live camera translation: " + translated.take(1_000))
                     }
                 },
@@ -307,6 +310,7 @@ class LiveEyesCameraService : Service() {
             remove(PREF_OBSERVATION)
             remove(PREF_OBSERVATION_AT)
             remove(PREF_TRANSLATION)
+            remove(PREF_TRANSLATION_AT)
         }
         closeCamera()
         getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
@@ -329,6 +333,7 @@ class LiveEyesCameraService : Service() {
         const val PREF_CLOUD_ANALYSIS_ENABLED = "cloud_scene_analysis_consent"
         const val PREF_LIVE_TRANSLATION_ENABLED = "live_visual_translation_consent"
         private const val PREF_TRANSLATION = "live_visual_translation_latest"
+        private const val PREF_TRANSLATION_AT = "live_visual_translation_latest_at"
         private const val PREF_STATE = "state"
         private const val PREF_PID = "pid"
         private const val PREF_OBSERVATION = "live_eyes_latest_observation"
@@ -365,9 +370,23 @@ class LiveEyesCameraService : Service() {
         }
 
         fun getLatestTranslation(context: Context): String {
-            if (getState(context) != STATE_ACTIVE) return ""
-            return EncryptedFeatureStore(context.applicationContext)
-                .get(PREF_TRANSLATION).getOrDefault("").take(1_200)
+            val store = EncryptedFeatureStore(context.applicationContext)
+            if (getState(context) != STATE_ACTIVE) {
+                store.remove(PREF_TRANSLATION)
+                store.remove(PREF_TRANSLATION_AT)
+                return ""
+            }
+            val timestamp = store.get(PREF_TRANSLATION_AT).getOrDefault("").toLongOrNull() ?: run {
+                store.remove(PREF_TRANSLATION)
+                return ""
+            }
+            val age = System.currentTimeMillis() - timestamp
+            if (age !in 0..OBSERVATION_MAX_AGE_MS) {
+                store.remove(PREF_TRANSLATION)
+                store.remove(PREF_TRANSLATION_AT)
+                return ""
+            }
+            return store.get(PREF_TRANSLATION).getOrDefault("").take(1_200)
         }
 
         const val ACTION_START = "in.shraddha.ai.action.LIVE_EYES_START"
