@@ -116,7 +116,11 @@ class MainBrainSchedulerStore(context: Context) {
             val dependencyIds = (0 until dependencies.length()).map { dependencies.getString(it) }
             require(dependencyIds.distinct().size == dependencyIds.size) { "Offline task contains duplicate dependencies." }
             val savedState = SharedTaskScheduler.State.valueOf(item.getString("state"))
-            val interrupted = savedState == SharedTaskScheduler.State.RUNNING
+            val mustNotResume = savedState in setOf(
+                SharedTaskScheduler.State.PENDING,
+                SharedTaskScheduler.State.RUNNING,
+                SharedTaskScheduler.State.FAILED
+            )
             SharedTaskScheduler.Snapshot(
                 task = SharedTaskScheduler.Task(
                     id = item.getString("id"),
@@ -125,10 +129,10 @@ class MainBrainSchedulerStore(context: Context) {
                     priority = item.getInt("priority"),
                     payload = item.optString("payload")
                 ),
-                state = if (interrupted) SharedTaskScheduler.State.FAILED else savedState,
+                state = if (mustNotResume) SharedTaskScheduler.State.CANCELLED else savedState,
                 submittedOrder = item.getLong("submittedOrder"),
-                error = if (interrupted) {
-                    "Process stopped during execution; action was not replayed. Review and enqueue again."
+                error = if (mustNotResume) {
+                    "Restored from backup; task was not resumed or replayed. Review and enqueue again if still needed."
                 } else item.optString("error").takeIf { it.isNotBlank() && it != "null" }
             )
         }
