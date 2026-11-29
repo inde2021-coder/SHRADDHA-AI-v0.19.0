@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,9 +86,18 @@ fun VoiceScreen(
     var offlineLanguage by remember { mutableStateOf(IndicConformerRuntime.Language.HINDI) }
     var pendingVoicePackLanguage by remember { mutableStateOf(OfflineShraddhaVoiceRuntime.Language.HINDI) }
     var offlineModelStatus by remember { mutableStateOf("") }
+    var selectedModelStatus by remember { mutableStateOf(IndicConformerRuntime.Status(offlineLanguage, IndicConformerRuntime.Availability.MODEL_MISSING, "Offline model status जाँचा जा रहा है…")) }
     var pendingOfflineStart by remember { mutableStateOf(false) }
     var showOfflinePanel by remember { mutableStateOf(!VoiceGatewaySettings.isConfigured(context)) }
     val microphoneReady = isActive && state !in setOf(NovaOrbState.IDLE, NovaOrbState.CONNECTING, NovaOrbState.ERROR)
+
+    // SHA-256 verification can read hundreds of megabytes. Never hash model files during
+    // Compose rendering or on the main thread; refresh status asynchronously per language.
+    LaunchedEffect(context, offlineLanguage) {
+        selectedModelStatus = withContext(Dispatchers.IO) {
+            IndicConformerRuntime.status(context.applicationContext, offlineLanguage)
+        }
+    }
 
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val orbSize = screenWidth * 0.70f
@@ -141,7 +151,8 @@ fun VoiceScreen(
         if (isGranted) {
             if (pendingOfflineStart) {
                 pendingOfflineStart = false
-                val status = IndicConformerRuntime.status(context, offlineLanguage)
+                val status = withContext(Dispatchers.IO) { IndicConformerRuntime.status(context.applicationContext, offlineLanguage) }
+                selectedModelStatus = status
                 offlineModelStatus = status.detail
                 if (status.availability == IndicConformerRuntime.Availability.READY) {
                     VoiceForegroundService.startOffline(context, offlineLanguage)
@@ -219,14 +230,14 @@ fun VoiceScreen(
                                 modifier = Modifier.clip(RoundedCornerShape(12.dp))
                                     .background(colors.surfaceGlass).clickable {
                                         offlineLanguage = language
-                                        offlineModelStatus = IndicConformerRuntime.status(context, language).detail
+                                        offlineModelStatus = "जाँचा जा रहा है…"
                                     }.padding(horizontal = 10.dp, vertical = 8.dp),
                                 fontSize = 12.sp
                             )
                         }
                     }
                     Text("Pawari/Powari: community data collection and native-speaker validation required; not yet supported offline.", color = colors.textSecondary, fontSize = 10.sp)
-                    val selectedStatus = IndicConformerRuntime.status(context, offlineLanguage)
+                    val selectedStatus = selectedModelStatus
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         OfflineShraddhaVoiceRuntime.Language.entries.forEach { voiceLanguage ->
                             val localVoiceStatus = OfflineShraddhaVoiceRuntime.status(context, voiceLanguage)
@@ -259,8 +270,10 @@ fun VoiceScreen(
                                 val result = withContext(Dispatchers.IO) {
                                     runCatching { IndicConformerRuntime.download(context, offlineLanguage) }
                                 }
+                                val refreshed = IndicConformerRuntime.status(context.applicationContext, offlineLanguage)
+                                selectedModelStatus = refreshed
                                 offlineModelStatus = result.fold(
-                                    { IndicConformerRuntime.status(context, offlineLanguage).detail },
+                                    { refreshed.detail },
                                     { it.localizedMessage ?: "Model download failed safely." }
                                 )
                             }
@@ -276,10 +289,13 @@ fun VoiceScreen(
                                 pendingOfflineStart = true
                                 permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             } else {
-                                val status = IndicConformerRuntime.status(context, offlineLanguage)
-                                offlineModelStatus = status.detail
-                                if (status.availability == IndicConformerRuntime.Availability.READY) {
-                                    VoiceForegroundService.startOffline(context, offlineLanguage)
+                                scope.launch {
+                                    val status = withContext(Dispatchers.IO) { IndicConformerRuntime.status(context.applicationContext, offlineLanguage) }
+                                    selectedModelStatus = status
+                                    offlineModelStatus = status.detail
+                                    if (status.availability == IndicConformerRuntime.Availability.READY) {
+                                        VoiceForegroundService.startOffline(context, offlineLanguage)
+                                    }
                                 }
                             }
                         },
