@@ -208,3 +208,33 @@ The current `CapabilityCatalog` explicitly classifies configuration/permission/c
 
 ### Scope
 Feature freeze remains in force: no new features are being added. Only defects, incorrect status/permission flows, security, stability and build/release verification are in scope.
+
+
+## 2026-11-29 — Current integration branch source-completeness update
+
+This section describes the current `integration/shraddha-complete-coding-v2` branch and supersedes older feature-state statements above where the implementation has since advanced. It is a source review only; no tests or builds were run during this coding phase.
+
+### Source features now integrated
+- Universal natural-language screen command planning is routed through the Android Main Brain and does not require App Training for each new command. Saved App Training workflows remain optional reusable routines, not a prerequisite for new commands.
+- Android local Hindi/English OCR read and unique OCR-text tap tools are wired to the consent-gated Accessibility service. Sensitive labels/adjacent content and private numeric identifiers are redacted; secure screens remain unavailable.
+- Windows companion includes active-window OCR, window-aware UI Automation text targeting, bounded mouse/keyboard actions, safe approved-path file/folder opening, authenticated encrypted file transfer, and a local approval for each remote action. Arbitrary shell, PowerShell and unrestricted process execution remain intentionally disabled.
+- Windows offline language lab and Android LiteRT-LM local inference entry point are present. Android inference requires the user to import a compatible licensed `.litertlm` model; no model weights are bundled or downloaded implicitly.
+- AKKPS Runner and Windows browser operator include farmer/plot/AWD form workflows, bounded GPS geometry capture, resume-gap protection, KML/document selection and upload gates, plus action-bound evidence. Companion evidence is not described as independent proof of server persistence.
+- Global AI consent, cancellation, encrypted memory, spend controls, follow-up context, Learning Library and encrypted recovery workflows are integrated in source.
+- Social Publisher source now includes Telegram/Mastodon text and bounded media, Bluesky/LinkedIn text, Facebook Page and Instagram professional-account media flows, scheduled publishing, Firestore-backed immediate-publish replay protection, and Android share-sheet handoff into the explicit review composer. YouTube and X publishing are not implemented.
+- Learned workflow steps require explicit observable postconditions. Missing/blank postconditions and screen changes alone remain review-required.
+
+### Remaining implementation gaps (not to be represented as shipped)
+- YouTube and X official publishing connectors.
+- Full native smart-home MQTT/Matter device discovery/control; only configured Home Assistant REST and selected transport foundations are present.
+- Complete app-builder pipeline, rendered AI video export, CAD/3D geometry authoring/export, dedicated business ERP, device-farm orchestration and signed plugin sandbox.
+- Full generic browser/app automation across arbitrary sites and controls. Login, CAPTCHA, payment, account-security changes and unsupported canvas/protected controls remain manual or blocked.
+- Offline task handoff/queueing and automatic execution of received task plans.
+- A branded Shraddha bilingual voice is not active until licensed Hindi/English model artifacts and a configured TTS service are supplied.
+- Full backup of Keystore vault ciphertext, cloud vault, contacts, messages, device pairing secrets and private media is not included in the selected-record backup format.
+- Continuous camera translation overlay and certified biometric anti-spoofing are not complete.
+- PC arbitrary command execution, raw hardware access, unrestricted delete/move and full remote desktop remain intentionally disabled for safety.
+
+### Verification boundary
+- Per the user's requested sequence, coding continues before any test/build phase. This branch's latest source changes have not been run through Gradle, Python, Node, emulator, physical-device, APK/AAB or release-signing verification.
+- GitHub branch/PR metadata can confirm commit ancestry and mergeability only; it does not prove compilation, runtime correctness, provider acceptance or physical-device behavior.
