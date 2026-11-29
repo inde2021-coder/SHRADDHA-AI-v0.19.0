@@ -20,14 +20,19 @@ class CapabilityCatalogTest {
         assertTrue(plugins.detail.contains("not shipped", ignoreCase = true))
 
         val advancedSocial = CapabilityCatalog.all.single { it.id == "social_media_advanced" }
-        assertEquals(CapabilityState.ROADMAP, advancedSocial.state)
+        assertEquals(CapabilityState.CONFIGURATION_REQUIRED, advancedSocial.state)
+        assertTrue(advancedSocial.detail.contains("Instagram", ignoreCase = true))
+        assertTrue(advancedSocial.detail.contains("YouTube", ignoreCase = true))
+        assertTrue(advancedSocial.detail.contains("X video", ignoreCase = true))
     }
 
     @Test
     fun currentlySupportedTextPublishingHasSeparateCapability() {
         val social = CapabilityCatalog.all.single { it.id == "social_publish" }
         assertEquals(CapabilityState.CONFIGURATION_REQUIRED, social.state)
-        assertTrue(social.detail.contains("exact preview approval", ignoreCase = true))
+        assertTrue(social.detail.contains("exact-preview", ignoreCase = true))
+        assertTrue(social.detail.contains("Facebook Pages", ignoreCase = true))
+        assertTrue(social.detail.contains("YouTube", ignoreCase = true))
     }
 
     @Test
