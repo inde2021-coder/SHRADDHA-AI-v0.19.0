@@ -50,6 +50,19 @@ class LanguageRuntimeTests(unittest.TestCase):
             with self.assertRaisesRegex(LanguageRuntimeError, "en-indic"):
                 runtime._checkpoint_dir("en-indic")
 
+    def test_translation_normalizes_language_codes_and_same_language_is_identity(self):
+        from pc_companion.language_runtime import IndicTrans2Runtime
+        runtime = IndicTrans2Runtime()
+        self.assertEqual(runtime.translate(" नमस्ते ", " HI ", "hi"), "नमस्ते")
+
+    def test_translation_rejects_nul_and_invalid_language_without_loading_model(self):
+        from pc_companion.language_runtime import IndicTrans2Runtime
+        runtime = IndicTrans2Runtime()
+        with self.assertRaisesRegex(LanguageRuntimeError, "valid characters"):
+            runtime.translate("hello\\x00world", "en", "hi")
+        with self.assertRaises(LanguageRuntimeError):
+            runtime.translate("hello", "unknown", "hi")
+
     def test_voice_synthesis_requires_explicit_owner_consent(self):
         with self.assertRaises(LanguageRuntimeError):
             require_reference_voice_consent(False)
