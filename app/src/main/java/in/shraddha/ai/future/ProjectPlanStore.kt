@@ -61,7 +61,7 @@ class ProjectPlanStore(context: Context) {
         val values = linkedMapOf<String, String>()
         plans.forEach { values[key(it.id)] = encode(it) }
         values[INDEX_KEY] = JSONArray(plans.sortedByDescending { it.createdAt }.map { it.id }).toString()
-        val oldKeys = readIndex().map(::key).toSet()
+        val oldKeys = store.getAllWithPrefixes(setOf("project_plan_")).getOrThrow().keys - INDEX_KEY
         store.putAllAndRemove(values, oldKeys - values.keys).getOrThrow()
     }
 
