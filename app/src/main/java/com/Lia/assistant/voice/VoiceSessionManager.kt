@@ -67,6 +67,7 @@ object VoiceSessionManager {
     val vadActive: StateFlow<Boolean> = _vadActive.asStateFlow()
 
     @Volatile private var client: GeminiLiveClient? = null
+    @Volatile private var latestUserTranscript: String? = null
     @Volatile private var audioIO: LiveAudioIO? = null
     private var appContext: Context? = null
 
@@ -86,6 +87,7 @@ object VoiceSessionManager {
 
     fun start(context: Context) {
         if (_isActive.value) return
+        latestUserTranscript = null
         val application = context.applicationContext
         if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(application)) {
             appContext = application
@@ -316,6 +318,7 @@ object VoiceSessionManager {
             override fun onInputTranscript(text: String) {
                 if (sessionEpoch.get() != currentEpoch) return
                 VoiceLatencyTracker.markUserTurnStart()
+                latestUserTranscript = text.take(3000)
                 ConversationMemory.recordTurn(MemoryRole.USER, text)
                 scope.launch {
                     val saved = PersistentChatMemory.record(currentContext, "User", text)
@@ -340,6 +343,37 @@ object VoiceSessionManager {
                 if (sessionEpoch.get() != currentEpoch) return
                 _state.value = NovaOrbState.THINKING
                 _statusText.value = "Working on it..."
+
+                if (name == "run_universal_command") {
+                    val response = runCatching {
+                        val spokenCommand = latestUserTranscript?.trim().orEmpty()
+                        latestUserTranscript = null
+                        val proposedCommand = args.optString("command").trim()
+                        require(spokenCommand.isNotBlank() && spokenCommand.length <= 3000) {
+                            "No fresh user voice transcript is available for this Universal command."
+                        }
+                        require(proposedCommand == spokenCommand) {
+                            "The AI-proposed command did not exactly match the user's latest spoken instruction; no action was started."
+                        }
+                        val launch = android.content.Intent(
+                            currentContext, `in`.shraddha.ai.operator.OperatorActivity::class.java
+                        ).apply {
+                            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            putExtra("mobile_voice_command", spokenCommand)
+                            putExtra("auto_plan_mobile_voice_command", true)
+                        }
+                        currentContext.startActivity(launch)
+                        JSONObject().put("status", "universal_planner_opened")
+                            .put("message", "The exact voice command was handed to the Universal Planner. Planning, consent and any required step approvals are still pending; no completion is claimed.")
+                    }.getOrElse { error ->
+                        JSONObject().put("status", "error")
+                            .put("message", error.localizedMessage ?: "Universal Planner could not be opened.")
+                    }
+                    client?.sendToolResponse(id, name, response)
+                    _state.value = NovaOrbState.LISTENING
+                    _statusText.value = "Listening..."
+                    return
+                }
 
                 if (name == "plan_multi_agent_task") {
                     runCatching {
@@ -618,6 +652,7 @@ object VoiceSessionManager {
         val previousError = _lastError.value
         val previousStatus = _statusText.value
         _isActive.value = false
+        latestUserTranscript = null
         sessionEpoch.incrementAndGet()
         audioEpoch.incrementAndGet()
         cancelToolJobs()
