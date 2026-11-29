@@ -20,6 +20,7 @@ internal object BackupCoverageManifest {
         "conversation_memory_recap",
         "audit_trail",
         "personal_knowledge_documents",
+        "personal_knowledge_timeline_skills_and_routines",
         "expert_studio_results",
         "project_lab_plans_and_workflows",
         "multi_agent_evidence",
