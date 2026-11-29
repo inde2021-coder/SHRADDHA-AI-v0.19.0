@@ -109,10 +109,11 @@ object AppBuilderProjectCodec {
             "                })\n            }\n        }\n    }\n}\n"
         val xmlLabel = p.name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
             .replace("\"", "&quot;").replace("'", "&apos;")
+        val gradleRootName = p.name.replace(Regex("[^A-Za-z0-9 _-]"), "_").take(80).ifBlank { "GeneratedApp" }
         mapOf(
             "settings.gradle.kts" to "pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\n" +
                 "dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\n" +
-                "rootProject.name = \"" + p.name.replace("\"", "") + "\"\ninclude(\":app\")\n",
+                "rootProject.name = \"" + gradleRootName + "\"\ninclude(\":app\")\n",
             "build.gradle.kts" to "plugins {\n" +
                 "    id(\"com.android.application\") version \"8.9.1\" apply false\n" +
                 "    id(\"org.jetbrains.kotlin.android\") version \"2.4.0\" apply false\n" +
