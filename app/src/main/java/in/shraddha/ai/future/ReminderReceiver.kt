@@ -108,10 +108,10 @@ class ReminderBootReceiver : BroadcastReceiver() {
             for (i in 0 until tasks.length()) {
                 val task = tasks.getJSONObject(i)
                 val dueAt = task.optLong("dueAt", 0L)
-                if (task.optBoolean("done") || dueAt <= now) continue
                 val taskId = task.optLong("id")
                 require(taskId > 0L) { "Reminder contains an invalid task ID." }
                 ReminderAlarmScheduler.cancel(context, taskId)
+                if (task.optBoolean("done") || dueAt <= now) continue
                 ReminderAlarmScheduler.schedule(
                     context,
                     taskId,
