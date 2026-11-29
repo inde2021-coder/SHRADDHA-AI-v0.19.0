@@ -43,7 +43,30 @@ class AkkpsPerimeterTrackTest {
             assertEquals(AkkpsPerimeterTrack.AddResult.ACCEPTED,
                 track.add(p, 3f, (i + 1) * 10_000L))
         }
-        val finished = track.finish()\n        assertEquals(5, finished.size)\n        assertEquals(fixes.last(), finished.last())
+        val finished = track.finish()
+        assertEquals(5, finished.size)
+        assertEquals(fixes.last(), finished.last())
+    }
+
+    @Test fun seededDraftResumesWithoutInventingHistoricalTimestamps() {
+        val track = AkkpsPerimeterTrack()
+        val draft = listOf(
+            AkkpsGeoPoint(21.0, 79.0),
+            AkkpsGeoPoint(21.0, 79.0001)
+        )
+        track.seed(draft)
+        assertEquals(draft, track.points)
+        assertEquals(
+            AkkpsPerimeterTrack.AddResult.ACCEPTED,
+            track.add(AkkpsGeoPoint(21.0001, 79.0001), 3f, 10_000L)
+        )
+        assertEquals(3, track.points.size)
+    }
+
+    @Test fun refusesToSeedAnAlreadyStartedTrack() {
+        val track = AkkpsPerimeterTrack()
+        track.add(AkkpsGeoPoint(21.0, 79.0), 3f, 1_000L)
+        assertTrue(runCatching { track.seed(listOf(AkkpsGeoPoint(21.0, 79.0001))) }.isFailure)
     }
 
     @Test fun refusesToCloseAnIncompleteWalkByGuessing() {
