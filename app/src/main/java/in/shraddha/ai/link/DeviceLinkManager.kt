@@ -125,7 +125,8 @@ object DeviceLinkManager {
         @Volatile var result: RemoteActionResult? = null
     }
     private val pendingRemoteActions = ConcurrentHashMap<String, PendingRemoteAction>()
-    private val pendingTranslations = ConcurrentHashMap<String, Pair<String, Long>>()
+    private data class PendingTranslation(val peerId: String, val createdAt: Long, val source: String, val target: String)
+    private val pendingTranslations = ConcurrentHashMap<String, PendingTranslation>()
 
     data class PairedDeviceSnapshot(val id: String, val name: String, val online: Boolean, val platform: String)
     private val pairedDeviceSnapshots = ConcurrentHashMap<String, PairedDeviceSnapshot>()
@@ -366,14 +367,21 @@ object DeviceLinkManager {
                                 }
                                 "translation_response" -> {
                                     val requestId = msg.optString("requestId")
-                                    val expectedPeer = pendingTranslations[requestId]
+                                    val expected = pendingTranslations[requestId]
                                     val ok = payload.optBoolean("ok", false)
-                                    val validPayload = requestId.matches(Regex("[A-Za-z0-9_-]{12,64}")) &&
-                                        expectedPeer != null && expectedPeer.first == peerId && expectedPeer.second > System.currentTimeMillis() &&
-                                        if (ok) payload.optString("translation").isNotBlank() &&
-                                            payload.optString("translation").length <= 20000
-                                        else payload.optString("error").isNotBlank() &&
-                                            payload.optString("error").length <= 500
+                                    val validPayload = TranslationResponsePolicy.isValid(
+                                        requestId = requestId,
+                                        peerId = peerId,
+                                        nowMillis = System.currentTimeMillis(),
+                                        expected = expected?.let {
+                                            TranslationResponsePolicy.Expected(it.peerId, it.createdAt, it.source, it.target)
+                                        },
+                                        responseSource = payload.optString("sourceLanguage"),
+                                        responseTarget = payload.optString("targetLanguage"),
+                                        ok = ok,
+                                        translation = payload.optString("translation"),
+                                        error = payload.optString("error")
+                                    )
                                     if (!validPayload) {
                                         onStatus?.invoke("Unmatched or malformed offline translation response blocked.")
                                         return
@@ -1024,7 +1032,7 @@ object DeviceLinkManager {
             source !in allowed || target !in allowed || source == target ||
             cleanText.contains(0.toChar())) return null
         val now = System.currentTimeMillis()
-        pendingTranslations.entries.removeIf { now - it.value.second > 10 * 60_000L }
+        pendingTranslations.entries.removeIf { now - it.value.createdAt > 10 * 60_000L }
         if (pendingTranslations.size >= 20) {
             onStatus?.invoke("Too many offline translation requests are pending. Wait for a response first.")
             return null
@@ -1032,7 +1040,7 @@ object DeviceLinkManager {
         val requestId = UUID.randomUUID().toString().replace("-", "")
         val payload = JSONObject().put("text", cleanText).put("sourceLanguage", source)
             .put("targetLanguage", target).put("requestedAt", System.currentTimeMillis())
-        pendingTranslations[requestId] = targetDeviceId to now
+        pendingTranslations[requestId] = PendingTranslation(targetDeviceId, now, source, target)
         return if (sendEncryptedPeerMessage(targetDeviceId, "translation_request", payload, requestId)) requestId
         else { pendingTranslations.remove(requestId); null }
     }
@@ -1040,7 +1048,7 @@ object DeviceLinkManager {
     fun consumePcTranslationResponse(peerDeviceId: String, requestId: String): Boolean {
         if (peerDeviceId.isBlank() || !requestId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
         val pending = pendingTranslations.remove(requestId) ?: return false
-        return pending.first == peerDeviceId && System.currentTimeMillis() - pending.second <= 10 * 60_000L
+        return pending.peerId == peerDeviceId && System.currentTimeMillis() - pending.createdAt in 0..10 * 60_000L
     }
 
     fun setControlMode(masterOnly: Boolean): Boolean = socket?.send(JSONObject().put("type", "set_control_mode").put("mode", if (masterOnly) "master" else "mutual").toString()) == true
