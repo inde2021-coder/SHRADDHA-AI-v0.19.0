@@ -18,6 +18,7 @@ import androidx.navigation.compose.rememberNavController
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.forge.ForgeController
+import com.Lia.assistant.agent.social.SocialShareHandoff
 import com.Lia.assistant.ui.screens.about.AboutScreen
 import com.Lia.assistant.ui.screens.agents.AgentCouncilScreen
 import com.Lia.assistant.ui.screens.chat.ChatScreen
@@ -63,6 +64,14 @@ fun NovaApp(appState: NovaAppState) {
 
     val bottomBarRoutes = setOf("home", "chat", "history", "settings")
     val showBottomBar = currentRoute in bottomBarRoutes
+
+    // Android share-sheet media is imported privately before this route opens.
+    LaunchedEffect(SocialShareHandoff.openPublisher) {
+        if (SocialShareHandoff.openPublisher) {
+            navController.navigate("social_publisher") { launchSingleTop = true }
+            SocialShareHandoff.consumePublisherRequest()
+        }
+    }
 
     // Reactively observe ForgeController.pendingOpen
     LaunchedEffect(ForgeController.pendingOpen) {
