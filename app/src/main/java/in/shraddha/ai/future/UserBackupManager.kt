@@ -239,6 +239,7 @@ class UserBackupManager(context: Context) {
         val recap = backup.optString("conversationRecap", "")
         require(recap.length <= 12_000) { "Conversation recap is too large" }
         val restoreMemoryEnabled = backup.optBoolean("conversationMemoryEnabled")
+        val hasAuditTrail = backup.has("auditTrail")
         val auditExport = backup.optString("auditTrail", "")
         require(auditExport.length <= 80_000) { "Audit history is too large" }
         val hasKnowledgeDocuments = backup.has("personalKnowledgeDocuments")
@@ -358,7 +359,7 @@ class UserBackupManager(context: Context) {
         val oldAssistantSettings = runBlocking(Dispatchers.IO) { app.assistantDataStore.data.first() }
         val oldMemoryEnabled = PersistentChatMemory.isEnabled(app)
         val oldMemoryRecap = PersistentChatMemory.recap(app).orEmpty()
-        val oldAudit = LocalAuditTrail(app).exportText().getOrThrow()
+        val oldAudit = if (hasAuditTrail) LocalAuditTrail(app).exportText().getOrThrow() else ""
         val oldKnowledgeDocuments = if (hasKnowledgeDocuments) knowledgeStore.exportPersonalDocuments().getOrThrow() else emptyList()
         val oldExpertEntries = if (hasExpertResults) expertLibrary.exportForBackup().getOrThrow() else emptyList()
         val oldProjectPlansJson = if (hasProjectLabPlans) projectPlans.exportJson().getOrThrow() else ""
@@ -419,7 +420,7 @@ class UserBackupManager(context: Context) {
             PersistentChatMemory.setEnabled(app, false)
             PersistentChatMemory.clear(app)
         }
-        LocalAuditTrail(app).restoreExportText(auditExport).getOrThrow()
+        if (hasAuditTrail) LocalAuditTrail(app).restoreExportText(auditExport).getOrThrow()
         if (hasKnowledgeDocuments) knowledgeStore.restorePersonalDocuments(restoredKnowledgeDocuments).getOrThrow()
         if (hasExpertResults) expertLibrary.restoreFromBackup(restoredExpertEntries).getOrThrow()
         if (hasProjectLabPlans) projectPlans.restoreJsonFromBackup(restoredProjectPlansJson).getOrThrow()
@@ -468,7 +469,7 @@ class UserBackupManager(context: Context) {
                     PersistentChatMemory.clear(app)
                 }
             }
-            runCatching { LocalAuditTrail(app).restoreExportText(oldAudit).getOrThrow() }
+            if (hasAuditTrail) runCatching { LocalAuditTrail(app).restoreExportText(oldAudit).getOrThrow() }
             runCatching { cancelTaskAlarms(cleanTasks) }
             if (hasKnowledgeDocuments) runCatching { knowledgeStore.restorePersonalDocuments(oldKnowledgeDocuments).getOrThrow() }
             if (hasExpertResults) runCatching { expertLibrary.restoreFromBackup(oldExpertEntries).getOrThrow() }
