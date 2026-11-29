@@ -101,7 +101,7 @@ class HomeAssistantGateway(context: Context) {
         private const val CONFIG_KEY = "home_assistant_config_v1"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val ENTITY_ID = Regex("^[a-z_]{2,24}\\.[a-z0-9_]{1,64}$")
-        private val ALLOWED_DOMAINS = setOf("light", "switch", "fan", "climate", "cover")
+        private val ALLOWED_DOMAINS = setOf("light", "switch", "fan", "climate", "cover", "sensor", "binary_sensor")
         private val ALLOWED_SERVICES = mapOf(
             "light" to setOf("turn_on", "turn_off", "toggle"),
             "switch" to setOf("turn_on", "turn_off", "toggle"),
