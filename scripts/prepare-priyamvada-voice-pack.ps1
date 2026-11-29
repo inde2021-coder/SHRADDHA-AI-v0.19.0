@@ -86,7 +86,7 @@ This notice is not a replacement for the upstream model card or legal advice.
         files = $files
     } | ConvertTo-Json -Depth 8
 
-    Set-Content -Path (Join-Path $OutputDirectory "voice-pack.json") -Value $manifest -Encoding UTF8
+    [System.IO.File]::WriteAllText((Join-Path $OutputDirectory "voice-pack.json"), $manifest, [System.Text.UTF8Encoding]::new($false))
     Write-Host ""
     Write-Host "Voice pack prepared: $OutputDirectory"
     Write-Host "Model size: $([math]::Round((Get-Item (Join-Path $OutputDirectory 'model.onnx')).Length / 1MB, 1)) MB"
