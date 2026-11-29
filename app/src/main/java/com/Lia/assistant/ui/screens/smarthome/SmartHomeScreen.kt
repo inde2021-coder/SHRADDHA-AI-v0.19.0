@@ -1,11 +1,5 @@
 package com.Lia.assistant.ui.screens.smarthome
 
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import com.google.android.gms.home.matter.Matter
-import com.google.android.gms.home.matter.commissioning.CommissioningRequest
-import com.google.android.gms.home.matter.commissioning.CommissioningResult
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -73,12 +67,6 @@ fun SmartHomeScreen(navController: NavController) {
     fun reportStatus(message: String) { scope.launch { status = message } }
     var busy by remember { mutableStateOf(false) }
     var showConfirm by remember { mutableStateOf(false) }
-    val matterCommissioningLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        runCatching { CommissioningResult.fromIntentSenderResult(result.resultCode, result.data) }
-            .onSuccess { commissioned -> status = "Matter device commissioned to Google Home: " + commissioned.deviceName + ". Refresh Home Assistant after adding it there if you want it listed in this connector." }
-            .onFailure { error -> status = "Matter commissioning did not complete: " + (error.localizedMessage ?: "cancelled or unsupported device") }
-    }
-
     fun refresh() {
         busy = true
         scope.launch {
@@ -124,23 +112,10 @@ fun SmartHomeScreen(navController: NavController) {
                     busy = false
                 }
             }, enabled = !busy, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
-            NovaButton(text = "ADD MATTER DEVICE • QR COMMISSIONING", onClick = {
-                busy = true
-                val request = CommissioningRequest.builder().setStoreToGoogleFabric(true).build()
-                Matter.getCommissioningClient(context).commissionDevice(request)
-                    .addOnSuccessListener { sender ->
-                        busy = false
-                        matterCommissioningLauncher.launch(IntentSenderRequest.Builder(sender).build())
-                    }
-                    .addOnFailureListener { error ->
-                        busy = false
-                        status = "Could not start Matter commissioning: " + (error.localizedMessage ?: "Google Play services or Home API unavailable")
-                    }
-            }, enabled = !busy, modifier = Modifier.fillMaxWidth())
-            NovaButton(text = "ENTER PAIRING CODE / OPEN QR SCANNER", onClick = {
+            NovaButton(text = "OPEN GOOGLE HOME • MATTER QR SETUP", onClick = {
                 navController.navigate("matter_commissioning")
             }, enabled = !busy, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
-            Text("Uses Google Play services commissioning. A compatible Google Home/Matter hub, Google account consent and a commissionable Matter device are required.", color = colors.textSecondary)
+            Text("The official Google Home app completes QR scanning and Matter commissioning. After setup, refresh Home Assistant Matter discovery to list supported devices here.", color = colors.textSecondary)
             NovaButton(text = "FORGET CONNECTION", onClick = {
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { gateway.clearConfig() }
