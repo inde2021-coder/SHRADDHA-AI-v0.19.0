@@ -124,6 +124,24 @@ object UniversalVisibleTaskPlanner {
                     if (target.isNotBlank() || value.isNotBlank()) {
                         return Result(error = "Navigation step में target/value नहीं होना चाहिए।")
                     }
+                    val navigationIntent = when (action) {
+                        OperatorActionType.BACK -> listOf("back", "go back", "वापस", "पीछे जाए").any {
+                            userCommand.contains(it, ignoreCase = true)
+                        }
+                        OperatorActionType.HOME -> listOf("home", "होम", "मुख्य स्क्रीन", "होम स्क्रीन").any {
+                            userCommand.contains(it, ignoreCase = true)
+                        }
+                        OperatorActionType.SCROLL_FORWARD -> listOf("scroll down", "scroll forward", "नीचे स्क्रॉल", "आगे स्क्रॉल").any {
+                            userCommand.contains(it, ignoreCase = true)
+                        }
+                        OperatorActionType.SCROLL_BACKWARD -> listOf("scroll up", "scroll back", "ऊपर स्क्रॉल", "पीछे स्क्रॉल").any {
+                            userCommand.contains(it, ignoreCase = true)
+                        }
+                        else -> false
+                    }
+                    if (!navigationIntent) {
+                        return Result(error = "यह navigation action user command में स्पष्ट नहीं है; अतिरिक्त navigation रोकी गई।")
+                    }
                     if (action in setOf(OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD) &&
                         snapshot.elements.none { it.scrollable }) {
                         return Result(error = "स्क्रीन पर कोई observed scrollable area नहीं है; scroll अनुमान से नहीं किया जाएगा।")
@@ -150,8 +168,7 @@ object UniversalVisibleTaskPlanner {
     private fun isSafeNavigationTarget(value: String): Boolean =
         value.lowercase(Locale.ROOT).trim() in setOf(
             "search", "search bar", "chats", "chat", "messages", "message",
-            "contacts", "back", "next", "continue", "done", "खोज", "खोजें",
-            "चैट", "संदेश", "संपर्क", "आगे", "जारी रखें", "वापस"
+            "contacts", "खोज", "खोजें", "चैट", "संदेश", "संपर्क"
         )
 
     private fun isLikeTarget(value: String): Boolean =
