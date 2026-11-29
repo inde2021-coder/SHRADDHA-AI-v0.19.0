@@ -61,6 +61,11 @@ object UniversalVisibleTaskPlanner {
                             .any { it.isNotBlank() && it.trim().equals(target, true) }
                     }
                     if (target.isBlank()) return Result(error = "Step $index का clickable target खाली है।")
+                    // Generated plans may add only controls named by the user, plus a
+                    // small set of neutral navigation controls needed to reach that target.
+                    if (!containsMention(userCommand, target) && !isSafeNavigationTarget(target)) {
+                        return Result(error = "Step $index का target user command के scope में नहीं है; अतिरिक्त कार्रवाई रोकी गई।")
+                    }
                     if (matches.size != 1 && !screenMayHaveChanged) {
                         return Result(error = "Step $index का clickable target स्क्रीन पर exact और unique नहीं है।")
                     }
@@ -141,6 +146,13 @@ object UniversalVisibleTaskPlanner {
         }
         return Result(steps = steps)
     }
+
+    private fun isSafeNavigationTarget(value: String): Boolean =
+        value.lowercase(Locale.ROOT).trim() in setOf(
+            "search", "search bar", "chats", "chat", "messages", "message",
+            "contacts", "back", "next", "continue", "done", "खोज", "खोजें",
+            "चैट", "संदेश", "संपर्क", "आगे", "जारी रखें", "वापस"
+        )
 
     private fun isLikeTarget(value: String): Boolean =
         value.lowercase().trim() in setOf("like", "like button", "लाइक", "पसंद")
