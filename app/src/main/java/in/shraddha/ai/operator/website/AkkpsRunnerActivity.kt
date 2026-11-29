@@ -2009,7 +2009,12 @@ class AkkpsRunnerActivity : Activity() {
                 actionLabels = actionLabels,
                 navigationLabels = navigationLabels,
                 isCreateRoute = route?.isCreateRoute == true,
-                isDetailRoute = route?.isDetailRoute == true
+                isDetailRoute = route?.isDetailRoute == true,
+                supportedDataEntryModule = currentModule in setOf(
+                    AkkpsRunnerModule.FARMERS,
+                    AkkpsRunnerModule.PLOTS,
+                    AkkpsRunnerModule.AWD_REPORTS
+                )
             )
             val currentObservedRoute = observedRoutes.firstOrNull { it.path == route?.module?.basePath }
                 ?: route?.let { AkkpsObservedRunnerRoutePolicy.validate(it.module.label, it.module.basePath, web.url.orEmpty()) }
