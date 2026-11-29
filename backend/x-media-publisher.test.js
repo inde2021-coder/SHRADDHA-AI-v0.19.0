@@ -31,11 +31,13 @@ test('X MP4 publisher initializes, appends chunks, finalizes and publishes a vid
 test('X GIF publisher selects tweet_gif media category', async () => {
   const previous = globalThis.fetch;
   let gifCategory = '';
+  let mediaTypeField;
   let statusChecks = 0;
   globalThis.fetch = async (url, options) => {
     const target = String(url);
     if (target === 'https://api.x.com/2/media/upload') {
       gifCategory = options.body.get('media_category');
+      mediaTypeField = options.body.get('media_type');
       return new Response(JSON.stringify({ data: { id: '19000000000000011', processing_info: { state: 'pending', check_after_secs: 0 } } }), { status: 202 });
     }
     if (target.includes('command=STATUS')) {
@@ -51,6 +53,7 @@ test('X GIF publisher selects tweet_gif media category', async () => {
       mediaBase64: Buffer.from('small-gif-fixture').toString('base64')
     }, { platform: 'x', text: 'GIF from Shraddha' }, { X_USER_ACCESS_TOKEN: TOKEN });
     assert.equal(gifCategory, 'tweet_gif');
+    assert.equal(mediaTypeField, null);
     assert.equal(statusChecks, 1);
     assert.equal(result.mediaKind, 'gif');
     assert.equal(result.postId, '19000000000000012');
