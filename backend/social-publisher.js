@@ -181,7 +181,7 @@ export async function publishSocialPost(body, intent, env = process.env, depende
 
   if (intent.platform === 'x') {
     const accessToken = env.X_USER_ACCESS_TOKEN || '';
-    if (accessToken.length < 20 || accessToken.length > 8192 || /\\s/.test(accessToken)) {
+    if (accessToken.length < 20 || accessToken.length > 8192 || /\s/.test(accessToken)) {
       fail(503, 'X_USER_ACCESS_TOKEN must be configured as an OAuth 2.0 user access token with tweet.write permission');
     }
     let upstream;
