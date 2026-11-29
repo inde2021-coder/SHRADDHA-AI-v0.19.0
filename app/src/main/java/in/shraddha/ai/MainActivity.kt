@@ -2947,13 +2947,26 @@ class MainActivity : AppCompatActivity() {
             } else if (msg.optString("type") == "remote_action_result") {
                 val kind = msg.optString("actionKind", "PC result")
                 val resultText = msg.optString("result").take(14000)
+                val operation = msg.optString("operation").take(80)
+                val outcome = msg.optString("outcome").take(80)
+                val evidenceVerified = msg.optJSONObject("evidence") != null
+                val succeeded = msg.optBoolean("ok", false)
+                val automaticRetry = msg.optBoolean("automatic_retry", false)
+                val verification = when {
+                    evidenceVerified -> "TARGET APPLICATION EVIDENCE VERIFIED"
+                    succeeded -> "ACTION RESULT ACCEPTED (NO TARGET EVIDENCE REQUIRED)"
+                    else -> "FAILED / UNVERIFIED — DO NOT ASSUME COMPLETION"
+                }
                 runOnUiThread {
                     android.app.AlertDialog.Builder(this@MainActivity)
-                        .setTitle("Windows $kind result")
-                        .setMessage(resultText.ifBlank { "No result returned." })
+                        .setTitle("Windows $kind • " + if (succeeded) "Accepted" else "Unverified")
+                        .setMessage(
+                            "$verification\nOperation: $operation\nOutcome: $outcome\nAutomatic retry: $automaticRetry\n\n" +
+                                resultText.ifBlank { "No result returned." }
+                        )
                         .setPositiveButton("Close", null)
                         .show()
-                    status.text = "Windows $kind result received."
+                    status.text = "Windows $kind: $verification."
                 }
             } else if (msg.optString("type") == "task_handoff") {
                 val task = msg.optJSONObject("task")
