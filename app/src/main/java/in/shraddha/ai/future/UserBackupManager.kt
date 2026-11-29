@@ -110,7 +110,11 @@ class UserBackupManager(context: Context) {
             .put("projectLabPlans", projectPlansJson)
             .put("projectWorkflowCheckpoints", workflowJson)
             .put("multiAgentEvidence", councilJson)
-        return SecureBackupCodec.encrypt(payload.toString(), passphrase)
+        val serialized = payload.toString()
+        require(serialized.toByteArray(Charsets.UTF_8).size <= 1_400_000) {
+            "Complete backup exceeds the portable backup size limit. Remove older knowledge documents or evidence and retry."
+        }
+        return SecureBackupCodec.encrypt(serialized, passphrase)
     }
 
     fun restore(envelope: String, passphrase: CharArray): Result<Unit> = runCatching {
