@@ -90,6 +90,11 @@ Blocked by required external inputs:
 Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physical microphone tests and model quality evaluation remain deferred until coding scope is complete. No test-pass, build-pass, merge or deployment claim is made here.
 
 
+## Module 7 — Backup & Restore (guardian safety-state boundary)
+
+- Manifest version 12 explicitly excludes guardian PIN hashes, PIN lockout counters, guardian-mode state, learning daily-limit/usage counters and temporary override windows. Curriculum completion is portable; device-local child-safety controls must be configured and verified on the destination device.
+- The exclusion avoids transferring a parent credential or weakening a destination device's local safety policy.
+
 ## Module 7 — Backup & Restore (opted-in voice conversation history)
 
 - Manifest version 12 adds the separately encrypted recent voice conversation history to portable user backups, but only when its existing encrypted-history preference is enabled. Disabled history exports as disabled with no turns.
