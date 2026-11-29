@@ -11,7 +11,7 @@ test('X MP4 publisher initializes, appends chunks, finalizes and publishes a vid
     calls.push({ url: String(url), method: options.method, headers: options.headers, body: options.body });
     const target = String(url);
     if (target.includes('command=INIT')) return new Response(JSON.stringify({ data: { id: '19000000000000001' } }), { status: 202 });
-    if (target.includes('command=APPEND')) return new Response('', { status: 204 });
+    if (target.includes('command=APPEND')) return new Response(null, { status: 204 });
     if (target.includes('command=FINALIZE')) return new Response(JSON.stringify({ data: { id: '19000000000000001' } }), { status: 200 });
     if (target.endsWith('/2/tweets')) return new Response(JSON.stringify({ data: { id: '19000000000000002' } }), { status: 201 });
     throw new Error('Unexpected X endpoint: ' + target);
