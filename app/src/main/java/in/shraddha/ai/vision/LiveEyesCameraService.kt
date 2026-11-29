@@ -40,6 +40,7 @@ class LiveEyesCameraService : Service() {
     @Volatile private var stopped = false
     @Volatile private var lastAnnouncedAt = 0L
     private var lastCloudAnalysisAt = 0L
+    private var liveTranslationSession: LiveVisualTranslationSession? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -75,6 +76,31 @@ class LiveEyesCameraService : Service() {
         previousObservation = ""
         lastAnnouncedAt = 0L
         lastCloudAnalysisAt = 0L
+        liveTranslationSession?.stop()
+        liveTranslationSession = null
+        val translationConsent = getSharedPreferences(AMBIENT_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(PREF_LIVE_TRANSLATION_ENABLED, false) && OnlineAiConsent.isAllowed(this)
+        if (translationConsent && backendReady) {
+            liveTranslationSession = LiveVisualTranslationSession(
+                baseUrl = config.baseUrl,
+                gatewayToken = config.gatewayToken,
+                provider = visionProvider(),
+                sourceLanguage = "auto",
+                targetLanguage = "hi",
+                onUpdate = { translated ->
+                    if (!stopped) {
+                        EncryptedFeatureStore(applicationContext).put(PREF_TRANSLATION, translated.take(1_200))
+                        VoiceSessionManager.updateLiveVisualContext("Live camera translation: " + translated.take(1_000))
+                    }
+                },
+                audit = { event, detail ->
+                    android.util.Log.i("ShraddhaLiveTranslation", "$event: $detail")
+                }
+            ).also { runCatching { it.start() }.onFailure {
+                android.util.Log.w("ShraddhaLiveTranslation", "Could not start live translation", it)
+                liveTranslationSession = null
+            } }
+        }
         updateNotification(
             if (cloudEnabled && backendReady) "Live Eyes active • local + consented cloud understanding"
             else if (cloudEnabled) "Live Eyes active • local-only (secure cloud backend unavailable)"
@@ -165,6 +191,9 @@ class LiveEyesCameraService : Service() {
                             }
                         }
                     }
+                    // Translation is an independent, explicit opt-in. The session copies
+                    // each frame before this service zeroes its camera buffer.
+                    liveTranslationSession?.offerFrame(jpeg)
                     val cloudConsent = getSharedPreferences(AMBIENT_PREFS, Context.MODE_PRIVATE)
                         .getBoolean(PREF_CLOUD_ANALYSIS_ENABLED, false)
                     val backendReadyNow = baseUrl.startsWith("https://") && token.isNotBlank()
@@ -256,10 +285,13 @@ class LiveEyesCameraService : Service() {
 
     override fun onDestroy() {
         stopped = true
+        liveTranslationSession?.stop()
+        liveTranslationSession = null
         publishState(STATE_OFF)
         EncryptedFeatureStore(applicationContext).apply {
             remove(PREF_OBSERVATION)
             remove(PREF_OBSERVATION_AT)
+            remove(PREF_TRANSLATION)
         }
         closeCamera()
         getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
@@ -280,6 +312,8 @@ class LiveEyesCameraService : Service() {
         const val AMBIENT_PREFS = "shraddha_ambient_settings"
         const val PREF_PROACTIVE_COMPANION = "proactive_companion_enabled"
         const val PREF_CLOUD_ANALYSIS_ENABLED = "cloud_scene_analysis_consent"
+        const val PREF_LIVE_TRANSLATION_ENABLED = "live_visual_translation_consent"
+        private const val PREF_TRANSLATION = "live_visual_translation_latest"
         private const val PREF_STATE = "state"
         private const val PREF_PID = "pid"
         private const val PREF_OBSERVATION = "live_eyes_latest_observation"
