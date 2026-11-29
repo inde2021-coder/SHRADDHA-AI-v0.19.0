@@ -99,3 +99,11 @@ No stealth, CAPTCHA bypass, MFA bypass, or access-control bypass is implemented.
 
 
 KML attachment is bound to the active Plot ID and exact visible field. The KML filename must contain the Plot ID; before Upload, the companion rechecks the same field, file name, size, last-modified time, page URL and recent confirmation window. Navigation, browser close, changed attachment or expired review clears/invalidates this pending upload context. The Android typed command surface allows a larger bounded JSON payload for AWD fill; it does not bypass Windows protocol validation.
+
+## GPS perimeter capture and resumable drafts (2026-11-29)
+
+- Android GPS Walk now passes every location fix through the perimeter tracker before it enters the editable boundary. Fixes with poor accuracy, duplicate/too-close positions, out-of-order timestamps, or implausible movement are rejected.
+- A resumed encrypted draft seeds the tracker with its recorded points without fabricating historical timestamps. The first new fix after resume is checked for coordinate validity and spacing; subsequent fixes also undergo speed plausibility checks.
+- A GPS-origin boundary cannot be locally finalized until at least four accepted points form a valid polygon and the last recorded point returns within the configured closure distance of the first point. The workflow never invents a straight closing edge.
+- Imported KML and reviewed satellite/GeoJSON candidates remain separate input paths; replacing the boundary source clears the GPS tracker so GPS closure rules are not accidentally applied to imported geometry.
+- This is local capture/geometry validation only. It does not infer a field boundary from satellite imagery or prove AKKPS server persistence. The farmer/owner must inspect the perimeter and separately authorize any portal upload.
