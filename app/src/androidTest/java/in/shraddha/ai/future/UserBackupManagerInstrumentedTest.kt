@@ -215,6 +215,12 @@ class UserBackupManagerInstrumentedTest {
         val original = portable.exportForBackup().getOrThrow()
         val boundaries = AkkpsBoundaryStore(context)
         val drafts = AkkpsBoundaryDraftStore(context)
+        val encrypted = EncryptedFeatureStore(context)
+        val emptyInventory = "{\"version\":1,\"modules\":[]}"
+        val inventoryRecords = mapOf(
+            "akkps_runner_module_inventory_v1" to emptyInventory,
+            "akkps_runner_observed_module_inventory_v1" to emptyInventory
+        )
         val plotId = "backup-plot-001"
         val points = listOf(
             AkkpsGeoPoint(23.0000, 79.0000),
@@ -225,6 +231,7 @@ class UserBackupManagerInstrumentedTest {
         try {
             boundaries.save(plotId, AkkpsBoundary(points, source = "user-drawn"))
             drafts.save(plotId, points, 4.5f)
+            inventoryRecords.forEach { (key, value) -> encrypted.put(key, value).getOrThrow() }
             val envelope = UserBackupManager(context).export("akkps backup passphrase".toCharArray())
             portable.restoreFromBackup(JSONObject().put("version", 1).put("records", JSONObject())).getOrThrow()
 
@@ -235,6 +242,9 @@ class UserBackupManagerInstrumentedTest {
             assertEquals(points, boundaries.load(plotId)?.points)
             assertEquals(points, drafts.load(plotId)?.points)
             assertEquals(4.5f, drafts.load(plotId)?.bestAccuracyMeters ?: -1f, 0.001f)
+            inventoryRecords.forEach { (key, value) ->
+                assertEquals(value, encrypted.get(key).getOrThrow())
+            }
         } finally {
             portable.restoreFromBackup(original).getOrThrow()
         }
