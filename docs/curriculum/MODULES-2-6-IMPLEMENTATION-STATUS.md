@@ -95,12 +95,17 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 - Manifest version 12 explicitly excludes guardian PIN hashes, PIN lockout counters, guardian-mode state, learning daily-limit/usage counters and temporary override windows. Curriculum completion is portable; device-local child-safety controls must be configured and verified on the destination device.
 - The exclusion avoids transferring a parent credential or weakening a destination device's local safety policy.
 
+## Module 7 — Backup & Restore (version 12 compatibility)
+
+- Version 12 is the current format. It adds opted-in encrypted voice conversation history and explicitly lists guardian PIN/lockout, guardian mode and learning usage state as device-local exclusions.
+- Historical manifest versions 1–11 are still accepted with their exact historical included/excluded lists. Legacy backups without a coverage manifest remain supported.
+
 ## Module 7 — Backup & Restore (opted-in voice conversation history)
 
 - Manifest version 12 adds the separately encrypted recent voice conversation history to portable user backups, but only when its existing encrypted-history preference is enabled. Disabled history exports as disabled with no turns.
 - The outer backup passphrase envelope encrypts the exported turns again. Validation rejects malformed roles, excess turns, sensitive-looking credential/OTP content and any turn payload while persistence consent is off.
 - Restore applies the saved preference and re-encrypts turns under the destination device's Android Keystore key; it never transfers the source device key. If an opted-in history cannot be decrypted during export, backup fails instead of silently omitting it.
-- Unit test sources cover valid consent states and malformed/sensitive records; Android instrumentation sources cover encrypted opt-in round-trip and disabled-history omission. They have not been run.
+- Android instrumentation test sources cover valid/disabled consent states and malformed/sensitive records. Full encrypted Keystore round-trip on a clean test profile remains to be executed during Module 8.
 
 ## Module 7 — Backup & Restore (manifest-to-payload integrity)
 
@@ -154,8 +159,8 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 
 ## Module 7 — Backup & Restore (coverage manifest update)
 
-- The current coverage manifest is version 12 and includes assistant/user preferences, knowledge and memory stores, Personal Knowledge timeline/skills/routines, AKKPS plot data, the offline Main Brain task queue, device people/care/task records, the AKKPS Runner capability inventory and verified common defaults, and the previously documented project/operator/curriculum sections.
-- Manifest versions 1–10 remain accepted with their original included/excluded lists; old backups without a manifest remain readable.
+- The current coverage manifest is version 12 and includes assistant/user preferences, knowledge and memory stores, opted-in encrypted voice history, Personal Knowledge timeline/skills/routines, AKKPS plot data, the offline Main Brain task queue, device people/care/task records, the AKKPS Runner capability inventory and verified common defaults, and the previously documented project/operator/curriculum sections. Version 12 also explicitly excludes guardian PIN/lockout state, guardian mode, and learning usage counters.
+- Manifest versions 1–11 remain accepted with their exact historical included/excluded lists; old backups without a manifest remain readable.
 - Secrets, biometrics, Android Keystore keys, live capture/permission state, downloaded models/voice packs, external app data and paired-device secrets remain excluded.
 
 ## Module 7 — Backup & Restore (offline Main Brain queue coverage)
