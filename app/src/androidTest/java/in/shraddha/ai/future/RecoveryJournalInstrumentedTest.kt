@@ -8,6 +8,42 @@ import org.junit.Test
 import java.util.UUID
 
 class RecoveryJournalInstrumentedTest {
+    @Test fun encryptedKnowledgeGraphLoadPurgesAnyStalePlaintextLegacyMirror() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = PersistentKnowledgeGraph(context)
+        val legacy = context.getSharedPreferences("shraddha_knowledge_graph", Context.MODE_PRIVATE)
+        val oldGraph = store.load().getOrThrow()
+        val oldLegacy = legacy.all.toMap()
+        try {
+            val current = KnowledgeGraph().apply {
+                upsert(KnowledgeNode("encrypted-current", "Encrypted current", "note"))
+            }
+            store.save(current).getOrThrow()
+            legacy.edit().putString(
+                "nodes",
+                """[{"id":"stale-plaintext","label":"Stale plaintext","kind":"Note"}]"""
+            ).commit()
+
+            val loaded = store.load().getOrThrow()
+            assertEquals("encrypted-current", loaded.allNodes().single().id)
+            assertTrue("Stale plaintext graph mirror must be removed", !legacy.contains("nodes"))
+        } finally {
+            store.save(oldGraph).getOrThrow()
+            val editor = legacy.edit().clear()
+            oldLegacy.forEach { (key, value) ->
+                when (value) {
+                    is String -> editor.putString(key, value)
+                    is Boolean -> editor.putBoolean(key, value)
+                    is Int -> editor.putInt(key, value)
+                    is Long -> editor.putLong(key, value)
+                    is Float -> editor.putFloat(key, value)
+                    is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+                }
+            }
+            check(editor.commit())
+        }
+    }
+
     @Test fun interruptedProjectLabWorkflowsRestorePausedAndNeverRunning() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = ProjectWorkflowStore(context)
