@@ -1,8 +1,12 @@
 package `in`.shraddha.ai.link
 
+import java.text.Normalizer
+import java.util.Locale
+
 /**
  * Strict Android-side allowlist for actions received from a paired Windows device.
- * Keep this contract aligned with ShraddhaAccessibilityService.applyRemoteAction.
+ * Keep this contract aligned with ShraddhaAccessibilityService.applyRemoteAction
+ * and pc_companion.protocol._contains_secret_text.
  */
 object RemoteActionRequestPolicy {
     private val allowedFields = mapOf(
@@ -17,8 +21,12 @@ object RemoteActionRequestPolicy {
     )
 
     private val sensitiveText = Regex(
-        "(?i)(password|passcode|one[- ]time\\s*(password|code|pin)|\\botp\\b|\\bpin\\b|cvv|cvc|verification code|security code|captcha|recovery phrase|पासवर्ड|ओटीपी|पिन|कैप्चा)"
+        "(?i)(password|passcode|one[- ]time\\s*(password|code|pin)|\\botp\\b|\\bpin\\b|cvv|cvc|verification code|security code|captcha|recovery phrase|secret key|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी)"
     )
+    private val compactSensitiveText = Regex(
+        "(?i)(password|passcode|onetimepassword|onetimecode|otp|verificationcode|securitycode|secretkey|recoveryphrase|recoverycode|captcha|cvv|cvc|upipin|bankpin)"
+    )
+    private val asciiTokens = Regex("[a-z]+|[0-9]+")
 
     fun isValid(action: Map<String, Any?>): Boolean {
         val kind = action["kind"] as? String ?: return false
@@ -33,7 +41,7 @@ object RemoteActionRequestPolicy {
             "open_app" -> {
                 val name = action["appName"] as? String
                 name != null && name.isNotBlank() && name.length <= 80 &&
-                    name.none { it == '/' || it == '\\' || it == ':' || it.code == 0 } &&
+                    name.none { it == '/' || it == '\\\\' || it == ':' || it.code == 0 } &&
                     !name.contains("..")
             }
             "home", "back", "scroll" -> true
@@ -47,9 +55,28 @@ object RemoteActionRequestPolicy {
         return double.isFinite() && double in 0.0..1.0
     }
 
+    private fun containsSensitiveText(value: String): Boolean {
+        val visible = Normalizer.normalize(value, Normalizer.Form.NFKC)
+            .filter { Character.getType(it) != Character.FORMAT.toInt() }
+        if (sensitiveText.containsMatchIn(visible)) return true
+        val compact = visible.lowercase(Locale.ROOT).filter { it in 'a'..'z' || it in '0'..'9' }
+        if (compactSensitiveText.containsMatchIn(compact)) return true
+        val tokens = asciiTokens.findAll(visible.lowercase(Locale.ROOT)).map { it.value }.toList()
+        for (start in tokens.indices) {
+            for (count in 1..4) {
+                val end = start + count
+                if (end <= tokens.size) {
+                    val joined = tokens.subList(start, end).joinToString("")
+                    if (joined in setOf("pin", "upipin", "bankpin")) return true
+                }
+            }
+        }
+        return false
+    }
+
     private fun safeText(value: Any?, maxLength: Int, rejectSensitive: Boolean): Boolean {
         val text = value as? String ?: return false
         if (text.isBlank() || text.length > maxLength) return false
-        return !rejectSensitive || !sensitiveText.containsMatchIn(text)
+        return !rejectSensitive || !containsSensitiveText(text)
     }
 }
