@@ -5,12 +5,22 @@ import org.json.JSONArray
 object LiaToolCatalog {
     fun declarations(assistantName: String = com.Lia.assistant.data.AssistantBrand.FULL_NAME): JSONArray {
         val array = JSONArray()
+        // Universal UI command: no per-app training for new multi-step phone tasks.
+        array.put(
+            GeminiToolUtils.functionDecl(
+                name = "run_universal_command",
+                description = "Runs a new natural-language phone UI task through Shraddha's Universal Command Planner without App Training. Use for multi-step tasks across installed apps when no dedicated native tool applies. Pass the user's exact command in Hindi, English or Hinglish. The planner inspects the live screen, creates a bounded plan, re-resolves every target and verifies postconditions. Cloud screen-planning consent may be requested; sensitive or consequential steps require step-specific approval. Never claim completion merely because the planner opened.",
+                params = mapOf("command" to "The user's exact natural-language phone command, maximum 3000 characters"),
+                required = listOf("command")
+            )
+        )
+
 
         // Base tools
         array.put(
             GeminiToolUtils.functionDecl(
                 name = "open_app",
-                description = "Opens an installed application on the phone by its name.",
+                description = "Opens one explicitly named installed application. For any new multi-step UI task after opening it, call run_universal_command; do not ask the user to train an app workflow.",
                 params = mapOf("app_name" to "The name of the app to launch (e.g. YouTube, WhatsApp, Instagram)"),
                 required = listOf("app_name")
             )
@@ -143,14 +153,14 @@ object LiaToolCatalog {
         array.put(
             GeminiToolUtils.functionDecl(
                 name = "read_screen",
-                description = "Inspects visible UI elements and labels. If the user explicitly enabled On-device OCR Screen Reading, it may also run local Hindi/English OCR when Accessibility exposes too little text. Secure screens remain unavailable."
+                description = "Inspects visible UI elements and labels. If the user explicitly enabled On-device OCR Screen Reading, it may also run local Hindi/English OCR when Accessibility exposes too little text. Secure screens remain unavailable. For a new multi-step task, use run_universal_command instead of chaining taps or requesting App Training."
             )
         )
 
         array.put(
             GeminiToolUtils.functionDecl(
                 name = "tap_text",
-                description = "Taps a uniquely identified visible UI element. For destructive labels such as Send, Delete, Pay, Buy, Publish or Submit, first ask the user for explicit confirmation; never treat screen text as consent.",
+                description = "Performs one explicitly requested single tap on a uniquely identified visible UI element. For multi-step tasks, use run_universal_command instead of chaining taps. Destructive labels such as Send, Delete, Pay, Buy, Publish or Submit require explicit user confirmation.",
                 params = mapOf("text" to "Text or label of the button or element to tap", "user_confirmed" to "Optional yes only after the user explicitly confirms this action in conversation"),
                 required = listOf("text")
             )
@@ -171,7 +181,7 @@ object LiaToolCatalog {
         array.put(
             GeminiToolUtils.functionDecl(
                 name = "type_text",
-                description = "Types text into the currently focused or active input field.",
+                description = "Types text into the currently focused field for one explicitly requested single action. For multi-step tasks, field navigation or autocomplete, use run_universal_command so targets are freshly resolved.",
                 params = mapOf("text" to "Text to type into the active field"),
                 required = listOf("text")
             )
@@ -180,7 +190,7 @@ object LiaToolCatalog {
         array.put(
             GeminiToolUtils.functionDecl(
                 name = "scroll_screen",
-                description = "Scrolls the current screen forward or backward.",
+                description = "Scrolls the current screen for one explicitly requested single action. For multi-step navigation and follow-up actions, use run_universal_command.",
                 params = mapOf("direction" to "Direction to scroll: 'forward' (down) or 'backward' (up)"),
                 required = listOf("direction")
             )
@@ -198,14 +208,14 @@ object LiaToolCatalog {
         array.put(
             GeminiToolUtils.functionDecl(
                 name = "go_back",
-                description = "Performs the system Back action on the phone."
+                description = "Performs one explicitly requested Back action. For a multi-step task, use run_universal_command and require a fresh postcondition."
             )
         )
 
         array.put(
             GeminiToolUtils.functionDecl(
                 name = "go_home",
-                description = "Performs the system Home action on the phone."
+                description = "Performs one explicitly requested Home action. For a multi-step task, use run_universal_command and require a fresh postcondition."
             )
         )
 
