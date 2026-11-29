@@ -18,6 +18,12 @@ internal class OfflineCommandRepeatGate(
     }
 
     @Synchronized
+    fun reset() {
+        previous = ""
+        previousAt = 0L
+    }
+
+    @Synchronized
     fun shouldSuppress(transcript: String, nowMillis: Long = System.currentTimeMillis()): Boolean {
         val normalized = Normalizer.normalize(transcript, Normalizer.Form.NFKC)
             .lowercase(Locale.ROOT)
