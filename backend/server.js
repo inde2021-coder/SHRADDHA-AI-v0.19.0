@@ -1172,7 +1172,7 @@ wss.on('connection', (ws, ctx) => {
       const messageKind = String(msg.messageKind || '');
       const nonce = String(msg.nonce || '');
       const ciphertext = String(msg.ciphertext || '');
-      if (!target || targetId === deviceId || !['remote_action','remote_action_result','file_transfer_chunk','clipboard_payload','data_share_payload','task_handoff','task_handoff_response'].includes(messageKind) ||
+      if (!target || targetId === deviceId || !['remote_action','remote_action_result','file_transfer_chunk','clipboard_payload','data_share_payload','task_handoff','task_handoff_response','translation_request','translation_response'].includes(messageKind) ||
           !/^[A-Za-z0-9+/]{16,24}={0,2}$/.test(nonce) || ciphertext.length < 22 || ciphertext.length > 3_400_000 ||
           !/^[A-Za-z0-9+/]+=*$/.test(ciphertext)) return;
       if (messageKind === 'remote_action') {
@@ -1218,6 +1218,21 @@ wss.on('connection', (ws, ctx) => {
         if (!/^[A-Za-z0-9_-]{12,64}$/.test(requestId) || !pending ||
             pending.fromDeviceId !== targetId || pending.expiresAt <= Date.now()) return;
         device.pendingTaskHandoffs.delete(requestId);
+      } else if (messageKind === 'translation_request') {
+        const requestId = String(msg.requestId || '');
+        if (!/^[A-Za-z0-9_-]{12,64}$/.test(requestId)) return;
+        target.pendingTranslationRequests ||= new Map();
+        for (const [id, pending] of target.pendingTranslationRequests) {
+          if (pending.expiresAt <= Date.now()) target.pendingTranslationRequests.delete(id);
+        }
+        if (target.pendingTranslationRequests.size >= 20 || target.pendingTranslationRequests.has(requestId)) return;
+        target.pendingTranslationRequests.set(requestId, { fromDeviceId: deviceId, expiresAt: Date.now() + 10 * 60_000 });
+      } else if (messageKind === 'translation_response') {
+        const requestId = String(msg.requestId || '');
+        const pending = device.pendingTranslationRequests?.get(requestId);
+        if (!/^[A-Za-z0-9_-]{12,64}$/.test(requestId) || !pending ||
+            pending.fromDeviceId !== targetId || pending.expiresAt <= Date.now()) return;
+        device.pendingTranslationRequests.delete(requestId);
       }
       send(targetId, JSON.stringify({ type: 'e2e_message', fromDeviceId: deviceId, fromDeviceName: device.name, messageKind, actionId: String(msg.actionId || '').slice(0,64),
         actionKind: String(msg.actionKind || '').slice(0,32), transferId: String(msg.transferId || '').slice(0,64),
