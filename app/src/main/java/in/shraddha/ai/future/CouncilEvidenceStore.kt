@@ -104,9 +104,14 @@ class CouncilEvidenceStore(context: Context) {
         }
     }
 
+    fun validateBackupRecords(records: Map<String, String>): Result<Unit> = runCatching {
+        require(records.size <= 1_000) { "Backup contains too many council evidence records." }
+        records.forEach { (key, value) -> validateBackupRecord(key, value) }
+    }
+
     /** Replaces only council evidence records. No queued action is executed by restoring evidence. */
     fun restoreFromBackup(records: Map<String, String>): Result<Unit> = runCatching {
-        require(records.size <= 1_000) { "Backup contains too many council evidence records." }
+        validateBackupRecords(records).getOrThrow()
         val safeRecords = records.mapValues { (key, value) ->
             validateBackupRecord(key, value)
             if (key.endsWith("_status")) {
