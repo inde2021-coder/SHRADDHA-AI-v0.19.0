@@ -75,3 +75,9 @@ This ledger separates existing partial code from production-complete capability.
 
 ## Completion rule
 These five feature areas remain open until implementation, UI integration, permission/credential flows, failure recovery, and post-coding validation are all complete. Per project workflow, do not run the final test/build campaign during the coding phase. GitHub Actions may run automatically; that is not a declaration that the project verification phase has begun.
+
+## Additional non-duplicating hardening (2026-11-29)
+- Existing YouTube publisher now refuses to advance a resumable upload after HTTP 308 unless YouTube explicitly returns a valid `Range` acknowledgement. This prevents silently skipping a chunk when the server did not confirm accepted bytes.
+- Added source-level regression cases for complete, partial, missing/malformed, and out-of-window byte-range acknowledgements. Tests were added but not run.
+- Existing Home Assistant Matter-registry discovery now always cancels/closes its WebSocket and shuts down its dedicated executor in a `finally` block, including timeout and failure paths.
+- No second uploader, Matter adapter, CAD exporter, App Builder, or task queue was created. Existing components were extended only.
