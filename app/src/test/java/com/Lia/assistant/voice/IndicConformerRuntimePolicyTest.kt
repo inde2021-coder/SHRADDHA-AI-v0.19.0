@@ -7,10 +7,10 @@ import org.junit.Test
 import java.nio.file.Files
 
 class IndicConformerRuntimePolicyTest {
-    @Test fun onlyModelsWithPinnedChecksumsCanDownload() {
+    @Test fun HindiMarathiAndSanskritModelsAllRequirePinnedChecksums() {
         assertTrue(IndicConformerRuntime.canDownload(IndicConformerRuntime.Language.HINDI))
         assertTrue(IndicConformerRuntime.canDownload(IndicConformerRuntime.Language.SANSKRIT))
-        assertFalse(IndicConformerRuntime.canDownload(IndicConformerRuntime.Language.MARATHI))
+        assertTrue(IndicConformerRuntime.canDownload(IndicConformerRuntime.Language.MARATHI))
     }
 
     @Test fun restoresPreviousModelWhenProcessDiedAfterMovingItToBackup() {

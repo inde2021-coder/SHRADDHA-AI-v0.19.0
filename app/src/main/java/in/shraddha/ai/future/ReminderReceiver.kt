@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.Constraints
@@ -16,6 +17,47 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import java.util.Calendar
+
+/**
+ * Gives every task reminder a collision-free PendingIntent identity.
+ * The legacy request-code-only identity is cancelled during migration.
+ */
+object ReminderAlarmScheduler {
+    fun schedule(context: Context, taskId: Long, dueAt: Long, title: String, note: String) {
+        require(taskId > 0L && dueAt > 0L) { "Reminder identity and due time must be positive." }
+        val pending = pendingIntent(context, taskId, title, note)
+        (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager)
+            .setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, dueAt, pending)
+    }
+
+    internal fun pendingIntent(context: Context, taskId: Long, title: String, note: String): PendingIntent {
+        require(taskId > 0L) { "Reminder identity must be positive." }
+        val intent = Intent(context, ReminderReceiver::class.java).apply {
+            data = Uri.parse("shraddha-ai://reminder/$taskId")
+            putExtra("title", title.take(100))
+            putExtra("note", note.take(500))
+        }
+        return PendingIntent.getBroadcast(
+            context, 0, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    fun cancel(context: Context, taskId: Long) {
+        if (taskId <= 0L) return
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        // Remove alarms created by older releases before removing the URI-keyed identity.
+        val legacy = PendingIntent.getBroadcast(
+            context, taskId.hashCode(), Intent(context, ReminderReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarm.cancel(legacy)
+        legacy.cancel()
+        val current = pendingIntent(context, taskId, "", "")
+        alarm.cancel(current)
+        current.cancel()
+    }
+}
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -42,30 +84,51 @@ class ReminderBootReceiver : BroadcastReceiver() {
 
     companion object {
         /** Rebuilds pending task alarms after reboot, package update, or encrypted backup restore. */
+        /** Best-effort entry point for Android lifecycle broadcasts. */
         fun restore(context: Context) {
+            runCatching { restoreInternal(context, waitForWorkCancellation = false) }
+        }
+
+        /** Strict variant used by backup restore so alarm failures trigger rollback. */
+        fun restoreOrThrow(context: Context) {
+            restoreInternal(context, waitForWorkCancellation = true)
+        }
+
+        private fun restoreInternal(context: Context, waitForWorkCancellation: Boolean) {
             val preferences = context.getSharedPreferences("shraddha_task_planner", Context.MODE_PRIVATE)
+            val raw = preferences.getString("tasks", "[]") ?: "[]"
+            val tasks = org.json.JSONArray(raw)
+            val seenTaskIds = hashSetOf<Long>()
+            // Validate the complete planner snapshot before changing WorkManager or any alarm.
+            val taskRecords = (0 until tasks.length()).map { index ->
+                tasks.getJSONObject(index).also { task ->
+                    val taskId = task.optLong("id")
+                    val dueAt = task.optLong("dueAt", 0L)
+                    require(taskId > 0L && seenTaskIds.add(taskId) && dueAt > 0L) {
+                        "Reminder contains an invalid or duplicate task ID or due time."
+                    }
+                }
+            }
+            // Remove stale one-time/periodic research work. The single 08:00 briefing alarm
+            // will enqueue the opted-in research worker on its next run.
+            val cancellation = WorkManager.getInstance(context.applicationContext)
+                .cancelUniqueWork(DailyBriefingResearchWorker.UNIQUE_WORK)
+            if (waitForWorkCancellation) cancellation.result.get()
             if (preferences.getBoolean("daily_briefing_enabled", false)) DailyBriefingReceiver.scheduleNext(context)
             else DailyBriefingReceiver.cancel(context)
-            val raw = preferences.getString("tasks", "[]") ?: "[]"
             val now = System.currentTimeMillis()
-            runCatching {
-                val tasks = org.json.JSONArray(raw)
-                val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-                for (i in 0 until tasks.length()) {
-                    val task = tasks.getJSONObject(i)
-                    val dueAt = task.optLong("dueAt", 0L)
-                    if (task.optBoolean("done") || dueAt <= now) continue
-                    val taskId = task.optLong("id")
-                    val reminder = Intent(context, ReminderReceiver::class.java).apply {
-                        putExtra("title", task.optString("title", "Shraddha AI reminder"))
-                        putExtra("note", task.optString("note", "Your scheduled task is due.").ifBlank { "Your scheduled task is due." })
-                    }
-                    val pending = PendingIntent.getBroadcast(
-                        context, taskId.hashCode(), reminder,
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                    )
-                    alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, dueAt, pending)
-                }
+            taskRecords.forEach { task ->
+                val taskId = task.getLong("id")
+                val dueAt = task.optLong("dueAt", 0L)
+                ReminderAlarmScheduler.cancel(context, taskId)
+                if (task.optBoolean("done") || dueAt <= now) return@forEach
+                ReminderAlarmScheduler.schedule(
+                    context,
+                    taskId,
+                    dueAt,
+                    task.optString("title", "Shraddha AI reminder"),
+                    task.optString("note", "Your scheduled task is due.").ifBlank { "Your scheduled task is due." }
+                )
             }
         }
     }

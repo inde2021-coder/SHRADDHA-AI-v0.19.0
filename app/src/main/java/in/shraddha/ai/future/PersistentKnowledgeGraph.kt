@@ -19,15 +19,26 @@ class PersistentKnowledgeGraph(context: Context) {
 
     fun load(): Result<KnowledgeGraph> = runCatching {
         val payload = vault.loadSlot(slot).getOrThrow()
-        if (payload.isNotBlank()) return@runCatching KnowledgeGraphCodec.decode(payload)
         val legacyPrefs = appContext.getSharedPreferences("shraddha_knowledge_graph", Context.MODE_PRIVATE)
+        if (payload.isNotBlank()) {
+            val restored = KnowledgeGraphCodec.decode(payload)
+            // A prior migration may have committed encrypted data but failed to purge its plaintext source.
+            if (legacyPrefs.contains("nodes")) {
+                check(legacyPrefs.edit().remove("nodes").commit()) {
+                    "Encrypted graph is available but legacy plaintext cleanup failed."
+                }
+            }
+            return@runCatching restored
+        }
         val legacy = JSONArray(legacyPrefs.getString("nodes", "[]") ?: "[]")
         val graph = KnowledgeGraph()
         require(legacy.length() <= KnowledgeGraph.MAX_NODES) { "Legacy graph exceeds the current memory limit; export it before migration." }
         for (i in 0 until legacy.length()) {
             val item = legacy.getJSONObject(i)
+            val updatedAt = item.optLong("updatedAt", item.optLong("updated", System.currentTimeMillis()))
+                .takeIf { it > 0L } ?: System.currentTimeMillis()
             graph.upsert(KnowledgeNode(item.optString("id").ifBlank { "legacy-$i" }, item.optString("label"),
-                item.optString("kind", "Note"), item.optString("note"), item.optLong("updated", System.currentTimeMillis())))
+                item.optString("kind", "Note"), item.optString("note"), updatedAt))
         }
         if (legacy.length() > 0) {
             vault.saveSlot(slot, KnowledgeGraphCodec.encode(graph)).getOrThrow()

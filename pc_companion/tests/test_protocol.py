@@ -1,7 +1,8 @@
 import math
 import unittest
+import time
 
-from pc_companion.protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_approval_summary, claim_remote_action_id
+from pc_companion.protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_approval_summary, claim_remote_action_id, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
 
 
 class ProtocolTests(unittest.TestCase):
@@ -11,6 +12,33 @@ class ProtocolTests(unittest.TestCase):
         self.assertFalse(valid_pairing_ids("short", "b" * 24))
         self.assertFalse(valid_pairing_ids("a" * 24, "not-a-device-id"))
         self.assertFalse(valid_pairing_ids(None, "b" * 24))
+
+    def test_remote_action_result_payload_binds_exact_envelope_kind(self):
+        from pc_companion.protocol import remote_action_result_kind_matches
+        self.assertTrue(remote_action_result_kind_matches({"action_kind": "akkps_workflow"}, "akkps_workflow"))
+        self.assertFalse(remote_action_result_kind_matches({"action_kind": "open_app"}, "akkps_workflow"))
+        self.assertFalse(remote_action_result_kind_matches({}, "akkps_workflow"))
+        self.assertFalse(remote_action_result_kind_matches({"action_kind": "akkps_workflow"}, ""))
+        self.assertFalse(remote_action_result_kind_matches([], "akkps_workflow"))
+
+    def test_android_phone_result_requires_exact_typed_payload(self):
+        from pc_companion.protocol import valid_phone_remote_action_result
+        valid = {"ok": True, "result": "VISIBLE_UI_CHANGE_DETECTED", "action_kind": "tap"}
+        self.assertTrue(valid_phone_remote_action_result(valid, "tap"))
+        self.assertFalse(valid_phone_remote_action_result({**valid, "extra": "ignored"}, "tap"))
+        self.assertFalse(valid_phone_remote_action_result({**valid, "ok": 1}, "tap"))
+        self.assertFalse(valid_phone_remote_action_result({**valid, "result": ""}, "tap"))
+        self.assertFalse(valid_phone_remote_action_result({**valid, "result": "x" * 14001}, "tap"))
+        self.assertFalse(valid_phone_remote_action_result({**valid, "action_kind": "back"}, "tap"))
+        self.assertFalse(valid_phone_remote_action_result([], "tap"))
+
+    def test_remote_action_replay_guard_rejects_unsafe_peer_identifiers(self):
+        for peer in ("", " ", "peer:admin", "../peer", "peer\\\\name", "peer with spaces"):
+            receipts = {}
+            self.assertFalse(claim_remote_action_id(receipts, peer, "action_valid_01", 100.0))
+            self.assertEqual(receipts, {})
+        receipts = {}
+        self.assertTrue(claim_remote_action_id(receipts, "peer_01-A", "action_valid_01", 100.0))
 
     def test_remote_action_replay_guard_fails_closed_at_capacity(self):
         receipts = {("peer", f"action_{index:06d}"): 100.0 for index in range(3)}
@@ -43,7 +71,16 @@ class ProtocolTests(unittest.TestCase):
             "UPI PIN 1234",
             "CVV 123",
             "यह ओटीपी 654321 है",
-            "पासवर्ड बदलें"
+            "पासवर्ड बदलें",
+            "CAPTCHA 123456",
+            "security code 123456",
+            "verification code 654321",
+            "secret key abcdef",
+            "यह कैप्चा 123456 है",
+            "o\u200btp 123456",
+            "o t p 123456",
+            "p a s s w o r d example",
+            "U P I PIN 1234"
         ):
             self.assertIsNone(validate_remote_action({"kind": "type", "text": text}))
 
@@ -109,6 +146,10 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsNone(remote_action_approval_summary("", {"kind": "home"}))
         self.assertIsNone(remote_action_approval_summary("peer", {"kind": "exec"}))
 
+    def test_unimplemented_remote_kinds_are_rejected(self):
+        self.assertIsNone(validate_remote_action({"kind": "screenshot"}))
+        self.assertIsNone(validate_remote_action({"kind": "web_search", "query": "AKKPS"}))
+
     def test_unknown_action_is_rejected(self):
         self.assertIsNone(validate_remote_action({"kind": "exec", "command": "calc.exe"}))
 
@@ -121,6 +162,162 @@ class ProtocolTests(unittest.TestCase):
         for path in ("../secret.txt", "/etc/passwd", "C:/Windows/win.ini", "Reports/../../secret"):
             self.assertIsNone(validate_remote_action({"kind": "open_file", "path": path}))
         self.assertIsNone(validate_remote_action({"kind": "open_folder", "path": "Projects", "command": "cmd.exe"}))
+
+
+class AkkpsProtocolTests(unittest.TestCase):
+    def test_akkps_module_actions_are_exactly_allowlisted(self):
+        from pc_companion.protocol import validate_remote_action
+        for module in ("farmers", "plots", "awd reports", "profile", "data sync"):
+            self.assertEqual(validate_remote_action({"kind": "akkps_module", "module": module}),
+                             {"kind": "akkps_module", "module": module})
+        self.assertIsNone(validate_remote_action({"kind": "akkps_module", "module": "admin"}))
+        self.assertIsNone(validate_remote_action({"kind": "akkps_module", "module": "farmers", "url": "https://evil.example"}))
+
+    def test_akkps_workflow_awd_payloads_are_strictly_allowlisted(self):
+        valid = [
+            {"kind": "akkps_workflow", "operation": "inspect_map"},
+            {"kind": "akkps_workflow", "operation": "verify_map_layers"},
+            {"kind": "akkps_workflow", "operation": "add_awd_row", "section": "drying events", "button": "Add row"},
+            {"kind": "akkps_workflow", "operation": "fill_awd_row", "values": {"Start date": "2026-11-28"}},
+            {"kind": "akkps_workflow", "operation": "autocomplete", "field": "Village", "query": "Jabalpur", "option": "Jabalpur"},
+            {"kind": "akkps_workflow", "operation": "activate_map_tool", "tool": "draw", "button": "Draw polygon"},
+            {"kind": "akkps_workflow", "operation": "attach_document", "field": "Farmer photo"},
+            {"kind": "akkps_workflow", "operation": "upload_document", "button": "Upload document"},
+            {"kind": "akkps_workflow", "operation": "attach_boundary_kml", "field": "Plot boundary KML"},
+            {"kind": "akkps_workflow", "operation": "upload_boundary_kml", "button": "Upload boundary"},
+            {"kind": "akkps_workflow", "operation": "reopen_plot_after_boundary_upload", "record_id": "BOUNDARY-101"},
+            {"kind": "akkps_workflow", "operation": "reopen_plot_after_boundary_upload", "record_id": "BOUNDARY-PIN-101"},
+        ]
+        for action in valid:
+            self.assertEqual(validate_remote_action(action), action)
+        invalid = [
+            {"kind": "akkps_workflow", "operation": "execute_script", "script": "alert(1)"},
+            {"kind": "akkps_workflow", "operation": ["inspect_map"]},
+            {"kind": "akkps_workflow", "operation": "activate_map_tool", "tool": [], "button": "Draw polygon"},
+            {"kind": [], "operation": "inspect_map"},
+            {"kind": "akkps_workflow", "operation": "add_awd_row", "section": "drying events"},
+            {"kind": "akkps_workflow", "operation": "fill_awd_row", "values": {"OTP": "123456"}},
+            {"kind": "akkps_workflow", "operation": "fill_awd_row", "values": {"Date": "x" * 2001}},
+            {"kind": "akkps_workflow", "operation": "fill_awd_row", "values": {"Date": "one", " Date ": "two"}},
+            {"kind": "akkps_workflow", "operation": "fill_awd_row", "values": {f"Field {i}": "x" * 2000 for i in range(5)}},
+            {"kind": "akkps_workflow", "operation": "autocomplete", "field": "Village", "query": "J", "option": "Village"},
+            {"kind": "akkps_workflow", "operation": "activate_map_tool", "tool": "delete", "button": "Delete polygon"},
+            {"kind": "akkps_workflow", "operation": "attach_document", "field": "Password"},
+            {"kind": "akkps_workflow", "operation": "upload_document", "button": "Submit record"},
+            {"kind": "akkps_workflow", "operation": "inspect_map", "path": "C:/secret"},
+            {"kind": "akkps_workflow", "operation": "inspect_map", "button": "Upload"},
+            {"kind": "akkps_workflow", "operation": "autocomplete", "field": "Village", "query": "Jabalpur", "option": "Jabalpur", "record_id": "PLOT-1"},
+            {"kind": "akkps_workflow", "operation": "reopen_plot_after_boundary_upload", "record_id": "../PLOT-101"},
+        ]
+        for action in invalid:
+            self.assertIsNone(validate_remote_action(action))
+
+    def test_remote_approval_summary_shows_exact_akkps_workflow_payload(self):
+        action = {
+            "kind": "akkps_workflow", "operation": "autocomplete",
+            "field": "Village", "query": "Jabalpur", "option": "Jabalpur"
+        }
+        summary = remote_action_approval_summary("0123456789abcdef01234567", action)
+        self.assertIn('"operation": "autocomplete"', summary)
+        self.assertIn('"field": "Village"', summary)
+        self.assertIn('"option": "Jabalpur"', summary)
+
+    def test_akkps_workflow_envelope_binds_exact_kind(self):
+        action = {"kind": "akkps_workflow", "operation": "inspect_map"}
+        self.assertEqual(validate_remote_action_envelope(action, "akkps_workflow"), action)
+        self.assertIsNone(validate_remote_action_envelope(action, "akkps_module"))
+
+    def test_akkps_actions_are_argument_free_and_allowlisted(self):
+        from pc_companion.protocol import validate_remote_action
+        for kind in ("akkps_open", "akkps_runner", "akkps_inspect"):
+            self.assertEqual(validate_remote_action({"kind": kind}), {"kind": kind})
+            self.assertIsNone(validate_remote_action({"kind": kind, "script": "bad"}))
+
+
+
+    def test_remote_action_evidence_contract_binds_target_and_action(self):
+        evidence = {
+            "contract_version": 1, "action_id": "0123456789abcdef01234567",
+            "action_kind": "akkps_workflow",
+            "target_application": "https://www.akkps.ngo/runner/plots/123",
+            "target_window": "AKKPS Runner Plot 123",
+            "source": "windows_browser_dom", "kind": "POST_RELOAD_STATE_CONFIRMED",
+            "observed_at_epoch_ms": int(time.time() * 1000),
+            "before_fingerprint": "a" * 64, "after_fingerprint": "a" * 64,
+            "state_summary": "Same Plot route reopened; matching visible geometry fingerprint.",
+            "record_id": "boundary-456", "parent_record_id": "123"
+        }
+        self.assertTrue(valid_remote_action_evidence(evidence, "0123456789abcdef01234567", "akkps_workflow"))
+        self.assertFalse(valid_remote_action_evidence(evidence, "1123456789abcdef01234567", "akkps_workflow"))
+        self.assertFalse(valid_remote_action_evidence(evidence, "0123456789abcdef01234567", "other"))
+
+    def test_remote_action_evidence_rejects_relay_ack_and_bad_state_hashes(self):
+        evidence = {
+            "contract_version": 1, "action_id": "0123456789abcdef01234567",
+            "action_kind": "akkps_workflow", "target_application": "https://www.akkps.ngo/runner",
+            "target_window": "AKKPS Runner", "source": "relay_ack",
+            "kind": "POST_RELOAD_STATE_CONFIRMED", "observed_at_epoch_ms": int(time.time() * 1000),
+            "before_fingerprint": "a" * 64, "after_fingerprint": "b" * 64,
+            "state_summary": "Companion acknowledged action.", "record_id": "", "parent_record_id": ""
+        }
+        self.assertFalse(valid_remote_action_evidence(evidence, "0123456789abcdef01234567", "akkps_workflow"))
+        evidence["source"] = "windows_browser_dom"
+        evidence["after_fingerprint"] = "invalid"
+        self.assertFalse(valid_remote_action_evidence(evidence, "0123456789abcdef01234567", "akkps_workflow"))
+
+
+    def test_remote_action_evidence_rejects_unapproved_target_origins(self):
+        evidence = {
+            "contract_version": 1, "action_id": "0123456789abcdef01234567",
+            "action_kind": "akkps_workflow",
+            "target_application": "https://evil.example/runner/plots/123",
+            "target_window": "AKKPS Runner", "source": "windows_browser_dom",
+            "kind": "VISIBLE_STATE_CHANGED", "observed_at_epoch_ms": int(time.time() * 1000),
+            "before_fingerprint": "a" * 64, "after_fingerprint": "b" * 64,
+            "state_summary": "Target state changed.", "record_id": "", "parent_record_id": ""
+        }
+        self.assertFalse(valid_remote_action_evidence(evidence, "0123456789abcdef01234567", "akkps_workflow"))
+        evidence["target_application"] = "http://www.akkps.ngo/runner/plots/123"
+        self.assertFalse(valid_remote_action_evidence(evidence, "0123456789abcdef01234567", "akkps_workflow"))
+        evidence["target_application"] = "https://www.akkps.ngo/admin"
+        self.assertFalse(valid_remote_action_evidence(evidence, "0123456789abcdef01234567", "akkps_workflow"))
+
+
+
+    def test_remote_action_evidence_requires_absolute_runner_url_not_host_only(self):
+        evidence = {
+            "contract_version": 1, "action_id": "0123456789abcdef01234567",
+            "action_kind": "akkps_workflow", "target_application": "akkps.ngo",
+            "target_window": "AKKPS Runner", "source": "windows_browser_dom",
+            "kind": "VISIBLE_STATE_CHANGED", "observed_at_epoch_ms": int(time.time() * 1000),
+            "before_fingerprint": "a" * 64, "after_fingerprint": "b" * 64,
+            "state_summary": "Draw tool became active.", "record_id": "", "parent_record_id": ""
+        }
+        self.assertFalse(valid_remote_action_evidence(evidence, "0123456789abcdef01234567", "akkps_workflow"))
+
+
+    def test_remote_action_evidence_rejects_stale_and_future_timestamps(self):
+        evidence = {
+            "contract_version": 1, "action_id": "0123456789abcdef01234567",
+            "action_kind": "akkps_workflow", "target_application": "https://www.akkps.ngo/runner/plots/123",
+            "target_window": "AKKPS Runner Plot 123", "source": "windows_browser_dom",
+            "kind": "VISIBLE_STATE_CHANGED", "observed_at_epoch_ms": int(time.time() * 1000),
+            "before_fingerprint": "a" * 64, "after_fingerprint": "b" * 64,
+            "state_summary": "Target state changed.", "record_id": "", "parent_record_id": ""
+        }
+        evidence["observed_at_epoch_ms"] = int(time.time() * 1000) - 11 * 60 * 1000
+        self.assertFalse(valid_remote_action_evidence(evidence, evidence["action_id"], "akkps_workflow"))
+        evidence["observed_at_epoch_ms"] = int(time.time() * 1000) + 3 * 60 * 1000
+        self.assertFalse(valid_remote_action_evidence(evidence, evidence["action_id"], "akkps_workflow"))
+        evidence["observed_at_epoch_ms"] = True
+        self.assertFalse(valid_remote_action_evidence(evidence, evidence["action_id"], "akkps_workflow"))
+
+
+    def test_akkps_map_activation_is_uncertain_after_interrupted_dispatch(self):
+        self.assertTrue(remote_action_requires_uncertain_recovery("akkps_workflow", "activate_map_tool"))
+        self.assertTrue(remote_action_requires_uncertain_recovery("akkps_workflow", "upload_boundary_kml"))
+        self.assertFalse(remote_action_requires_uncertain_recovery("akkps_workflow", "inspect_map"))
+        self.assertFalse(remote_action_requires_uncertain_recovery("other", "activate_map_tool"))
 
 
 if __name__ == "__main__":

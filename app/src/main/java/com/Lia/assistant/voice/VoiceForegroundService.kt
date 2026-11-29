@@ -32,9 +32,9 @@ import kotlinx.coroutines.launch
 class VoiceForegroundService : Service() {
     companion object {
         const val ACTION_START = "com.Lia.assistant.action.START_VOICE"
-        const val ACTION_STOP = "com.Lia.assistant.action.STOP_VOICE"
         const val ACTION_START_OFFLINE = "com.Lia.assistant.action.START_OFFLINE_VOICE"
-        private const val EXTRA_OFFLINE_LANGUAGE = "offline_speech_language"
+        const val ACTION_STOP = "com.Lia.assistant.action.STOP_VOICE"
+        private const val EXTRA_OFFLINE_LANGUAGE = "offline_language"
         private const val CHANNEL_ID = "lia_voice_channel"
         private const val NOTIFICATION_ID = 1001
         private const val EXTRA_EXPECTED_SESSION_EPOCH = "expected_session_epoch"
@@ -86,17 +86,14 @@ class VoiceForegroundService : Service() {
             ACTION_START_OFFLINE -> {
                 if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     VoiceSessionManager.stop()
-                    OverlayEdgeGlowController.stop(this)
                     stopSelf(startId)
                     return START_NOT_STICKY
                 }
                 val language = runCatching {
-                    IndicConformerRuntime.Language.valueOf(intent.getStringExtra(EXTRA_OFFLINE_LANGUAGE) ?: "HINDI")
-                }.getOrDefault(IndicConformerRuntime.Language.HINDI)
-                val modelStatus = IndicConformerRuntime.status(this, language)
-                if (modelStatus.availability != IndicConformerRuntime.Availability.READY) {
+                    IndicConformerRuntime.Language.valueOf(intent.getStringExtra(EXTRA_OFFLINE_LANGUAGE).orEmpty())
+                }.getOrNull()
+                if (language == null) {
                     VoiceSessionManager.stop()
-                    OverlayEdgeGlowController.stop(this)
                     stopSelf(startId)
                     return START_NOT_STICKY
                 }
@@ -112,6 +109,12 @@ class VoiceForegroundService : Service() {
                 START_NOT_STICKY
             }
             ACTION_START -> {
+                if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(this)) {
+                    VoiceSessionManager.stop()
+                    OverlayEdgeGlowController.stop(this)
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
                 // Permission can be revoked in Android Settings while the app is backgrounded.
                 // Never activate the microphone unless the current runtime grant is still valid.
                 if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {

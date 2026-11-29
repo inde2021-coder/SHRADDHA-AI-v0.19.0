@@ -13,12 +13,25 @@ class LanguageModelCapabilityCatalogTest {
         listOf("hi", "sa").forEach { code ->
             val item = requireNotNull(LanguageModelCapabilityCatalog.get(code))
             assertEquals(LanguageModelCapabilityCatalog.State.READY_TO_DOWNLOAD, item.asrState)
-            assertEquals(LanguageModelCapabilityCatalog.State.CANDIDATE_NOT_INTEGRATED, item.ttsState)
+            assertEquals(LanguageModelCapabilityCatalog.State.USER_IMPORT_REQUIRED, item.ttsState)
             assertEquals(LanguageModelCapabilityCatalog.State.CANDIDATE_NOT_INTEGRATED, item.translationState)
         }
     }
-    @Test fun marathiRemainsBlockedUntilModelChecksumIsPinned() {
-        assertEquals(LanguageModelCapabilityCatalog.State.CHECKSUM_BLOCKED, requireNotNull(LanguageModelCapabilityCatalog.get("mr")).asrState)
+    @Test fun integratedLocalTtsProfilesRequireAnImportedVerifiedPack() {
+        listOf("hi", "en", "sa").forEach { code ->
+            assertEquals(
+                LanguageModelCapabilityCatalog.State.USER_IMPORT_REQUIRED,
+                requireNotNull(LanguageModelCapabilityCatalog.get(code)).ttsState
+            )
+        }
+        // Marathi IndicF5 remains a candidate, not an integrated runtime.
+        assertEquals(
+            LanguageModelCapabilityCatalog.State.CANDIDATE_NOT_INTEGRATED,
+            requireNotNull(LanguageModelCapabilityCatalog.get("mr")).ttsState
+        )
+    }
+    @Test fun marathiAsrIsDownloadableBecauseBothArtifactDigestsArePinned() {
+        assertEquals(LanguageModelCapabilityCatalog.State.READY_TO_DOWNLOAD, requireNotNull(LanguageModelCapabilityCatalog.get("mr")).asrState)
     }
     @Test fun pawariNeverClaimsSupportWithoutCommunityDatasetAndReview() {
         val item = requireNotNull(LanguageModelCapabilityCatalog.get("pav"))

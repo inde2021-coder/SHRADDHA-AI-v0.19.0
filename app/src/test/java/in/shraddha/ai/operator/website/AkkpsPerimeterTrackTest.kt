@@ -43,7 +43,57 @@ class AkkpsPerimeterTrackTest {
             assertEquals(AkkpsPerimeterTrack.AddResult.ACCEPTED,
                 track.add(p, 3f, (i + 1) * 10_000L))
         }
-        assertEquals(4, track.finish().size)
+        val finished = track.finish()
+        assertEquals(5, finished.size)
+        assertEquals(fixes.last(), finished.last())
+    }
+
+    @Test fun seededDraftResumesWithoutInventingHistoricalTimestamps() {
+        val track = AkkpsPerimeterTrack()
+        val draft = listOf(
+            AkkpsGeoPoint(21.0, 79.0),
+            AkkpsGeoPoint(21.0, 79.0001)
+        )
+        track.seed(draft)
+        assertEquals(draft, track.points)
+        assertEquals(
+            AkkpsPerimeterTrack.AddResult.ACCEPTED,
+            track.add(AkkpsGeoPoint(21.0001, 79.0001), 3f, 10_000L)
+        )
+        assertEquals(3, track.points.size)
+    }
+
+
+    @Test fun rejectsLargeJumpOnFirstFixAfterDraftResume() {
+        val track = AkkpsPerimeterTrack()
+        track.seed(listOf(
+            AkkpsGeoPoint(21.0, 79.0),
+            AkkpsGeoPoint(21.0, 79.0001)
+        ))
+        assertEquals(
+            AkkpsPerimeterTrack.AddResult.IMPLAUSIBLE_JUMP,
+            track.add(AkkpsGeoPoint(21.001, 79.0001), 3f, 10_000L)
+        )
+        assertEquals(2, track.points.size)
+    }
+
+    @Test fun refusesAdditionalGpsPointsAfterGeometryLimit() {
+        val track = AkkpsPerimeterTrack()
+        val points = (0 until AkkpsBoundaryGeometry.MAX_POINTS).map { index ->
+            AkkpsGeoPoint(20.0 + index * 0.000001, 79.0)
+        }
+        track.seed(points)
+        assertEquals(
+            AkkpsPerimeterTrack.AddResult.POINT_LIMIT_REACHED,
+            track.add(AkkpsGeoPoint(20.001, 79.0), 3f, 10_000L)
+        )
+        assertEquals(AkkpsBoundaryGeometry.MAX_POINTS, track.points.size)
+    }
+
+    @Test fun refusesToSeedAnAlreadyStartedTrack() {
+        val track = AkkpsPerimeterTrack()
+        track.add(AkkpsGeoPoint(21.0, 79.0), 3f, 1_000L)
+        assertTrue(runCatching { track.seed(listOf(AkkpsGeoPoint(21.0, 79.0001))) }.isFailure)
     }
 
     @Test fun refusesToCloseAnIncompleteWalkByGuessing() {

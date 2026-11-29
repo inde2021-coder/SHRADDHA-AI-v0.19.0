@@ -16,6 +16,35 @@ _SENSITIVE_INPUT = re.compile(
 )
 
 
+_SENSITIVE_COMPACT = re.compile(
+    r"(?i)(?:password|passcode|one_time_password|onetimepassword|otp|"
+    r"verificationcode|securitycode|secretkey|recoveryphrase|recoverycode|"
+    r"upi_pin|upipin|bank_pin|bankpin|cvv|cvc)"
+)
+
+
+def _contains_sensitive_input(value):
+    # Drop invisible format controls (zero-width and bidi characters) before
+    # applying the secret guard; NFKC alone does not remove these characters.
+    visible = "".join(
+        char for char in unicodedata.normalize("NFKC", value)
+        if unicodedata.category(char) != "Cf"
+    )
+    if _SENSITIVE_INPUT.search(visible):
+        return True
+    # Catch common voice/transcription spacing such as "o t p" and
+    # "p a s s w o r d" without treating ordinary words like "typing" as PINs.
+    compact = re.sub(r"[^a-z0-9]+", "", visible.casefold())
+    if _SENSITIVE_COMPACT.search(compact):
+        return True
+    tokens = re.findall(r"[a-z]+|[0-9]+", visible.casefold())
+    return any(
+        "".join(tokens[index:index + count]) in {"pin", "upipin", "bankpin"}
+        for index in range(len(tokens))
+        for count in (1, 2, 3, 4)
+    )
+
+
 def _normalise_command(raw):
     # NFKC makes visually equivalent full-width/compatibility characters consistent.
     return " ".join(unicodedata.normalize("NFKC", str(raw)).strip().split())
@@ -28,6 +57,21 @@ def parse_android_command(raw):
     if len(command) > 500:
         raise ValueError("Command is too long.")
     lower = command.casefold()
+    akkps_modules = {
+        "open akkps farmers": "farmers", "open akkps farmer": "farmers",
+        "open akkps plots": "plots", "open akkps plot": "plots",
+        "open akkps awd reports": "awd reports", "open akkps profile": "profile",
+        "open akkps data sync": "data sync", "akkps किसान खोलो": "farmers",
+        "akkps प्लॉट खोलो": "plots", "akkps एडब्ल्यूडी रिपोर्ट खोलो": "awd reports",
+    }
+    if lower in akkps_modules:
+        return {"kind": "akkps_module", "module": akkps_modules[lower]}
+    if lower in {"open akkps", "open terramark", "akkps खोलो", "टेरामार्क खोलो"}:
+        return {"kind": "akkps_open"}
+    if lower in {"open akkps runner", "akkps runner खोलो", "runner खोलो"}:
+        return {"kind": "akkps_runner"}
+    if lower in {"inspect akkps", "inspect runner", "akkps जांचो", "runner जांचो"}:
+        return {"kind": "akkps_inspect"}
     if lower in {"home", "होम", "home screen"}:
         return {"kind": "home"}
     if lower in {"back", "go back", "वापस", "पीछे जाओ"}:
@@ -45,7 +89,7 @@ def parse_android_command(raw):
     match = re.match(r"^(?:type|लिखो|टाइप करो|लिख दो|टाइप)\s+(.+)$", command, re.I)
     if match:
         text = match.group(1)
-        if _SENSITIVE_INPUT.search(text):
+        if _contains_sensitive_input(text):
             raise ValueError("Sensitive password, OTP, PIN or security text cannot be typed remotely.")
         return {"kind": "type", "text": text}
     if lower in {

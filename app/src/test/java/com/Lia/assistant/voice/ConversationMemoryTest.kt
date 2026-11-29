@@ -1,5 +1,7 @@
 package com.Lia.assistant.voice
 
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -33,6 +35,30 @@ class ConversationMemoryTest {
         assertTrue(recap.contains("turn-3"))
         assertTrue(recap.contains("turn-14"))
         ConversationMemory.clear()
+    }
+
+    @Test
+    fun backupValidationAcceptsOnlyExplicitlyPersistedHistory() {
+        val disabled = JSONObject().put("version", 1).put("enabled", false).put("turns", JSONArray())
+        val enabled = JSONObject().put("version", 1).put("enabled", true)
+            .put("turns", JSONArray().put(JSONObject().put("role", "USER").put("text", "नमस्ते")))
+
+        assertTrue(ConversationMemory.validateBackup(disabled).isSuccess)
+        assertTrue(ConversationMemory.validateBackup(enabled).isSuccess)
+    }
+
+    @Test
+    fun backupValidationRejectsUnconsentedOrSensitiveTurns() {
+        val disabledWithData = JSONObject().put("version", 1).put("enabled", false)
+            .put("turns", JSONArray().put(JSONObject().put("role", "USER").put("text", "private")))
+        val sensitive = JSONObject().put("version", 1).put("enabled", true)
+            .put("turns", JSONArray().put(JSONObject().put("role", "USER").put("text", "my OTP is 123456")))
+        val malformed = JSONObject().put("version", 1).put("enabled", true)
+            .put("turns", JSONArray().put(JSONObject().put("role", "SYSTEM").put("text", "hello")))
+
+        assertTrue(ConversationMemory.validateBackup(disabledWithData).isFailure)
+        assertTrue(ConversationMemory.validateBackup(sensitive).isFailure)
+        assertTrue(ConversationMemory.validateBackup(malformed).isFailure)
     }
 
     @Test

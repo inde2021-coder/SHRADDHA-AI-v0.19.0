@@ -46,6 +46,17 @@ class ForgeLogicTest {
     }
 
     @Test
+    fun testGeneratedDocumentValidationRequiresCompleteBoundedHtml() {
+        val valid = "<!DOCTYPE html><html><head></head><body>" + "x".repeat(1_500) + "</body></html>"
+        assertTrue(ForgeHtml.validateDocument(valid).isSuccess)
+        assertTrue(ForgeHtml.validateDocument("<html><body>short</body></html>").isFailure)
+        val missingBody = "<html><head></head>" + "x".repeat(1_600) + "</html>"
+        assertTrue(ForgeHtml.validateDocument(missingBody).isFailure)
+        val oversized = "<html><body>" + "x".repeat(2_000_001) + "</body></html>"
+        assertTrue(ForgeHtml.validateDocument(oversized).isFailure)
+    }
+
+    @Test
     fun testSafetyNetIdempotency() {
         val html = "<html><body><h1>Test</h1></body></html>"
         val withNet = ForgeHtml.withSafetyNet(html)

@@ -15,6 +15,19 @@ test('only supported platforms and bounded non-empty posts are accepted', () => 
   assert.throws(() => validatePublishIntent({ platform: 'telegram', text: 'x'.repeat(5001), preview: 'x'.repeat(5001), confirmed: true }), /1-5000/);
 });
 
+test('X text publishing requires the exact preview and accepts text-only posts', () => {
+  assert.deepEqual(validatePublishIntent({ platform: 'x', text: 'Hello from Shraddha', preview: 'Hello from Shraddha', confirmed: true }),
+    { platform: 'x', text: 'Hello from Shraddha' });
+  assert.throws(() => validatePublishIntent({ platform: 'x', text: 'Hello', preview: 'Changed', confirmed: true }), /exact post preview/);
+  assert.throws(() => validatePublishIntent({ platform: 'x', text: 'Hello', preview: 'Hello', confirmed: true, mediaKind: 'video', mediaUrl: 'https://cdn.example/video.mp4' }), /Public media URLs/);
+});
+
+test('X posts are limited to 280 Unicode code points', () => {
+  assert.deepEqual(validatePublishIntent({ platform: 'x', text: '😀'.repeat(280), preview: '😀'.repeat(280), confirmed: true }),
+    { platform: 'x', text: '😀'.repeat(280) });
+  assert.throws(() => validatePublishIntent({ platform: 'x', text: '😀'.repeat(281), preview: '😀'.repeat(281), confirmed: true }), /280 Unicode code points/);
+});
+
 test('Mastodon server URL must be a public HTTPS origin', () => {
   assert.equal(validateMastodonOrigin('https://mastodon.social'), 'https://mastodon.social');
   for (const url of ['http://mastodon.social', 'https://localhost', 'https://127.0.0.1', 'https://mastodon.social/api', 'https://user:pass@mastodon.social']) {
@@ -107,17 +120,32 @@ test('Mastodon origin rejects nonstandard HTTPS ports', () => {
 
 
 
-test('Telegram and Mastodon binary publishing intents accept only explicit image/video attachments', () => {
+test('Telegram, Mastodon and X binary publishing intents accept only supported media attachments', () => {
   for (const platform of ['telegram', 'mastodon']) {
     const base = { platform, text: 'caption', preview: 'caption', confirmed: true, mediaBase64: Buffer.from('fake-media-bytes').toString('base64'), mimeType: 'image/jpeg', fileName: 'upload.jpg', mediaKind: 'image' };
     assert.deepEqual(validatePublishIntent(base), { platform, text: 'caption', mediaKind: 'image' });
-    assert.throws(() => validatePublishIntent({ ...base, mediaKind: 'unknown' }), /image or video/);
+    assert.throws(() => validatePublishIntent({ ...base, mediaKind: 'unknown' }), /image, video or GIF/);
     assert.throws(() => validatePublishIntent({ ...base, mediaUrl: 'https://cdn.example.com/x.jpg' }), /cannot include a public media URL/);
   }
+  const xVideo = validatePublishIntent({
+    platform: 'x', text: 'caption', preview: 'caption', confirmed: true,
+    mediaBase64: Buffer.from('fake-media-bytes').toString('base64'), mimeType: 'video/mp4', mediaKind: 'video'
+  });
+  assert.deepEqual(xVideo, { platform: 'x', text: 'caption', mediaKind: 'video' });
+  const xGif = validatePublishIntent({
+    platform: 'x', text: 'caption', preview: 'caption', confirmed: true,
+    mediaBase64: Buffer.from('fake-gif').toString('base64'), mimeType: 'image/gif', mediaKind: 'gif'
+  });
+  assert.deepEqual(xGif, { platform: 'x', text: 'caption', mediaKind: 'gif' });
+  const invalidXQuickTime = {
+    mediaBase64: Buffer.from('fake-media-bytes').toString('base64'),
+    mimeType: 'video/quicktime', mediaKind: 'video'
+  };
+  assert.throws(() => validateMediaAttachment(invalidXQuickTime, 'x'), /Media type and MIME type/);
   assert.throws(() => validatePublishIntent({
     platform: 'bluesky', text: 'caption', preview: 'caption', confirmed: true,
     mediaBase64: Buffer.from('fake-media-bytes').toString('base64'), mimeType: 'image/jpeg', mediaKind: 'image'
-  }), /only for Telegram and Mastodon/);
+  }), /only for Telegram, Mastodon and X/);
   assert.throws(() => validatePublishIntent({
     platform: 'telegram', text: 'caption', preview: 'caption', confirmed: true, mediaKind: 'image'
   }), /Public media URLs/);
@@ -132,4 +160,15 @@ test('Telegram media validation rejects WebP while Mastodon accepts it', () => {
   assert.equal(validateMediaAttachment({
     mediaBase64: base64, mediaKind: 'image', mimeType: 'image/webp', fileName: 'photo.webp'
   }, 'mastodon').mimeType, 'image/webp');
+});
+
+test('X image attachments enforce the documented 5 MiB image cap', () => {
+  const accepted = Buffer.alloc(5 * 1024 * 1024).toString('base64');
+  const rejected = Buffer.alloc(5 * 1024 * 1024 + 1).toString('base64');
+  assert.equal(validateMediaAttachment({
+    mediaBase64: accepted, mediaKind: 'image', mimeType: 'image/jpeg'
+  }, 'x').bytes.length, 5 * 1024 * 1024);
+  assert.throws(() => validateMediaAttachment({
+    mediaBase64: rejected, mediaKind: 'image', mimeType: 'image/jpeg'
+  }, 'x'), /5 MiB/);
 });

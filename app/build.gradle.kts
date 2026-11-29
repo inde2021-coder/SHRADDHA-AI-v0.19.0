@@ -125,6 +125,11 @@ dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
+    // Google Identity Services authorization for user-consented YouTube upload scope.
+    implementation("com.google.android.gms:play-services-auth:22.0.0")
+    // Google Home Mobile SDK: native Matter QR/manual-code commissioning.
+    implementation("com.google.android.gms:play-services-home:16.0.0")
+    // Official Android Matter commissioning flow.
     implementation("androidx.biometric:biometric:1.1.0")
     // Camera and on-device face analysis used by the consent-gated People Memory capture flow.
     val cameraXVersion = "1.4.1"

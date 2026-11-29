@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createXOAuthManager } from './x-oauth.js';
+
+function fakeCollection() {
+  const documents = new Map();
+  const collection = { documents };
+  collection.doc = id => ({
+    async get() {
+      const value = documents.get(id);
+      return { exists: value !== undefined, data: () => value };
+    },
+    async set(value) { documents.set(id, { ...(documents.get(id) || {}), ...value }); },
+    async delete() { documents.delete(id); }
+  });
+  collection.firestore = {
+    async runTransaction(operation) {
+      return operation({
+        async get(reference) { return reference.get(); },
+        delete(reference) { return reference.delete(); }
+      });
+    }
+  };
+  return collection;
+}
+
+const KEY = Buffer.alloc(32, 7).toString('base64');
+const CLIENT_ID = 'x-oauth-client-id-123456';
+
+test('X OAuth uses PKCE, persists encrypted refresh credentials and refreshes access tokens', async () => {
+  const collection = fakeCollection();
+  let now = 1_900_000_000_000;
+  const calls = [];
+  const manager = createXOAuthManager({
+    collection, clientId: CLIENT_ID,
+    redirectUri: 'https://shraddha.example/api/social/x/oauth/callback',
+    encryptionKey: KEY, now: () => now,
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), body: String(options.body) });
+      if (calls.length === 1) return new Response(JSON.stringify({
+        access_token: 'x-access-token-initial-abcdefghijklmnopqrstuvwxyz',
+        refresh_token: 'x-refresh-token-initial-abcdefghijklmnopqrstuvwxyz',
+        expires_in: 60, scope: 'tweet.read tweet.write users.read media.write offline.access'
+      }), { status: 200 });
+      return new Response(JSON.stringify({
+        access_token: 'x-access-token-refreshed-abcdefghijklmnopqrstuvwxyz',
+        refresh_token: 'x-refresh-token-rotated-abcdefghijklmnopqrstuvwxyz',
+        expires_in: 7200
+      }), { status: 200 });
+    }
+  });
+  const start = await manager.start('owner-uid-123');
+  const auth = new URL(start.authorizationUrl);
+  assert.equal(auth.searchParams.get('code_challenge_method'), 'S256');
+  assert.match(auth.searchParams.get('code_challenge'), /^[A-Za-z0-9_-]{43}$/);
+  assert.match(auth.searchParams.get('scope'), /media.write/);
+  const stateRecord = collection.documents.get(auth.searchParams.get('state'));
+  assert.equal(typeof stateRecord.iv, 'string');
+  assert.equal(typeof stateRecord.ciphertext, 'string');
+  assert.equal(stateRecord.verifier, undefined);
+  await manager.complete('authorization-code-12345', auth.searchParams.get('state'));
+  assert.equal(collection.documents.has(auth.searchParams.get('state')), false);
+  assert.equal((await manager.status('owner-uid-123')).connected, true);
+  const stored = collection.documents.get('owner-uid-123');
+  assert.equal(stored.version, 1);
+  assert.equal(JSON.stringify(stored).includes('x-access-token-initial'), false);
+  assert.equal(JSON.stringify(stored).includes('x-refresh-token-initial'), false);
+  assert.equal(await manager.accessToken('owner-uid-123'), 'x-access-token-refreshed-abcdefghijklmnopqrstuvwxyz');
+  assert.match(calls[1].body, /grant_type=refresh_token/);
+  await manager.disconnect('owner-uid-123');
+  assert.equal((await manager.status('owner-uid-123')).connected, false);
+});
+
+test('X OAuth state is single-use and callback replay is rejected', async () => {
+  const manager = createXOAuthManager({
+    collection: fakeCollection(), clientId: CLIENT_ID,
+    redirectUri: 'https://shraddha.example/api/social/x/oauth/callback',
+    encryptionKey: KEY, fetchImpl: async () => new Response(JSON.stringify({
+      access_token: 'x-access-token-valid-abcdefghijklmnopqrstuvwxyz',
+      refresh_token: 'x-refresh-token-valid-abcdefghijklmnopqrstuvwxyz', expires_in: 3600,
+      scope: 'tweet.read tweet.write users.read media.write offline.access'
+    }), { status: 200 })
+  });
+  const start = await manager.start('owner-uid-123');
+  const state = new URL(start.authorizationUrl).searchParams.get('state');
+  await manager.complete('authorization-code-12345', state);
+  await assert.rejects(() => manager.complete('authorization-code-12345', state), /expired or was already used/);
+});
+
+test('X OAuth refuses tokens without required media.write and tweet.write scopes', async () => {
+  const manager = createXOAuthManager({
+    collection: fakeCollection(), clientId: CLIENT_ID,
+    redirectUri: 'https://shraddha.example/api/social/x/oauth/callback',
+    encryptionKey: KEY,
+    fetchImpl: async () => new Response(JSON.stringify({
+      access_token: 'x-access-token-valid-abcdefghijklmnopqrstuvwxyz',
+      refresh_token: 'x-refresh-token-valid-abcdefghijklmnopqrstuvwxyz',
+      expires_in: 3600,
+      scope: 'tweet.read users.read'
+    }), { status: 200 })
+  });
+  const start = await manager.start('owner-uid-123');
+  const state = new URL(start.authorizationUrl).searchParams.get('state');
+  await assert.rejects(() => manager.complete('authorization-code-12345', state), /media.write/);
+});
+
+test('X OAuth rejects insecure callback URLs and invalid encryption keys', async () => {
+  await assert.rejects(() => createXOAuthManager({
+    collection: fakeCollection(), clientId: CLIENT_ID,
+    redirectUri: 'http://shraddha.example/callback', encryptionKey: KEY
+  }).start('owner'), /public HTTPS/);
+  assert.throws(() => createXOAuthManager({
+    collection: fakeCollection(), clientId: CLIENT_ID,
+    redirectUri: 'https://shraddha.example/callback', encryptionKey: 'bad'
+  }), /32-byte/);
+});

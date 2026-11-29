@@ -43,6 +43,52 @@ class PcCommandInterpreterTest {
         assertFalse(PcCommandInterpreter.parse("open file C:/Windows/win.ini").isSuccess)
         assertFalse(PcCommandInterpreter.parse("open folder //server/share").isSuccess)
     }
+    @Test fun rejectsCaptchaAndVerificationSecretsFromTypedCommands() {
+        assertFalse(PcCommandInterpreter.parse("type CAPTCHA 123456").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("type security code 123456").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("type secret key abcdef").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("type कैप्चा 123456").isSuccess)
+    }
+
+    @Test fun parsesPairedAkkpsWorkflowCommands() {
+        val inspect = PcCommandInterpreter.parse("akkps map inspect").getOrThrow()
+        assertEquals("akkps_workflow", inspect.getString("kind"))
+        assertEquals("inspect_map", inspect.getString("operation"))
+        val add = PcCommandInterpreter.parse("akkps awd add Drying events | Add row").getOrThrow()
+        assertEquals("add_awd_row", add.getString("operation"))
+        assertEquals("Drying events", add.getString("section"))
+        val spokenAdd = PcCommandInterpreter.parse("akkps awd add Drying events button Add row").getOrThrow()
+        assertEquals("add_awd_row", spokenAdd.getString("operation"))
+        val autocomplete = PcCommandInterpreter.parse("akkps autocomplete Village | Jabalpur | Jabalpur").getOrThrow()
+        assertEquals("autocomplete", autocomplete.getString("operation"))
+        assertEquals("Jabalpur", autocomplete.getString("option"))
+        val spokenAutocomplete = PcCommandInterpreter.parse("akkps autocomplete Village search Jabalpur choose Jabalpur").getOrThrow()
+        assertEquals("Jabalpur", spokenAutocomplete.getString("option"))
+        val draw = PcCommandInterpreter.parse("akkps map draw Draw polygon").getOrThrow()
+        assertEquals("draw", draw.getString("tool"))
+        val attach = PcCommandInterpreter.parse("akkps document attach Farmer photo").getOrThrow()
+        assertEquals("attach_document", attach.getString("operation"))
+        val upload = PcCommandInterpreter.parse("akkps boundary upload Upload boundary").getOrThrow()
+        assertEquals("upload_boundary_kml", upload.getString("operation"))
+        val reopen = PcCommandInterpreter.parse("akkps boundary reopen BOUNDARY-101").getOrThrow()
+        assertEquals("reopen_plot_after_boundary_upload", reopen.getString("operation"))
+        assertEquals("BOUNDARY-101", reopen.getString("record_id"))
+    }
+
+    @Test fun parsesAwdNewestRowJsonAndRejectsMalformedJson() {
+        val parsed = PcCommandInterpreter.parse("akkps awd fill {\"Start date\":\"2026-11-28\"}").getOrThrow()
+        assertEquals("fill_awd_row", parsed.getString("operation"))
+        assertEquals("2026-11-28", parsed.getJSONObject("values").getString("Start date"))
+        assertFalse(PcCommandInterpreter.parse("akkps awd fill {bad json}").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("akkps awd fill {\"Password\":\"do-not-send\"}").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("akkps awd fill {\"Remarks\":123}").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("akkps autocomplete Village | otp 123456 | otp 123456").isSuccess)
+        val longValue = "x".repeat(700)
+        val longCommand = "akkps awd fill {\n  \"Drying remarks\": \"$longValue\"\n}"
+        val longParsed = PcCommandInterpreter.parse(longCommand).getOrThrow()
+        assertEquals(longValue, longParsed.getJSONObject("values").getString("Drying remarks"))
+    }
+
     @Test fun rejectsUnknownAndSensitiveCommands() {
         assertFalse(PcCommandInterpreter.parse("do anything").isSuccess)
         assertFalse(PcCommandInterpreter.parse("type my password 123").isSuccess)
@@ -53,5 +99,20 @@ class PcCommandInterpreterTest {
         val kinds = listOf("home", "back", "scroll up", "open Calculator", "type hello", "volume 20")
             .map { PcCommandInterpreter.parse(it).getOrThrow().getString("kind") }
         assertTrue(kinds.all { it in setOf("home", "back", "scroll", "open_app", "type", "set_volume") })
+    }
+
+    @Test fun parsesAkkpsBrowserCommands() {
+        assertEquals("akkps_open", PcCommandInterpreter.parse("open AKKPS").getOrThrow().getString("kind"))
+        assertEquals("akkps_runner", PcCommandInterpreter.parse("open AKKPS Runner").getOrThrow().getString("kind"))
+        assertEquals("akkps_inspect", PcCommandInterpreter.parse("inspect runner").getOrThrow().getString("kind"))
+        assertEquals("akkps_open", PcCommandInterpreter.parse("AKKPS खोलो").getOrThrow().getString("kind"))
+        assertEquals("akkps_runner", PcCommandInterpreter.parse("Runner खोलो").getOrThrow().getString("kind"))
+        assertEquals("akkps_inspect", PcCommandInterpreter.parse("AKKPS जांचो").getOrThrow().getString("kind"))
+        assertEquals("akkps_module", PcCommandInterpreter.parse("open AKKPS Farmers").getOrThrow().getString("kind"))
+        assertEquals("farmers", PcCommandInterpreter.parse("open AKKPS Farmers").getOrThrow().getString("module"))
+        assertEquals("plots", PcCommandInterpreter.parse("AKKPS प्लॉट खोलो").getOrThrow().getString("module"))
+        assertEquals("awd reports", PcCommandInterpreter.parse("open AKKPS AWD Reports").getOrThrow().getString("module"))
+        assertEquals("profile", PcCommandInterpreter.parse("open AKKPS Profile").getOrThrow().getString("module"))
+        assertEquals("data sync", PcCommandInterpreter.parse("open AKKPS Data Sync").getOrThrow().getString("module"))
     }
 }

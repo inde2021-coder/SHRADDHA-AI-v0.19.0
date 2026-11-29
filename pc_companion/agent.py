@@ -27,7 +27,7 @@ import websocket
 from PIL import Image, ImageTk
 
 from actions import execute_action
-from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_approval_summary, claim_remote_action_id
+from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_action_approval_summary, claim_remote_action_id, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
 from reconnect import reconnect_delay_ms
@@ -41,6 +41,10 @@ try:
 except ImportError:  # Running agent.py directly from the companion folder.
     from language_lab import LanguageLabDialog
 from file_transfer import FILE_CHUNK_BYTES, MAX_PC_FILE_BYTES, all_chunk_indexes, chunk_count_for_size, expected_chunk_bytes, take_chunk_window, validate_resume_indexes, valid_transfer_manifest, can_accept_incoming_transfer, requeue_rejected_chunk, prepare_retry_queue, sha256_file, TransferPersistenceError
+try:
+    from .akkps_browser_operator import boundary_reopen_persistence_verified
+except ImportError:
+    from akkps_browser_operator import boundary_reopen_persistence_verified
 
 SERVICE_NAME = "ShraddhaAI-PC-Companion"
 CONFIG_PATH = Path(os.environ.get("APPDATA", str(Path.home()))) / "ShraddhaAI" / "pc-companion.json"
@@ -75,6 +79,7 @@ def join_with_pairing_code(base_url, device_name, code):
 class PcCompanionApp:
     def __init__(self, root):
         self.root = root
+        self.ui_thread_id = threading.get_ident()
         self.root.title("Shraddha AI • Windows PC Companion")
         self.root.geometry("560x470")
         self.root.minsize(520, 430)
@@ -93,9 +98,17 @@ class PcCompanionApp:
         self.phone_control_grant_until = 0.0
         self.device_token = None
         self.e2e_crypto = DeviceE2ECrypto()
+        try:
+            from .akkps_browser_operator import AkkpsBrowserOperator
+        except ImportError:
+            from akkps_browser_operator import AkkpsBrowserOperator
+        self.akkps_operator = AkkpsBrowserOperator(Path.home() / "AppData" / "Local" / "ShraddhaAI" / "AKKPSBrowserProfile")
         self.peer_keys = {}
         self.e2e_lock = threading.RLock()
         self.seen_remote_actions = {}
+        self.seen_translation_requests = {}
+        self.translation_runtime = None
+        self.translation_runtime_lock = threading.Lock()
         self.frame_window = None
         self.frame_label = None
         self.frame_photo = None
@@ -162,8 +175,9 @@ class PcCompanionApp:
         ttk.Button(buttons, text="Set PC Volume", command=lambda: self._set_local_hardware("set_volume")).pack(side="left", padx=6)
         ttk.Button(buttons, text="Set PC Brightness", command=lambda: self._set_local_hardware("set_brightness")).pack(side="left", padx=6)
         ttk.Button(buttons, text="Offline Language Lab", command=lambda: LanguageLabDialog(self.root)).pack(side="left", padx=6)
+        ttk.Button(buttons, text="AKKPS Website Operator", command=self._open_akkps_browser).pack(side="left", padx=6)
         ttk.Separator(frame).pack(fill="x", pady=8)
-        ttk.Checkbutton(frame, text="Allow remote mouse / keyboard (approve each request on this PC)",
+        ttk.Checkbutton(frame, text="Allow paired-device PC + AKKPS actions (approve each request on this PC)",
                         variable=self.remote_var, command=self._publish_permissions).pack(anchor="w", pady=4)
         ttk.Checkbutton(frame, text="Share this PC screen with paired devices",
                         variable=self.screen_var, command=self._publish_permissions).pack(anchor="w", pady=4)
@@ -185,6 +199,16 @@ class PcCompanionApp:
                   wraplength=510, font=("Segoe UI", 9)).pack(anchor="w", pady=(6, 0))
         ttk.Label(frame, text="E2E safety: screen frames are sent only after both devices confirm the same fingerprint over a separate trusted channel. Reject mismatches. Keys are ephemeral and must be verified again after reconnect.",
                   wraplength=510, foreground="#146c43", font=("Segoe UI", 9)).pack(anchor="w", pady=(5, 0))
+
+    def _open_akkps_browser(self):
+        try:
+            try:
+                from .akkps_browser_ui import AkkpsBrowserWindow
+            except ImportError:
+                from akkps_browser_ui import AkkpsBrowserWindow
+            AkkpsBrowserWindow(self.root, self.akkps_operator)
+        except Exception as exc:
+            messagebox.showerror("AKKPS Website Operator", str(exc), parent=self.root)
 
     def _set_local_hardware(self, kind):
         from tkinter import simpledialog
@@ -679,6 +703,79 @@ class PcCompanionApp:
             if message_kind == "remote_action_result":
                 self._handle_phone_remote_action_result(msg, peer_id, action_id, action_kind)
                 return
+            if message_kind == "translation_request":
+                request_id = str(msg.get("requestId", ""))
+                if not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", request_id):
+                    self.status_var.set("Blocked malformed translation request ID.")
+                    return
+                with self.e2e_lock:
+                    state = self.peer_keys.get(peer_id)
+                    if not state or not state["local_confirmed"] or not state["remote_confirmed"]:
+                        state = None
+                    key = bytes(state["key"]) if state else None
+                if key is None:
+                    self.status_var.set("Blocked translation: peer fingerprint is not mutually verified.")
+                    return
+                try:
+                    aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|translation_request|{request_id}".encode("utf-8")
+                    plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
+                    payload = json.loads(plain.decode("utf-8"))
+                    if not isinstance(payload, dict):
+                        raise ValueError("Invalid translation payload.")
+                    text_value = payload.get("text")
+                    source = str(payload.get("sourceLanguage", "")).strip().lower()
+                    target = str(payload.get("targetLanguage", "")).strip().lower()
+                    if not isinstance(text_value, str) or not text_value.strip() or len(text_value) > 5000 or "\x00" in text_value:
+                        raise ValueError("Translation text must contain 1–5000 valid characters.")
+                    if source not in {"hi", "mr", "sa", "en"} or target not in {"hi", "mr", "sa", "en"} or source == target:
+                        raise ValueError("Unsupported translation language pair.")
+                except Exception as exc:
+                    self.status_var.set(f"Translation request rejected: {str(exc)[:140]}")
+                    return
+                now = time.time()
+                with self.e2e_lock:
+                    self.seen_translation_requests = {k: v for k, v in self.seen_translation_requests.items() if now - v < 900}
+                    replay_key = (peer_id, request_id)
+                    if replay_key in self.seen_translation_requests:
+                        self.status_var.set("Blocked replayed translation request.")
+                        return
+                    self.seen_translation_requests[replay_key] = now
+                def approve_translation():
+                    approved = messagebox.askyesno(
+                        "Shraddha AI • Offline translation request",
+                        f"Paired device requests local translation ({source} → {target}).\n\n"
+                        f"Text ({len(text_value)} characters):\n{text_value[:1200]}\n\n"
+                        "Approve processing on this Windows PC? The text stays in the local model runtime.",
+                        parent=self.root
+                    )
+                    if not approved:
+                        self._send_e2e_message(peer_id, "translation_response",
+                            {"ok": False, "error": "Translation was declined on the Windows PC.", "sourceLanguage": source, "targetLanguage": target}, request_id)
+                        self.status_var.set("Translation request declined locally.")
+                        return
+                    self.status_var.set("Loading local offline translation model…")
+                    def translate_worker():
+                        try:
+                            try:
+                                from .language_runtime import IndicTrans2Runtime
+                            except ImportError:
+                                from language_runtime import IndicTrans2Runtime
+                            with self.translation_runtime_lock:
+                                if self.translation_runtime is None:
+                                    self.translation_runtime = IndicTrans2Runtime()
+                                runtime = self.translation_runtime
+                            result = runtime.translate(text_value, source, target)
+                            response = {"ok": True, "translation": result[:20000], "sourceLanguage": source, "targetLanguage": target}
+                        except Exception as exc:
+                            response = {"ok": False, "error": str(exc)[:500], "sourceLanguage": source, "targetLanguage": target}
+                        sent = self._send_e2e_message(peer_id, "translation_response", response, request_id)
+                        self.root.after(0, lambda: self.status_var.set(
+                            "Offline translation result sent securely." if sent else
+                            "Translation finished, but the encrypted response could not be delivered."
+                        ))
+                    threading.Thread(target=translate_worker, daemon=True).start()
+                self._invoke_on_ui_thread(approve_translation)
+                return
             if message_kind != "remote_action" or not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id):
                 self.status_var.set("Ignored unsupported encrypted peer message.")
                 return
@@ -716,6 +813,17 @@ class PcCompanionApp:
                 self._send_e2e_message(peer_id, "remote_action_result",
                                        {"ok": False, "result": "Local approval summary validation failed."},
                                        action_id, action_kind)
+                return
+            if action.get("kind") in {"akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow"}:
+                try:
+                    self._invoke_on_ui_thread(
+                        lambda: self._approve_and_execute_akkps_remote(action, peer_id, action_id, action_kind, approval_summary)
+                    )
+                except Exception as exc:
+                    message = f"AKKPS UI-thread action was not completed: {str(exc)[:160]}"
+                    self.status_var.set(message)
+                    self._send_e2e_message(peer_id, "remote_action_result",
+                                           {"ok": False, "result": message[:240]}, action_id, action_kind)
                 return
             approved = messagebox.askyesno(
                 "Shraddha AI • Approve this exact PC action",
@@ -804,7 +912,10 @@ class PcCompanionApp:
             aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|remote_action_result|{action_id}".encode("utf-8")
             plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
             result = json.loads(plain.decode("utf-8"))
-            self.status_var.set(f"Android {action_kind}: {str(result.get('result', 'No result'))[:220]}")
+            if not valid_phone_remote_action_result(result, action_kind):
+                raise ValueError("Encrypted Android action result failed its authenticated payload contract.")
+            outcome = "reported success" if result["ok"] else "reported failure"
+            self.status_var.set(f"Android {action_kind}: {outcome} — {result['result'][:220]}")
         except Exception as exc:
             self.status_var.set(f"Could not verify Android action result: {str(exc)[:120]}")
 
@@ -1247,16 +1358,72 @@ class PcCompanionApp:
         target_id = peer_id
         session_id = str(self.config.get("sessionId", ""))
         aad = f"{session_id}|{source_id}|{target_id}|{kind}|{action_id}".encode("utf-8")
+        if kind == "remote_action_result":
+            payload = dict(payload)
+            payload["action_kind"] = action_kind
         nonce, ciphertext = DeviceE2ECrypto.encrypt(key, json.dumps(payload, separators=(",", ":")).encode("utf-8"), aad)
-        return self._send_json({
+        envelope = {
             "type": "e2e_message", "targetDeviceId": target_id, "messageKind": kind,
-            "actionId": action_id, "actionKind": action_kind,
             "nonce": nonce, "ciphertext": ciphertext
-        })
+        }
+        if kind in {"translation_response"}:
+            envelope["requestId"] = action_id
+        else:
+            envelope["actionId"] = action_id
+        if action_kind:
+            envelope["actionKind"] = action_kind
+        return self._send_json(envelope)
+
+    def _invoke_on_ui_thread(self, callback, timeout_seconds=180):
+        """Run browser/Tk work on the thread that created the Tk root and Playwright session."""
+        if threading.get_ident() == self.ui_thread_id:
+            return callback()
+        completed = threading.Event()
+        started = threading.Event()
+        abandoned = threading.Event()
+        outcome = {}
+        def run_callback():
+            if abandoned.is_set():
+                completed.set()
+                return
+            started.set()
+            try:
+                outcome["value"] = callback()
+            except Exception as exc:
+                outcome["error"] = exc
+            finally:
+                completed.set()
+        self.root.after(0, run_callback)
+        if not completed.wait(timeout_seconds):
+            if not started.is_set():
+                abandoned.set()
+                raise TimeoutError("Windows UI thread did not start the AKKPS action in time.")
+            # Once a local approval dialog or browser action has started, wait for its
+            # actual outcome rather than sending a timeout result and a later success.
+            completed.wait()
+        if "error" in outcome:
+            raise outcome["error"]
+        return outcome.get("value")
+
+    def _approve_and_execute_akkps_remote(self, action, peer_id, action_id, action_kind, approval_summary):
+        """Show the per-action approval and run AKKPS browser work on the Playwright owner thread."""
+        approved = messagebox.askyesno(
+            "Shraddha AI - Approve this exact AKKPS action",
+            approval_summary + "\\n\\nApprove only this single AKKPS action? No whole-record Submit is exposed.",
+            parent=self.root
+        )
+        if not approved:
+            self.status_var.set("AKKPS remote action rejected by the local Windows user.")
+            self._send_e2e_message(peer_id, "remote_action_result",
+                                   {"ok": False, "result": "Rejected by local Windows user."},
+                                   action_id, action_kind)
+            return
+        self._execute(action, peer_id, action_id)
 
     def _execute(self, action, peer_id=None, action_id=None):
         ok = False
         message = "Action failed."
+        evidence = None
         try:
             if action.get("kind") in {"hardware_status", "set_volume", "set_brightness", "power"}:
                 ok, result = execute_hardware_action(
@@ -1268,13 +1435,92 @@ class PcCompanionApp:
                     )
                 )
                 message = json.dumps(result, ensure_ascii=False)[:1200] if isinstance(result, dict) else str(result)
+            elif action.get("kind") in {"akkps_open", "akkps_runner", "akkps_inspect", "akkps_module"}:
+                message = self._run_akkps_action(action.get("kind"), action.get("module"))
+                ok = True
+            elif action.get("kind") == "akkps_workflow":
+                result = self._run_akkps_workflow(action)
+                operation = action.get("operation")
+                if operation == "upload_document":
+                    ok = bool(result.get("upload_verified"))
+                elif operation == "upload_boundary_kml":
+                    ok = bool(result.get("boundary_upload_verified"))
+                elif operation == "reopen_plot_after_boundary_upload":
+                    ok = boundary_reopen_persistence_verified(result)
+                    before_fp = str(result.get("before_fingerprint", ""))
+                    after_fp = str(result.get("after_fingerprint", ""))
+                    if (result.get("reopened") is True and result.get("same_plot_route") is True and
+                            result.get("rendered_polygon_fingerprint_matches") is True and
+                            re.fullmatch(r"[a-fA-F0-9]{64}", before_fp) and
+                            re.fullmatch(r"[a-fA-F0-9]{64}", after_fp)):
+                        candidate_evidence = {
+                            "contract_version": 1, "action_id": action_id,
+                            "action_kind": action.get("kind", ""),
+                            "target_application": str(result.get("target_application", ""))[:200],
+                            "target_window": str(result.get("target_window", ""))[:240],
+                            "source": "windows_browser_dom",
+                            "kind": "POST_RELOAD_STATE_CONFIRMED",
+                            "observed_at_epoch_ms": int(time.time() * 1000),
+                            "before_fingerprint": before_fp, "after_fingerprint": after_fp,
+                            "state_summary": "Same Plot route reopened and visible polygon SVG fingerprint matched; supporting visual evidence only, not proof of server-side polygon persistence.",
+                            "record_id": str(result.get("record_id", ""))[:160],
+                            "parent_record_id": str(result.get("plot_id", ""))[:160]
+                        }
+                        if valid_remote_action_evidence(candidate_evidence, action_id, action.get("kind", "")):
+                            evidence = candidate_evidence
+                elif operation == "activate_map_tool":
+                    ok = bool(result.get("tool_active_verified"))
+                elif operation == "add_awd_row":
+                    ok = bool(result.get("row_added"))
+                elif operation == "fill_awd_row":
+                    ok = {" ".join(str(x).split()) for x in result.get("filled_fields", [])} == {" ".join(str(x).split()) for x in action.get("values", {}).keys()}
+                elif operation == "autocomplete":
+                    ok = bool(result.get("selection_verified"))
+                elif operation in {"attach_document", "attach_boundary_kml"}:
+                    ok = bool(result.get("file_attached"))
+                elif operation == "inspect_map":
+                    ok = bool(result.get("maps"))
+                elif operation == "verify_map_layers":
+                    ok = bool(result.get("maps")) and int(result.get("visible_vector_layer_hints", 0) or 0) > 0
+                else:
+                    ok = True
+                observation = result.get("evidence_observation") if isinstance(result, dict) else None
+                if evidence is None and isinstance(observation, dict):
+                    candidate_evidence = {
+                        "contract_version": 1, "action_id": action_id,
+                        "action_kind": action.get("kind", ""),
+                        "target_application": str(observation.get("target_application", ""))[:200],
+                        "target_window": str(observation.get("target_window", ""))[:240],
+                        "source": "windows_browser_dom",
+                        "kind": str(observation.get("kind", "VISIBLE_STATE_CHANGED")),
+                        "observed_at_epoch_ms": int(time.time() * 1000),
+                        "before_fingerprint": str(observation.get("before_fingerprint", "")),
+                        "after_fingerprint": str(observation.get("after_fingerprint", "")),
+                        "state_summary": str(observation.get("state_summary", ""))[:1000],
+                        "record_id": str(result.get("record_id", ""))[:160],
+                        "parent_record_id": str(result.get("plot_id", ""))[:160]
+                    }
+                    if valid_remote_action_evidence(candidate_evidence, action_id, action.get("kind", "")):
+                        evidence = candidate_evidence
+                message = json.dumps(result, ensure_ascii=False)[:12000]
             else:
-                ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds())
+                ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds(), akkps_handler=self._run_akkps_action)
             self.status_var.set(message)
             if peer_id and action_id:
+                result_payload = {"ok": bool(ok), "result": str(message)[:12000]}
+                if action.get("kind") == "akkps_workflow":
+                    result_payload["operation"] = str(action.get("operation", ""))[:64]
+                    if isinstance(result, dict):
+                        if result.get("outcome") in {"verified", "uncertain", "failed"}:
+                            result_payload["outcome"] = result["outcome"]
+                        if isinstance(result.get("automatic_retry"), bool):
+                            result_payload["automatic_retry"] = result["automatic_retry"]
+                        if isinstance(result.get("record_submitted"), bool):
+                            result_payload["record_submitted"] = result["record_submitted"]
+                if evidence is not None:
+                    result_payload["evidence"] = evidence
                 sent = self._send_e2e_message(peer_id, "remote_action_result",
-                                              {"ok": bool(ok), "result": str(message)[:12000]},
-                                              action_id, action.get("kind", ""))
+                                              result_payload, action_id, action.get("kind", ""))
                 if not sent:
                     self.status_var.set("Action finished, but encrypted result could not be delivered.")
             if not ok and "fail-safe" in message.lower():
@@ -1283,8 +1529,89 @@ class PcCompanionApp:
             message = f"Action failed: {str(exc)[:160]}"
             self.status_var.set(message)
             if peer_id and action_id:
+                uncertain = remote_action_requires_uncertain_recovery(
+                    action.get("kind"), action.get("operation")
+                )
+                result_payload = {
+                    "ok": False,
+                    "outcome": "uncertain" if uncertain else "failed",
+                    "automatic_retry": False if uncertain else None,
+                    "result": (
+                        "The Windows action raised an error after dispatch may have begun. "
+                        "Its target-application result is uncertain; inspect the AKKPS page before any retry. "
+                        + message[:160]
+                    ) if uncertain else message[:240]
+                }
+                if action.get("kind") == "akkps_workflow":
+                    result_payload["operation"] = str(action.get("operation", ""))[:64]
                 self._send_e2e_message(peer_id, "remote_action_result",
-                                       {"ok": False, "result": message[:240]}, action_id, action.get("kind", ""))
+                                       result_payload, action_id, action.get("kind", ""))
+
+    def _run_akkps_workflow(self, action):
+        """Run one allow-listed AKKPS page workflow after per-action Windows approval."""
+        from tkinter import messagebox, filedialog
+        operator = self.akkps_operator
+        if operator._page is None:
+            raise RuntimeError("पहले Windows AKKPS Operator खोलें और स्वयं authenticated Runner में login करें।")
+        operation = action.get("operation")
+        if operation == "inspect_map":
+            result = operator.inspect_map_boundary()
+        elif operation == "verify_map_layers":
+            result = operator.verify_map_boundary_layers()
+        elif operation == "add_awd_row":
+            result = operator.add_repeated_entry(action["section"], action["button"])
+        elif operation == "fill_awd_row":
+            values = action["values"]
+            preview = operator.preview_latest_repeated_entry(values)
+            prompt = "Review exact field values. Only the newest verified row will be filled; no record Submit.\\n\\n" + json.dumps(preview, ensure_ascii=False, indent=2)[:6000]
+            if not messagebox.askyesno("Shraddha AI - Confirm AWD newest row", prompt, parent=self.root):
+                raise RuntimeError("Windows user cancelled AWD row fill.")
+            result = operator.fill_latest_repeated_entry(values)
+        elif operation == "autocomplete":
+            result = operator.choose_autocomplete_option(action["field"], action["query"], action["option"])
+        elif operation == "activate_map_tool":
+            result = operator.activate_map_tool(action["tool"], action["button"])
+        elif operation in {"attach_document", "attach_boundary_kml"}:
+            field = action["field"]
+            is_kml = operation == "attach_boundary_kml"
+            filetypes = [("KML boundary", "*.kml")] if is_kml else [("PDF and images", "*.pdf *.jpg *.jpeg *.png")]
+            path = filedialog.askopenfilename(parent=self.root, title="Choose reviewed AKKPS file", filetypes=filetypes)
+            if not path:
+                raise RuntimeError("Windows file selection cancelled; no file was attached.")
+            preview = {"field": field, "file_name": Path(path).name, "action": "Attach to exact visible field only; no portal upload or record Submit"}
+            if not messagebox.askyesno("Shraddha AI - Confirm local file attachment", json.dumps(preview, ensure_ascii=False, indent=2), parent=self.root):
+                raise RuntimeError("Windows user cancelled file attachment.")
+            result = operator.attach_boundary_kml(field, path) if is_kml else operator.attach_document(field, path)
+        elif operation == "reopen_plot_after_boundary_upload":
+            result = operator.reopen_plot_map_after_upload(action["record_id"])
+        elif operation in {"upload_document", "upload_boundary_kml"}:
+            button = action["button"]
+            is_kml = operation == "upload_boundary_kml"
+            preview = {"button": button, "action": "Upload selected document/boundary only; never submit the Plot/record"}
+            if not messagebox.askyesno("Shraddha AI - Confirm portal upload", json.dumps(preview, ensure_ascii=False, indent=2), parent=self.root):
+                raise RuntimeError("Windows user cancelled portal upload.")
+            result = operator.upload_boundary_kml_after_confirmation(button) if is_kml else operator.upload_attached_document_after_confirmation(button)
+        else:
+            raise ValueError("Unsupported AKKPS workflow operation.")
+        return result
+
+    def _run_akkps_action(self, kind, module=None):
+        if kind == "akkps_module":
+            inventory = self.akkps_operator.open_module(module)
+        elif kind == "akkps_open":
+            inventory = self.akkps_operator.start()
+        elif kind == "akkps_runner":
+            if self.akkps_operator._page is None:
+                raise RuntimeError("पहले Windows पर AKKPS वेबसाइट खोलकर स्वयं लॉगिन करें।")
+            inventory = self.akkps_operator.open_runner()
+        else:
+            inventory = self.akkps_operator.inventory()
+        return json.dumps({
+            "title": inventory.title, "url": inventory.url,
+            "navigation": [{"label": label, "url": url} for label, url in inventory.navigation], "links": list(inventory.links), "fields": [f.__dict__ for f in inventory.fields],
+            "buttons": list(inventory.buttons), "table_headers": [list(x) for x in inventory.table_headers],
+            "sections": list(inventory.sections), "forms": [list(x) for x in inventory.forms]
+        }, ensure_ascii=False)[:12000]
 
     def _open_start_menu_shortcut(self, app_name):
         roots = [
@@ -1419,6 +1746,10 @@ class PcCompanionApp:
 
     def _close(self):
         self.disconnect()
+        try:
+            self.akkps_operator.close()
+        except Exception:
+            pass
         self.stop_event.set()
         self.root.destroy()
 

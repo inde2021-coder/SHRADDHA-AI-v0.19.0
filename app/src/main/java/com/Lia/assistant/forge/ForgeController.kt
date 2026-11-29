@@ -23,8 +23,8 @@ object ForgeController {
     var pendingOpen: Boolean = false
         private set
 
-    @Volatile
-    private var currentAccumulatedHtml: String = ""
+    private val htmlLock = Any()
+    private var currentAccumulatedHtml = StringBuilder()
 
     fun requestOpen() {
         pendingOpen = true
@@ -36,7 +36,7 @@ object ForgeController {
         return was
     }
 
-    fun partialHtml(): String = currentAccumulatedHtml
+    fun partialHtml(): String = synchronized(htmlLock) { currentAccumulatedHtml.toString() }
 
     fun start(context: Context, prompt: String): ForgeStartResult {
         val trimmed = prompt.trim()
@@ -53,7 +53,7 @@ object ForgeController {
         }
 
         val buildId = UUID.randomUUID().toString()
-        currentAccumulatedHtml = ""
+        synchronized(htmlLock) { currentAccumulatedHtml = StringBuilder() }
         pendingOpen = true
 
         _state.value = ForgeUiState(
@@ -96,7 +96,7 @@ object ForgeController {
         }
 
         val existingHtml = currentFile.readText()
-        currentAccumulatedHtml = existingHtml
+        synchronized(htmlLock) { currentAccumulatedHtml = StringBuilder(existingHtml) }
         pendingOpen = true
 
         _state.value = _state.value.copy(
@@ -143,14 +143,14 @@ object ForgeController {
     fun reset() {
         buildJob?.cancel()
         buildJob = null
-        currentAccumulatedHtml = ""
+        synchronized(htmlLock) { currentAccumulatedHtml = StringBuilder() }
         _state.value = ForgeUiState()
     }
 
     fun openSaved(file: File) {
         if (!file.exists()) return
         val content = file.readText()
-        currentAccumulatedHtml = content
+        synchronized(htmlLock) { currentAccumulatedHtml = StringBuilder(content) }
         pendingOpen = true
         _state.value = ForgeUiState(
             phase = ForgePhase.DONE,
@@ -164,7 +164,7 @@ object ForgeController {
     }
 
     fun appendChunk(chunk: String) {
-        currentAccumulatedHtml += chunk
+        synchronized(htmlLock) { currentAccumulatedHtml.append(chunk) }
     }
 
     fun updateState(transform: (ForgeUiState) -> ForgeUiState) {

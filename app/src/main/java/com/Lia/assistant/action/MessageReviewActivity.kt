@@ -10,7 +10,6 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import java.util.UUID
 import kotlinx.coroutines.runBlocking
 
 /** Non-exported final review screen. The exact recipient and full body are shown before sending. */
@@ -19,6 +18,7 @@ class MessageReviewActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var sendButton: Button
     private lateinit var fallbackButton: Button
+    private lateinit var statusButton: Button
     private var fallbackChannel = ""
     private var fallbackRecipient = ""
     private var fallbackBody = ""
@@ -35,7 +35,7 @@ class MessageReviewActivity : Activity() {
             finishWithError("Message request invalid है। कोई संदेश नहीं भेजा गया।")
             return
         }
-        val requestId = UUID.randomUUID().toString().replace("-", "")
+        val requestId = MessageRequestId.forExactMessage(channel, recipient, body)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(28, 32, 28, 24)
@@ -90,13 +90,24 @@ class MessageReviewActivity : Activity() {
                                     status.text = "Provider receipt: ${receipt.status.ifBlank { "accepted" }} • ID: ${receipt.messageId.take(32)}"
                                     sendButton.isEnabled = false
                                 }.onFailure { error ->
-                                    status.text = "Provider से भेजना पुष्ट नहीं हुआ: ${error.localizedMessage ?: "network/provider error"}"
-                                    fallbackChannel = channel
-                                    fallbackRecipient = recipient
-                                    fallbackBody = body
-                                    fallbackButton.visibility = android.view.View.VISIBLE
-                                    sendButton.isEnabled = true
-                                    sending = false
+                                    val ambiguous = error is ProviderMessageClient.SendFailure && error.requiresManualReview
+                                    status.text = if (ambiguous) {
+                                        "भेजने का परिणाम अभी स्पष्ट नहीं है। Provider status callback / console जाँचें। Duplicate से बचने के लिए अभी दोबारा न भेजें।\n${error.localizedMessage ?: "Manual review required."}"
+                                    } else {
+                                        "Provider से भेजना पुष्ट नहीं हुआ: ${error.localizedMessage ?: "network/provider error"}"
+                                    }
+                                    if (ambiguous) {
+                                        fallbackButton.visibility = android.view.View.GONE
+                                        statusButton.visibility = android.view.View.VISIBLE
+                                        sendButton.isEnabled = false
+                                    } else {
+                                        fallbackChannel = channel
+                                        fallbackRecipient = recipient
+                                        fallbackBody = body
+                                        fallbackButton.visibility = android.view.View.VISIBLE
+                                        sendButton.isEnabled = true
+                                        sending = false
+                                    }
                                 }
                             }
                         }.start()
@@ -110,6 +121,31 @@ class MessageReviewActivity : Activity() {
             setOnClickListener { openNativeComposer(fallbackChannel, fallbackRecipient, fallbackBody) }
         }
         root.addView(fallbackButton)
+        statusButton = Button(this).apply {
+            text = "डिलीवरी स्थिति जाँचें"
+            visibility = android.view.View.GONE
+            setOnClickListener {
+                isEnabled = false
+                status.text = "Provider delivery status जाँची जा रही है…"
+                Thread {
+                    val lookup = runBlocking {
+                        ProviderMessageClient.getStatus(applicationContext, requestId)
+                    }
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        lookup.onSuccess { delivery ->
+                            val provider = delivery.providerStatus.ifBlank { "अभी provider status नहीं आया" }
+                            status.text = "Request: ${delivery.state} • Provider: $provider" +
+                                if (delivery.providerErrorCode.isNotBlank()) " • Error: ${delivery.providerErrorCode}" else ""
+                        }.onFailure { error ->
+                            status.text = "Status उपलब्ध नहीं: ${error.localizedMessage ?: "unknown error"}"
+                        }
+                        isEnabled = true
+                    }
+                }.start()
+            }
+        }
+        root.addView(statusButton)
         root.addView(Button(this).apply {
             text = "रद्द करें"
             setOnClickListener { finish() }

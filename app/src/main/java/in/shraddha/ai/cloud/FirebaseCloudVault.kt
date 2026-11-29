@@ -18,6 +18,9 @@ import com.google.firebase.storage.StorageMetadata
 import com.google.firebase.messaging.FirebaseMessaging
 import `in`.shraddha.ai.brain.EncryptedFeatureStore
 import java.security.MessageDigest
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
@@ -39,6 +42,9 @@ class FirebaseCloudVault(private val context: Context) {
         private val appCheckInstalled = mutableSetOf<String>()
 
         private const val APP_NAME = "shraddha_cloud_vault"
+        private const val MAX_CLOUD_BACKUP_ENVELOPE_CHARS = 2_100_000
+        private const val MAX_CLOUD_STORAGE_CIPHERTEXT_BYTES = 3L * 1024 * 1024
+        private const val MAX_CLOUD_STORAGE_ENCRYPTED_CHARS = 3_000_000
     }
 
     private fun initialize(): FirebaseApp {
@@ -294,9 +300,11 @@ class FirebaseCloudVault(private val context: Context) {
     }
 
 
-    /** Uploads an encrypted recovery bundle to Firebase Storage (up to 1.4 MB plaintext). */
+    /** Uploads a passphrase-encrypted device backup envelope to Firebase Storage (up to 2.1 MB before cloud encryption). */
     fun signInAndUploadStorageBundle(email: String, password: String, bundleJson: String): Result<String> = runCatching {
-        require(bundleJson.isNotBlank() && bundleJson.length <= 1_400_000) { "Storage backup must be 1-1,400,000 characters" }
+        require(bundleJson.isNotBlank() && bundleJson.length <= MAX_CLOUD_BACKUP_ENVELOPE_CHARS) {
+            "Encrypted device backup must be 1-2,100,000 characters before cloud encryption."
+        }
         val normalizedEmail = email.trim()
         require(normalizedEmail.matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))) { "Valid email address required" }
         require(password.length >= 8) { "Password must contain at least 8 characters" }
@@ -307,28 +315,36 @@ class FirebaseCloudVault(private val context: Context) {
             runCatching { registerStoredPushToken(app, user.uid) }
             val encrypted = encrypt(bundleJson, password)
             val bytes = encrypted.toByteArray(Charsets.UTF_8)
-            require(bytes.size <= 2 * 1024 * 1024) { "Encrypted backup exceeds the 2 MB Storage limit" }
-            val now = System.currentTimeMillis()
-            val revisionId = "backup_${now}_${UUID.randomUUID().toString().take(8)}"
-            val storagePath = "users/${user.uid}/backups/${revisionId}.enc"
-            val storage = FirebaseStorage.getInstance(app)
-            val objectRef = storage.reference.child(storagePath)
             var uploaded = false
             var metadataSaved = false
+            var objectRef: com.google.firebase.storage.StorageReference? = null
             try {
+                require(bytes.size.toLong() <= MAX_CLOUD_STORAGE_CIPHERTEXT_BYTES) {
+                    "Encrypted cloud backup exceeds the 3 MB Storage limit."
+                }
+                val now = System.currentTimeMillis()
+                val checksum = MessageDigest.getInstance("SHA-256").digest(bytes)
+                    .joinToString("") { "%02x".format(it) }
+                val revisionId = "backup_${now}_${UUID.randomUUID().toString().take(8)}"
+                val storagePath = "users/${user.uid}/backups/${revisionId}.enc"
+                val storage = FirebaseStorage.getInstance(app)
+                val uploadRef = storage.reference.child(storagePath)
+                objectRef = uploadRef
                 val metadata = StorageMetadata.Builder()
                     .setContentType("application/octet-stream")
-                    .setCustomMetadata("format", "AES-256-GCM/PBKDF2-SHA256-v1")
+                    .setCustomMetadata("format", "AES-256-GCM/PBKDF2-SHA256-v2")
                     .setCustomMetadata("updatedAt", now.toString())
+                    .setCustomMetadata("sha256", checksum)
                     .build()
-                objectRef.putBytes(bytes, metadata).await()
+                uploadRef.putBytes(bytes, metadata).await()
                 uploaded = true
                 val collection = FirebaseFirestore.getInstance(app).collection("users").document(user.uid).collection("storage_backups")
                 collection.document(revisionId).set(mapOf(
                     "storagePath" to storagePath,
-                    "format" to "AES-256-GCM/PBKDF2-SHA256-v1",
+                    "format" to "AES-256-GCM/PBKDF2-SHA256-v2",
                     "updatedAt" to now,
-                    "sizeBytes" to bytes.size.toLong()
+                    "sizeBytes" to bytes.size.toLong(),
+                    "sha256" to checksum
                 )).await()
                 metadataSaved = true
                 // Retention cleanup must never invalidate a successfully saved new revision.
@@ -344,7 +360,7 @@ class FirebaseCloudVault(private val context: Context) {
                 }
                 revisionId
             } catch (error: Exception) {
-                if (uploaded && !metadataSaved) runCatching { objectRef.delete().await() }
+                if (uploaded && !metadataSaved) runCatching { objectRef?.delete()?.await() }
                 throw error
             } finally {
                 bytes.fill(0)
@@ -363,8 +379,14 @@ class FirebaseCloudVault(private val context: Context) {
             runCatching { registerStoredPushToken(app, user.uid) }
             FirebaseFirestore.getInstance(app).collection("users").document(user.uid).collection("storage_backups")
                 .orderBy("updatedAt", Query.Direction.DESCENDING).limit(10).get().await().documents
-                .map { doc ->
-                    CloudStorageBackupRevision(doc.id, doc.getLong("updatedAt") ?: 0L, doc.getLong("sizeBytes") ?: 0L)
+                .mapNotNull { doc ->
+                    if (!doc.id.matches(Regex("^backup_[0-9]{10,}_[a-f0-9]{8}$"))) return@mapNotNull null
+                    val updatedAt = doc.getLong("updatedAt") ?: error("Cloud backup timestamp is missing.")
+                    val sizeBytes = doc.getLong("sizeBytes") ?: error("Cloud backup size is missing.")
+                    require(updatedAt > 0L && sizeBytes in 1..MAX_CLOUD_STORAGE_CIPHERTEXT_BYTES) {
+                        "Cloud backup metadata is invalid."
+                    }
+                    CloudStorageBackupRevision(doc.id, updatedAt, sizeBytes)
                 }
         }
     }
@@ -384,23 +406,49 @@ class FirebaseCloudVault(private val context: Context) {
             if (!metadata.exists()) return@runBlocking null
             val storagePath = metadata.getString("storagePath") ?: error("Storage path is missing")
             require(storagePath == "users/${user.uid}/backups/${revisionId}.enc")
-            require(metadata.getString("format") == "AES-256-GCM/PBKDF2-SHA256-v1") {
+            val format = metadata.getString("format")
+            require(format == "AES-256-GCM/PBKDF2-SHA256-v1" ||
+                format == "AES-256-GCM/PBKDF2-SHA256-v2") {
                 "Storage backup record format is missing or unsupported."
             }
+            val expectedChecksum = metadata.getString("sha256")
+            if (format == "AES-256-GCM/PBKDF2-SHA256-v2") {
+                require(expectedChecksum?.matches(Regex("[a-f0-9]{64}")) == true) {
+                    "Storage backup checksum is missing or invalid."
+                }
+            }
             val size = metadata.getLong("sizeBytes") ?: error("Storage backup size is missing")
-            require(size in 1..(2L * 1024 * 1024)) { "Storage backup size is invalid" }
+            val updatedAt = metadata.getLong("updatedAt") ?: error("Storage backup timestamp is missing")
+            require(size in 1..MAX_CLOUD_STORAGE_CIPHERTEXT_BYTES && updatedAt > 0L) {
+                "Storage backup size or timestamp is invalid"
+            }
             val storageRef = FirebaseStorage.getInstance(app).reference.child(storagePath)
             val objectMetadata = storageRef.metadata.await()
             require(objectMetadata.contentType == "application/octet-stream")
-            require(objectMetadata.getCustomMetadata("format") == "AES-256-GCM/PBKDF2-SHA256-v1")
-            require(objectMetadata.getCustomMetadata("updatedAt") == metadata.getLong("updatedAt")?.toString()) {
+            require(objectMetadata.getCustomMetadata("format") == format)
+            if (format == "AES-256-GCM/PBKDF2-SHA256-v2") {
+                require(objectMetadata.getCustomMetadata("sha256") == expectedChecksum) {
+                    "Storage object checksum does not match Firestore metadata."
+                }
+            }
+            require(objectMetadata.getCustomMetadata("updatedAt") == updatedAt.toString()) {
                 "Storage object timestamp does not match Firestore metadata."
             }
             require(objectMetadata.sizeBytes == size) { "Storage object metadata does not match Firestore metadata" }
-            val bytes = storageRef.getBytes(2L * 1024 * 1024).await()
+            val bytes = storageRef.getBytes(MAX_CLOUD_STORAGE_CIPHERTEXT_BYTES).await()
             try {
                 require(bytes.size.toLong() == size) { "Downloaded backup size does not match metadata" }
-                decrypt(String(bytes, Charsets.UTF_8), password)
+                require(bytes.all { (it.toInt() and 0xff) in 0x21..0x7e }) {
+                    "Downloaded encrypted backup contains invalid envelope characters."
+                }
+                if (format == "AES-256-GCM/PBKDF2-SHA256-v2") {
+                    val actualChecksum = MessageDigest.getInstance("SHA-256").digest(bytes)
+                        .joinToString("") { "%02x".format(it) }
+                    require(actualChecksum == expectedChecksum) {
+                        "Downloaded cloud backup failed its SHA-256 integrity check."
+                    }
+                }
+                decrypt(String(bytes, StandardCharsets.US_ASCII), password, MAX_CLOUD_STORAGE_ENCRYPTED_CHARS)
             } finally {
                 bytes.fill(0)
             }
@@ -528,27 +576,42 @@ class FirebaseCloudVault(private val context: Context) {
         }
     }
 
-    private fun decrypt(payload: String, password: String): String {
-        require(payload.length <= 190_000) { "Encrypted backup is too large." }
-        val parts = payload.split('.')
-        require(parts.size == 3) { "Encrypted backup format is invalid" }
-        val salt = Base64.decode(parts[0], Base64.NO_WRAP or Base64.URL_SAFE)
-        val iv = Base64.decode(parts[1], Base64.NO_WRAP or Base64.URL_SAFE)
-        val encrypted = Base64.decode(parts[2], Base64.NO_WRAP or Base64.URL_SAFE)
+    private fun decrypt(payload: String, password: String, maxChars: Int = 190_000): String {
+        require(maxChars in 1..MAX_CLOUD_STORAGE_ENCRYPTED_CHARS && payload.length <= maxChars) {
+            "Encrypted backup is too large."
+        }
+        require(payload.all { it.code in 0x21..0x7e }) { "Encrypted backup envelope must contain only ASCII data." }
+        val parts = payload.split('.', limit = 3)
+        require(parts.size == 3 && parts.all { it.isNotEmpty() }) { "Encrypted backup format is invalid" }
+        var salt: ByteArray? = null
+        var iv: ByteArray? = null
+        var encrypted: ByteArray? = null
         return try {
-            require(salt.size == 16 && iv.size == 12 && encrypted.size >= 16) { "Encrypted backup parameters are invalid." }
+            val saltBytes = Base64.decode(parts[0], Base64.NO_WRAP or Base64.URL_SAFE)
+            salt = saltBytes
+            val ivBytes = Base64.decode(parts[1], Base64.NO_WRAP or Base64.URL_SAFE)
+            iv = ivBytes
+            val encryptedBytes = Base64.decode(parts[2], Base64.NO_WRAP or Base64.URL_SAFE)
+            encrypted = encryptedBytes
+            require(saltBytes.size == 16 && ivBytes.size == 12 &&
+                encryptedBytes.size in 16..MAX_CLOUD_STORAGE_CIPHERTEXT_BYTES.toInt()) {
+                "Encrypted backup parameters are invalid."
+            }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, derive(password, salt), GCMParameterSpec(128, iv))
-            val clear = cipher.doFinal(encrypted)
+            cipher.init(Cipher.DECRYPT_MODE, derive(password, saltBytes), GCMParameterSpec(128, ivBytes))
+            val clear = cipher.doFinal(encryptedBytes)
             try {
-                String(clear, Charsets.UTF_8)
+                StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(clear)).toString()
             } finally {
                 clear.fill(0)
             }
         } finally {
-            salt.fill(0)
-            iv.fill(0)
-            encrypted.fill(0)
+            salt?.fill(0)
+            iv?.fill(0)
+            encrypted?.fill(0)
         }
     }
 

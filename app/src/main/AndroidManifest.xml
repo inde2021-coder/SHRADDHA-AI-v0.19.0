@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -35,6 +35,8 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
         <package android:name="com.whatsapp" />
+        <package android:name="com.google.android.gms" />
+        <package android:name="com.android.vending" />
     </queries>
     <application
         android:name="com.Lia.assistant.LiaApplication"
@@ -44,6 +46,17 @@
         android:roundIcon="@drawable/ic_shraddha"
         android:theme="@style/Theme.ShraddhaAI"
         android:supportsRtl="true">
+        <!-- Request delivery of the optional Google Play services Home/Matter module. -->
+        <service
+            android:name="com.google.android.gms.metadata.ModuleDependencies"
+            tools:ignore="MissingClass"
+            android:enabled="false"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.android.gms.metadata.MODULE_DEPENDENCIES" />
+            </intent-filter>
+            <meta-data android:name="home:0:preferred" android:value="" />
+        </service>
         <meta-data android:name="com.google.ar.core" android:value="optional" />
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
         <uses-native-library android:name="libvndksupport.so" android:required="false" />
@@ -58,12 +71,13 @@
         </activity>
         <activity android:name=".link.DeviceTransferActivity" android:exported="false" />
         <activity android:name=".operator.OperatorActivity" android:exported="false" />
-        <activity android:name=".operator.website.AkkpsRunnerActivity" android:exported="false" />
+        <activity android:name=".operator.website.AkkpsRunnerActivity" android:exported="false" android:launchMode="singleTop" />
         <activity android:name=".operator.FormAutofillActivity" android:exported="false" />
         <activity android:name=".notes.NoteOcrActivity" android:exported="false" />
         <activity android:name=".mobile.MobileCommandCenterActivity" android:exported="false" />
         <activity android:name=".mobile.WorkAgentActivity" android:exported="false" />
         <activity android:name=".operator.learning.AppTrainingActivity" android:exported="false" />
+        <activity android:name=".learning.CurriculumLearningActivity" android:exported="false" />
         <activity android:name=".operator.files.FileAccessActivity" android:exported="false" />
         <activity android:name=".phone.PhoneAgentActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
@@ -110,6 +124,16 @@
         <service android:name=".vision.RemoteCameraService" android:exported="false" android:foregroundServiceType="camera" />
         <service android:name=".vision.LiveEyesCameraService" android:exported="false" android:foregroundServiceType="camera" />
         <receiver android:name=".future.ReminderReceiver" android:exported="false" />
+        <receiver
+            android:name=".future.ReminderBootReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.RECEIVE_BOOT_COMPLETED">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <service android:name=".future.ShraddhaNotificationListener" android:label="Shraddha AI — Notification Intelligence" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true"><intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter></service>
         <service android:name=".cloud.ShraddhaFirebaseMessagingService" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>

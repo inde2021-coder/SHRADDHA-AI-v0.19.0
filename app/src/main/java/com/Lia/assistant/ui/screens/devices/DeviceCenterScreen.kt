@@ -61,6 +61,14 @@ private data class LinkedPeer(
     val online: Boolean
 )
 
+private data class IncomingTaskHandoff(
+    val fromDeviceId: String,
+    val taskId: String,
+    val title: String,
+    val description: String,
+    val steps: List<String>
+)
+
 @Composable
 fun DeviceCenterScreen(navController: NavController) {
     val context = LocalContext.current
@@ -82,6 +90,15 @@ fun DeviceCenterScreen(navController: NavController) {
     var pendingFingerprint by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showClearPairing by remember { mutableStateOf(false) }
     var commandText by remember { mutableStateOf("") }
+    var translationInput by remember { mutableStateOf("") }
+    var translationOutput by remember { mutableStateOf("") }
+    var translationSource by remember { mutableStateOf("hi") }
+    var translationTarget by remember { mutableStateOf("mr") }
+    var translationBusy by remember { mutableStateOf(false) }
+    var taskTitle by remember { mutableStateOf("") }
+    var taskDescription by remember { mutableStateOf("") }
+    var taskSteps by remember { mutableStateOf("") }
+    var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
 
     DisposableEffect(context) {
         DeviceLinkManager.initialize(context)
@@ -119,7 +136,70 @@ fun DeviceCenterScreen(navController: NavController) {
                     }
                     "peer_status" -> status = message.optString("name", "Device") + ": " +
                         if (message.optBoolean("online")) "online" else "offline"
-                    "remote_action_result" -> status = (if (message.optBoolean("ok")) "PC action succeeded: " else "PC action failed: ") + message.optString("result").take(300)
+                    "translation_response" -> {
+                        translationBusy = false
+                        if (message.optBoolean("ok")) {
+                            translationOutput = message.optString("translation").take(20000)
+                            status = "Windows PC से offline translation प्राप्त हुआ।"
+                        } else status = "Offline translation नहीं हुआ: " + message.optString("error").take(400)
+                    }
+                    "task_handoff" -> {
+                        val task = message.optJSONObject("task")
+                        val taskId = task?.optString("id").orEmpty()
+                        val expiresAt = message.optLong("expiresAt", 0L)
+                        val now = System.currentTimeMillis()
+                        if (task != null && message.optString("fromDeviceId").isNotBlank() &&
+                            taskId.matches(Regex("[A-Za-z0-9_-]{12,64}")) &&
+                            expiresAt in (now + 1)..(now + 15 * 60_000L) &&
+                            task.optString("title").isNotBlank() && task.optString("description").isNotBlank()) {
+                            val rawSteps = task.optJSONArray("steps")
+                            val steps = (0 until (rawSteps?.length() ?: 0)).take(12)
+                                .mapNotNull { rawSteps?.optString(it)?.takeIf(String::isNotBlank)?.take(300) }
+                            incomingTask = IncomingTaskHandoff(
+                                fromDeviceId = message.optString("fromDeviceId"),
+                                taskId = taskId,
+                                title = task.optString("title").take(120),
+                                description = task.optString("description").take(3_000),
+                                steps = steps
+                            )
+                            status = "नया encrypted task handoff आया है। स्वीकार करने से पहले विवरण जाँचें।"
+                        } else {
+                            status = "Expired or malformed task handoff blocked."
+                        }
+                    }
+                    "task_handoff_response" -> {
+                        status = if (message.optBoolean("accepted")) {
+                            "Paired device ने task handoff स्वीकार किया: " + message.optString("note").take(300)
+                        } else {
+                            "Paired device ने task handoff अस्वीकार किया: " + message.optString("note").take(300)
+                        }
+                    }
+                    "remote_action_result" -> {
+                        val companionEvidenceReceived = message.optJSONObject("evidence") != null
+                        val outcome = message.optString("outcome").take(80)
+                        val retry = message.optBoolean("automatic_retry", false)
+                        val state = when {
+                            companionEvidenceReceived && outcome == "REVIEW_REQUIRED" ->
+                                "Companion evidence received • REVIEW REQUIRED • not independently verified"
+                            companionEvidenceReceived ->
+                                "Companion evidence received • not independently verified"
+                            message.optBoolean("ok") -> "Action result accepted"
+                            outcome == "UNCERTAIN_TIMEOUT" -> "Outcome unknown • inspect target app • do not resend"
+                            else -> "Failed / unverified; do not assume completion"
+                        }
+                        status = "$state • outcome: $outcome • automatic retry: $retry • " +
+                            message.optString("result").take(4000)
+                    }
+                    "control_mode" -> {
+                        val granted = message.optBoolean("enabled",
+                            message.optBoolean("approved", message.optBoolean("allowed", false)))
+                        val minutes = message.optInt("minutes", 5).coerceIn(1, 5)
+                        status = if (granted) {
+                            "Windows PC ने $minutes मिनट के लिए remote control अनुमति दी है। हर AKKPS action पर अलग approval आएगा।"
+                        } else {
+                            "Windows PC ने remote control अनुमति नहीं दी। कोई command execute नहीं होगी।"
+                        }
+                    }
                     else -> status = message.optString("type", "Relay message received")
                 }
             }
@@ -313,7 +393,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     text = "Request PC Control",
                     onClick = {
                         status = if (DeviceLinkManager.requestRemoteControl(peer.id, 5)) {
-                            "PC पर approval दें। Approval के बाद voice/text commands काम करेंगे।"
+                            "Windows PC पर “Allow paired-device PC + AKKPS actions” चालू करके request approve करें। उसके बाद हर command पर अलग approval आएगा।"
                         } else "Request नहीं भेजा गया। Connection जाँचें।"
                     },
                     enabled = connected && peer.online && peerTrusted,
@@ -321,9 +401,9 @@ fun DeviceCenterScreen(navController: NavController) {
                 )
                 NovaTextField(
                     value = commandText,
-                    onValueChange = { commandText = it.take(500) },
+                    onValueChange = { commandText = it.take(8500) },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = "जैसे: Open Notepad, volume 50, scroll down, type Hello"
+                    placeholder = "जैसे: Open Notepad, akkps map inspect, akkps awd add Drying events button Add row"
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     NovaButton(
@@ -348,8 +428,45 @@ fun DeviceCenterScreen(navController: NavController) {
                         enabled = connected && peer.online && peerTrusted && !busy && commandText.isNotBlank()
                     )
                 }
+                Text("TASK HANDOFF • ANDROID ↔ WINDOWS", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                NovaTextField(value = taskTitle, onValueChange = { taskTitle = it.take(120) }, modifier = Modifier.fillMaxWidth(), placeholder = "Task title")
+                NovaTextField(value = taskDescription, onValueChange = { taskDescription = it.take(3000) }, modifier = Modifier.fillMaxWidth(), placeholder = "Task description")
+                NovaTextField(value = taskSteps, onValueChange = { taskSteps = it.take(3600) }, modifier = Modifier.fillMaxWidth(), placeholder = "Steps (one per line, max 12)")
+                NovaButton(
+                    text = "Send encrypted task handoff",
+                    onClick = {
+                        val steps = taskSteps.lineSequence().map(String::trim).filter(String::isNotBlank).take(12).toList()
+                        val sent = DeviceLinkManager.sendTaskHandoff(peer.id, taskTitle, taskDescription, steps)
+                        status = if (sent) "Task handoff securely sent; paired device must review and accept it."
+                            else "Task नहीं भेजा गया। Title, description और secure connection जाँचें।"
+                        if (sent) { taskTitle = ""; taskDescription = ""; taskSteps = "" }
+                    },
+                    enabled = connected && peer.online && peerTrusted && taskTitle.isNotBlank() && taskDescription.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("हर task encrypted peer channel पर भेजा जाता है और 15 मिनट में expire होता है। Receiver को अलग से accept/reject करना होगा; इससे कोई task अपने-आप execute नहीं होता।", color = colors.textSecondary, fontSize = 10.sp)
+                Text("OFFLINE TRANSLATION • WINDOWS PC", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                NovaTextField(value = translationInput, onValueChange = { translationInput = it.take(5000) }, modifier = Modifier.fillMaxWidth(), placeholder = "अनुवाद के लिए text लिखें (अधिकतम 5000 अक्षर)")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NovaTextField(value = translationSource, onValueChange = { translationSource = it.trim().lowercase().take(2) }, modifier = Modifier.weight(1f), placeholder = "Source: hi")
+                    NovaTextField(value = translationTarget, onValueChange = { translationTarget = it.trim().lowercase().take(2) }, modifier = Modifier.weight(1f), placeholder = "Target: mr")
+                }
+                NovaButton(text = if (translationBusy) "Translating…" else "Translate on paired PC", onClick = {
+                    val requestId = DeviceLinkManager.requestPcTranslation(peer.id, translationInput, translationSource, translationTarget)
+                    translationBusy = requestId != null
+                    status = if (requestId != null) "Translation request securely sent. Windows PC approval is required."
+                        else "Request नहीं भेजा गया। Language codes hi/en/mr/sa, connection और text जाँचें।"
+                }, enabled = connected && peer.online && peerTrusted && !translationBusy && translationInput.isNotBlank() && translationSource != translationTarget, modifier = Modifier.fillMaxWidth())
+                if (translationOutput.isNotBlank()) {
+                    NovaTextField(value = translationOutput, onValueChange = {}, modifier = Modifier.fillMaxWidth(), placeholder = "Translation result")
+                    NovaButton(text = "Copy translation", onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Shraddha translation", translationOutput))
+                        status = "Translation copied."
+                    }, type = NovaButtonType.SECONDARY)
+                }
                 Text(
-                    "एक ही जगह बोलकर या लिखकर PC चलाएँ। उदाहरण: “desktop दिखाओ”, “Notepad खोलो”, “ऊपर scroll करो”, “type नमस्ते”, “volume 40”. हर control PC पर आपकी अनुमति के बाद ही चलेगा।",
+                    "बोलकर या लिखकर PC चलाएँ। AKKPS voice उदाहरण: “akkps map inspect”, “akkps awd add Drying events button Add row”, “akkps autocomplete Village search Jabalpur choose Jabalpur”, “akkps map draw Draw polygon”. Text में autocomplete के लिए “akkps autocomplete Village | Jabalpur | Jabalpur” और boundary reopen के लिए “akkps boundary reopen BOUNDARY-ID” लिखें। AWD fill JSON text command से दें। हर action पर Windows PC की अलग अनुमति जरूरी है।",
                     color = colors.textSecondary, fontSize = 10.sp
                 )
             }
@@ -375,6 +492,39 @@ fun DeviceCenterScreen(navController: NavController) {
                 type = NovaButtonType.TEXT
             )
         }
+    }
+
+    incomingTask?.let { task ->
+        AlertDialog(
+            onDismissRequest = { incomingTask = null },
+            title = { Text("Review incoming task") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(task.title, fontWeight = FontWeight.Bold)
+                    Text(task.description)
+                    if (task.steps.isNotEmpty()) {
+                        Text("Steps", fontWeight = FontWeight.SemiBold)
+                        task.steps.forEachIndexed { index, step -> Text((index + 1).toString() + ". " + step) }
+                    }
+                    Text("यह केवल task handoff है। Accept करने से कोई action अपने-आप execute नहीं होगा।")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val sent = DeviceLinkManager.respondTaskHandoff(task.fromDeviceId, task.taskId, true, "Reviewed and accepted")
+                    status = if (sent) "Task handoff accepted; no automatic execution was started."
+                        else "Task acceptance response नहीं भेजा जा सका।"
+                    incomingTask = null
+                }) { Text("Accept") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    val sent = DeviceLinkManager.respondTaskHandoff(task.fromDeviceId, task.taskId, false, "Declined by user")
+                    status = if (sent) "Task handoff declined." else "Task decline response नहीं भेजा जा सका।"
+                    incomingTask = null
+                }) { Text("Decline") }
+            }
+        )
     }
 
     pendingFingerprint?.let { (peerId, fingerprint) ->

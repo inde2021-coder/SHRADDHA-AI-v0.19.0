@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { extractBearerToken } from './auth-header.js';
-import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { validateSharedFileEnvelope, matchesOneTimeShareGrant, isAllowedSharedPayloadType, isAllowedShareCategory, validEncryptedTransferChunkEnvelope } from './relay-file-validation.js';
 import { WebSocketServer, WebSocket } from 'ws';
 import { canShareVisualFrame, resolveControlApproval, consumeVisualFrameBudget, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer } from './relay-policy.js';
@@ -13,6 +13,8 @@ import { validatePublishIntent, assertSocialPublisherOwner } from './social-publ
 import { validateMessageSendIntent } from './message-send-policy.js';
 import { createDurableMessageReplayGuard } from './message-send-store.js';
 import { publishSocialPost } from './social-publisher.js';
+import { createXOAuthManager } from './x-oauth.js';
+import { isValidSocialPublishRequestId, socialPublishFingerprint } from './social-publish-replay.js';
 import { createSocialScheduler } from './social-scheduler.js';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
@@ -38,7 +40,7 @@ const apiAttempts = new Map();
 const edesyCalls = new Map();
 const edesyConfigured = () => Boolean(process.env.EDESY_STREAM_TOKEN && process.env.OPENAI_API_KEY);
 
-const AI_ROUTES = new Set(['/api/ai/gemini-live-token','/api/vision','/api/ai/providers','/api/ai/summarize','/api/chat','/api/agent/plan','/api/studio/work','/api/expert/assist','/api/agents/council','/api/agents/council/operator-plan','/api/ai/compare','/api/voice/synthesize','/api/social/publish','/api/social/schedule','/api/social/schedule/list','/api/social/schedule/cancel','/api/plugins/verify','/api/plugins/execute','/api/messages/send','/api/form/extract']);
+const AI_ROUTES = new Set(['/api/ai/gemini-live-token','/api/vision','/api/ai/providers','/api/ai/summarize','/api/chat','/api/agent/plan','/api/studio/work','/api/expert/assist','/api/agents/council','/api/agents/council/operator-plan','/api/ai/compare','/api/voice/synthesize','/api/social/publish','/api/social/schedule','/api/social/schedule/list','/api/social/schedule/cancel','/api/plugins/verify','/api/plugins/execute','/api/messages/send','/api/messages/status','/api/form/extract']);
 const gatewayAuthorized = req => Boolean(process.env.GATEWAY_TOKEN) && safeEqual(extractBearerToken(req.headers.authorization), process.env.GATEWAY_TOKEN);
 const json = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
 
@@ -73,14 +75,39 @@ async function authorizedSocialPublisherUid(req) {
   return assertSocialPublisherOwner(uid, process.env.SOCIAL_PUBLISHER_OWNER_UID || '');
 }
 
+async function authorizedMessageSenderUid(req) {
+  const uid = await authenticatedFirebaseUid(req);
+  const configuredOwner = process.env.MESSAGE_SENDER_OWNER_UID || process.env.SOCIAL_PUBLISHER_OWNER_UID || '';
+  return assertSocialPublisherOwner(uid, configuredOwner);
+}
+
 
 
 function socialScheduler() {
   const { db } = getSocialAdmin();
   return createSocialScheduler({
     collection: db.collection('socialScheduledPosts'),
-    publish: async body => publishSocialPost(body, validatePublishIntent(body))
+    publish: async (body, uid) => {
+      const publishEnv = body.platform === 'x'
+        ? { ...process.env, X_USER_ACCESS_TOKEN: await xOAuthManager().accessToken(uid) }
+        : process.env;
+      return publishSocialPost(body, validatePublishIntent(body), publishEnv);
+    }
   });
+}
+
+let xOAuthManagerInstance;
+function xOAuthManager() {
+  if (xOAuthManagerInstance) return xOAuthManagerInstance;
+  const { db } = getSocialAdmin();
+  xOAuthManagerInstance = createXOAuthManager({
+    collection: db.collection('socialOAuthConnections'),
+    stateCollection: db.collection('socialOAuthStates'),
+    clientId: process.env.X_OAUTH_CLIENT_ID || '',
+    redirectUri: process.env.X_OAUTH_REDIRECT_URI || '',
+    encryptionKey: process.env.X_OAUTH_ENCRYPTION_KEY || ''
+  });
+  return xOAuthManagerInstance;
 }
 
 function callHistoryStore() {
@@ -112,6 +139,36 @@ const clientIp = req => {
   return String(req.socket.remoteAddress || 'unknown').slice(0, 64);
 };
 const readBody = (req, limit = MAX_BODY) => readJsonBody(req, limit);
+
+async function readRawBody(req, limit = 16 * 1024) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) {
+      const error = new Error('Request body is too large');
+      error.statusCode = 413;
+      throw error;
+    }
+    chunks.push(Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+function validTwilioStatusSignature(req, rawBody) {
+  const authToken = process.env.TWILIO_AUTH_TOKEN || '';
+  const publicOrigin = String(process.env.PUBLIC_ORIGIN || '').replace(/\/$/, '');
+  if (!authToken || !publicOrigin.startsWith('https://')) return false;
+  const params = new URLSearchParams(rawBody);
+  const fields = [...params.entries()].sort(([a], [b]) => a.localeCompare(b));
+  let signed = publicOrigin + String(req.url || '');
+  for (const [key, value] of fields) signed += key + value;
+  const expected = createHmac('sha1', authToken).update(signed, 'utf8').digest('base64');
+  const supplied = String(req.headers['x-twilio-signature'] || '');
+  const left = Buffer.from(expected);
+  const right = Buffer.from(supplied);
+  return left.length === right.length && timingSafeEqual(left, right);
+}
 
 async function askProviderDirect(provider, prompt) {
   if (provider === 'openai') {
@@ -245,6 +302,27 @@ function createSession(ownerName) {
 const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/health') return json(res, 200, { ok: true, service: 'Shraddha AI secure device relay', activeSessions: sessions.size });
   const routePath = String(req.url || '').split('?')[0];
+  if (req.method === 'POST' && routePath === '/api/webhooks/twilio/status') {
+    try {
+      const rawBody = await readRawBody(req);
+      if (!validTwilioStatusSignature(req, rawBody)) return json(res, 403, { error: 'Invalid Twilio webhook signature' });
+      const params = new URLSearchParams(rawBody);
+      const messageSid = params.get('MessageSid') || '';
+      const messageStatus = (params.get('MessageStatus') || params.get('SmsStatus') || '').toLowerCase();
+      const errorCode = params.get('ErrorCode') || '';
+      if (!/^SM[0-9a-f]{32}$/i.test(messageSid) ||
+          !['accepted', 'queued', 'sending', 'sent', 'delivered', 'read', 'undelivered', 'failed'].includes(messageStatus) ||
+          (errorCode && !/^\d{1,10}$/.test(errorCode))) {
+        return json(res, 400, { error: 'Invalid Twilio status payload' });
+      }
+      const { db } = getSocialAdmin();
+      const store = createDurableMessageReplayGuard({ collection: db.collection('messageSendRequests') });
+      const updated = await store.recordProviderStatus(messageSid, messageStatus, errorCode);
+      return json(res, 200, { ok: true, matched: updated });
+    } catch (error) {
+      return json(res, error.statusCode || 503, { error: String(error.message || 'Webhook processing failed').slice(0, 200) });
+    }
+  }
   if (AI_ROUTES.has(routePath)) {
     if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
     const ip = clientIp(req);
@@ -349,10 +427,16 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, revoked: targetId });
     }
     if (req.method === 'POST' && req.url === '/api/messages/send') {
+      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
       const body = await readBody(req, 16 * 1024);
       let intent;
       try { intent = validateMessageSendIntent(body); }
       catch (error) { return json(res, 400, { error: error.message }); }
+      // Validate the bounded, non-sensitive request shape before requiring Firebase
+      // identity. Invalid requests get a deterministic 400; valid sends still require
+      // a verified owner identity before any durable claim or provider operation.
+      try { await authorizedMessageSenderUid(req); }
+      catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Message sender authorization failed').slice(0, 240) }); }
       let messageReplayGuard;
       try {
         const { db } = getSocialAdmin();
@@ -383,9 +467,14 @@ const server = http.createServer(async (req, res) => {
         await messageReplayGuard.markFailed(intent.requestId, intent.fingerprint);
         return json(res, 503, { error: intent.channel === 'whatsapp' ? 'TWILIO_WHATSAPP_FROM is not configured' : 'TWILIO_SMS_FROM is not configured' });
       }
+      const publicOrigin = String(process.env.PUBLIC_ORIGIN || '').replace(/\/$/, '');
+      if (!publicOrigin.startsWith('https://')) {
+        await messageReplayGuard.markFailed(intent.requestId, intent.fingerprint);
+        return json(res, 503, { error: 'PUBLIC_ORIGIN must be an HTTPS origin to enable signed delivery status callbacks.' });
+      }
       const destination = intent.channel === 'whatsapp' ? `whatsapp:${intent.to}` : intent.to;
       const source = intent.channel === 'whatsapp' ? (from.startsWith('whatsapp:') ? from : `whatsapp:${from}`) : from;
-      const form = new URLSearchParams({ To: destination, From: source, Body: intent.text });
+      const form = new URLSearchParams({ To: destination, From: source, Body: intent.text, StatusCallback: publicOrigin + '/api/webhooks/twilio/status' });
       let upstream;
       try {
         upstream = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(process.env.TWILIO_ACCOUNT_SID)}/Messages.json`, {
@@ -399,7 +488,7 @@ const server = http.createServer(async (req, res) => {
         });
       } catch {
         await messageReplayGuard.markUnknown(intent.requestId, intent.fingerprint);
-        return json(res, 502, { error: 'Messaging provider outcome is unknown; check provider status before retrying with the same request.' });
+        return json(res, 502, { error: 'Messaging provider outcome is unknown; check provider status before retrying with the same request.', reason: 'provider_outcome_unknown', duplicate: true });
       }
       const response = await upstream.json().catch(() => ({}));
       if (!upstream.ok || !response.sid) {
@@ -408,14 +497,31 @@ const server = http.createServer(async (req, res) => {
         } else {
           await messageReplayGuard.markFailed(intent.requestId, intent.fingerprint);
         }
-        return json(res, 502, { error: String(response.message || 'Messaging provider rejected the message').slice(0, 240) });
+        return json(res, 502, { error: String(response.message || 'Messaging provider rejected the message').slice(0, 240), reason: upstream.status >= 500 || upstream.ok ? 'provider_outcome_unknown' : 'provider_rejected', duplicate: upstream.status >= 500 || upstream.ok });
       }
-      await messageReplayGuard.markSent(intent.requestId, intent.fingerprint);
+      await messageReplayGuard.markSent(intent.requestId, intent.fingerprint, response.sid);
       return json(res, 200, {
         ok: true, channel: intent.channel, provider: 'twilio', messageId: response.sid,
         providerStatus: response.status || 'accepted', recipient: intent.to,
         deliveryConfirmed: ['delivered', 'read'].includes(String(response.status || '').toLowerCase())
       });
+    }
+    if (req.method === 'POST' && req.url === '/api/messages/status') {
+      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      try { await authorizedMessageSenderUid(req); }
+      catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Message sender authorization failed').slice(0, 240) }); }
+      const body = await readBody(req, 4096);
+      const requestId = typeof body?.requestId === 'string' ? body.requestId : '';
+      if (!/^[A-Za-z0-9_-]{16,80}$/.test(requestId)) return json(res, 400, { error: 'A valid requestId is required' });
+      try {
+        const { db } = getSocialAdmin();
+        const store = createDurableMessageReplayGuard({ collection: db.collection('messageSendRequests') });
+        const status = await store.getStatus(requestId);
+        if (!status) return json(res, 404, { error: 'No message request was found for this ID' });
+        return json(res, 200, { ok: true, requestId, ...status });
+      } catch (error) {
+        return json(res, 503, { error: String(error.message || 'Message status is unavailable').slice(0, 200) });
+      }
     }
     if (req.method === 'POST' && req.url === '/api/plugins/verify') {
       if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
@@ -442,16 +548,102 @@ const server = http.createServer(async (req, res) => {
         return json(res, 400, { error: String(error?.message || 'Plugin action authorization failed').slice(0, 240) });
       }
     }
+    if (req.method === 'POST' && req.url === '/api/social/x/oauth/start') {
+      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      let uid;
+      try { uid = await authorizedSocialPublisherUid(req); }
+      catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Social publisher authorization failed').slice(0, 240) }); }
+      try { return json(res, 200, await xOAuthManager().start(uid)); }
+      catch (error) { return json(res, error.statusCode || 503, { error: String(error.message || 'X OAuth could not start').slice(0, 240) }); }
+    }
+    if (req.method === 'POST' && req.url === '/api/social/x/oauth/status') {
+      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      let uid;
+      try { uid = await authorizedSocialPublisherUid(req); }
+      catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Social publisher authorization failed').slice(0, 240) }); }
+      try { return json(res, 200, await xOAuthManager().status(uid)); }
+      catch (error) { return json(res, error.statusCode || 503, { error: String(error.message || 'X OAuth status unavailable').slice(0, 240) }); }
+    }
+    if (req.method === 'POST' && req.url === '/api/social/x/oauth/disconnect') {
+      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      let uid;
+      try { uid = await authorizedSocialPublisherUid(req); }
+      catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Social publisher authorization failed').slice(0, 240) }); }
+      try { return json(res, 200, await xOAuthManager().disconnect(uid)); }
+      catch (error) { return json(res, error.statusCode || 503, { error: String(error.message || 'X OAuth disconnect failed').slice(0, 240) }); }
+    }
+    if (req.method === 'GET' && req.url.startsWith('/api/social/x/oauth/callback')) {
+      const callbackUrl = new URL(req.url, 'https://shraddha.invalid');
+      try {
+        await xOAuthManager().complete(callbackUrl.searchParams.get('code'), callbackUrl.searchParams.get('state'));
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+        return res.end('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shraddha AI • X connected</title></head><body style="font-family:system-ui;padding:32px;background:#100d20;color:#fff"><h2>X account connected</h2><p>You can return to Shraddha AI and tap CHECK CONNECTION.</p></body></html>');
+      } catch (error) {
+        res.writeHead(400, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+        return res.end('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>X connection failed</title></head><body style="font-family:system-ui;padding:32px;background:#100d20;color:#fff"><h2>X connection failed</h2><p>' + String(error.message || 'Please return to Shraddha AI and try again.').replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch])) + '</p></body></html>');
+      }
+    }
     if (req.method === 'POST' && req.url === '/api/social/publish') {
       if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
-      try { await authorizedSocialPublisherUid(req); }
+      let socialOwnerUid;
+      try { socialOwnerUid = await authorizedSocialPublisherUid(req); }
       catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Social publisher authorization failed').slice(0, 240) }); }
       const body = await readBody(req, 12 * 1024 * 1024);
       let intent;
       try { intent = validatePublishIntent(body); }
       catch (error) { return json(res, 400, { error: error.message }); }
-      try { return json(res, 200, await publishSocialPost(body, intent)); }
-      catch (error) { return json(res, error.statusCode || 502, { error: String(error.message || 'Social publish failed').slice(0, 240), ...(error.details || {}) }); }
+      const requestId = typeof body.requestId === 'string' ? body.requestId : '';
+      if (!isValidSocialPublishRequestId(requestId)) {
+        return json(res, 400, { error: 'A unique requestId is required for duplicate-safe social publishing.' });
+      }
+      const fingerprint = socialPublishFingerprint(intent, body);
+      let replayGuard;
+      try {
+        const { db } = getSocialAdmin();
+        replayGuard = createDurableMessageReplayGuard({ collection: db.collection('socialPublishRequests'), ttlMs: 365 * 24 * 60 * 60 * 1000 });
+      } catch {
+        return json(res, 503, { error: 'Durable social-publish protection is unavailable; no post was submitted.' });
+      }
+      let claim;
+      try { claim = await replayGuard.claim(requestId, fingerprint); }
+      catch {
+        return json(res, 503, { error: 'Could not verify social-publish history; no post was submitted.' });
+      }
+      if (!claim.ok) return json(res, 409, {
+        error: claim.reason === 'already_submitted'
+          ? 'This social post request was already submitted; inspect the platform account before creating a new request.'
+          : claim.reason === 'request_id_conflict'
+            ? 'requestId was already used for different social content.'
+            : 'This social post request is already processing or has an uncertain outcome; do not retry it.',
+        duplicate: true, reason: claim.reason
+      });
+      try {
+        const publishEnv = intent.platform === 'x'
+          ? { ...process.env, X_USER_ACCESS_TOKEN: await xOAuthManager().accessToken(socialOwnerUid) }
+          : process.env;
+        const published = await publishSocialPost(body, intent, publishEnv);
+        try {
+          const receiptSaved = await replayGuard.markSent(requestId, fingerprint);
+          if (!receiptSaved) {
+            // Provider accepted the post; retain the pending claim and local request
+            // key when the durable sent receipt cannot be confirmed.
+            return json(res, 200, { ...published, replayState: 'accepted_receipt_pending' });
+          }
+        } catch {
+          // Provider accepted the post; keep the existing pending claim so a retry
+          // remains blocked even if the durable receipt could not be updated.
+          return json(res, 200, { ...published, replayState: 'accepted_receipt_pending' });
+        }
+        return json(res, 200, published);
+      } catch (error) {
+        // A timeout or interrupted provider response may hide an accepted post.
+        // Conservatively block automatic replay and require account inspection.
+        await replayGuard.markUnknown(requestId, fingerprint).catch(() => false);
+        return json(res, error.statusCode || 502, {
+          error: String(error.message || 'Social publish failed; inspect the platform before retrying.').slice(0, 240),
+          outcome: 'uncertain', automaticRetry: false, ...(error.details || {})
+        });
+      }
     }
     if (req.method === 'POST' && req.url === '/api/social/schedule') {
       if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
@@ -1115,7 +1307,7 @@ wss.on('connection', (ws, ctx) => {
       const messageKind = String(msg.messageKind || '');
       const nonce = String(msg.nonce || '');
       const ciphertext = String(msg.ciphertext || '');
-      if (!target || targetId === deviceId || !['remote_action','remote_action_result','file_transfer_chunk','clipboard_payload','data_share_payload','task_handoff','task_handoff_response'].includes(messageKind) ||
+      if (!target || targetId === deviceId || !['remote_action','remote_action_result','file_transfer_chunk','clipboard_payload','data_share_payload','task_handoff','task_handoff_response','translation_request','translation_response'].includes(messageKind) ||
           !/^[A-Za-z0-9+/]{16,24}={0,2}$/.test(nonce) || ciphertext.length < 22 || ciphertext.length > 3_400_000 ||
           !/^[A-Za-z0-9+/]+=*$/.test(ciphertext)) return;
       if (messageKind === 'remote_action') {
@@ -1161,6 +1353,21 @@ wss.on('connection', (ws, ctx) => {
         if (!/^[A-Za-z0-9_-]{12,64}$/.test(requestId) || !pending ||
             pending.fromDeviceId !== targetId || pending.expiresAt <= Date.now()) return;
         device.pendingTaskHandoffs.delete(requestId);
+      } else if (messageKind === 'translation_request') {
+        const requestId = String(msg.requestId || '');
+        if (!/^[A-Za-z0-9_-]{12,64}$/.test(requestId)) return;
+        target.pendingTranslationRequests ||= new Map();
+        for (const [id, pending] of target.pendingTranslationRequests) {
+          if (pending.expiresAt <= Date.now()) target.pendingTranslationRequests.delete(id);
+        }
+        if (target.pendingTranslationRequests.size >= 20 || target.pendingTranslationRequests.has(requestId)) return;
+        target.pendingTranslationRequests.set(requestId, { fromDeviceId: deviceId, expiresAt: Date.now() + 10 * 60_000 });
+      } else if (messageKind === 'translation_response') {
+        const requestId = String(msg.requestId || '');
+        const pending = device.pendingTranslationRequests?.get(requestId);
+        if (!/^[A-Za-z0-9_-]{12,64}$/.test(requestId) || !pending ||
+            pending.fromDeviceId !== targetId || pending.expiresAt <= Date.now()) return;
+        device.pendingTranslationRequests.delete(requestId);
       }
       send(targetId, JSON.stringify({ type: 'e2e_message', fromDeviceId: deviceId, fromDeviceName: device.name, messageKind, actionId: String(msg.actionId || '').slice(0,64),
         actionKind: String(msg.actionKind || '').slice(0,32), transferId: String(msg.transferId || '').slice(0,64),
@@ -1348,7 +1555,7 @@ wss.on('connection', (ws, ctx) => {
       const target = session.devices.get(targetId);
       const requestId = typeof msg.requestId === 'string' ? msg.requestId : '';
       const transferId = typeof msg.transferId === 'string' ? msg.transferId : '';
-      const name = typeof msg.fileName === 'string' ? msg.fileName.replace(/[\\/\x00-\x1f]/g, '_').slice(0, 120) : '';
+      const name = typeof msg.fileName === 'string' ? msg.fileName.replace(/[\/\x00-\x1f]/g, '_').slice(0, 120) : '';
       // Preserve JSON types; do not coerce strings or booleans into valid numeric manifests.
       const size = msg.sizeBytes, chunks = msg.chunkCount;
       const digest = typeof msg.sha256 === 'string' ? msg.sha256.toLowerCase() : '';

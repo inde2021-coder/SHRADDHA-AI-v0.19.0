@@ -1,11 +1,20 @@
 package `in`.shraddha.ai.cloud
 
+import java.math.BigDecimal
+
 import android.content.Context
+import com.Lia.assistant.voice.VoiceSessionManager
 import `in`.shraddha.ai.brain.EncryptedFeatureStore
 import `in`.shraddha.ai.brain.SecureMemoryVault
 import `in`.shraddha.ai.operator.learning.AppTrainingProfile
 import `in`.shraddha.ai.operator.learning.AppProfileStore
+import `in`.shraddha.ai.operator.learning.WorkflowCheckpoint
+import `in`.shraddha.ai.operator.learning.WorkflowCheckpointPolicy
 import `in`.shraddha.ai.future.ExpertProjectLibrary
+import `in`.shraddha.ai.future.KnowledgeGraph
+import `in`.shraddha.ai.future.KnowledgeGraphCodec
+import `in`.shraddha.ai.future.KnowledgeNode
+import `in`.shraddha.ai.future.PersistentKnowledgeGraph
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -57,8 +66,8 @@ object DeviceRecoveryBundle {
         val memory = SecureMemoryVault(app).load().getOrThrow()
         val project = app.getSharedPreferences("shraddha_projects", Context.MODE_PRIVATE)
             .getString("active_project", "").orEmpty()
-        val graph = app.getSharedPreferences("shraddha_knowledge_graph", Context.MODE_PRIVATE).getString("nodes", "[]").orEmpty()
-        JSONArray(graph)
+        // Export the current encrypted graph, migrating any legacy SharedPreferences data first.
+        val graph = KnowledgeGraphCodec.encode(PersistentKnowledgeGraph(app).load().getOrThrow())
         val twinPrefs = app.getSharedPreferences("shraddha_digital_twin", Context.MODE_PRIVATE)
         val twin = JSONObject()
             .put("name", twinPrefs.getString("name", "").orEmpty())
@@ -67,15 +76,20 @@ object DeviceRecoveryBundle {
         val items = JSONObject()
         records.toSortedMap().forEach { (key, value) -> items.put(key, value) }
         val bundle = JSONObject()
-            .put("version", 2)
-            .put("schema", "shraddha-device-recovery-v2")
+            .put("version", 3)
+            .put("schema", "shraddha-device-recovery-v3")
             .put("createdAt", System.currentTimeMillis())
             .put("items", items)
             .put("memory", memory)
             .put("preferences", JSONObject().put("activeProject", project).put("digitalTwin", twin).put("knowledgeGraph", graph))
             .toString()
-        require(bundle.length <= maxCharacters) {
-            "Selected recovery bundle exceeds the 100 KB Firestore limit; remove older records first."
+        val encoded = bundle.toByteArray(Charsets.UTF_8)
+        try {
+            require(encoded.size <= maxCharacters) {
+                "Selected recovery bundle exceeds the configured ${maxCharacters}-byte limit; remove older records first."
+            }
+        } finally {
+            encoded.fill(0)
         }
         bundle
     }
@@ -90,13 +104,16 @@ object DeviceRecoveryBundle {
             expertProjectCount = parsed.records["expert_project_library"]?.let { JSONArray(it).length() } ?: 0,
             hasMemory = parsed.memory.isNotBlank(),
             hasActiveProject = parsed.activeProject.isNotBlank(),
-            hasKnowledgeGraph = parsed.knowledgeGraph != "[]"
+            hasKnowledgeGraph = decodeKnowledgeGraph(parsed.version, parsed.knowledgeGraph).let {
+                it.allNodes().isNotEmpty() || it.allEdges().isNotEmpty()
+            }
         )
     }
 
     fun restore(context: Context, raw: String): Result<Preview> = runCatching {
         val app = context.applicationContext
         val parsed = parse(raw)
+        val restoredGraph = decodeKnowledgeGraph(parsed.version, parsed.knowledgeGraph)
         val store = EncryptedFeatureStore(app)
         val memoryVault = SecureMemoryVault(app)
         // Migrate legacy profiles first so a restore replaces, rather than merges with, them.
@@ -110,6 +127,8 @@ object DeviceRecoveryBundle {
         val projectPrefs = app.getSharedPreferences("shraddha_projects", Context.MODE_PRIVATE)
         val twinPrefs = app.getSharedPreferences("shraddha_digital_twin", Context.MODE_PRIVATE)
         val graphPrefs = app.getSharedPreferences("shraddha_knowledge_graph", Context.MODE_PRIVATE)
+        val graphStore = PersistentKnowledgeGraph(app)
+        val oldGraphModel = graphStore.load().getOrThrow()
         val localMemoryPrefs = app.getSharedPreferences("shraddha_local_memory", Context.MODE_PRIVATE)
         val oldProject = projectPrefs.getString("active_project", "").orEmpty()
         val oldTwin = JSONObject()
@@ -117,13 +136,33 @@ object DeviceRecoveryBundle {
             .put("language", twinPrefs.getString("language", "Hindi").orEmpty())
             .put("style", twinPrefs.getString("style", "step-by-step").orEmpty())
         val oldMirrorMemory = localMemoryPrefs.getString("notes", "").orEmpty()
-        val oldGraph = graphPrefs.getString("nodes", "[]").orEmpty()
+        val oldGraphPrefs = graphPrefs.all.toMap()
+
+        val safeRecords = parsed.records.mapValues { (key, rawValue) ->
+            if (!key.startsWith("workflow_checkpoint_")) rawValue
+            else {
+                val checkpoint = JSONObject(rawValue)
+                if (checkpoint.optString("state") == "EXECUTING") {
+                    // An in-flight UI action may have completed before the old device stopped.
+                    // Do not make that checkpoint resumable on the replacement device.
+                    checkpoint.put("state", "FAILED")
+                        .put("updatedAt", System.currentTimeMillis())
+                        .put("expectedText", "")
+                        .put("beforeScreenFingerprint", "")
+                        .put("expectedTextAbsentBefore", false)
+                }
+                checkpoint.toString()
+            }
+        }
 
         try {
-            store.replaceAllWithPrefixes(parsed.records, prefixes).getOrThrow()
+            // Recovery must not leave an old live microphone session running against replaced state.
+            VoiceSessionManager.stop()
+            store.replaceAllWithPrefixes(safeRecords, prefixes).getOrThrow()
             check(writeProject(projectPrefs, parsed.activeProject)) { "Could not restore active project preferences" }
             check(writeTwin(twinPrefs, parsed.digitalTwin)) { "Could not restore digital twin preferences" }
-            check(graphPrefs.edit().putString("nodes", parsed.knowledgeGraph).commit()) { "Could not restore knowledge graph" }
+            graphStore.save(restoredGraph).getOrThrow()
+            check(graphPrefs.edit().remove("nodes").commit()) { "Could not clear migrated legacy knowledge graph" }
             if (parsed.memory.isBlank()) {
                 check(memoryVault.clear()) { "Could not clear local encrypted memory" }
                 check(localMemoryPrefs.edit().remove("notes").commit()) { "Could not clear local memory mirror" }
@@ -131,17 +170,43 @@ object DeviceRecoveryBundle {
                 memoryVault.save(parsed.memory).getOrThrow()
                 check(localMemoryPrefs.edit().putString("notes", parsed.memory).commit()) { "Could not update local memory mirror" }
             }
-        } catch (error: Exception) {
-            runCatching { store.replaceAllWithPrefixes(oldRecords, prefixes).getOrThrow() }
-            runCatching { writeProject(projectPrefs, oldProject) }
-            runCatching { writeTwin(twinPrefs, oldTwin) }
-            runCatching { graphPrefs.edit().putString("nodes", oldGraph).commit() }
-            runCatching {
-                if (oldMemory.isBlank()) memoryVault.clear() else memoryVault.save(oldMemory).getOrThrow()
-                if (oldMirrorMemory.isBlank()) localMemoryPrefs.edit().remove("notes").commit()
-                else localMemoryPrefs.edit().putString("notes", oldMirrorMemory).commit()
+        } catch (restoreFailure: Exception) {
+            // Try every rollback independently. A failed store must not prevent the remaining
+            // snapshots from being restored, and the caller must see any incomplete recovery.
+            val rollbackFailures = mutableListOf<String>()
+            fun rollbackStep(label: String, action: () -> Unit) {
+                try {
+                    action()
+                } catch (rollbackError: Exception) {
+                    rollbackFailures += "$label: ${rollbackError.message ?: rollbackError::class.java.simpleName}"
+                }
             }
-            throw error
+
+            rollbackStep("recovery records") { store.replaceAllWithPrefixes(oldRecords, prefixes).getOrThrow() }
+            rollbackStep("active project") {
+                check(writeProject(projectPrefs, oldProject)) { "Could not restore active project preferences" }
+            }
+            rollbackStep("digital twin") {
+                check(writeTwin(twinPrefs, oldTwin)) { "Could not restore digital twin preferences" }
+            }
+            rollbackStep("knowledge graph") { graphStore.save(oldGraphModel).getOrThrow() }
+            rollbackStep("legacy graph preferences") { restorePreferences(graphPrefs, oldGraphPrefs) }
+            rollbackStep("local memory") {
+                if (oldMemory.isBlank()) check(memoryVault.clear()) { "Could not restore the previous empty encrypted memory" }
+                else memoryVault.save(oldMemory).getOrThrow()
+                val mirrorRestored = if (oldMirrorMemory.isBlank()) {
+                    localMemoryPrefs.edit().remove("notes").commit()
+                } else {
+                    localMemoryPrefs.edit().putString("notes", oldMirrorMemory).commit()
+                }
+                check(mirrorRestored) { "Could not restore the local memory mirror" }
+            }
+            val rollbackSummary = if (rollbackFailures.isEmpty()) {
+                "Previous device data was restored successfully."
+            } else {
+                "Rollback was incomplete: " + rollbackFailures.joinToString("; ")
+            }
+            throw IllegalStateException("Device recovery restore failed. $rollbackSummary", restoreFailure)
         }
         Preview(
             version = parsed.version,
@@ -151,16 +216,36 @@ object DeviceRecoveryBundle {
             expertProjectCount = parsed.records["expert_project_library"]?.let { JSONArray(it).length() } ?: 0,
             hasMemory = parsed.memory.isNotBlank(),
             hasActiveProject = parsed.activeProject.isNotBlank(),
-            hasKnowledgeGraph = parsed.knowledgeGraph != "[]"
+            hasKnowledgeGraph = decodeKnowledgeGraph(parsed.version, parsed.knowledgeGraph).let { it.allNodes().isNotEmpty() || it.allEdges().isNotEmpty() }
         )
     }
 
     private fun parse(raw: String): Parsed {
         require(raw.isNotBlank() && raw.length <= MAX_BUNDLE_CHARS) { "Recovery bundle is empty or too large" }
+        val encoded = raw.toByteArray(Charsets.UTF_8)
+        try {
+            require(encoded.size <= MAX_BUNDLE_CHARS) { "Recovery bundle exceeds the UTF-8 size limit" }
+        } finally {
+            encoded.fill(0)
+        }
         val root = JSONObject(raw)
-        val version = root.optInt("version", -1)
-        require(version == 1 || version == 2) { "Unsupported recovery bundle version" }
-        val sourceItems = root.optJSONObject("items") ?: error("Recovery bundle is missing its records")
+        val versionValue = root.opt("version")
+        require(versionValue is Number && versionValue.toDouble().isFinite() &&
+            versionValue.toDouble() % 1.0 == 0.0) { "Recovery bundle version must be a whole number." }
+        val version = versionValue.toInt()
+        require(version in 1..3) { "Unsupported recovery bundle version" }
+        if (root.has("createdAt") && !root.isNull("createdAt")) {
+            val createdAt = root.opt("createdAt")
+            val timestamp = (createdAt as? Number)?.toDouble()
+            require(timestamp != null && timestamp.isFinite() && timestamp > 0.0 &&
+                timestamp % 1.0 == 0.0 &&
+                timestamp <= System.currentTimeMillis().toDouble() + 86_400_000.0) {
+                "Recovery bundle creation timestamp is invalid or more than 24 hours in the future."
+            }
+        }
+        val itemsValue = root.opt("items")
+        require(itemsValue is JSONObject) { "Recovery bundle is missing its records" }
+        val sourceItems = itemsValue
         require(sourceItems.length() <= 1000) { "Recovery bundle contains too many records" }
         val records = linkedMapOf<String, String>()
         val keys = sourceItems.keys()
@@ -170,36 +255,105 @@ object DeviceRecoveryBundle {
             require(value is String) { "Recovery record '$key' is not text" }
             val allowed = if (version == 1) key in legacyV1Keys else prefixes.any { key.startsWith(it) }
             require(allowed) { "Recovery bundle contains an unapproved key: $key" }
-            if (version == 2) validateRecord(key, value)
+            if (version in 2..3) validateRecord(key, value)
             else if (key in setOf("person_directory", "kids_care_log", "task_inbox")) JSONArray(value)
             else if (key == "kids_profile" && value.isNotBlank()) JSONObject(value)
-            if (version == 2) records[key] = value
+            if (version in 2..3) records[key] = value
             else if (key !in setOf("workflow_checkpoint", "active_project", "digital_twin")) records[key] = value
         }
 
-        val memory = root.optString("memory", "")
+        val memoryValue = root.opt("memory")
+        require(memoryValue == null || memoryValue is String) { "Recovery memory section must be text" }
+        val memory = memoryValue as? String ?: ""
         var project = ""
         var twin = JSONObject().put("name", "").put("language", "Hindi").put("style", "step-by-step")
         var graph = "[]"
-        if (version == 2) {
-            require(root.optString("schema") == "shraddha-device-recovery-v2") { "Recovery bundle schema mismatch" }
+        if (version in 2..3) {
+            val expectedSchema = if (version == 3) "shraddha-device-recovery-v3" else "shraddha-device-recovery-v2"
+            require(root.strictString("schema", "") == expectedSchema) { "Recovery bundle schema mismatch" }
             val preferences = root.optJSONObject("preferences") ?: error("Recovery preferences are missing")
-            project = preferences.optString("activeProject", "")
-            twin = preferences.optJSONObject("digitalTwin") ?: error("Digital twin preferences are malformed")
-            graph = preferences.optString("knowledgeGraph", "[]")
-            JSONArray(graph)
+            val projectValue = preferences.opt("activeProject")
+            require(projectValue == null || projectValue is String) { "Active project backup must be text" }
+            project = projectValue as? String ?: ""
+            val twinValue = preferences.opt("digitalTwin")
+            require(twinValue is JSONObject) { "Digital twin preferences are malformed" }
+            twin = twinValue
+            twin.strictString("name", "")
+            twin.strictString("language", "Hindi")
+            twin.strictString("style", "step-by-step")
+            val graphValue = preferences.opt("knowledgeGraph")
+            require(graphValue == null || graphValue is String) { "Knowledge graph backup must be text" }
+            graph = graphValue as? String ?: if (version == 3) "" else "[]"
             require(graph.length <= 80_000) { "Knowledge graph is too large" }
             require(project.length <= 100_000) { "Active project is too large" }
         } else {
-            project = sourceItems.optString("active_project", "")
-            val oldTwin = sourceItems.optString("digital_twin", "")
+            val projectValue = sourceItems.opt("active_project")
+            require(projectValue == null || projectValue is String) { "Legacy active project backup must be text" }
+            project = projectValue as? String ?: ""
+            val oldTwinValue = sourceItems.opt("digital_twin")
+            require(oldTwinValue == null || oldTwinValue is String) { "Legacy digital twin backup must be text" }
+            val oldTwin = oldTwinValue as? String ?: ""
             if (oldTwin.isNotBlank()) twin = JSONObject(oldTwin)
         }
+        if (project.isNotBlank()) JSONObject(project)
+        decodeKnowledgeGraph(version, graph)
         require(memory.length <= 16_000) { "Recovered memory exceeds the supported limit" }
         require(twin.optString("name").length <= 100 && twin.optString("language").length <= 40 && twin.optString("style").length <= 80) {
             "Digital twin preferences are invalid"
         }
         return Parsed(version, records, memory, project, twin, graph)
+    }
+
+    private fun decodeKnowledgeGraph(version: Int, raw: String): KnowledgeGraph {
+        if (version >= 3) return KnowledgeGraphCodec.decode(raw)
+        val legacy = JSONArray(raw)
+        require(legacy.length() <= KnowledgeGraph.MAX_NODES) { "Knowledge graph contains too many notes" }
+        val graph = KnowledgeGraph()
+        val ids = hashSetOf<String>()
+        for (index in 0 until legacy.length()) {
+            val item = legacy.getJSONObject(index)
+            val id = item.strictString("id", "").ifBlank { "legacy-$index" }
+            val label = item.strictString("label", "")
+            val kind = item.strictString("kind", "Note")
+            val note = item.strictString("note", "")
+            val updatedAt = (if (item.has("updatedAt") && !item.isNull("updatedAt")) {
+                item.strictLong("updatedAt", 0L)
+            } else {
+                item.strictLong("updated", System.currentTimeMillis())
+            }).takeIf { it > 0L } ?: System.currentTimeMillis()
+            require(id == id.trim() && ids.add(id)) { "Legacy knowledge graph contains a duplicate or malformed note ID" }
+            require(label.isNotBlank() && label.length <= 160 && kind.length <= 40 && note.length <= 1_000) {
+                "Legacy knowledge graph contains an invalid note"
+            }
+            graph.upsert(KnowledgeNode(id, label, kind, note, updatedAt))
+        }
+        return graph
+    }
+
+    private fun restorePreferences(
+        preferences: android.content.SharedPreferences,
+        snapshot: Map<String, *>
+    ) {
+        val editor = preferences.edit().clear()
+        snapshot.forEach { (key, value) ->
+            when (value) {
+                is String -> editor.putString(key, value)
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+                is Float -> editor.putFloat(key, value)
+                is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+                else -> error("Unsupported preference value while restoring recovery bundle")
+            }
+        }
+        check(editor.commit()) { "Could not restore previous recovery preferences" }
+    }
+
+    /** Validates only the explicitly user-owned people/care/task records for portable backup. */
+    fun validatePortableUserRecords(records: Map<String, String>): Result<Unit> = runCatching {
+        val allowed = setOf("person_directory", "kids_profile", "kids_care_log", "task_inbox")
+        require(records.keys.all { it in allowed }) { "Backup contains an unapproved device user-data key." }
+        records.forEach { (key, value) -> validateRecord(key, value) }
     }
 
     private fun validateRecord(key: String, value: String) {
@@ -219,12 +373,21 @@ object DeviceRecoveryBundle {
             key.startsWith("workflow_checkpoint_") -> {
                 require(key.matches(Regex("workflow_checkpoint_[a-f0-9]{32}")))
                 val checkpoint = JSONObject(value)
-                require(checkpoint.optString("packageName").isNotBlank())
-                require(checkpoint.optString("workflowName").isNotBlank())
-                require(checkpoint.optString("workflowHash").matches(Regex("[a-f0-9]{64}")))
-                val total = checkpoint.optInt("totalSteps", -1)
-                require(total in 1..100 && checkpoint.optInt("nextStep", -1) in 0..total)
-                require(checkpoint.optString("state") in setOf("READY", "PAUSED", "WAITING_CONFIRMATION", "EXECUTING", "FAILED"))
+                val snapshot = WorkflowCheckpoint(
+                    packageName = checkpoint.optString("packageName"),
+                    workflowName = checkpoint.optString("workflowName"),
+                    workflowHash = checkpoint.optString("workflowHash"),
+                    nextStep = checkpoint.optInt("nextStep", -1),
+                    totalSteps = checkpoint.optInt("totalSteps", -1),
+                    state = checkpoint.optString("state"),
+                    expectedText = checkpoint.optString("expectedText"),
+                    beforeScreenFingerprint = checkpoint.optString("beforeScreenFingerprint"),
+                    expectedTextAbsentBefore = checkpoint.optBoolean("expectedTextAbsentBefore", false),
+                    updatedAt = checkpoint.optLong("updatedAt")
+                )
+                require(WorkflowCheckpointPolicy.isValid(snapshot)) {
+                    "Workflow checkpoint contains invalid identity, progress, or recovery evidence."
+                }
             }
             key.startsWith("app_profile_") -> {
                 require(key.matches(Regex("app_profile_[a-f0-9]{32}")))
@@ -249,4 +412,24 @@ object DeviceRecoveryBundle {
             .putString("language", twin.optString("language", "Hindi"))
             .putString("style", twin.optString("style", "step-by-step"))
             .commit()
+}
+
+private fun JSONObject.strictString(key: String, default: String): String {
+    if (!has(key) || isNull(key)) return default
+    val value = opt(key)
+    require(value is String) { "Recovery field '$key' must be text." }
+    return value
+}
+
+private fun JSONObject.strictLong(key: String, default: Long): Long {
+    if (!has(key) || isNull(key)) return default
+    val value = opt(key)
+    require(value is Number) { "Recovery field '$key' must be a whole number." }
+    return try {
+        BigDecimal(value.toString()).longValueExact()
+    } catch (_: ArithmeticException) {
+        throw IllegalArgumentException("Recovery field '$key' must be a whole number within the supported range.")
+    } catch (_: NumberFormatException) {
+        throw IllegalArgumentException("Recovery field '$key' must be a whole number.")
+    }
 }

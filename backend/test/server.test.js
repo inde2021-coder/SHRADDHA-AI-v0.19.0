@@ -130,7 +130,7 @@ test('provider catalog exposes only safe configuration, model and capability met
   assert.equal(JSON.stringify(body).includes('sk-test-openai-key'), false);
 });
 
-test('SMS and WhatsApp relay requires exact preview, E.164 recipient and a unique request ID', async () => {
+test('SMS and WhatsApp relay validates intent before requiring Firebase owner identity', async () => {
   const endpoint = `${baseUrl}/api/messages/send`;
   const headers = { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` };
   const base = { channel: 'whatsapp', to: '+919876543210', text: 'नमस्ते', preview: 'नमस्ते', confirmed: true, requestId: 'message_request_123456' };
@@ -146,24 +146,15 @@ test('SMS and WhatsApp relay requires exact preview, E.164 recipient and a uniqu
   assert.equal(invalidNumber.status, 400);
   assert.match((await invalidNumber.json()).error, /E.164/i);
 
-  const missingDurableStore = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(base) });
-  assert.equal(missingDurableStore.status, 503);
-  assert.match((await missingDurableStore.json()).error, /Durable message-send protection/);
-  const repeatedWithoutStore = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(base) });
-  assert.equal(repeatedWithoutStore.status, 503);
-  assert.match((await repeatedWithoutStore.json()).error, /Durable message-send protection/);
-
-  const conflictingIdWithoutStore = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify({ ...base, text: 'different message', preview: 'different message' }) });
-  assert.equal(conflictingIdWithoutStore.status, 503);
-
-  const smsWithoutStore = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify({ ...base, channel: 'sms', requestId: 'message_request_123458' }) });
-  assert.equal(smsWithoutStore.status, 503);
-
   const previewMismatch = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify({ ...base, requestId: 'message_request_123459', preview: 'edited preview' }) });
   assert.equal(previewMismatch.status, 400);
   assert.match((await previewMismatch.json()).error, /exact recipient and message preview/);
-});
 
+  // A valid intent must still stop at the verified Firebase owner boundary.
+  const validButUnauthenticated = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(base) });
+  assert.equal(validButUnauthenticated.status, 401);
+  assert.match((await validButUnauthenticated.json()).error, /Firebase user ID token/i);
+});
 test('Edesy call bridge readiness is private and reports missing external provisioning honestly', async () => {
   const denied = await fetch(`${baseUrl}/api/telephony/edesy/status`);
   assert.equal(denied.status, 401);
@@ -839,6 +830,84 @@ test('switching to master-only immediately revokes old member grants and blocks 
         socket.terminate();
         return Promise.resolve();
       }
+      return new Promise(resolve => { socket.once('close', resolve); socket.close(); });
+    });
+    await Promise.all(closes);
+  }
+});
+
+test('paired-PC translation requests and replies require a matching pending request', async () => {
+  const ownerResponse = await fetch(`${baseUrl}/api/device/session`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.221' },
+    body: JSON.stringify({ deviceName: 'Translation Phone' })
+  });
+  const owner = await ownerResponse.json();
+  const memberResponse = await fetch(`${baseUrl}/api/device/join`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.222' },
+    body: JSON.stringify({ deviceName: 'Translation PC', pairingCode: owner.pairingCode })
+  });
+  const member = await memberResponse.json();
+  const wsBase = baseUrl.replace(/^http/, 'ws');
+  const connect = pair => new WebSocket(`${wsBase}/ws?sessionId=${encodeURIComponent(pair.sessionId)}&deviceId=${encodeURIComponent(pair.deviceId)}`, {
+    headers: { authorization: `Bearer ${pair.deviceToken}` }
+  });
+  const phoneSocket = connect(owner), pcSocket = connect(member);
+  const waitEncrypted = (socket, kind) => nextWsMessage(socket, data => {
+    try { const msg = JSON.parse(data.toString()); return msg.type === 'e2e_message' && msg.messageKind === kind; }
+    catch { return false; }
+  });
+  try {
+    await Promise.all([once(phoneSocket, 'open'), once(pcSocket, 'open')]);
+    const requestId = 'translate_req_123456';
+    const ciphertext = Buffer.alloc(32, 11).toString('base64').replace(/=+$/, '');
+    const requestPromise = waitEncrypted(pcSocket, 'translation_request');
+    phoneSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: member.deviceId, messageKind: 'translation_request',
+      requestId, nonce: Buffer.alloc(12, 11).toString('base64').replace(/=+$/, ''), ciphertext
+    }));
+    const [request] = await requestPromise;
+    const forwardedRequest = JSON.parse(request.toString());
+    assert.equal(forwardedRequest.requestId, requestId);
+    assert.equal(forwardedRequest.fromDeviceId, owner.deviceId);
+    assert.equal(forwardedRequest.ciphertext, ciphertext);
+
+    let duplicateForwarded = false;
+    const onDuplicate = data => {
+      try { if (JSON.parse(data.toString()).messageKind === 'translation_request') duplicateForwarded = true; } catch {}
+    };
+    pcSocket.on('message', onDuplicate);
+    phoneSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: member.deviceId, messageKind: 'translation_request',
+      requestId, nonce: Buffer.alloc(12, 12).toString('base64').replace(/=+$/, ''), ciphertext
+    }));
+    await new Promise(resolve => setTimeout(resolve, 150));
+    pcSocket.off('message', onDuplicate);
+    assert.equal(duplicateForwarded, false, 'duplicate translation requests must be blocked');
+
+    const responsePromise = waitEncrypted(phoneSocket, 'translation_response');
+    pcSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: owner.deviceId, messageKind: 'translation_response',
+      requestId, nonce: Buffer.alloc(12, 13).toString('base64').replace(/=+$/, ''), ciphertext
+    }));
+    const [response] = await responsePromise;
+    assert.equal(JSON.parse(response.toString()).requestId, requestId);
+
+    let unsolicitedForwarded = false;
+    const onUnsolicited = data => {
+      try { if (JSON.parse(data.toString()).messageKind === 'translation_response') unsolicitedForwarded = true; } catch {}
+    };
+    phoneSocket.on('message', onUnsolicited);
+    pcSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: owner.deviceId, messageKind: 'translation_response',
+      requestId: 'unknown_translate_123', nonce: Buffer.alloc(12, 14).toString('base64').replace(/=+$/, ''), ciphertext
+    }));
+    await new Promise(resolve => setTimeout(resolve, 150));
+    phoneSocket.off('message', onUnsolicited);
+    assert.equal(unsolicitedForwarded, false, 'unsolicited translation replies must be blocked');
+  } finally {
+    const closes = [phoneSocket, pcSocket].map(socket => {
+      if (socket.readyState === WebSocket.CLOSED) return Promise.resolve();
+      if (socket.readyState === WebSocket.CONNECTING) { socket.terminate(); return Promise.resolve(); }
       return new Promise(resolve => { socket.once('close', resolve); socket.close(); });
     });
     await Promise.all(closes);

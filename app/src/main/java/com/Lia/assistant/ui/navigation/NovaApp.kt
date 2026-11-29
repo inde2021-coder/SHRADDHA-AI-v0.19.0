@@ -18,8 +18,10 @@ import androidx.navigation.compose.rememberNavController
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.forge.ForgeController
+import com.Lia.assistant.agent.social.SocialShareHandoff
 import com.Lia.assistant.ui.screens.about.AboutScreen
 import com.Lia.assistant.ui.screens.agents.AgentCouncilScreen
+import com.Lia.assistant.ui.screens.agents.OfflineTaskHandoffScreen
 import com.Lia.assistant.ui.screens.chat.ChatScreen
 import com.Lia.assistant.ui.screens.debug.DebugScreen
 import com.Lia.assistant.ui.screens.devices.DeviceCenterScreen
@@ -38,7 +40,11 @@ import com.Lia.assistant.ui.screens.privacy.PrivacyScreen
 import com.Lia.assistant.ui.screens.profile.ProfileScreen
 import com.Lia.assistant.ui.screens.plugins.PluginManagerScreen
 import com.Lia.assistant.ui.screens.social.SocialPublishingScreen
+import com.Lia.assistant.ui.screens.social.YouTubePublishScreen
+import com.Lia.assistant.ui.screens.appbuilder.AppBuilderStudioScreen
+import com.Lia.assistant.ui.screens.cad.CadExportScreen
 import com.Lia.assistant.ui.screens.phone.PhoneCallAgentScreen
+import com.Lia.assistant.ui.screens.phone.CommunicationHubScreen
 import com.Lia.assistant.ui.screens.quickactions.QuickActionsScreen
 import com.Lia.assistant.ui.screens.settings.SettingsScreen
 import com.Lia.assistant.ui.screens.settings.ApiKeysScreen
@@ -46,7 +52,9 @@ import com.Lia.assistant.ui.screens.voice.VoiceScreen
 import com.Lia.assistant.ui.screens.vision.VisualLensScreen
 import com.Lia.assistant.ui.screens.vision.ArMappingScreen
 import com.Lia.assistant.ui.screens.brain.OfflineModelScreen
+import com.Lia.assistant.ui.screens.brain.PeopleMemoryScreen
 import com.Lia.assistant.ui.screens.smarthome.SmartHomeScreen
+import com.Lia.assistant.ui.screens.smarthome.MatterCommissioningScreen
 import com.Lia.assistant.ui.theme.ShraddhaTheme
 import com.Lia.assistant.ui.theme.LocalBottomBarInset
 import com.Lia.assistant.ui.theme.nightSky
@@ -63,6 +71,14 @@ fun NovaApp(appState: NovaAppState) {
 
     val bottomBarRoutes = setOf("home", "chat", "history", "settings")
     val showBottomBar = currentRoute in bottomBarRoutes
+
+    // Android share-sheet media is imported privately before this route opens.
+    LaunchedEffect(SocialShareHandoff.openPublisher) {
+        if (SocialShareHandoff.openPublisher) {
+            navController.navigate("social_publisher") { launchSingleTop = true }
+            SocialShareHandoff.consumePublisherRequest()
+        }
+    }
 
     // Reactively observe ForgeController.pendingOpen
     LaunchedEffect(ForgeController.pendingOpen) {
@@ -108,7 +124,9 @@ fun NovaApp(appState: NovaAppState) {
                     composable("visual_lens") { VisualLensScreen(navController) }
                     composable("ar_mapping") { ArMappingScreen(navController) }
                     composable("offline_model") { OfflineModelScreen(navController) }
+                    composable("people_memory") { PeopleMemoryScreen(navController) }
                     composable("smart_home") { SmartHomeScreen(navController) }
+                    composable("matter_commissioning") { MatterCommissioningScreen(navController) }
                     composable("quick_actions") { QuickActionsScreen(navController) }
                     composable("profile") { ProfileScreen(navController, appState) }
                     composable("personality") { PersonalityScreen(navController, appState) }
@@ -118,6 +136,7 @@ fun NovaApp(appState: NovaAppState) {
                     composable("about") { AboutScreen(navController) }
                     composable("debug") { DebugScreen(navController) }
                     composable("forge") { ForgeScreen(navController) }
+                    composable("offline_task_handoff") { OfflineTaskHandoffScreen(navController) }
                     composable("agent_council") {
                         AgentCouncilScreen(
                             onBack = { navController.popBackStack() },
@@ -125,6 +144,7 @@ fun NovaApp(appState: NovaAppState) {
                         )
                     }
                     composable("phone_call_agent") { PhoneCallAgentScreen(navController) }
+                    composable("communication_hub") { CommunicationHubScreen(navController) }
                     composable("device_center") { DeviceCenterScreen(navController) }
                     composable("expert_studio") { ExpertStudioScreen(navController) }
                     composable("engineering_workbench") { EngineeringWorkbenchScreen(navController) }
@@ -132,6 +152,9 @@ fun NovaApp(appState: NovaAppState) {
                     composable("data_vault") { DataVaultScreen(navController) }
                     composable("plugins") { PluginManagerScreen(navController) }
                     composable("social_publisher") { SocialPublishingScreen(navController) }
+                    composable("youtube_publisher") { YouTubePublishScreen(navController) }
+                    composable("cad_export") { CadExportScreen(navController) }
+                    composable("app_builder") { AppBuilderStudioScreen() }
 
                     // Flavor-specific routes (e.g. accessibility disclosure in direct)
                     registerAccessibilityDisclosureRoute(navController)

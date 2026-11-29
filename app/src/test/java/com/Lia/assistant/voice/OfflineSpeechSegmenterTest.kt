@@ -4,9 +4,8 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OfflineSpeechSegmenterTest {
-    private fun pcm(samples: Int): ByteArray = ByteArray(samples * 2).also { bytes ->
+    private fun pcm(samples: Int, value: Int = 8_000): ByteArray = ByteArray(samples * 2).also { bytes ->
         for (i in 0 until samples) {
-            val value = 8_000
             bytes[i * 2] = (value and 0xff).toByte()
             bytes[i * 2 + 1] = ((value shr 8) and 0xff).toByte()
         }
@@ -14,34 +13,40 @@ class OfflineSpeechSegmenterTest {
 
     @Test fun ambientSilenceDoesNotAccumulateSamples() {
         val segmenter = OfflineSpeechSegmenter()
-        repeat(200) { assertNull(segmenter.accept(pcm(320), 0.0f)) }
+        repeat(200) { assertNull(segmenter.accept(pcm(320, 0), 0.0f)) }
         assertEquals(0, segmenter.bufferedSampleCount())
     }
 
-    @Test fun speechAndNineSilenceChunksProduceOneBoundedSegment() {
+    @Test fun naturalPausesDoNotCloseSentenceTooEarly() {
         val segmenter = OfflineSpeechSegmenter()
         assertNull(segmenter.accept(pcm(4_000), 0.1f))
-        repeat(8) {
-            assertNull(segmenter.accept(pcm(320), 0.0f))
-        }
-        val completed = segmenter.accept(pcm(320), 0.0f)
+        repeat(49) { assertNull(segmenter.accept(pcm(320, 0), 0.0f)) }
+        assertEquals(4_000 + (49 * 320), segmenter.bufferedSampleCount())
+        val completed = segmenter.accept(pcm(320, 0), 0.0f)
         assertNotNull(completed)
-        assertEquals(6_880, completed!!.size)
-        assertEquals(0, segmenter.bufferedSampleCount())
+        assertEquals(4_000 + (50 * 320), completed!!.size)
     }
 
-    @Test fun maximumDurationClipsAndClosesTheSegment() {
-        val segmenter = OfflineSpeechSegmenter(maxSamples = 8_000, minSpeechSamples = 1)
-        val completed = segmenter.accept(pcm(10_000), 0.1f)
+    @Test fun recognizesQuietSpeechAboveTheLoweredNoiseThreshold() {
+        val segmenter = OfflineSpeechSegmenter()
+        assertNull(segmenter.accept(pcm(4_000, 400), 0.0122f))
+        repeat(49) { assertNull(segmenter.accept(pcm(320, 0), 0.0f)) }
+        val completed = segmenter.accept(pcm(320, 0), 0.0f)
         assertNotNull(completed)
-        assertEquals(8_000, completed!!.size)
+        assertEquals(4_000 + (50 * 320), completed!!.size)
+    }
+    @Test fun maximumDurationClipsAndClosesTheSegmentAtSixtySeconds() {
+        val segmenter = OfflineSpeechSegmenter()
+        val completed = segmenter.accept(pcm(16_000 * 60 + 10_000), 0.1f)
+        assertNotNull(completed)
+        assertEquals(16_000 * 60, completed!!.size)
         assertEquals(0, segmenter.bufferedSampleCount())
     }
 
     @Test fun shortNoiseSegmentIsDiscardedAfterSilence() {
-        val segmenter = OfflineSpeechSegmenter(minSpeechSamples = 1_000)
+        val segmenter = OfflineSpeechSegmenter(silenceChunksToEnd = 25, minSpeechSamples = 1_000)
         assertNull(segmenter.accept(pcm(100), 0.1f))
-        repeat(9) { assertNull(segmenter.accept(pcm(20), 0.0f)) }
+        repeat(25) { assertNull(segmenter.accept(pcm(20, 0), 0.0f)) }
         assertEquals(0, segmenter.bufferedSampleCount())
     }
 

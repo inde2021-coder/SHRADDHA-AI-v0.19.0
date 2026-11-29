@@ -58,6 +58,8 @@ fun SmartHomeScreen(navController: NavController) {
     var baseUrl by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
     var entities by remember { mutableStateOf(emptyList<HomeAssistantGateway.Entity>()) }
+    var matterEntities by remember { mutableStateOf(emptyList<HomeAssistantGateway.Entity>()) }
+    var matterDiscoveryAvailable by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<HomeAssistantGateway.Entity?>(null) }
     var pendingService by remember { mutableStateOf("") }
     var temperature by remember { mutableStateOf("24") }
@@ -65,7 +67,6 @@ fun SmartHomeScreen(navController: NavController) {
     fun reportStatus(message: String) { scope.launch { status = message } }
     var busy by remember { mutableStateOf(false) }
     var showConfirm by remember { mutableStateOf(false) }
-
     fun refresh() {
         busy = true
         scope.launch {
@@ -96,30 +97,71 @@ fun SmartHomeScreen(navController: NavController) {
                 }
             }, enabled = !busy && baseUrl.isNotBlank() && token.length >= 16, modifier = Modifier.fillMaxWidth())
             NovaButton(text = "REFRESH DEVICES", onClick = { refresh() }, enabled = !busy, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
+            NovaButton(text = "DISCOVER COMMISSIONED MATTER DEVICES", onClick = {
+                busy = true
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) { gateway.listMatterEntities() }
+                    result.onSuccess {
+                        matterEntities = it
+                        matterDiscoveryAvailable = true
+                        status = if (it.isEmpty()) "No supported Matter entities are registered. Pair devices in Home Assistant first."
+                            else "Discovered ${it.size} commissioned Matter entities."
+                    }.onFailure {
+                        status = it.localizedMessage ?: "Matter discovery failed. Check Home Assistant WebSocket access."
+                    }
+                    busy = false
+                }
+            }, enabled = !busy, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
+            NovaButton(text = "OPEN NATIVE MATTER QR / CODE SETUP", onClick = {
+                navController.navigate("matter_commissioning")
+            }, enabled = !busy, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
+            Text("Google Play services opens the native Matter QR scanner or accepts a manual setup code, then commissions the device to this phone's Android fabric. Share it to another ecosystem through Android Settings when supported, then refresh Home Assistant discovery.", color = colors.textSecondary)
             NovaButton(text = "FORGET CONNECTION", onClick = {
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { gateway.clearConfig() }
-                    result.onSuccess { entities = emptyList(); selected = null; status = "Encrypted smart-home credentials cleared." }
+                    result.onSuccess { entities = emptyList(); matterEntities = emptyList(); matterDiscoveryAvailable = false; selected = null; status = "Encrypted smart-home credentials cleared." }
                         .onFailure { status = it.localizedMessage ?: "Could not clear credentials." }
                 }
             }, type = NovaButtonType.TEXT)
         }
+        if (matterDiscoveryAvailable) {
+            NovaGlassCard {
+                Text("COMMISSIONED MATTER DEVICES", color = colors.accent)
+                if (matterEntities.isEmpty()) {
+                    Text("No supported Matter entities found. Pair devices through Home Assistant's Matter integration, then discover again.", color = colors.textSecondary)
+                }
+                matterEntities.forEach { entity ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text(entity.name, color = colors.textPrimary)
+                            Text("${entity.entityId} • ${entity.state}", color = colors.textSecondary)
+                        }
+                        NovaButton(text = "Control", onClick = { selected = entity }, type = NovaButtonType.TEXT)
+                    }
+                }
+            }
+        }
         NovaGlassCard {
             Text("SUPPORTED DEVICES", color = colors.accent)
+            Text("Matter devices को ऊपर दिए native Google Play services QR/code flow से इस phone के Android fabric में commission करें। Android Settings से supported ecosystems के साथ share करने के बाद Home Assistant integration में add करें; फिर यहाँ supported light, switch, fan, climate, cover और read-only sensor entities दिखाई देंगी।", color = colors.textSecondary)
             if (entities.isEmpty()) Text("No devices loaded. Connect and refresh.", color = colors.textSecondary)
             entities.forEach { entity ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
                         Text(entity.name, color = colors.textPrimary)
-                        Text("${entity.entityId} • ${entity.state}", color = colors.textSecondary)
+                        val reading = entity.state + if (entity.unit.isNotBlank()) " ${entity.unit}" else ""
+                        Text("${entity.entityId} • $reading", color = colors.textSecondary)
+                        if (entity.deviceClass.isNotBlank()) {
+                            Text(entity.deviceClass.replace('_', ' '), color = colors.textSecondary)
+                        }
                     }
-                    NovaButton(text = if (selected?.entityId == entity.entityId) "Selected" else "Control", onClick = { selected = entity }, type = NovaButtonType.TEXT)
+                    NovaButton(text = if (selected?.entityId == entity.entityId) "Selected" else if (entity.domain in setOf("light", "switch", "fan", "climate", "cover")) "Control" else "Details", onClick = { selected = entity }, type = NovaButtonType.TEXT)
                 }
             }
         }
         selected?.let { entity ->
             NovaGlassCard {
-                Text("CONTROL • ${entity.name}", color = colors.accent)
+                Text((if (entity.domain in setOf("light", "switch", "fan", "climate", "cover")) "CONTROL" else "SENSOR DETAILS") + " • ${entity.name}", color = colors.accent)
                 when (entity.domain) {
                     "light", "switch", "fan" -> listOf("turn_on", "turn_off", "toggle").forEach { service ->
                         NovaButton(text = service.replace('_', ' ').uppercase(), onClick = { pendingService = service; showConfirm = true }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
@@ -131,6 +173,7 @@ fun SmartHomeScreen(navController: NavController) {
                         OutlinedTextField(value = temperature, onValueChange = { temperature = it.filter { ch -> ch.isDigit() || ch == '.' }.take(5) }, label = { Text("Temperature °C (16–30)") })
                         NovaButton(text = "SET TEMPERATURE", onClick = { pendingService = "set_temperature"; showConfirm = true }, modifier = Modifier.fillMaxWidth())
                     }
+                    else -> Text("Read-only sensor • this entity can be observed but not controlled from Shraddha AI.", color = colors.textSecondary)
                 }
             }
         }
@@ -169,7 +212,7 @@ fun SmartHomeScreen(navController: NavController) {
             }, type = NovaButtonType.TEXT)
         }
         NovaGlassCard { Text(status, color = colors.textSecondary) }
-        Text("This build uses the HTTPS Home Assistant REST adapter with explicit per-action confirmation and a service allowlist. MQTT, Matter commissioning and vendor-specific local radios need their respective broker/hardware adapters; they are not falsely shown as connected.", color = colors.textSecondary)
+        Text("Matter QR commissioning uses Google Play services and the phone's Android fabric. Sharing to Google Home or Home Assistant is a separate multi-admin/integration step. All device-control actions still require explicit confirmation and an allowlisted service.", color = colors.textSecondary)
     }
     if (mqttConfirm) {
         AlertDialog(onDismissRequest = { mqttConfirm = false }, title = { Text("Confirm MQTT command") },

@@ -1,0 +1,57 @@
+package `in`.shraddha.ai.operator.website
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AkkpsPageInventoryTest {
+    @Test
+    fun aiMappingPayloadContainsOnlyModuleAndSafeFieldLabels() {
+        val fields = JSONArray()
+            .put(JSONObject().put("label", "Farmer Name").put("name", "farmer_123")
+                .put("id", "record_987").put("value", "Ram Sharma").put("required", true)
+                .put("tag", "input").put("type", "text"))
+            .put(JSONObject().put("label", "Password").put("value", "do-not-send")
+                .put("required", false).put("tag", "input").put("type", "password"))
+            .put(JSONObject().put("label", "Village").put("value", "Jabalpur")
+                .put("required", false).put("tag", "input").put("type", "text"))
+
+        val payload = AkkpsPageInventory.aiMappingPage("farmers", fields)
+        val safeFields = payload.optJSONArray("fields") ?: JSONArray()
+        assertEquals("FARMERS", payload.optString("title"))
+        assertEquals(2, safeFields.length())
+        assertFalse(payload.toString().contains("Ram Sharma"))
+        assertFalse(payload.toString().contains("Jabalpur"))
+        assertFalse(payload.toString().contains("farmer_123"))
+        assertFalse(payload.toString().contains("record_987"))
+        assertFalse(payload.toString().contains("do-not-send"))
+        assertFalse(payload.toString().contains("value"))
+        assertTrue(safeFields.optJSONObject(0)?.has("label") == true)
+        assertFalse(safeFields.optJSONObject(0)?.has("name") == true)
+    }
+
+    @Test
+    fun summaryContainsOnlyStructureCountsAndModuleTitle() {
+        val page = JSONObject()
+            .put("title", "FARMERS")
+            .put("modules", JSONArray().put(JSONObject().put("label", "Farmers").put("path", "/runner/farmers")))
+            .put("actions", JSONArray().put(JSONObject().put("label", "Create")))
+            .put("forms", JSONArray().put(JSONObject().put("index", 0)))
+            .put("tables", JSONArray().put(JSONObject().put("index", 0)))
+            .put("fieldLabels", JSONArray()
+                .put(JSONObject().put("label", "Farmer Name").put("required", true))
+                .put(JSONObject().put("label", "Village").put("required", false)))
+
+        val summary = AkkpsPageInventory.summary(page)
+        assertTrue(summary.contains("FARMERS"))
+        assertTrue(summary.contains("Modules: 1"))
+        assertTrue(summary.contains("Forms: 1"))
+        assertTrue(summary.contains("Tables: 1"))
+        assertTrue(summary.contains("Visible fields: 2"))
+        assertTrue(summary.contains("Required: 1"))
+        assertFalse(summary.contains("Ram"))
+    }
+}

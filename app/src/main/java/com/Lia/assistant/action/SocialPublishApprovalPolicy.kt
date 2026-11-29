@@ -2,12 +2,13 @@ package com.Lia.assistant.action
 
 /** Exact-preview guard for the text-only social publishing endpoints. */
 object SocialPublishApprovalPolicy {
-    private val platforms = setOf("telegram", "mastodon", "bluesky", "linkedin")
+    private val platforms = setOf("telegram", "mastodon", "bluesky", "linkedin", "x")
 
     fun maxCharacters(platform: String): Int = when (platform.trim().lowercase()) {
         "bluesky" -> 300
         "linkedin" -> 3000
         "telegram", "mastodon" -> 5000
+        "x" -> 280
         else -> 0
     }
 
@@ -19,7 +20,7 @@ object SocialPublishApprovalPolicy {
         }
         if (text.isBlank()) return "Post text is required"
         // Bluesky counts Unicode code points; the other backend adapters enforce JS string length.
-        val length = if (normalizedPlatform == "bluesky") text.codePointCount(0, text.length) else text.length
+        val length = if (normalizedPlatform in setOf("bluesky", "x")) text.codePointCount(0, text.length) else text.length
         if (length > maxCharacters(normalizedPlatform)) return "Post exceeds the selected platform character limit"
         return null
     }

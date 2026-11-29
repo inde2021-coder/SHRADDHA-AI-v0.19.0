@@ -1,0 +1,100 @@
+package `in`.shraddha.ai.link
+
+import org.json.JSONObject
+import java.net.URI
+
+/**
+ * Versioned evidence envelope shared by Android and the Windows companion.
+ *
+ * Authentication proves who sent the report. This contract separately binds the report
+ * to one action and one observed target-application state. It does not turn a relay ACK
+ * or a companion assertion into Android-side independent verification.
+ */
+object RemoteActionEvidenceContract {
+    const val VERSION = 1
+    private val actionIdPattern = Regex("[A-Za-z0-9_-]{12,64}")
+    private val fingerprintPattern = Regex("[a-fA-F0-9]{64}")
+    private val allowedSources = setOf("windows_accessibility", "windows_browser_dom")
+    private val allowedKinds = setOf(
+        "VISIBLE_STATE_CHANGED", "MESSAGE_VISIBLE_IN_TARGET", "SENT_ITEM_VISIBLE",
+        "FORM_SUBMISSION_CONFIRMED", "RECORD_ID_CONFIRMED", "UPLOAD_RESPONSE_CONFIRMED",
+        "POST_RELOAD_STATE_CONFIRMED"
+    )
+
+    data class Evidence(
+        val actionId: String,
+        val actionKind: String,
+        val targetApplication: String,
+        val targetWindow: String,
+        val source: String,
+        val kind: String,
+        val observedAtEpochMs: Long,
+        val beforeFingerprint: String,
+        val afterFingerprint: String,
+        val stateSummary: String,
+        val recordId: String = "",
+        val parentRecordId: String = ""
+    )
+
+    fun requiresTargetEvidence(operation: String): Boolean =
+        operation in setOf(
+            "upload_document", "upload_boundary_kml", "reopen_plot_after_boundary_upload",
+            "add_awd_row", "fill_awd_row", "autocomplete", "activate_map_tool"
+        )
+
+    fun parse(payload: JSONObject, expectedActionId: String, expectedActionKind: String): Evidence? {
+        val raw = payload.optJSONObject("evidence") ?: return null
+        if (raw.optInt("contract_version", -1) != VERSION) return null
+        val evidence = Evidence(
+            actionId = raw.optString("action_id"),
+            actionKind = raw.optString("action_kind"),
+            targetApplication = raw.optString("target_application").trim(),
+            targetWindow = raw.optString("target_window").trim(),
+            source = raw.optString("source"),
+            kind = raw.optString("kind"),
+            observedAtEpochMs = raw.optLong("observed_at_epoch_ms", -1L),
+            beforeFingerprint = raw.optString("before_fingerprint"),
+            afterFingerprint = raw.optString("after_fingerprint"),
+            stateSummary = raw.optString("state_summary"),
+            recordId = raw.optString("record_id"),
+            parentRecordId = raw.optString("parent_record_id")
+        )
+        val now = System.currentTimeMillis()
+        val evidenceTimeFresh = evidence.observedAtEpochMs in (now - 10 * 60 * 1000L)..(now + 2 * 60 * 1000L)
+        val approvedTarget = runCatching {
+            val uri = URI(evidence.targetApplication)
+            uri.scheme.equals("https", ignoreCase = true) &&
+                uri.host?.lowercase() in setOf("akkps.ngo", "www.akkps.ngo") &&
+                uri.userInfo == null && uri.port in setOf(-1, 443) &&
+                (uri.path == "/runner" || uri.path.startsWith("/runner/"))
+        }.getOrDefault(false)
+        return evidence.takeIf {
+            approvedTarget && it.source == "windows_browser_dom" &&
+                it.actionId == expectedActionId && actionIdPattern.matches(it.actionId) &&
+                it.actionKind == expectedActionKind && it.actionKind.length in 1..32 &&
+                it.targetApplication.length in 1..200 && it.targetWindow.length in 1..240 &&
+                it.source in allowedSources && it.kind in allowedKinds &&
+                evidenceTimeFresh &&
+                fingerprintPattern.matches(it.beforeFingerprint) &&
+                fingerprintPattern.matches(it.afterFingerprint) &&
+                it.beforeFingerprint != it.afterFingerprint &&
+                it.stateSummary.isNotBlank() && it.stateSummary.length <= 1000 &&
+                it.recordId.length <= 160 && it.parentRecordId.length <= 160
+        }
+    }
+
+    fun toJson(evidence: Evidence): JSONObject = JSONObject()
+        .put("contract_version", VERSION)
+        .put("action_id", evidence.actionId)
+        .put("action_kind", evidence.actionKind)
+        .put("target_application", evidence.targetApplication)
+        .put("target_window", evidence.targetWindow)
+        .put("source", evidence.source)
+        .put("kind", evidence.kind)
+        .put("observed_at_epoch_ms", evidence.observedAtEpochMs)
+        .put("before_fingerprint", evidence.beforeFingerprint)
+        .put("after_fingerprint", evidence.afterFingerprint)
+        .put("state_summary", evidence.stateSummary)
+        .put("record_id", evidence.recordId)
+        .put("parent_record_id", evidence.parentRecordId)
+}

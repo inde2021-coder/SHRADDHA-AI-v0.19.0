@@ -2,6 +2,8 @@ package com.Lia.assistant.action
 
 import android.content.Context
 import com.Lia.assistant.data.VoiceGatewaySettings
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -19,13 +21,57 @@ object ProviderMessageClient {
         val duplicate: Boolean,
         val reason: String,
         override val message: String
-    ) : Exception(message)
+    ) : Exception(message) {
+        val requiresManualReview: Boolean
+            get() = duplicate || httpStatus == 502 || reason == "provider_outcome_unknown"
+    }
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
         .callTimeout(30, TimeUnit.SECONDS)
         .build()
+
+    data class DeliveryStatus(
+        val state: String,
+        val providerStatus: String,
+        val providerErrorCode: String,
+        val updatedAt: Long
+    )
+
+    suspend fun getStatus(context: Context, requestId: String): Result<DeliveryStatus> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(Regex("^[A-Za-z0-9_-]{16,80}$").matches(requestId)) { "Invalid message request ID." }
+            val config = VoiceGatewaySettings.get(context.applicationContext)
+            require(config.readError == null && config.baseUrl.startsWith("https://") && config.gatewayToken.isNotBlank()) {
+                "Secure messaging gateway is not configured."
+            }
+            val owner = FirebaseAuth.getInstance().currentUser
+                ?: error("Sign in with the authorized owner account to check delivery status.")
+            val idToken = owner.getIdToken(false).await().token
+                ?: error("Could not obtain Firebase owner identity token.")
+            val payload = JSONObject().put("requestId", requestId).toString()
+                .toRequestBody("application/json".toMediaType())
+            val request = Request.Builder()
+                .url(config.baseUrl.trimEnd('/') + "/api/messages/status")
+                .header("Authorization", "Bearer " + config.gatewayToken)
+                .header("X-Firebase-ID-Token", idToken)
+                .post(payload)
+                .build()
+            client.newCall(request).execute().use { response ->
+                val body = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrElse { JSONObject() }
+                check(response.isSuccessful && body.optBoolean("ok")) {
+                    body.optString("error").ifBlank { "Could not retrieve message status (HTTP " + response.code + ")." }
+                }
+                DeliveryStatus(
+                    state = body.optString("state"),
+                    providerStatus = body.optString("providerStatus"),
+                    providerErrorCode = body.optString("providerErrorCode"),
+                    updatedAt = body.optLong("updatedAt")
+                )
+            }
+        }
+    }
 
     suspend fun send(
         context: Context,
@@ -44,9 +90,13 @@ object ProviderMessageClient {
             require(Regex("^[A-Za-z0-9_-]{16,80}$").matches(requestId)) { "Message request ID is invalid." }
             val config = VoiceGatewaySettings.get(context.applicationContext)
             require(config.readError == null) { config.readError ?: "Gateway settings could not be read." }
-            require(config.baseUrl.isNotBlank() && config.gatewayToken.isNotBlank()) {
-                "Configure the HTTPS Voice Gateway to use provider-based messaging."
+            require(config.baseUrl.startsWith("https://") && config.gatewayToken.isNotBlank()) {
+                "Configure a secure HTTPS Voice Gateway to use provider-based messaging."
             }
+            val owner = FirebaseAuth.getInstance().currentUser
+                ?: error("Sign in with the authorized Shraddha owner account before sending messages.")
+            val firebaseIdToken = owner.getIdToken(false).await().token
+                ?: error("Could not obtain the signed-in owner's Firebase identity token.")
             require(approval.consume(channel, recipientE164, exactMessage, requestId, System.currentTimeMillis())) {
                 "A fresh, exact, one-time user confirmation is required for this recipient and message."
             }
@@ -62,17 +112,24 @@ object ProviderMessageClient {
             val request = Request.Builder()
                 .url(config.baseUrl.trimEnd('/') + "/api/messages/send")
                 .header("Authorization", "Bearer ${config.gatewayToken}")
+                .header("X-Firebase-ID-Token", firebaseIdToken)
                 .post(payload)
                 .build()
-            client.newCall(request).execute().use { response ->
-                val raw = response.body?.string().orEmpty()
+            val response = try {
+                client.newCall(request).execute()
+            } catch (error: java.io.IOException) {
+                throw SendFailure(502, true, "provider_outcome_unknown",
+                    "Network outcome is unknown. Check provider status before attempting another send.")
+            }
+            response.use {
+                val raw = it.body?.string().orEmpty()
                 val body = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
-                if (!response.isSuccessful || !body.optBoolean("ok")) {
+                if (!it.isSuccessful || !body.optBoolean("ok")) {
                     throw SendFailure(
-                        httpStatus = response.code,
+                        httpStatus = it.code,
                         duplicate = body.optBoolean("duplicate"),
                         reason = body.optString("reason"),
-                        message = body.optString("error").ifBlank { "Provider send failed (HTTP ${response.code})." }
+                        message = body.optString("error").ifBlank { "Provider send failed (HTTP " + it.code + ")." }
                     )
                 }
                 require(body.optString("recipient") == recipientE164 && body.optString("channel") == channel) {

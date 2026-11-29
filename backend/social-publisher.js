@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { pinnedHttpsJsonRequest } from './pinned-https.js';
+import { publishXImagePost, publishXVideoOrGifPost } from './x-media-publisher.js';
 
 import {
   validateBlueskyCredentials, validateLinkedInAuthor, validateLinkedInVersion,
@@ -15,7 +16,10 @@ function fail(status, message, extra = {}) {
 
 /** Provider publisher shared by immediate and scheduled posts. */
 export async function publishSocialPost(body, intent, env = process.env, dependencies = {}) {
-  if (body.mediaBase64 !== undefined && !['telegram', 'mastodon'].includes(intent.platform)) {
+  if (intent.platform === 'youtube') {
+    fail(400, 'YouTube video uploads use the direct resumable publisher; generic social posts cannot publish YouTube videos.');
+  }
+  if (body.mediaBase64 !== undefined && !['telegram', 'mastodon', 'x'].includes(intent.platform)) {
     fail(400, 'Media publishing is not enabled for this platform.');
   }
   if (body.mediaBase64 !== undefined && intent.platform === 'telegram' && intent.text.length > 1024) {
@@ -168,6 +172,36 @@ export async function publishSocialPost(body, intent, env = process.env, depende
       if (error.statusCode) throw error;
       fail(502, 'Bluesky service could not be reached');
     }
+  }
+
+  if (intent.platform === 'x' && body.mediaBase64 !== undefined) {
+    if (intent.mediaKind === 'video' || intent.mediaKind === 'gif') return publishXVideoOrGifPost(body, intent, env);
+    return publishXImagePost(body, intent, env);
+  }
+
+  if (intent.platform === 'x') {
+    const accessToken = env.X_USER_ACCESS_TOKEN || '';
+    if (accessToken.length < 20 || accessToken.length > 8192 || /\s/.test(accessToken)) {
+      fail(503, 'X_USER_ACCESS_TOKEN must be configured as an OAuth 2.0 user access token with tweet.write permission');
+    }
+    let upstream;
+    try {
+      upstream = await fetch('https://api.x.com/2/tweets', {
+        redirect: 'error',
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + accessToken, 'content-type': 'application/json' },
+        signal: AbortSignal.timeout(20000),
+        body: JSON.stringify({ text: intent.text })
+      });
+    } catch {
+      fail(502, 'X publish outcome is unknown; inspect the X account before creating another request');
+    }
+    const result = await upstream.json().catch(() => ({}));
+    const postId = result.data?.id;
+    if (!upstream.ok || typeof postId !== 'string') {
+      fail(502, result.errors?.[0]?.message || 'X did not accept the post', { status: upstream.status });
+    }
+    return { ok: true, platform: 'x', postId, url: 'https://x.com/i/web/status/' + postId, confirmedPreview: true };
   }
 
   if (intent.platform === 'linkedin') {

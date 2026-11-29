@@ -7,7 +7,7 @@ import org.junit.Test
 
 class SocialPublishApprovalPolicyTest {
     @Test fun supportsOnlyConfiguredTextPlatforms() {
-        listOf("telegram", "mastodon", "bluesky", "linkedin").forEach { platform ->
+        listOf("telegram", "mastodon", "bluesky", "linkedin", "x").forEach { platform ->
             assertNull(SocialPublishApprovalPolicy.validate(platform, "TEXT_POST", "Hello"))
         }
         assertTrue(SocialPublishApprovalPolicy.validate("instagram", "TEXT_POST", "Hello") != null)
@@ -22,6 +22,13 @@ class SocialPublishApprovalPolicyTest {
         assertTrue(SocialPublishApprovalPolicy.validate("linkedin", "CREATE_POST", "😀".repeat(1501)) != null)
         assertNull(SocialPublishApprovalPolicy.validate("mastodon", "TEXT_POST", "😀".repeat(2500)))
         assertTrue(SocialPublishApprovalPolicy.validate("telegram", "TEXT_POST", "😀".repeat(2501)) != null)
+    }
+
+    @Test fun enforcesXTextCharacterLimitByUnicodeCodePoint() {
+        assertNull(SocialPublishApprovalPolicy.validate("x", "TEXT_POST", "x".repeat(280)))
+        assertTrue(SocialPublishApprovalPolicy.validate("x", "TEXT_POST", "x".repeat(281)) != null)
+        assertNull(SocialPublishApprovalPolicy.validate("x", "TEXT_POST", "😀".repeat(280)))
+        assertTrue(SocialPublishApprovalPolicy.validate("x", "TEXT_POST", "😀".repeat(281)) != null)
     }
 
     @Test fun rejectsMediaAndUnsupportedActions() {

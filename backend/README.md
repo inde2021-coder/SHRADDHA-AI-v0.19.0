@@ -39,15 +39,18 @@ Automatic routing requires a deployed gateway and at least one provider API key.
 
 ## Authorized social publishing
 
-`POST /api/social/publish` is protected by the gateway token and rate limit. It supports Telegram Bot API, Mastodon, Bluesky and LinkedIn text posts. The Android voice tool uses draft-first mode, exact preview approval and can cancel an in-flight request. The backend independently requires `confirmed: true` and an exact `preview === text` match.
+`POST /api/social/publish` is protected by the gateway token, Firebase owner identity and rate limit. It supports Telegram Bot API and Mastodon text/image/video posts, Bluesky, LinkedIn and X text posts, Facebook Page image/video posts, and Instagram professional-account Feed/Reel/Story publishing. The Android Social Publisher and voice tool use exact-preview approval; publishing requests require a stable request ID and a Firestore-backed replay claim before provider dispatch. An ambiguous provider result is not automatically retried. Scheduled posts are owner-scoped in Firestore and dispatched by the authenticated scheduler workflow.
 
 Server-only configuration:
 - Telegram: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
 - Mastodon: `MASTODON_BASE_URL`, `MASTODON_ACCESS_TOKEN`, optional `MASTODON_VISIBILITY` (defaults to `unlisted`).
 - Bluesky: `BLUESKY_IDENTIFIER` and `BLUESKY_APP_PASSWORD`.
 - LinkedIn: `LINKEDIN_ACCESS_TOKEN`, `LINKEDIN_AUTHOR_URN` and `LINKEDIN_VERSION`.
+- X: `X_OAUTH_CLIENT_ID`, `X_OAUTH_REDIRECT_URI` and `X_OAUTH_ENCRYPTION_KEY`. Configure an X OAuth 2.0 public client with Authorization Code + PKCE and register the exact HTTPS callback `/api/social/x/oauth/callback`. Required scopes: `tweet.read tweet.write users.read media.write offline.access`. Tokens are stored encrypted in the owner-scoped Firestore socialOAuthConnections collection and refreshed server-side.
+- Facebook: `FACEBOOK_PAGE_ID`, `FACEBOOK_PAGE_ACCESS_TOKEN` and `META_GRAPH_API_VERSION`.
+- Instagram: `INSTAGRAM_ACCOUNT_ID`, `INSTAGRAM_ACCESS_TOKEN` and `META_GRAPH_API_VERSION`.
 
-The Mastodon host must be a public HTTPS origin. Tokens are never returned to the app or logged. This connector does not implement media upload, Instagram, Facebook, YouTube, or X publishing. Telegram bot posting is limited to the configured destination; Mastodon account scopes and visibility remain subject to the token owner's grants.
+The Mastodon host must be a public HTTPS origin. X supports text posts, JPEG/PNG image attachments, MP4 video and GIF uploads (bounded to 8 MiB in this app flow). The Android app opens the X consent page, then checks connection state with the gateway. Tokens are never returned to the app or logged. YouTube video publishing uses the separate Android resumable uploader. Telegram bot posting is limited to the configured destination; Mastodon account scopes and visibility remain subject to the token owner's grants.
 
 
 ## Visual Lens analysis modes

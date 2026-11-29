@@ -1,4 +1,4 @@
-# Shraddha AI — Free Local Voice Mode (Hindi/English)
+# Shraddha AI — Free Local Voice Mode (Hindi, Sanskrit, Marathi and English)
 
 ## Goal
 
@@ -29,13 +29,28 @@ Provide a voice-assistant path that does not require a paid speech API, paid Gem
 4. Make the PC state explicit: paired, local models ready, microphone permission, voice output ready. If the PC is offline, offer phone-only mode where available.
 5. PC-local processing must not call cloud AI providers. The existing PC-local GGUF path already avoids cloud inference for its offline action; extend it to conversational voice only after the relay protocol and consent boundaries are implemented.
 
+## Android local branded voice output
+
+Android now has an optional sherpa-onnx Piper/VITS playback runtime. It accepts a user-selected local voice pack folder containing:
+
+- `model.onnx`
+- `model.onnx.json`
+- `tokens.txt`
+- `espeak-ng-data/`
+- `voice-pack.json` with `voice_name: "Shraddha"`, matching `language: "hi"`, `"mr"`, `"sa"` or `"en"`, a non-empty `license` field, and `authorized_use: true`
+- `LICENSE` containing the applicable license terms
+
+The manifest is a user declaration, not cryptographic proof of model origin, voice identity, or rights. In the Voice screen, import the Hindi, Marathi, Sanskrit and/or English local voice pack using the language-specific import controls. The pack is copied into app-private storage, size-bounded, and its model SHA-256 fingerprint is recorded and checked again before synthesis. This fingerprint detects later file changes; it does not authenticate the publisher, prove the model is a unique Shraddha voice, or establish a license. Use only a model you are authorized to use.
+
+Hindi, Marathi, Sanskrit and predominantly English answers are spoken locally only when the matching language pack is installed. The Android runtime does not download voice weights automatically; the user must import a properly licensed compatible pack for each language. No Google/Android TTS or cloud fallback is invoked by this local playback path. English input recognition remains limited by the currently selected Indic ASR model.
+
 ## Required product behavior
 
 - Add a distinct **Free Local Voice** mode alongside **Cloud Voice**. Free Local Voice must not ask for `GATEWAY_TOKEN`, Gemini API key, paid STT key, or hosted TTS URL.
 - Do not disable text chat, Groq, or other configured AI providers when Secure Voice Backend is missing.
 - Do not silently switch from local processing to cloud processing. Ask for explicit opt-in before any cloud fallback.
 - Show model download size, language, license, source, checksum, device/PC requirements and storage before downloading.
-- Support Hindi and English; report a missing language model clearly rather than silently switching language.
+- Support Hindi, Marathi, Sanskrit and English where the matching local ASR/TTS packs are installed; report a missing language model clearly rather than silently switching language.
 - Never log raw microphone audio, transcripts, API keys or personal speech content.
 - Preserve the existing foreground microphone permission and privacy indicators. Stop recording and release audio resources when the user ends the session.
 - Do not claim that a stock Piper voice is a unique Shraddha identity. A branded voice requires a properly licensed voice model and documented rights/consent.
@@ -52,7 +67,7 @@ Provide a voice-assistant path that does not require a paid speech API, paid Gem
 ## Acceptance criteria
 
 - With no backend URL, gateway token, Gemini key, or paid speech key configured, the user can still enter Free Local Voice when the local phone/PC prerequisites are satisfied.
-- Local mode produces a Hindi and English transcript and spoken response without any network request to a speech/AI provider.
+- Local mode produces a transcript and spoken response for each installed and validated language pack without any network request to a speech/AI provider.
 - Airplane-mode test passes for phone-only local mode; PC-paired mode is clearly labeled as requiring the local pairing network.
 - Cloud mode remains available as an explicit separate choice.
 - Missing model, unsupported language, PC offline, permission denied and low-storage states show actionable errors and never crash.

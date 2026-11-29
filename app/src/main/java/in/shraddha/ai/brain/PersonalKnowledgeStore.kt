@@ -239,6 +239,89 @@ class PersonalKnowledgeStore(context: Context) {
         }
     }
 
+    /** Portable user-data export. Imported examples remain approval-gated after restore. */
+    @Synchronized
+    fun exportForBackup(): Result<JSONObject> = runCatching {
+        val backup = JSONObject()
+            .put("version", 1)
+            .put("timeline", JSONArray().apply { readEvents().forEach { e ->
+                put(JSONObject().put("id", e.id).put("title", e.title).put("category", e.category)
+                    .put("timestamp", e.timestamp).put("note", e.note))
+            } })
+            .put("approvedSkills", JSONArray().apply { readSkills().forEach { e ->
+                put(JSONObject().put("id", e.id).put("skill", e.skill).put("input", e.input)
+                    .put("approvedOutput", e.approvedOutput).put("approvedAt", e.approvedAt))
+            } })
+            .put("routines", JSONArray().apply { readRoutines().forEach { e ->
+                put(JSONObject().put("id", e.id).put("title", e.title).put("trigger", e.trigger)
+                    .put("actionSummary", e.actionSummary).put("enabled", e.enabled)
+                    .put("requiresApproval", e.requiresApproval).put("updatedAt", e.updatedAt))
+            } })
+        validateBackup(backup).getOrThrow()
+        backup
+    }
+
+    @Synchronized
+    fun validateBackup(value: JSONObject): Result<Unit> = runCatching {
+        require(value.optInt("version", -1) == 1) { "Unsupported personal knowledge backup version." }
+        fun array(key: String) = value.optJSONArray(key)
+            ?: error("Personal knowledge backup section '$key' is malformed.")
+        val events = array("timeline")
+        require(events.length() <= MAX_EVENTS)
+        val eventIds = hashSetOf<String>()
+        for (i in 0 until events.length()) {
+            val o = events.getJSONObject(i)
+            val item = TimelineEvent(o.getString("id"), o.getString("title"), o.getString("category"),
+                o.getLong("timestamp"), o.optString("note"))
+            validateEvent(item); require(eventIds.add(item.id)) { "Duplicate personal timeline ID." }
+        }
+        val skills = array("approvedSkills")
+        require(skills.length() <= MAX_SKILL_EXAMPLES)
+        val skillIds = hashSetOf<String>()
+        for (i in 0 until skills.length()) {
+            val o = skills.getJSONObject(i)
+            val item = SkillExample(o.getString("id"), o.getString("skill"), o.getString("input"),
+                o.getString("approvedOutput"), o.getLong("approvedAt"))
+            validateSkill(item); require(skillIds.add(item.id)) { "Duplicate approved skill example ID." }
+        }
+        val routines = array("routines")
+        require(routines.length() <= MAX_ROUTINES)
+        val routineIds = hashSetOf<String>()
+        for (i in 0 until routines.length()) {
+            val o = routines.getJSONObject(i)
+            val item = Routine(o.getString("id"), o.getString("title"), o.getString("trigger"),
+                o.getString("actionSummary"), o.getBoolean("enabled"),
+                o.optBoolean("requiresApproval", true), o.optLong("updatedAt"))
+            validateRoutine(item); require(routineIds.add(item.id)) { "Duplicate routine ID." }
+        }
+    }
+
+    @Synchronized
+    fun restoreFromBackup(value: JSONObject): Result<Unit> = runCatching {
+        validateBackup(value).getOrThrow()
+        val events = (0 until value.getJSONArray("timeline").length()).map { i ->
+            val o = value.getJSONArray("timeline").getJSONObject(i)
+            TimelineEvent(o.getString("id"), o.getString("title"), o.getString("category"),
+                o.getLong("timestamp"), o.optString("note"))
+        }
+        val skills = (0 until value.getJSONArray("approvedSkills").length()).map { i ->
+            val o = value.getJSONArray("approvedSkills").getJSONObject(i)
+            SkillExample(o.getString("id"), o.getString("skill"), o.getString("input"),
+                o.getString("approvedOutput"), o.getLong("approvedAt"))
+        }
+        val routines = (0 until value.getJSONArray("routines").length()).map { i ->
+            val o = value.getJSONArray("routines").getJSONObject(i)
+            Routine(o.getString("id"), o.getString("title"), o.getString("trigger"),
+                o.getString("actionSummary"), o.getBoolean("enabled"),
+                o.optBoolean("requiresApproval", true), o.optLong("updatedAt"))
+        }
+        store.putAll(mapOf(
+            EVENTS_KEY to encodeEvents(events),
+            SKILLS_KEY to encodeSkills(skills),
+            ROUTINES_KEY to encodeRoutines(routines)
+        )).getOrThrow()
+    }
+
     private fun readEvents(): List<TimelineEvent> = parseArray(EVENTS_KEY).map { o ->
         TimelineEvent(o.getString("id"), o.getString("title"), o.getString("category"),
             o.getLong("timestamp"), o.optString("note"))

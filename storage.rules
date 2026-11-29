@@ -8,10 +8,11 @@ service firebase.storage {
         && request.auth.uid == userId
         && backupId.matches('^backup_[0-9]{10,}_[a-f0-9]{8}\\.enc$')
         && request.resource.size > 0
-        && request.resource.size <= 2 * 1024 * 1024
+        && request.resource.size <= 3 * 1024 * 1024
         && request.resource.contentType == 'application/octet-stream'
-        && request.resource.metadata.format == 'AES-256-GCM/PBKDF2-SHA256-v1'
-        && request.resource.metadata.updatedAt.matches('^[0-9]{10,}$');
+        && request.resource.metadata.format == 'AES-256-GCM/PBKDF2-SHA256-v2'
+        && request.resource.metadata.updatedAt.matches('^[0-9]{10,}$')
+        && request.resource.metadata.sha256.matches('^[a-f0-9]{64}$');
       allow delete: if request.auth != null
         && request.auth.uid == userId
         && backupId.matches('^backup_[0-9]{10,}_[a-f0-9]{8}\\.enc$');

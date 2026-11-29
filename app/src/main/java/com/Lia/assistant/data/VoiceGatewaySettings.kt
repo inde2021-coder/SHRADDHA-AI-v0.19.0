@@ -3,13 +3,16 @@ package com.Lia.assistant.data
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.os.SystemClock
 import android.util.Base64
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import org.json.JSONArray
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -29,8 +32,34 @@ object VoiceGatewaySettings {
     private const val PAYLOAD = "config_ciphertext"
     private const val IV = "config_iv"
     private const val ALIAS = "shraddha_voice_gateway_aes_v1"
-    private data class ProviderCache(val baseUrl: String, val tokenHash: Int, val fetchedAt: Long, val providers: Set<String>)
+    private data class ProviderCache(val baseUrl: String, val tokenFingerprint: String, val fetchedAt: Long, val providers: Set<String>, val models: Map<String, String>)
+
+    internal data class ProviderCatalog(val providers: Set<String>, val models: Map<String, String>)
+
+    internal fun parseProviderCatalog(raw: String): ProviderCatalog {
+        val root = JSONObject(raw)
+        val flags = root.optJSONObject("providers") ?: error("Gateway provider status is malformed.")
+        val supported = listOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
+        val providers = supported.filter { provider ->
+            flags.optBoolean(if (provider == "CLAUDE") "anthropic" else provider.lowercase())
+        }.toSet()
+        val models = linkedMapOf<String, String>()
+        val catalog = root.optJSONArray("catalog") ?: JSONArray()
+        for (index in 0 until minOf(catalog.length(), 10)) {
+            val item = catalog.optJSONObject(index) ?: continue
+            val name = item.optString("name").trim().lowercase()
+            val model = item.optString("model").trim()
+            if (name in setOf("gemini", "openai", "groq", "anthropic", "perplexity") &&
+                model.isNotBlank() && model.length <= 160) models[name] = model
+        }
+        return ProviderCatalog(providers, models)
+    }
     @Volatile private var providerCache: ProviderCache? = null
+    private fun tokenFingerprint(token: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(token.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
     private val http = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
@@ -135,20 +164,23 @@ object VoiceGatewaySettings {
 
     /** Checks relay health and authenticates the saved token against provider status. */
     fun testConnection(context: Context): String {
+        `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
         val config = get(context)
         require(config.readError == null) { config.readError ?: "Saved backend settings could not be read." }
         require(config.baseUrl.isNotBlank()) { "Backend URL is missing. Enter the HTTPS backend URL." }
         require(config.gatewayToken.isNotBlank()) { "Gateway token is missing. Enter the server GATEWAY_TOKEN." }
         val base = config.baseUrl.trimEnd('/')
         val healthRequest = Request.Builder().url("$base/health").get().build()
-        http.newCall(healthRequest).execute().use { response ->
+        `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(healthRequest)) { activeCall -> activeCall.execute().use { response ->
             if (!response.isSuccessful) throw IllegalStateException("Backend health check failed (HTTP ${response.code}). Check the URL and deployment.")
             val health = JSONObject(response.body?.string().orEmpty())
             if (!health.optBoolean("ok")) throw IllegalStateException("Backend responded, but its health status is not OK.")
         }
+        }
         val providerRequest = Request.Builder().url("$base/api/ai/providers")
             .header("Authorization", "Bearer ${config.gatewayToken}").get().build()
-        http.newCall(providerRequest).execute().use { response ->
+        `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
+        `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(providerRequest)) { activeCall -> activeCall.execute().use { response ->
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
@@ -166,38 +198,62 @@ object VoiceGatewaySettings {
             if (active.isEmpty()) return "Backend connected and token accepted, but no provider API keys are configured on the server."
             return "Backend connected. Gateway token accepted. Server providers ready: ${active.joinToString(", ")}."
         }
+        }
     }
 
     /** Returns server-side provider keys configured on the HTTPS gateway; null means no gateway. */
     fun configuredProviders(context: Context): Set<String>? {
+        `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
         val config = get(context)
         require(config.readError == null) { config.readError ?: "Gateway settings could not be read." }
         if (config.baseUrl.isBlank() || config.gatewayToken.isBlank()) return null
-        val now = System.currentTimeMillis()
+        val now = SystemClock.elapsedRealtime()
+        val fingerprint = tokenFingerprint(config.gatewayToken)
         val cached = providerCache
-        if (cached != null && cached.baseUrl == config.baseUrl && cached.tokenHash == config.gatewayToken.hashCode() && now - cached.fetchedAt < 30_000L) {
+        val cacheAge = cached?.let { now - it.fetchedAt } ?: Long.MAX_VALUE
+        if (cached != null && cached.baseUrl == config.baseUrl && cached.tokenFingerprint == fingerprint &&
+            cacheAge in 0..30_000L) {
             return cached.providers
         }
         val request = Request.Builder()
             .url(config.baseUrl.trimEnd('/') + "/api/ai/providers")
             .header("Authorization", "Bearer " + config.gatewayToken)
             .get().build()
-        http.newCall(request).execute().use { response ->
+        `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
+        `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(request)) { activeCall -> activeCall.execute().use { response ->
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
                 throw GatewayRequestException(response.code, message.ifBlank { "Cloud provider status failed (HTTP " + response.code + ")." })
             }
-            val flags = JSONObject(raw).optJSONObject("providers") ?: error("Gateway provider status is malformed.")
-            val providers = listOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
-                .filter { provider -> flags.optBoolean(if (provider == "CLAUDE") "anthropic" else provider.lowercase()) }
-                .toSet()
-            providerCache = ProviderCache(config.baseUrl, config.gatewayToken.hashCode(), now, providers)
-            return providers
+            val catalog = parseProviderCatalog(raw)
+            providerCache = ProviderCache(config.baseUrl, fingerprint, now, catalog.providers, catalog.models)
+            return catalog.providers
+        }
         }
     }
 
+    /** Exact model selected by the authenticated gateway for a configured provider. */
+    fun configuredModel(context: Context, provider: String): String? {
+        val normalized = provider.trim().uppercase()
+        if (normalized !in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")) return null
+        val configured = configuredProviders(context) ?: return null
+        if (normalized !in configured) return null
+        val config = get(context)
+        val cache = providerCache ?: return null
+        if (cache.baseUrl != config.baseUrl || cache.tokenFingerprint != tokenFingerprint(config.gatewayToken)) return null
+        val key = if (normalized == "CLAUDE") "anthropic" else normalized.lowercase()
+        return cache.models[key]
+    }
+
     /** Calls a server-side provider over authenticated HTTPS; null means it is not configured there. */
+    /**
+     * Serialize metered provider calls so concurrent council agents cannot all pass the
+     * monthly preflight against the same stale spend total before usage is recorded.
+     * The single in-flight request can still exceed the configured limit; its measured
+     * usage is recorded and all subsequent calls are stopped.
+     */
+    @Synchronized
     fun executeAgent(
         context: Context,
         provider: String,
@@ -205,11 +261,19 @@ object VoiceGatewaySettings {
         systemInstruction: String,
         prompt: String
     ): AgentReply? {
+        `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
         val config = get(context)
         require(config.readError == null) { config.readError ?: "Gateway settings could not be read." }
         if (config.baseUrl.isBlank() || config.gatewayToken.isBlank()) return null
         val normalized = provider.uppercase()
         if (normalized !in configuredProviders(context).orEmpty()) return null
+        val model = configuredModel(context, normalized)
+        if (`in`.shraddha.ai.future.CouncilCostBudget.settings(context).monthlyLimitUsd > 0.0) {
+            require(!model.isNullOrBlank()) {
+                "Monthly API budget is enabled, but the authenticated gateway did not expose an exact model for $normalized. The request was blocked before dispatch."
+            }
+        }
+        `in`.shraddha.ai.future.CouncilCostBudget.ensureBudgetAllowsCall(context, normalized, model)
         val providerId = if (normalized == "CLAUDE") "anthropic" else normalized.lowercase()
         val combinedPrompt = "You are the " + role.take(40) + " agent in Shraddha AI.\n" +
             systemInstruction.take(1800) + "\n\n" + prompt.take(10_000)
@@ -220,8 +284,12 @@ object VoiceGatewaySettings {
             .url(config.baseUrl.trimEnd('/') + "/api/chat")
             .header("Authorization", "Bearer " + config.gatewayToken)
             .post(body).build()
-        http.newCall(request).execute().use { response ->
+        `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
+        `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(request)) { activeCall -> activeCall.execute().use { response ->
             val raw = response.body?.string().orEmpty()
+            if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)) {
+                throw IllegalStateException("Online AI consent was revoked while the cloud request was running. The response was discarded.")
+            }
             if (!response.isSuccessful) {
                 val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
                 throw GatewayRequestException(response.code, message.ifBlank { "Cloud agent request failed (HTTP " + response.code + ")." })
@@ -232,15 +300,28 @@ object VoiceGatewaySettings {
             }
             val answer = json.optString("answer").takeIf { it.isNotBlank() }
                 ?: error("Cloud agent returned an empty response.")
-            val usage = json.optJSONObject("usage")
-            val inputTokens = usage?.takeIf { it.has("inputTokens") && !it.isNull("inputTokens") }?.optLong("inputTokens")?.takeIf { it >= 0L }
-            val outputTokens = usage?.takeIf { it.has("outputTokens") && !it.isNull("outputTokens") }?.optLong("outputTokens")?.takeIf { it >= 0L }
-            return AgentReply(answer, normalized, json.optString("model").takeIf { it.isNotBlank() }, inputTokens, outputTokens)
+            val usageJson = json.optJSONObject("usage")
+            val inputTokens = usageJson?.takeIf { it.has("inputTokens") && !it.isNull("inputTokens") }?.optLong("inputTokens")?.takeIf { it >= 0L }
+            val outputTokens = usageJson?.takeIf { it.has("outputTokens") && !it.isNull("outputTokens") }?.optLong("outputTokens")?.takeIf { it >= 0L }
+            val model = json.optString("model").takeIf { it.isNotBlank() }
+            val reply = AgentReply(answer, normalized, model, inputTokens, outputTokens)
+            val usage = if (inputTokens != null && outputTokens != null && model != null) {
+                runCatching { com.Lia.assistant.voice.ProviderTokenUsage(normalized, model, inputTokens, outputTokens) }.getOrNull()
+            } else null
+            if (usage == null) {
+                `in`.shraddha.ai.future.CouncilCostBudget.stopIfUsageUnknown(context, normalized, model)
+            } else {
+                `in`.shraddha.ai.future.CouncilCostBudget.recordUsageAndEnforce(context, usage)
+            }
+            return reply
+        }
         }
     }
 
     /** Requests a one-use, short-lived Gemini Live token. Must be called off the main thread. */
     fun fetchEphemeralToken(context: Context): String {
+        `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
+        `in`.shraddha.ai.future.CouncilCostBudget.requireUsageCountersAvailable(context, "Gemini Live voice")
         val config = get(context)
         require(config.readError == null) { config.readError ?: "Voice Gateway settings could not be read." }
         require(config.baseUrl.isNotBlank() && config.gatewayToken.isNotBlank()) {
@@ -252,15 +333,20 @@ object VoiceGatewaySettings {
             .url(config.baseUrl.trimEnd('/') + "/api/ai/gemini-live-token")
             .header("Authorization", "Bearer ${config.gatewayToken}")
             .post(body).build()
-        http.newCall(request).execute().use { response ->
+        `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
+        `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(request)) { activeCall -> activeCall.execute().use { response ->
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
                 throw IllegalStateException(message.ifBlank { "Gemini Live token request failed (HTTP ${response.code})" })
             }
+            if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)) {
+                throw IllegalStateException("Online AI consent was revoked while requesting the Live token. The token was discarded.")
+            }
             val token = JSONObject(raw).optString("token")
             require(token.startsWith("auth_tokens/")) { "Backend returned an invalid Gemini Live token." }
             return token
+        }
         }
     }
 }

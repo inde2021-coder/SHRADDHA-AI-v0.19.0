@@ -34,7 +34,7 @@ object EdesyCallAgentClient {
 
     private suspend fun post(baseUrl: String, token: String, path: String, body: JSONObject): JSONObject =
         execute(Request.Builder().url(endpoint(baseUrl, path))
-            .header("Authorization", "Bearer $token")
+            .header("Authorization", "Bearer ${validatedToken(token)}")
             .post(body.toString().toRequestBody("application/json".toMediaType())).build())
 
     private fun validatedToken(token: String): String {

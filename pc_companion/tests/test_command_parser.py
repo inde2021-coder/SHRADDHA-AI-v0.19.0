@@ -22,17 +22,42 @@ class AndroidCommandParserTests(unittest.TestCase):
             "type my one time password 123", "type security code 1234",
             "type UPI PIN 1234", "टाइप करो ओटीपी 123456",
             "लिखो सुरक्षा कोड 1234", "लिख दो पासकोड 1234",
+            "type o\u200btp 123456", "type o t p 123456",
+            "type p a s s w o r d 123", "type U P I PIN 1234",
         ):
             with self.subTest(command=command), self.assertRaises(ValueError):
                 parse_android_command(command)
         with self.assertRaises(ValueError):
             parse_android_command("do anything")
 
+    def test_sensitive_guard_does_not_block_ordinary_typing_word(self):
+        self.assertEqual(
+            parse_android_command("type typing is useful"),
+            {"kind": "type", "text": "typing is useful"}
+        )
+
     def test_bounds_and_paths(self):
         with self.assertRaises(ValueError):
             parse_android_command("open C:/Windows")
         with self.assertRaises(ValueError):
             parse_android_command("x" * 501)
+
+
+class AkkpsCommandTests(unittest.TestCase):
+    def test_akkps_commands(self):
+        from pc_companion.command_parser import parse_android_command
+        self.assertEqual(parse_android_command("open AKKPS")["kind"], "akkps_open")
+        self.assertEqual(parse_android_command("open AKKPS Runner")["kind"], "akkps_runner")
+        self.assertEqual(parse_android_command("inspect runner")["kind"], "akkps_inspect")
+        self.assertEqual(parse_android_command("AKKPS खोलो")["kind"], "akkps_open")
+        self.assertEqual(parse_android_command("Runner खोलो")["kind"], "akkps_runner")
+        self.assertEqual(parse_android_command("AKKPS जांचो")["kind"], "akkps_inspect")
+        self.assertEqual(parse_android_command("open AKKPS Farmers"), {"kind": "akkps_module", "module": "farmers"})
+        self.assertEqual(parse_android_command("open AKKPS Plots"), {"kind": "akkps_module", "module": "plots"})
+        self.assertEqual(parse_android_command("AKKPS किसान खोलो"), {"kind": "akkps_module", "module": "farmers"})
+        self.assertEqual(parse_android_command("open AKKPS AWD Reports"), {"kind": "akkps_module", "module": "awd reports"})
+        self.assertEqual(parse_android_command("open AKKPS Profile"), {"kind": "akkps_module", "module": "profile"})
+        self.assertEqual(parse_android_command("open AKKPS Data Sync"), {"kind": "akkps_module", "module": "data sync"})
 
 
 if __name__ == "__main__":

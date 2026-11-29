@@ -73,6 +73,29 @@ class ExpertProjectLibrary(context: Context) {
         entries
     }
 
+    /** Snapshot and replace the encrypted Expert Studio result library for backup recovery. */
+    @Synchronized
+    fun exportForBackup(): Result<List<Entry>> = load()
+
+    @Synchronized
+    fun validateBackupEntries(entries: List<Entry>): Result<Unit> = runCatching {
+        require(entries.size <= MAX_ITEMS) { "Backup contains too many Expert Studio results." }
+        require(entries.map { it.id }.distinct().size == entries.size) { "Backup contains duplicate Expert Studio result IDs." }
+        val validated = entries.map { Entry.fromJson(it.toJson()) }.sortedByDescending { it.savedAt }
+        require(encode(validated).length <= MAX_JSON_CHARS) { "Expert Studio backup exceeds the supported size." }
+    }
+
+    @Synchronized
+    fun restoreFromBackup(entries: List<Entry>): Result<Unit> = runCatching {
+        validateBackupEntries(entries).getOrThrow()
+        require(entries.size <= MAX_ITEMS) { "Backup contains too many Expert Studio results." }
+        require(entries.map { it.id }.distinct().size == entries.size) { "Backup contains duplicate Expert Studio result IDs." }
+        val validated = entries.map { Entry.fromJson(it.toJson()) }.sortedByDescending { it.savedAt }
+        val encoded = encode(validated)
+        require(encoded.length <= MAX_JSON_CHARS) { "Expert Studio backup exceeds the supported size." }
+        store.put(KEY, encoded).getOrThrow()
+    }
+
     @Synchronized
     fun delete(id: String): Result<List<Entry>> = runCatching {
         require(id.matches(Regex("[A-Za-z0-9_-]{8,64}")))

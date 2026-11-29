@@ -65,6 +65,53 @@ class AppProfileStore(context: Context) {
         }
     }
 
+    /** Portable encrypted-backup snapshot of learned app profiles; restoring never executes workflows. */
+    @Synchronized
+    fun exportForBackup(): Result<List<AppTrainingProfile>> = runCatching {
+        all().also { validateBackupProfiles(it).getOrThrow() }
+    }
+
+    @Synchronized
+    fun validateBackupProfiles(profiles: List<AppTrainingProfile>): Result<Unit> = runCatching {
+        require(profiles.size <= 100) { "Backup contains too many learned app profiles." }
+        require(profiles.map { it.packageName }.distinct().size == profiles.size) {
+            "Backup contains duplicate app profile package names."
+        }
+        profiles.forEach { profile ->
+            require(profile.packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) && profile.packageName.length <= 255)
+            require(profile.displayName.isNotBlank() && profile.displayName.length <= 160)
+            require(profile.version in 1..100 && profile.updatedAt > 0L && profile.notes.length <= 4_000)
+            require(profile.anchors.size <= 300 && profile.workflows.size <= 50)
+            profile.anchors.forEach { anchor ->
+                require(anchor.role.length <= 80 && anchor.label.length <= 200 &&
+                    anchor.resourceId.length <= 300 && anchor.contentDescription.length <= 300 &&
+                    anchor.className.length <= 200 && anchor.parentLabel.length <= 200 &&
+                    anchor.packageName.length <= 255 && anchor.confidence.isFinite() &&
+                    anchor.confidence in 0.0f..1.0f)
+            }
+            profile.workflows.forEach { (name, steps) ->
+                require(name.isNotBlank() && name.length <= 120 && steps.size in 1..100)
+                steps.forEach { step ->
+                    require(step.id.isNotBlank() && step.id.length <= 80 &&
+                        step.action.isNotBlank() && step.action.length <= 80 &&
+                        step.targetRole.length <= 80 && step.targetLabel.length <= 200 &&
+                        step.inputTemplate.length <= 2_000 && step.expectedText.length <= 500)
+                }
+            }
+            require(profile.toJson().toString().length <= 250_000) { "A learned app profile is too large." }
+        }
+    }
+
+    @Synchronized
+    fun restoreFromBackup(profiles: List<AppTrainingProfile>): Result<Unit> = runCatching {
+        validateBackupProfiles(profiles).getOrThrow()
+        migrateLegacyProfiles()
+        val values = linkedMapOf<String, String>()
+        profiles.forEach { profile -> values[key(profile.packageName)] = profile.toJson().toString() }
+        val oldKeys = encrypted.getAllWithPrefixes(setOf(PROFILE_PREFIX)).getOrThrow().keys
+        encrypted.putAllAndRemove(values, oldKeys - values.keys).getOrThrow()
+    }
+
     @Synchronized
     fun all(): List<AppTrainingProfile> {
         migrateLegacyProfiles()

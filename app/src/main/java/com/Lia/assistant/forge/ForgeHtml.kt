@@ -24,6 +24,17 @@ object ForgeHtml {
                 lower.contains("<div")
     }
 
+    fun validateDocument(html: String): Result<Unit> = runCatching {
+        require(html.length in 1_500..2_000_000) { "Generated website must be between 1.5 KB and 2 MB." }
+        require(html.contains("<html", ignoreCase = true) && html.contains("</html>", ignoreCase = true)) {
+            "Generated output is not a complete HTML document."
+        }
+        require(html.contains("<body", ignoreCase = true) && html.contains("</body>", ignoreCase = true)) {
+            "Generated HTML document is missing a complete body."
+        }
+        require(!html.contains('\u0000')) { "Generated HTML contains an invalid null character." }
+    }
+
     fun repairTruncated(html: String): String {
         var fixed = html.trim()
 

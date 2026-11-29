@@ -4,6 +4,36 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SharedTaskSchedulerTest {
+
+    @Test
+    fun restoringEmptySnapshotClearsQueue() {
+        val scheduler = SharedTaskScheduler()
+        scheduler.submitAll(listOf(SharedTaskScheduler.Task("old_task", "Old task")))
+
+        scheduler.restore(emptyList())
+
+        assertTrue(scheduler.snapshot().isEmpty())
+    }
+
+    @Test
+    fun restoreRejectsInvalidOrDuplicateSubmissionOrder() {
+        val scheduler = SharedTaskScheduler()
+        val first = SharedTaskScheduler.Snapshot(
+            SharedTaskScheduler.Task("one", "One"),
+            SharedTaskScheduler.State.PENDING,
+            1L
+        )
+        val duplicateOrder = SharedTaskScheduler.Snapshot(
+            SharedTaskScheduler.Task("two", "Two"),
+            SharedTaskScheduler.State.PENDING,
+            1L
+        )
+        assertTrue(runCatching { scheduler.restore(listOf(first, duplicateOrder)) }.isFailure)
+        assertTrue(runCatching {
+            scheduler.restore(listOf(first.copy(submittedOrder = 0L)))
+        }.isFailure)
+    }
+
     @Test fun singleTaskUsesTheSameQueueAndMustBeClaimedBeforeCompletion() {
         val scheduler = SharedTaskScheduler()
         scheduler.submitAll(listOf(SharedTaskScheduler.Task("one", "Single task")))
@@ -87,6 +117,20 @@ class SharedTaskSchedulerTest {
         assertEquals("operator_1", scheduler.claimReadyMatching { it.task.id.startsWith("operator_") }.single().task.id)
         scheduler.complete("operator_1")
         assertEquals("bg_1", scheduler.claimSpecific("bg_1")?.task?.id)
+    }
+
+    @Test fun adapterClaimSkipsHigherPriorityTasksOwnedByAnotherAdapter() {
+        val scheduler = SharedTaskScheduler(maxParallel = 1)
+        scheduler.submitAll(listOf(
+            SharedTaskScheduler.Task("operator_urgent", "Operator task", priority = 1),
+            SharedTaskScheduler.Task("background_ready", "Background task", priority = 2)
+        ))
+
+        val claimed = scheduler.claimReadyMatching { it.task.id.startsWith("background_") }
+
+        assertEquals(listOf("background_ready"), claimed.map { it.task.id })
+        assertEquals(SharedTaskScheduler.State.PENDING, scheduler.get("operator_urgent")?.state)
+        assertEquals(SharedTaskScheduler.State.RUNNING, scheduler.get("background_ready")?.state)
     }
 
     @Test fun pendingForegroundTasksAreFailedClosedWithoutExecution() {

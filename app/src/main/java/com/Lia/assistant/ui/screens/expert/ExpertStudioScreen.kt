@@ -104,6 +104,7 @@ private fun EngineeringExportPanel() {
     var boardHeight by remember { mutableStateOf("50") }
     var ledCount by remember { mutableStateOf("3") }
     var pendingScad by remember { mutableStateOf("") }
+    var pendingDxf by remember { mutableStateOf("") }
     var pendingCsv by remember { mutableStateOf("") }
     var exportStatus by remember { mutableStateOf("Export real project files to your device. Review dimensions before manufacturing.") }
 
@@ -116,6 +117,16 @@ private fun EngineeringExportPanel() {
             exportStatus = result.fold({ "OpenSCAD file saved successfully." }, { "SCAD export failed: ${it.message}" })
         }
     }
+    val dxfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/dxf")) { uri ->
+        if (uri != null) {
+            val result = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(pendingDxf.toByteArray(Charsets.UTF_8)) }
+                    ?: error("Could not open the selected destination.")
+            }
+            exportStatus = result.fold({ "DXF outline saved successfully. Units: millimetres." }, { "DXF export failed: ${it.message}" })
+        }
+    }
+
     val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) {
             val result = runCatching {
@@ -149,6 +160,18 @@ private fun EngineeringExportPanel() {
             )
             result.onSuccess { pendingScad = it; scadLauncher.launch("shraddha-mounting-plate.scad") }
                 .onFailure { exportStatus = "SCAD export blocked: ${it.message}" }
+        }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
+
+        NovaButton(text = "EXPORT 2D .DXF", onClick = {
+            val result = EngineeringExports.dxfMountingPlate(
+                plateWidth.toDoubleOrNull() ?: Double.NaN,
+                plateHeight.toDoubleOrNull() ?: Double.NaN,
+                plateThickness.toDoubleOrNull() ?: Double.NaN,
+                holeDiameter.toDoubleOrNull() ?: Double.NaN,
+                edgeOffset.toDoubleOrNull() ?: Double.NaN
+            )
+            result.onSuccess { pendingDxf = it; dxfLauncher.launch("shraddha-mounting-plate.dxf") }
+                .onFailure { exportStatus = "DXF export blocked: ${it.message}" }
         }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
 
         Text("KICAD COMPONENT PLACEMENT CSV", color = LocalNovaColors.current.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)

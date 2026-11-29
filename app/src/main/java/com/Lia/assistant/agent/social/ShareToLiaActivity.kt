@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.Lia.assistant.MainActivity
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -167,13 +168,30 @@ class ShareToLiaActivity : Activity() {
             })
             root.addView(card)
         }
+        if (imported.isNotEmpty()) {
+            root.addView(TextView(this).apply {
+                text = "OPEN SOCIAL PUBLISHER"
+                gravity = Gravity.CENTER
+                textSize = 14f
+                setTextColor(0xFFFFFFFF.toInt())
+                setPadding(18, 16, 18, 16)
+                setBackgroundColor(0xFF176174.toInt())
+                setOnClickListener {
+                    SocialShareHandoff.requestPublisher(imported)
+                    startActivity(Intent(this@ShareToLiaActivity, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    })
+                    finish()
+                }
+            })
+        }
         root.addView(TextView(this).apply {
             text = "Close"
             gravity = Gravity.CENTER
             textSize = 14f
             setTextColor(0xFFFFFFFF.toInt())
             setPadding(18, 16, 18, 16)
-            setBackgroundColor(0xFF176174.toInt())
+            setBackgroundColor(0xFF24364A.toInt())
             setOnClickListener { finish() }
         })
         setContentView(ScrollView(this).apply { addView(root) })

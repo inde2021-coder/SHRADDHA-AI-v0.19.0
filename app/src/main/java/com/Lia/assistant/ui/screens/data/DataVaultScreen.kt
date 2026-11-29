@@ -20,9 +20,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +48,8 @@ import com.Lia.assistant.ui.components.NovaTextField
 import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
+import `in`.shraddha.ai.cloud.FirebaseCloudVault
+import `in`.shraddha.ai.cloud.CloudStorageBackupRevision
 import `in`.shraddha.ai.future.SecureBackupCodec
 import `in`.shraddha.ai.future.UserBackupManager
 import `in`.shraddha.ai.brain.EncryptedFeatureStore
@@ -82,6 +86,14 @@ fun DataVaultScreen(navController: NavController) {
     var isBusy by remember { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<String?>(null) }
     var pendingImport by remember { mutableStateOf<String?>(null) }
+    var cloudBackupConsent by remember { mutableStateOf(false) }
+    var cloudBackupEmail by remember { mutableStateOf("") }
+    var cloudBackupPassword by remember { mutableStateOf("") }
+    var cloudBackupRevisions by remember { mutableStateOf(emptyList<CloudStorageBackupRevision>()) }
+    var selectedCloudBackupRevision by remember { mutableStateOf("") }
+    DisposableEffect(Unit) {
+        onDispose { cloudBackupPassword = "" }
+    }
     var showRestoreConfirmation by remember { mutableStateOf(false) }
     var memoryRecords by remember { mutableStateOf(emptyList<String>()) }
     var selectedMemoryKey by remember { mutableStateOf("") }
@@ -163,7 +175,12 @@ fun DataVaultScreen(navController: NavController) {
                     runCatching {
                         val output = context.contentResolver.openOutputStream(uri, "wt")
                             ?: error("Could not open the selected backup destination.")
-                        output.use { it.write(envelope.toByteArray(StandardCharsets.UTF_8)) }
+                        val bytes = envelope.toByteArray(StandardCharsets.UTF_8)
+                        try {
+                            output.use { it.write(bytes) }
+                        } finally {
+                            bytes.fill(0)
+                        }
                     }
                 }
                 status = result.fold(
@@ -186,20 +203,34 @@ fun DataVaultScreen(navController: NavController) {
                         val input = context.contentResolver.openInputStream(uri)
                             ?: error("Could not open the selected backup file.")
                         val bytes = input.use { stream ->
-                            val output = ByteArrayOutputStream()
-                            val buffer = ByteArray(8_192)
-                            var total = 0
-                            while (true) {
-                                val count = stream.read(buffer)
-                                if (count < 0) break
-                                total += count
-                                require(total <= 2_100_000) { "Encrypted backup exceeds the 2.1 MB import limit." }
-                                output.write(buffer, 0, count)
+                            val output = object : ByteArrayOutputStream() {
+                                fun clearSensitiveBuffer() {
+                                    buf.fill(0)
+                                    reset()
+                                }
                             }
-                            output.toByteArray()
+                            val buffer = ByteArray(8_192)
+                            try {
+                                var total = 0
+                                while (true) {
+                                    val count = stream.read(buffer)
+                                    if (count < 0) break
+                                    total += count
+                                    require(total <= 2_100_000) { "Encrypted backup exceeds the 2.1 MB import limit." }
+                                    output.write(buffer, 0, count)
+                                }
+                                output.toByteArray()
+                            } finally {
+                                buffer.fill(0)
+                                output.clearSensitiveBuffer()
+                            }
                         }
-                        String(bytes, StandardCharsets.UTF_8).also {
-                            require(it.length in 40..2_100_000) { "Selected file is not a supported encrypted backup." }
+                        try {
+                            String(bytes, StandardCharsets.UTF_8).also {
+                                require(it.length in 40..2_100_000) { "Selected file is not a supported encrypted backup." }
+                            }
+                        } finally {
+                            bytes.fill(0)
                         }
                     }
                 }
@@ -486,17 +517,171 @@ fun DataVaultScreen(navController: NavController) {
                 }
             }
             Text(
-                "This creates an encrypted backup file at a location you choose. Automatic cloud sync is not active; individual cloud-memory deletion is available only when Firebase is configured and you explicitly consent.",
+                "This creates an encrypted backup file at a location you choose. An optional manual Firebase Storage backup is available separately after explicit consent; it never starts automatic cloud sync.",
                 color = Color(0xFFFFC477), fontSize = 11.sp
             )
             Text(
-                "Included: selected preferences, assistant name, tasks, knowledge graph, active project, digital-twin settings, conversation recap and audit trail.",
+                "Included: selected preferences, assistant name, tasks, knowledge graph, active project, digital-twin settings, conversation recap, audit trail, imported Personal Knowledge documents (content and source metadata), Expert Studio saved results, Project Lab milestone plans, Project Lab workflow checkpoints, multi-agent evidence, curriculum lesson completion, learned app profiles and encrypted app-workflow checkpoints (interrupted steps are restored non-resumable), local Personal Timeline/Skill/Routine memory records (up to 100 records / 250 KB), and opt-in daily research topics.",
                 color = colors.textSecondary, fontSize = 11.sp
             )
             Text(
-                "Excluded: API keys, gateway tokens, passwords, biometrics, device-pairing secrets, Project Lab plans, Expert Studio results, multi-agent evidence, Personal Timeline/Skill/Routine records and imported Personal Knowledge documents.",
+                "Excluded: API keys, gateway tokens, passwords, biometrics, guardian PINs, device-pairing secrets, Firebase cloud-vault records, local AI model/voice-pack files, and pending/in-flight device or network actions. Restoring a backup never replays queued actions.",
                 color = colors.textSecondary, fontSize = 11.sp
             )
+        }
+
+        NovaGlassCard {
+            Text("ENCRYPTED FIREBASE BACKUP", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(
+                "Optional off-device copy. The backup is first encrypted with your backup passphrase, then encrypted again before Firebase Storage upload. Firebase credentials and backup passphrase are never included in the backup.",
+                color = colors.textSecondary, fontSize = 11.sp
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = cloudBackupConsent,
+                    onCheckedChange = {
+                        cloudBackupConsent = it
+                        if (!it) {
+                            cloudBackupPassword = ""
+                            cloudBackupRevisions = emptyList()
+                            selectedCloudBackupRevision = ""
+                        }
+                    }
+                )
+                Text("I explicitly approve encrypted backup upload/download using my Firebase account", color = colors.textSecondary, fontSize = 10.sp)
+            }
+            if (cloudBackupConsent) {
+                NovaTextField(
+                    value = cloudBackupEmail,
+                    onValueChange = { cloudBackupEmail = it.take(254) },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = "Firebase account email"
+                )
+                NovaTextField(
+                    value = cloudBackupPassword,
+                    onValueChange = { cloudBackupPassword = it.take(128) },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = "Firebase account password",
+                    secret = true
+                )
+                NovaButton(
+                    text = if (isBusy) "Uploading encrypted backup…" else "UPLOAD NEW CLOUD BACKUP",
+                    onClick = {
+                        if (cloudBackupEmail.isBlank() || cloudBackupPassword.length < 8) {
+                            status = "Enter valid Firebase account credentials first."
+                        } else if (passphrase.length < SecureBackupCodec.MIN_PASSPHRASE_LENGTH || passphrase != confirmation) {
+                            status = "Enter and confirm the 12–128 character backup passphrase first."
+                        } else {
+                            val backupSecret = passphrase.toCharArray()
+                            val account = cloudBackupEmail
+                            val accountSecret = cloudBackupPassword
+                            passphrase = ""
+                            confirmation = ""
+                            isBusy = true
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    try {
+                                        val encryptedEnvelope = UserBackupManager(context).export(backupSecret)
+                                        FirebaseCloudVault(context.applicationContext)
+                                            .signInAndUploadStorageBundle(account, accountSecret, encryptedEnvelope)
+                                    } finally {
+                                        backupSecret.fill('\u0000')
+                                    }
+                                }
+                                status = result.fold(
+                                    onSuccess = { "Encrypted cloud backup saved as revision $it." },
+                                    onFailure = { "Cloud backup failed: ${it.localizedMessage ?: "unknown error"}" }
+                                )
+                                isBusy = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isBusy,
+                    type = NovaButtonType.SECONDARY
+                )
+                NovaButton(
+                    text = if (isBusy) "Loading cloud revisions…" else "REFRESH CLOUD BACKUP HISTORY",
+                    onClick = {
+                        if (cloudBackupEmail.isBlank() || cloudBackupPassword.length < 8) {
+                            status = "Enter Firebase account credentials first."
+                        } else {
+                            isBusy = true
+                            val account = cloudBackupEmail
+                            val accountSecret = cloudBackupPassword
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    FirebaseCloudVault(context.applicationContext)
+                                        .signInAndListStorageRevisions(account, accountSecret)
+                                }
+                                result.onSuccess {
+                                    cloudBackupRevisions = it
+                                    if (selectedCloudBackupRevision !in it.map { revision -> revision.id }) {
+                                        selectedCloudBackupRevision = it.firstOrNull()?.id.orEmpty()
+                                    }
+                                    status = "Loaded ${it.size} encrypted cloud backup revision(s)."
+                                }.onFailure {
+                                    status = "Could not load cloud backup history: ${it.localizedMessage ?: "unknown error"}"
+                                }
+                                isBusy = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isBusy,
+                    type = NovaButtonType.SECONDARY
+                )
+                cloudBackupRevisions.forEach { revision ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RadioButton(
+                            selected = selectedCloudBackupRevision == revision.id,
+                            onClick = { selectedCloudBackupRevision = revision.id }
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(revision.id, color = colors.textPrimary, fontSize = 10.sp)
+                            Text("${revision.sizeBytes} bytes • ${revision.updatedAt}", color = colors.textTertiary, fontSize = 9.sp)
+                        }
+                    }
+                }
+                NovaButton(
+                    text = if (isBusy) "Downloading encrypted backup…" else "RESTORE SELECTED CLOUD REVISION",
+                    onClick = {
+                        if (cloudBackupEmail.isBlank() || cloudBackupPassword.length < 8) {
+                            status = "Enter Firebase account credentials first."
+                        } else if (selectedCloudBackupRevision.isBlank()) {
+                            status = "Select a cloud backup revision first."
+                        } else if (passphrase.length < SecureBackupCodec.MIN_PASSPHRASE_LENGTH) {
+                            status = "Enter the original backup passphrase before downloading a revision."
+                        } else {
+                            val account = cloudBackupEmail
+                            val accountSecret = cloudBackupPassword
+                            val revisionId = selectedCloudBackupRevision
+                            isBusy = true
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    FirebaseCloudVault(context.applicationContext)
+                                        .signInAndLoadStorageRevision(account, accountSecret, revisionId)
+                                }
+                                result.onSuccess { envelope ->
+                                    if (envelope.isNullOrBlank()) {
+                                        status = "The selected cloud backup revision no longer exists."
+                                    } else {
+                                        pendingImport = envelope
+                                        showRestoreConfirmation = true
+                                        status = "Cloud backup downloaded and decrypted. Confirm only after checking the restore contents."
+                                    }
+                                }.onFailure {
+                                    status = "Cloud backup download failed: ${it.localizedMessage ?: "unknown error"}"
+                                }
+                                isBusy = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isBusy && selectedCloudBackupRevision.isNotBlank(),
+                    type = NovaButtonType.SECONDARY
+                )
+            }
         }
 
         NovaGlassCard {
@@ -505,7 +690,7 @@ fun DataVaultScreen(navController: NavController) {
                 value = passphrase,
                 onValueChange = { passphrase = it.take(128) },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = "At least ${SecureBackupCodec.MIN_PASSPHRASE_LENGTH} characters",
+                placeholder = "${SecureBackupCodec.MIN_PASSPHRASE_LENGTH}-${SecureBackupCodec.MAX_PASSPHRASE_LENGTH} characters",
                 secret = true
             )
             NovaTextField(
@@ -516,11 +701,12 @@ fun DataVaultScreen(navController: NavController) {
                 secret = true
             )
             Text("The passphrase is never stored. SecureBackupCodec clears its CharArray after encryption/decryption.", color = colors.textTertiary, fontSize = 10.sp)
+            Text("For safety, restore stops any active microphone session and never auto-starts the microphone or wake-word listener. Re-enable them manually after checking permissions.", color = colors.textSecondary, fontSize = 10.sp)
             NovaButton(
                 text = if (isBusy) "Preparing…" else "Create Encrypted Backup",
                 onClick = {
                     if (passphrase.length < SecureBackupCodec.MIN_PASSPHRASE_LENGTH) {
-                        status = "Passphrase must contain at least 12 characters."
+                        status = "Passphrase must contain 12–128 characters."
                     } else if (passphrase != confirmation) {
                         status = "Passphrase confirmation does not match."
                     } else {
@@ -558,7 +744,7 @@ fun DataVaultScreen(navController: NavController) {
                 text = "Choose Backup File",
                 onClick = {
                     if (passphrase.length < SecureBackupCodec.MIN_PASSPHRASE_LENGTH) {
-                        status = "Enter the backup passphrase first (minimum 12 characters)."
+                        status = "Enter the backup passphrase first (12–128 characters)."
                     } else {
                         importLauncher.launch(arrayOf("application/octet-stream", "application/*", "text/plain", "*/*"))
                     }
@@ -683,7 +869,7 @@ fun DataVaultScreen(navController: NavController) {
             onDismissRequest = { showRestoreConfirmation = false; pendingImport = null; passphrase = ""; confirmation = "" },
             title = { Text("Restore this backup?") },
             text = {
-                Text("This can replace assistant preferences, tasks, knowledge graph, active project, digital-twin settings and conversation memory. API keys, gateway tokens, biometrics and device-pairing secrets are not restored. Continue only if you trust the file. This operation cannot be automatically rolled back.")
+                Text("This can replace assistant preferences, tasks, knowledge graph, active project, digital-twin settings, conversation memory, imported Personal Knowledge documents, Expert Studio results, Project Lab plans/workflow checkpoints, multi-agent evidence, curriculum lesson completion and learned app profiles. Saved app workflows are restored as data only and are never auto-executed. Opt-in daily research topics are restored and rescheduled for 08:00; provider credentials remain device-local. In-flight workflows are restored paused/failed and are never replayed; pending device/network actions are excluded. API keys, gateway tokens, guardian PINs, biometrics, device-pairing secrets, Skill Factory packs, offline voice model files, Firebase cloud-vault records, contacts, messages and private media are not restored. Continue only if you trust the file. If a storage write fails, the app attempts to restore the previous local data and reminders.")
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -700,7 +886,7 @@ fun DataVaultScreen(navController: NavController) {
                         }
                         status = result.fold(
                             onSuccess = { "Backup restored. Reopen affected screens to refresh their state." },
-                            onFailure = { it.message ?: "Backup restore failed. Existing data may need review if a storage write failed." }
+                            onFailure = { it.message ?: "Backup restore failed. The app attempted rollback; review local data and reminders before continuing." }
                         )
                         isBusy = false
                     }

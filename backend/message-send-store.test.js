@@ -18,7 +18,34 @@ function fakeCollection() {
         return callback(tx);
       }
     },
-    doc(id) { return { id }; }
+    doc(id) {
+      return {
+        id,
+        async get() {
+          const value = records.get(id);
+          return { exists: value !== undefined, data: () => value ? { ...value } : undefined };
+        }
+      };
+    },
+    where(field, operator, value) {
+      return {
+        limit() {
+          return {
+            async get() {
+              const matches = [...records.entries()].filter(([, record]) => record[field] === value);
+              return {
+                empty: matches.length === 0,
+                docs: matches.map(([id]) => ({
+                  ref: {
+                    async update(patch) { records.set(id, { ...records.get(id), ...patch }); }
+                  }
+                }))
+              };
+            }
+          };
+        }
+      };
+    }
   };
   return { collection, records };
 }
@@ -82,4 +109,28 @@ test('invalid fingerprints fail closed without creating a record', async () => {
   const guard = createDurableMessageReplayGuard({ collection });
   assert.deepEqual(await guard.claim('request_123456789012', 'not-a-hash'), { ok: false, reason: 'invalid_claim' });
   assert.equal(records.size, 0);
+});
+
+test('delivery status lookup returns only lifecycle metadata and provider callback state', async () => {
+  let now = 10_000;
+  const { collection, records } = fakeCollection();
+  const guard = createDurableMessageReplayGuard({ collection, now: () => now });
+  const id = 'request_123456789012';
+
+  assert.equal(await guard.getStatus(id), null);
+  assert.deepEqual(await guard.claim(id, fingerprint), { ok: true });
+  assert.equal(await guard.markSent(id, fingerprint, 'SM' + 'a'.repeat(32)), true);
+  const sent = await guard.getStatus(id);
+  assert.equal(sent.state, 'sent');
+  assert.equal(sent.providerStatus, '');
+  assert.equal(sent.updatedAt, now);
+
+  now += 5000;
+  assert.equal(await guard.recordProviderStatus('SM' + 'a'.repeat(32), 'delivered'), true);
+  const delivered = await guard.getStatus(id);
+  assert.equal(delivered.state, 'sent');
+  assert.equal(delivered.providerStatus, 'delivered');
+  assert.equal(delivered.updatedAt, now);
+  assert.equal(JSON.stringify(delivered).includes('+919876543210'), false);
+  assert.equal(await guard.getStatus('bad'), null);
 });

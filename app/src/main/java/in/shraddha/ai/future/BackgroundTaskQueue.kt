@@ -1,13 +1,16 @@
 package `in`.shraddha.ai.future
 
 import android.content.Context
+import android.util.Log
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
 /** Persistent, network-aware queue for user-requested multi-agent work. */
@@ -29,6 +32,10 @@ object BackgroundTaskQueue {
     const val KEY_FINAL_REPORT = "final_report"
     const val KEY_ERROR = "error"
 
+    private const val UNIQUE_WORK_PREFIX = "shraddha-agent-"
+    private const val LOG_TAG = "OfflineTaskHandoff"
+    private val SUPPORTED_OUTPUT_LANGUAGES = setOf("AUTO", "HI", "EN", "MR", "SA")
+
     fun enqueue(
         context: Context,
         goal: String,
@@ -47,6 +54,7 @@ object BackgroundTaskQueue {
         budget: CouncilExecutionBudget = CouncilExecutionBudget()
     ): UUID {
         val cleanGoal = goal.trim()
+        val cleanLanguage = normalizeOutputLanguage(language)
         require(cleanGoal.isNotBlank() && cleanGoal.length <= 2000) { "Task must contain 1-2000 characters" }
         require(specialistCount in 1..5) { "Choose between one and five specialist agents" }
         require(budget.maxProviderCalls in (specialistCount + 4)..9) { "Provider-call budget must cover every council stage." }
@@ -57,8 +65,9 @@ object BackgroundTaskQueue {
         require(providers.isNotEmpty() && providers.size <= 5 && providers.all {
             it in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
         }) { "Choose between one and five supported AI providers (comma-separated)" }
+
         val workId = UUID.randomUUID()
-        val schedulerTaskId = "bg_" + workId.toString().replace("-", "")
+        val schedulerTaskId = schedulerTaskId(workId)
         val scheduler = MainBrainSchedulerRuntime.get(context.applicationContext)
         scheduler.submitAll(listOf(
             SharedTaskScheduler.Task(
@@ -68,7 +77,7 @@ object BackgroundTaskQueue {
                 payload = JSONObject().put("kind", "background_council")
                     .put(KEY_GOAL, cleanGoal)
                     .put(KEY_PROVIDER, providers.joinToString(","))
-                    .put(KEY_LANGUAGE, language.take(20))
+                    .put(KEY_LANGUAGE, cleanLanguage)
                     .put(KEY_SPECIALIST_COUNT, specialistCount)
                     .put(KEY_MAX_PROVIDER_CALLS, budget.maxProviderCalls)
                     .put(KEY_MAX_CALLS_PER_PROVIDER, budget.maxCallsPerProvider)
@@ -76,19 +85,8 @@ object BackgroundTaskQueue {
                     .put(KEY_MAX_OUTPUT_CHARS, budget.maxOutputCharactersPerStage).toString()
             )
         ))
-        val request = OneTimeWorkRequestBuilder<BackgroundAgentWorker>()
-            .setId(workId)
-            .setInputData(workDataOf(
-                KEY_MAIN_BRAIN_TASK to true,
-                KEY_SCHEDULER_TASK_ID to schedulerTaskId
-            ))
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .addTag(TAG)
-            .build()
         try {
-            WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-                "shraddha-agent-${request.id}", ExistingWorkPolicy.KEEP, request
-            )
+            enqueuePersistedTask(context.applicationContext, schedulerTaskId)
         } catch (error: Exception) {
             runCatching { scheduler.cancel(schedulerTaskId) }
             throw error
@@ -96,13 +94,126 @@ object BackgroundTaskQueue {
         return workId
     }
 
+    /**
+     * Repairs the small crash window between committing the encrypted scheduler snapshot
+     * and committing WorkManager's request. Safe council tasks may be resumed; device-action
+     * tasks are deliberately excluded and must never be replayed by this adapter.
+     */
+    internal fun recoverPersistedTasks(context: Context, scheduler: SharedTaskScheduler) {
+        val appContext = context.applicationContext
+        scheduler.snapshot()
+            .filter { snapshot ->
+                runCatching { JSONObject(snapshot.task.payload).optString("kind") == "background_council" }
+                    .getOrDefault(false)
+            }
+            .forEach { snapshot ->
+                val eligible = when (snapshot.state) {
+                    SharedTaskScheduler.State.PENDING -> true
+                    SharedTaskScheduler.State.FAILED -> scheduler.requeueInterrupted(snapshot.task.id) { task ->
+                        runCatching { JSONObject(task.payload).optString("kind") == "background_council" }
+                            .getOrDefault(false)
+                    } != null
+                    else -> false
+                }
+                if (!eligible) return@forEach
+
+                if (!isValidSchedulerTaskId(snapshot.task.id)) {
+                    runCatching {
+                        scheduler.failPending(
+                            snapshot.task.id,
+                            "Saved offline handoff has an invalid recovery identifier; it was not executed."
+                        )
+                    }
+                    Log.e(LOG_TAG, "Skipped background task with invalid recovery ID: ${snapshot.task.id}")
+                    return@forEach
+                }
+                try {
+                    enqueuePersistedTask(appContext, snapshot.task.id)
+                } catch (error: Exception) {
+                    // Leave the task pending. The next app start will retry scheduling it;
+                    // never discard the encrypted task merely because WorkManager is busy.
+                    Log.e(LOG_TAG, "Could not restore queued task ${snapshot.task.id}", error)
+                }
+            }
+    }
+
+    private fun enqueuePersistedTask(context: Context, schedulerTaskId: String) {
+        val request = buildRequest(schedulerTaskId)
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            uniqueWorkName(schedulerTaskId),
+            ExistingWorkPolicy.KEEP,
+            request
+        )
+    }
+
+    private fun buildRequest(schedulerTaskId: String): OneTimeWorkRequest =
+        OneTimeWorkRequestBuilder<BackgroundAgentWorker>()
+            // Keep WorkManager's internal request UUID fresh. The durable public identity
+            // is the unique-work name derived from schedulerTaskId; reusing a completed
+            // WorkRequest UUID can collide with WorkManager's retained WorkSpec row.
+            .setInputData(workDataOf(
+                KEY_MAIN_BRAIN_TASK to true,
+                KEY_SCHEDULER_TASK_ID to schedulerTaskId
+            ))
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+            )
+            .setBackoffCriteria(
+                androidx.work.BackoffPolicy.EXPONENTIAL,
+                30,
+                TimeUnit.SECONDS
+            )
+            .addTag(TAG)
+            .build()
+
+    internal fun normalizeOutputLanguage(language: String): String {
+        val normalized = language.trim().uppercase(java.util.Locale.ROOT)
+        require(normalized in SUPPORTED_OUTPUT_LANGUAGES) {
+            "Output language must be AUTO, HI, EN, MR or SA."
+        }
+        return normalized
+    }
+
+    internal fun schedulerTaskId(workId: UUID): String =
+        "bg_" + workId.toString().replace("-", "")
+
+    fun uniqueWorkName(id: UUID): String = UNIQUE_WORK_PREFIX + id.toString()
+
+    private fun uniqueWorkName(taskId: String): String =
+        UNIQUE_WORK_PREFIX + (workIdFromSchedulerTaskId(taskId)?.toString()
+            ?: error("Invalid persisted background task identifier"))
+
+    private fun isValidSchedulerTaskId(taskId: String): Boolean = workIdFromSchedulerTaskId(taskId) != null
+
+    internal fun workIdFromSchedulerTaskId(taskId: String): UUID? {
+        if (!taskId.startsWith("bg_")) return null
+        val compact = taskId.removePrefix("bg_")
+        if (!compact.matches(Regex("[0-9a-fA-F]{32}"))) return null
+        val canonical = compact.substring(0, 8) + "-" +
+            compact.substring(8, 12) + "-" + compact.substring(12, 16) + "-" +
+            compact.substring(16, 20) + "-" + compact.substring(20, 32)
+        return runCatching { UUID.fromString(canonical) }.getOrNull()
+    }
+
     fun cancel(context: Context, id: UUID) {
-        WorkManager.getInstance(context.applicationContext).cancelWorkById(id)
-        val taskId = "bg_" + id.toString().replace("-", "")
-        val scheduler = MainBrainSchedulerRuntime.get(context.applicationContext)
+        val taskId = schedulerTaskId(id)
+        WorkManager.getInstance(context.applicationContext).cancelUniqueWork(uniqueWorkName(taskId))
+        val scheduler = runCatching {
+            MainBrainSchedulerRuntime.get(context.applicationContext)
+        }.getOrElse { error ->
+            Log.e(LOG_TAG, "WorkManager cancellation was requested, but scheduler state could not be updated for $taskId", error)
+            return
+        }
         val state = scheduler.get(taskId)?.state
         if (state == SharedTaskScheduler.State.PENDING || state == SharedTaskScheduler.State.RUNNING) {
-            scheduler.cancel(taskId)
+            runCatching { scheduler.cancel(taskId) }
+                .onFailure { error ->
+                    // WorkManager cancellation can race the worker's final state commit.
+                    // Preserve the authoritative terminal state instead of crashing the UI.
+                    Log.w(LOG_TAG, "Task cancellation raced with a terminal state for $taskId", error)
+                }
         }
     }
 }

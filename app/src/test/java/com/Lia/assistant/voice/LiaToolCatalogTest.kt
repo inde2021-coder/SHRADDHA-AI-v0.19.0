@@ -1,0 +1,39 @@
+package com.Lia.assistant.voice
+
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import org.junit.Test
+
+class LiaToolCatalogTest {
+    @Test
+    fun exposesDirectAkkpsRunnerAndPairedPcBrowserTools() {
+        val declarations = LiaToolCatalog.declarations()
+        val names = (0 until declarations.length()).mapNotNull { declarations.optJSONObject(it)?.optString("name") }
+        assertTrue(names.contains("open_akkps_runner"))
+        assertTrue(names.contains("inspect_akkps_runner"))
+        assertTrue(names.contains("get_akkps_runner_inventory"))
+        val runnerTool = (0 until declarations.length()).mapNotNull { declarations.optJSONObject(it) }
+            .first { it.optString("name") == "open_akkps_runner" }
+        assertTrue(runnerTool.optJSONObject("parameters")?.optJSONObject("properties")?.has("command") == true)
+        assertTrue(runnerTool.optString("description").contains("map Draw/Edit"))
+        assertTrue(names.contains("control_paired_pc"))
+        val pcTool = (0 until declarations.length()).mapNotNull { declarations.optJSONObject(it) }
+            .first { it.optString("name") == "control_paired_pc" }
+        val description = pcTool.optString("description")
+        val pcParams = pcTool.optJSONObject("parameters")?.optJSONObject("properties")
+        assertTrue(pcParams?.has("operation") == true)
+        assertTrue(pcParams?.has("values") == true)
+        assertTrue(pcParams?.has("record_id") == true)
+        assertTrue(description.contains("akkps_open"))
+        assertTrue(description.contains("akkps_runner"))
+        assertTrue(description.contains("akkps_inspect"))
+        assertTrue(description.contains("akkps_module"))
+        assertTrue(description.contains("akkps_workflow"))
+        assertTrue(description.contains("fill_awd_row"))
+        assertTrue(description.contains("autocomplete"))
+        assertTrue(description.contains("upload_boundary_kml"))
+        assertTrue(description.contains("reopen_plot_after_boundary_upload"))
+        assertFalse("Catalog must not advertise unsupported screenshot actions", description.contains("screenshot"))
+        assertFalse("Catalog must not advertise unsupported web_search actions", description.contains("web_search"))
+    }
+}

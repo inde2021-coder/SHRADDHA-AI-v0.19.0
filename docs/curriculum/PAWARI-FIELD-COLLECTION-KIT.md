@@ -52,7 +52,7 @@ Do not publish these categories as Pawari translations. They are elicitation top
 
 ## CSV schema
 
-Use `PAWARI-FIELD-COLLECTION-TEMPLATE.csv`. One row represents one utterance. The `profile_id` must be one of the four IDs above. Consent columns must contain `YES`, `NO` or `WITHDRAWN`; blank consent is treated as NO. Do not ingest records into training unless the exact intended use has affirmative consent and both reviewer statuses are APPROVED.
+Use `PAWARI-FIELD-COLLECTION-TEMPLATE.csv`. One row represents one utterance. The `profile_id` must be one of the four IDs above. `speaker_id` must be a random pseudonymous ID (never a name, phone number or Aadhaar); `dataset_split` must be `train`, `dev` or `test`. Every recording from one speaker must use the same split. The validator rejects speaker leakage across splits. Consent columns must contain `YES`, `NO` or `WITHDRAWN`; blank consent is treated as NO. Do not ingest records into training unless the exact intended use has affirmative consent and both reviewer statuses are APPROVED.
 
 ## Release gates
 

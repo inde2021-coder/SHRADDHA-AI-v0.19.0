@@ -11,7 +11,8 @@ class AkkpsPageCapabilityDiscoveryTest {
             fieldTypes = listOf("text", "file"),
             fieldLabels = listOf("Farmer Name", "Search"),
             actionLabels = listOf("Create New", "Save", "Submit", "Upload Document"),
-            navigationLabels = listOf("Farmers", "Plots")
+            navigationLabels = listOf("Farmers", "Plots"),
+            supportedDataEntryModule = true
         ).associateBy { it.operation }
 
         assertEquals(CapabilityState.AVAILABLE, result.getValue(WebsiteOperation.SEARCH_RECORDS).state)
@@ -42,10 +43,12 @@ class AkkpsPageCapabilityDiscoveryTest {
 
     @Test fun createAndDetailRoutesAreExplicitEvidence() {
         val create = AkkpsPageCapabilityDiscovery.discover(
-            0, 0, emptyList(), emptyList(), emptyList(), emptyList(), isCreateRoute = true
+            0, 0, emptyList(), emptyList(), emptyList(), emptyList(),
+            isCreateRoute = true, supportedDataEntryModule = true
         )
         val detail = AkkpsPageCapabilityDiscovery.discover(
-            0, 0, emptyList(), emptyList(), emptyList(), emptyList(), isDetailRoute = true
+            0, 0, emptyList(), emptyList(), emptyList(), emptyList(),
+            isDetailRoute = true, supportedDataEntryModule = true
         )
         assertEquals(CapabilityState.AVAILABLE, create.first { it.operation == WebsiteOperation.CREATE_RECORD }.state)
         assertEquals(CapabilityState.AVAILABLE, detail.first { it.operation == WebsiteOperation.VIEW_RECORD }.state)
@@ -105,6 +108,29 @@ class AkkpsPageCapabilityDiscoveryTest {
         )
     }
 
+    @Test fun visibleActionsOnUnknownModuleDoNotGrantDataEntryCapability() {
+        val result = AkkpsPageCapabilityDiscovery.discover(
+            formCount = 1,
+            tableCount = 1,
+            fieldTypes = listOf("text"),
+            fieldLabels = listOf("Farmer Name"),
+            actionLabels = listOf("Create New", "Save", "Submit"),
+            navigationLabels = listOf("Settings"),
+            supportedDataEntryModule = false
+        ).associateBy { it.operation }
+
+        listOf(
+            WebsiteOperation.SEARCH_RECORDS,
+            WebsiteOperation.VIEW_RECORD,
+            WebsiteOperation.CREATE_RECORD,
+            WebsiteOperation.SAVE_RECORD,
+            WebsiteOperation.SUBMIT_FORM
+        ).forEach { operation ->
+            assertEquals("$operation must remain unknown outside an approved data-entry module",
+                CapabilityState.UNKNOWN, result.getValue(operation).state)
+        }
+    }
+
     @Test fun explicitCreateActionLabelProvesCreateCapability() {
         val result = AkkpsPageCapabilityDiscovery.discover(
             formCount = 1,
@@ -112,7 +138,8 @@ class AkkpsPageCapabilityDiscoveryTest {
             fieldTypes = emptyList(),
             fieldLabels = emptyList(),
             actionLabels = listOf("Create New Farmer"),
-            navigationLabels = emptyList()
+            navigationLabels = emptyList(),
+            supportedDataEntryModule = true
         )
         assertEquals(
             CapabilityState.AVAILABLE,

@@ -180,6 +180,12 @@ fun ProjectLabScreen(navController: NavController) {
             }
         )
 
+        NovaButton(
+            text = "OPEN VISUAL APP BUILDER",
+            onClick = { navController.navigate("app_builder") },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !isSaving
+        )
         NovaGlassCard(cornerRadius = 22.dp, elevation = 6.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.AccountTree, contentDescription = null, tint = colors.accent)

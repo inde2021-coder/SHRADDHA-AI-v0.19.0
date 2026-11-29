@@ -14,6 +14,7 @@ data class OperatorActionJournalEntry(
     val workflowId: String,
     val stepId: String,
     val action: String,
+    val targetLabel: String = "",
     val packageName: String,
     val beforeFingerprint: String,
     val expectedVisibleText: String,
@@ -37,6 +38,7 @@ class OperatorActionJournal(context: Context) {
             workflowId = workflowId,
             stepId = action.id,
             action = action.step.action.name,
+            targetLabel = action.step.target.take(160),
             packageName = before.packageName,
             beforeFingerprint = fingerprint(before),
             expectedVisibleText = expected,
@@ -66,6 +68,7 @@ class OperatorActionJournal(context: Context) {
             workflowId = json.getString("workflowId"),
             stepId = json.getString("stepId"),
             action = json.getString("action"),
+            targetLabel = json.optString("targetLabel").take(160),
             packageName = json.getString("packageName"),
             beforeFingerprint = json.getString("beforeFingerprint"),
             expectedVisibleText = json.optString("expectedVisibleText"),
@@ -96,6 +99,7 @@ class OperatorActionJournal(context: Context) {
             beforeFingerprint = entry.beforeFingerprint,
             expectedText = entry.expectedVisibleText,
             expectedTextAbsentBefore = entry.expectedTextAbsentBefore,
+            actionTarget = entry.targetLabel,
             currentPackage = current.packageName,
             currentFingerprint = fingerprint(current),
             visibleText = current.elements.flatMap { listOf(it.text, it.description) }
@@ -121,6 +125,7 @@ class OperatorActionJournal(context: Context) {
             .put("workflowId", entry.workflowId)
             .put("stepId", entry.stepId)
             .put("action", entry.action)
+            .put("targetLabel", entry.targetLabel.take(160))
             .put("packageName", entry.packageName)
             .put("beforeFingerprint", entry.beforeFingerprint)
             .put("expectedVisibleText", entry.expectedVisibleText.take(160))
@@ -159,10 +164,23 @@ class OperatorActionJournal(context: Context) {
             expectedText: String,
             expectedTextAbsentBefore: Boolean,
             currentPackage: String,
+            actionTarget: String = "",
             currentFingerprint: String,
             visibleText: Collection<String>
         ): Recovery {
             val expected = expectedText.trim()
+            val target = actionTarget.trim().lowercase(java.util.Locale.ROOT)
+            val externalSideEffect = listOf(
+                "send", "भेज", "सेंड", "like", "लाइक", "follow", "फॉलो",
+                "share", "शेयर", "forward", "फॉरवर्ड", "comment", "कमेंट",
+                "submit", "सबमिट", "publish", "post", "unfollow", "follow",
+                "delete", "remove", "pay", "transfer", "purchase", "buy",
+                "भुगतान", "हटाओ", "मिटाओ", "जमा करो", "प्रकाशित"
+            ).any { target.contains(it) }
+            // Generic visible text cannot prove a social/external side effect after a
+            // process death. These actions always require a person to inspect the target
+            // app; never auto-resume them from a matching composer, toast or stale item.
+            if (externalSideEffect) return Recovery.REVIEW_REQUIRED
             if (expectedPackage.isBlank() || currentPackage != expectedPackage ||
                 beforeFingerprint.isBlank() || beforeFingerprint == currentFingerprint ||
                 expected.isBlank() || !expectedTextAbsentBefore) return Recovery.REVIEW_REQUIRED

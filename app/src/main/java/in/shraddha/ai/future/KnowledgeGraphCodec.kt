@@ -8,6 +8,7 @@ internal object KnowledgeGraphCodec {
     private const val VERSION = "KG1"
     private const val MAX_NODES = 100
     private const val MAX_EDGES = 300
+    private const val MAX_BYTES = 60_000
 
     fun encode(graph: KnowledgeGraph): String {
         val nodes = graph.allNodes()
@@ -21,12 +22,26 @@ internal object KnowledgeGraphCodec {
         edges.forEach { edge ->
             lines += listOf("E", enc(edge.fromId), enc(edge.relation), enc(edge.toId)).joinToString("|")
         }
-        return lines.joinToString("\n").also { require(it.length <= 15000) { "Knowledge graph is too large to store" } }
+        val payload = lines.joinToString("\n")
+        val bytes = payload.toByteArray(StandardCharsets.UTF_8)
+        try {
+            require(bytes.size <= MAX_BYTES) { "Knowledge graph is too large to store" }
+        } finally {
+            bytes.fill(0)
+        }
+        return payload
     }
 
     fun decode(payload: String): KnowledgeGraph {
-        require(payload.isNotBlank() && payload.length <= 15000) { "Knowledge graph data is empty or too large" }
+        require(payload.isNotBlank() && payload.length <= MAX_BYTES) { "Knowledge graph data is empty or too large" }
+        val bytes = payload.toByteArray(StandardCharsets.UTF_8)
+        try {
+            require(bytes.size <= MAX_BYTES) { "Knowledge graph data exceeds its UTF-8 size limit" }
+        } finally {
+            bytes.fill(0)
+        }
         val lines = payload.lineSequence().toList()
+        require(lines.size <= MAX_NODES + MAX_EDGES + 1) { "Knowledge graph contains too many records" }
         require(lines.firstOrNull() == VERSION) { "Unsupported knowledge graph format" }
         val graph = KnowledgeGraph()
         val nodes = linkedMapOf<String, KnowledgeNode>()
@@ -38,14 +53,25 @@ internal object KnowledgeGraphCodec {
                     val p = line.split("|")
                     require(p.size == 6) { "Invalid knowledge node record" }
                     val node = KnowledgeNode(dec(p[1]), dec(p[2]), dec(p[3]), dec(p[4]), p[5].toLong())
-                    require(node.id.isNotBlank() && node.label.isNotBlank()) { "Invalid knowledge node" }
+                    require(node.id.isNotBlank() && node.id.length <= 120 && node.id == node.id.trim()) { "Invalid knowledge node ID" }
+                    require(node.label.isNotBlank() && node.label.length <= 160 && node.label == node.label.trim()) { "Invalid knowledge node title" }
+                    require(node.kind.length <= 40 && node.kind == node.kind.trim() &&
+                        node.note.length <= 1000 && node.updatedAt > 0L) {
+                        "Knowledge node fields exceed their limits"
+                    }
                     require(nodes.put(node.id, node) == null) { "Duplicate knowledge node ID" }
                     require(nodes.size <= MAX_NODES) { "Too many knowledge nodes" }
                 }
                 "E" -> {
                     val p = line.split("|")
                     require(p.size == 4) { "Invalid knowledge relationship record" }
-                    edges += KnowledgeEdge(dec(p[1]), dec(p[2]), dec(p[3]))
+                    val edge = KnowledgeEdge(dec(p[1]), dec(p[2]), dec(p[3]))
+                    require(edge.fromId.length <= 120 && edge.toId.length <= 120 &&
+                        edge.relation.length in 1..60 && edge.relation == edge.relation.trim()) {
+                        "Knowledge relationship fields exceed their limits"
+                    }
+                    require(edge !in edges) { "Duplicate knowledge relationship" }
+                    edges += edge
                     require(edges.size <= MAX_EDGES) { "Too many knowledge relationships" }
                 }
                 else -> error("Unknown knowledge graph record")

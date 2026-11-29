@@ -20,6 +20,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.util.UUID
+import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
@@ -30,6 +32,8 @@ private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
 }
 
 private const val MAX_SOCIAL_MEDIA_BYTES = 100L * 1024L * 1024L
+
+class SocialPublishRequestException(message: String, val requiresManualReview: Boolean) : IOException(message)
 
 /** Enforces the media cap even for SAF providers that report an unknown descriptor length. */
 internal class BoundedMediaInputStream(input: InputStream, private val maxBytes: Long) : FilterInputStream(input) {
@@ -84,16 +88,22 @@ object SocialPublishingClient {
 
     /** Encodes bounded Telegram/Mastodon media for the backend's validated 8 MiB upload path. */
     suspend fun encodeBinaryMedia(context: Context, uri: Uri, platform: String, mediaKind: String): JSONObject = withContext(Dispatchers.IO) {
-        require(platform == "telegram" || platform == "mastodon") { "Binary media is supported only for Telegram and Mastodon." }
+        require(platform in setOf("telegram", "mastodon", "x")) { "Binary media is supported only for Telegram, Mastodon and X." }
         val mime = context.contentResolver.getType(uri)?.lowercase() ?: error("The selected file has no recognized MIME type.")
         val allowed = when (platform) {
             "telegram" -> if (mediaKind == "image") setOf("image/jpeg", "image/png") else if (mediaKind == "video") setOf("video/mp4") else emptySet()
             "mastodon" -> if (mediaKind == "image") setOf("image/jpeg", "image/png", "image/webp") else if (mediaKind == "video") setOf("video/mp4", "video/quicktime") else emptySet()
+            "x" -> when (mediaKind) {
+                "image" -> setOf("image/jpeg", "image/png")
+                "video" -> setOf("video/mp4")
+                "gif" -> setOf("image/gif")
+                else -> emptySet()
+            }
             else -> emptySet()
         }
         require(mime in allowed) { "Choose a supported image or video file." }
         val declaredSize = context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
-        require(declaredSize <= 8L * 1024L * 1024L) { "Telegram and Mastodon media uploads are limited to 8 MiB." }
+        require(declaredSize <= 8L * 1024L * 1024L) { "X, Telegram and Mastodon media uploads are limited to 8 MiB." }
         val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
             val output = WipingByteArrayOutputStream()
             val buffer = ByteArray(8192)
@@ -117,6 +127,7 @@ object SocialPublishingClient {
             "image/webp" -> "webp"
             "video/mp4" -> "mp4"
             "video/quicktime" -> "mov"
+            "image/gif" -> "gif"
             else -> error("Unsupported media type.")
         }
         val encoded = try { Base64.encodeToString(bytes, Base64.NO_WRAP) } finally { bytes.fill(0) }
@@ -126,29 +137,217 @@ object SocialPublishingClient {
             .put("fileName", "shraddha-upload.$extension")
     }
 
-    suspend fun publish(context: Context, platform: String, text: String, mediaKind: String? = null, mediaUrl: String? = null, mediaBase64: String? = null, mimeType: String? = null, fileName: String? = null): JSONObject {
+    private fun mimeTypeForSharedFile(file: File): String = when (file.extension.lowercase()) {
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "webp" -> "image/webp"
+        "gif" -> "image/gif"
+        "mp4" -> "video/mp4"
+        "mov" -> "video/quicktime"
+        else -> error("This shared file format is not supported by the selected social platform.")
+    }
+
+    /** Upload a file already copied into the private share inbox to the owner's Firebase Storage. */
+    suspend fun uploadSharedMediaFile(context: Context, file: File, platform: String, mediaKind: String): String = withContext(Dispatchers.IO) {
+        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase before uploading social media.")
+        require(platform == "instagram" || platform == "facebook") { "Public media URL upload is supported only for Instagram and Facebook Pages." }
+        require(file.isFile && file.length() in 1L..MAX_SOCIAL_MEDIA_BYTES) { "Shared media must be between 1 byte and 100 MiB." }
+        val mime = mimeTypeForSharedFile(file)
+        val video = mediaKind in setOf("video", "reel", "story_video")
+        val allowed = if (video) setOf("video/mp4") else setOf("image/jpeg", "image/png", "image/webp")
+        require(mime in allowed) { "The shared file type does not match the selected post media type." }
+        val mediaId = UUID.randomUUID().toString().replace("-", "")
+        val metadata = StorageMetadata.Builder().setContentType(mime)
+            .setCustomMetadata("ownerUid", user.uid).setCustomMetadata("purpose", "social-publishing").build()
+        val ref = FirebaseStorage.getInstance().reference.child("social-media/${user.uid}/$mediaId")
+        ref.putFile(Uri.fromFile(file), metadata).await()
+        ref.downloadUrl.await().toString()
+    }
+
+    /** Prepare a bounded shared inbox file for Telegram/Mastodon binary publishing. */
+    suspend fun encodeSharedBinaryMediaFile(file: File, platform: String, mediaKind: String): JSONObject = withContext(Dispatchers.IO) {
+        require(platform in setOf("telegram", "mastodon", "x")) { "Binary media is supported only for Telegram, Mastodon and X." }
+        require(file.isFile && file.length() in 1L..(8L * 1024L * 1024L)) { "Telegram and Mastodon media uploads are limited to 8 MiB." }
+        val mime = mimeTypeForSharedFile(file)
+        val allowed = when (platform) {
+            "telegram" -> if (mediaKind == "image") setOf("image/jpeg", "image/png") else if (mediaKind == "video") setOf("video/mp4") else emptySet()
+            "mastodon" -> if (mediaKind == "image") setOf("image/jpeg", "image/png", "image/webp") else if (mediaKind == "video") setOf("video/mp4", "video/quicktime") else emptySet()
+            else -> when (mediaKind) {
+                "image" -> setOf("image/jpeg", "image/png")
+                "video" -> setOf("video/mp4")
+                "gif" -> setOf("image/gif")
+                else -> emptySet()
+            }
+        }
+        require(mime in allowed) { "The shared file type is not supported for this platform and media type." }
+        val bytes = file.inputStream().use { input ->
+            val output = WipingByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            try {
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    require(output.size() + count <= 8 * 1024 * 1024) { "Telegram and Mastodon media uploads are limited to 8 MiB." }
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            } finally {
+                buffer.fill(0)
+                output.wipe()
+            }
+        }
+        val extension = when (mime) {
+            "image/jpeg" -> "jpg"
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            "video/mp4" -> "mp4"
+            "video/quicktime" -> "mov"
+            "image/gif" -> "gif"
+            else -> error("Unsupported shared media type.")
+        }
+        val encoded = try { Base64.encodeToString(bytes, Base64.NO_WRAP) } finally { bytes.fill(0) }
+        JSONObject().put("mediaBase64", encoded).put("mimeType", mime).put("fileName", file.name.take(100).ifBlank { "shraddha-upload.$extension" })
+    }
+
+    private fun publishFingerprint(
+        platform: String, text: String, mediaKind: String?, mediaUrl: String?,
+        mediaBase64: String?, mimeType: String?, fileName: String?
+    ): String {
+        val mediaDigest = mediaBase64?.let {
+            MessageDigest.getInstance("SHA-256").digest(it.toByteArray(Charsets.UTF_8))
+                .joinToString("") { byte -> "%02x".format(byte) }
+        }.orEmpty()
+        val identity = listOf(platform, text, mediaKind.orEmpty(), mediaUrl.orEmpty(), mediaDigest, mimeType.orEmpty(), fileName.orEmpty())
+            .joinToString("\u0000")
+        return MessageDigest.getInstance("SHA-256")
+            .digest(identity.toByteArray(Charsets.UTF_8)).joinToString("") { byte -> "%02x".format(byte) }
+    }
+
+    private fun stablePublishRequestId(
+        context: Context, platform: String, text: String, mediaKind: String?,
+        mediaUrl: String?, mediaBase64: String?, mimeType: String?, fileName: String?
+    ): String {
+        val fingerprint = publishFingerprint(platform, text, mediaKind, mediaUrl, mediaBase64, mimeType, fileName)
+        val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
+        val key = "request_$fingerprint"
+        synchronized(SocialPublishingClient) {
+            val existing = preferences.getString(key, null)
+            if (!existing.isNullOrBlank()) return existing
+            val created = UUID.randomUUID().toString().replace("-", "")
+            check(preferences.edit().putString(key, created).commit()) {
+                "Could not save the social publish request ID safely; no post was submitted."
+            }
+            return created
+        }
+    }
+
+    /** Clear only after the user manually checked the provider account for an existing post. */
+    fun clearUncertainPublishRequest(
+        context: Context, platform: String, text: String, mediaKind: String?,
+        mediaUrl: String?, mediaBase64: String?, mimeType: String?, fileName: String?
+    ): Boolean {
+        val fingerprint = publishFingerprint(platform, text, mediaKind, mediaUrl, mediaBase64, mimeType, fileName)
+        val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
+        synchronized(SocialPublishingClient) {
+            return preferences.edit().remove("request_$fingerprint").commit()
+        }
+    }
+
+    private fun clearStablePublishRequestId(context: Context, requestId: String) {
+        val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
+        synchronized(SocialPublishingClient) {
+            val editor = preferences.edit()
+            for ((key, value) in preferences.all) {
+                if (key.startsWith("request_") && value == requestId) editor.remove(key)
+            }
+            check(editor.commit()) { "The accepted post receipt could not clear its local replay key; keep this request ID for inspection." }
+        }
+    }
+
+    suspend fun publish(context: Context, platform: String, text: String, mediaKind: String? = null, mediaUrl: String? = null, mediaBase64: String? = null, mimeType: String? = null, fileName: String? = null, requestId: String? = null): JSONObject {
         val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with the authorized Firebase owner account before publishing.")
         val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
         return withContext(Dispatchers.IO) {
-            val body = JSONObject().put("platform", platform).put("text", text).put("preview", text).put("confirmed", true)
+            val stableRequestId = requestId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{16,80}")) }
+                ?: stablePublishRequestId(context, platform, text, mediaKind, mediaUrl, mediaBase64, mimeType, fileName)
+            require(requestId == null || requestId == stableRequestId) { "The supplied social request ID is invalid." }
+            val body = JSONObject().put("platform", platform).put("text", text).put("preview", text)
+                .put("confirmed", true).put("requestId", stableRequestId)
             if (platform == "instagram" || platform == "facebook") body.put("mediaKind", mediaKind).put("mediaUrl", mediaUrl)
             if (!mediaBase64.isNullOrBlank()) body.put("mediaKind", mediaKind).put("mediaBase64", mediaBase64).put("mimeType", mimeType).put("fileName", fileName)
-            request(context, "/api/social/publish", body, idToken)
+            val result = request(context, "/api/social/publish", body, idToken)
+            if (result.optString("replayState").isBlank()) clearStablePublishRequestId(context, stableRequestId)
+            result
+        }
+    }
+
+    private fun stableScheduleIdempotencyKey(
+        context: Context, platform: String, text: String, scheduledAt: String,
+        mediaKind: String?, mediaUrl: String?
+    ): String {
+        val canonical = listOf(platform, text, scheduledAt, mediaKind.orEmpty(), mediaUrl.orEmpty())
+            .joinToString("\\u0000")
+        val fingerprint = MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
+        val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
+        val key = "schedule_$fingerprint"
+        synchronized(SocialPublishingClient) {
+            preferences.getString(key, null)?.let { return it }
+            val created = UUID.randomUUID().toString().replace("-", "")
+            check(preferences.edit().putString(key, created).commit()) {
+                "Could not save the scheduled-post request ID safely; no post was scheduled."
+            }
+            return created
         }
     }
 
     suspend fun schedule(
         context: Context, platform: String, text: String, scheduledAt: String,
-        idempotencyKey: String = UUID.randomUUID().toString().replace("-", ""),
+        idempotencyKey: String? = null,
         mediaKind: String? = null, mediaUrl: String? = null
     ): JSONObject {
+        require(platform in setOf("telegram", "mastodon", "bluesky", "linkedin", "facebook", "instagram", "x")) {
+            "Unsupported social platform."
+        }
+        require(text.isNotBlank() && text.length <= 5000) { "Post text must contain 1-5000 characters." }
+        require(runCatching { java.time.OffsetDateTime.parse(scheduledAt) }.isSuccess) {
+            "Choose a valid schedule time with timezone."
+        }
+        if (platform == "instagram") {
+            require(mediaKind in setOf("image", "reel", "story_image", "story_video") && !mediaUrl.isNullOrBlank()) {
+                "Instagram scheduled posts require an uploaded image, Reel or Story."
+            }
+        }
+        if (platform == "facebook" && (!mediaKind.isNullOrBlank() || !mediaUrl.isNullOrBlank())) {
+            require(mediaKind in setOf("image", "video") && !mediaUrl.isNullOrBlank()) {
+                "Facebook scheduled media posts require an uploaded image or video."
+            }
+        }
+        require(idempotencyKey == null || idempotencyKey.matches(Regex("[A-Za-z0-9_-]{16,80}"))) {
+            "Scheduled-post idempotency key is invalid."
+        }
         val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase before scheduling posts.")
         val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
         return withContext(Dispatchers.IO) {
-            request(context, "/api/social/schedule", JSONObject()
+            val stableId = idempotencyKey
+                ?: stableScheduleIdempotencyKey(context, platform, text, scheduledAt, mediaKind, mediaUrl)
+            val result = request(context, "/api/social/schedule", JSONObject()
                 .put("platform", platform).put("text", text).put("preview", text).put("confirmed", true)
-                .put("scheduledAt", scheduledAt).put("idempotencyKey", idempotencyKey)
+                .put("scheduledAt", scheduledAt).put("idempotencyKey", stableId)
                 .apply { if (platform == "instagram" || platform == "facebook") { put("mediaKind", mediaKind); put("mediaUrl", mediaUrl) } }, idToken)
+            // The backend has durably accepted the idempotent schedule request.
+            // Clear only this local replay key after that acknowledgement.
+            val fingerprint = listOf(platform, text, scheduledAt, mediaKind.orEmpty(), mediaUrl.orEmpty())
+                .joinToString("\\u0000")
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(fingerprint.toByteArray(Charsets.UTF_8))
+                .joinToString("") { byte -> "%02x".format(byte) }
+            check(context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
+                .edit().remove("schedule_$digest").commit()) {
+                "Scheduled post was accepted, but the local replay record could not be cleared."
+            }
+            result
         }
     }
 
@@ -168,6 +367,33 @@ object SocialPublishingClient {
         }
     }
 
+    suspend fun startXOAuth(context: Context): String {
+        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase before connecting X.")
+        val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
+        return withContext(Dispatchers.IO) {
+            val result = request(context, "/api/social/x/oauth/start", JSONObject(), idToken)
+            result.getString("authorizationUrl").also { url ->
+                require(url.startsWith("https://twitter.com/i/oauth2/authorize?") || url.startsWith("https://x.com/i/oauth2/authorize?")) {
+                    "The gateway returned an unexpected X authorization URL."
+                }
+            }
+        }
+    }
+
+    suspend fun xOAuthStatus(context: Context): Boolean {
+        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase to check the X connection.")
+        val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
+        return withContext(Dispatchers.IO) {
+            request(context, "/api/social/x/oauth/status", JSONObject(), idToken).optBoolean("connected")
+        }
+    }
+
+    suspend fun disconnectXOAuth(context: Context) {
+        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase before disconnecting X.")
+        val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
+        withContext(Dispatchers.IO) { request(context, "/api/social/x/oauth/disconnect", JSONObject(), idToken) }
+    }
+
     private fun request(context: Context, path: String, payload: JSONObject, firebaseIdToken: String? = null, methodGet: Boolean = false): JSONObject {
         val config = VoiceGatewaySettings.get(context)
         require(config.readError == null) { config.readError ?: "Gateway settings could not be read." }
@@ -181,7 +407,12 @@ object SocialPublishingClient {
         http.newCall(builder.build()).execute().use { response ->
             val raw = response.body?.string().orEmpty()
             val json = runCatching { JSONObject(raw) }.getOrElse { error("Social gateway returned invalid JSON.") }
-            if (!response.isSuccessful) error(json.optString("error").ifBlank { "Social request failed (HTTP ${response.code})." })
+            if (!response.isSuccessful) {
+                throw SocialPublishRequestException(
+                    json.optString("error").ifBlank { "Social request failed (HTTP ${response.code})." },
+                    requiresManualReview = json.optString("outcome") == "uncertain" || json.optBoolean("duplicate")
+                )
+            }
             return json
         }
     }

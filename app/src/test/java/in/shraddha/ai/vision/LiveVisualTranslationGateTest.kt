@@ -32,4 +32,11 @@ class LiveVisualTranslationGateTest {
             fail("zero interval must not be accepted")
         } catch (_: IllegalArgumentException) { }
     }
+    @Test fun liveTranslationSupportsHindiSanskritAndEnglish() {
+        assertTrue(LiveVisualTranslationSession.isSupportedLanguage("hi"))
+        assertTrue(LiveVisualTranslationSession.isSupportedLanguage("sa"))
+        assertTrue(LiveVisualTranslationSession.isSupportedLanguage("en"))
+        assertFalse(LiveVisualTranslationSession.isSupportedLanguage("xx"))
+    }
+
 }

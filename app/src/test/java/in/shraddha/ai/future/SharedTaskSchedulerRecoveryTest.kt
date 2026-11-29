@@ -78,4 +78,17 @@ class SharedTaskSchedulerRecoveryTest {
         restored.completeInterrupted(task.id, verified = false)
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun aggregateOfflinePayloadIsBoundedBeforePersistence() {
+        val scheduler = SharedTaskScheduler(1)
+        val tasks = (1..13).map { index ->
+            SharedTaskScheduler.Task(
+                id = "large_task_$index",
+                title = "Large queued task",
+                payload = "x".repeat(32_000)
+            )
+        }
+        scheduler.submitAll(tasks)
+    }
+
 }

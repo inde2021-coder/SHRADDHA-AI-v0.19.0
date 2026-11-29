@@ -58,6 +58,21 @@ class SharedTaskScheduler(
         }
         validateAcyclic(tasks)
 
+        // Keep the encrypted snapshot bounded over long-running use. Completed history is
+        // retained for recent UI/debug context, while dependency ancestors remain available.
+        pruneTerminal(protectedRoots = tasks.flatMap { it.dependsOn }.toSet())
+        require(entries.size + tasks.size <= MAX_BATCH) {
+            "Main Brain task history is full; finish or clear unresolved tasks before queuing more work"
+        }
+        // SharedPreferences is the durable encrypted snapshot backend. Bound the aggregate
+        // payload, not just each task, so a large queue cannot exceed its practical storage
+        // budget and make every subsequent scheduler mutation fail.
+        val aggregateChars = entries.values.sumOf { it.task.id.length + it.task.title.length + it.task.payload.length } +
+            tasks.sumOf { it.id.length + it.title.length + it.payload.length }
+        require(aggregateChars <= MAX_TOTAL_TASK_CHARS) {
+            "Offline task queue storage limit reached; complete or clear older tasks before adding more."
+        }
+
         val created = tasks.map { task ->
             Snapshot(task, State.PENDING, ++sequence).also { entries[task.id] = it }
         }
@@ -111,13 +126,16 @@ class SharedTaskScheduler(
         val slots = (maxParallel - running).coerceAtLeast(0)
         if (slots == 0) return emptyList()
         val nextReady = entries.values
+            .asSequence()
             .filter { item ->
                 item.state == State.PENDING &&
                     item.task.dependsOn.all { dependency -> entries[dependency]?.state == State.SUCCEEDED }
             }
             .sortedWith(compareBy<Snapshot> { it.task.priority }.thenBy { it.submittedOrder })
-            .firstOrNull()
-        if (nextReady == null || !predicate(nextReady)) return emptyList()
+            // Filter by adapter before selecting. Otherwise an unrelated adapter's
+            // highest-priority task can block every task belonging to this adapter.
+            .firstOrNull(predicate)
+        if (nextReady == null) return emptyList()
         val claimed = listOf(nextReady).take(slots).map { item ->
             item.copy(state = State.RUNNING).also { entries[item.task.id] = it }
         }
@@ -200,8 +218,15 @@ class SharedTaskScheduler(
     fun restore(saved: List<Snapshot>) {
         require(saved.size <= MAX_BATCH) { "Persisted scheduler snapshot exceeds the batch limit" }
         require(saved.map { it.task.id }.distinct().size == saved.size) { "Persisted scheduler has duplicate task IDs" }
+        require(saved.all { it.submittedOrder > 0L } &&
+            saved.map { it.submittedOrder }.distinct().size == saved.size) {
+            "Persisted scheduler has invalid or duplicate submission order values"
+        }
+        require(saved.all { it.error == null || it.error.length <= 500 }) {
+            "Persisted scheduler error text exceeds its limit"
+        }
         val validator = SharedTaskScheduler(maxParallel)
-        validator.submitAll(saved.sortedBy { it.submittedOrder }.map { it.task })
+        if (saved.isNotEmpty()) validator.submitAll(saved.sortedBy { it.submittedOrder }.map { it.task })
         entries.clear()
         sequence = 0L
         saved.sortedBy { it.submittedOrder }.forEach { item ->
@@ -228,6 +253,36 @@ class SharedTaskScheduler(
             }
         } while (propagatedFailure)
         notifyChanged()
+    }
+
+    private fun pruneTerminal(protectedRoots: Set<String>) {
+        val protected = mutableSetOf<String>()
+        fun protectWithAncestors(taskId: String) {
+            if (!protected.add(taskId)) return
+            entries[taskId]?.task?.dependsOn?.forEach(::protectWithAncestors)
+        }
+
+        entries.values
+            .filter { it.state == State.PENDING || it.state == State.RUNNING }
+            .forEach { protectWithAncestors(it.task.id) }
+        protectedRoots.forEach(::protectWithAncestors)
+
+        val terminal = entries.values.filter {
+            it.state == State.SUCCEEDED || it.state == State.FAILED || it.state == State.CANCELLED
+        }
+        val recentIds = terminal.sortedByDescending { it.submittedOrder }
+            .take(MAX_RETAINED_TERMINAL)
+            .map { it.task.id }
+            .toSet()
+        val keepIds = protected + recentIds
+        val removableIds = terminal.asSequence()
+            .map { it.task.id }
+            .filter { it !in keepIds }
+            .toList()
+        if (removableIds.isNotEmpty()) {
+            removableIds.forEach(entries::remove)
+            notifyChanged()
+        }
     }
 
     private fun notifyChanged() {
@@ -261,8 +316,10 @@ class SharedTaskScheduler(
 
     companion object {
         private const val MAX_BATCH = 10_000
+        private const val MAX_RETAINED_TERMINAL = 500
         private const val MAX_DEPENDENCIES = 256
         private const val MAX_PAYLOAD_CHARS = 32_000
+        private const val MAX_TOTAL_TASK_CHARS = 400_000
         private val ID_PATTERN = Regex("[A-Za-z0-9_-]{1,64}")
     }
 }

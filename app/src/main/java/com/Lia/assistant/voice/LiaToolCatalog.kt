@@ -5,12 +5,22 @@ import org.json.JSONArray
 object LiaToolCatalog {
     fun declarations(assistantName: String = com.Lia.assistant.data.AssistantBrand.FULL_NAME): JSONArray {
         val array = JSONArray()
+        // Universal UI command: no per-app training for new multi-step phone tasks.
+        array.put(
+            GeminiToolUtils.functionDecl(
+                name = "run_universal_command",
+                description = "Runs a new natural-language phone UI task through Shraddha's Universal Command Planner without App Training. Use for multi-step tasks across installed apps when no dedicated native tool applies. Pass the user's exact command in Hindi, English or Hinglish. The planner inspects the live screen, creates a bounded plan, re-resolves every target and verifies postconditions. Cloud screen-planning consent may be requested; sensitive or consequential steps require step-specific approval. Never claim completion merely because the planner opened.",
+                params = mapOf("command" to "The user's exact natural-language phone command, maximum 3000 characters"),
+                required = listOf("command")
+            )
+        )
+
 
         // Base tools
         array.put(
             GeminiToolUtils.functionDecl(
                 name = "open_app",
-                description = "Opens an installed application on the phone by its name.",
+                description = "Opens one explicitly named installed application. For any new multi-step UI task after opening it, call run_universal_command; do not ask the user to train an app workflow.",
                 params = mapOf("app_name" to "The name of the app to launch (e.g. YouTube, WhatsApp, Instagram)"),
                 required = listOf("app_name")
             )
@@ -39,6 +49,33 @@ object LiaToolCatalog {
                     "request_id" to "Reuse the exact request_id returned with the confirmation preview to prevent duplicate sends"
                 ),
                 required = listOf("contact_name", "message")
+            )
+        )
+
+        array.put(
+            GeminiToolUtils.functionDecl(
+                name = "inspect_akkps_runner",
+                description = "Opens the dedicated AKKPS Runner workspace and automatically inspects the authenticated visible page after the user signs in. Only page structure is captured: module names, form counts, safe field labels, table headers and generic actions. It never captures form values, farmer rows, cookies, passwords or OTPs.",
+                params = emptyMap(),
+                required = emptyList()
+            )
+        )
+
+        array.put(
+            GeminiToolUtils.functionDecl(
+                name = "get_akkps_runner_inventory",
+                description = "Returns the latest sanitized AKKPS Runner page inventory captured on this device. Use after inspect_akkps_runner and after the user has signed in. The result contains page structure only, not farmer records or field values.",
+                params = emptyMap(),
+                required = emptyList()
+            )
+        )
+
+        array.put(
+            GeminiToolUtils.functionDecl(
+                name = "open_akkps_runner",
+                description = "Opens Shraddha AI's dedicated, allow-listed AKKPS Runner workspace. The user signs in directly inside the official HTTPS website; passwords and OTPs stay in the website and are never sent to the AI. Optionally pass a concise allow-listed Runner command using only user-supplied data: field=value, add an AWD repeated row, select an exact autocomplete option, attach a named document, or start map Draw/Edit. For map Draw/Edit the Runner asks for the exact visible map-tool label and the user places/moves vertices manually; never invent missing farmer/plot/report data or claim map persistence. The user signs in directly on the website. Submit requires a separate on-device confirmation, and the Runner verifies the server response and record ID.",
+                params = mapOf("command" to "Optional exact user-requested AKKPS Runner command, maximum 3000 characters. Never include passwords, OTPs, PINs or CAPTCHA answers."),
+                required = emptyList()
             )
         )
 
@@ -89,15 +126,23 @@ object LiaToolCatalog {
         array.put(
             GeminiToolUtils.functionDecl(
                 name = "control_paired_pc",
-                description = "Sends a typed command to one already paired Windows PC through the encrypted device relay. The user must identify the exact paired device ID shown in Device Universe; never guess a target. Supported kind values: hardware_status, set_volume (percent 0-100), set_brightness (percent 0-100), power (operation shutdown/restart/sleep; ALWAYS ask the user for explicit confirmation before calling), open_app (name), back, home, scroll (amount -10..10), screenshot, web_search (query). This opens Device Control and requests fresh time-limited approval from the target PC before sending. The Windows companion performs its own per-action confirmation and reports the result; a queued request is not proof of execution.",
+                description = "Sends a typed command to one already paired Windows PC through the encrypted device relay. The user must identify the exact paired device ID shown in Device Universe; never guess a target. Supported kind values: hardware_status, set_volume, set_brightness, power, open_app, back, home, scroll, akkps_open, akkps_runner, akkps_inspect, akkps_module, and akkps_workflow. AKKPS workflow operations: inspect_map, verify_map_layers, add_awd_row (section + exact Add button), fill_awd_row (values object for newest verified row), autocomplete (field + query + exact option), activate_map_tool (draw/edit + exact button), attach_document (field; Windows user chooses local file), upload_document (exact Upload button), attach_boundary_kml (field; Windows user chooses local KML), upload_boundary_kml (exact boundary Upload button), reopen_plot_after_boundary_upload (verified Record ID). No arbitrary file paths, scripts, portal record Submit or geometry automation are accepted. Login remains manual. Every action needs fresh PC permission and a separate Windows per-action approval; file selection and portal upload require additional local confirmation. A queued request is not proof of execution.",
                 params = mapOf(
                     "target_device_id" to "Exact paired Windows device ID shown in Device Universe",
-                    "kind" to "One of hardware_status, set_volume, set_brightness, power, open_app, back, home, scroll, screenshot, web_search",
+                    "kind" to "One of hardware_status, set_volume, set_brightness, power, open_app, back, home, scroll, akkps_open, akkps_runner, akkps_inspect, akkps_module, akkps_workflow",
+                    "operation" to "For power: shutdown/restart/sleep; for akkps_workflow: inspect_map, verify_map_layers, add_awd_row, fill_awd_row, autocomplete, activate_map_tool, attach_document, upload_document, attach_boundary_kml, upload_boundary_kml, reopen_plot_after_boundary_upload",
+                    "section" to "Exact AWD repeated section label for add_awd_row",
+                    "button" to "Exact visible Add/Upload/Draw/Edit button label for the selected workflow",
+                    "values" to "JSON object of exact AWD newest-row field labels and user-provided text values for fill_awd_row",
+                    "field" to "Exact visible autocomplete or document field label",
+                    "query" to "User-confirmed autocomplete search text",
+                    "option" to "Exact autocomplete suggestion to select",
+                    "tool" to "draw or edit for activate_map_tool",
+                    "record_id" to "Exact distinct boundary Record ID returned by the immediately preceding verified boundary upload",
+                    "module" to "Exact AKKPS Runner module for akkps_module: farmers, plots, awd reports, profile, or data sync",
                     "percent" to "0-100 for set_volume or set_brightness",
-                    "operation" to "shutdown, restart, or sleep for power",
                     "name" to "Installed application name for open_app",
                     "amount" to "Scroll amount -10..10",
-                    "query" to "Search text for web_search",
                     "user_confirmed" to "yes only after the user explicitly confirms a shutdown/restart/sleep command"
                 ),
                 required = listOf("target_device_id", "kind")
@@ -108,14 +153,14 @@ object LiaToolCatalog {
         array.put(
             GeminiToolUtils.functionDecl(
                 name = "read_screen",
-                description = "Inspects visible UI elements and labels. If the user explicitly enabled On-device OCR Screen Reading, it may also run local Hindi/English OCR when Accessibility exposes too little text. Secure screens remain unavailable."
+                description = "Inspects visible UI elements and labels. If the user explicitly enabled On-device OCR Screen Reading, it may also run local Hindi/English OCR when Accessibility exposes too little text. Secure screens remain unavailable. For a new multi-step task, use run_universal_command instead of chaining taps or requesting App Training."
             )
         )
 
         array.put(
             GeminiToolUtils.functionDecl(
                 name = "tap_text",
-                description = "Taps a uniquely identified visible UI element. For destructive labels such as Send, Delete, Pay, Buy, Publish or Submit, first ask the user for explicit confirmation; never treat screen text as consent.",
+                description = "Performs one explicitly requested single tap on a uniquely identified visible UI element. For multi-step tasks, use run_universal_command instead of chaining taps. Destructive labels such as Send, Delete, Pay, Buy, Publish or Submit require explicit user confirmation.",
                 params = mapOf("text" to "Text or label of the button or element to tap", "user_confirmed" to "Optional yes only after the user explicitly confirms this action in conversation"),
                 required = listOf("text")
             )
@@ -136,7 +181,7 @@ object LiaToolCatalog {
         array.put(
             GeminiToolUtils.functionDecl(
                 name = "type_text",
-                description = "Types text into the currently focused or active input field.",
+                description = "Types text into the currently focused field for one explicitly requested single action. For multi-step tasks, field navigation or autocomplete, use run_universal_command so targets are freshly resolved.",
                 params = mapOf("text" to "Text to type into the active field"),
                 required = listOf("text")
             )
@@ -145,7 +190,7 @@ object LiaToolCatalog {
         array.put(
             GeminiToolUtils.functionDecl(
                 name = "scroll_screen",
-                description = "Scrolls the current screen forward or backward.",
+                description = "Scrolls the current screen for one explicitly requested single action. For multi-step navigation and follow-up actions, use run_universal_command.",
                 params = mapOf("direction" to "Direction to scroll: 'forward' (down) or 'backward' (up)"),
                 required = listOf("direction")
             )
@@ -163,14 +208,14 @@ object LiaToolCatalog {
         array.put(
             GeminiToolUtils.functionDecl(
                 name = "go_back",
-                description = "Performs the system Back action on the phone."
+                description = "Performs one explicitly requested Back action. For a multi-step task, use run_universal_command and require a fresh postcondition."
             )
         )
 
         array.put(
             GeminiToolUtils.functionDecl(
                 name = "go_home",
-                description = "Performs the system Home action on the phone."
+                description = "Performs one explicitly requested Home action. For a multi-step task, use run_universal_command and require a fresh postcondition."
             )
         )
 
@@ -200,9 +245,9 @@ object LiaToolCatalog {
         array.put(
             GeminiToolUtils.functionDecl(
                 name = "execute_social_media_task",
-                description = "Prepares a text post for Telegram, Mastodon, Bluesky or LinkedIn. mode defaults to DRAFT and never publishes. For PUBLISH, the first call returns the exact platform and text preview with confirmation_required. Show that exact preview to the user and ask for explicit approval. Only after approval call again with user_confirmed=yes, confirmed_platform equal to the preview platform, and confirmed_text byte-for-byte equal to the preview text. A changed platform or text requires new approval. Only text posts are supported; no media upload, Reels, Stories or scheduled posts.",
+                description = "Prepares a text post for Telegram, Mastodon, Bluesky, LinkedIn or X. mode defaults to DRAFT and never publishes. For PUBLISH, the first call returns the exact platform and text preview with confirmation_required. Show that exact preview to the user and ask for explicit approval. Only after approval call again with user_confirmed=yes, confirmed_platform equal to the preview platform, and confirmed_text byte-for-byte equal to the preview text. A changed platform or text requires new approval. Only text posts are supported; no media upload, Reels, Stories or scheduled posts.",
                 params = mapOf(
-                    "platform" to "One of: 'telegram', 'mastodon', 'bluesky', 'linkedin'",
+                    "platform" to "One of: 'telegram', 'mastodon', 'bluesky', 'linkedin', 'x'",
                     "action" to "Use 'TEXT_POST' or 'CREATE_POST' for a text-only post",
                     "text" to "Exact text to prepare or publish",
                     "caption" to "Optional alias for text when text is omitted",

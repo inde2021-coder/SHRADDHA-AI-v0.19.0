@@ -88,6 +88,105 @@ class MainBrainSchedulerStore(context: Context) {
         }
     }
 
+    /** Portable export of offline task metadata; device encryption keys are never exported. */
+    @Synchronized
+    fun exportForBackup(): Result<JSONArray> = runCatching {
+        val backup = JSONArray().apply {
+            load().forEach { item ->
+                put(JSONObject()
+                    .put("id", item.task.id)
+                    .put("title", item.task.title)
+                    .put("dependsOn", JSONArray().apply { item.task.dependsOn.sorted().forEach { put(it) } })
+                    .put("priority", item.task.priority)
+                    .put("payload", item.task.payload)
+                    .put("state", item.state.name)
+                    .put("submittedOrder", item.submittedOrder)
+                    .put("error", item.error ?: JSONObject.NULL))
+            }
+        }
+        validateBackup(backup).getOrThrow()
+        backup
+    }
+
+    /** Same-device rollback snapshot preserves pending and terminal states; an interrupted RUNNING task remains FAILED. */
+    @Synchronized
+    fun snapshotForRollback(): Result<JSONArray> = runCatching {
+        val snapshot = JSONArray().apply {
+            load().forEach { item ->
+                put(JSONObject()
+                    .put("id", item.task.id)
+                    .put("title", item.task.title)
+                    .put("dependsOn", JSONArray().apply { item.task.dependsOn.sorted().forEach { put(it) } })
+                    .put("priority", item.task.priority)
+                    .put("payload", item.task.payload)
+                    .put("state", item.state.name)
+                    .put("submittedOrder", item.submittedOrder)
+                    .put("error", item.error ?: JSONObject.NULL))
+            }
+        }
+        validateRollbackSnapshot(snapshot).getOrThrow()
+        snapshot
+    }
+
+    @Synchronized
+    fun validateRollbackSnapshot(value: JSONArray): Result<List<SharedTaskScheduler.Snapshot>> =
+        validateSnapshots(value, cancelUnfinished = false)
+
+    @Synchronized
+    fun validateBackup(value: JSONArray): Result<List<SharedTaskScheduler.Snapshot>> =
+        validateSnapshots(value, cancelUnfinished = true)
+
+    private fun validateSnapshots(
+        value: JSONArray,
+        cancelUnfinished: Boolean
+    ): Result<List<SharedTaskScheduler.Snapshot>> = runCatching {
+        require(value.length() <= 200) { "Offline task backup exceeds the task limit." }
+        val snapshots = (0 until value.length()).map { index ->
+            val item = value.getJSONObject(index)
+            val dependencies = item.getJSONArray("dependsOn")
+            require(dependencies.length() <= 50) { "Offline task has too many dependencies." }
+            val dependencyIds = (0 until dependencies.length()).map { dependencies.getString(it) }
+            require(dependencyIds.distinct().size == dependencyIds.size) { "Offline task has duplicate dependencies." }
+            val savedState = SharedTaskScheduler.State.valueOf(item.getString("state"))
+            val mustNotResume = cancelUnfinished && savedState in setOf(
+                SharedTaskScheduler.State.PENDING,
+                SharedTaskScheduler.State.RUNNING,
+                SharedTaskScheduler.State.FAILED
+            )
+            SharedTaskScheduler.Snapshot(
+                task = SharedTaskScheduler.Task(
+                    id = item.getString("id"),
+                    title = item.getString("title"),
+                    dependsOn = dependencyIds.toSet(),
+                    priority = item.getInt("priority"),
+                    payload = item.optString("payload")
+                ),
+                state = if (mustNotResume) SharedTaskScheduler.State.CANCELLED else savedState,
+                submittedOrder = item.getLong("submittedOrder"),
+                error = if (mustNotResume) {
+                    "Restored from backup; task was not resumed or replayed. Review and enqueue again if still needed."
+                } else item.optString("error").takeIf { it.isNotBlank() && it != "null" }
+            )
+        }
+        val validator = SharedTaskScheduler()
+        if (snapshots.isNotEmpty()) validator.restore(snapshots)
+        validator.snapshot()
+    }
+
+    @Synchronized
+    fun restoreSnapshotForRollback(value: JSONArray): Result<Unit> = runCatching {
+        val validator = SharedTaskScheduler()
+        validator.restore(validateRollbackSnapshot(value).getOrThrow())
+        save(validator.snapshot())
+    }
+
+    @Synchronized
+    fun restoreFromBackup(value: JSONArray): Result<Unit> = runCatching {
+        val validator = SharedTaskScheduler()
+        validator.restore(validateBackup(value).getOrThrow())
+        save(validator.snapshot())
+    }
+
     private fun encrypt(clear: ByteArray): ByteArray {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())

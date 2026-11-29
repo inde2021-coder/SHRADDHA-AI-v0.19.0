@@ -10,11 +10,22 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.json.JSONArray
 
+/** Retry only transient provider/network failures; validation and policy errors fail closed. */
+internal fun isRetryableProviderFailure(error: Throwable): Boolean {
+    if (error is java.io.IOException) return true
+    val description = sequenceOf(error.message, error.cause?.message, error.javaClass.simpleName)
+        .filterNotNull()
+        .joinToString(" ")
+    return Regex("(?i)(\\b(?:408|425|429|5[0-9]{2})\\b|timeout|timed out|temporarily unavailable)")
+        .containsMatchIn(description)
+}
+
 /** WorkManager adapter for the shared Main Brain scheduler and provider council. */
 class BackgroundAgentWorker(
     appContext: Context,
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
+
     override suspend fun doWork(): Result {
         if (isStopped) return Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to "Task cancelled before it started."))
         val schedulerTaskId = inputData.getString(BackgroundTaskQueue.KEY_SCHEDULER_TASK_ID)
@@ -38,10 +49,9 @@ class BackgroundAgentWorker(
                 .lastOrNull { it.has("status") && !it.has("output") }
                 ?.optString("providerUsage").orEmpty()
         } catch (error: Exception) {
-            return Result.failure(workDataOf(
-                BackgroundTaskQueue.KEY_ERROR to
-                    "Encrypted provider usage evidence could not be read; refusing to overwrite it."
-            ))
+            val message = "Encrypted provider usage evidence could not be read; task stopped without overwriting prior evidence."
+            runCatching { scheduler.failPending(schedulerTaskId, message) }
+            return Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message))
         }
         val usageCounts = linkedMapOf<String, Int>()
         try {
@@ -83,10 +93,9 @@ class BackgroundAgentWorker(
                 }
             }
         } catch (error: Exception) {
-            return Result.failure(workDataOf(
-                BackgroundTaskQueue.KEY_ERROR to
-                    "Stored provider usage evidence is malformed; refusing to overwrite it."
-            ))
+            val message = "Stored provider usage evidence is malformed; task stopped without overwriting prior evidence."
+            runCatching { scheduler.failPending(schedulerTaskId, message) }
+            return Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message))
         }
 
         // WorkManager may restart this provider-reasoning task after process death.
@@ -277,6 +286,42 @@ class BackgroundAgentWorker(
                 )
             }
             throw cancelled
+        } catch (error: Exception) {
+            // Provider adapters can throw before returning Result (for example, transport,
+            // serialization, or callback failures). Do not leave the shared task RUNNING:
+            // WorkManager's next attempt must see an explicitly retry-safe FAILED state.
+            val message = (error.message ?: error.javaClass.simpleName).take(1000)
+            val retryable = isRetryableProviderFailure(error)
+            if (!isStopped && retryable && runAttemptCount < 2) {
+                runCatching {
+                    evidence.saveStatus(
+                        schedulerTaskId,
+                        "RETRY_PENDING",
+                        "Attempt ${attempt + 1} threw a transient provider error; partial stage evidence is retained.",
+                        attempt = attempt
+                    ).getOrThrow()
+                    scheduler.fail(
+                        schedulerTaskId,
+                        "Process stopped during execution; action was not replayed. Provider-only council retry: $message"
+                    )
+                }.onFailure { persistenceError ->
+                    runCatching { scheduler.fail(schedulerTaskId, "Could not persist retry state; task stopped safely.") }
+                    return Result.failure(workDataOf(
+                        BackgroundTaskQueue.KEY_ERROR to "Retry state could not be persisted: ${persistenceError.localizedMessage ?: "storage error"}"
+                    ))
+                }
+                return Result.retry()
+            }
+            runCatching { scheduler.fail(schedulerTaskId, "Background council threw before producing a verified result: $message".take(500)) }
+            runCatching {
+                evidence.saveStatus(
+                    schedulerTaskId,
+                    "FAILED",
+                    "Council stopped without a verified final result: $message",
+                    attempt = attempt
+                )
+            }
+            return Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message))
         }
 
         if (isStopped) {

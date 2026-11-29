@@ -4,16 +4,21 @@ import android.content.Context
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit as WaitTimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /** HTTPS-only, allowlisted Home Assistant REST adapter. No arbitrary service or script execution. */
 class HomeAssistantGateway(context: Context) {
     data class Config(val baseUrl: String, val token: String)
-    data class Entity(val entityId: String, val name: String, val state: String, val domain: String)
+    data class Entity(val entityId: String, val name: String, val state: String, val domain: String, val unit: String = "", val deviceClass: String = "")
 
     private val store = EncryptedFeatureStore(context.applicationContext)
     private val client = OkHttpClient.Builder()
@@ -53,11 +58,99 @@ class HomeAssistantGateway(context: Context) {
                 val item = array.getJSONObject(i)
                 val entityId = item.optString("entity_id")
                 val domain = entityId.substringBefore('.', "")
-                if (domain !in ALLOWED_DOMAINS || !ENTITY_ID.matches(entityId)) return@mapNotNull null
+                if (!isSupportedEntityDomain(domain) || !ENTITY_ID.matches(entityId)) return@mapNotNull null
                 val attrs = item.optJSONObject("attributes") ?: JSONObject()
-                Entity(entityId, attrs.optString("friendly_name").ifBlank { entityId }.take(100),
-                    item.optString("state").take(80), domain)
+                Entity(
+                    entityId = entityId,
+                    name = attrs.optString("friendly_name").ifBlank { entityId }.take(100),
+                    state = item.optString("state").take(80),
+                    domain = domain,
+                    unit = attrs.optString("unit_of_measurement").take(24),
+                    deviceClass = attrs.optString("device_class").take(40)
+                )
             }.sortedBy { it.name.lowercase() }
+        }
+    }
+
+    /**
+     * Discovers entities created by Home Assistant's official Matter integration through
+     * its authenticated WebSocket entity registry. Commissioning/pairing remains in the
+     * platform Matter controller; this method only discovers already-commissioned devices.
+     */
+    fun listMatterEntities(): Result<List<Entity>> = runCatching {
+        val config = loadConfig().getOrThrow() ?: error("Configure Home Assistant first.")
+        val states = listEntities().getOrThrow().associateBy { it.entityId }
+        val wsUrl = config.baseUrl.replaceFirst("https://", "wss://") + "/api/websocket"
+        val done = CountDownLatch(1)
+        val failure = AtomicReference<Throwable?>(null)
+        val found = AtomicReference<List<Entity>>(emptyList())
+        val clientForSocket = OkHttpClient.Builder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(0, TimeUnit.MILLISECONDS)
+            .build()
+        val socketRef = AtomicReference<WebSocket?>(null)
+        val commandSent = java.util.concurrent.atomic.AtomicBoolean(false)
+        val request = Request.Builder().url(wsUrl).build()
+        val socket = clientForSocket.newWebSocket(request, object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                try {
+                    require(text.length <= 1_000_000) { "Home Assistant WebSocket response exceeds the 1 MB safety limit." }
+                    val message = JSONObject(text)
+                    when (message.optString("type")) {
+                        "auth_required" -> webSocket.send(JSONObject().put("type", "auth").put("access_token", config.token).toString())
+                        "auth_ok" -> {
+                            if (commandSent.compareAndSet(false, true)) {
+                                webSocket.send(JSONObject().put("id", 1).put("type", "config/entity_registry/list").toString())
+                            }
+                        }
+                        "auth_invalid" -> {
+                            failure.set(IllegalStateException("Home Assistant rejected the saved WebSocket token."))
+                            done.countDown()
+                            webSocket.close(1000, "authentication rejected")
+                        }
+                        "result" -> if (message.optInt("id") == 1) {
+                            check(message.optBoolean("success")) { "Home Assistant Matter registry query failed." }
+                            val rows = message.optJSONArray("result") ?: JSONArray()
+                            require(rows.length() <= 5_000) { "Home Assistant Matter registry returned too many entities." }
+                            val matter = ArrayList<Entity>()
+                            for (index in 0 until rows.length()) {
+                                val row = rows.optJSONObject(index) ?: continue
+                                if (!row.optString("platform").equals("matter", ignoreCase = true)) continue
+                                val entityId = row.optString("entity_id")
+                                if (!ENTITY_ID.matches(entityId)) continue
+                                val entity = states[entityId] ?: continue
+                                if (isSupportedEntityDomain(entity.domain)) matter += entity
+                            }
+                            found.set(matter.distinctBy { it.entityId }.sortedBy { it.name.lowercase() })
+                            done.countDown()
+                            webSocket.close(1000, "Matter discovery complete")
+                        }
+                    }
+                } catch (error: Throwable) {
+                    failure.compareAndSet(null, error)
+                    done.countDown()
+                    webSocket.close(1011, "Matter discovery error")
+                }
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) {
+                failure.compareAndSet(null, t)
+                done.countDown()
+            }
+        })
+        socketRef.set(socket)
+        try {
+            if (!done.await(18, WaitTimeUnit.SECONDS)) {
+                error("Matter device discovery timed out. Check Home Assistant WebSocket access.")
+            }
+            failure.get()?.let { throw it }
+            found.get()
+        } finally {
+            // Always release the WebSocket and its dedicated executor, including timeout/error paths.
+            socketRef.get()?.cancel()
+            clientForSocket.dispatcher.cancelAll()
+            clientForSocket.connectionPool.evictAll()
+            clientForSocket.dispatcher.executorService.shutdown()
         }
     }
 
@@ -101,7 +194,7 @@ class HomeAssistantGateway(context: Context) {
         private const val CONFIG_KEY = "home_assistant_config_v1"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val ENTITY_ID = Regex("^[a-z_]{2,24}\\.[a-z0-9_]{1,64}$")
-        private val ALLOWED_DOMAINS = setOf("light", "switch", "fan", "climate", "cover")
+        private val ALLOWED_DOMAINS = setOf("light", "switch", "fan", "climate", "cover", "sensor", "binary_sensor")
         private val ALLOWED_SERVICES = mapOf(
             "light" to setOf("turn_on", "turn_off", "toggle"),
             "switch" to setOf("turn_on", "turn_off", "toggle"),
@@ -109,6 +202,8 @@ class HomeAssistantGateway(context: Context) {
             "climate" to setOf("set_temperature"),
             "cover" to setOf("open_cover", "close_cover", "stop_cover")
         )
+
+        fun isSupportedEntityDomain(domain: String): Boolean = domain in ALLOWED_DOMAINS
 
         fun normalizeBaseUrl(value: String): String {
             val uri = URI(value.trim())

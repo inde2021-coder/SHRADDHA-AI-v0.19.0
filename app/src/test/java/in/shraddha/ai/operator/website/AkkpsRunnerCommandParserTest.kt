@@ -25,6 +25,45 @@ class AkkpsRunnerCommandParserTest {
         assertTrue(parsed.issues.isEmpty())
     }
 
+    @Test fun parsesCreatePrefixBeforeFieldAssignments() {
+        val inline = AkkpsRunnerCommandParser.parse("create farmer Farmer Name=Ram Kumar; Village=Rampur")
+        assertTrue(inline.issues.toString(), inline.issues.isEmpty())
+        assertEquals(listOf("farmerName", "village"), inline.assignments.map { it.first })
+
+        val createNew = AkkpsRunnerCommandParser.parse("create new farmer; Farmer Name=Ram; Village=Rampur")
+        assertTrue(createNew.issues.toString(), createNew.issues.isEmpty())
+        assertEquals(listOf("farmerName", "village"), createNew.assignments.map { it.first })
+
+        val separate = AkkpsRunnerCommandParser.parse("new farmer; Farmer Name=Ram Kumar; Village=Rampur")
+        assertTrue(separate.issues.toString(), separate.issues.isEmpty())
+        assertEquals(listOf("farmerName", "village"), separate.assignments.map { it.first })
+    }
+
+    @Test fun trailingSubmitAfterLastValueIsDetectedAndRemovedFromValue() {
+        val parsed = AkkpsRunnerCommandParser.parse("create farmer Farmer Name=Ram Kumar; Village=Rampur; submit")
+        assertTrue(parsed.issues.toString(), parsed.issues.isEmpty())
+        assertEquals(listOf("Ram Kumar", "Rampur"), parsed.assignments.map { it.second })
+        assertTrue(parsed.submit)
+    }
+
+    @Test fun submitLikeWordsInsideFieldValuesNeverTriggerSubmit() {
+        val submitValue = AkkpsRunnerCommandParser.parse("Remarks=Please submit this report")
+        assertFalse(submitValue.submit)
+        assertEquals("Please submit this report", submitValue.assignments.single().second)
+
+        val saveValue = AkkpsRunnerCommandParser.parse("Remarks=Please save the water")
+        assertFalse(saveValue.submit)
+        assertEquals("Please save the water", saveValue.assignments.single().second)
+
+        val trailingWord = AkkpsRunnerCommandParser.parse("Village=Rampur submit")
+        assertFalse(trailingWord.submit)
+        assertEquals("Rampur submit", trailingWord.assignments.single().second)
+
+        val commaValue = AkkpsRunnerCommandParser.parse("Remarks=Please, submit")
+        assertFalse(commaValue.submit)
+        assertEquals("Please, submit", commaValue.assignments.single().second)
+    }
+
     @Test fun preservesCommasInsideValues() {
         val parsed = AkkpsRunnerCommandParser.parse("Address=Ward 4, Near School; Village=Rampur")
         assertEquals("Ward 4, Near School", parsed.assignments.first().second)
@@ -37,6 +76,21 @@ class AkkpsRunnerCommandParserTest {
         assertTrue(parsed.assignments.isEmpty())
         assertTrue(parsed.issues.isNotEmpty())
         assertTrue(parsed.submit)
+    }
+
+    @Test fun rejectsControlCharactersAndExcessiveFieldCounts() {
+        val control = AkkpsRunnerCommandParser.parse("Village=Rampur\u0000; Farmer Name=Ram")
+        assertTrue(control.assignments.isEmpty())
+        assertTrue(control.issues.isNotEmpty())
+
+        val many = (1..101).joinToString("; ") { "field$it=value$it" }
+        val tooMany = AkkpsRunnerCommandParser.parse(many)
+        assertTrue(tooMany.assignments.isEmpty())
+        assertTrue(tooMany.issues.any { it.contains("100") })
+
+        val large = AkkpsRunnerCommandParser.parse("Remarks=" + "x".repeat(500) + "; " +
+            "Address=" + "y".repeat(500) + "; " + "Other=" + "z".repeat(500))
+        assertTrue(large.issues.isEmpty())
     }
 
     @Test fun rejectsOversizedAndEmptyCommands() {

@@ -37,6 +37,9 @@ internal object WorkflowPlanValidator {
             if (action !in supportedActions) {
                 return Result(false, "चरण ${index + 1} में unsupported action है; कोई कार्रवाई शुरू नहीं की गई।")
             }
+            if (step.expectedText.isBlank()) {
+                return Result(false, "चरण ${index + 1} में स्पष्ट postcondition text आवश्यक है। केवल स्क्रीन बदलना सफलता का प्रमाण नहीं माना जाएगा।")
+            }
             if (step.targetRole.length > 80 || step.targetLabel.length > 160 ||
                 step.inputTemplate.length > 500 || step.expectedText.length > 300) {
                 return Result(false, "चरण ${index + 1} में target या input सीमा से बड़ा है।")

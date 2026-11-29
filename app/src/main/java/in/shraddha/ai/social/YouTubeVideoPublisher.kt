@@ -1,0 +1,248 @@
+package `in`.shraddha.ai.social
+
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.io.File
+import java.io.RandomAccessFile
+import java.util.concurrent.TimeUnit
+
+/** Resumable YouTube Data API v3 publisher. OAuth access tokens must come from a user-authorized flow. */
+class YouTubeVideoPublisher(
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .writeTimeout(0, TimeUnit.MILLISECONDS)
+        // OAuth bearer tokens must never be forwarded to an HTTP redirect target.
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
+) {
+    data class Metadata(
+        val title: String,
+        val description: String,
+        val privacyStatus: String = "private",
+        val categoryId: String = "22",
+        val tags: List<String> = emptyList()
+    )
+
+    data class PublishResult(val videoId: String, val watchUrl: String, val bytesUploaded: Long)
+    data class UploadStatus(val nextOffset: Long, val completedVideoId: String? = null)
+
+    /**
+     * Checks a previously saved resumable session before any retry. The upload URL is a
+     * bearer-like secret and must be stored only in encrypted app-private storage.
+     */
+    fun queryUploadStatus(
+        uploadUrl: String,
+        video: File,
+        oauthAccessToken: String
+    ): Result<UploadStatus> = runCatching {
+        require(video.isFile && video.canRead() && video.length() > 0L) { "Select the original readable video file." }
+        require(video.length() <= MAX_VIDEO_BYTES) { "Video exceeds the 20 GiB client safety limit." }
+        require(oauthAccessToken.length in 20..8_192 && oauthAccessToken.none { it.isWhitespace() }) {
+            "A valid user-authorized OAuth access token is required."
+        }
+        require(isTrustedUploadUrl(uploadUrl)) { "Saved YouTube upload session URL is not trusted." }
+        val request = Request.Builder()
+            .url(uploadUrl)
+            .header("Authorization", "Bearer $oauthAccessToken")
+            .header("Content-Length", "0")
+            .header("Content-Range", "bytes */${video.length()}")
+            .put(ByteArray(0).toRequestBody("application/octet-stream".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            when (response.code) {
+                308 -> {
+                    val range = response.header("Range")
+                    UploadStatus(if (range.isNullOrBlank()) 0L else acceptedOffset(range, video.length()))
+                }
+                200, 201 -> {
+                    val id = JSONObject(response.body?.string().orEmpty()).optString("id")
+                    require(id.matches(Regex("[A-Za-z0-9_-]{6,64}"))) {
+                        "YouTube completed the session but returned an invalid video ID."
+                    }
+                    UploadStatus(video.length(), id)
+                }
+                404, 410 -> error("YouTube upload session expired or was not found. Do not create a new upload until YouTube Studio has been checked.")
+                else -> error("YouTube upload status check failed (HTTP ${response.code}). No data was resent.")
+            }
+        }
+    }
+
+    /** Resumes only after querying the server's acknowledged byte offset. */
+    fun resume(
+        uploadUrl: String,
+        video: File,
+        mimeType: String,
+        oauthAccessToken: String,
+        onProgress: (uploadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
+    ): Result<PublishResult> = runCatching {
+        require(mimeType in ALLOWED_MIME_TYPES) { "Unsupported video format." }
+        val status = queryUploadStatus(uploadUrl, video, oauthAccessToken).getOrThrow()
+        val completedId = status.completedVideoId
+        if (completedId != null) {
+            onProgress(video.length(), video.length())
+            PublishResult(completedId, "https://www.youtube.com/watch?v=$completedId", video.length())
+        } else {
+            val id = uploadChunks(uploadUrl, video, mimeType, oauthAccessToken, video.length(), status.nextOffset, onProgress)
+            PublishResult(id, "https://www.youtube.com/watch?v=$id", video.length())
+        }
+    }
+
+    fun publish(
+        video: File,
+        mimeType: String,
+        metadata: Metadata,
+        oauthAccessToken: String,
+        onProgress: (uploadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
+        onSessionCreated: (uploadUrl: String) -> Unit = {}
+    ): Result<PublishResult> = runCatching {
+        validate(video, mimeType, metadata, oauthAccessToken)
+        val total = video.length()
+        val uploadUrl = initiateUpload(video, mimeType, metadata, oauthAccessToken, total)
+        require(isTrustedUploadUrl(uploadUrl)) { "YouTube returned an untrusted upload destination." }
+        onSessionCreated(uploadUrl)
+        val videoId = uploadChunks(uploadUrl, video, mimeType, oauthAccessToken, total, 0L, onProgress)
+        PublishResult(videoId, "https://www.youtube.com/watch?v=$videoId", total)
+    }
+
+    private fun validate(video: File, mimeType: String, metadata: Metadata, token: String) {
+        require(video.isFile && video.canRead() && video.length() > 0L) { "Select a readable video file." }
+        require(video.length() <= MAX_VIDEO_BYTES) { "Video exceeds the 20 GiB client safety limit." }
+        require(mimeType in ALLOWED_MIME_TYPES) { "Unsupported video format. Use MP4, WebM or QuickTime video." }
+        require(metadata.title.isNotBlank() && metadata.title.length <= 100 && metadata.title.none { it.isISOControl() }) {
+            "Video title must contain 1–100 safe characters."
+        }
+        require(metadata.description.length <= 5_000 && metadata.description.none { it.isISOControl() && it.code !in setOf(10, 9) }) {
+            "Video description is too long or contains control characters."
+        }
+        require(metadata.privacyStatus in setOf("private", "unlisted", "public")) { "Invalid YouTube privacy setting." }
+        require(metadata.categoryId.matches(Regex("[0-9]{1,3}"))) { "Invalid YouTube category ID." }
+        require(metadata.tags.size <= 30 && metadata.tags.sumOf { it.length } <= 500 && metadata.tags.all { it.length in 1..100 && it.none { c -> c.isISOControl() } }) {
+            "Video tags are invalid."
+        }
+        require(token.length in 20..8_192 && token.none { it.isWhitespace() }) { "A valid user-authorized OAuth access token is required." }
+    }
+
+    private fun initiateUpload(file: File, mimeType: String, metadata: Metadata, token: String, total: Long): String {
+        val body = metadataJson(metadata).toString().toRequestBody(JSON_MEDIA_TYPE)
+        val request = Request.Builder()
+            .url(UPLOAD_INIT_URL)
+            .header("Authorization", "Bearer $token")
+            .header("X-Upload-Content-Type", mimeType)
+            .header("X-Upload-Content-Length", total.toString())
+            .post(body)
+            .build()
+        return client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("YouTube upload initialization failed (HTTP ${response.code}).")
+            val location = response.header("Location") ?: throw IllegalStateException("YouTube did not return a resumable upload URL.")
+            require(isTrustedUploadUrl(location)) { "YouTube returned an untrusted upload destination." }
+            location
+        }
+    }
+
+    private fun uploadChunks(
+        uploadUrl: String,
+        file: File,
+        mimeType: String,
+        token: String,
+        total: Long,
+        initialOffset: Long,
+        onProgress: (Long, Long) -> Unit
+    ): String {
+        require(initialOffset in 0L..total) { "Saved upload offset is outside the video file." }
+        var offset = initialOffset
+        var completedVideoId: String? = null
+        RandomAccessFile(file, "r").use { input ->
+            while (offset < total && completedVideoId == null) {
+                val length = minOf(CHUNK_BYTES.toLong(), total - offset).toInt()
+                val bytes = ByteArray(length)
+                input.seek(offset)
+                input.readFully(bytes)
+                val end = offset + length - 1
+                val body = bytes.toRequestBody(mimeType.toMediaType())
+                val request = Request.Builder()
+                    .url(uploadUrl)
+                    .header("Authorization", "Bearer $token")
+                    .header("Content-Length", length.toString())
+                    .header("Content-Range", "bytes $offset-$end/$total")
+                    .put(body)
+                    .build()
+                var nextOffset = offset + length
+                try {
+                    client.newCall(request).execute().use { response ->
+                        if (response.code == 308) {
+                            val acceptedRange = response.header("Range")
+                                ?: error("YouTube did not confirm the accepted byte range. Upload stopped safely; check upload status before retrying.")
+                            nextOffset = nextOffsetFromRange(acceptedRange, offset, length)
+                            onProgress(nextOffset, total)
+                        } else if (response.code == 200 || response.code == 201) {
+                            val payload = response.body?.string().orEmpty()
+                            val id = JSONObject(payload).optString("id")
+                            require(id.matches(Regex("[A-Za-z0-9_-]{6,64}"))) { "YouTube returned an invalid video ID." }
+                            completedVideoId = id
+                            onProgress(total, total)
+                        } else {
+                            throw IllegalStateException("YouTube upload failed at byte $offset (HTTP ${response.code}). Do not blindly retry; check the YouTube Studio upload status first.")
+                        }
+                    }
+                } finally {
+                    bytes.fill(0)
+                }
+                offset = nextOffset
+            }
+        }
+        return completedVideoId
+            ?: throw IllegalStateException("YouTube upload ended without a final video ID. Check YouTube Studio before retrying.")
+    }
+
+    companion object {
+        private const val UPLOAD_INIT_URL = "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status"
+        private const val CHUNK_BYTES = 8 * 1024 * 1024
+        private const val MAX_VIDEO_BYTES = 20L * 1024L * 1024L * 1024L
+        private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        private val ALLOWED_MIME_TYPES = setOf("video/mp4", "video/webm", "video/quicktime")
+
+        fun metadataJson(metadata: Metadata): JSONObject = JSONObject().apply {
+            put("snippet", JSONObject().apply {
+                put("title", metadata.title)
+                put("description", metadata.description)
+                put("categoryId", metadata.categoryId)
+                put("tags", org.json.JSONArray(metadata.tags))
+            })
+            put("status", JSONObject().put("privacyStatus", metadata.privacyStatus))
+        }
+
+        fun acceptedOffset(range: String, totalBytes: Long): Long {
+            require(totalBytes > 0L && range.matches(Regex("bytes=0-[0-9]+"))) {
+                "YouTube returned an invalid resumable upload range."
+            }
+            val acceptedEnd = range.substringAfterLast('-').toLongOrNull()
+                ?: error("YouTube returned an invalid resumable upload offset.")
+            val next = acceptedEnd + 1L
+            require(next in 1L..totalBytes) { "YouTube acknowledged bytes outside the original file." }
+            return next
+        }
+
+        fun nextOffsetFromRange(range: String, currentOffset: Long, chunkLength: Int): Long {
+            require(currentOffset >= 0L && chunkLength > 0) { "Invalid local upload range." }
+            require(range.matches(Regex("bytes=0-[0-9]+"))) { "YouTube returned an invalid resumable upload range." }
+            val acceptedEnd = range.substringAfterLast('-').toLongOrNull()
+                ?: error("YouTube returned an invalid resumable upload offset.")
+            val next = acceptedEnd + 1L
+            require(next in (currentOffset + 1L)..(currentOffset + chunkLength.toLong())) {
+                "YouTube acknowledged an unexpected upload range."
+            }
+            return next
+        }
+
+        fun isTrustedUploadUrl(value: String): Boolean = runCatching {
+            val uri = java.net.URI(value)
+            uri.scheme == "https" && uri.host == "www.googleapis.com" &&
+                uri.rawUserInfo == null && uri.port in listOf(-1, 443) && uri.fragment == null
+        }.getOrDefault(false)
+    }
+}

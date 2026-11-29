@@ -6,6 +6,7 @@ object EngineeringExports {
         require(values.all { it.isFinite() && it > 0.0 }) { "All dimensions must be finite and greater than zero." }
         require(widthMm <= 500.0 && heightMm <= 500.0 && thicknessMm <= 50.0) { "Plate dimensions exceed the supported 500 x 500 x 50 mm envelope." }
         require(holeDiameterMm <= minOf(widthMm, heightMm) / 3.0) { "Hole diameter is too large for the plate." }
+        require(edgeOffsetMm >= holeDiameterMm / 2.0) { "Mounting holes must remain fully inside the plate boundary." }
         require(edgeOffsetMm * 2.0 + holeDiameterMm < minOf(widthMm, heightMm)) { "Hole offset leaves no valid mounting area." }
         listOf(
             "// Shraddha AI — parametric mounting plate",
@@ -23,6 +24,44 @@ object EngineeringExports {
             "        cylinder(h = thickness + 0.2, d = hole_diameter);",
             "}"
         ).joinToString("\n") + "\n"
+    }
+
+    /** 2D DXF outline and four mounting holes, in millimetres. */
+    fun dxfMountingPlate(
+        widthMm: Double,
+        heightMm: Double,
+        thicknessMm: Double,
+        holeDiameterMm: Double,
+        edgeOffsetMm: Double
+    ): Result<String> = runCatching {
+        openScadMountingPlate(widthMm, heightMm, thicknessMm, holeDiameterMm, edgeOffsetMm).getOrThrow()
+        val entities = buildList {
+            fun line(x1: Double, y1: Double, x2: Double, y2: Double) {
+                add(listOf(
+                    "0", "LINE", "8", "OUTLINE", "10", fmt(x1), "20", fmt(y1), "30", "0",
+                    "11", fmt(x2), "21", fmt(y2), "31", "0"
+                ).joinToString("\n"))
+            }
+            line(0.0, 0.0, widthMm, 0.0)
+            line(widthMm, 0.0, widthMm, heightMm)
+            line(widthMm, heightMm, 0.0, heightMm)
+            line(0.0, heightMm, 0.0, 0.0)
+            for (x in listOf(edgeOffsetMm, widthMm - edgeOffsetMm)) {
+                for (y in listOf(edgeOffsetMm, heightMm - edgeOffsetMm)) {
+                    add(listOf(
+                        "0", "CIRCLE", "8", "MOUNTING_HOLES", "10", fmt(x), "20", fmt(y),
+                        "30", "0", "40", fmt(holeDiameterMm / 2.0)
+                    ).joinToString("\n"))
+                }
+            }
+        }
+        val header = listOf(
+            "0", "SECTION", "2", "HEADER",
+            "9", "\$ACADVER", "1", "AC1015",
+            "9", "\$INSUNITS", "70", "4",
+            "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES"
+        ).joinToString("\n")
+        header + "\n" + entities.joinToString("\n") + "\n0\nENDSEC\n0\nEOF\n"
     }
 
     fun kicadPlacementCsv(boardWidthMm: Double, boardHeightMm: Double, ledCount: Int): Result<String> = runCatching {

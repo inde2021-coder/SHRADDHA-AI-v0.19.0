@@ -96,6 +96,54 @@ class CouncilEvidenceStore(context: Context) {
             .mapNotNull { raw -> raw.takeIf { it.isNotBlank() }?.let(::JSONObject) }
     }
 
+    /** Exports encrypted local council evidence for a user-protected backup. */
+    fun exportForBackup(): Result<Map<String, String>> = runCatching {
+        store.getAllWithPrefixes(setOf("council_")).getOrThrow().also {
+            require(it.size <= 1_000) { "Council evidence exceeds the backup record limit." }
+            it.forEach { (key, value) -> validateBackupRecord(key, value) }
+        }
+    }
+
+    fun validateBackupRecords(records: Map<String, String>): Result<Unit> = runCatching {
+        require(records.size <= 1_000) { "Backup contains too many council evidence records." }
+        records.forEach { (key, value) -> validateBackupRecord(key, value) }
+    }
+
+    /** Replaces only council evidence records. No queued action is executed by restoring evidence. */
+    fun restoreFromBackup(records: Map<String, String>): Result<Unit> = runCatching {
+        validateBackupRecords(records).getOrThrow()
+        val safeRecords = records.mapValues { (key, value) ->
+            validateBackupRecord(key, value)
+            if (key.endsWith("_status")) {
+                val status = JSONObject(value)
+                if (status.optString("status") in setOf("QUEUED", "RUNNING", "RETRY_PENDING")) {
+                    status.put("status", "FAILED")
+                        .put("message", "Restored from backup. The original task was not resumed or replayed; review and submit it again if needed.")
+                        .put("updatedAt", System.currentTimeMillis())
+                }
+                status.toString()
+            } else value
+        }
+        val old = store.getAllWithPrefixes(setOf("council_")).getOrThrow()
+        store.putAllAndRemove(safeRecords, old.keys - safeRecords.keys).getOrThrow()
+    }
+
+    private fun validateBackupRecord(key: String, raw: String) {
+        require(key.matches(Regex("council_[A-Za-z0-9_-]{1,48}_(status|[a-z0-9_-]{1,12}_a[0-9]{1,2})"))) {
+            "Backup contains an invalid council evidence key."
+        }
+        require(raw.isNotBlank() && raw.length <= 100_000)
+        val record = JSONObject(raw)
+        require(record.optInt("schemaVersion") == 1)
+        require(record.optString("taskId").matches(Regex("[A-Za-z0-9_-]{1,48}")))
+        if (key.endsWith("_status")) {
+            require(record.optString("status") in setOf("QUEUED", "RUNNING", "RETRY_PENDING", "COMPLETED", "FAILED", "CANCELLED"))
+        } else {
+            require(record.optString("status") == "COMPLETED")
+            require(record.optString("output").isNotBlank())
+        }
+    }
+
     fun removeTask(taskId: String): Boolean = store.removeAllWithPrefix(prefix(taskId))
 
     private companion object {

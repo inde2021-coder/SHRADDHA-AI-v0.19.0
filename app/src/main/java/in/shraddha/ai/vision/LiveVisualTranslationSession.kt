@@ -20,7 +20,7 @@ class LiveVisualTranslationSession(
 
     fun start() {
         require(baseUrl.startsWith("https://")) { "Live translation requires an HTTPS AI backend" }
-        require(sourceLanguage in LANGUAGES && targetLanguage in LANGUAGES && sourceLanguage != targetLanguage)
+        require(isSupportedLanguage(sourceLanguage) && isSupportedLanguage(targetLanguage) && sourceLanguage != targetLanguage)
         generation.incrementAndGet()
         gate.start()
         audit("started", "provider=$provider; source=$sourceLanguage; target=$targetLanguage")
@@ -72,7 +72,9 @@ class LiveVisualTranslationSession(
 
     companion object {
         private const val MAX_FRAME_BYTES = 2_500_000
-        private val LANGUAGES = setOf("auto", "hi", "en", "mr", "es", "fr", "de")
+        private val LANGUAGES = setOf("auto", "hi", "sa", "en", "mr", "es", "fr", "de")
+
+        internal fun isSupportedLanguage(language: String): Boolean = language in LANGUAGES
     }
 }
 

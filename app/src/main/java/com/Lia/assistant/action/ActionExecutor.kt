@@ -10,14 +10,26 @@ import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService as DeviceAcce
 import `in`.shraddha.ai.operator.security.OperatorSafetyPolicy
 import `in`.shraddha.ai.operator.learning.AppProfileStore
 import `in`.shraddha.ai.operator.learning.WorkflowCheckpointStore
+import `in`.shraddha.ai.operator.CommandReferenceType
+import `in`.shraddha.ai.operator.CommandReferenceResolution
+import `in`.shraddha.ai.operator.CommandFollowUpContextRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.CancellationException
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import org.json.JSONArray
 import org.json.JSONObject
 
 object ActionExecutor {
+
+    internal fun safePairedPcAppName(raw: String): String? {
+        val name = raw.trim()
+        if (name.isBlank() || name.length > 80 || name.any { it == '\\' || it == '/' || it == ':' || it == '\u0000' } || ".." in name) return null
+        return name
+    }
 
     suspend fun execute(context: Context, toolName: String, args: JSONObject, withinMainBrainTask: Boolean = false): JSONObject {
         val result = JSONObject()
@@ -33,6 +45,47 @@ object ActionExecutor {
 
         when (toolName) {
 
+
+            "inspect_akkps_runner" -> {
+                `in`.shraddha.ai.operator.website.AkkpsPageInventory.clear(context)
+                val launch = android.content.Intent(context, `in`.shraddha.ai.operator.website.AkkpsRunnerActivity::class.java)
+                    .putExtra(`in`.shraddha.ai.operator.website.AkkpsRunnerActivity.EXTRA_RUNNER_INSPECT, true)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                context.startActivity(launch)
+                result.put("status", "needs_user_action").put("action", "akkps_runner_inspection_started")
+                    .put("message", "AKKPS Runner खुल गया है। Login आप स्वयं करें; authenticated Runner page load होने पर safe module/form inventory अपने आप capture होगी।")
+            }
+
+            "get_akkps_runner_inventory" -> {
+                val inventory = `in`.shraddha.ai.operator.website.AkkpsPageInventory.last(context)
+                    ?: return result.put("status", "needs_user_action").put("message", "अभी AKKPS Runner inventory उपलब्ध नहीं है। पहले inspect_akkps_runner चलाएँ और वेबसाइट में स्वयं Login करें।")
+                val capturedAt = inventory.optLong("capturedAt", 0L)
+                if (capturedAt <= 0L || System.currentTimeMillis() - capturedAt > 30 * 60 * 1000L) {
+                    return result.put("status", "needs_user_action").put("message", "AKKPS page inventory पुरानी है। वर्तमान login session में inspect_akkps_runner दोबारा चलाएँ।")
+                }
+                result.put("status", "success")
+                    .put("inventory", inventory)
+                    .put("summary", `in`.shraddha.ai.operator.website.AkkpsPageInventory.summary(inventory))
+                    .put("message", "यह केवल safe page structure है; farmer rows, form values, cookies और credentials इसमें शामिल नहीं हैं।")
+            }
+
+            "open_akkps_runner" -> {
+                `in`.shraddha.ai.operator.website.AkkpsPageInventory.clear(context)
+                val command = args.optString("command").trim()
+                if (command.length > 3000) return result.put("status", "error").put("message", "AKKPS command अधिकतम 3000 characters की हो सकती है।")
+                if (Regex("(?i)\\b(password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|captcha|security code|verification code|recovery phrase|secret key)\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी").containsMatchIn(command)) {
+                    return result.put("status", "error").put("message", "Password, OTP, PIN या CAPTCHA सामग्री Runner command में नहीं भेजी जा सकती। वेबसाइट पर स्वयं दर्ज करें।")
+                }
+                val launch = android.content.Intent(context, `in`.shraddha.ai.operator.website.AkkpsRunnerActivity::class.java)
+                    .putExtra(`in`.shraddha.ai.operator.website.AkkpsRunnerActivity.EXTRA_RUNNER_COMMAND, command)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                context.startActivity(launch)
+                result.put("status", "needs_user_action").put("action", "akkps_runner_opened")
+                    .put("command_loaded", command.isNotBlank())
+                    .put("message", if (command.isBlank())
+                        "AKKPS Runner खुल गया है। Login आप स्वयं करें; उसके बाद Inspect से पेज और उपलब्ध modules पहचानें। Password/OTP Shraddha AI को नहीं दिए जाते।"
+                    else "AKKPS Runner खुल गया है। आपकी command authenticated Runner पेज लोड होने पर चलायी जाएगी; fields review होंगे और Submit अलग पुष्टि माँगेगा। Password/OTP Shraddha AI को नहीं दिए जाते।")
+            }
 
             "list_paired_devices" -> {
                 val devices = `in`.shraddha.ai.link.DeviceLinkManager.pairedDevices()
@@ -54,7 +107,76 @@ object ActionExecutor {
                 if (!peer.online) return result.put("status", "error").put("message", "${peer.name} अभी offline है; कोई PC command नहीं भेजी गई।")
                 val action = JSONObject().put("kind", kind)
                 when (kind) {
-                    "hardware_status", "back", "home", "screenshot" -> Unit
+                    "hardware_status", "back", "home", "akkps_open", "akkps_runner", "akkps_inspect" -> Unit
+                    "akkps_module" -> {
+                        val module = args.optString("module").trim().lowercase()
+                        if (module !in setOf("farmers", "plots", "awd reports", "profile", "data sync")) return result.put("status", "error").put("message", "Unknown AKKPS Runner module.")
+                        action.put("module", module)
+                    }
+                    "akkps_workflow" -> {
+                        val operation = args.optString("operation").trim().lowercase()
+                        val allowed = setOf("inspect_map", "verify_map_layers", "add_awd_row", "fill_awd_row", "autocomplete", "activate_map_tool", "attach_document", "upload_document", "attach_boundary_kml", "upload_boundary_kml", "reopen_plot_after_boundary_upload")
+                        if (operation !in allowed) return result.put("status", "error").put("message", "Unsupported AKKPS workflow operation.")
+                        action.put("operation", operation)
+                        fun requiredText(key: String, limit: Int): String? {
+                            val value = args.optString(key).trim()
+                            val secret = Regex("(?i)\\b(password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|captcha|security code|verification code|secret key|recovery phrase)\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी")
+                            if (value.isBlank() || value.length > limit || secret.containsMatchIn(value)) return null
+                            return value
+                        }
+                        when (operation) {
+                            "add_awd_row" -> {
+                                val section = requiredText("section", 100) ?: return result.put("status", "error").put("message", "Exact AWD section required.")
+                                val button = requiredText("button", 80) ?: return result.put("status", "error").put("message", "Exact Add-row button label required.")
+                                action.put("section", section).put("button", button)
+                            }
+                            "fill_awd_row" -> {
+                                val values = args.optJSONObject("values") ?: return result.put("status", "error").put("message", "AWD field values object required.")
+                                if (values.length() !in 1..30) return result.put("status", "error").put("message", "Provide 1-30 AWD field values.")
+                                val cleanValues = JSONObject()
+                                val keys = values.keys()
+                                while (keys.hasNext()) {
+                                    val key = keys.next()
+                                    val label = key.trim()
+                                    val rawValue = values.opt(key)
+                                    if (rawValue !is String) return result.put("status", "error").put("message", "AWD values must be text strings.")
+                                    val value = rawValue.trim()
+                                    if (cleanValues.has(label)) return result.put("status", "error").put("message", "Duplicate normalized AWD field labels are not allowed.")
+                                    if (label.isBlank() || label.length > 100 || value.isBlank() || value.length > 2000 ||
+                                        Regex("(?i)\\b(password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|captcha|security code|verification code|secret key|recovery phrase)\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी").containsMatchIn(label + " " + value)) {
+                                        return result.put("status", "error").put("message", "Unsafe or invalid AWD field/value.")
+                                    }
+                                    cleanValues.put(label, value)
+                                }
+                                action.put("values", cleanValues)
+                            }
+                            "autocomplete" -> {
+                                val field = requiredText("field", 100) ?: return result.put("status", "error").put("message", "Exact autocomplete field label required.")
+                                val query = requiredText("query", 160) ?: return result.put("status", "error").put("message", "Autocomplete query required.")
+                                val option = requiredText("option", 160) ?: return result.put("status", "error").put("message", "Exact autocomplete option required.")
+                                action.put("field", field).put("query", query).put("option", option)
+                            }
+                            "activate_map_tool" -> {
+                                val tool = args.optString("tool").trim().lowercase()
+                                val button = requiredText("button", 100) ?: return result.put("status", "error").put("message", "Exact Draw/Edit button label required.")
+                                if (tool !in setOf("draw", "edit")) return result.put("status", "error").put("message", "Map tool must be draw or edit.")
+                                action.put("tool", tool).put("button", button)
+                            }
+                            "attach_document", "attach_boundary_kml" -> {
+                                val field = requiredText("field", 100) ?: return result.put("status", "error").put("message", "Exact document field label required.")
+                                action.put("field", field)
+                            }
+                            "upload_document", "upload_boundary_kml" -> {
+                                val button = requiredText("button", 100) ?: return result.put("status", "error").put("message", "Exact upload button label required.")
+                                action.put("button", button)
+                            }
+                            "reopen_plot_after_boundary_upload" -> {
+                                val recordId = args.optString("record_id").trim()
+                                if (!recordId.matches(Regex("[A-Za-z0-9_-]{1,120}"))) return result.put("status", "error").put("message", "Verified boundary Record ID format invalid.")
+                                action.put("record_id", recordId)
+                            }
+                        }
+                    }
                     "set_volume", "set_brightness" -> {
                         val percent = args.optInt("percent", -1)
                         if (percent !in 0..100) return result.put("status", "error").put("message", "PC percent 0 से 100 के बीच होना चाहिए।")
@@ -253,41 +375,54 @@ object ActionExecutor {
             }
             "open_app" -> {
                 val appName = args.optString("app_name", "").trim()
-                if (appName.isEmpty()) {
-                    result.put("status", "error")
-                    result.put("message", "App name cannot be empty")
-                    return result
+                val apps = InstalledAppLabelCache.get(context)
+                val resolution = CommandFollowUpContextRuntime.resolve(appName, CommandReferenceType.APP)
+                val priorAppReference = (resolution as? CommandReferenceResolution.Resolved)?.reference
+                val packageName = when (resolution) {
+                    is CommandReferenceResolution.Resolved -> {
+                        val remembered = resolution.reference
+                        // Revalidate the remembered app against the currently installed app list.
+                        AppLauncher.findApp(remembered.displayLabel, apps)
+                            ?.takeIf { it == remembered.stableId }
+                    }
+                    CommandReferenceResolution.NoReferenceRequested ->
+                        if (appName.isNotBlank()) AppLauncher.findApp(appName, apps) else null
+                    CommandReferenceResolution.MissingOrExpired,
+                    CommandReferenceResolution.TypeMismatch -> null
                 }
 
-                val apps = InstalledAppLabelCache.get(context)
-                val packageName = AppLauncher.findApp(appName, apps)
-
-                if (packageName != null) {
-                    val launched = AppLauncher.launch(context, packageName)
-                    if (launched) {
-                        result.put("status", "success")
-                        result.put("action", "app_opened")
-                        result.put("package", packageName)
-                    } else {
-                        result.put("status", "error")
-                        result.put("action", "launch_failed")
-                    }
+                if (packageName == null) {
+                    result.put("status", "needs_clarification")
+                    result.put("action", "app_reference_missing_or_unavailable")
+                    result.put("message", "कौन-सा app खोलना है? पिछले चयन की अवधि समाप्त हो गई है या वह app अब उपलब्ध नहीं है।")
+                    return result
+                }
+                val launched = AppLauncher.launch(context, packageName)
+                if (launched) {
+                    CommandFollowUpContextRuntime.remember(
+                        CommandReferenceType.APP, packageName,
+                        priorAppReference?.displayLabel ?: appName.ifBlank { packageName }
+                    )
+                    result.put("status", "success")
+                    result.put("action", "app_opened")
+                    result.put("package", packageName)
                 } else {
                     result.put("status", "error")
-                    result.put("action", "app_not_found")
-                    result.put("query", appName)
+                    result.put("action", "launch_failed")
                 }
             }
 
             "call_contact" -> {
                 val query = args.optString("contact_name", "").trim()
-                if (query.isEmpty()) {
-                    result.put("status", "error")
-                    result.put("message", "Contact query is empty")
+                val contactLookup = lookupContactWithFollowUp(context, query)
+                if (contactLookup == null) {
+                    result.put("status", "needs_clarification")
+                    result.put("action", "contact_reference_missing_or_expired")
+                    result.put("message", "किस व्यक्ति को कॉल करना है? पिछले contact का चयन उपलब्ध नहीं है; नाम दोबारा बताइए।")
                     return result
                 }
 
-                when (val lookup = ContactResolver.lookup(context, query)) {
+                when (val lookup = contactLookup) {
                     is ContactLookupResult.Found -> {
                         val callStatus = CommIntents.placeCall(context, lookup.phoneNumber)
                         result.put("status", when (callStatus) { "call_started" -> "success"; "dialer_opened_no_permission" -> "needs_user_action"; else -> "error" })
@@ -329,13 +464,19 @@ object ActionExecutor {
                     result.put("message", "Only SMS and WhatsApp are supported.")
                     return result
                 }
-                if (contactName.isEmpty() || messageText.isEmpty() || messageText.length > 4000) {
+                if (messageText.isEmpty() || messageText.length > 4000) {
                     result.put("status", "error")
-                    result.put("message", "Recipient and message body are required")
+                    result.put("message", "Message body is required")
                     return result
                 }
 
-                val lookup = ContactResolver.lookup(context, contactName)
+                val lookup = lookupContactWithFollowUp(context, contactName)
+                if (lookup == null) {
+                    result.put("status", "needs_clarification")
+                    result.put("action", "contact_reference_missing_or_expired")
+                    result.put("message", "किसे संदेश भेजना है? पिछला contact चयन उपलब्ध नहीं है; नाम दोबारा बताइए।")
+                    return result
+                }
                 val phoneNumber = when (lookup) {
                     is ContactLookupResult.Found -> lookup.phoneNumber
                     is ContactLookupResult.Ambiguous -> {
@@ -763,15 +904,53 @@ object ActionExecutor {
             })
         }.isSuccess
 
-    private suspend fun publishSocialPost(baseUrl: String, gatewayToken: String, platform: String, exactText: String): Result<String> =
-        suspendCancellableCoroutine { continuation ->
+    private suspend fun publishSocialPost(baseUrl: String, gatewayToken: String, platform: String, exactText: String): Result<String> {
+        val firebaseUser = FirebaseAuth.getInstance().currentUser
+            ?: return Result.failure(IllegalStateException("Sign in to the authorized Firebase owner account before social publishing."))
+        val firebaseIdToken = try {
+            firebaseUser.getIdToken(false).await().token
+                ?: throw IllegalStateException("Could not obtain Firebase owner authentication token.")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            return Result.failure(error)
+        }
+        return suspendCancellableCoroutine { continuation ->
             DeviceLinkManager.publishSocialPost(
                 baseUrl, gatewayToken, platform, exactText,
                 userConfirmed = true, confirmedPlatform = platform, confirmedText = exactText,
+                firebaseIdToken = firebaseIdToken,
                 onCall = { request -> continuation.invokeOnCancellation { request.cancel() } }
             ) { response ->
                 if (continuation.isActive) continuation.resume(response)
             }
         }
+    }
 
+
+    private fun lookupContactWithFollowUp(context: Context, query: String): ContactLookupResult? {
+        return when (val resolution = CommandFollowUpContextRuntime.resolve(query, CommandReferenceType.CONTACT)) {
+            is CommandReferenceResolution.Resolved -> {
+                val reference = resolution.reference
+                when (val current = ContactResolver.lookup(context, reference.displayLabel)) {
+                    is ContactLookupResult.Found ->
+                        current.takeIf { it.phoneNumber == reference.stableId }
+                            ?: ContactLookupResult.NotFound
+                    else -> current
+                }
+            }
+            CommandReferenceResolution.NoReferenceRequested -> {
+                if (query.isBlank()) return ContactLookupResult.NotFound
+                ContactResolver.lookup(context, query).also { found ->
+                    if (found is ContactLookupResult.Found) {
+                        CommandFollowUpContextRuntime.remember(
+                            CommandReferenceType.CONTACT, found.phoneNumber, found.displayName
+                        )
+                    }
+                }
+            }
+            CommandReferenceResolution.MissingOrExpired,
+            CommandReferenceResolution.TypeMismatch -> null
+        }
+    }
 }

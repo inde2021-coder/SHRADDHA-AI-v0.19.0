@@ -14,7 +14,13 @@ data class ScreenElement(
     val scrollable: Boolean,
     val password: Boolean,
     val packageName: String = "",
-    val hintText: String = ""
+    val hintText: String = "",
+    // Primitive coordinates keep geometry policies testable on the local JVM where
+    // android.graphics.Rect is a stub; production defaults snapshot the real bounds.
+    val screenLeft: Int = bounds.left,
+    val screenTop: Int = bounds.top,
+    val screenRight: Int = bounds.right,
+    val screenBottom: Int = bounds.bottom
 )
 
 data class ScreenSnapshot(
@@ -25,14 +31,19 @@ data class ScreenSnapshot(
     val elements: List<ScreenElement>
 )
 
-enum class OperatorActionType { OPEN_APP, CLICK_TEXT, TYPE_TEXT, BACK, HOME, SCROLL_FORWARD }
+enum class OperatorActionType { OPEN_APP, CLICK_TEXT, TYPE_TEXT, SELECT_FILE, BACK, HOME, SCROLL_FORWARD, SCROLL_BACKWARD }
 
 data class OperatorStep(
     val action: OperatorActionType,
     val target: String = "",
     val value: String = "",
     val expectedVisibleText: String = "",
-    val requiresConfirmation: Boolean = false
+    val requiresConfirmation: Boolean = false,
+    val explicitlyAuthorizedByUser: Boolean = false,
+    /** Exact recipient label that must be uniquely visible in the live conversation before Send. */
+    val requiredContextText: String = "",
+    /** Exact text entered in the immediately preceding step for independent send verification. */
+    val expectedMessageText: String = ""
 )
 
 enum class OperatorTaskState { IDLE, OBSERVING, EXECUTING, VERIFYING, WAITING_CONFIRMATION, COMPLETED, FAILED, CANCELLED }

@@ -57,7 +57,7 @@ data class AppTrainingProfile(
             for (i in 0 until aa.length()) aa.optJSONObject(i)?.let { anchors.add(SemanticAnchor.fromJson(it)) }
             val workflows = linkedMapOf<String, List<LearnedStep>>(); val ww = o.optJSONObject("workflows") ?: JSONObject(); val keys = ww.keys()
             while (keys.hasNext()) { val key = keys.next(); val arr = ww.optJSONArray(key) ?: JSONArray(); val steps = mutableListOf<LearnedStep>(); for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { steps.add(LearnedStep.fromJson(it)) }; workflows[key] = steps }
-            return AppTrainingProfile(o.optString("packageName"), o.optString("displayName"), o.optInt("version", 1), o.optLong("updatedAt"), anchors, workflows, o.optString("notes"))
+            return AppTrainingProfile(o.optString("packageName"), o.optString("displayName"), o.optInt("version", 1).coerceAtLeast(1), o.optLong("updatedAt", System.currentTimeMillis()).coerceAtLeast(1L), anchors, workflows, o.optString("notes"))
         }
     }
 }

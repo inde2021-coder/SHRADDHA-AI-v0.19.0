@@ -12,10 +12,32 @@ class EncryptedBackupCodecTest {
         assertEquals(plain, EncryptedBackupCodec.decrypt(encrypted, "a-long-passphrase-2026".toCharArray()))
     }
 
-    @Test fun wrongPassphraseIsRejected() {
+    @Test fun wrongPassphraseIsRejectedAndCleared() {
         val encrypted = EncryptedBackupCodec.encrypt("secret", "correct-passphrase".toCharArray())
+        val wrong = "incorrect-passphrase".toCharArray()
         assertThrows(Exception::class.java) {
-            EncryptedBackupCodec.decrypt(encrypted, "incorrect-passphrase".toCharArray())
+            EncryptedBackupCodec.decrypt(encrypted, wrong)
+        }
+        assertTrue(wrong.all { it == '\u0000' })
+    }
+
+    @Test fun passphraseBuffersAreClearedAfterLegacyEncryptionAndDecryption() {
+        val encryptPassphrase = "a-long-passphrase-2026".toCharArray()
+        val encrypted = EncryptedBackupCodec.encrypt("private legacy data", encryptPassphrase)
+        assertTrue(encryptPassphrase.all { it == '\u0000' })
+
+        val decryptPassphrase = "a-long-passphrase-2026".toCharArray()
+        assertEquals("private legacy data", EncryptedBackupCodec.decrypt(encrypted, decryptPassphrase))
+        assertTrue(decryptPassphrase.all { it == '\u0000' })
+    }
+
+    @Test fun legacyCodecRejectsOverlongPassphrasesAndClearsTheBuffer() {
+        val tooLong = "x".repeat(EncryptedBackupCodec.MAX_PASSPHRASE_LENGTH + 1).toCharArray()
+        try {
+            EncryptedBackupCodec.encrypt("private data", tooLong)
+            throw AssertionError("Overlong legacy passphrase must be rejected")
+        } catch (_: IllegalArgumentException) {
+            assertTrue(tooLong.all { it == '\u0000' })
         }
     }
 

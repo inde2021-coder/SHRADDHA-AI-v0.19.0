@@ -1,5 +1,7 @@
 package com.Lia.assistant.ui.screens.settings
 
+import `in`.shraddha.ai.brain.PersistentChatMemory
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +22,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Animation
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Key
@@ -61,7 +65,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import `in`.shraddha.ai.future.CouncilCostBudget
-import `in`.shraddha.ai.brain.PersistentChatMemory
 import com.Lia.assistant.voice.ConversationMemory
 import `in`.shraddha.ai.operator.VoiceToolActionJournal
 import com.Lia.assistant.data.LanguagePreference
@@ -125,6 +128,7 @@ private fun SettingsScreenContent(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var screenOcrEnabled by remember { mutableStateOf(context.getSharedPreferences("shraddha_privacy", android.content.Context.MODE_PRIVATE).getBoolean("on_device_screen_ocr", false)) }
+    var allowOnlineAi by remember { mutableStateOf(`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)) }
 
     var expandedSettingsGroup by remember { mutableStateOf<String?>(null) }
     var showHomeDesignDialog by remember { mutableStateOf(false) }
@@ -322,6 +326,12 @@ private fun SettingsScreenContent(
                     icon = Icons.Default.VolumeUp,
                     onClick = { navController.navigate("history") }
                 )
+                NovaSettingsRow(
+                    title = "People Memory",
+                    subtitle = "Consent-based encrypted people notes",
+                    icon = Icons.Default.Person,
+                    onClick = { navController.navigate("people_memory") }
+                )
             }
         }
 
@@ -445,6 +455,29 @@ private fun SettingsScreenContent(
                     }
                 )
                 NovaSettingsRow(
+                    title = "Allow Online AI",
+                    subtitle = "Off by default. When enabled, cloud AI features may send the content needed for that feature to the configured provider. Provider pricing and quotas vary; this is consent, not a spending cap.",
+                    icon = Icons.Default.Security,
+                    switch = allowOnlineAi,
+                    onCheckedChange = { enabled ->
+                        val saved = `in`.shraddha.ai.link.DeviceLinkManager.updateOnlineAiConsent(context, enabled)
+                        if (saved) {
+                            allowOnlineAi = enabled
+                            if (!enabled) {
+                                com.Lia.assistant.voice.VoiceSessionManager.stop()
+                                com.Lia.assistant.voice.VoiceForegroundService.stop(context)
+                                com.Lia.assistant.voice.ShraddhaSpeechClient.stopPlayback()
+                                context.stopService(android.content.Intent(context, `in`.shraddha.ai.vision.LiveEyesCameraService::class.java))
+                            }
+                        } else {
+                            android.widget.Toast.makeText(context,
+                                "Online AI consent could not be saved. The previous setting remains active.",
+                                android.widget.Toast.LENGTH_LONG).show()
+                            allowOnlineAi = `in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)
+                        }
+                    }
+                )
+                NovaSettingsRow(
                     title = "Device Permissions",
                     subtitle = "Microphone, Contacts, Camera and Calls",
                     icon = Icons.Default.Security,
@@ -527,9 +560,61 @@ private fun SettingsScreenContent(
                     icon = Icons.Default.VolumeUp,
                     onClick = { navController.navigate("voice") }
                 )
+                NovaSettingsRow(
+                    title = "WhatsApp, SMS & Calls",
+                    subtitle = "Review and confirm messages or open the phone dialer",
+                    icon = Icons.Default.Call,
+                    onClick = { navController.navigate("communication_hub") }
+                )
             }
         }
 
+        }
+
+        SettingsGroupHeader(
+            title = "AI Automation",
+            expanded = expandedSettingsGroup == "AI Automation",
+            onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "AI Automation") null else "AI Automation" }
+        )
+        if (expandedSettingsGroup == "AI Automation") {
+            NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                NovaSettingsRow(
+                    title = "Offline Task Handoff",
+                    subtitle = "Queue, track and cancel background AI work",
+                    icon = Icons.Default.Build,
+                    onClick = { navController.navigate("offline_task_handoff") }
+                )
+            }
+        }
+
+        SettingsGroupHeader(
+            title = "Creation & 3D Tools",
+            expanded = expandedSettingsGroup == "Creation & 3D Tools",
+            onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "Creation & 3D Tools") null else "Creation & 3D Tools" }
+        )
+        if (expandedSettingsGroup == "Creation & 3D Tools") {
+            NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Column {
+                    NovaSettingsRow(
+                        title = "Website / App Builder",
+                        subtitle = "Generate and refine a website project",
+                        icon = Icons.Default.Build,
+                        onClick = { navController.navigate("forge") }
+                    )
+                    NovaSettingsRow(
+                        title = "YouTube Video Publishing",
+                        subtitle = "Upload videos with your own Google OAuth authorization",
+                        icon = Icons.Default.Build,
+                        onClick = { navController.navigate("youtube_publisher") }
+                    )
+                    NovaSettingsRow(
+                        title = "CAD / 3D Export",
+                        subtitle = "Import OBJ and export OBJ, STL or PLY locally",
+                        icon = Icons.Default.Build,
+                        onClick = { navController.navigate("cad_export") }
+                    )
+                }
+            }
         }
 
         SettingsGroupHeader(
@@ -713,7 +798,7 @@ private fun SettingsScreenContent(
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
-                        "Set a monthly USD ceiling. The council records provider-reported tokens after each response and stops before starting another provider call when the estimated spend crosses the limit. A zero/blank limit disables enforcement.",
+                        "Set an estimated monthly USD spend ceiling for metered Main Brain text-provider calls. Provider-reported tokens are priced after each response; once the estimate reaches the limit, further metered calls are blocked. The response that crosses the limit may already have been billed. Calls without reliable token counters (including Live voice and custom TTS) are blocked while a limit is enabled. A zero/blank limit disables enforcement. This is not a provider-side hard spending cap.",
                         color = colors.textSecondary,
                         fontSize = 12.sp
                     )

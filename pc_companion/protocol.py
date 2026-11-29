@@ -2,12 +2,41 @@
 import json
 import math
 import re
+import time
+import urllib.parse
+import unicodedata
 
-_ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr"}
+_ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow"}
 _ALLOWED_CHORDS = {"enter", "escape", "tab", "ctrl+c", "ctrl+f", "ctrl+z", "alt+tab", "alt+left", "alt+right", "ctrl+s", "ctrl+a", "ctrl+v", "ctrl+x", "shift+tab"}
 _DEVICE_ID = re.compile(r"^[a-f0-9]{24}$")
 _SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
-_SECRET_TEXT = re.compile(r"(?i)(?:\b(?:password|passcode|otp|one[- ]time code|pin|cvv|security code|recovery phrase)\b|पासवर्ड|ओटीपी|पिन)")
+_SECRET_TEXT = re.compile(r"(?i)(?:\b(?:password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|security code|verification code|captcha|secret key|recovery phrase)\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी)")
+
+_SECRET_COMPACT = re.compile(
+    r"(?i)(?:password|passcode|onetimepassword|onetimecode|otp|"
+    r"verificationcode|securitycode|secretkey|recoveryphrase|"
+    r"recoverycode|captcha|cvv|cvc|upipin|bankpin)"
+)
+
+
+def _contains_secret_text(value):
+    visible = "".join(
+        char for char in unicodedata.normalize("NFKC", value)
+        if unicodedata.category(char) != "Cf"
+    )
+    if _SECRET_TEXT.search(visible):
+        return True
+    compact = re.sub(r"[^a-z0-9]+", "", visible.casefold())
+    if _SECRET_COMPACT.search(compact):
+        return True
+    tokens = re.findall(r"[a-z]+|[0-9]+", visible.casefold())
+    return any(
+        "".join(tokens[index:index + count]) in {"pin", "upipin", "bankpin"}
+        for index in range(len(tokens))
+        for count in (1, 2, 3, 4)
+    )
+
+
 
 
 def valid_pairing_ids(session_id, device_id):
@@ -18,7 +47,7 @@ def valid_pairing_ids(session_id, device_id):
 
 def claim_remote_action_id(seen_actions, peer_id, action_id, now, ttl_seconds=600, max_entries=4096):
     """Claim an action ID without evicting any still-live replay receipt."""
-    if not isinstance(seen_actions, dict) or not isinstance(peer_id, str) or not peer_id.strip() or len(peer_id) > 80:
+    if not isinstance(seen_actions, dict) or not isinstance(peer_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{1,80}", peer_id) is None:
         return False
     if not isinstance(action_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) is None:
         return False
@@ -47,7 +76,7 @@ def validate_remote_action(action):
     if not isinstance(action, dict):
         return None
     kind = action.get("kind")
-    if kind not in _ALLOWED:
+    if not isinstance(kind, str) or kind not in _ALLOWED:
         return None
     # Reject unknown fields rather than silently accepting client-supplied scripts,
     # commands, paths or future protocol fields that this version does not understand.
@@ -68,6 +97,11 @@ def validate_remote_action(action):
         "set_brightness": {"kind", "percent"},
         "power": {"kind", "operation"},
         "ocr": {"kind"},
+        "akkps_open": {"kind"},
+        "akkps_runner": {"kind"},
+        "akkps_inspect": {"kind"},
+        "akkps_module": {"kind", "module"},
+        "akkps_workflow": {"kind", "operation", "section", "button", "values", "field", "query", "option", "tool", "record_id"},
     }
     if set(action) - allowed_fields[kind]:
         return None
@@ -86,7 +120,7 @@ def validate_remote_action(action):
         limit = 2000 if kind == "type" else 120
         if not isinstance(text, str) or not text.strip() or len(text) > limit:
             return None
-        if kind == "type" and _SECRET_TEXT.search(text):
+        if kind == "type" and _contains_secret_text(text):
             return None
         clean["text"] = text
     elif kind == "open_app":
@@ -121,8 +155,104 @@ def validate_remote_action(action):
         if operation not in {"shutdown", "restart", "sleep"}:
             return None
         clean["operation"] = operation
-    elif kind in {"hardware_status", "ocr"}:
+    elif kind in {"hardware_status", "ocr", "akkps_open", "akkps_runner", "akkps_inspect"}:
         pass
+    elif kind == "akkps_module":
+        module = action.get("module")
+        if module not in {"farmers", "plots", "awd reports", "profile", "data sync"}:
+            return None
+        clean["module"] = module
+    elif kind == "akkps_workflow":
+        operation = action.get("operation")
+        if not isinstance(operation, str):
+            return None
+        operations = {
+            "inspect_map", "verify_map_layers", "add_awd_row", "fill_awd_row",
+            "autocomplete", "activate_map_tool", "attach_document", "upload_document",
+            "attach_boundary_kml", "upload_boundary_kml", "reopen_plot_after_boundary_upload"
+        }
+        if operation not in operations:
+            return None
+        operation_fields = {
+            "inspect_map": {"kind", "operation"},
+            "verify_map_layers": {"kind", "operation"},
+            "add_awd_row": {"kind", "operation", "section", "button"},
+            "fill_awd_row": {"kind", "operation", "values"},
+            "autocomplete": {"kind", "operation", "field", "query", "option"},
+            "activate_map_tool": {"kind", "operation", "tool", "button"},
+            "attach_document": {"kind", "operation", "field"},
+            "upload_document": {"kind", "operation", "button"},
+            "attach_boundary_kml": {"kind", "operation", "field"},
+            "upload_boundary_kml": {"kind", "operation", "button"},
+            "reopen_plot_after_boundary_upload": {"kind", "operation", "record_id"}
+        }
+        if set(action) - operation_fields[operation]:
+            return None
+        clean["operation"] = operation
+        def safe_label(key, limit=100):
+            value = action.get(key)
+            if not isinstance(value, str) or not value.strip() or len(value.strip()) > limit or _contains_secret_text(value):
+                return None
+            return value.strip()
+        if operation == "add_awd_row":
+            section, button = safe_label("section"), safe_label("button", 80)
+            if (not section or not button or
+                    not re.search(r"(add|row|जोड़|पंक्ति)", button, re.I) or
+                    re.search(r"(submit|delete|remove|clear|cancel|reset|जमा|सबमिट|हटाएं|मिटाएं)", button, re.I)):
+                return None
+            clean.update(section=section, button=button)
+        elif operation == "fill_awd_row":
+            values = action.get("values")
+            if not isinstance(values, dict) or not 1 <= len(values) <= 30:
+                return None
+            normalized = {}
+            for label, value in values.items():
+                if (not isinstance(label, str) or not label.strip() or len(label.strip()) > 100 or
+                        _contains_secret_text(label) or not isinstance(value, str) or
+                        not value.strip() or len(value) > 2000 or _contains_secret_text(value)):
+                    return None
+                normalized_label = label.strip()
+                if normalized_label in normalized:
+                    return None
+                normalized[normalized_label] = value
+            clean["values"] = normalized
+        elif operation == "autocomplete":
+            field, query, option = safe_label("field"), safe_label("query", 160), safe_label("option", 160)
+            if not field or not query or len(query) < 2 or not option:
+                return None
+            clean.update(field=field, query=query, option=option)
+        elif operation == "activate_map_tool":
+            tool, button = action.get("tool"), safe_label("button")
+            if (not isinstance(tool, str) or tool not in {"draw", "edit"} or not button or
+                    re.search(r"(save|upload|submit|delete|remove|clear|cancel|reset|जमा|सबमिट|हटाएं|मिटाएं|साफ)", button, re.I) or
+                    not re.search(r"(draw|polygon|edit|vertex|boundary|geometry|point|बहुभुज|सीमा|बिंदु|रेखा|नक्शा|मानचित्र|संपादित)", button, re.I)):
+                return None
+            clean.update(tool=tool, button=button)
+        elif operation in {"attach_document", "attach_boundary_kml"}:
+            field = safe_label("field")
+            if not field:
+                return None
+            clean["field"] = field
+        elif operation in {"upload_document", "upload_boundary_kml"}:
+            button = safe_label("button")
+            if not button:
+                return None
+            if operation == "upload_document" and (
+                    not re.search(r"(upload|attach|अपलोड|संलग्न)", button, re.I) or
+                    re.search(r"(submit|delete|remove|clear|जमा|सबमिट|हटाएं)", button, re.I)):
+                return None
+            if operation == "upload_boundary_kml" and (
+                    not re.search(r"(boundary|kml|upload|save|सीमा|अपलोड)", button, re.I) or
+                    re.search(r"(submit|delete|remove|clear|जमा|सबमिट|हटाएं)", button, re.I)):
+                return None
+            clean["button"] = button
+        elif operation == "reopen_plot_after_boundary_upload":
+            record_id = action.get("record_id")
+            if not isinstance(record_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,120}", record_id.strip()):
+                return None
+            clean["record_id"] = record_id.strip()
+        if len(json.dumps(clean, ensure_ascii=False, separators=(",", ":"))) > 8000:
+            return None
     elif kind == "scroll":
         amount = action.get("amount", 5)
         if not isinstance(amount, int) or isinstance(amount, bool) or not -20 <= amount <= 20 or amount == 0:
@@ -140,6 +270,97 @@ def validate_remote_action_envelope(payload, action_kind):
     if not action or action.get("kind") != action_kind:
         return None
     return action
+
+
+def valid_remote_action_evidence(evidence, action_id, action_kind):
+    """Validate the v1 target-application evidence envelope before it is sent to Android."""
+    if not isinstance(evidence, dict):
+        return False
+    if not isinstance(action_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) is None:
+        return False
+    if evidence.get("contract_version") != 1 or evidence.get("action_id") != action_id:
+        return False
+    if evidence.get("action_kind") != action_kind or not isinstance(action_kind, str) or not 1 <= len(action_kind) <= 32:
+        return False
+    target = evidence.get("target_application")
+    window = evidence.get("target_window")
+    source = evidence.get("source")
+    kind = evidence.get("kind")
+    if not isinstance(target, str) or not 1 <= len(target.strip()) <= 200:
+        return False
+    if not isinstance(window, str) or not 1 <= len(window.strip()) <= 240:
+        return False
+    if source != "windows_browser_dom":
+        return False
+    try:
+        parsed_target = urllib.parse.urlparse(target)
+        if (parsed_target.scheme != "https" or parsed_target.hostname not in {"akkps.ngo", "www.akkps.ngo"} or
+                parsed_target.port not in (None, 443) or parsed_target.username or parsed_target.password or
+                not (parsed_target.path == "/runner" or parsed_target.path.startswith("/runner/"))):
+            return False
+    except ValueError:
+        return False
+    if kind not in {
+        "VISIBLE_STATE_CHANGED", "MESSAGE_VISIBLE_IN_TARGET", "SENT_ITEM_VISIBLE",
+        "FORM_SUBMISSION_CONFIRMED", "RECORD_ID_CONFIRMED", "UPLOAD_RESPONSE_CONFIRMED",
+        "POST_RELOAD_STATE_CONFIRMED"
+    }:
+        return False
+    observed = evidence.get("observed_at_epoch_ms")
+    if not _number(observed) or isinstance(observed, bool) or observed <= 0:
+        return False
+    now_ms = int(time.time() * 1000)
+    # Match Android's freshness window; authenticated but old evidence is still replayable.
+    if observed < now_ms - 10 * 60 * 1000 or observed > now_ms + 2 * 60 * 1000:
+        return False
+    before = evidence.get("before_fingerprint")
+    after = evidence.get("after_fingerprint")
+    if not isinstance(before, str) or re.fullmatch(r"[a-fA-F0-9]{64}", before) is None:
+        return False
+    if not isinstance(after, str) or re.fullmatch(r"[a-fA-F0-9]{64}", after) is None:
+        return False
+    if before == after and kind != "POST_RELOAD_STATE_CONFIRMED":
+        return False
+    summary = evidence.get("state_summary")
+    if not isinstance(summary, str) or not summary.strip() or len(summary) > 1000:
+        return False
+    for field in ("record_id", "parent_record_id"):
+        value = evidence.get(field, "")
+        if not isinstance(value, str) or len(value) > 160:
+            return False
+    return True
+
+
+def remote_action_requires_uncertain_recovery(action_kind, operation):
+    """Operations whose outcome may be ambiguous after dispatch and must never auto-retry."""
+    return (
+        action_kind == "akkps_workflow" and operation in {
+            "upload_document", "upload_boundary_kml", "reopen_plot_after_boundary_upload",
+            "fill_awd_row", "autocomplete", "add_awd_row", "activate_map_tool"
+        }
+    )
+
+
+def remote_action_result_kind_matches(payload, action_kind):
+    """Require the decrypted result payload to bind the same kind as its relay envelope."""
+    return (
+        isinstance(payload, dict)
+        and isinstance(action_kind, str)
+        and 1 <= len(action_kind) <= 32
+        and payload.get("action_kind") == action_kind
+    )
+
+
+def valid_phone_remote_action_result(payload, action_kind):
+    """Validate the minimal result contract emitted by the Android phone receiver."""
+    return (
+        isinstance(payload, dict)
+        and set(payload) == {"ok", "result", "action_kind"}
+        and type(payload.get("ok")) is bool
+        and isinstance(payload.get("result"), str)
+        and 1 <= len(payload["result"]) <= 14000
+        and remote_action_result_kind_matches(payload, action_kind)
+    )
 
 
 def remote_action_approval_summary(peer_id, action):

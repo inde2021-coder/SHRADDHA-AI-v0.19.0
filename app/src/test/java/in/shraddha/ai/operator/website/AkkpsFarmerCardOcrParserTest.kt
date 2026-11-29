@@ -30,6 +30,7 @@ class AkkpsFarmerCardOcrParserTest {
         assertTrue(result.assignments.isEmpty())
         assertEquals(listOf("farmerName", "farmerId", "village", "district"), result.missing)
     }
+
     @Test fun commandSeparatorsInsideOcrValuesCannotInjectRunnerOperations() {
         val result = AkkpsFarmerCardOcrParser.parse("Farmer Name: Ram; submit=now\nVillage: Rampur")
         val command = result.toRunnerCommand()
@@ -39,4 +40,24 @@ class AkkpsFarmerCardOcrParserTest {
         assertTrue(command.contains("farmerName=Ram submit now"))
     }
 
+    @Test fun extractsStackedHindiAndEnglishLabelsWithoutConsumingNextField() {
+        val result = AkkpsFarmerCardOcrParser.parse(
+            "किसान का नाम\nराम कुमार\nFarmer ID\nMP-7788\nग्राम\nपिपरिया\nजिला\nनरसिंहपुर"
+        )
+        assertEquals("राम कुमार", result.assignments["farmerName"])
+        assertEquals("MP-7788", result.assignments["farmerId"])
+        assertEquals("पिपरिया", result.assignments["village"])
+        assertEquals("नरसिंहपुर", result.assignments["district"])
+        assertTrue(result.missing.isEmpty())
+    }
+
+    @Test fun stackedSensitiveValuesAreNotImported() {
+        val result = AkkpsFarmerCardOcrParser.parse(
+            "Farmer Name\nRam Kumar\nAadhaar\n123456789012\nVillage\nRampur"
+        )
+        assertEquals("Ram Kumar", result.assignments["farmerName"])
+        assertFalse(result.assignments.values.any { it.contains("123456789012") })
+        assertEquals("Rampur", result.assignments["village"])
+        assertTrue("farmerId" in result.missing)
+    }
 }

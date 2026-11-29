@@ -39,8 +39,62 @@ class KnowledgeGraphCodecTest {
         val graph = KnowledgeGraph()
         try { graph.upsert(KnowledgeNode("", "Title", "note")); throw AssertionError("Blank ID should fail") } catch (_: IllegalArgumentException) { }
         try { graph.upsert(KnowledgeNode("id", " ", "note")); throw AssertionError("Blank title should fail") } catch (_: IllegalArgumentException) { }
+        try { graph.upsert(KnowledgeNode("invalid-time", "Invalid time", "note", updatedAt = 0L)); throw AssertionError("Invalid timestamp should fail") } catch (_: IllegalArgumentException) { }
         graph.upsert(KnowledgeNode("a", "Alpha", "note"))
         try { graph.connect("a", "related_to", "a"); throw AssertionError("Self-link should fail") } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun rejectsOversizedUtf8GraphPayloadBeforeDecoding() {
+        val oversized = "😀".repeat(15_001)
+        assertTrue(oversized.length < 60_000)
+        try {
+            KnowledgeGraphCodec.decode(oversized)
+            throw AssertionError("Oversized UTF-8 graph must be rejected")
+        } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun rejectsUnnormalizedAndOversizedNodeFields() {
+        val paddedId = "KG1\nN|IGlkIA|VGl0bGU|Tm90ZQ||1"
+        try {
+            KnowledgeGraphCodec.decode(paddedId)
+            throw AssertionError("Whitespace-padded IDs must be rejected")
+        } catch (_: IllegalArgumentException) { }
+
+        val oversizedTitle = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("T".repeat(161).toByteArray(Charsets.UTF_8))
+        val payload = "KG1\nN|aWQ|$oversizedTitle|Tm90ZQ||1"
+        try {
+            KnowledgeGraphCodec.decode(payload)
+            throw AssertionError("Oversized titles must be rejected")
+        } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun rejectsNonPositiveNodeTimestampsAndUnnormalizedRelationshipLabels() {
+        val nodeWithInvalidTimestamp = "KG1\nN|aWQ|VGl0bGU|Tm90ZQ||0"
+        try {
+            KnowledgeGraphCodec.decode(nodeWithInvalidTimestamp)
+            throw AssertionError("Non-positive node timestamps must be rejected")
+        } catch (_: IllegalArgumentException) { }
+
+        val nodes = "KG1\nN|YQ|QQ|Tm90ZQ||1\nN|Yg|Qg|Tm90ZQ||1"
+        try {
+            KnowledgeGraphCodec.decode("$nodes\nE|YQ|IHJlbGF0aW9uIA|Yg")
+            throw AssertionError("Padded relationship labels must be rejected")
+        } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun rejectsDuplicateRelationshipsAndInvalidRelationLengths() {
+        val nodeA = "N|YQ|QQ|Tm90ZQ||1"
+        val nodeB = "N|Yg|Qg|Tm90ZQ||1"
+        val edge = "E|YQ|cmVsYXRlZA|Yg"
+        try {
+            KnowledgeGraphCodec.decode("KG1\n$nodeA\n$nodeB\n$edge\n$edge")
+            throw AssertionError("Duplicate relationships must be rejected")
+        } catch (_: IllegalArgumentException) { }
+        try {
+            KnowledgeGraphCodec.decode("KG1\n$nodeA\n$nodeB\nE|YQ||Yg")
+            throw AssertionError("Blank relationship labels must be rejected")
+        } catch (_: IllegalArgumentException) { }
     }
 
     @Test fun removingNodeAlsoRemovesItsRelationships() {

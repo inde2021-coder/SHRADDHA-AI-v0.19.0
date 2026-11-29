@@ -42,7 +42,7 @@ This report records source-level checks performed on the `audit-fixes-v0.19.1` b
 
 
 ## Follow-up operator hardening (2026-11-19)
-- Voice screen tools now route through the primary `Shraddha AI — Device Control` Accessibility service used by the Universal App Operator, rather than requiring the separate optional LIA compatibility service.
+- Voice screen tools now route through the primary `Shraddha AI — Device Control` Accessibility service used by the Universal App Operator, rather than requiring the separate optional legacy compatibility service.
 - Added directional swipe commands (up/down/left/right) alongside screen reading, unique-label taps, safe text entry, scroll, Back and Home.
 - Screen snapshots redact password, OTP, PIN, CVV, verification-code and UPI-labelled fields before their values can reach the voice tool response.
 - Focused and resource-ID text entry reject sensitive fields. Trained workflows now assess resolved runtime values, not only template names.
@@ -208,3 +208,40 @@ The current `CapabilityCatalog` explicitly classifies configuration/permission/c
 
 ### Scope
 Feature freeze remains in force: no new features are being added. Only defects, incorrect status/permission flows, security, stability and build/release verification are in scope.
+
+
+## 2026-11-29 — Current integration branch source-completeness update
+
+This section describes the current `integration/shraddha-complete-coding-v2` branch and supersedes older feature-state statements above where the implementation has since advanced. It is a source review only; no tests or builds were run during this coding phase.
+
+### Source features now integrated
+- Universal natural-language screen command planning is routed through the Android Main Brain and does not require App Training for each new command. Saved App Training workflows remain optional reusable routines, not a prerequisite for new commands.
+- Android local Hindi/English OCR read and unique OCR-text tap tools are wired to the consent-gated Accessibility service. Sensitive labels/adjacent content and private numeric identifiers are redacted; secure screens remain unavailable.
+- Windows companion includes active-window OCR, window-aware UI Automation text targeting, bounded mouse/keyboard actions, safe approved-path file/folder opening, authenticated encrypted file transfer, and a local approval for each remote action. Arbitrary shell, PowerShell and unrestricted process execution remain intentionally disabled.
+- Windows offline language lab and Android LiteRT-LM local inference entry point are present. Android inference requires the user to import a compatible licensed `.litertlm` model; no model weights are bundled or downloaded implicitly.
+- AKKPS Runner and Windows browser operator include farmer/plot/AWD form workflows, bounded GPS geometry capture, resume-gap protection, KML/document selection and upload gates, plus action-bound evidence. Companion evidence is not described as independent proof of server persistence.
+- Global AI consent, cancellation, encrypted memory, spend controls, follow-up context, Learning Library and encrypted recovery workflows are integrated in source.
+- Social Publisher source includes Telegram/Mastodon text and bounded media, Bluesky/LinkedIn/X text, X JPEG/PNG image uploads, Facebook Page and Instagram professional-account media flows, scheduled publishing, Firestore-backed immediate-publish replay protection, and Android share-sheet handoff into the explicit review composer. YouTube video upload is a separate direct resumable-upload screen, not part of scheduled publishing. Voice text publishing also uses Firebase owner authentication and a persisted request ID.
+- Learned workflow steps require explicit observable postconditions. Missing/blank postconditions and screen changes alone remain review-required.
+
+### Remaining implementation gaps (not to be represented as shipped)
+- YouTube direct resumable video upload is now implemented in `YouTubeVideoPublisher` and exposed from Social Publisher through a dedicated screen; it requires a user-issued OAuth access token and is not part of scheduled publishing. X image upload is now implemented through the official API v2 media endpoint; X video upload remains unavailable. These are source integrations and still require CI plus authorized-account/device verification.
+- Full Matter commissioning/device discovery and vendor-neutral device control. The source includes a TLS MQTT topic bridge and an allowlisted Home Assistant REST adapter, but MQTT devices must follow the configured topic contract and are not automatically discovered or mapped into Home Assistant entities.
+- Complete app-builder pipeline, rendered AI video export, CAD/3D geometry authoring/export, dedicated business ERP, device-farm orchestration and signed plugin sandbox.
+- Full generic browser/app automation across arbitrary sites and controls. Login, CAPTCHA, payment, account-security changes and unsupported canvas/protected controls remain manual or blocked.
+- Offline task handoff/queueing and automatic execution of received task plans.
+- A branded Shraddha bilingual voice is not active until licensed Hindi/English model artifacts and a configured TTS service are supplied.
+- Full backup of Keystore vault ciphertext, cloud vault, contacts, messages, device pairing secrets and private media is not included in the selected-record backup format.
+- Continuous camera translation overlay and certified biometric anti-spoofing are not complete.
+- PC arbitrary command execution, raw hardware access, unrestricted delete/move and full remote desktop remain intentionally disabled for safety.
+
+### Verification boundary
+- CI is being run after the latest source fixes. The previous Android unit-test run exposed stale language-capability expectations, missing outgoing-message evidence in test fixtures, and JVM geometry tests relying on Android Rect stubs; those are corrected in the current branch and await the new CI result. No emulator, physical-device, provider-account, APK/AAB signing or release-distribution verification is claimed.
+- GitHub branch/PR metadata can confirm commit ancestry and mergeability only; it does not prove compilation, runtime correctness, provider acceptance or physical-device behavior.
+
+## 2026-11-29 — Shared scheduler adapter-claim correction
+
+- Fixed adapter-specific task claiming so the scheduler filters eligible pending tasks by the requesting adapter before choosing the next priority-ordered task. Previously, a higher-priority task belonging to another adapter could block the requesting adapter even when its own task was ready.
+- Added a regression test proving a background adapter can claim its ready task while a higher-priority operator task remains pending.
+- Commit: `9fb20b7d189350078afe1fe995a590d77f2c9708`.
+- Validation is pending on the current head; this change is not described as test-passing until the Android JVM test workflow completes.

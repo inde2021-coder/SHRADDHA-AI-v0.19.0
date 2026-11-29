@@ -22,6 +22,8 @@ import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.data.AssistantBrand
 import com.Lia.assistant.voice.VoiceSessionManager
 import `in`.shraddha.ai.link.DeviceLinkManager
+import `in`.shraddha.ai.future.OnlineAiConsent
+import `in`.shraddha.ai.brain.EncryptedFeatureStore
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -38,6 +40,7 @@ class LiveEyesCameraService : Service() {
     @Volatile private var stopped = false
     @Volatile private var lastAnnouncedAt = 0L
     private var lastCloudAnalysisAt = 0L
+    private var liveTranslationSession: LiveVisualTranslationSession? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -64,7 +67,7 @@ class LiveEyesCameraService : Service() {
         val assistantName = assistantName()
         startForeground(NOTIFICATION_ID, notification("$assistantName Eyes चालू हैं"))
         val cloudEnabled = getSharedPreferences(AMBIENT_PREFS, Context.MODE_PRIVATE)
-            .getBoolean(PREF_CLOUD_ANALYSIS_ENABLED, false)
+            .getBoolean(PREF_CLOUD_ANALYSIS_ENABLED, false) && OnlineAiConsent.isAllowed(this)
         val config = VoiceGatewaySettings.get(this)
         val backendReady = config.readError == null && config.baseUrl.startsWith("https://") && config.gatewayToken.isNotBlank()
         // A missing cloud gateway must never disable the local-first camera path.
@@ -73,10 +76,42 @@ class LiveEyesCameraService : Service() {
         previousObservation = ""
         lastAnnouncedAt = 0L
         lastCloudAnalysisAt = 0L
+        liveTranslationSession?.stop()
+        liveTranslationSession = null
+        val translationConsent = getSharedPreferences(AMBIENT_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(PREF_LIVE_TRANSLATION_ENABLED, false) && OnlineAiConsent.isAllowed(this)
+        if (translationConsent && backendReady) {
+            liveTranslationSession = LiveVisualTranslationSession(
+                baseUrl = config.baseUrl,
+                gatewayToken = config.gatewayToken,
+                provider = visionProvider(),
+                sourceLanguage = "auto",
+                targetLanguage = "hi",
+                onUpdate = { translated ->
+                    if (!stopped) {
+                        EncryptedFeatureStore(applicationContext).apply {
+                            put(PREF_TRANSLATION, translated.take(1_200)).getOrThrow()
+                            put(PREF_TRANSLATION_AT, System.currentTimeMillis().toString()).getOrThrow()
+                        }
+                        VoiceSessionManager.updateLiveVisualContext("Live camera translation: " + translated.take(1_000))
+                    }
+                },
+                audit = { event, detail ->
+                    android.util.Log.i("ShraddhaLiveTranslation", "$event: $detail")
+                }
+            ).also { runCatching { it.start() }.onFailure {
+                android.util.Log.w("ShraddhaLiveTranslation", "Could not start live translation", it)
+                liveTranslationSession = null
+            } }
+        }
         updateNotification(
-            if (cloudEnabled && backendReady) "Live Eyes active • local + consented cloud understanding"
-            else if (cloudEnabled) "Live Eyes active • local-only (secure cloud backend unavailable)"
-            else "Live Eyes active • on-device OCR and object tracking only"
+            when {
+                cloudEnabled && backendReady && translationConsent -> "Live Eyes active • consented scene analysis + live translation"
+                cloudEnabled && backendReady -> "Live Eyes active • local + consented cloud scene understanding"
+                translationConsent && backendReady -> "Live Eyes active • consented live translation"
+                cloudEnabled || translationConsent -> "Live Eyes active • local-only (secure cloud consent or backend unavailable)"
+                else -> "Live Eyes active • on-device OCR and object tracking only"
+            }
         )
         openHeadlessCamera(if (backendReady) config.baseUrl else "", if (backendReady) config.gatewayToken else "")
         return START_NOT_STICKY
@@ -155,13 +190,30 @@ class LiveEyesCameraService : Service() {
                             val localContext = local.toContext()
                             if (localContext.isNotBlank()) {
                                 VoiceSessionManager.updateLiveVisualContext(localContext)
-                                getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putString(PREF_OBSERVATION, localContext).apply()
+                                EncryptedFeatureStore(applicationContext).apply {
+                                    put(PREF_OBSERVATION, localContext).getOrThrow()
+                                    put(PREF_OBSERVATION_AT, System.currentTimeMillis().toString()).getOrThrow()
+                                }
                                 updateNotification("Live environment awareness active • local objects/text detected")
                             }
                         }
                     }
+                    // Translation is an independent, explicit opt-in. Re-check both
+                    // consent switches on every frame so revocation takes effect immediately.
+                    val translationAllowedNow = getSharedPreferences(AMBIENT_PREFS, Context.MODE_PRIVATE)
+                        .getBoolean(PREF_LIVE_TRANSLATION_ENABLED, false) && OnlineAiConsent.isAllowed(this)
+                    if (translationAllowedNow) {
+                        liveTranslationSession?.offerFrame(jpeg)
+                    } else {
+                        val activeTranslation = liveTranslationSession
+                        activeTranslation?.stop()
+                        liveTranslationSession = null
+                        if (activeTranslation != null) {
+                            updateNotification("Live Eyes active • live translation paused (online AI consent is off)")
+                        }
+                    }
                     val cloudConsent = getSharedPreferences(AMBIENT_PREFS, Context.MODE_PRIVATE)
-                        .getBoolean(PREF_CLOUD_ANALYSIS_ENABLED, false)
+                        .getBoolean(PREF_CLOUD_ANALYSIS_ENABLED, false) && OnlineAiConsent.isAllowed(this)
                     val backendReadyNow = baseUrl.startsWith("https://") && token.isNotBlank()
                     if (!AmbientIntelligencePolicy.mayAnalyzeCloudFrame(
                             cameraPermissionGranted = true,
@@ -251,8 +303,15 @@ class LiveEyesCameraService : Service() {
 
     override fun onDestroy() {
         stopped = true
+        liveTranslationSession?.stop()
+        liveTranslationSession = null
         publishState(STATE_OFF)
-        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().remove(PREF_OBSERVATION).apply()
+        EncryptedFeatureStore(applicationContext).apply {
+            remove(PREF_OBSERVATION)
+            remove(PREF_OBSERVATION_AT)
+            remove(PREF_TRANSLATION)
+            remove(PREF_TRANSLATION_AT)
+        }
         closeCamera()
         getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
         super.onDestroy()
@@ -272,20 +331,62 @@ class LiveEyesCameraService : Service() {
         const val AMBIENT_PREFS = "shraddha_ambient_settings"
         const val PREF_PROACTIVE_COMPANION = "proactive_companion_enabled"
         const val PREF_CLOUD_ANALYSIS_ENABLED = "cloud_scene_analysis_consent"
+        const val PREF_LIVE_TRANSLATION_ENABLED = "live_visual_translation_consent"
+        private const val PREF_TRANSLATION = "live_visual_translation_latest"
+        private const val PREF_TRANSLATION_AT = "live_visual_translation_latest_at"
         private const val PREF_STATE = "state"
         private const val PREF_PID = "pid"
-        private const val PREF_OBSERVATION = "latest_observation"
+        private const val PREF_OBSERVATION = "live_eyes_latest_observation"
+        private const val PREF_OBSERVATION_AT = "live_eyes_latest_observation_at"
+        private const val OBSERVATION_MAX_AGE_MS = 60_000L
         const val STATE_OFF = "OFF"
         const val STATE_STARTING = "STARTING"
         const val STATE_ACTIVE = "ACTIVE"
 
-        fun getLatestObservation(context: Context): String = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(PREF_OBSERVATION, "").orEmpty()
+        fun getLatestObservation(context: Context): String {
+            val store = EncryptedFeatureStore(context.applicationContext)
+            if (getState(context) != STATE_ACTIVE) {
+                store.remove(PREF_OBSERVATION)
+                store.remove(PREF_OBSERVATION_AT)
+                return ""
+            }
+            val timestamp = store.get(PREF_OBSERVATION_AT).getOrDefault("").toLongOrNull() ?: run {
+                store.remove(PREF_OBSERVATION)
+                return ""
+            }
+            val age = System.currentTimeMillis() - timestamp
+            if (age !in 0..OBSERVATION_MAX_AGE_MS) {
+                store.remove(PREF_OBSERVATION)
+                store.remove(PREF_OBSERVATION_AT)
+                return ""
+            }
+            return store.get(PREF_OBSERVATION).getOrDefault("").take(1_200)
+        }
 
         fun getState(context: Context): String {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             if (prefs.getInt(PREF_PID, -1) != android.os.Process.myPid()) return STATE_OFF
             return prefs.getString(PREF_STATE, STATE_OFF) ?: STATE_OFF
+        }
+
+        fun getLatestTranslation(context: Context): String {
+            val store = EncryptedFeatureStore(context.applicationContext)
+            if (getState(context) != STATE_ACTIVE) {
+                store.remove(PREF_TRANSLATION)
+                store.remove(PREF_TRANSLATION_AT)
+                return ""
+            }
+            val timestamp = store.get(PREF_TRANSLATION_AT).getOrDefault("").toLongOrNull() ?: run {
+                store.remove(PREF_TRANSLATION)
+                return ""
+            }
+            val age = System.currentTimeMillis() - timestamp
+            if (age !in 0..OBSERVATION_MAX_AGE_MS) {
+                store.remove(PREF_TRANSLATION)
+                store.remove(PREF_TRANSLATION_AT)
+                return ""
+            }
+            return store.get(PREF_TRANSLATION).getOrDefault("").take(1_200)
         }
 
         const val ACTION_START = "in.shraddha.ai.action.LIVE_EYES_START"
