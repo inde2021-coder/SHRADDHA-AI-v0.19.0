@@ -472,7 +472,8 @@ class MainBrain(
                 target = visibleStep.target,
                 value = visibleStep.value,
                 expectedVisibleText = visibleStep.expectedVisibleText,
-                explicitlyAuthorizedByUser = visibleStep.explicitlyAuthorizedByUser
+                explicitlyAuthorizedByUser = visibleStep.explicitlyAuthorizedByUser,
+                requiredContextText = visibleStep.requiredContextText
             )
             val safety = OperatorSafetyPolicy.assess(
                 typed.action.name, typed.target, typed.value,
