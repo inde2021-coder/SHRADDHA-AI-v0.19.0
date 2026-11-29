@@ -24,7 +24,7 @@ class OperatorPostconditionPolicyTest {
     )
 
     private fun snapshot(vararg elements: ScreenElement) = ScreenSnapshot(
-        packageName = "com.example.social",
+        packageName = "com.whatsapp",
         activityName = "FeedActivity",
         capturedAt = 1L,
         elements = elements.toList()
@@ -95,17 +95,20 @@ class OperatorPostconditionPolicyTest {
         assertFalse(OperatorPostconditionPolicy.hasUniqueVisibleContext(duplicated, ""))
     }
     @Test fun sentMessageMustLeaveComposerAndAppearAsConversationItem() {
-        val before = snapshot(element("Send", Rect(0, 0, 80, 40), clickable = true))
+        val before = snapshot(element("Rahul", Rect(10, 10, 160, 50)), element("Send", Rect(0, 0, 80, 40), clickable = true))
         val step = OperatorStep(
             OperatorActionType.CLICK_TEXT,
             target = "Send",
             expectedVisibleText = "Hello Rahul",
-            explicitlyAuthorizedByUser = true
+            explicitlyAuthorizedByUser = true,
+            requiredContextText = "Rahul"
         )
         val stillInComposer = snapshot(
+            element("Rahul", Rect(10, 10, 160, 50)),
             element("Hello Rahul", Rect(0, 100, 300, 150), editable = true)
         )
         val sent = snapshot(
+            element("Rahul", Rect(10, 10, 160, 50)),
             element("Hello Rahul", Rect(0, 200, 300, 250))
         )
         assertFalse(OperatorPostconditionPolicy.verify(step, before, stillInComposer))
@@ -113,25 +116,28 @@ class OperatorPostconditionPolicyTest {
     }
 
     @Test fun alternateSendControlLabelsStillUseMessageDeliveryVerification() {
-        val before = snapshot(element("Send message now", Rect(0, 0, 140, 40), clickable = true))
+        val before = snapshot(element("Rahul", Rect(10, 10, 160, 50)), element("Send message now", Rect(0, 0, 140, 40), clickable = true))
         val step = OperatorStep(
             OperatorActionType.CLICK_TEXT,
             target = "Send message now",
             expectedVisibleText = "Hello Rahul",
-            explicitlyAuthorizedByUser = true
+            explicitlyAuthorizedByUser = true,
+            requiredContextText = "Rahul"
         )
-        val sent = snapshot(element("Hello Rahul", Rect(0, 200, 300, 250)))
+        val sent = snapshot(element("Rahul", Rect(10, 10, 160, 50)), element("Hello Rahul", Rect(0, 200, 300, 250)))
         assertTrue(OperatorPostconditionPolicy.verify(step, before, sent))
-        val composerOnly = snapshot(element("Hello Rahul", Rect(0, 100, 300, 150), editable = true))
+        val composerOnly = snapshot(element("Rahul", Rect(10, 10, 160, 50)), element("Hello Rahul", Rect(0, 100, 300, 150), editable = true))
         assertFalse(OperatorPostconditionPolicy.verify(step, before, composerOnly))
     }
 
     @Test fun preexistingConversationMessageCannotProveANewSend() {
         val before = snapshot(
+            element("Rahul", Rect(10, 10, 160, 50)),
             element("Send", Rect(0, 0, 80, 40), clickable = true),
             element("Hello Rahul", Rect(0, 200, 300, 250))
         )
         val after = snapshot(
+            element("Rahul", Rect(10, 10, 160, 50)),
             element("Send", Rect(0, 0, 80, 40), clickable = true),
             element("Hello Rahul", Rect(0, 200, 300, 250))
         )
@@ -147,6 +153,7 @@ class OperatorPostconditionPolicyTest {
     @Test fun duplicateVisibleCopiesCannotVerifyMessageDelivery() {
         val before = snapshot(element("Send", Rect(0, 0, 80, 40), clickable = true))
         val after = snapshot(
+            element("Rahul", Rect(10, 10, 160, 50)),
             element("Hello Rahul", Rect(0, 200, 300, 250)),
             element("Hello Rahul", Rect(0, 270, 300, 320))
         )
@@ -160,8 +167,8 @@ class OperatorPostconditionPolicyTest {
     }
 
     @Test fun messageVisibleInDifferentPackageCannotVerifyDelivery() {
-        val before = snapshot(element("Send", Rect(0, 0, 80, 40), clickable = true))
-        val after = snapshot(element("Hello Rahul", Rect(0, 200, 300, 250)))
+        val before = snapshot(element("Rahul", Rect(10, 10, 160, 50)), element("Send", Rect(0, 0, 80, 40), clickable = true))
+        val after = snapshot(element("Rahul", Rect(10, 10, 160, 50)), element("Hello Rahul", Rect(0, 200, 300, 250)))
             .copy(packageName = "com.android.systemui")
         val step = OperatorStep(
             OperatorActionType.CLICK_TEXT,
