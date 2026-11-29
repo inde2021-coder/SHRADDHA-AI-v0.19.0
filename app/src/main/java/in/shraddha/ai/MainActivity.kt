@@ -2949,12 +2949,16 @@ class MainActivity : AppCompatActivity() {
                 val resultText = msg.optString("result").take(14000)
                 val operation = msg.optString("operation").take(80)
                 val outcome = msg.optString("outcome").take(80)
-                val evidenceVerified = msg.optJSONObject("evidence") != null
+                val companionEvidenceReceived = msg.optJSONObject("evidence") != null
                 val succeeded = msg.optBoolean("ok", false)
                 val automaticRetry = msg.optBoolean("automatic_retry", false)
                 val verification = when {
-                    evidenceVerified -> "TARGET APPLICATION EVIDENCE VERIFIED"
+                    companionEvidenceReceived && outcome == "REVIEW_REQUIRED" ->
+                        "COMPANION EVIDENCE RECEIVED — REVIEW REQUIRED (NOT INDEPENDENT VERIFICATION)"
+                    companionEvidenceReceived ->
+                        "COMPANION EVIDENCE RECEIVED — NOT INDEPENDENTLY VERIFIED"
                     succeeded -> "ACTION RESULT ACCEPTED (NO TARGET EVIDENCE REQUIRED)"
+                    outcome == "UNCERTAIN_TIMEOUT" -> "OUTCOME UNKNOWN — INSPECT TARGET APP; DO NOT RESEND"
                     else -> "FAILED / UNVERIFIED — DO NOT ASSUME COMPLETION"
                 }
                 runOnUiThread {
