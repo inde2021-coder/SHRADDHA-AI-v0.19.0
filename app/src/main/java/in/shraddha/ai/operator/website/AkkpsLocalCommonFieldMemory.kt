@@ -37,6 +37,15 @@ internal object AkkpsLocalCommonFieldMemory {
         prefs.edit().putString(KEY_VALUES, saved.toString()).apply()
     }
 
+    fun exportForBackup(context: Context): Result<JSONObject> = runCatching {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_VALUES, "{}").orEmpty()
+        require(raw.length <= 4_096) { "AKKPS common-field storage exceeds its backup limit." }
+        val value = JSONObject(raw)
+        validateBackup(value).getOrThrow()
+        value
+    }
+
     fun validateBackup(value: JSONObject): Result<Unit> = runCatching {
         require(value.length() <= allowedKeys.size) { "AKKPS common-field backup contains too many defaults." }
         val normalizedKeys = mutableSetOf<String>()
