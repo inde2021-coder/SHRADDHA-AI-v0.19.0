@@ -16,6 +16,13 @@ class RemoteActionResultPolicyTest {
         assertFalse(RemoteActionResultPolicy.matches(peer, actionId, kind, peer, actionId, "open_app"))
     }
 
+    @Test fun resultPayloadMustBindTheSameActionKindAsItsEnvelope() {
+        assertTrue(RemoteActionResultPolicy.payloadKindMatches(kind, kind))
+        assertFalse(RemoteActionResultPolicy.payloadKindMatches(kind, "open_app"))
+        assertFalse(RemoteActionResultPolicy.payloadKindMatches(kind, ""))
+        assertFalse(RemoteActionResultPolicy.payloadKindMatches("", kind))
+    }
+
     @Test fun rejectsMalformedIdentifiersAndBlankBindings() {
         assertFalse(RemoteActionResultPolicy.matches(peer, "short", kind, peer, "short", kind))
         assertFalse(RemoteActionResultPolicy.matches("", actionId, kind, peer, actionId, kind))
