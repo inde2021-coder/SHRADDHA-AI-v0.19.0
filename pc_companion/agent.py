@@ -1360,7 +1360,7 @@ class PcCompanionApp:
             "type": "e2e_message", "targetDeviceId": target_id, "messageKind": kind,
             "nonce": nonce, "ciphertext": ciphertext
         }
-        if kind == "translation_response":
+        if kind in {"translation_response"}:
             envelope["requestId"] = action_id
         else:
             envelope["actionId"] = action_id
