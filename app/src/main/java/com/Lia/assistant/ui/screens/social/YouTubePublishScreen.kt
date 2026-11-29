@@ -192,6 +192,48 @@ fun YouTubePublishScreen(navController: NavController) {
         } else {
             Text("Google account permission is requested securely when you connect. The access token stays in memory only.")
         }
+        if (pendingUpload != null) {
+            OutlinedButton(
+                onClick = {
+                    val record = pendingUpload ?: return@OutlinedButton
+                    val selected = recovery.pendingFile(record)
+                    if (selected == null) {
+                        status = "Original video is missing or changed. Check YouTube Studio before retrying."
+                        return@OutlinedButton
+                    }
+                    if (accessToken.length < 20) {
+                        status = "Reconnect your Google account before resuming."
+                        return@OutlinedButton
+                    }
+                    busy = true
+                    progress = 0f
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            YouTubeVideoPublisher().resume(record.uploadUrl, selected, record.mimeType, accessToken) { sent, total ->
+                                mainHandler.post {
+                                    progress = if (total > 0) sent.toFloat() / total.toFloat() else 0f
+                                    status = "Resuming verified upload: ${(progress * 100).toInt()}%"
+                                }
+                            }
+                        }
+                        result.onSuccess {
+                            recovery.clear(deleteVideo = true)
+                            pendingUpload = null
+                            publishedUrl = it.watchUrl
+                            status = "Resumed upload completed. Verify processing in YouTube Studio."
+                            videoFile = null
+                            accessToken = ""
+                        }.onFailure {
+                            status = "Resume stopped safely: ${it.localizedMessage ?: "Unknown error"}. No blind retry was performed."
+                            accessToken = ""
+                        }
+                        busy = false
+                    }
+                },
+                enabled = !busy && pendingUpload != null && videoFile != null && accessToken.length >= 20,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Resume interrupted upload") }
+        }
         Button(
             onClick = {
                 val selected = videoFile ?: return@Button
@@ -211,24 +253,40 @@ fun YouTubePublishScreen(navController: NavController) {
                                 privacyStatus = privacy,
                                 tags = cleanTags
                             ),
-                            oauthAccessToken = accessToken
-                        ) { sent, total ->
-                            mainHandler.post {
-                                progress = if (total > 0) sent.toFloat() / total.toFloat() else 0f
-                                status = "Uploading ${(progress * 100).toInt()}%"
+                            oauthAccessToken = accessToken,
+                            onProgress = { sent, total ->
+                                mainHandler.post {
+                                    progress = if (total > 0) sent.toFloat() / total.toFloat() else 0f
+                                    status = "Uploading ${(progress * 100).toInt()}%"
+                                }
+                            },
+                            onSessionCreated = { uploadUrl ->
+                                val record = YouTubePendingUpload(
+                                    uploadUrl = uploadUrl,
+                                    fileName = selected.name,
+                                    mimeType = mimeType,
+                                    totalBytes = selected.length(),
+                                    title = title.trim(),
+                                    description = description,
+                                    privacyStatus = privacy,
+                                    tags = cleanTags
+                                )
+                                recovery.save(record).getOrThrow()
+                                mainHandler.post { pendingUpload = record }
                             }
-                        }
+                        )
                     }
                     result.onSuccess {
+                        recovery.clear(deleteVideo = true)
+                        pendingUpload = null
                         publishedUrl = it.watchUrl
                         status = "YouTube accepted the upload. Verify processing and visibility in YouTube Studio."
                         accessToken = ""
+                        if (videoFile == selected) videoFile = null
                     }.onFailure {
-                        status = "Upload stopped: ${it.localizedMessage ?: "Unknown error"}. If connection failed, check YouTube Studio before retrying."
+                        status = "Upload stopped: ${it.localizedMessage ?: "Unknown error"}. Reconnect Google and use Resume upload; the saved session will be checked before any bytes are resent."
                         accessToken = ""
                     }
-                    if (result.isSuccess) selected.delete()
-                    if (videoFile == selected) videoFile = null
                     busy = false
                 }
             },
