@@ -126,6 +126,8 @@ class UserBackupManager(context: Context) {
                 .put("style", twin.getString("style", "step-by-step").orEmpty().take(80)))
             .put("tasks", tasks)
             .put("dailyBriefingEnabled", planner.getBoolean("daily_briefing_enabled", false))
+            .put("dailyResearchEnabled", planner.getBoolean(DailyBriefingResearchWorker.KEY_ENABLED, false))
+            .put("dailyResearchTopics", planner.getString(DailyBriefingResearchWorker.KEY_SAVED_TOPICS, "").orEmpty().take(1000))
             .put("conversationMemoryEnabled", memoryEnabled)
             .put("conversationRecap", if (memoryEnabled) PersistentChatMemory.recap(app).orEmpty() else "")
             .put("auditTrail", LocalAuditTrail(app).exportText().getOrThrow().let { auditText -> auditText.substring(0, minOf(80_000, auditText.length)) })
@@ -366,8 +368,12 @@ class UserBackupManager(context: Context) {
         PersistentKnowledgeGraph(app).save(graph).getOrThrow()
         val oldTasks = JSONArray(planner.getString("tasks", "[]") ?: "[]")
         cancelTaskAlarms(oldTasks)
+        val researchTopics = settings.optString("dailyResearchTopics").trim().replace(Regex("\\s+"), " ").take(1000)
+        val researchEnabled = settings.optBoolean("dailyResearchEnabled", false) && researchTopics.isNotBlank()
         check(planner.edit().putString("tasks", cleanTasks.toString())
-            .putBoolean("daily_briefing_enabled", backup.optBoolean("dailyBriefingEnabled")).commit()) {
+            .putBoolean("daily_briefing_enabled", backup.optBoolean("dailyBriefingEnabled"))
+            .putBoolean(DailyBriefingResearchWorker.KEY_ENABLED, researchEnabled)
+            .putString(DailyBriefingResearchWorker.KEY_SAVED_TOPICS, researchTopics).commit()) {
             "Could not restore task planner data"
         }
         val projectEditor = projectPrefs.edit()
@@ -430,6 +436,7 @@ class UserBackupManager(context: Context) {
         if (hasCurriculumProgress) curriculumStore.restoreProgressFromBackup(restoredCurriculumProgress).getOrThrow()
         if (hasLearnedAppProfiles) appProfileStore.restoreFromBackup(restoredAppProfiles).getOrThrow()
         ReminderBootReceiver.restore(app)
+        restoreDailyResearchSchedule()
         LocalAuditTrail(app).append("backup_restore", "completed", "encrypted user-selected backup")
         } catch (restoreFailure: Exception) {
             // Restore preferences and domain stores; then re-arm the original reminders.
@@ -467,6 +474,7 @@ class UserBackupManager(context: Context) {
             if (hasCurriculumProgress) runCatching { curriculumStore.restoreProgressFromBackup(oldCurriculumProgress).getOrThrow() }
             if (hasLearnedAppProfiles) runCatching { appProfileStore.restoreFromBackup(oldAppProfiles).getOrThrow() }
             runCatching { ReminderBootReceiver.restore(app) }
+            runCatching { restoreDailyResearchSchedule() }
             throw IllegalStateException(
                 "Backup restore failed. The app attempted to roll back all changed data; verify the current backup and local state.",
                 restoreFailure
@@ -483,6 +491,19 @@ class UserBackupManager(context: Context) {
             )
             alarm.cancel(pending)
             pending.cancel()
+        }
+    }
+
+
+    private fun restoreDailyResearchSchedule() {
+        val preferences = app.getSharedPreferences("shraddha_task_planner", Context.MODE_PRIVATE)
+        val enabled = preferences.getBoolean(DailyBriefingResearchWorker.KEY_ENABLED, false)
+        val topics = preferences.getString(DailyBriefingResearchWorker.KEY_SAVED_TOPICS, "").orEmpty().trim()
+        if (enabled && topics.isNotBlank()) {
+            // The current UI uses the standard 08:00 daily slot; credentials remain device-local.
+            DailyBriefingScheduler.schedule(app, topics, 8, 0).getOrThrow()
+        } else {
+            DailyBriefingScheduler.cancel(app).getOrThrow()
         }
     }
 
