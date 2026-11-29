@@ -97,6 +97,32 @@ class PersonMemoryStore(context: Context) {
     }
 
 
+    data class RollbackSnapshot(
+        val people: List<Person>,
+        val onlineAiContextConsent: Boolean
+    )
+
+    /** Same-device rollback includes local consent, which portable backups intentionally omit. */
+    @Synchronized
+    fun snapshotForRollback(): Result<RollbackSnapshot> = runCatching {
+        val people = readAll()
+        validateBackupRecords(people).getOrThrow()
+        RollbackSnapshot(
+            people = people,
+            onlineAiContextConsent = encrypted.get(ONLINE_CONTEXT_CONSENT_KEY)
+                .getOrThrow().equals("true", ignoreCase = true)
+        )
+    }
+
+    @Synchronized
+    fun restoreSnapshotForRollback(snapshot: RollbackSnapshot): Result<Unit> = runCatching {
+        validateBackupRecords(snapshot.people).getOrThrow()
+        encrypted.putAll(mapOf(
+            STORE_KEY to encode(snapshot.people),
+            ONLINE_CONTEXT_CONSENT_KEY to snapshot.onlineAiContextConsent.toString()
+        )).getOrThrow()
+    }
+
     /** Separate opt-in: saved third-party notes are never sent to cloud AI by default. */
     @Synchronized
     fun setOnlineAiContextConsent(allowed: Boolean): Result<Unit> = runCatching {
