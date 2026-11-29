@@ -15,6 +15,20 @@ class BackgroundAgentWorker(
     appContext: Context,
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
+
+    internal fun isRetryableProviderFailure(error: Throwable): Boolean {
+        if (error is java.io.IOException) return true
+        val description = sequenceOf(error.message, error.cause?.message, error.javaClass.simpleName)
+            .filterNotNull()
+            .joinToString(" ")
+        return RETRYABLE_PROVIDER_FAILURE.containsMatchIn(description)
+    }
+
+    private companion object {
+        val RETRYABLE_PROVIDER_FAILURE =
+            Regex("(?i)(\\b429\\b|\\b5[0-9]{2}\\b|timeout|timed out|temporarily unavailable)")
+    }
+
     override suspend fun doWork(): Result {
         if (isStopped) return Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to "Task cancelled before it started."))
         val schedulerTaskId = inputData.getString(BackgroundTaskQueue.KEY_SCHEDULER_TASK_ID)
@@ -282,8 +296,7 @@ class BackgroundAgentWorker(
             // serialization, or callback failures). Do not leave the shared task RUNNING:
             // WorkManager's next attempt must see an explicitly retry-safe FAILED state.
             val message = (error.message ?: error.javaClass.simpleName).take(1000)
-            val retryable = error is java.io.IOException ||
-                Regex("(?i)(\\b429\\b|\\b5[0-9]{2}\\b|timeout|timed out|temporarily unavailable)").containsMatchIn(message)
+            val retryable = isRetryableProviderFailure(error)
             if (!isStopped && retryable && runAttemptCount < 2) {
                 runCatching {
                     evidence.saveStatus(
