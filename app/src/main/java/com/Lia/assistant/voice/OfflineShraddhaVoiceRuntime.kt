@@ -18,6 +18,7 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Optional on-device Piper/VITS voice output. Model weights are user supplied and never
@@ -31,6 +32,7 @@ object OfflineShraddhaVoiceRuntime {
     @Volatile private var activeCompletion: CountDownLatch? = null
     private val playbackLock = Any()
     private val speaking = AtomicBoolean(false)
+    private val playbackEpoch = AtomicLong(0)
 
     private fun directory(context: Context, language: Language) =
         File(context.applicationContext.filesDir, "shraddha_voice/${language.folder}")
@@ -174,6 +176,7 @@ object OfflineShraddhaVoiceRuntime {
     /** Synthesize and play locally. Call from a background dispatcher. */
     fun speak(context: Context, text: String, language: Language): Result<Unit> = runCatching {
         require(speaking.compareAndSet(false, true)) { "Local voice is already speaking." }
+        val expectedEpoch = playbackEpoch.get()
         try {
             val clean = text.trim().take(2000)
             require(clean.isNotBlank()) { "Speech text is empty." }
@@ -203,6 +206,7 @@ object OfflineShraddhaVoiceRuntime {
             val tts = OfflineTts(config = config)
             try {
                 val generated = tts.generate(clean, sid = 0, speed = 1.0f)
+                check(playbackEpoch.get() == expectedEpoch) { "Local voice playback was cancelled." }
                 require(generated.sampleRate in 8000..96000 && generated.samples.isNotEmpty() &&
                     generated.samples.size <= generated.sampleRate * 90) {
                     "Local voice output is empty or exceeds the 90-second safety limit."
@@ -211,7 +215,7 @@ object OfflineShraddhaVoiceRuntime {
                     (generated.samples[index].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
                 }
                 try {
-                    playPcm(pcm, generated.sampleRate)
+                    playPcm(pcm, generated.sampleRate, expectedEpoch)
                 } finally {
                     pcm.fill(0)
                     generated.samples.fill(0f)
@@ -224,7 +228,7 @@ object OfflineShraddhaVoiceRuntime {
         }
     }
 
-    private fun playPcm(samples: ShortArray, sampleRate: Int) {
+    private fun playPcm(samples: ShortArray, sampleRate: Int, expectedEpoch: Long) {
         val minBuffer = AudioTrack.getMinBufferSize(
             sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
@@ -247,6 +251,10 @@ object OfflineShraddhaVoiceRuntime {
             "Local voice audio output could not be initialized."
         }
         synchronized(playbackLock) {
+            check(playbackEpoch.get() == expectedEpoch) {
+                track.release()
+                "Local voice playback was cancelled."
+            }
             activeTrack?.let { runCatching { it.pause(); it.flush(); it.stop(); it.release() } }
             activeTrack = track
         }
@@ -261,6 +269,7 @@ object OfflineShraddhaVoiceRuntime {
             track.play()
             var offset = 0
             while (offset < samples.size) {
+                check(playbackEpoch.get() == expectedEpoch) { "Local voice playback was cancelled." }
                 val count = minOf(4096, samples.size - offset)
                 val written = track.write(samples, offset, count, AudioTrack.WRITE_BLOCKING)
                 check(written > 0) { "Local voice playback was interrupted." }
@@ -281,6 +290,7 @@ object OfflineShraddhaVoiceRuntime {
     }
 
     fun stop() {
+        playbackEpoch.incrementAndGet()
         synchronized(playbackLock) {
             activeCompletion?.countDown()
             activeCompletion = null
