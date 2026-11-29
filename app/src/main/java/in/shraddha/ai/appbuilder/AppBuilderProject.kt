@@ -69,7 +69,7 @@ object AppBuilderProjectCodec {
         "package " + p.packageName + "\n\n" +
             "import androidx.compose.foundation.layout.*\nimport androidx.compose.material3.*\n" +
             "import androidx.compose.runtime.*\nimport androidx.compose.ui.Modifier\nimport androidx.compose.ui.unit.dp\n\n" +
-            "@Composable\nfun " + p.id + "Screen() {\n" +
+            "@Composable\nfun " + p.id + "Screen(onAction: (String) -> Unit = {}) {\n" +
             "    Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {\n" +
             "        Text(text = \"" + escape(p.screenTitle) + "\", style = MaterialTheme.typography.headlineSmall)\n" +
             body + "\n    }\n}\n"
