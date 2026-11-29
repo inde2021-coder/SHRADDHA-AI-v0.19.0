@@ -76,6 +76,18 @@ class RemoteActionEvidenceContractTest {
         ))
     }
 
+    @Test fun rejectsEvidenceOutsideTheAuthenticatedAkkpsRunnerOrigin() {
+        val wrongHost = payload().put("evidence", payload().getJSONObject("evidence")
+            .put("target_application", "https://evil.example/runner/plots/123"))
+        val wrongScheme = payload().put("evidence", payload().getJSONObject("evidence")
+            .put("target_application", "http://www.akkps.ngo/runner/plots/123"))
+        val wrongRoute = payload().put("evidence", payload().getJSONObject("evidence")
+            .put("target_application", "https://www.akkps.ngo/admin"))
+        assertNull(RemoteActionEvidenceContract.parse(wrongHost, "0123456789abcdef01234567", "akkps_workflow"))
+        assertNull(RemoteActionEvidenceContract.parse(wrongScheme, "0123456789abcdef01234567", "akkps_workflow"))
+        assertNull(RemoteActionEvidenceContract.parse(wrongRoute, "0123456789abcdef01234567", "akkps_workflow"))
+    }
+
     @Test fun rejectsUntrustedSourcesAndMalformedFingerprints() {
         val untrusted = payload().put("evidence", payload().getJSONObject("evidence")
             .put("source", "relay_ack"))
