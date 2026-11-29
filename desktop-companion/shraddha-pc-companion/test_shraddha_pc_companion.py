@@ -49,6 +49,39 @@ class DeviceE2ECryptoTests(unittest.TestCase):
         with self.assertRaises(Exception):
             AESGCM(windows_key).decrypt(nonce, encrypted, aad + b"tampered")
 
+    def test_task_handoff_and_response_use_request_id_bound_e2e_encryption(self):
+        import base64, json
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from shraddha_pc_companion import decrypt_e2e_message, e2e_associated_data
+
+        key = b"k" * 32
+        task_id = "taskhandoff1234567890"
+        payload = {"task": {"id": task_id, "title": "Review report", "description": "Check the report"},
+                   "expiresAt": 1_900_000_000_000}
+        nonce = bytes([9]) * 12
+        aad = e2e_associated_data("session-1", "android-1", "windows-1", "task_handoff", task_id)
+        ciphertext = AESGCM(key).encrypt(nonce, json.dumps(payload, separators=(",", ":")).encode(), aad)
+        envelope = {"fromDeviceId": "android-1", "messageKind": "task_handoff", "requestId": task_id,
+                    "nonce": base64.b64encode(nonce).decode().rstrip("="),
+                    "ciphertext": base64.b64encode(ciphertext).decode().rstrip("=")}
+        peer = {"android-1": {"key": key, "local_confirmed": True, "remote_confirmed": True}}
+        decoded = decrypt_e2e_message(envelope, peer, "session-1", "windows-1")
+        self.assertEqual(decoded["type"], "task_handoff")
+        self.assertEqual(decoded["task"]["id"], task_id)
+        self.assertEqual(decoded["expiresAt"], payload["expiresAt"])
+
+        response_payload = {"accepted": True, "note": "Reviewed"}
+        response_aad = e2e_associated_data("session-1", "windows-1", "android-1", "task_handoff_response", task_id)
+        response_cipher = AESGCM(key).encrypt(nonce, json.dumps(response_payload, separators=(",", ":")).encode(), response_aad)
+        response_envelope = {"fromDeviceId": "windows-1", "messageKind": "task_handoff_response",
+                             "requestId": task_id, "nonce": base64.b64encode(nonce).decode().rstrip("="),
+                             "ciphertext": base64.b64encode(response_cipher).decode().rstrip("=")}
+        response = decrypt_e2e_message(response_envelope,
+            {"windows-1": {"key": key, "local_confirmed": True, "remote_confirmed": True}},
+            "session-1", "android-1")
+        self.assertEqual(response["type"], "task_handoff_response")
+        self.assertTrue(response["accepted"])
+
     def test_peer_ephemeral_key_is_discarded_on_disconnect_or_revocation(self):
         from shraddha_pc_companion import clear_peer_key
         mutable_key = bytearray(b"k" * 32)
