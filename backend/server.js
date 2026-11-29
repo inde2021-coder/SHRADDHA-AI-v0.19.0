@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { extractBearerToken } from './auth-header.js';
-import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { validateSharedFileEnvelope, matchesOneTimeShareGrant, isAllowedSharedPayloadType, isAllowedShareCategory, validEncryptedTransferChunkEnvelope } from './relay-file-validation.js';
 import { WebSocketServer, WebSocket } from 'ws';
 import { canShareVisualFrame, resolveControlApproval, consumeVisualFrameBudget, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer } from './relay-policy.js';
@@ -119,6 +119,36 @@ const clientIp = req => {
   return String(req.socket.remoteAddress || 'unknown').slice(0, 64);
 };
 const readBody = (req, limit = MAX_BODY) => readJsonBody(req, limit);
+
+async function readRawBody(req, limit = 16 * 1024) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) {
+      const error = new Error('Request body is too large');
+      error.statusCode = 413;
+      throw error;
+    }
+    chunks.push(Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+function validTwilioStatusSignature(req, rawBody) {
+  const authToken = process.env.TWILIO_AUTH_TOKEN || '';
+  const publicOrigin = String(process.env.PUBLIC_ORIGIN || '').replace(/\\/$/, '');
+  if (!authToken || !publicOrigin.startsWith('https://')) return false;
+  const params = new URLSearchParams(rawBody);
+  const fields = [...params.entries()].sort(([a], [b]) => a.localeCompare(b));
+  let signed = publicOrigin + String(req.url || '');
+  for (const [key, value] of fields) signed += key + value;
+  const expected = createHmac('sha1', authToken).update(signed, 'utf8').digest('base64');
+  const supplied = String(req.headers['x-twilio-signature'] || '');
+  const left = Buffer.from(expected);
+  const right = Buffer.from(supplied);
+  return left.length === right.length && timingSafeEqual(left, right);
+}
 
 async function askProviderDirect(provider, prompt) {
   if (provider === 'openai') {
@@ -252,6 +282,27 @@ function createSession(ownerName) {
 const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/health') return json(res, 200, { ok: true, service: 'Shraddha AI secure device relay', activeSessions: sessions.size });
   const routePath = String(req.url || '').split('?')[0];
+  if (req.method === 'POST' && routePath === '/api/webhooks/twilio/status') {
+    try {
+      const rawBody = await readRawBody(req);
+      if (!validTwilioStatusSignature(req, rawBody)) return json(res, 403, { error: 'Invalid Twilio webhook signature' });
+      const params = new URLSearchParams(rawBody);
+      const messageSid = params.get('MessageSid') || '';
+      const messageStatus = (params.get('MessageStatus') || params.get('SmsStatus') || '').toLowerCase();
+      const errorCode = params.get('ErrorCode') || '';
+      if (!/^SM[0-9a-f]{32}$/i.test(messageSid) ||
+          !['accepted', 'queued', 'sending', 'sent', 'delivered', 'read', 'undelivered', 'failed'].includes(messageStatus) ||
+          (errorCode && !/^\\d{1,10}$/.test(errorCode))) {
+        return json(res, 400, { error: 'Invalid Twilio status payload' });
+      }
+      const { db } = getSocialAdmin();
+      const store = createDurableMessageReplayGuard({ collection: db.collection('messageSendRequests') });
+      const updated = await store.recordProviderStatus(messageSid, messageStatus, errorCode);
+      return json(res, 200, { ok: true, matched: updated });
+    } catch (error) {
+      return json(res, error.statusCode || 503, { error: String(error.message || 'Webhook processing failed').slice(0, 200) });
+    }
+  }
   if (AI_ROUTES.has(routePath)) {
     if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
     const ip = clientIp(req);
