@@ -243,6 +243,16 @@ def validate_remote_action_envelope(payload, action_kind):
     return action
 
 
+def remote_action_result_kind_matches(payload, action_kind):
+    """Require the decrypted result payload to bind the same kind as its relay envelope."""
+    return (
+        isinstance(payload, dict)
+        and isinstance(action_kind, str)
+        and 1 <= len(action_kind) <= 32
+        and payload.get("action_kind") == action_kind
+    )
+
+
 def remote_action_approval_summary(peer_id, action):
     """Build the exact bounded action summary shown before local PC approval."""
     if not isinstance(peer_id, str) or not peer_id.strip() or len(peer_id) > 80:
