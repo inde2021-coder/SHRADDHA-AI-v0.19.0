@@ -91,6 +91,8 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 
 
 ## Module 7 — Backup & Restore (device-specific consent boundary)
+- Failed restores use a separate same-device People Memory snapshot to reinstate the previous local online-context consent. Successful portable restores intentionally reset that consent to OFF and require fresh review.
+
 
 - Manifest version 11 explicitly excludes per-device privacy/notification consents, including online AI context consent, Firebase push/FCM opt-ins and Android permission grants. These require fresh user review on the destination device; restoring a data backup must not silently grant consent.
 - Versions 1–10 remain accepted with their original historical coverage lists.
