@@ -373,6 +373,21 @@ class UserBackupManagerInstrumentedTest {
         }
     }
 
+    @Test
+    fun corruptAkkpsCommonDefaultsArePreservedWhenSavingVerifiedValues() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("akkps_local_common_fields", Context.MODE_PRIVATE)
+        val corrupt = "{not-json"
+        prefs.edit().putString("verified_defaults", corrupt).commit()
+
+        val result = AkkpsLocalCommonFieldMemory.rememberVerified(
+            context, listOf("district" to "Jabalpur")
+        )
+
+        assertTrue(result.isFailure)
+        assertEquals(corrupt, prefs.getString("verified_defaults", null))
+    }
+
     private fun restorePreferences(preferences: android.content.SharedPreferences, values: Map<String, *>) {
         val editor = preferences.edit().clear()
         values.forEach { (key, value) ->
