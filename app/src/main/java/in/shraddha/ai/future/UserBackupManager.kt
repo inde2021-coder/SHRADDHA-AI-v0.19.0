@@ -302,7 +302,22 @@ class UserBackupManager(context: Context) {
         if (hasKnowledgeDocuments) knowledgeStore.validatePersonalDocuments(restoredKnowledgeDocuments).getOrThrow()
         if (hasExpertResults) expertLibrary.validateBackupEntries(restoredExpertEntries).getOrThrow()
         if (hasProjectLabPlans) projectPlans.validateJsonBackup(restoredProjectPlansJson).getOrThrow()
-        if (hasProjectWorkflows) workflowStore.validateBackupSnapshots(restoredProjectWorkflows).getOrThrow()
+        if (hasProjectWorkflows) {
+            workflowStore.validateBackupSnapshots(restoredProjectWorkflows).getOrThrow()
+            val milestoneIndex = if (hasProjectLabPlans) {
+                projectPlans.milestoneIdsFromBackup(restoredProjectPlansJson).getOrThrow()
+            } else {
+                projectPlans.loadAll().getOrThrow().associate { plan -> plan.id to plan.milestones.map { it.id }.toSet() }
+            }
+            restoredProjectWorkflows.forEach { checkpoint ->
+                val milestoneIds = milestoneIndex[checkpoint.projectId]
+                    ?: error("Project Lab workflow backup references a project that is not present in the restored plan library.")
+                require(checkpoint.completedMilestoneIds.all { it in milestoneIds } &&
+                    (checkpoint.currentMilestoneId == null || checkpoint.currentMilestoneId in milestoneIds)) {
+                    "Project Lab workflow checkpoint references a milestone that is not present in its plan."
+                }
+            }
+        }
         if (hasCouncilEvidence) councilStore.validateBackupRecords(restoredCouncilEvidence).getOrThrow()
         if (hasCurriculumProgress) curriculumStore.validateProgressBackup(restoredCurriculumProgress).getOrThrow()
 
