@@ -72,7 +72,7 @@ export async function publishXImagePost(body, intent, env = process.env) {
 async function waitForXMediaProcessing(endpoint, mediaId, processing, accessToken, label) {
   for (let attempt = 0; processing && processing.state !== 'succeeded' && attempt < 12; attempt++) {
     if (processing.state === 'failed') fail(502, processing.error?.message || 'X ' + label + ' processing failed');
-    await new Promise(resolve => setTimeout(resolve, Math.min(Math.max(Number(processing.check_after_secs) || 1, 1), 5) * 1000));
+    await new Promise(resolve => setTimeout(resolve, Math.min(Math.max(Number(processing.check_after_secs) || 1, 1), 30) * 1000));
     const statusUrl = new URL(endpoint);
     statusUrl.searchParams.set('command', 'STATUS');
     statusUrl.searchParams.set('media_id', mediaId);
