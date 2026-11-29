@@ -83,7 +83,7 @@ class SecureBackupCodecTest {
             SecureBackupCodec.decrypt("SBA9.a.b.c", passphrase)
             throw AssertionError("Unsupported envelope must fail")
         } catch (_: IllegalArgumentException) {
-            assertTrue(passphrase.all { it == '\\u0000' })
+            assertTrue(passphrase.all { it == '\u0000' })
         }
     }
 
