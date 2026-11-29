@@ -21,7 +21,7 @@ CONSENT_FIELDS = (
 )
 REVIEW_FIELDS = ("reviewer_1_status", "reviewer_2_status")
 REQUIRED = (
-    "record_id", "profile_id", "state", "district", "speaker_self_identified_variety",
+    "record_id", "profile_id", "state", "district", "speaker_id", "dataset_split", "speaker_self_identified_variety",
     "preferred_script", "utterance_type", "transcript_original_script", "audio_filename",
     "audio_format", "sample_rate_hz", "bit_depth", *CONSENT_FIELDS, *REVIEW_FIELDS,
 )
@@ -33,6 +33,7 @@ def validate_csv(csv_path: Path, audio_dir: Path | None = None) -> dict:
     warnings: list[dict] = []
     accepted: list[str] = []
     seen: set[str] = set()
+    speaker_splits: dict[str, str] = {}
     total = 0
 
     def issue(row: int, code: str, message: str) -> None:
@@ -56,11 +57,21 @@ def validate_csv(csv_path: Path, audio_dir: Path | None = None) -> dict:
             before = len(errors)
             rid = (row.get("record_id") or "").strip()
             profile = (row.get("profile_id") or "").strip()
+            speaker_id = (row.get("speaker_id") or "").strip()
+            split = (row.get("dataset_split") or "").strip().lower()
             if not ID_RE.fullmatch(rid):
                 issue(row_no, "INVALID_RECORD_ID", "record_id must be 6-80 safe ASCII characters; do not use personal identifiers.")
             elif rid in seen:
                 issue(row_no, "DUPLICATE_RECORD_ID", "record_id is duplicated.")
             seen.add(rid)
+            if not ID_RE.fullmatch(speaker_id):
+                issue(row_no, "INVALID_SPEAKER_ID", "speaker_id must be a pseudonymous 6-80 character ID; never use a name or contact detail.")
+            if split not in {"train", "dev", "test"}:
+                issue(row_no, "INVALID_DATASET_SPLIT", "dataset_split must be train, dev or test.")
+            elif ID_RE.fullmatch(speaker_id):
+                previous_split = speaker_splits.setdefault(speaker_id, split)
+                if previous_split != split:
+                    issue(row_no, "SPEAKER_SPLIT_LEAKAGE", "A speaker appears in more than one dataset split; keep all recordings from a speaker in one split.")
 
             if profile not in PROFILES:
                 issue(row_no, "UNKNOWN_PROFILE", "profile_id must be one of the four approved district profiles.")
@@ -131,7 +142,9 @@ def validate_csv(csv_path: Path, audio_dir: Path | None = None) -> dict:
         "eligible_record_ids": accepted,
         "errors": errors,
         "warnings": warnings,
-        "note": "Validation does not itself authorize publication or model training; confirm licence, consent evidence and community release approval separately.",
+        "speaker_count": len(speaker_splits),
+        "split_speaker_counts": {split: len({speaker for speaker, assigned in speaker_splits.items() if assigned == split}) for split in ("train", "dev", "test")},
+        "note": "Validation does not itself authorize publication or model training; confirm licence, consent evidence and community release approval separately. Speaker IDs must be pseudonymous and speaker-disjoint across train/dev/test.",
     }
 
 
