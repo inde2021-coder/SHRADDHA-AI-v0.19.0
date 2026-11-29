@@ -13,7 +13,7 @@ function fail(status, message) {
  */
 export async function publishXImagePost(body, intent, env = process.env) {
   const accessToken = env.X_USER_ACCESS_TOKEN || '';
-  if (accessToken.length < 20 || accessToken.length > 8192 || /\\s/.test(accessToken)) {
+  if (accessToken.length < 20 || accessToken.length > 8192 || /\s/.test(accessToken)) {
     fail(503, 'X_USER_ACCESS_TOKEN must be configured with media.write and tweet.write permissions');
   }
   const media = validateMediaAttachment(body, 'x');
@@ -73,7 +73,7 @@ export async function publishXImagePost(body, intent, env = process.env) {
 /** Chunked X API v2 publisher for approved MP4 video and animated GIF posts. */
 export async function publishXVideoOrGifPost(body, intent, env = process.env) {
   const accessToken = env.X_USER_ACCESS_TOKEN || '';
-  if (accessToken.length < 20 || accessToken.length > 8192 || /\\s/.test(accessToken)) {
+  if (accessToken.length < 20 || accessToken.length > 8192 || /\s/.test(accessToken)) {
     fail(503, 'X_USER_ACCESS_TOKEN must be an OAuth 2.0 user token with media.write and tweet.write scopes');
   }
   const media = validateMediaAttachment(body, 'x');
