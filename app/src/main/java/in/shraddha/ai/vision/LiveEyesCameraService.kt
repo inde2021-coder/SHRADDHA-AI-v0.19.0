@@ -23,6 +23,7 @@ import com.Lia.assistant.data.AssistantBrand
 import com.Lia.assistant.voice.VoiceSessionManager
 import `in`.shraddha.ai.link.DeviceLinkManager
 import `in`.shraddha.ai.future.OnlineAiConsent
+import `in`.shraddha.ai.brain.EncryptedFeatureStore
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -156,7 +157,7 @@ class LiveEyesCameraService : Service() {
                             val localContext = local.toContext()
                             if (localContext.isNotBlank()) {
                                 VoiceSessionManager.updateLiveVisualContext(localContext)
-                                getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putString(PREF_OBSERVATION, localContext).apply()
+                                EncryptedFeatureStore(applicationContext).put(PREF_OBSERVATION, localContext).getOrThrow()
                                 updateNotification("Live environment awareness active • local objects/text detected")
                             }
                         }
@@ -253,7 +254,7 @@ class LiveEyesCameraService : Service() {
     override fun onDestroy() {
         stopped = true
         publishState(STATE_OFF)
-        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().remove(PREF_OBSERVATION).apply()
+        EncryptedFeatureStore(applicationContext).remove(PREF_OBSERVATION)
         closeCamera()
         getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
         super.onDestroy()
@@ -275,13 +276,13 @@ class LiveEyesCameraService : Service() {
         const val PREF_CLOUD_ANALYSIS_ENABLED = "cloud_scene_analysis_consent"
         private const val PREF_STATE = "state"
         private const val PREF_PID = "pid"
-        private const val PREF_OBSERVATION = "latest_observation"
+        private const val PREF_OBSERVATION = "live_eyes_latest_observation"
         const val STATE_OFF = "OFF"
         const val STATE_STARTING = "STARTING"
         const val STATE_ACTIVE = "ACTIVE"
 
-        fun getLatestObservation(context: Context): String = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(PREF_OBSERVATION, "").orEmpty()
+        fun getLatestObservation(context: Context): String =
+            EncryptedFeatureStore(context.applicationContext).get(PREF_OBSERVATION).getOrDefault("")
 
         fun getState(context: Context): String {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
