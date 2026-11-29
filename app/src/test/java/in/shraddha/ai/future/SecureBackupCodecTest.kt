@@ -99,6 +99,16 @@ class SecureBackupCodecTest {
         }
     }
 
+    @Test fun rejectsNonAsciiEnvelopeAndClearsPassphrase() {
+        val passphrase = "correct horse battery".toCharArray()
+        try {
+            SecureBackupCodec.decrypt("SBA1." + "😀".repeat(20), passphrase)
+            throw AssertionError("Non-ASCII envelope data must be rejected")
+        } catch (_: IllegalArgumentException) {
+            assertTrue(passphrase.all { it == '\u0000' })
+        }
+    }
+
     @Test fun clearsPassphraseWhenDecryptRejectsUnsupportedEnvelope() {
         val passphrase = "correct horse battery".toCharArray()
         try {
