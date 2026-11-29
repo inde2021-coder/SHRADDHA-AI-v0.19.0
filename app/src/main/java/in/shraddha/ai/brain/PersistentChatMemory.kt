@@ -1,4 +1,4 @@
-package `in`.shraddha.ai.brain
+package \`in\`.shraddha.ai.brain
 
 import android.content.Context
 
@@ -9,6 +9,7 @@ import android.content.Context
 object PersistentChatMemory {
     private const val PREFS = "nova_prefs"
     private const val ENABLED_KEY = "remember_conversations"
+    private const val CLEAR_PENDING_KEY = "conversation_memory_clear_pending"
     private const val MAX_TURNS = 12
     private const val MAX_TURN_CHARS = 1_000
     private val sensitiveContent = Regex(
@@ -18,17 +19,47 @@ object PersistentChatMemory {
 
     private val lock = Any()
 
-    fun isEnabled(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(ENABLED_KEY, false)
+    private fun preferences(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    fun isEnabled(context: Context): Boolean {
+        val prefs = preferences(context)
+        return prefs.getBoolean(ENABLED_KEY, false) &&
+            !prefs.getBoolean(CLEAR_PENDING_KEY, false)
+    }
+
+    /**
+     * Revocation is fail-closed: persist the disabled state and a tombstone before
+     * deleting ciphertext. A later opt-in must finish any interrupted deletion and
+     * must never resurrect data from an earlier consent period.
+     */
     fun setEnabled(context: Context, enabled: Boolean) = synchronized(lock) {
         val app = context.applicationContext
+        val prefs = preferences(app)
+        val wasEnabled = prefs.getBoolean(ENABLED_KEY, false)
+        val clearPending = prefs.getBoolean(CLEAR_PENDING_KEY, false)
         if (!enabled) {
+            check(prefs.edit()
+                .putBoolean(ENABLED_KEY, false)
+                .putBoolean(CLEAR_PENDING_KEY, true)
+                .commit()) { "Could not persist conversation-memory revocation." }
             check(SecureMemoryVault(app).clear()) { "Could not clear encrypted conversation memory." }
+            check(prefs.edit().putBoolean(CLEAR_PENDING_KEY, false).commit()) {
+                "Conversation memory was cleared but its revocation marker could not be finalized."
+            }
+        } else {
+            if (!wasEnabled || clearPending) {
+                check(prefs.edit()
+                    .putBoolean(ENABLED_KEY, false)
+                    .putBoolean(CLEAR_PENDING_KEY, true)
+                    .commit()) { "Could not prepare a fresh conversation-memory consent period." }
+                check(SecureMemoryVault(app).clear()) { "Could not clear old encrypted conversation memory." }
+            }
+            check(prefs.edit()
+                .putBoolean(ENABLED_KEY, true)
+                .putBoolean(CLEAR_PENDING_KEY, false)
+                .commit()) { "Could not save encrypted conversation memory preference." }
         }
-        check(app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putBoolean(ENABLED_KEY, enabled).commit()) { "Could not save encrypted conversation memory preference." }
     }
 
     fun recap(context: Context): String? {
@@ -37,11 +68,6 @@ object PersistentChatMemory {
             .getOrNull()?.takeIf { it.isNotBlank() }
     }
 
-    /**
-     * Adds the encrypted long-term recap only when the user has opted in.
-     * When memory is off or no recap exists, the current in-session context is
-     * returned unchanged and is never persisted by this method.
-     */
     fun promptRecap(context: Context, sessionRecap: String): String =
         recap(context)?.takeIf { it.isNotBlank() } ?: sessionRecap
 
@@ -53,14 +79,14 @@ object PersistentChatMemory {
         synchronized(lock) {
             if (!isEnabled(context)) return@synchronized
             val vault = SecureMemoryVault(context.applicationContext)
-            val existing = vault.load().getOrElse { "" }
+            val existing = vault.load().getOrThrow()
             vault.save(mergeRecap(existing, role, safeText)).getOrThrow()
         }
     }
 
     internal fun mergeRecap(existing: String, role: String, text: String): String {
         val turns = existing.lineSequence().filter { it.isNotBlank() }.toMutableList()
-        turns.add("$role: ${text.trim().take(MAX_TURN_CHARS)}")
+        turns.add("\${role}: \${text.trim().take(MAX_TURN_CHARS)}")
         return turns.takeLast(MAX_TURNS).joinToString("\n").takeLast(12_000)
     }
 
