@@ -20,7 +20,7 @@ object OnlineAiRequestRegistry {
         synchronized(lock) { active.remove(call) }
     }
 
-    fun <T> execute(context: Context, call: Call, block: (Call) -> T): T {
+    inline fun <T> execute(context: Context, call: Call, block: (Call) -> T): T {
         register(context, call)
         try {
             return block(call)
