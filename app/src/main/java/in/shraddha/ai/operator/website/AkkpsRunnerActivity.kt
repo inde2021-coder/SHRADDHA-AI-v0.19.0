@@ -1988,6 +1988,12 @@ class AkkpsRunnerActivity : Activity() {
                 isCreateRoute = route?.isCreateRoute == true,
                 isDetailRoute = route?.isDetailRoute == true
             )
+            val currentObservedRoute = observedRoutes.firstOrNull { it.path == route?.module?.basePath }
+                ?: route?.let { AkkpsObservedRunnerRoutePolicy.validate(it.module.label, it.module.basePath, web.url.orEmpty()) }
+            if (currentObservedRoute != null) {
+                runCatching { AkkpsObservedModuleInventoryStore(this).record(currentObservedRoute, capabilities) }
+            }
+            val observedChecklist = runCatching { AkkpsObservedModuleInventoryStore(this).load() }.getOrDefault(emptyMap())
             val available = capabilities.filter { it.state == CapabilityState.AVAILABLE }
                 .map { it.operation.name.lowercase().replace('_', ' ') }
             val unknown = capabilities.count { it.state == CapabilityState.UNKNOWN }
@@ -1996,7 +2002,7 @@ class AkkpsRunnerActivity : Activity() {
                     if (module in AkkpsRunnerModule.entries.map { it.name }) record(module, capabilities)
                 }.load().size
             }.getOrDefault(0)
-            status.text = "Module: $module • ${obj.optString("title")} • Inventory: $inspectedCount/6\nForms: $forms • Tables: $tables • Navigation: ${navigationLabels.size}\n" +
+            status.text = "Module: $module • ${obj.optString("title")} • Inventory: $inspectedCount/6 • Observed modules: ${observedChecklist.size}\nForms: $forms • Tables: $tables • Navigation: ${navigationLabels.size}\n" +
                 "Observed: " + available.joinToString(" • ") + " • Unknown: $unknown\nActions: " +
                 actionLabels.take(8).joinToString(" • ") + "\nFields: " + labels.take(12).joinToString(" • ")
             // Only generic module + safe field labels may leave the device for AI mapping.
