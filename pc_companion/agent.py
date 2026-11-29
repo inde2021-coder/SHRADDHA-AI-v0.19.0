@@ -1407,6 +1407,8 @@ class PcCompanionApp:
             self.status_var.set(message)
             if peer_id and action_id:
                 result_payload = {"ok": bool(ok), "result": str(message)[:12000]}
+                if action.get("kind") == "akkps_workflow":
+                    result_payload["operation"] = str(action.get("operation", ""))[:64]
                 if evidence is not None:
                     result_payload["evidence"] = evidence
                 sent = self._send_e2e_message(peer_id, "remote_action_result",
@@ -1419,8 +1421,29 @@ class PcCompanionApp:
             message = f"Action failed: {str(exc)[:160]}"
             self.status_var.set(message)
             if peer_id and action_id:
+                side_effect_kinds = {"akkps_workflow"}
+                side_effect_operations = {
+                    "upload_document", "upload_boundary_kml", "reopen_plot_after_boundary_upload",
+                    "fill_awd_row", "autocomplete", "add_awd_row"
+                }
+                uncertain = (
+                    action.get("kind") in side_effect_kinds and
+                    action.get("operation") in side_effect_operations
+                )
+                result_payload = {
+                    "ok": False,
+                    "outcome": "uncertain" if uncertain else "failed",
+                    "automatic_retry": False if uncertain else None,
+                    "result": (
+                        "The Windows action raised an error after dispatch may have begun. "
+                        "Its target-application result is uncertain; inspect the AKKPS page before any retry. "
+                        + message[:160]
+                    ) if uncertain else message[:240]
+                }
+                if action.get("kind") == "akkps_workflow":
+                    result_payload["operation"] = str(action.get("operation", ""))[:64]
                 self._send_e2e_message(peer_id, "remote_action_result",
-                                       {"ok": False, "result": message[:240]}, action_id, action.get("kind", ""))
+                                       result_payload, action_id, action.get("kind", ""))
 
     def _run_akkps_workflow(self, action):
         """Run one allow-listed AKKPS page workflow after per-action Windows approval."""
