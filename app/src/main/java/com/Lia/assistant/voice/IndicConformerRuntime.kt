@@ -212,6 +212,7 @@ object IndicConformerRuntime {
 
     /** Offline one-utterance decode; input is mono Float32 PCM sampled at 16 kHz. */
     @Synchronized
+    @Synchronized
     fun transcribe(context: Context, language: Language, pcm16kMono: FloatArray): String {
         validateOfflineIndicPcm(pcm16kMono)
         val current = status(context, language)
