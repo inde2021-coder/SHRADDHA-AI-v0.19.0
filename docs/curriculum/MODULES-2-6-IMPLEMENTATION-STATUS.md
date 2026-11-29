@@ -65,7 +65,8 @@ Pending:
 
 Implemented in source:
 - Retained fail-closed behavior: Pawari is not mapped to Hindi/Marathi and is not advertised as a supported ASR, TTS or translation model.
-- Dataset validator now requires pseudonymous speaker IDs and explicit `train`/`dev`/`test` assignments.
+- Dataset validator requires pseudonymous speaker IDs and explicit `train`/`dev`/`test` assignments.
+- Packaging rejects symlinked CSV/audio/output entry points and re-checks source audio paths immediately before copying to reduce path-swap attacks.
 - Validator rejects speaker leakage across splits.
 - Updated field-collection CSV template and guidance to capture speaker-disjoint splits.
 - Added regression test source for split leakage and invalid split labels.
