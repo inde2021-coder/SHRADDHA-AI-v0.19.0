@@ -16,6 +16,9 @@ function fail(status, message, extra = {}) {
 
 /** Provider publisher shared by immediate and scheduled posts. */
 export async function publishSocialPost(body, intent, env = process.env, dependencies = {}) {
+  if (intent.platform === 'youtube') {
+    fail(400, 'YouTube video uploads use the direct resumable publisher; generic social posts cannot publish YouTube videos.');
+  }
   if (body.mediaBase64 !== undefined && !['telegram', 'mastodon', 'x'].includes(intent.platform)) {
     fail(400, 'Media publishing is not enabled for this platform.');
   }
