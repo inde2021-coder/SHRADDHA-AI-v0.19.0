@@ -86,6 +86,10 @@ class TaskPlannerOperatorBridge(
             require(step.explicitlyAuthorizedByUser && step.requiredContextText.isNotBlank()) {
                 "Send requires explicit user intent and a named recipient context"
             }
+            require(step.expectedMessageText.isNotBlank() &&
+                step.expectedVisibleText == step.expectedMessageText) {
+                "Send requires the exact typed message as its independent postcondition"
+            }
         }
         when (step.action) {
             OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT ->
