@@ -10,8 +10,6 @@ import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.data.Personality
 import com.Lia.assistant.data.PersonalityRepository
 import com.Lia.assistant.data.assistantDataStore
-import androidx.datastore.preferences.core.clear
-import androidx.datastore.preferences.core.putAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -207,7 +205,7 @@ class UserBackupManager(context: Context) {
                 runBlocking(Dispatchers.IO) {
                     app.assistantDataStore.edit { preferences ->
                         preferences.clear()
-                        preferences.putAll(oldAssistantSettings)
+                        preferences.putAll(*oldAssistantSettings.asMap().toList().toTypedArray())
                     }
                 }
             }
