@@ -83,7 +83,7 @@ object BackgroundTaskQueue {
             )
         ))
         try {
-            enqueuePersistedTask(context.applicationContext, workId, schedulerTaskId)
+            enqueuePersistedTask(context.applicationContext, schedulerTaskId)
         } catch (error: Exception) {
             runCatching { scheduler.cancel(schedulerTaskId) }
             throw error
@@ -114,8 +114,7 @@ object BackgroundTaskQueue {
                 }
                 if (!eligible) return@forEach
 
-                val workId = workIdFromSchedulerTaskId(snapshot.task.id)
-                if (workId == null) {
+                if (!isValidSchedulerTaskId(snapshot.task.id)) {
                     runCatching {
                         scheduler.failPending(
                             snapshot.task.id,
@@ -126,7 +125,7 @@ object BackgroundTaskQueue {
                     return@forEach
                 }
                 try {
-                    enqueuePersistedTask(appContext, workId, snapshot.task.id)
+                    enqueuePersistedTask(appContext, snapshot.task.id)
                 } catch (error: Exception) {
                     // Leave the task pending. The next app start will retry scheduling it;
                     // never discard the encrypted task merely because WorkManager is busy.
@@ -135,8 +134,8 @@ object BackgroundTaskQueue {
             }
     }
 
-    private fun enqueuePersistedTask(context: Context, workId: UUID, schedulerTaskId: String) {
-        val request = buildRequest(workId, schedulerTaskId)
+    private fun enqueuePersistedTask(context: Context, schedulerTaskId: String) {
+        val request = buildRequest(schedulerTaskId)
         WorkManager.getInstance(context).enqueueUniqueWork(
             UNIQUE_WORK_PREFIX + schedulerTaskId,
             ExistingWorkPolicy.KEEP,
@@ -144,9 +143,8 @@ object BackgroundTaskQueue {
         )
     }
 
-    private fun buildRequest(workId: UUID, schedulerTaskId: String): OneTimeWorkRequest =
+    private fun buildRequest(schedulerTaskId: String): OneTimeWorkRequest =
         OneTimeWorkRequestBuilder<BackgroundAgentWorker>()
-            .setId(workId)
             .setInputData(workDataOf(
                 KEY_MAIN_BRAIN_TASK to true,
                 KEY_SCHEDULER_TASK_ID to schedulerTaskId
@@ -162,19 +160,12 @@ object BackgroundTaskQueue {
     private fun schedulerTaskId(workId: UUID): String =
         "bg_" + workId.toString().replace("-", "")
 
-    private fun workIdFromSchedulerTaskId(taskId: String): UUID? {
-        if (!taskId.startsWith("bg_")) return null
-        val compact = taskId.removePrefix("bg_")
-        if (!compact.matches(Regex("[0-9a-fA-F]{32}"))) return null
-        val canonical = compact.chunked(4).let { parts ->
-            parts[0] + parts[1] + "-" + parts[2] + "-" + parts[3] + "-" + parts[4] + "-" + parts[5]
-        }
-        return runCatching { UUID.fromString(canonical) }.getOrNull()
-    }
+    private fun isValidSchedulerTaskId(taskId: String): Boolean =
+        taskId.startsWith("bg_") && taskId.removePrefix("bg_").matches(Regex("[0-9a-fA-F]{32}"))
 
     fun cancel(context: Context, id: UUID) {
-        WorkManager.getInstance(context.applicationContext).cancelWorkById(id)
         val taskId = schedulerTaskId(id)
+        WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_WORK_PREFIX + taskId)
         val scheduler = MainBrainSchedulerRuntime.get(context.applicationContext)
         val state = scheduler.get(taskId)?.state
         if (state == SharedTaskScheduler.State.PENDING || state == SharedTaskScheduler.State.RUNNING) {
