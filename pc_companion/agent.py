@@ -1459,7 +1459,7 @@ class PcCompanionApp:
             inventory = self.akkps_operator.inventory()
         return json.dumps({
             "title": inventory.title, "url": inventory.url,
-            "navigation": list(inventory.links), "fields": [f.__dict__ for f in inventory.fields],
+            "navigation": [{"label": label, "url": url} for label, url in inventory.navigation], "links": list(inventory.links), "fields": [f.__dict__ for f in inventory.fields],
             "buttons": list(inventory.buttons), "table_headers": [list(x) for x in inventory.table_headers],
             "sections": list(inventory.sections), "forms": [list(x) for x in inventory.forms]
         }, ensure_ascii=False)[:12000]
