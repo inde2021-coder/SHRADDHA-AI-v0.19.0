@@ -32,6 +32,47 @@ object ProviderMessageClient {
         .callTimeout(30, TimeUnit.SECONDS)
         .build()
 
+    data class DeliveryStatus(
+        val state: String,
+        val providerStatus: String,
+        val providerErrorCode: String,
+        val updatedAt: Long
+    )
+
+    suspend fun getStatus(context: Context, requestId: String): Result<DeliveryStatus> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(Regex("^[A-Za-z0-9_-]{16,80}$").matches(requestId)) { "Invalid message request ID." }
+            val config = VoiceGatewaySettings.get(context.applicationContext)
+            require(config.readError == null && config.baseUrl.startsWith("https://") && config.gatewayToken.isNotBlank()) {
+                "Secure messaging gateway is not configured."
+            }
+            val owner = FirebaseAuth.getInstance().currentUser
+                ?: error("Sign in with the authorized owner account to check delivery status.")
+            val idToken = owner.getIdToken(false).await().token
+                ?: error("Could not obtain Firebase owner identity token.")
+            val payload = JSONObject().put("requestId", requestId).toString()
+                .toRequestBody("application/json".toMediaType())
+            val request = Request.Builder()
+                .url(config.baseUrl.trimEnd('/') + "/api/messages/status")
+                .header("Authorization", "Bearer " + config.gatewayToken)
+                .header("X-Firebase-ID-Token", idToken)
+                .post(payload)
+                .build()
+            client.newCall(request).execute().use { response ->
+                val body = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrElse { JSONObject() }
+                check(response.isSuccessful && body.optBoolean("ok")) {
+                    body.optString("error").ifBlank { "Could not retrieve message status (HTTP " + response.code + ")." }
+                }
+                DeliveryStatus(
+                    state = body.optString("state"),
+                    providerStatus = body.optString("providerStatus"),
+                    providerErrorCode = body.optString("providerErrorCode"),
+                    updatedAt = body.optLong("updatedAt")
+                )
+            }
+        }
+    }
+
     suspend fun send(
         context: Context,
         channel: String,
