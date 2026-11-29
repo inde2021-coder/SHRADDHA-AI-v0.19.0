@@ -275,7 +275,8 @@ class UserBackupManagerInstrumentedTest {
             )
             assertTrue("Offline task queue should restore", restored.isSuccess)
             val task = store.load().single { it.task.id == "backup_task_001" }
-            assertEquals(SharedTaskScheduler.State.PENDING, task.state)
+            assertEquals(SharedTaskScheduler.State.CANCELLED, task.state)
+            assertTrue(task.error.orEmpty().contains("was not resumed or replayed"))
             assertEquals("user-authored task details", task.task.payload)
 
             val running = SharedTaskScheduler()
@@ -287,7 +288,7 @@ class UserBackupManagerInstrumentedTest {
             val interrupted = store.exportForBackup().getOrThrow()
             store.restoreFromBackup(interrupted).getOrThrow()
             assertEquals(
-                SharedTaskScheduler.State.FAILED,
+                SharedTaskScheduler.State.CANCELLED,
                 store.load().single { it.task.id == "interrupted_task_001" }.state
             )
         } finally {
