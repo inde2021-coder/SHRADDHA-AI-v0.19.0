@@ -306,6 +306,7 @@ class PageInventory:
     table_headers: tuple[tuple[str, ...], ...]
     sections: tuple[str, ...] = ()
     forms: tuple[tuple[str, ...], ...] = ()
+    navigation: tuple[tuple[str, str], ...] = ()
 
 
 def _safe_action_label(value: str) -> str | None:
@@ -325,6 +326,24 @@ def _safe_action_label(value: str) -> str | None:
         if re.search(pattern, text, re.I):
             return safe
     return None
+
+
+def _safe_runner_navigation_entry(label: str, href: str, page_url: str) -> tuple[str, str] | None:
+    """Keep a visible, labelled same-origin Runner navigation item without assuming a route catalog."""
+    text = " ".join(str(label or "").split())[:100]
+    if not text or SENSITIVE_LABEL.search(text):
+        return None
+    try:
+        current = urlparse(validate_runner_url(page_url))
+        target = urlparse(validate_runner_url(href))
+    except (TypeError, ValueError):
+        return None
+    if (target.hostname != current.hostname or target.path == "/runner" or
+            not target.path.startswith("/runner/") or target.query or target.fragment):
+        return None
+    if any(part in {".", ".."} for part in target.path.split("/")):
+        return None
+    return text, f"https://{target.hostname}{target.path.rstrip('/')}"
 
 
 def _runner_plot_route_id(url: str) -> str | None:
@@ -480,8 +499,11 @@ class AkkpsBrowserOperator:
               required: !!e.required, disabled: !!e.disabled, readOnly: !!e.readOnly, multiple: !!e.multiple,
               optionCount: e.tagName === 'SELECT' ? e.options.length : 0
             }));
-          const links = [...document.querySelectorAll('nav a, header a, aside a, [role=navigation] a')]
-            .filter(visible).map(a => a.href).filter(h => h.startsWith(location.origin)).slice(0, 100);
+          const navItems = [...document.querySelectorAll('nav a, header a, aside a, [role=navigation] a')]
+            .filter(visible).slice(0, 100).map(a => ({
+              label: clean(a.innerText || a.getAttribute('aria-label') || a.title),
+              href: a.href
+            })).filter(x => x.label && x.href.startsWith(location.origin));
           const buttons = [...document.querySelectorAll('button,input[type=submit],[role=button]')]
             .filter(visible).map(e => clean(e.innerText || e.value || e.getAttribute('aria-label'))).filter(Boolean).slice(0, 100);
           const tables = [...document.querySelectorAll('table')].filter(visible).slice(0, 30)
@@ -495,7 +517,7 @@ class AkkpsBrowserOperator:
               submitLabels: [...f.querySelectorAll('button[type=submit],input[type=submit]')]
                 .filter(visible).map(e => clean(e.innerText || e.value || e.getAttribute('aria-label'))).filter(Boolean)
             }));
-          return {url: location.href, title: document.title, links, fields, buttons, tables, sections, forms};
+          return {url: location.href, title: document.title, navItems, fields, buttons, tables, sections, forms};
         }""")
         validate_runner_url(data["url"])
         safe_fields = []
@@ -513,14 +535,25 @@ class AkkpsBrowserOperator:
             ))
         safe_url, safe_title = _safe_runner_location(data["url"])
         safe_links = []
-        for href in data["links"]:
+        safe_navigation = []
+        for item in data.get("navItems", ())[:100]:
+            if not isinstance(item, dict):
+                continue
+            entry = _safe_runner_navigation_entry(item.get("label", ""), item.get("href", ""), data["url"])
+            if entry is None:
+                continue
+            safe_navigation.append(entry)
+            safe_links.append(entry[1])
+        # Keep known module routes visible even when the dashboard renders them outside nav.
+        for href in data.get("links", ()):
             try:
-                parsed_link = urlparse(href)
-                validate_runner_url(href)
-                if parsed_link.path.rstrip("/") in set(RUNNER_MODULES.values()):
+                parsed_link = urlparse(validate_runner_url(href))
+                if parsed_link.hostname == urlparse(data["url"]).hostname and parsed_link.path.rstrip("/") in set(RUNNER_MODULES.values()):
                     safe_links.append(f"https://{parsed_link.hostname}{parsed_link.path.rstrip('/')}")
             except ValueError:
                 continue
+        safe_links = list(dict.fromkeys(safe_links))
+        safe_navigation = list(dict.fromkeys(safe_navigation))
         safe_buttons = tuple(dict.fromkeys(
             label for label in (_safe_action_label(x) for x in data["buttons"]) if label
         ))
@@ -545,6 +578,7 @@ class AkkpsBrowserOperator:
             links=tuple(safe_links), fields=tuple(safe_fields),
             buttons=safe_buttons, table_headers=tuple(tuple(x) for x in data["tables"]),
             sections=safe_sections, forms=safe_forms,
+            navigation=tuple(safe_navigation),
         )
 
     def fill_exact_label(self, label: str, value: str):
