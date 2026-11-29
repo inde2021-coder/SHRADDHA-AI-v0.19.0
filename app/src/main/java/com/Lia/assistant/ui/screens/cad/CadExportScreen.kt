@@ -17,6 +17,7 @@ import androidx.navigation.NavController
 import `in`.shraddha.ai.cad.Cad3dExport
 import `in`.shraddha.ai.cad.CadExportFormat
 import `in`.shraddha.ai.cad.CadMesh
+import `in`.shraddha.ai.cad.CadProjectCodec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -51,6 +52,58 @@ fun CadExportScreen(navController: NavController) {
             return null
         }
         return Triple(x, y, z)
+    }
+
+    val openProject = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            busy = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val input = context.contentResolver.openInputStream(uri) ?: error("Could not open CAD project.")
+                        val raw = input.use { stream ->
+                            val output = StringBuilder()
+                            val buffer = ByteArray(32 * 1024)
+                            var total = 0
+                            while (true) {
+                                val count = stream.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                require(total <= 16 * 1024 * 1024) { "CAD project exceeds 16 MiB." }
+                                output.append(String(buffer, 0, count, Charsets.UTF_8))
+                            }
+                            output.toString()
+                        }
+                        CadProjectCodec.decode(raw).getOrThrow()
+                    }
+                }
+                result.onSuccess { undo.clear(); mesh = it; modelName = it.name; status = "CAD project loaded: ${it.vertices.size} vertices, ${it.triangles.size} triangles." }
+                    .onFailure { status = "CAD project load failed: ${it.localizedMessage ?: "invalid project"}" }
+                busy = false
+            }
+        }
+    }
+
+    val saveProject = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            val selected = mesh
+            if (selected == null) status = "Create or import a model first."
+            else {
+                busy = true
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val json = CadProjectCodec.encode(selected).getOrThrow()
+                            context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(json) }
+                                ?: error("Could not write CAD project file.")
+                        }
+                    }
+                    result.onSuccess { status = "Editable CAD project saved as JSON." }
+                        .onFailure { status = "CAD project save failed: ${it.localizedMessage ?: "storage error"}" }
+                    busy = false
+                }
+            }
+        }
     }
 
     val openObj = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -129,6 +182,8 @@ fun CadExportScreen(navController: NavController) {
                     Button(onClick = { values()?.let { (r,_,_) -> applyEdit(Cad3dExport.createSphere(modelName, r)) } }, enabled = !busy) { Text("Sphere") }
                 }
                 OutlinedButton(onClick = { openObj.launch(arrayOf("text/*", "application/octet-stream", "model/obj")) }, enabled = !busy) { Text("Import OBJ") }
+                OutlinedButton(onClick = { openProject.launch(arrayOf("application/json", "text/json", "text/plain")) }, enabled = !busy) { Text("Open CAD project") }
+                OutlinedButton(onClick = { saveProject.launch("${modelName.ifBlank { "shraddha_model" }}.shraddha-cad.json") }, enabled = mesh != null && !busy) { Text("Save CAD project") }
             }
         }
         Card(Modifier.fillMaxWidth()) {
