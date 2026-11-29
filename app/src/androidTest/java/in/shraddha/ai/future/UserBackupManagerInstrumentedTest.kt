@@ -143,7 +143,7 @@ class UserBackupManagerInstrumentedTest {
     fun encryptedBackupRoundTripsConsentGatedPeopleMemory() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = PersonMemoryStore(context)
-        val original = store.snapshotForRollback().getOrThrow()
+        val original = store.exportForBackup().getOrThrow()
         val personId = "backup-person-0001"
         try {
             store.save(
@@ -169,7 +169,7 @@ class UserBackupManagerInstrumentedTest {
             assertEquals("User-approved note", person.notes)
             assertEquals(1_800_000_000_000L, person.consentedAt)
         } finally {
-            store.restoreSnapshotForRollback(original).getOrThrow()
+            store.restoreFromBackup(original).getOrThrow()
         }
     }
 
@@ -255,7 +255,7 @@ class UserBackupManagerInstrumentedTest {
     fun encryptedBackupRoundTripsOfflineMainBrainTaskQueueWithoutReplayingRunningWork() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = MainBrainSchedulerStore(context)
-        val original = store.exportForBackup().getOrThrow()
+        val original = store.snapshotForRollback().getOrThrow()
         try {
             val scheduler = SharedTaskScheduler()
             scheduler.submitAll(listOf(
@@ -326,7 +326,8 @@ class UserBackupManagerInstrumentedTest {
                 store.load().single { it.task.id == "failed_council_001" }.state
             )
         } finally {
-            store.restoreFromBackup(original).getOrThrow()
+            store.restoreSnapshotForRollback(original).getOrThrow()
+            MainBrainSchedulerRuntime.reloadFromStore(context, resumeSafeCouncil = true)
         }
     }
 
