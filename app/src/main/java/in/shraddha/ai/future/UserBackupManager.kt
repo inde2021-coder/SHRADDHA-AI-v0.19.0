@@ -9,6 +9,10 @@ import com.Lia.assistant.data.LanguagePreference
 import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.data.Personality
 import com.Lia.assistant.data.PersonalityRepository
+import com.Lia.assistant.data.assistantDataStore
+import androidx.datastore.preferences.core.clear
+import androidx.datastore.preferences.core.putAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -136,6 +140,7 @@ class UserBackupManager(context: Context) {
         val oldProjectPrefs = projectPrefs.all.toMap()
         val oldTwinPrefs = twinPrefs.all.toMap()
         val oldNovaPrefs = novaPrefs.all.toMap()
+        val oldAssistantSettings = runBlocking(Dispatchers.IO) { app.assistantDataStore.data.first() }
         val oldMemoryEnabled = PersistentChatMemory.isEnabled(app)
         val oldMemoryRecap = PersistentChatMemory.recap(app).orEmpty()
         val oldAudit = LocalAuditTrail(app).exportText().getOrThrow()
@@ -198,6 +203,14 @@ class UserBackupManager(context: Context) {
             runCatching { restorePreferences(projectPrefs, oldProjectPrefs) }
             runCatching { restorePreferences(twinPrefs, oldTwinPrefs) }
             runCatching { restorePreferences(novaPrefs, oldNovaPrefs) }
+            runCatching {
+                runBlocking(Dispatchers.IO) {
+                    app.assistantDataStore.edit { preferences ->
+                        preferences.clear()
+                        preferences.putAll(oldAssistantSettings)
+                    }
+                }
+            }
             runCatching {
                 if (oldMemoryEnabled) {
                     PersistentChatMemory.setEnabled(app, true)
