@@ -18,15 +18,15 @@ class UserBackupManagerInstrumentedTest {
         val planner = context.getSharedPreferences("shraddha_task_planner", Context.MODE_PRIVATE)
         val oldNova = nova.all.toMap()
         val oldPlanner = planner.all.toMap()
-        nova.edit().putString(
-            NovaPreferences.Keys.USER_NAME,
-            nova.getString(NovaPreferences.Keys.USER_NAME, "Friend") ?: "Friend"
-        ).commit()
-        planner.edit().putString("tasks", planner.getString("tasks", "[]") ?: "[]").commit()
         val memory = UnifiedMemoryRepository(context)
         val oldMemoryValue = memory.listLocalRecords().getOrThrow()
             .firstOrNull { it.key == "backup_roundtrip_test" }?.value
         try {
+            nova.edit().putString(
+                NovaPreferences.Keys.USER_NAME,
+                nova.getString(NovaPreferences.Keys.USER_NAME, "Friend") ?: "Friend"
+            ).commit()
+            planner.edit().putString("tasks", planner.getString("tasks", "[]") ?: "[]").commit()
             memory.save("backup_roundtrip_test", "saved local timeline value").getOrThrow()
             val envelope = UserBackupManager(context).export("correct horse battery".toCharArray())
             nova.edit()
