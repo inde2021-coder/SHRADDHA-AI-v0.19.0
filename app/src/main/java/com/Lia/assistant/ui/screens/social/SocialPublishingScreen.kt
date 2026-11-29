@@ -21,6 +21,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,8 @@ import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import `in`.shraddha.ai.social.SocialPublishingClient
+import com.Lia.assistant.agent.social.SocialShareHandoff
+import java.io.File
 import kotlinx.coroutines.launch
 import java.time.Instant
 import org.json.JSONArray
@@ -62,6 +65,17 @@ fun SocialPublishingScreen(navController: NavController) {
     var pickerMediaKind by remember { mutableStateOf("image") }
     var status by remember { mutableStateOf("Choose a platform, review the exact post, then publish now or schedule it.") }
     var scheduledPosts by remember { mutableStateOf<JSONArray?>(null) }
+    var sharedFiles by remember { mutableStateOf<List<File>>(emptyList()) }
+    var attachedSharedPath by remember { mutableStateOf("") }
+    LaunchedEffect(SocialShareHandoff.pendingPaths) {
+        if (SocialShareHandoff.pendingPaths.isNotEmpty()) {
+            sharedFiles = SocialShareHandoff.consumeFiles()
+            attachedSharedPath = ""
+            status = if (sharedFiles.isEmpty()) "Shared files are no longer available in the private inbox."
+                else "${sharedFiles.size} shared file(s) ready. Choose a platform, then attach one file to the post."
+        }
+    }
+
     val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         mediaPickerOpen = false
         val selectedPlatform = pickerPlatform
@@ -89,6 +103,39 @@ fun SocialPublishingScreen(navController: NavController) {
                 result.onFailure { status = "Media preparation failed: " + (it.message ?: "unknown error") }
                 busy = false
             }
+        }
+    }
+
+    fun attachSharedFile(file: File) {
+        if (busy || !file.isFile) return
+        busy = true
+        scope.launch {
+            val video = file.extension.lowercase() in setOf("mp4", "mov", "webm")
+            val selectedKind = when {
+                platform == "instagram" && video -> "reel"
+                platform == "facebook" && video -> "video"
+                video -> "video"
+                else -> "image"
+            }
+            val result = runCatching {
+                when (platform) {
+                    "instagram", "facebook" -> SocialPublishingClient.uploadSharedMediaFile(context, file, platform, selectedKind)
+                        .also { mediaUrl = it; mediaBase64 = ""; mediaMimeType = ""; mediaFileName = "" }
+                    "telegram", "mastodon" -> SocialPublishingClient.encodeSharedBinaryMediaFile(file, platform, selectedKind).also {
+                        mediaBase64 = it.getString("mediaBase64")
+                        mediaMimeType = it.getString("mimeType")
+                        mediaFileName = it.getString("fileName")
+                        mediaUrl = ""
+                    }.toString()
+                    else -> error("Shared media publishing is not supported for ${platform.uppercase()} yet.")
+                }
+            }
+            result.onSuccess {
+                mediaKind = selectedKind
+                attachedSharedPath = file.absolutePath
+                status = "Shared media attached to the draft. Review the exact post and confirm before publishing."
+            }.onFailure { status = "Could not attach shared media: ${it.message ?: "unsupported file"}" }
+            busy = false
         }
     }
 
@@ -158,7 +205,7 @@ fun SocialPublishingScreen(navController: NavController) {
             platforms.chunked(2).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { item ->
-                        FilterChip(selected = platform == item, onClick = { platform = item; mediaUrl = ""; mediaBase64 = ""; mediaMimeType = ""; mediaFileName = ""; mediaKind = "image" }, enabled = !busy && !mediaPickerOpen, label = { Text(item.replaceFirstChar { it.uppercase() }) })
+                        FilterChip(selected = platform == item, onClick = { platform = item; mediaUrl = ""; mediaBase64 = ""; mediaMimeType = ""; mediaFileName = ""; mediaKind = "image"; attachedSharedPath = "" }, enabled = !busy && !mediaPickerOpen, label = { Text(item.replaceFirstChar { it.uppercase() }) })
                     }
                 }
             }
@@ -187,6 +234,27 @@ fun SocialPublishingScreen(navController: NavController) {
                 Text("Meta must be able to fetch this public HTTPS URL. Instagram supports Feed, Reel and Story; Facebook Pages support image and video posts. Credentials stay on the backend.", color = colors.textSecondary)
             }
         }
+        if (sharedFiles.isNotEmpty()) {
+            NovaGlassCard {
+                Text("SHARED FROM ANOTHER APP", color = colors.accent)
+                Text("Files are copied into Shraddha AI private storage first. Select the destination platform above, then attach a file. Only one file is attached per post.", color = colors.textSecondary)
+                sharedFiles.forEach { file ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(file.name, color = colors.textPrimary)
+                            Text("${(file.length() / 1024L)} KiB", color = colors.textSecondary)
+                        }
+                        NovaButton(
+                            text = if (attachedSharedPath == file.absolutePath) "ATTACHED" else "ATTACH",
+                            onClick = { attachSharedFile(file) },
+                            enabled = !busy && attachedSharedPath != file.absolutePath,
+                            type = NovaButtonType.SECONDARY
+                        )
+                    }
+                }
+            }
+        }
+
         if (platform == "telegram" || platform == "mastodon") {
             NovaGlassCard {
                 Text("POST MEDIA", color = colors.accent)
