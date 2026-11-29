@@ -272,7 +272,13 @@ fun VoiceScreen(
                             offlineModelStatus = "Downloading ${offlineLanguage.label} model and checking SHA-256…"
                             scope.launch {
                                 val result = withContext(Dispatchers.IO) {
-                                    runCatching { IndicConformerRuntime.download(context, offlineLanguage) }
+                                    runCatching {
+                                        IndicConformerRuntime.download(context, offlineLanguage) { progress ->
+                                            scope.launch(Dispatchers.Main) {
+                                                offlineModelStatus = "Downloading ${offlineLanguage.label} model • $progress"
+                                            }
+                                        }
+                                    }
                                 }
                                 val refreshed = withContext(Dispatchers.IO) { IndicConformerRuntime.status(context.applicationContext, offlineLanguage) }
                                 selectedModelStatus = refreshed
