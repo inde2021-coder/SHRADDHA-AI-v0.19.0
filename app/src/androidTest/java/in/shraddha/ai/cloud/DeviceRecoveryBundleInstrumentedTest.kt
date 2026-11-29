@@ -142,26 +142,42 @@ class DeviceRecoveryBundleInstrumentedTest {
         }
     }
 
-    @Test fun legacyV2RecoveryBundleStillPreviewsItsKnowledgeGraph() {
-        val legacyGraph = JSONObject()
-            .put("id", "legacy-node")
-            .put("label", "Legacy knowledge")
-            .put("kind", "Note")
-            .put("note", "Migrated from v2")
-            .put("updated", 1_700_000_000_000L)
-        val bundle = JSONObject()
-            .put("version", 2)
-            .put("schema", "shraddha-device-recovery-v2")
-            .put("items", JSONObject())
-            .put("memory", "")
-            .put("preferences", JSONObject()
-                .put("activeProject", "")
-                .put("digitalTwin", JSONObject())
-                .put("knowledgeGraph", org.json.JSONArray().put(legacyGraph).toString()))
-            .toString()
-        val preview = DeviceRecoveryBundle.preview(bundle).getOrThrow()
-        assertEquals(2, preview.version)
-        assertTrue(preview.hasKnowledgeGraph)
+    @Test fun legacyV2RecoveryBundleStillRestoresItsKnowledgeGraph() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val graphStore = PersistentKnowledgeGraph(context)
+        val legacyPrefs = context.getSharedPreferences("shraddha_knowledge_graph", Context.MODE_PRIVATE)
+        val oldGraph = graphStore.load().getOrThrow()
+        val oldLegacy = legacyPrefs.all.toMap()
+        try {
+            val legacyGraph = JSONObject()
+                .put("id", "legacy-node")
+                .put("label", "Legacy knowledge")
+                .put("kind", "Note")
+                .put("note", "Migrated from v2")
+                .put("updated", 1_700_000_000_000L)
+            val bundle = JSONObject()
+                .put("version", 2)
+                .put("schema", "shraddha-device-recovery-v2")
+                .put("items", JSONObject())
+                .put("memory", "")
+                .put("preferences", JSONObject()
+                    .put("activeProject", "")
+                    .put("digitalTwin", JSONObject())
+                    .put("knowledgeGraph", org.json.JSONArray().put(legacyGraph).toString()))
+                .toString()
+            val preview = DeviceRecoveryBundle.preview(bundle).getOrThrow()
+            assertEquals(2, preview.version)
+            assertTrue(preview.hasKnowledgeGraph)
+
+            graphStore.save(KnowledgeGraph()).getOrThrow()
+            DeviceRecoveryBundle.restore(context, bundle).getOrThrow()
+            val restored = graphStore.load().getOrThrow().allNodes().single()
+            assertEquals("legacy-node", restored.id)
+            assertEquals("Legacy knowledge", restored.label)
+        } finally {
+            graphStore.save(oldGraph).getOrThrow()
+            restorePrefs(legacyPrefs, oldLegacy)
+        }
     }
 
     @Test fun recoveryRejectsNonTextMemoryAndPreferenceFields() {
