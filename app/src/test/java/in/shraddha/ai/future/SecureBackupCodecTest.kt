@@ -57,6 +57,16 @@ class SecureBackupCodecTest {
         }
     }
 
+    @Test fun clearsPassphraseBufferWhenEncryptionRejectsWeakInput() {
+        val weakPassphrase = "short".toCharArray()
+        try {
+            SecureBackupCodec.encrypt("private backup", weakPassphrase)
+            throw AssertionError("Weak passphrase must fail")
+        } catch (_: IllegalArgumentException) {
+            assertTrue(weakPassphrase.all { it == '\\u0000' })
+        }
+    }
+
     @Test fun rejectsWeakPassphrasesAndUnsupportedVersions() {
         try {
             SecureBackupCodec.encrypt("data", "short".toCharArray())
