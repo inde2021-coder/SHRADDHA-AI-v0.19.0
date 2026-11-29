@@ -70,6 +70,30 @@ export async function publishXImagePost(body, intent, env = process.env) {
 }
 
 
+async function waitForXMediaProcessing(endpoint, mediaId, processing, accessToken, label) {
+  for (let attempt = 0; processing && processing.state !== 'succeeded' && attempt < 12; attempt++) {
+    if (processing.state === 'failed') fail(502, processing.error?.message || 'X ' + label + ' processing failed');
+    await new Promise(resolve => setTimeout(resolve, Math.min(Math.max(Number(processing.check_after_secs) || 1, 1), 5) * 1000));
+    const statusUrl = new URL(endpoint);
+    statusUrl.searchParams.set('command', 'STATUS');
+    statusUrl.searchParams.set('media_id', mediaId);
+    let status;
+    try {
+      status = await fetch(statusUrl, {
+        method: 'GET', redirect: 'error',
+        headers: { authorization: 'Bearer ' + accessToken },
+        signal: AbortSignal.timeout(15000)
+      });
+    } catch { fail(502, 'X ' + label + ' processing status is unknown; inspect the account before retrying'); }
+    const statusData = await status.json().catch(() => ({}));
+    if (!status.ok) fail(502, statusData.errors?.[0]?.message || 'X ' + label + ' status check failed');
+    processing = statusData.data?.processing_info;
+  }
+  if (processing && processing.state !== 'succeeded') {
+    fail(504, 'X is still processing the ' + label + '. Check the account before retrying.');
+  }
+}
+
 /** X API v2 media upload for approved MP4 video and animated GIF posts. */
 export async function publishXVideoOrGifPost(body, intent, env = process.env) {
   const accessToken = env.X_USER_ACCESS_TOKEN || '';
@@ -100,6 +124,7 @@ export async function publishXVideoOrGifPost(body, intent, env = process.env) {
     if (!upload.ok || typeof mediaId !== 'string' || !/^[0-9]{1,40}$/.test(mediaId)) {
       fail(502, uploaded.errors?.[0]?.message || 'X did not accept the GIF upload');
     }
+    await waitForXMediaProcessing(endpoint, mediaId, uploaded.data?.processing_info, accessToken, 'GIF');
   } else {
     // The current X API v2 protocol uses dedicated initialize/append/finalize paths.
     let initialized;
@@ -151,26 +176,7 @@ export async function publishXVideoOrGifPost(body, intent, env = process.env) {
     const finalData = await finalized.json().catch(() => ({}));
     if (!finalized.ok) fail(502, finalData.errors?.[0]?.message || 'X could not finalize the video upload');
 
-    let processing = finalData.data?.processing_info;
-    for (let attempt = 0; processing && processing.state !== 'succeeded' && attempt < 12; attempt++) {
-      if (processing.state === 'failed') fail(502, processing.error?.message || 'X video processing failed');
-      await new Promise(resolve => setTimeout(resolve, Math.min(Math.max(Number(processing.check_after_secs) || 1, 1), 5) * 1000));
-      const statusUrl = new URL(endpoint);
-      statusUrl.searchParams.set('command', 'STATUS');
-      statusUrl.searchParams.set('media_id', mediaId);
-      let status;
-      try {
-        status = await fetch(statusUrl, {
-          method: 'GET', redirect: 'error',
-          headers: { authorization: 'Bearer ' + accessToken },
-          signal: AbortSignal.timeout(15000)
-        });
-      } catch { fail(502, 'X video processing status is unknown; inspect the account before retrying'); }
-      const statusData = await status.json().catch(() => ({}));
-      if (!status.ok) fail(502, statusData.errors?.[0]?.message || 'X video status check failed');
-      processing = statusData.data?.processing_info;
-    }
-    if (processing && processing.state !== 'succeeded') fail(504, 'X is still processing the video. Check the account before retrying.');
+    await waitForXMediaProcessing(endpoint, mediaId, finalData.data?.processing_info, accessToken, 'video');
   }
 
   let publish;
