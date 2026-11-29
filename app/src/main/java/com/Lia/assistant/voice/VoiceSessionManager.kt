@@ -94,6 +94,8 @@ object VoiceSessionManager {
     fun start(context: Context) {
         if (_isActive.value) return
         latestUserTranscript = null
+        offlineVoiceSession?.release()
+        offlineVoiceSession = null
         val application = context.applicationContext
         if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(application)) {
             appContext = application
