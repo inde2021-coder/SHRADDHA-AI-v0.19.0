@@ -29,13 +29,15 @@ function unseal(record, key) {
 
 /** Server-side X OAuth 2.0 authorization-code + PKCE manager. Tokens are AES-GCM encrypted at rest. */
 export function createXOAuthManager({
-  collection, clientId, redirectUri, encryptionKey: keyValue, fetchImpl = fetch,
+  collection, stateCollection = collection, clientId, redirectUri, encryptionKey: keyValue, fetchImpl = fetch,
   now = () => Date.now()
 }) {
   const client = String(clientId || '').trim();
   const redirect = String(redirectUri || '').trim();
   const key = encryptionKey(keyValue);
-  const pending = new Map();
+  if (!stateCollection || typeof stateCollection.doc !== 'function') {
+    fail(503, 'A durable Firestore OAuth state collection is required');
+  }
 
   function validateConfig() {
     if (client.length < 8 || client.length > 256) fail(503, 'X_OAUTH_CLIENT_ID is not configured');
@@ -45,14 +47,18 @@ export function createXOAuthManager({
   }
 
   return {
-    start(uid) {
+    async start(uid) {
       validateConfig();
       if (typeof uid !== 'string' || !uid || uid.length > 128) fail(401, 'A valid owner account is required');
       const state = randomBytes(32).toString('base64url');
       const verifier = randomBytes(48).toString('base64url');
       const challenge = createHash('sha256').update(verifier).digest('base64url');
-      for (const [oldState, value] of pending) if (value.expiresAt <= now()) pending.delete(oldState);
-      pending.set(state, { uid, verifier, expiresAt: now() + 5 * 60 * 1000 });
+      const expiresAt = now() + 5 * 60 * 1000;
+      await stateCollection.doc(state).set({
+        uid,
+        expiresAt: new Date(expiresAt),
+        ...seal({ verifier }, key)
+      });
       const auth = new URL('https://twitter.com/i/oauth2/authorize');
       auth.searchParams.set('response_type', 'code');
       auth.searchParams.set('client_id', client);
@@ -68,12 +74,24 @@ export function createXOAuthManager({
       validateConfig();
       if (typeof code !== 'string' || code.length < 4 || code.length > 2048 ||
           typeof state !== 'string' || state.length < 32 || state.length > 128) fail(400, 'Invalid X OAuth callback parameters');
-      const record = pending.get(state);
-      pending.delete(state);
-      if (!record || record.expiresAt <= now()) fail(400, 'X OAuth state expired or was already used. Start account connection again.');
+      const stateRef = stateCollection.doc(state);
+      const record = await stateCollection.firestore.runTransaction(async tx => {
+        const snapshot = await tx.get(stateRef);
+        if (!snapshot.exists) return null;
+        tx.delete(stateRef);
+        return snapshot.data();
+      });
+      if (!record || !(record.expiresAt instanceof Date) || record.expiresAt.getTime() <= now()) {
+        fail(400, 'X OAuth state expired or was already used. Start account connection again.');
+      }
+      let verifierRecord;
+      try { verifierRecord = unseal(record, key); } catch { fail(400, 'X OAuth state could not be verified. Start account connection again.'); }
+      if (typeof verifierRecord.verifier !== 'string' || verifierRecord.verifier.length < 43) {
+        fail(400, 'X OAuth state is invalid. Start account connection again.');
+      }
       const body = new URLSearchParams({
         grant_type: 'authorization_code', code, redirect_uri: redirect,
-        code_verifier: record.verifier, client_id: client
+        code_verifier: verifierRecord.verifier, client_id: client
       });
       let response;
       try {
