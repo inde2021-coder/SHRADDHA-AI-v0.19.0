@@ -6,9 +6,9 @@ import java.util.Locale
 /**
  * Offline fast-path for unambiguous, low-risk commands.
  *
- * This deliberately handles only launching an explicitly named installed app.
- * Unknown commands continue to the consent-gated Universal AI planner; this parser
- * never guesses targets or fabricates text values.
+ * Handles explicit app launches and simple Home/Back navigation in Hindi, Sanskrit,
+ * English and Hinglish. Unknown or sensitive commands continue to the consent-gated
+ * Universal AI planner; this parser never guesses targets or fabricates text values.
  */
 internal object OfflineUniversalCommandParser {
     data class Result(
