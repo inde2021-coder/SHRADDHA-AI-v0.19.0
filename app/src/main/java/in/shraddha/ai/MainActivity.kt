@@ -32,6 +32,8 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import `in`.shraddha.ai.vision.LiveVisualTranslationSession as LiveVisualTranslationSession
 import com.google.android.material.card.MaterialCardView
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.tasks.await
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
@@ -1414,16 +1416,26 @@ class MainActivity : AppCompatActivity() {
                         .setMessage("यह exact text बाहरी platform पर भेजा जाएगा:\n\n$exact\n\nPublish करने के बाद इसे platform से हटाना अलग action होगा।")
                         .setPositiveButton("PUBLISH NOW") { _, _ ->
                             result.text = "Publishing request भेजी जा रही है…"
-                            DeviceLinkManager.publishSocialPost(
-                                base, secret, selected, exact,
-                                userConfirmed = true, confirmedPlatform = selected, confirmedText = exact
-                            ) { response ->
-                                runOnUiThread {
-                                    response.onSuccess { raw ->
-                                        val body = runCatching { JSONObject(raw) }.getOrNull()
-                                        result.text = if (body?.optBoolean("ok") == true) "Published on $selected. Reference: " + body.optString("postId", body.optString("messageId", "accepted")) else "Platform response: $raw"
-                                        if (body?.optBoolean("ok") == true) `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity).append("social_publish", selected, "User-confirmed external post")
-                                    }.onFailure { result.text = "Publish failed: " + (it.message ?: "Unknown error") }
+                            lifecycleScope.launch {
+                                val firebaseIdToken = runCatching {
+                                    FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token
+                                }.getOrNull()
+                                if (firebaseIdToken.isNullOrBlank()) {
+                                    result.text = "Social publishing requires an authenticated Firebase owner session."
+                                    return@launch
+                                }
+                                DeviceLinkManager.publishSocialPost(
+                                    base, secret, selected, exact,
+                                    userConfirmed = true, confirmedPlatform = selected, confirmedText = exact,
+                                    firebaseIdToken = firebaseIdToken
+                                ) { response ->
+                                    runOnUiThread {
+                                        response.onSuccess { raw ->
+                                            val body = runCatching { JSONObject(raw) }.getOrNull()
+                                            result.text = if (body?.optBoolean("ok") == true) "Published on $selected. Reference: " + body.optString("postId", body.optString("messageId", "accepted")) else "Platform response: $raw"
+                                            if (body?.optBoolean("ok") == true) `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity).append("social_publish", selected, "User-confirmed external post")
+                                        }.onFailure { result.text = "Publish failed: " + (it.message ?: "Unknown error") }
+                                    }
                                 }
                             }
                         }
