@@ -34,7 +34,7 @@ internal object RemoteActionResultPolicy {
             }
             return Decision(false, detail + companionResult.take(1_000), "REVIEW_REQUIRED", false)
         }
-        return Decision(true, companionResult.take(12_000), reportedOutcome.take(80), requestedAutomaticRetry)
+        return Decision(true, companionResult.take(12_000), reportedOutcome.take(80), false)
     }
     fun payloadKindMatches(expectedActionKind: String, payloadActionKind: String): Boolean =
         expectedActionKind.isNotBlank() && expectedActionKind.length <= 32 &&
