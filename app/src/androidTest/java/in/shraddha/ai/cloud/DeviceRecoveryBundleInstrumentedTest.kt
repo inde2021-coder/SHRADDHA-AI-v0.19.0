@@ -134,6 +134,32 @@ class DeviceRecoveryBundleInstrumentedTest {
         assertTrue(preview.hasKnowledgeGraph)
     }
 
+    @Test fun recoveryRejectsNonTextMemoryAndPreferenceFields() {
+        val nonTextMemory = JSONObject()
+            .put("version", 3)
+            .put("schema", "shraddha-device-recovery-v3")
+            .put("items", JSONObject())
+            .put("memory", 12345)
+            .put("preferences", JSONObject()
+                .put("activeProject", "")
+                .put("digitalTwin", JSONObject())
+                .put("knowledgeGraph", "KG1"))
+            .toString()
+        assertTrue(DeviceRecoveryBundle.preview(nonTextMemory).isFailure)
+
+        val nonTextProject = JSONObject()
+            .put("version", 3)
+            .put("schema", "shraddha-device-recovery-v3")
+            .put("items", JSONObject())
+            .put("memory", "")
+            .put("preferences", JSONObject()
+                .put("activeProject", 42)
+                .put("digitalTwin", JSONObject())
+                .put("knowledgeGraph", "KG1"))
+            .toString()
+        assertTrue(DeviceRecoveryBundle.preview(nonTextProject).isFailure)
+    }
+
     @Test fun legacyRecoveryRejectsDuplicateKnowledgeNodeIds() {
         val duplicateNodes = org.json.JSONArray()
             .put(JSONObject().put("id", "same").put("label", "First").put("kind", "Note"))
