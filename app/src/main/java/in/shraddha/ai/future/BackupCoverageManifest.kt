@@ -10,7 +10,8 @@ import org.json.JSONObject
  * never make an incomplete export look like a complete device image.
  */
 internal object BackupCoverageManifest {
-    private const val VERSION = 1
+    private const val VERSION = 2
+    private const val PREVIOUS_VERSION = 1
 
     private val included = listOf(
         "assistant_settings",
@@ -31,6 +32,8 @@ internal object BackupCoverageManifest {
         "operator_workflow_checkpoints"
     )
 
+    private val versionOneIncluded = included.filterNot { it == "personal_knowledge_timeline_skills_and_routines" }
+
     private val excluded = listOf(
         "api_keys_and_authentication_secrets",
         "biometric_templates_and_device_keystore_keys",
@@ -48,14 +51,18 @@ internal object BackupCoverageManifest {
         .put("excluded", JSONArray(excluded))
 
     fun validate(value: JSONObject) {
-        require(value.opt("version") is Number &&
-            value.optInt("version", -1) == VERSION) {
+        require(value.opt("version") is Number) {
+            "Unsupported backup coverage manifest version."
+        }
+        val version = value.optInt("version", -1)
+        require(version == VERSION || version == PREVIOUS_VERSION) {
             "Unsupported backup coverage manifest version."
         }
         require(value.opt("kind") == "user_data_backup_not_full_device_image") {
             "Backup coverage manifest kind is invalid."
         }
-        require(readNames(value, "included") == included) {
+        val expectedIncluded = if (version == PREVIOUS_VERSION) versionOneIncluded else included
+        require(readNames(value, "included") == expectedIncluded) {
             "Backup coverage manifest does not match the supported included data sections."
         }
         require(readNames(value, "excluded") == excluded) {
