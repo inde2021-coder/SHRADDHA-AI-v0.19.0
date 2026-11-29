@@ -70,4 +70,16 @@ class ExternalActionEvidencePolicyTest {
         assertFalse(ExternalActionEvidencePolicy.verifyMessageDelivery(before, older, "Hello Rahul", "Rahul"))
     }
 
+    @Test fun rejectsPreexistingMessageAndDuplicateVisibleRecipient() {
+        val beforeWithOldCopy = screen("com.whatsapp", element("Rahul"), element("Hello Rahul"))
+        val afterWithNewCopy = screen("com.whatsapp", element("Rahul"), element("Hello Rahul"), element("Hello Rahul"))
+        assertFalse(ExternalActionEvidencePolicy.verifyMessageDelivery(
+            beforeWithOldCopy, afterWithNewCopy, "Hello Rahul", "Rahul"
+        ))
+        val before = screen("com.whatsapp", element("Rahul"))
+        val ambiguousRecipient = screen("com.whatsapp", element("Rahul"), element("Rahul"), element("Hello Rahul"))
+        assertFalse(ExternalActionEvidencePolicy.verifyMessageDelivery(
+            before, ambiguousRecipient, "Hello Rahul", "Rahul"
+        ))
+    }
 }
