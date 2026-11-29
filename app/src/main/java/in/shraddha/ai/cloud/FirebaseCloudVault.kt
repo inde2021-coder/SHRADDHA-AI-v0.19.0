@@ -372,8 +372,14 @@ class FirebaseCloudVault(private val context: Context) {
             runCatching { registerStoredPushToken(app, user.uid) }
             FirebaseFirestore.getInstance(app).collection("users").document(user.uid).collection("storage_backups")
                 .orderBy("updatedAt", Query.Direction.DESCENDING).limit(10).get().await().documents
-                .map { doc ->
-                    CloudStorageBackupRevision(doc.id, doc.getLong("updatedAt") ?: 0L, doc.getLong("sizeBytes") ?: 0L)
+                .mapNotNull { doc ->
+                    if (!doc.id.matches(Regex("^backup_[0-9]{10,}_[a-f0-9]{8}$"))) return@mapNotNull null
+                    val updatedAt = doc.getLong("updatedAt") ?: error("Cloud backup timestamp is missing.")
+                    val sizeBytes = doc.getLong("sizeBytes") ?: error("Cloud backup size is missing.")
+                    require(updatedAt > 0L && sizeBytes in 1..MAX_CLOUD_STORAGE_CIPHERTEXT_BYTES) {
+                        "Cloud backup metadata is invalid."
+                    }
+                    CloudStorageBackupRevision(doc.id, updatedAt, sizeBytes)
                 }
         }
     }
@@ -397,12 +403,15 @@ class FirebaseCloudVault(private val context: Context) {
                 "Storage backup record format is missing or unsupported."
             }
             val size = metadata.getLong("sizeBytes") ?: error("Storage backup size is missing")
-            require(size in 1..MAX_CLOUD_STORAGE_CIPHERTEXT_BYTES) { "Storage backup size is invalid" }
+            val updatedAt = metadata.getLong("updatedAt") ?: error("Storage backup timestamp is missing")
+            require(size in 1..MAX_CLOUD_STORAGE_CIPHERTEXT_BYTES && updatedAt > 0L) {
+                "Storage backup size or timestamp is invalid"
+            }
             val storageRef = FirebaseStorage.getInstance(app).reference.child(storagePath)
             val objectMetadata = storageRef.metadata.await()
             require(objectMetadata.contentType == "application/octet-stream")
             require(objectMetadata.getCustomMetadata("format") == "AES-256-GCM/PBKDF2-SHA256-v1")
-            require(objectMetadata.getCustomMetadata("updatedAt") == metadata.getLong("updatedAt")?.toString()) {
+            require(objectMetadata.getCustomMetadata("updatedAt") == updatedAt.toString()) {
                 "Storage object timestamp does not match Firestore metadata."
             }
             require(objectMetadata.sizeBytes == size) { "Storage object metadata does not match Firestore metadata" }
