@@ -87,6 +87,7 @@ class PersonMemoryStore(context: Context) {
     @Synchronized
     fun clear(): Result<Unit> = runCatching {
         check(encrypted.remove(STORE_KEY)) { "People Memory could not be cleared." }
+        encrypted.put(ONLINE_CONTEXT_CONSENT_KEY, "false").getOrThrow()
     }
 
 
@@ -139,6 +140,8 @@ class PersonMemoryStore(context: Context) {
     @Synchronized
     fun restoreFromBackup(records: List<Person>): Result<Unit> = runCatching {
         validateBackupRecords(records).getOrThrow()
+        // Restored data must be reviewed again before any record can enter an online prompt.
+        encrypted.put(ONLINE_CONTEXT_CONSENT_KEY, "false").getOrThrow()
         encrypted.put(STORE_KEY, encode(records)).getOrThrow()
     }
 
