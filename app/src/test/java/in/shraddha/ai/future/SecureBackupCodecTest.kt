@@ -77,6 +77,17 @@ class SecureBackupCodecTest {
         }
     }
 
+    @Test fun rejectsAndClearsOverlongPassphraseDuringDecryption() {
+        val envelope = SecureBackupCodec.encrypt("private backup", "correct horse battery".toCharArray())
+        val tooLong = "x".repeat(SecureBackupCodec.MAX_PASSPHRASE_LENGTH + 1).toCharArray()
+        try {
+            SecureBackupCodec.decrypt(envelope, tooLong)
+            throw AssertionError("Overlong decryption passphrase must be rejected")
+        } catch (_: IllegalArgumentException) {
+            assertTrue(tooLong.all { it == '\u0000' })
+        }
+    }
+
     @Test fun clearsPassphraseWhenDecryptRejectsUnsupportedEnvelope() {
         val passphrase = "correct horse battery".toCharArray()
         try {
