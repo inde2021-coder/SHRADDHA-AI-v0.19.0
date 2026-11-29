@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import `in`.shraddha.ai.brain.LocalOfflineLlm
+import `in`.shraddha.ai.brain.LocalBrainCoordinator
+import `in`.shraddha.ai.brain.OfflineFirstRoutingPolicy
 import `in`.shraddha.ai.brain.PersistentChatMemory
 import `in`.shraddha.ai.brain.OfflineCommandEngine
 import `in`.shraddha.ai.operator.OfflineUniversalCommandParser
@@ -156,12 +158,31 @@ class OfflineIndicVoiceSession(
                     onStatus("Transcript recognized locally. Import an Offline AI .litertlm model for a Shraddha Brain response.")
                     return@launch
                 }
-                val answer = LocalOfflineLlm.generate(
-                    context,
-                    modelPath,
-                    "User voice transcript (" + language.label + "): $transcript\nRespond naturally in the same language. This is local-only; do not claim device actions."
+                val brainOutcome = LocalBrainCoordinator.answer(
+                    OfflineFirstRoutingPolicy.TaskKind.GENERAL_CHAT,
+                    OfflineFirstRoutingPolicy.Availability(
+                        deterministicSkillAvailable = false,
+                        localModelAvailable = true,
+                        localKnowledgeAvailable = false,
+                        networkAvailable = false,
+                        freeApiEnabledByUser = false,
+                        freeQuotaAvailable = false
+                    ),
+                    LocalBrainCoordinator.Engines(localModel = {
+                        LocalOfflineLlm.generate(
+                            context,
+                            modelPath,
+                            "User voice transcript (" + language.label + "): $transcript\\nRespond naturally in the same language. This is local-only; do not claim device actions."
+                        )
+                    })
                 )
                 if (!running.get() || sessionEpoch.get() != epoch) return@launch
+                if (!brainOutcome.successful || brainOutcome.usedCloud) {
+                    onBrainResponse(brainOutcome.text)
+                    onStatus("Offline Brain did not complete: " + (brainOutcome.failure ?: "local-only route required"))
+                    return@launch
+                }
+                val answer = brainOutcome.text
                 PersistentChatMemory.record(context, "Assistant", answer)
                 onBrainResponse(answer)
                 // Offline recognition and reasoning remain local. Speak only with an explicitly
@@ -173,6 +194,10 @@ class OfflineIndicVoiceSession(
                         OfflineShraddhaVoiceRuntime.Language.ENGLISH
                     language == IndicConformerRuntime.Language.HINDI ->
                         OfflineShraddhaVoiceRuntime.Language.HINDI
+                    language == IndicConformerRuntime.Language.MARATHI ->
+                        OfflineShraddhaVoiceRuntime.Language.MARATHI
+                    language == IndicConformerRuntime.Language.SANSKRIT ->
+                        OfflineShraddhaVoiceRuntime.Language.SANSKRIT
                     else -> null
                 }
                 if (voiceLanguage == null) {
