@@ -1,5 +1,6 @@
 import math
 import unittest
+import time
 
 from pc_companion.protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_approval_summary, claim_remote_action_id, valid_remote_action_evidence
 
@@ -218,7 +219,7 @@ class AkkpsProtocolTests(unittest.TestCase):
             "target_application": "https://www.akkps.ngo/runner/plots/123",
             "target_window": "AKKPS Runner Plot 123",
             "source": "windows_browser_dom", "kind": "POST_RELOAD_STATE_CONFIRMED",
-            "observed_at_epoch_ms": 1795940000000,
+            "observed_at_epoch_ms": int(time.time() * 1000),
             "before_fingerprint": "a" * 64, "after_fingerprint": "a" * 64,
             "state_summary": "Same Plot route reopened; matching visible geometry fingerprint.",
             "record_id": "boundary-456", "parent_record_id": "123"
@@ -232,7 +233,7 @@ class AkkpsProtocolTests(unittest.TestCase):
             "contract_version": 1, "action_id": "0123456789abcdef01234567",
             "action_kind": "akkps_workflow", "target_application": "https://www.akkps.ngo/runner",
             "target_window": "AKKPS Runner", "source": "relay_ack",
-            "kind": "POST_RELOAD_STATE_CONFIRMED", "observed_at_epoch_ms": 1795940000000,
+            "kind": "POST_RELOAD_STATE_CONFIRMED", "observed_at_epoch_ms": int(time.time() * 1000),
             "before_fingerprint": "a" * 64, "after_fingerprint": "b" * 64,
             "state_summary": "Companion acknowledged action.", "record_id": "", "parent_record_id": ""
         }
@@ -248,7 +249,7 @@ class AkkpsProtocolTests(unittest.TestCase):
             "action_kind": "akkps_workflow",
             "target_application": "https://evil.example/runner/plots/123",
             "target_window": "AKKPS Runner", "source": "windows_browser_dom",
-            "kind": "VISIBLE_STATE_CHANGED", "observed_at_epoch_ms": 1795940000000,
+            "kind": "VISIBLE_STATE_CHANGED", "observed_at_epoch_ms": int(time.time() * 1000),
             "before_fingerprint": "a" * 64, "after_fingerprint": "b" * 64,
             "state_summary": "Target state changed.", "record_id": "", "parent_record_id": ""
         }
@@ -265,11 +266,28 @@ class AkkpsProtocolTests(unittest.TestCase):
             "contract_version": 1, "action_id": "0123456789abcdef01234567",
             "action_kind": "akkps_workflow", "target_application": "akkps.ngo",
             "target_window": "AKKPS Runner", "source": "windows_browser_dom",
-            "kind": "VISIBLE_STATE_CHANGED", "observed_at_epoch_ms": 1795940000000,
+            "kind": "VISIBLE_STATE_CHANGED", "observed_at_epoch_ms": int(time.time() * 1000),
             "before_fingerprint": "a" * 64, "after_fingerprint": "b" * 64,
             "state_summary": "Draw tool became active.", "record_id": "", "parent_record_id": ""
         }
         self.assertFalse(valid_remote_action_evidence(evidence, "0123456789abcdef01234567", "akkps_workflow"))
+
+
+    def test_remote_action_evidence_rejects_stale_and_future_timestamps(self):
+        evidence = {
+            "contract_version": 1, "action_id": "0123456789abcdef01234567",
+            "action_kind": "akkps_workflow", "target_application": "https://www.akkps.ngo/runner/plots/123",
+            "target_window": "AKKPS Runner Plot 123", "source": "windows_browser_dom",
+            "kind": "VISIBLE_STATE_CHANGED", "observed_at_epoch_ms": int(time.time() * 1000),
+            "before_fingerprint": "a" * 64, "after_fingerprint": "b" * 64,
+            "state_summary": "Target state changed.", "record_id": "", "parent_record_id": ""
+        }
+        evidence["observed_at_epoch_ms"] = int(time.time() * 1000) - 11 * 60 * 1000
+        self.assertFalse(valid_remote_action_evidence(evidence, evidence["action_id"], "akkps_workflow"))
+        evidence["observed_at_epoch_ms"] = int(time.time() * 1000) + 3 * 60 * 1000
+        self.assertFalse(valid_remote_action_evidence(evidence, evidence["action_id"], "akkps_workflow"))
+        evidence["observed_at_epoch_ms"] = True
+        self.assertFalse(valid_remote_action_evidence(evidence, evidence["action_id"], "akkps_workflow"))
 
 if __name__ == "__main__":
     unittest.main()
