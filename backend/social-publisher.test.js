@@ -44,6 +44,36 @@ test('Mastodon text publishing validates origin and returns accepted post id', a
   } finally { globalThis.fetch = previous; }
 });
 
+test('X publishing uses OAuth user token and official API v2 endpoint', async () => {
+  const previous = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (url, options) => {
+    captured = { url: String(url), headers: options.headers, body: JSON.parse(options.body), redirect: options.redirect };
+    return new Response(JSON.stringify({ data: { id: '1900123456789012345', text: 'approved X post' } }), { status: 201 });
+  };
+  try {
+    const result = await publishSocialPost({}, { platform: 'x', text: 'approved X post' }, {
+      X_USER_ACCESS_TOKEN: 'x-user-access-token-abcdefghijklmnopqrstuvwxyz'
+    });
+    assert.equal(result.platform, 'x');
+    assert.equal(result.postId, '1900123456789012345');
+    assert.equal(captured.url, 'https://api.x.com/2/tweets');
+    assert.equal(captured.headers.authorization, 'Bearer x-user-access-token-abcdefghijklmnopqrstuvwxyz');
+    assert.deepEqual(captured.body, { text: 'approved X post' });
+    assert.equal(captured.redirect, 'error');
+  } finally { globalThis.fetch = previous; }
+});
+
+test('X transport failure is explicitly uncertain and not reported as success', async () => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error('network lost after dispatch'); };
+  try {
+    await assert.rejects(() => publishSocialPost({}, { platform: 'x', text: 'approved X post' }, {
+      X_USER_ACCESS_TOKEN: 'x-user-access-token-abcdefghijklmnopqrstuvwxyz'
+    }), /outcome is unknown/);
+  } finally { globalThis.fetch = previous; }
+});
+
 test('provider failures do not report a successful publish', async () => {
   const previous = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({ ok: false }), { status: 400 });
