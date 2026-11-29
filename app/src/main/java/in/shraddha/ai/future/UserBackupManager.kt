@@ -387,13 +387,27 @@ class UserBackupManager(context: Context) {
             require(array.length() <= 200) { "Backup contains too many People Memory records." }
             (0 until array.length()).map { index ->
                 val item = array.getJSONObject(index)
+                val id = item.opt("id")
+                val name = item.opt("name")
+                val relationship = item.opt("relationship")
+                val notes = item.opt("notes")
+                val consentedAt = item.opt("consentedAt")
+                val updatedAt = item.opt("updatedAt")
+                require(id is String && name is String &&
+                    (relationship == null || relationship is String) &&
+                    (notes == null || notes is String) &&
+                    consentedAt is Number && updatedAt is Number) {
+                    "People Memory backup record contains fields with invalid types."
+                }
+                fun exactLong(value: Number): Long =
+                    BigDecimal(value.toString()).longValueExact()
                 PersonMemoryStore.Person(
-                    id = item.getString("id"),
-                    name = item.getString("name"),
-                    relationship = item.optString("relationship"),
-                    notes = item.optString("notes"),
-                    consentedAt = item.getLong("consentedAt"),
-                    updatedAt = item.getLong("updatedAt")
+                    id = id,
+                    name = name,
+                    relationship = relationship as? String ?: "",
+                    notes = notes as? String ?: "",
+                    consentedAt = exactLong(consentedAt),
+                    updatedAt = exactLong(updatedAt)
                 )
             }
         } else emptyList()
