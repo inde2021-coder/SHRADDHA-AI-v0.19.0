@@ -16,6 +16,7 @@ import java.io.File
 
 object WebsiteForgeClient {
 
+    private const val MAX_GENERATED_HTML_CHARS = 2_000_000
     private const val NOTIFICATION_CHANNEL_ID = "forge_channel"
     private const val NOTIFICATION_ID = 2002
 
@@ -82,6 +83,9 @@ object WebsiteForgeClient {
         var finalFinishReason: String? = null
 
         val stream = MainBrainProviderGateway.streamGemini(context, systemPrompt) { chunk ->
+            require(accumulatedText.length.toLong() + chunk.length <= MAX_GENERATED_HTML_CHARS) {
+                "Generated website exceeded the 2 MB project limit; output was stopped before exhausting device memory."
+            }
             accumulatedText.append(chunk)
             ForgeController.appendChunk(chunk)
             val now = System.currentTimeMillis()
