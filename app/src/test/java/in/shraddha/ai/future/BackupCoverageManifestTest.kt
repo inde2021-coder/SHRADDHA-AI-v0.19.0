@@ -43,7 +43,7 @@ class BackupCoverageManifestTest {
         val previous = BackupCoverageManifest.create()
         val included = previous.getJSONArray("included")
         val currentNames = (0 until included.length()).map { included.getString(it) }
-            .filterNot { it in setOf("personal_knowledge_timeline_skills_and_routines", "akkps_plot_boundaries_and_gps_drafts", "main_brain_offline_task_queue", "device_people_care_and_task_records", "akkps_runner_module_inventory", "akkps_common_field_defaults") }
+            .filterNot { it in setOf("personal_knowledge_timeline_skills_and_routines", "akkps_plot_boundaries_and_gps_drafts", "main_brain_offline_task_queue", "device_people_care_and_task_records", "akkps_runner_module_inventory", "akkps_common_field_defaults", "encrypted_voice_conversation_history", "encrypted_voice_conversation_history", "encrypted_voice_conversation_history", "encrypted_voice_conversation_history", "encrypted_voice_conversation_history") }
         previous.put("version", 1)
             .put("included", JSONArray(currentNames))
             .put("excluded", legacyExcluded())
@@ -96,7 +96,7 @@ class BackupCoverageManifestTest {
         val previous = BackupCoverageManifest.create()
         val included = previous.getJSONArray("included")
         val names = (0 until included.length()).map { included.getString(it) }
-            .filterNot { it == "akkps_common_field_defaults" }
+            .filterNot { it in setOf("akkps_common_field_defaults", "encrypted_voice_conversation_history") }
         previous.put("version", 6)
             .put("included", JSONArray(names))
             .put("excluded", legacyExcluded())
@@ -134,8 +134,22 @@ class BackupCoverageManifestTest {
     @Test
     fun versionTenManifestRemainsRestorable() {
         val previous = BackupCoverageManifest.create()
-            .put("version", 10)
+        val names = (0 until previous.getJSONArray("included").length())
+            .map { previous.getJSONArray("included").getString(it) }
+            .filterNot { it == "encrypted_voice_conversation_history" }
+        previous.put("version", 10)
+            .put("included", JSONArray(names))
             .put("excluded", versionTenExcluded())
+        BackupCoverageManifest.validate(previous)
+    }
+
+    @Test
+    fun versionElevenManifestRemainsRestorable() {
+        val previous = BackupCoverageManifest.create()
+        val names = (0 until previous.getJSONArray("included").length())
+            .map { previous.getJSONArray("included").getString(it) }
+            .filterNot { it == "encrypted_voice_conversation_history" }
+        previous.put("version", 11).put("included", JSONArray(names))
         BackupCoverageManifest.validate(previous)
     }
 
