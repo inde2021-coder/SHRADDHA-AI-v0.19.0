@@ -54,6 +54,9 @@ object UniversalVisibleTaskPlanner {
                     if (target.isBlank() || !containsMention(userCommand, target)) {
                         return Result(error = "ऐप का नाम user command में स्पष्ट नहीं है।")
                     }
+                    if (hasNegatedIntent(userCommand, listOf("open", "launch", "खोलो", "खोलना", "खोलें", "खोलिए"))) {
+                        return Result(error = "User command में app खोलने का निषेध है; OPEN_APP step रोका गया।")
+                    }
                     if (value.isNotEmpty()) return Result(error = "OPEN_APP step में अतिरिक्त value स्वीकार नहीं है।")
                 }
                 OperatorActionType.CLICK_TEXT -> {
@@ -80,7 +83,7 @@ object UniversalVisibleTaskPlanner {
                     if (isLikeTarget(target)) {
                         val explicitLike = listOf("like", "लाइक", "पसंद").any {
                             userCommand.contains(it, ignoreCase = true)
-                        }
+                        } && !hasNegatedIntent(userCommand, listOf("like", "लाइक", "पसंद"))
                         val verifiedLikedState = listOf("unlike", "liked", " unlike", "अनलाइक", "पसंद किया")
                             .any { expected.contains(it, ignoreCase = true) }
                         if (!explicitLike || !verifiedLikedState) {
@@ -128,21 +131,15 @@ object UniversalVisibleTaskPlanner {
                     if (target.isNotBlank() || value.isNotBlank()) {
                         return Result(error = "Navigation step में target/value नहीं होना चाहिए।")
                     }
-                    val navigationIntent = when (action) {
-                        OperatorActionType.BACK -> listOf("back", "go back", "वापस", "पीछे जाए").any {
-                            userCommand.contains(it, ignoreCase = true)
-                        }
-                        OperatorActionType.HOME -> listOf("home", "होम", "मुख्य स्क्रीन", "होम स्क्रीन").any {
-                            userCommand.contains(it, ignoreCase = true)
-                        }
-                        OperatorActionType.SCROLL_FORWARD -> listOf("scroll down", "scroll forward", "नीचे स्क्रॉल", "आगे स्क्रॉल").any {
-                            userCommand.contains(it, ignoreCase = true)
-                        }
-                        OperatorActionType.SCROLL_BACKWARD -> listOf("scroll up", "scroll back", "ऊपर स्क्रॉल", "पीछे स्क्रॉल").any {
-                            userCommand.contains(it, ignoreCase = true)
-                        }
-                        else -> false
+                    val navigationVerbs = when (action) {
+                        OperatorActionType.BACK -> listOf("back", "go back", "वापस", "पीछे जाए")
+                        OperatorActionType.HOME -> listOf("home", "होम", "मुख्य स्क्रीन", "होम स्क्रीन")
+                        OperatorActionType.SCROLL_FORWARD -> listOf("scroll down", "scroll forward", "नीचे स्क्रॉल", "आगे स्क्रॉल")
+                        OperatorActionType.SCROLL_BACKWARD -> listOf("scroll up", "scroll back", "ऊपर स्क्रॉल", "पीछे स्क्रॉल")
+                        else -> emptyList()
                     }
+                    val navigationIntent = navigationVerbs.any { userCommand.contains(it, ignoreCase = true) } &&
+                        !hasNegatedIntent(userCommand, navigationVerbs)
                     if (!navigationIntent) {
                         return Result(error = "यह navigation action user command में स्पष्ट नहीं है; अतिरिक्त navigation रोकी गई।")
                     }
@@ -212,7 +209,7 @@ object UniversalVisibleTaskPlanner {
                 listOf("publish", "post", "submit", "प्रकाशित", "जमा", "सबमिट")
             else -> listOf("delete", "remove", "pay", "transfer", "purchase", "buy", "publish", "post", "submit", "confirm")
         }
-        return verbs.any { command.contains(it, ignoreCase = true) }
+        return !hasNegatedIntent(command, verbs) && verbs.any { command.contains(it, ignoreCase = true) }
     }
 
     private fun isExplicitSendSequence(
@@ -223,9 +220,9 @@ object UniversalVisibleTaskPlanner {
     ): Boolean {
         val sendLabels = setOf("send", "send message", "भेजें", "भेजो", "सेंड")
         if (sendTarget.lowercase().trim() !in sendLabels) return false
-        val explicitVerb = listOf("send", "भेजो", "भेजना", "भेजें", "सेंड").any {
-            command.contains(it, ignoreCase = true)
-        }
+        val sendVerbs = listOf("send", "भेजो", "भेजना", "भेजें", "सेंड")
+        val explicitVerb = sendVerbs.any { command.contains(it, ignoreCase = true) } &&
+            !hasNegatedIntent(command, sendVerbs)
         if (!explicitVerb || expected.isBlank()) return false
         val messageWasTyped = previous.any {
             it.action == OperatorActionType.TYPE_TEXT && it.value.isNotBlank() &&
@@ -238,6 +235,28 @@ object UniversalVisibleTaskPlanner {
                 containsMention(command, it.target)
         }
         return messageWasTyped && explicitRecipientWasSelected
+    }
+
+    private fun hasNegatedIntent(command: String, verbs: List<String>): Boolean {
+        val normalized = command.lowercase(Locale.ROOT)
+        for (verb in verbs) {
+            val needle = verb.lowercase(Locale.ROOT)
+            if (needle.isBlank()) continue
+            var from = 0
+            while (from < normalized.length) {
+                val index = normalized.indexOf(needle, from)
+                if (index < 0) break
+                val prefix = normalized.substring(maxOf(0, index - 48), index)
+                val suffix = normalized.substring(index + needle.length, minOf(normalized.length, index + needle.length + 24))
+                val negatedBefore = Regex("""(?is)(?:\b(?:do\s+not|don't|dont|never|avoid|without|not)\b|मत|ना|नहीं)[\s\p{Punct}]*$""")
+                    .containsMatchIn(prefix)
+                val negatedAfter = Regex("""(?is)^\s*(?:not\b|never\b|मत|ना|नहीं)""")
+                    .containsMatchIn(suffix)
+                if (negatedBefore || negatedAfter) return true
+                from = index + needle.length
+            }
+        }
+        return false
     }
 
     private fun containsMention(command: String, target: String): Boolean =
