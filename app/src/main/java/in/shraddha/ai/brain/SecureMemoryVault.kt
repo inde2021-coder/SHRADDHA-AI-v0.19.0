@@ -56,7 +56,7 @@ class SecureMemoryVault(context: Context) {
     @Synchronized fun loadSlot(slot: String): Result<String> = runCatching {
         require(validSlot(slot)) { "Invalid secure memory slot" }
         val stored = prefs.getString("slot_$slot", null)
-        val legacy = if (stored == null && slot == "memory") prefs.getString("memory", null) else null
+        val legacy = if (slot == "memory") prefs.getString("memory", null) else null
         val payload = stored ?: legacy ?: return@runCatching ""
         val parts = payload.split('.', limit = 2)
         require(parts.size == 2) { "Vault data is invalid" }
@@ -73,8 +73,8 @@ class SecureMemoryVault(context: Context) {
             try {
                 val plaintext = String(clear, Charsets.UTF_8)
                 // One-time migration from the original pre-slot memory preference.
-                if (stored == null && legacy != null && slot == "memory") {
-                    saveSlot("memory", plaintext).getOrThrow()
+                if (legacy != null && slot == "memory") {
+                    if (stored == null) saveSlot("memory", plaintext).getOrThrow()
                     check(prefs.edit().remove("memory").commit()) { "Secure memory was migrated but legacy cleanup failed." }
                 }
                 plaintext
