@@ -23,10 +23,11 @@ class LanguageRuntimeTests(unittest.TestCase):
         with self.assertRaises(LanguageRuntimeError):
             IndicConformerRuntime("sa")
 
-    def test_unverified_sanskrit_translation_is_not_advertised(self):
-        self.assertIn("hi", SUPPORTED_TRANSLATION)
-        self.assertIn("mr", SUPPORTED_TRANSLATION)
-        self.assertNotIn("sa", SUPPORTED_TRANSLATION)
+    def test_sanskrit_hindi_marathi_english_translation_routes_are_advertised(self):
+        self.assertEqual(SUPPORTED_TRANSLATION["hi"], "hin_Deva")
+        self.assertEqual(SUPPORTED_TRANSLATION["mr"], "mar_Deva")
+        self.assertEqual(SUPPORTED_TRANSLATION["sa"], "san_Deva")
+        self.assertEqual(SUPPORTED_TRANSLATION["en"], "eng_Latn")
         self.assertNotIn("pav", SUPPORTED_TRANSLATION)
 
     def test_voice_synthesis_requires_explicit_owner_consent(self):
