@@ -13,6 +13,8 @@ import okio.ByteString
 import org.json.JSONObject
 import org.json.JSONArray
 import java.util.concurrent.TimeUnit
+import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicLong
 
@@ -547,6 +549,36 @@ object DeviceLinkManager {
         }
     }
 
+    private fun stableVoiceSocialRequestId(platform: String, exactText: String): Pair<String, String> {
+        val context = appContext ?: error("App context is unavailable; social publish was not submitted.")
+        val fingerprint = MessageDigest.getInstance("SHA-256")
+            .digest((platform + "\u0000" + exactText).toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
+        val preferences = context.getSharedPreferences("social_publish_replay_guard", android.content.Context.MODE_PRIVATE)
+        val key = "voice_request_$fingerprint"
+        synchronized(DeviceLinkManager) {
+            val existing = preferences.getString(key, null)
+            if (!existing.isNullOrBlank()) return existing to key
+            val created = UUID.randomUUID().toString().replace("-", "")
+            check(preferences.edit().putString(key, created).commit()) {
+                "Could not persist the social request ID safely; no post was submitted."
+            }
+            return created to key
+        }
+    }
+
+    private fun clearVoiceSocialRequestId(key: String, requestId: String) {
+        val context = appContext ?: return
+        val preferences = context.getSharedPreferences("social_publish_replay_guard", android.content.Context.MODE_PRIVATE)
+        synchronized(DeviceLinkManager) {
+            if (preferences.getString(key, null) == requestId) {
+                check(preferences.edit().remove(key).commit()) {
+                    "The accepted social publish receipt could not clear its local replay key."
+                }
+            }
+        }
+    }
+
     fun publishSocialPost(
         baseUrl: String,
         gatewayToken: String,
@@ -555,6 +587,7 @@ object DeviceLinkManager {
         userConfirmed: Boolean,
         confirmedPlatform: String,
         confirmedText: String,
+        firebaseIdToken: String,
         onCall: ((Call) -> Unit)? = null,
         done: (Result<String>) -> Unit
     ): Call? {
@@ -572,15 +605,39 @@ object DeviceLinkManager {
             "bluesky" -> 300
             "linkedin" -> 3000
             "telegram", "mastodon" -> 5000
+            "x" -> 280
             else -> 0
         }
         if (limit == 0 || exactText.isBlank() || characterLength > limit) {
             done(Result.failure(IllegalArgumentException("Unsupported platform or post length (limit: ${if (limit == 0) 0 else limit} characters)")))
             return null
         }
+        if (firebaseIdToken.isBlank() || firebaseIdToken.length > 8192) {
+            done(Result.failure(IllegalStateException("Sign in to the authorized Firebase owner account before social publishing.")))
+            return null
+        }
+        val (requestId, requestKey) = runCatching {
+            stableVoiceSocialRequestId(normalizedPlatform, exactText)
+        }.getOrElse {
+            done(Result.failure(it))
+            return null
+        }
         val body = JSONObject().put("platform", normalizedPlatform).put("text", exactText)
-            .put("preview", exactText).put("confirmed", true)
-        return postAuthenticated(baseUrl, "/api/social/publish", gatewayToken, body, done, onCall)
+            .put("preview", exactText).put("confirmed", true).put("requestId", requestId)
+        return postAuthenticated(
+            baseUrl, "/api/social/publish", gatewayToken, body,
+            done = { response ->
+                response.onSuccess { raw ->
+                    val accepted = runCatching { JSONObject(raw) }.getOrNull()
+                    if (accepted?.optBoolean("ok") == true && accepted.optString("platform") == normalizedPlatform) {
+                        runCatching { clearVoiceSocialRequestId(requestKey, requestId) }
+                    }
+                }
+                done(response)
+            },
+            onCall = onCall,
+            extraHeaders = mapOf("X-Firebase-ID-Token" to firebaseIdToken)
+        )
     }
 
     fun providerStatus(baseUrl: String, gatewayToken: String, done: (Result<String>) -> Unit) {
@@ -624,7 +681,8 @@ object DeviceLinkManager {
         gatewayToken: String,
         body: JSONObject,
         done: (Result<String>) -> Unit,
-        onCall: ((Call) -> Unit)? = null
+        onCall: ((Call) -> Unit)? = null,
+        extraHeaders: Map<String, String> = emptyMap()
     ): Call? {
         if (!onlineAiAllowed()) {
             done(Result.failure(IllegalStateException("Online AI permission is off. Cloud request was blocked.")))
@@ -635,6 +693,12 @@ object DeviceLinkManager {
         val builder = Request.Builder().url("$safeBaseUrl$path")
             .post(body.toString().toRequestBody("application/json".toMediaType()))
         if (gatewayToken.isNotBlank()) builder.header("Authorization", "Bearer $gatewayToken")
+        extraHeaders.forEach { (name, value) ->
+            require(name.matches(Regex("[A-Za-z0-9-]{1,80}")) && value.isNotBlank() && value.length <= 8192) {
+                "Invalid additional authenticated request header."
+            }
+            builder.header(name, value)
+        }
         val call = requestClient.newCall(builder.build())
         enqueueOnlineAiCall(call, done, onCall) { response, raw ->
             if (!response.isSuccessful) Result.failure(IllegalStateException(runCatching {
