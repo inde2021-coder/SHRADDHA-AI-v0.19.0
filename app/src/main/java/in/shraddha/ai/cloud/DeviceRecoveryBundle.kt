@@ -134,10 +134,27 @@ object DeviceRecoveryBundle {
         val oldMirrorMemory = localMemoryPrefs.getString("notes", "").orEmpty()
         val oldGraphPrefs = graphPrefs.all.toMap()
 
+        val safeRecords = parsed.records.mapValues { (key, rawValue) ->
+            if (!key.startsWith("workflow_checkpoint_")) rawValue
+            else {
+                val checkpoint = JSONObject(rawValue)
+                if (checkpoint.optString("state") == "EXECUTING") {
+                    // An in-flight UI action may have completed before the old device stopped.
+                    // Do not make that checkpoint resumable on the replacement device.
+                    checkpoint.put("state", "FAILED")
+                        .put("updatedAt", System.currentTimeMillis())
+                        .put("expectedText", "")
+                        .put("beforeScreenFingerprint", "")
+                        .put("expectedTextAbsentBefore", false)
+                }
+                checkpoint.toString()
+            }
+        }
+
         try {
             // Recovery must not leave an old live microphone session running against replaced state.
             VoiceSessionManager.stop()
-            store.replaceAllWithPrefixes(parsed.records, prefixes).getOrThrow()
+            store.replaceAllWithPrefixes(safeRecords, prefixes).getOrThrow()
             check(writeProject(projectPrefs, parsed.activeProject)) { "Could not restore active project preferences" }
             check(writeTwin(twinPrefs, parsed.digitalTwin)) { "Could not restore digital twin preferences" }
             graphStore.save(restoredGraph).getOrThrow()
