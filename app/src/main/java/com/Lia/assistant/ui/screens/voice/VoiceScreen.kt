@@ -293,7 +293,7 @@ fun VoiceScreen(
                                     enabled = localVoiceStatus.ready && !isActive && !isPreviewingShraddhaVoice,
                                     type = NovaButtonType.SECONDARY
                                 )
-    
+
                             }
                         }                        }
                     }
