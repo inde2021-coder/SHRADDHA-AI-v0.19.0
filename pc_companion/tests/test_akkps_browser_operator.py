@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
-from pc_companion.akkps_browser_operator import AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id, _is_approved_akkps_api_url, _repeater_row_shape_unchanged, _pending_boundary_reopen_matches, _pending_boundary_upload_matches, _pending_document_upload_is_fresh, boundary_reopen_persistence_verified
+from pc_companion.akkps_browser_operator import AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _safe_runner_navigation_entry, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id, _is_approved_akkps_api_url, _repeater_row_shape_unchanged, _pending_boundary_reopen_matches, _pending_boundary_upload_matches, _pending_document_upload_is_fresh, boundary_reopen_persistence_verified
 
 
 class AkkpsBrowserOperatorTests(unittest.TestCase):
@@ -158,6 +158,26 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
                     "https://www.akkps.ngo/runner", "https://www.akkps.ngo/runner/farmers"):
             with self.subTest(url=url):
                 self.assertEqual(validate_runner_url(url), url)
+
+    def test_live_dashboard_navigation_discovers_unlisted_runner_modules_safely(self):
+        entry = _safe_runner_navigation_entry(
+            "Village Mapping", "https://www.akkps.ngo/runner/village-mapping",
+            "https://www.akkps.ngo/runner"
+        )
+        self.assertEqual(entry, ("Village Mapping", "https://www.akkps.ngo/runner/village-mapping"))
+        self.assertIsNone(_safe_runner_navigation_entry(
+            "Admin", "https://www.akkps.ngo/runner/admin", "https://www.akkps.ngo/runner"
+        ))
+        self.assertIsNone(_safe_runner_navigation_entry(
+            "OTP 123456", "https://www.akkps.ngo/runner/village-mapping", "https://www.akkps.ngo/runner"
+        ))
+        self.assertIsNone(_safe_runner_navigation_entry(
+            "Village Mapping", "https://evil.example/runner/village-mapping", "https://www.akkps.ngo/runner"
+        ))
+        self.assertEqual(
+            validate_runner_url("https://www.akkps.ngo/runner/village-mapping"),
+            "https://www.akkps.ngo/runner/village-mapping"
+        )
 
     def test_runner_navigation_rejects_admin_and_traversal(self):
         for url in ("https://www.akkps.ngo/admin", "https://www.akkps.ngo/coordinator/plots",
