@@ -18,7 +18,6 @@ class RemoteActionResultPolicyTest {
             evidenceAccepted = true,
             companionResult = "Browser DOM changed and record ID appeared.",
             reportedOutcome = "SUCCESS",
-            requestedAutomaticRetry = true
         )
         assertFalse(acceptedEvidence.success)
         assertEquals("REVIEW_REQUIRED", acceptedEvidence.outcome)
