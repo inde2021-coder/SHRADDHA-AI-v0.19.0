@@ -41,6 +41,7 @@ import com.Lia.assistant.ui.screens.profile.ProfileScreen
 import com.Lia.assistant.ui.screens.plugins.PluginManagerScreen
 import com.Lia.assistant.ui.screens.social.SocialPublishingScreen
 import com.Lia.assistant.ui.screens.social.YouTubePublishScreen
+import com.Lia.assistant.ui.screens.appbuilder.AppBuilderStudioScreen
 import com.Lia.assistant.ui.screens.cad.CadExportScreen
 import com.Lia.assistant.ui.screens.phone.PhoneCallAgentScreen
 import com.Lia.assistant.ui.screens.phone.CommunicationHubScreen
@@ -151,6 +152,7 @@ fun NovaApp(appState: NovaAppState) {
                     composable("social_publisher") { SocialPublishingScreen(navController) }
                     composable("youtube_publisher") { YouTubePublishScreen(navController) }
                     composable("cad_export") { CadExportScreen(navController) }
+                    composable("app_builder") { AppBuilderStudioScreen() }
 
                     // Flavor-specific routes (e.g. accessibility disclosure in direct)
                     registerAccessibilityDisclosureRoute(navController)
