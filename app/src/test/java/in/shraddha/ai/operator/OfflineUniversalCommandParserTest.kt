@@ -13,6 +13,8 @@ class OfflineUniversalCommandParserTest {
     @Test fun parsesHindiAndHinglishAppLaunch() {
         assertEquals("WhatsApp", OfflineUniversalCommandParser.parse("WhatsApp खोलो").step?.target)
         assertEquals("YouTube", OfflineUniversalCommandParser.parse("YouTube chalu karo").step?.target)
+        assertEquals("Chrome", OfflineUniversalCommandParser.parse("open app Chrome").step?.target)
+        assertEquals("Chrome", OfflineUniversalCommandParser.parse("Chrome खोल दो").step?.target)
     }
 
     @Test fun rejectsAmbiguousOrDangerousCommands() {
