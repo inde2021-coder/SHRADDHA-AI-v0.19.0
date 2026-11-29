@@ -13,6 +13,7 @@ import { validatePublishIntent, assertSocialPublisherOwner } from './social-publ
 import { validateMessageSendIntent } from './message-send-policy.js';
 import { createDurableMessageReplayGuard } from './message-send-store.js';
 import { publishSocialPost } from './social-publisher.js';
+import { createXOAuthManager } from './x-oauth.js';
 import { isValidSocialPublishRequestId, socialPublishFingerprint } from './social-publish-replay.js';
 import { createSocialScheduler } from './social-scheduler.js';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
@@ -88,6 +89,19 @@ function socialScheduler() {
     collection: db.collection('socialScheduledPosts'),
     publish: async body => publishSocialPost(body, validatePublishIntent(body))
   });
+}
+
+let xOAuthManagerInstance;
+function xOAuthManager() {
+  if (xOAuthManagerInstance) return xOAuthManagerInstance;
+  const { db } = getSocialAdmin();
+  xOAuthManagerInstance = createXOAuthManager({
+    collection: db.collection('socialOAuthConnections'),
+    clientId: process.env.X_OAUTH_CLIENT_ID || '',
+    redirectUri: process.env.X_OAUTH_REDIRECT_URI || '',
+    encryptionKey: process.env.X_OAUTH_ENCRYPTION_KEY || ''
+  });
+  return xOAuthManagerInstance;
 }
 
 function callHistoryStore() {
@@ -528,9 +542,45 @@ const server = http.createServer(async (req, res) => {
         return json(res, 400, { error: String(error?.message || 'Plugin action authorization failed').slice(0, 240) });
       }
     }
+    if (req.method === 'POST' && req.url === '/api/social/x/oauth/start') {
+      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      let uid;
+      try { uid = await authorizedSocialPublisherUid(req); }
+      catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Social publisher authorization failed').slice(0, 240) }); }
+      try { return json(res, 200, xOAuthManager().start(uid)); }
+      catch (error) { return json(res, error.statusCode || 503, { error: String(error.message || 'X OAuth could not start').slice(0, 240) }); }
+    }
+    if (req.method === 'POST' && req.url === '/api/social/x/oauth/status') {
+      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      let uid;
+      try { uid = await authorizedSocialPublisherUid(req); }
+      catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Social publisher authorization failed').slice(0, 240) }); }
+      try { return json(res, 200, await xOAuthManager().status(uid)); }
+      catch (error) { return json(res, error.statusCode || 503, { error: String(error.message || 'X OAuth status unavailable').slice(0, 240) }); }
+    }
+    if (req.method === 'POST' && req.url === '/api/social/x/oauth/disconnect') {
+      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      let uid;
+      try { uid = await authorizedSocialPublisherUid(req); }
+      catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Social publisher authorization failed').slice(0, 240) }); }
+      try { return json(res, 200, await xOAuthManager().disconnect(uid)); }
+      catch (error) { return json(res, error.statusCode || 503, { error: String(error.message || 'X OAuth disconnect failed').slice(0, 240) }); }
+    }
+    if (req.method === 'GET' && req.url.startsWith('/api/social/x/oauth/callback')) {
+      const callbackUrl = new URL(req.url, 'https://shraddha.invalid');
+      try {
+        await xOAuthManager().complete(callbackUrl.searchParams.get('code'), callbackUrl.searchParams.get('state'));
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+        return res.end('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shraddha AI • X connected</title></head><body style="font-family:system-ui;padding:32px;background:#100d20;color:#fff"><h2>X account connected</h2><p>You can return to Shraddha AI and tap CHECK CONNECTION.</p></body></html>');
+      } catch (error) {
+        res.writeHead(400, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+        return res.end('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>X connection failed</title></head><body style="font-family:system-ui;padding:32px;background:#100d20;color:#fff"><h2>X connection failed</h2><p>' + String(error.message || 'Please return to Shraddha AI and try again.').replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch])) + '</p></body></html>');
+      }
+    }
     if (req.method === 'POST' && req.url === '/api/social/publish') {
       if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
-      try { await authorizedSocialPublisherUid(req); }
+      let socialOwnerUid;
+      try { socialOwnerUid = await authorizedSocialPublisherUid(req); }
       catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Social publisher authorization failed').slice(0, 240) }); }
       const body = await readBody(req, 12 * 1024 * 1024);
       let intent;
@@ -562,7 +612,10 @@ const server = http.createServer(async (req, res) => {
         duplicate: true, reason: claim.reason
       });
       try {
-        const published = await publishSocialPost(body, intent);
+        const publishEnv = intent.platform === 'x'
+          ? { ...process.env, X_USER_ACCESS_TOKEN: await xOAuthManager().accessToken(socialOwnerUid) }
+          : process.env;
+        const published = await publishSocialPost(body, intent, publishEnv);
         try {
           const receiptSaved = await replayGuard.markSent(requestId, fingerprint);
           if (!receiptSaved) {
