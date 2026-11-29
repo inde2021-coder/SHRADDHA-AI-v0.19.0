@@ -254,7 +254,6 @@ object UniversalVisibleTaskPlanner {
             it.action == OperatorActionType.TYPE_TEXT && it.value.isNotBlank() &&
                 it.value == expected && command.contains(it.value, ignoreCase = true)
         }
-        val navigationLabels = setOf("chats", "search", "messages", "contacts", "खोज", "चैट", "संदेश")
         val explicitRecipientWasSelected = explicitSendRecipient(command, previous, expected) != null
         return messageWasTyped && explicitRecipientWasSelected
     }
