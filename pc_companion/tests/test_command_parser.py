@@ -22,7 +22,7 @@ class AndroidCommandParserTests(unittest.TestCase):
             "type my one time password 123", "type security code 1234",
             "type UPI PIN 1234", "टाइप करो ओटीपी 123456",
             "लिखो सुरक्षा कोड 1234", "लिख दो पासकोड 1234",
-            "type o\\u200btp 123456", "type o t p 123456",
+            "type o\u200btp 123456", "type o t p 123456",
             "type p a s s w o r d 123", "type U P I PIN 1234",
         ):
             with self.subTest(command=command), self.assertRaises(ValueError):
