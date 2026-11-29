@@ -91,7 +91,7 @@ class MainBrainSchedulerStore(context: Context) {
     /** Portable export of offline task metadata; device encryption keys are never exported. */
     @Synchronized
     fun exportForBackup(): Result<JSONArray> = runCatching {
-        JSONArray().apply {
+        val backup = JSONArray().apply {
             load().forEach { item ->
                 put(JSONObject()
                     .put("id", item.task.id)
@@ -104,6 +104,8 @@ class MainBrainSchedulerStore(context: Context) {
                     .put("error", item.error ?: JSONObject.NULL))
             }
         }
+        validateBackup(backup).getOrThrow()
+        backup
     }
 
     @Synchronized
