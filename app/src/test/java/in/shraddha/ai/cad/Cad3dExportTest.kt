@@ -118,7 +118,7 @@ class Cad3dExportTest {
         val scaled = Cad3dExport.scale(box, 2.0, 1.0, 0.5).getOrThrow()
         assertEquals(2.0, scaled.vertices[1].x, 1.0e-9)
         val rotated = Cad3dExport.rotate(box, 'z', 90.0).getOrThrow()
-        assertEquals(1.0, rotated.vertices[0].y, 1.0e-9)
+        assertEquals(1.0, rotated.vertices[0].x, 1.0e-9)
         assertTrue(Cad3dExport.scale(box, 0.0, 1.0, 1.0).isFailure)
         assertTrue(Cad3dExport.createCylinder("Bad", 1.0, 1.0, 4).isFailure)
     }
