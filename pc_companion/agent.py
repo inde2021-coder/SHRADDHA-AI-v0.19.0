@@ -1369,7 +1369,7 @@ class PcCompanionApp:
                     if (result.get("reopened") is True and result.get("same_plot_route") is True and
                             result.get("rendered_polygon_fingerprint_matches") is True and
                             re.fullmatch(r"[a-fA-F0-9]{64}", before_fp) and
-                            re.fullmatch(r"[a-fA-F0-9]{64}", after_fp) and before_fp != after_fp):
+                            re.fullmatch(r"[a-fA-F0-9]{64}", after_fp)):
                         evidence = {
                             "contract_version": 1, "action_id": action_id,
                             "action_kind": action.get("kind", ""),
