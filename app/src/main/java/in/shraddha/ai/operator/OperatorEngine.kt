@@ -106,7 +106,7 @@ class OperatorEngine(
             return false
         }
         if (step.action == OperatorActionType.CLICK_TEXT &&
-            step.target.trim().lowercase(java.util.Locale.ROOT) in setOf("send", "send message", "भेजें", "भेजो", "सेंड")) {
+            step.target.trim().lowercase(java.util.Locale.ROOT).let { label -> label in setOf("send", "send message", "भेजें", "भेजो", "सेंड") || label.contains("send") || label.contains("भेज") || label.contains("सेंड") }) {
             if (!step.explicitlyAuthorizedByUser ||
                 !OperatorPostconditionPolicy.hasUniqueVisibleContext(before, step.requiredContextText)) {
                 emit(OperatorEvent(OperatorTaskState.FAILED,
