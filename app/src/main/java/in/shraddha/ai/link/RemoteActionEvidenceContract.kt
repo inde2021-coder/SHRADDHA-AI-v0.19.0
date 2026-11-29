@@ -59,6 +59,8 @@ internal object RemoteActionEvidenceContract {
             recordId = raw.optString("record_id"),
             parentRecordId = raw.optString("parent_record_id")
         )
+        val now = System.currentTimeMillis()
+        val evidenceTimeFresh = evidence.observedAtEpochMs in (now - 10 * 60 * 1000L)..(now + 2 * 60 * 1000L)
         val approvedTarget = runCatching {
             val uri = URI(evidence.targetApplication)
             uri.scheme.equals("https", ignoreCase = true) &&
@@ -72,7 +74,7 @@ internal object RemoteActionEvidenceContract {
                 it.actionKind == expectedActionKind && it.actionKind.length in 1..32 &&
                 it.targetApplication.length in 1..200 && it.targetWindow.length in 1..240 &&
                 it.source in allowedSources && it.kind in allowedKinds &&
-                it.observedAtEpochMs > 0L &&
+                evidenceTimeFresh &&
                 fingerprintPattern.matches(it.beforeFingerprint) &&
                 fingerprintPattern.matches(it.afterFingerprint) &&
                 (it.beforeFingerprint != it.afterFingerprint || it.kind == "POST_RELOAD_STATE_CONFIRMED") &&
