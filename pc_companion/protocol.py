@@ -2,6 +2,7 @@
 import json
 import math
 import re
+import urllib.parse
 
 _ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow"}
 _ALLOWED_CHORDS = {"enter", "escape", "tab", "ctrl+c", "ctrl+f", "ctrl+z", "alt+tab", "alt+left", "alt+right", "ctrl+s", "ctrl+a", "ctrl+v", "ctrl+x", "shift+tab"}
@@ -261,7 +262,15 @@ def valid_remote_action_evidence(evidence, action_id, action_kind):
         return False
     if not isinstance(window, str) or not 1 <= len(window.strip()) <= 240:
         return False
-    if source not in {"windows_accessibility", "windows_browser_dom"}:
+    if source != "windows_browser_dom":
+        return False
+    try:
+        parsed_target = urllib.parse.urlparse(target)
+        if (parsed_target.scheme != "https" or parsed_target.hostname not in {"akkps.ngo", "www.akkps.ngo"} or
+                parsed_target.port not in (None, 443) or parsed_target.username or parsed_target.password or
+                not (parsed_target.path == "/runner" or parsed_target.path.startswith("/runner/"))):
+            return False
+    except ValueError:
         return False
     if kind not in {
         "VISIBLE_STATE_CHANGED", "MESSAGE_VISIBLE_IN_TARGET", "SENT_ITEM_VISIBLE",
