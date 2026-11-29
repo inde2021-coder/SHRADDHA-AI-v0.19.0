@@ -110,8 +110,9 @@ class ReminderBootReceiver : BroadcastReceiver() {
             val taskRecords = (0 until tasks.length()).map { index ->
                 tasks.getJSONObject(index).also { task ->
                     val taskId = task.optLong("id")
-                    require(taskId > 0L && seenTaskIds.add(taskId)) {
-                        "Reminder contains an invalid or duplicate task ID."
+                    val dueAt = task.optLong("dueAt", 0L)
+                    require(taskId > 0L && seenTaskIds.add(taskId) && dueAt > 0L) {
+                        "Reminder contains an invalid or duplicate task ID or due time."
                     }
                 }
             }
