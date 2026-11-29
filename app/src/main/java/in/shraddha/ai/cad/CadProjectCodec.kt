@@ -23,7 +23,7 @@ object CadProjectCodec {
                 mesh.triangles.forEach { put(JSONArray().put(it.a).put(it.b).put(it.c)) }
             })
             .toString()
-        require(json.length() <= MAX_DOCUMENT_CHARS) { "CAD project exceeds the 16 MiB project-file limit." }
+        require(json.length <= MAX_DOCUMENT_CHARS) { "CAD project exceeds the 16 MiB project-file limit." }
         json
     }
 
