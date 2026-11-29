@@ -269,13 +269,22 @@ object DeviceLinkManager {
                             }
                             when (kind) {
                                 "remote_action" -> {
+                                    val actionFields = linkedMapOf<String, Any?>()
+                                    val keys = payload.keys()
+                                    while (keys.hasNext()) {
+                                        val key = keys.next()
+                                        val value = payload.opt(key)
+                                        actionFields[key] = if (value == JSONObject.NULL) null else value
+                                    }
+                                    val validAction = RemoteActionRequestPolicy.isValid(actionFields)
                                     val replayContext = appContext
-                                    val replayClaimed = replayContext != null &&
+                                    val replayClaimed = validAction && actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) &&
+                                        replayContext != null &&
                                         remoteActionReplayGuard.claimPersisted(replayContext, peerId, actionId)
-                                    if (payload.optString("kind").isNotBlank() && replayClaimed) {
+                                    if (replayClaimed) {
                                         onRemoteActionWithId?.invoke(peerId, actionId, payload)
                                     } else {
-                                        onStatus?.invoke("Duplicate or invalid remote action blocked.")
+                                        onStatus?.invoke("Duplicate, malformed, or unsupported remote action blocked.")
                                     }
                                 }
                                 "remote_action_result" -> {
