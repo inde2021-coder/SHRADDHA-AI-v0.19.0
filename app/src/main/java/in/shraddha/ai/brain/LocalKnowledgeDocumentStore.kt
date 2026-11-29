@@ -338,7 +338,9 @@ class LocalKnowledgeDocumentStore(context: Context) {
     /** Exports user-imported documents only; signed APK curriculum remains app-owned. */
     @Synchronized
     fun exportPersonalDocuments(): Result<List<Document>> = runCatching {
-        listDocuments().getOrThrow().filterNot { it.id.startsWith("curriculum_") }
+        listDocuments().getOrThrow()
+            .filterNot { it.id.startsWith("curriculum_") }
+            .also { validatePersonalDocuments(it).getOrThrow() }
     }
 
     /**
