@@ -125,6 +125,7 @@ object DeviceLinkManager {
         @Volatile var result: RemoteActionResult? = null
     }
     private val pendingRemoteActions = ConcurrentHashMap<String, PendingRemoteAction>()
+    private val pendingTranslations = ConcurrentHashMap<String, String>()
 
     data class PairedDeviceSnapshot(val id: String, val name: String, val online: Boolean, val platform: String)
     private val pairedDeviceSnapshots = ConcurrentHashMap<String, PairedDeviceSnapshot>()
@@ -364,9 +365,23 @@ object DeviceLinkManager {
                                     onPeerMessage?.invoke(payload)
                                 }
                                 "translation_response" -> {
+                                    val requestId = msg.optString("requestId")
+                                    val expectedPeer = pendingTranslations[requestId]
+                                    val ok = payload.optBoolean("ok", false)
+                                    val validPayload = requestId.matches(Regex("[A-Za-z0-9_-]{12,64}")) &&
+                                        expectedPeer == peerId &&
+                                        if (ok) payload.optString("translation").isNotBlank() &&
+                                            payload.optString("translation").length <= 20000
+                                        else payload.optString("error").isNotBlank() &&
+                                            payload.optString("error").length <= 500
+                                    if (!validPayload) {
+                                        onStatus?.invoke("Unmatched or malformed offline translation response blocked.")
+                                        return
+                                    }
+                                    pendingTranslations.remove(requestId, peerId)
                                     payload.put("type", "translation_response").put("fromDeviceId", peerId)
                                         .put("fromDeviceName", msg.optString("fromDeviceName"))
-                                        .put("requestId", msg.optString("requestId"))
+                                        .put("requestId", requestId)
                                     onPeerMessage?.invoke(payload)
                                 }
                                 else -> onStatus?.invoke("Unsupported encrypted peer message blocked.")
@@ -1011,7 +1026,9 @@ object DeviceLinkManager {
         val requestId = UUID.randomUUID().toString().replace("-", "")
         val payload = JSONObject().put("text", cleanText).put("sourceLanguage", source)
             .put("targetLanguage", target).put("requestedAt", System.currentTimeMillis())
-        return if (sendEncryptedPeerMessage(targetDeviceId, "translation_request", payload, requestId)) requestId else null
+        pendingTranslations[requestId] = targetDeviceId
+        return if (sendEncryptedPeerMessage(targetDeviceId, "translation_request", payload, requestId)) requestId
+        else { pendingTranslations.remove(requestId); null }
     }
 
     fun setControlMode(masterOnly: Boolean): Boolean = socket?.send(JSONObject().put("type", "set_control_mode").put("mode", if (masterOnly) "master" else "mutual").toString()) == true
