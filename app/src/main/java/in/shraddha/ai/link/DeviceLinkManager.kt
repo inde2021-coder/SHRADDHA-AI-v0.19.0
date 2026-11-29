@@ -1035,7 +1035,12 @@ object DeviceLinkManager {
             source !in allowed || target !in allowed || source == target ||
             cleanText.contains(0.toChar())) return null
         val now = System.currentTimeMillis()
-        pendingTranslations.entries.removeIf { now - it.value.createdAt > 10 * 60_000L }
+        // Expire both stale and future-dated entries. A wall-clock rollback must not
+        // leave unusable requests occupying the bounded pending-request capacity.
+        pendingTranslations.entries.removeIf { entry ->
+            val age = now - entry.value.createdAt
+            age !in 0..TranslationResponsePolicy.MAX_PENDING_AGE_MS
+        }
         if (pendingTranslations.size >= 20) {
             onStatus?.invoke("Too many offline translation requests are pending. Wait for a response first.")
             return null
@@ -1052,7 +1057,10 @@ object DeviceLinkManager {
         if (peerDeviceId.isBlank() || !requestId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
         val pending = pendingTranslations[requestId] ?: return false
         val age = System.currentTimeMillis() - pending.createdAt
-        if (pending.peerId != peerDeviceId || age !in 0..TranslationResponsePolicy.MAX_PENDING_AGE_MS) return false
+        if (pending.peerId != peerDeviceId || age !in 0..TranslationResponsePolicy.MAX_PENDING_AGE_MS) {
+            pendingTranslations.remove(requestId, pending)
+            return false
+        }
         return pendingTranslations.remove(requestId, pending)
     }
 
