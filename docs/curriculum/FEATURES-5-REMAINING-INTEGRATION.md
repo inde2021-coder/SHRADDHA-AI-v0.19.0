@@ -162,3 +162,7 @@ This section supersedes earlier "remaining work" bullets where they conflict wit
 - Added Android Studio starter-project ZIP export with Gradle Kotlin DSL files, manifest, generated Compose screen, launcher Activity and README build steps.
 - Generated button actions currently show their action key in a Toast; app-specific business logic must still be wired before production. The ZIP is not a signed APK and does not include signing keys or a self-contained Gradle wrapper.
 - Export generation has unit coverage for expected project files and callback-name collision validation.
+
+
+### X media limits
+- The X API's documented one-shot upload supports images and GIFs; video uses the dedicated chunked v2 endpoints. This build limits binary payloads to 8 MiB and enforces X's 5 MiB image ceiling; the official GIF category can allow more, but the current app gateway intentionally stays below its own 8 MiB cap.
