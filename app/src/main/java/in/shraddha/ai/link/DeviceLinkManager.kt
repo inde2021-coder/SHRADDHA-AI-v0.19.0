@@ -279,6 +279,7 @@ object DeviceLinkManager {
                                     if (!actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) ||
                                         actionKind.isBlank() || actionKind.length > 32 ||
                                         !payload.has("ok") || !payload.has("result") ||
+                                        !RemoteActionResultPolicy.payloadKindMatches(actionKind, payload.optString("action_kind")) ||
                                         payload.optString("result").length > 14000) {
                                         onStatus?.invoke("Malformed remote action result blocked.")
                                         return
