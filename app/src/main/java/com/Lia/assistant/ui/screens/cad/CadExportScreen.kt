@@ -37,7 +37,7 @@ fun CadExportScreen(navController: NavController) {
     var snapEnabled by remember { mutableStateOf(false) }
     var snapStep by remember { mutableStateOf("1") }
     var cameraYaw by remember { mutableStateOf(45f) }
-    var status by remember { mutableStateOf("Create a primitive or import an OBJ model. Geometry stays on this device.") }
+    var status by remember { mutableStateOf("Create Box, Cylinder, Sphere or Cone primitives, or import an OBJ model. Geometry stays on this device.") }
 
     fun applyEdit(result: Result<CadMesh>) {
         result.onSuccess { next ->
@@ -190,6 +190,7 @@ fun CadExportScreen(navController: NavController) {
                     Button(onClick = { values()?.let { (x,y,z) -> applyEdit(Cad3dExport.createBox(modelName, x,y,z)) } }, enabled = !busy) { Text("Box") }
                     Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCylinder(modelName, r,h)) } }, enabled = !busy) { Text("Cylinder") }
                     Button(onClick = { values()?.let { (r,_,_) -> applyEdit(Cad3dExport.createSphere(modelName, r)) } }, enabled = !busy) { Text("Sphere") }
+                    Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCone(modelName, r,h)) } }, enabled = !busy) { Text("Cone") }
                 }
                 OutlinedButton(onClick = { openObj.launch(arrayOf("text/*", "application/octet-stream", "model/obj")) }, enabled = !busy) { Text("Import OBJ") }
                 OutlinedButton(onClick = { openProject.launch(arrayOf("application/json", "text/json", "text/plain")) }, enabled = !busy) { Text("Open CAD project") }
