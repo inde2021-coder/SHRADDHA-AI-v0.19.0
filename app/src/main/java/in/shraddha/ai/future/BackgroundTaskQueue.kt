@@ -34,6 +34,7 @@ object BackgroundTaskQueue {
 
     private const val UNIQUE_WORK_PREFIX = "shraddha-agent-"
     private const val LOG_TAG = "OfflineTaskHandoff"
+    private val SUPPORTED_OUTPUT_LANGUAGES = setOf("AUTO", "HI", "EN", "MR", "SA")
 
     fun enqueue(
         context: Context,
@@ -53,6 +54,7 @@ object BackgroundTaskQueue {
         budget: CouncilExecutionBudget = CouncilExecutionBudget()
     ): UUID {
         val cleanGoal = goal.trim()
+        val cleanLanguage = normalizeOutputLanguage(language)
         require(cleanGoal.isNotBlank() && cleanGoal.length <= 2000) { "Task must contain 1-2000 characters" }
         require(specialistCount in 1..5) { "Choose between one and five specialist agents" }
         require(budget.maxProviderCalls in (specialistCount + 4)..9) { "Provider-call budget must cover every council stage." }
@@ -75,7 +77,7 @@ object BackgroundTaskQueue {
                 payload = JSONObject().put("kind", "background_council")
                     .put(KEY_GOAL, cleanGoal)
                     .put(KEY_PROVIDER, providers.joinToString(","))
-                    .put(KEY_LANGUAGE, language.take(20))
+                    .put(KEY_LANGUAGE, cleanLanguage)
                     .put(KEY_SPECIALIST_COUNT, specialistCount)
                     .put(KEY_MAX_PROVIDER_CALLS, budget.maxProviderCalls)
                     .put(KEY_MAX_CALLS_PER_PROVIDER, budget.maxCallsPerProvider)
@@ -165,6 +167,14 @@ object BackgroundTaskQueue {
             )
             .addTag(TAG)
             .build()
+
+    internal fun normalizeOutputLanguage(language: String): String {
+        val normalized = language.trim().uppercase(java.util.Locale.ROOT)
+        require(normalized in SUPPORTED_OUTPUT_LANGUAGES) {
+            "Output language must be AUTO, HI, EN, MR or SA."
+        }
+        return normalized
+    }
 
     internal fun schedulerTaskId(workId: UUID): String =
         "bg_" + workId.toString().replace("-", "")
