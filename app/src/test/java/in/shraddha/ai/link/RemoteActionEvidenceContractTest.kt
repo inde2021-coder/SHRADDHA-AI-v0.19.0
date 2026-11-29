@@ -26,13 +26,14 @@ class RemoteActionEvidenceContractTest {
         .put("record_id", "boundary-456")
         .put("parent_record_id", "123"))
 
-    @Test fun evidenceRequirementIsLimitedToPortalWriteAndReloadOperations() {
+    @Test fun evidenceRequirementIncludesVerifiedMapToolActivation() {
         assertTrue(RemoteActionEvidenceContract.requiresTargetEvidence("upload_document"))
         assertTrue(RemoteActionEvidenceContract.requiresTargetEvidence("upload_boundary_kml"))
         assertTrue(RemoteActionEvidenceContract.requiresTargetEvidence("reopen_plot_after_boundary_upload"))
         assertTrue(RemoteActionEvidenceContract.requiresTargetEvidence("add_awd_row"))
         assertTrue(RemoteActionEvidenceContract.requiresTargetEvidence("fill_awd_row"))
         assertTrue(RemoteActionEvidenceContract.requiresTargetEvidence("autocomplete"))
+        assertTrue(RemoteActionEvidenceContract.requiresTargetEvidence("activate_map_tool"))
         assertFalse(RemoteActionEvidenceContract.requiresTargetEvidence("inspect_map"))
         assertFalse(RemoteActionEvidenceContract.requiresTargetEvidence("attach_document"))
     }
