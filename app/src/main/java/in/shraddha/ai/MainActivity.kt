@@ -3109,14 +3109,15 @@ class MainActivity : AppCompatActivity() {
                 if (!allowed || !sessionGranted) {
                     DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind,
                         if (!allowed) "DENIED: This phone's remote-control permission is OFF."
-                        else "DENIED: No active 5-minute remote-control session. Request permission first.")
+                        else "DENIED: No active 5-minute remote-control session. Request permission first.",
+                        ok = false)
                     return@post
                 }
                 android.app.AlertDialog.Builder(this@MainActivity)
                     .setTitle("Approve remote action?")
                     .setMessage("From paired device: ${peerNames[fromDeviceId] ?: fromDeviceId}\n\nAction: $description\n\nOnly this action runs after your approval.")
                     .setNegativeButton("Deny") { _, _ ->
-                        DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, "DENIED_BY_USER: No action was executed.")
+                        DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, "DENIED_BY_USER: No action was executed.", ok = false)
                         runCatching { `in`.shraddha.ai.future.LocalAuditTrail(appContext).append("remote_control", "action_denied", "kind=$kind; source_device_redacted") }
                     }
                     .setPositiveButton("Approve this action") { _, _ ->
@@ -3131,7 +3132,7 @@ class MainActivity : AppCompatActivity() {
                         val before = if (stillAllowed) ShraddhaAccessibilityService.captureVisibleScreen() else null
                         val executed = stillAllowed && ShraddhaAccessibilityService.applyRemoteAction(action)
                         if (!executed) {
-                            DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, "FAILED: Accessibility permission, target app, or action unavailable.")
+                            DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, "FAILED: Accessibility permission, target app, or action unavailable.", ok = false)
                             runCatching { `in`.shraddha.ai.future.LocalAuditTrail(appContext).append("remote_control", "action_failed", "kind=$kind; source_device_redacted") }
                         } else {
                             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
@@ -3152,13 +3153,14 @@ class MainActivity : AppCompatActivity() {
                                 val evidence = if (after != null) {
                                     "$verification; accessibility_dispatch_accepted=true; app=${after.packageName.take(120)}; previous_app=${before?.packageName.orEmpty().take(120)}; added_text=$added; removed_text=$removed; current_visible_text=$visible"
                                 } else "OUTCOME_UNVERIFIED: screen observation unavailable; accessibility dispatch was accepted but the actual UI result is unknown."
-                                DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, evidence)
+                                DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, evidence,
+                                    ok = verification == "VISIBLE_UI_CHANGE_DETECTED")
                                 status.text = "Remote $kind: $verification."
                                 runCatching { `in`.shraddha.ai.future.LocalAuditTrail(appContext).append("remote_control", "action_result_observed", "kind=$kind; source_device_redacted; screen_observed=${after != null}") }
                             }, 900L)
                         }
                     }
-                    .setOnCancelListener { DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, "DISMISSED: No action was executed.") }
+                    .setOnCancelListener { DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, "DISMISSED: No action was executed.", ok = false) }
                     .show()
             }
         }
