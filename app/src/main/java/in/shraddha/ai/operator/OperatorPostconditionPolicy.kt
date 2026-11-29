@@ -37,23 +37,14 @@ object OperatorPostconditionPolicy {
             return before.packageName != after.packageName && exactAttachment
         }
         if (step.explicitlyAuthorizedByUser && isSendTarget(step.target)) {
-            // Only a Send control uses message-delivery verification. Other authorized
-            // actions (Like/Follow/Share/Comment) must reach their own action-specific
-            // postconditions below; authorization is not a postcondition type.
-            val priorMatches = before.elements.count { element ->
-                !element.password && !element.editable && containsExpected(element, expected)
-            }
-            val deliveredMatches = visible.count { element ->
-                !element.editable && containsExpected(element, expected)
-            }
-            val composerStillContains = visible.any { element ->
-                element.editable && containsExpected(element, expected)
-            }
-            // Accessibility evidence is accepted only when it is a single newly visible
-            // conversation item in the same target app. Repeated copies, stale content,
-            // a changed package, or a composer-only value are ambiguous/uncertain.
-            return before.packageName == after.packageName &&
-                priorMatches == 0 && deliveredMatches == 1 && !composerStillContains
+            // Provider-specific rules deliberately reject generic toasts and relay ACKs.
+            // Recipient identity must be explicit and visible in both fresh snapshots.
+            return ExternalActionEvidencePolicy.verifyMessageDelivery(
+                before = before,
+                after = after,
+                expectedMessage = expected,
+                expectedRecipient = step.requiredContextText
+            )
         }
 
         // A postcondition must be newly visible after this step, not merely somewhere
