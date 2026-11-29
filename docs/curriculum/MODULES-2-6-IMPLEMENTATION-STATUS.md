@@ -194,6 +194,11 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 - Coverage manifest version 2 lists this category. Manifest version 1 remains accepted for already-created backups; backups without a manifest remain compatible.
 - An Android instrumentation round-trip test was added; it has not been run. No build or test result is claimed.
 
+## Module 7 — Backup & Restore (curriculum portability boundary)
+- Curriculum progress backup validation now accepts exactly the two portable fields: completed verse references and completed lesson-pack IDs. Missing fields, non-array values, unknown fields, or attempts to include Guardian Mode/daily limits are rejected before restore.
+- Guardian PIN material, lockout state, guardian controls, active override and learning usage remain device-local and are not overwritten during a curriculum progress restore.
+- Added Android instrumentation regression coverage for the strict field boundary and malformed arrays. Test source is not yet executed.
+
 ## Module 7 — Backup & Restore (continued)
 
 Implemented in source:
