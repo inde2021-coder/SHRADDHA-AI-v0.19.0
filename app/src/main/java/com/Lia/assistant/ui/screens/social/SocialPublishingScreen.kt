@@ -38,8 +38,11 @@ import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import `in`.shraddha.ai.social.SocialPublishingClient
+import `in`.shraddha.ai.social.SocialPublishRequestException
+import `in`.shraddha.ai.link.DeviceLinkManager
 import com.Lia.assistant.agent.social.SocialShareHandoff
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.launch
 import java.time.Instant
 import org.json.JSONArray
@@ -67,6 +70,8 @@ fun SocialPublishingScreen(navController: NavController) {
     var scheduledPosts by remember { mutableStateOf<JSONArray?>(null) }
     var sharedFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var attachedSharedPath by remember { mutableStateOf("") }
+    var needsManualReview by remember { mutableStateOf(false) }
+    var showManualRetryConfirm by remember { mutableStateOf(false) }
     LaunchedEffect(SocialShareHandoff.pendingPaths) {
         if (SocialShareHandoff.pendingPaths.isNotEmpty()) {
             sharedFiles = SocialShareHandoff.consumeFiles()
@@ -181,13 +186,26 @@ fun SocialPublishingScreen(navController: NavController) {
             status = result.fold(
                 {
                     if (action == "publish") {
+                        needsManualReview = false
                         mediaBase64 = ""
                         mediaMimeType = ""
                         mediaFileName = ""
                         "Provider accepted the post: $it"
                     } else "Scheduled post saved: $it"
                 },
-                { "Not submitted: ${it.message ?: "unknown error"}" }
+                { error ->
+                    val uncertain = when (error) {
+                        is SocialPublishRequestException -> error.requiresManualReview
+                        is IOException -> action == "publish"
+                        else -> false
+                    }
+                    if (action == "publish" && uncertain) {
+                        needsManualReview = true
+                        "PUBLISH OUTCOME UNKNOWN / DUPLICATE BLOCKED: Open the selected platform account and check whether this exact post already exists. Do not retry until you have inspected it."
+                    } else {
+                        "Not submitted: ${error.message ?: "unknown error"}"
+                    }
+                }
             )
             busy = false
             pendingAction = ""
@@ -301,6 +319,16 @@ fun SocialPublishingScreen(navController: NavController) {
         }
         NovaGlassCard {
             Text(status, color = colors.textSecondary)
+            if (needsManualReview) {
+                Text("Manual inspection is required before another attempt.", color = colors.textSecondary)
+                NovaButton(
+                    text = "I CHECKED THE ACCOUNT — ALLOW ONE NEW ATTEMPT",
+                    onClick = { showManualRetryConfirm = true },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                    type = NovaButtonType.SECONDARY
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NovaButton(text = "REFRESH SCHEDULE", onClick = { loadPosts() }, enabled = !busy, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
             }
@@ -326,6 +354,43 @@ fun SocialPublishingScreen(navController: NavController) {
                 NovaButton(text = "SCHEDULE", onClick = { pendingAction = "schedule" }, enabled = !busy && text.isNotBlank() && mediaBase64.isBlank() && (platform !in setOf("instagram", "facebook") || mediaUrl.startsWith("https://") && mediaKind in if (platform == "instagram") setOf("image", "reel", "story_image", "story_video") else setOf("image", "video")), modifier = Modifier.weight(1f), type = NovaButtonType.SECONDARY)
             }
         }
+    }
+
+    if (showManualRetryConfirm) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) showManualRetryConfirm = false },
+            title = { Text("Confirm account inspection") },
+            text = { Text("Only continue if you opened ${platform.uppercase()} yourself and verified that this exact post is not already present. This clears the local retry ID for this content; the next publish still requires a new exact-preview confirmation. If you are unsure, cancel.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val selectedKind = mediaKind.takeIf {
+                        platform in setOf("instagram", "facebook") ||
+                            (platform in setOf("telegram", "mastodon") && mediaBase64.isNotBlank())
+                    }
+                    val selectedUrl = mediaUrl.trim().takeIf { platform == "instagram" || platform == "facebook" }
+                    val selectedBase64 = mediaBase64.takeIf { it.isNotBlank() }
+                    val selectedMime = mediaMimeType.takeIf { it.isNotBlank() }
+                    val selectedName = mediaFileName.takeIf { it.isNotBlank() }
+                    val uiCleared = runCatching {
+                        SocialPublishingClient.clearUncertainPublishRequest(
+                            context, platform, text.trim(), selectedKind, selectedUrl,
+                            selectedBase64, selectedMime, selectedName
+                        )
+                    }.getOrDefault(false)
+                    val voiceCleared = runCatching {
+                        DeviceLinkManager.clearUncertainVoiceSocialRequest(context, platform, text.trim(), true)
+                    }.getOrDefault(false)
+                    showManualRetryConfirm = false
+                    if (uiCleared || voiceCleared) {
+                        needsManualReview = false
+                        status = "Local retry ID cleared after your account inspection. Review the post again and tap PUBLISH NOW for a fresh confirmation."
+                    } else {
+                        status = "Could not clear the local retry key. No new publish request was created."
+                    }
+                }, enabled = !busy) { Text("I VERIFIED NO POST EXISTS") }
+            },
+            dismissButton = { TextButton(onClick = { showManualRetryConfirm = false }, enabled = !busy) { Text("Cancel") } }
+        )
     }
 
     if (pendingAction.isNotBlank()) {
