@@ -22,7 +22,7 @@ object CouncilCostBudget {
 
     fun settings(context: Context): Settings {
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return Settings(p.getFloat(KEY_LIMIT, 0f).toDouble(), p.getString(KEY_PRICES, "[]") ?: "[]")
+        return Settings(readLimit(p), p.getString(KEY_PRICES, "[]") ?: "[]")
     }
 
     fun saveSettings(context: Context, monthlyLimitUsd: Double, pricesJson: String) {
@@ -48,7 +48,7 @@ object CouncilCostBudget {
     @Synchronized
     fun ensureBudgetAllowsCall(context: Context, provider: String) {
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val limit = p.getFloat(KEY_LIMIT, 0f).toDouble()
+        val limit = readLimit(p)
         if (limit <= 0.0) return
         val month = YearMonth.now(ZoneOffset.UTC).toString()
         if (p.getString(KEY_MONTH, null) != month) {
@@ -58,7 +58,7 @@ object CouncilCostBudget {
         check(!p.getBoolean(KEY_UNKNOWN, false)) {
             "Monthly API budget is paused because earlier provider usage could not be priced. Review model pricing before another cloud call."
         }
-        val spent = p.getFloat(KEY_SPEND, 0f).toDouble()
+        val spent = readSpend(p)
         check(spent < limit) {
             "Monthly API budget reached: estimated spend USD $spent is at or above configured limit USD $limit."
         }
@@ -84,11 +84,11 @@ object CouncilCostBudget {
     @Synchronized
     fun recordUsageAndEnforce(context: Context, usage: com.Lia.assistant.voice.ProviderTokenUsage) {
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val limit = p.getFloat(KEY_LIMIT, 0f).toDouble()
+        val limit = readLimit(p)
         if (limit <= 0.0) return
         val month = YearMonth.now(ZoneOffset.UTC).toString()
         if (p.getString(KEY_MONTH, null) != month) {
-            p.edit().putString(KEY_MONTH, month).putFloat(KEY_SPEND, 0f).putBoolean(KEY_UNKNOWN, false).commit()
+            p.edit().putString(KEY_MONTH, month).putString(KEY_SPEND, "0.0").putBoolean(KEY_UNKNOWN, false).commit()
         }
         val prices = JSONArray(p.getString(KEY_PRICES, "[]") ?: "[]")
         val price = (0 until prices.length()).map { prices.getJSONObject(it) }.firstOrNull {
@@ -102,7 +102,7 @@ object CouncilCostBudget {
         val added = usage.inputTokens.toDouble() * price.getDouble("inputUsdPerMillionTokens") / 1_000_000.0 +
             usage.outputTokens.toDouble() * price.getDouble("outputUsdPerMillionTokens") / 1_000_000.0
         require(added.isFinite() && added >= 0.0) { "Token cost calculation is invalid." }
-        val updated = p.getFloat(KEY_SPEND, 0f).toDouble() + added
+        val updated = readSpend(p) + added
         require(updated.isFinite()) { "Monthly API spend overflowed." }
         check(p.edit().putString(KEY_SPEND, updated.toString()).commit()) { "Could not persist monthly API spend; further cloud calls are blocked." }
         if (updated > limit) throw IllegalStateException("Monthly API budget exceeded: estimated spend USD ${updated} is above configured limit USD ${limit}. Further council provider calls are stopped.")
@@ -111,10 +111,10 @@ object CouncilCostBudget {
     /** Cloud gateways without token evidence must stop budgeted work instead of bypassing the cap. */
     fun stopIfUsageUnknown(context: Context, provider: String, model: String?) {
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (p.getFloat(KEY_LIMIT, 0f).toDouble() <= 0.0) return
+        if (readLimit(p) <= 0.0) return
         val month = YearMonth.now(ZoneOffset.UTC).toString()
         if (p.getString(KEY_MONTH, null) != month) {
-            p.edit().putString(KEY_MONTH, month).putFloat(KEY_SPEND, 0f).putBoolean(KEY_UNKNOWN, false).commit()
+            p.edit().putString(KEY_MONTH, month).putString(KEY_SPEND, "0.0").putBoolean(KEY_UNKNOWN, false).commit()
         }
         check(p.edit().putBoolean(KEY_UNKNOWN, true).commit()) { "Could not persist unknown provider usage state." }
         throw IllegalStateException("Monthly API budget is enabled, but the HTTPS gateway returned no token usage for $provider/${model ?: "unknown model"}. The call may already have been billed; further council calls are stopped until usage pricing is reviewed.")
@@ -122,6 +122,6 @@ object CouncilCostBudget {
 
     fun monthlySpendUsd(context: Context): Double {
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return if (p.getString(KEY_MONTH, null) == YearMonth.now(ZoneOffset.UTC).toString()) p.getFloat(KEY_SPEND, 0f).toDouble() else 0.0
+        return if (p.getString(KEY_MONTH, null) == YearMonth.now(ZoneOffset.UTC).toString()) readSpend(p) else 0.0
     }
 }
