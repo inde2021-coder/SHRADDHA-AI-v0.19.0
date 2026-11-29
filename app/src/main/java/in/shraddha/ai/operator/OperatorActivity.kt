@@ -609,6 +609,14 @@ class OperatorActivity : Activity() {
             log.text = "Shraddha को करने वाला काम बताइए।"
             return
         }
+        // Deterministic offline fast-path: an explicitly named app can be opened
+        // without cloud consent, App Training, or an AI-generated plan.
+        val offline = OfflineUniversalCommandParser.parse(command)
+        if (offline.step != null) {
+            log.text = offline.message
+            runOperatorStep(offline.step)
+            return
+        }
         val snapshot = `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.captureVisibleScreen()
         if (snapshot == null) {
             log.text = "Accessibility सेवा चालू करें और target app खोलें।"
