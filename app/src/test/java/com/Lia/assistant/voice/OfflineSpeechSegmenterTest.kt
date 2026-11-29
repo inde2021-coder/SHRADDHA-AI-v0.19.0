@@ -30,8 +30,10 @@ class OfflineSpeechSegmenterTest {
     @Test fun recognizesQuietSpeechAboveTheLoweredNoiseThreshold() {
         val segmenter = OfflineSpeechSegmenter()
         assertNull(segmenter.accept(pcm(4_000, 400), 0.0122f))
-        repeat(25) { assertNull(segmenter.accept(pcm(320, 0), 0.0f)) }
-        assertEquals(4_000 + (25 * 320), segmenter.bufferedSampleCount())
+        repeat(24) { assertNull(segmenter.accept(pcm(320, 0), 0.0f)) }
+        val completed = segmenter.accept(pcm(320, 0), 0.0f)
+        assertNotNull(completed)
+        assertEquals(4_000 + (25 * 320), completed!!.size)
     }
     @Test fun maximumDurationClipsAndClosesTheSegmentAtSixtySeconds() {
         val segmenter = OfflineSpeechSegmenter()
