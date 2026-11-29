@@ -314,7 +314,13 @@ class UserBackupManager(context: Context) {
         if (hasKnowledgeDocuments) knowledgeStore.restorePersonalDocuments(restoredKnowledgeDocuments).getOrThrow()
         if (hasExpertResults) expertLibrary.restoreFromBackup(restoredExpertEntries).getOrThrow()
         if (hasProjectLabPlans) projectPlans.restoreJsonFromBackup(restoredProjectPlansJson).getOrThrow()
-        if (hasProjectWorkflows) workflowStore.restoreFromBackup(restoredProjectWorkflows).getOrThrow()
+        if (hasProjectWorkflows) {
+            val restoredPlanIds = projectPlans.loadAll().getOrThrow().map { it.id }.toSet()
+            require(restoredProjectWorkflows.all { it.projectId in restoredPlanIds }) {
+                "Project Lab workflow backup references a project that is not present in the restored plan library."
+            }
+            workflowStore.restoreFromBackup(restoredProjectWorkflows).getOrThrow()
+        }
         if (hasCouncilEvidence) councilStore.restoreFromBackup(restoredCouncilEvidence).getOrThrow()
         ReminderBootReceiver.restore(app)
         LocalAuditTrail(app).append("backup_restore", "completed", "encrypted user-selected backup")
