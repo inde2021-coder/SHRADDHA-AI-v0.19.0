@@ -60,7 +60,7 @@ internal object RemoteActionEvidenceContract {
                 it.observedAtEpochMs > 0L &&
                 fingerprintPattern.matches(it.beforeFingerprint) &&
                 fingerprintPattern.matches(it.afterFingerprint) &&
-                it.beforeFingerprint != it.afterFingerprint &&
+                (it.beforeFingerprint != it.afterFingerprint || it.kind == "POST_RELOAD_STATE_CONFIRMED") &&
                 it.stateSummary.isNotBlank() && it.stateSummary.length <= 1000 &&
                 it.recordId.length <= 160 && it.parentRecordId.length <= 160
         }
