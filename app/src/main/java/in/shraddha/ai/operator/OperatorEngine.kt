@@ -115,6 +115,8 @@ class OperatorEngine(
         }
         if (step.action in setOf(
                 OperatorActionType.CLICK_TEXT,
+                OperatorActionType.BACK,
+                OperatorActionType.HOME,
                 OperatorActionType.SCROLL_FORWARD,
                 OperatorActionType.SCROLL_BACKWARD
             ) && step.expectedVisibleText.isNotBlank() && !step.explicitlyAuthorizedByUser) {
