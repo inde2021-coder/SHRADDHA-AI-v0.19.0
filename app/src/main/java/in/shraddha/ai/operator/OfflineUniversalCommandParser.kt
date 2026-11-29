@@ -17,10 +17,10 @@ internal object OfflineUniversalCommandParser {
     )
 
     private val prefixes = listOf(
-        Regex("^(?:please\\s+)?(?:open|launch|start)\\s+(?:app\\s+)?(.+?)[.!?]*$", RegexOption.IGNORE_CASE),
-        Regex("^(?:कृपया\\s+)?(.+?)\\s+(?:app)?\\s*(?:खोलो|खोलना|खोल\\s+दो|खोलिए|चालू\\s+करो)[.!?]*$", RegexOption.IGNORE_CASE),
-        Regex("^(?:please\\s+)?(.+?)\\s+(?:kholo|kholna|khol\\s+do|chalu\\s+karo)[.!?]*$", RegexOption.IGNORE_CASE),
-        Regex("^(?:open|launch|start)\\s+(.+?)\\s+(?:app|application)[.!?]*$", RegexOption.IGNORE_CASE)
+        Regex("^(?:please\\s+)?(?:open|launch|start)\\s+(?:app\\s+)?(.+?)[.!?।॥]*$", RegexOption.IGNORE_CASE),
+        Regex("^(?:कृपया\\s+)?(.+?)\\s+(?:app)?\\s*(?:खोलो|खोलना|खोल\\s+दो|खोलिए|चालू\\s+करो)[.!?।॥]*$", RegexOption.IGNORE_CASE),
+        Regex("^(?:please\\s+)?(.+?)\\s+(?:kholo|kholna|khol\\s+do|chalu\\s+karo)[.!?।॥]*$", RegexOption.IGNORE_CASE),
+        Regex("^(?:open|launch|start)\\s+(.+?)\\s+(?:app|application)[.!?।॥]*$", RegexOption.IGNORE_CASE)
     )
 
     fun parse(command: String): Result {
