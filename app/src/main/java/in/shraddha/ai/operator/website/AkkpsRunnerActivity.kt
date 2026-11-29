@@ -1903,18 +1903,15 @@ class AkkpsRunnerActivity : Activity() {
               const navigation=[...document.querySelectorAll('a[href]')].filter(visible).map(a=>{
                 try{
                   const u=new URL(a.href,location.href);
-                  if(u.origin!==location.origin) return null;
+                  if(u.origin!==location.origin||u.protocol!=='https:'||u.search||u.hash) return null;
                   const p=u.pathname.replace(/\/$/,'')||'/';
-                  let module='';
-                  if(/^\/runner\/?$/.test(p)) module='HOME';
-                  else if(/^\/runner\/farmers(?:\/new|\/[^/]+)?$/.test(p)) module='FARMERS';
-                  else if(/^\/runner\/plots(?:\/new|\/[^/]+)?$/.test(p)||p==='/plots/new') module='PLOTS';
-                  else if(/^\/runner\/awd-reports(?:\/new|\/[^/]+)?$/.test(p)||p==='/awd-reports/new') module='AWD_REPORTS';
-                  else if(p==='/runner/profile') module='PROFILE';
-                  else if(p==='/runner/sync') module='SYNC';
-                  return module?{label:n(a.innerText||a.getAttribute('aria-label')),module}:null;
+                  const parts=p.split('/').filter(Boolean);
+                  if(parts.length!==2||parts[0]!=='runner'||['admin','coordinator','superadmin','login','logout'].includes(parts[1].toLowerCase())) return null;
+                  if(!/^[A-Za-z][A-Za-z0-9_-]{0,47}$/.test(parts[1])) return null;
+                  const label=n(a.innerText||a.getAttribute('aria-label')||a.title);
+                  return label?{label,path:p,active:a.getAttribute('aria-current')==='page'||a.classList.contains('active')}:null;
                 }catch(_){return null}
-              }).filter(Boolean).filter((v,i,a)=>a.findIndex(x=>x.module===v.module&&x.label===v.label)===i).slice(0,30);
+              }).filter(Boolean).filter((v,i,a)=>a.findIndex(x=>x.path===v.path&&x.label===v.label)===i).slice(0,30);
               const path=location.pathname.replace(/\/$/,'')||'/';
               let module='UNKNOWN';
               if(path==='/runner') module='HOME';
@@ -1949,9 +1946,13 @@ class AkkpsRunnerActivity : Activity() {
             val actions = obj.optJSONArray("actions") ?: JSONArray()
             val actionLabels = (0 until actions.length()).map { actions.optString(it) }
             val navigationItems = obj.optJSONArray("navigation") ?: JSONArray()
-            val navigationLabels = (0 until navigationItems.length()).mapNotNull {
-                navigationItems.optJSONObject(it)?.optString("label")?.takeIf { label -> label.isNotBlank() }
-            }
+            val observedRoutes = (0 until navigationItems.length()).mapNotNull { index ->
+                val item = navigationItems.optJSONObject(index) ?: return@mapNotNull null
+                AkkpsObservedRunnerRoutePolicy.validate(
+                    item.optString("label"), item.optString("path"), web.url.orEmpty()
+                )?.copy(active = item.optBoolean("active"))
+            }.distinctBy { it.path }.take(30)
+            val navigationLabels = observedRoutes.map { it.label }
             val fieldTypes = (0 until fields.length()).mapNotNull { fields.optJSONObject(it)?.optString("type") }
             val route = AkkpsRunnerRouteCatalog.match(web.url.orEmpty())
             val module = route?.module?.name ?: obj.optString("module")
@@ -1965,24 +1966,18 @@ class AkkpsRunnerActivity : Activity() {
                 .put("tables", obj.optJSONArray("tables") ?: JSONArray())
                 .put("fields", fields)
                 .put("modules", JSONArray().apply {
-                    for (i in 0 until navigationItems.length()) {
-                        val item = navigationItems.optJSONObject(i) ?: continue
-                        val targetModule = runCatching { AkkpsRunnerModule.valueOf(item.optString("module")) }.getOrNull() ?: continue
-                        val targetPath = when (targetModule) {
-                            AkkpsRunnerModule.HOME -> "/runner"
-                            AkkpsRunnerModule.FARMERS -> "/runner/farmers"
-                            AkkpsRunnerModule.PLOTS -> "/runner/plots"
-                            AkkpsRunnerModule.AWD_REPORTS -> "/runner/awd-reports"
-                            AkkpsRunnerModule.PROFILE -> "/runner/profile"
-                            AkkpsRunnerModule.SYNC -> "/runner/sync"
-                        }
-                        put(JSONObject().put("label", item.optString("label")).put("path", targetPath).put("active", targetModule == currentModule))
+                    observedRoutes.forEach { routeItem ->
+                        put(JSONObject().put("label", routeItem.label).put("path", routeItem.path)
+                            .put("active", routeItem.active))
                     }
-                    if (currentModule != null && (0 until length()).none { optJSONObject(it)?.optString("label") == currentModule.label }) {
+                    if (currentModule != null && observedRoutes.none { it.path == currentModule.basePath }) {
                         put(JSONObject().put("label", currentModule.label).put("path", currentModule.basePath).put("active", true))
                     }
                 })
-            if (route != null) runCatching { AkkpsPageInventory.save(this, safeInventory) }
+            if (route != null) runCatching {
+                AkkpsPageInventory.save(this, safeInventory)
+                AkkpsObservedModuleInventoryStore(this).registerObserved(observedRoutes)
+            }
             val capabilities = AkkpsPageCapabilityDiscovery.discover(
                 formCount = forms,
                 tableCount = tables,
@@ -2100,6 +2095,19 @@ class AkkpsRunnerActivity : Activity() {
                 val route = AkkpsRunnerNavigationCommandPolicy.route(module)
                 status.text = "${module.label} module खोला जा रहा है…"
                 web.loadUrl(AkkpsWebsiteProfile.CANONICAL_URL + route)
+                return
+            }
+            val observedRoute = AkkpsObservedRunnerRoutePolicy.resolveCommand(
+                raw, AkkpsPageInventory.observedRoutes(this)
+            )
+            if (observedRoute != null) {
+                val safe = AkkpsObservedRunnerRoutePolicy.validate(
+                    observedRoute.label, observedRoute.path, web.url.orEmpty()
+                )
+                if (safe != null) {
+                    status.text = "${safe.label} observed Runner module खोला जा रहा है। Write capability अलग से verify होगी।"
+                    web.loadUrl(AkkpsWebsiteProfile.CANONICAL_URL + safe.path)
+                } else status.text = "Observed module route अब सुरक्षित रूप से verify नहीं हुआ। Inspect करें।"
                 return
             }
             val currentRoute = AkkpsRunnerRouteCatalog.match(web.url.orEmpty())
