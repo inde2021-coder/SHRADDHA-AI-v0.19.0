@@ -22,9 +22,9 @@ internal data class PiperVoiceProfile(
             }
             val inference = JSONObject(json).optJSONObject("inference")
                 ?: JSONObject()
-            val noiseScale = inference.optDouble("noise_scale", DEFAULT_NOISE_SCALE)
-            val noiseScaleW = inference.optDouble("noise_w", DEFAULT_NOISE_SCALE_W)
-            val lengthScale = inference.optDouble("length_scale", DEFAULT_LENGTH_SCALE)
+            val noiseScale = readNumber(inference, "noise_scale", DEFAULT_NOISE_SCALE)
+            val noiseScaleW = readNumber(inference, "noise_w", DEFAULT_NOISE_SCALE_W)
+            val lengthScale = readNumber(inference, "length_scale", DEFAULT_LENGTH_SCALE)
 
             require(noiseScale.isFinite() && noiseScale in 0.0..2.0) {
                 "Piper metadata noise_scale must be between 0 and 2."
@@ -40,6 +40,13 @@ internal data class PiperVoiceProfile(
                 noiseScaleW = noiseScaleW.toFloat(),
                 lengthScale = lengthScale.toFloat()
             )
+        }
+
+        private fun readNumber(inference: JSONObject, key: String, fallback: Double): Double {
+            if (!inference.has(key)) return fallback
+            val value = inference.get(key)
+            require(value is Number) { "Piper metadata $key must be a JSON number." }
+            return value.toDouble()
         }
     }
 }
