@@ -107,9 +107,20 @@ class CouncilEvidenceStore(context: Context) {
     /** Replaces only council evidence records. No queued action is executed by restoring evidence. */
     fun restoreFromBackup(records: Map<String, String>): Result<Unit> = runCatching {
         require(records.size <= 1_000) { "Backup contains too many council evidence records." }
-        records.forEach { (key, value) -> validateBackupRecord(key, value) }
+        val safeRecords = records.mapValues { (key, value) ->
+            validateBackupRecord(key, value)
+            if (key.endsWith("_status")) {
+                val status = JSONObject(value)
+                if (status.optString("status") in setOf("QUEUED", "RUNNING", "RETRY_PENDING")) {
+                    status.put("status", "FAILED")
+                        .put("message", "Restored from backup. The original task was not resumed or replayed; review and submit it again if needed.")
+                        .put("updatedAt", System.currentTimeMillis())
+                }
+                status.toString()
+            } else value
+        }
         val old = store.getAllWithPrefixes(setOf("council_")).getOrThrow()
-        store.putAllAndRemove(records, old.keys - records.keys).getOrThrow()
+        store.putAllAndRemove(safeRecords, old.keys - safeRecords.keys).getOrThrow()
     }
 
     private fun validateBackupRecord(key: String, raw: String) {
