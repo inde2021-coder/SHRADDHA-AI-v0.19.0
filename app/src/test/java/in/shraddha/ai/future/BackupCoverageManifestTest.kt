@@ -55,6 +55,24 @@ class BackupCoverageManifestTest {
     }
 
     @Test
+    fun versionElevenPayloadRemainsValidWithoutVoiceHistorySection() {
+        val payload = completePayload()
+        payload.remove("voiceConversationMemory")
+        assertTrue(runCatching {
+            BackupCoverageManifest.validatePayload(manifestFixture(11), payload)
+        }.isSuccess)
+    }
+
+    @Test
+    fun versionTwelveRequiresVoiceHistorySection() {
+        val payload = completePayload()
+        payload.remove("voiceConversationMemory")
+        assertTrue(runCatching {
+            BackupCoverageManifest.validatePayload(BackupCoverageManifest.create(), payload)
+        }.isFailure)
+    }
+
+    @Test
     fun currentManifestRequiresAkkpsCommonDefaultsPayload() {
         val payload = completePayload().put(
             "akkpsLocalRecords",
