@@ -107,6 +107,8 @@ class PcCompanionApp:
         self.e2e_lock = threading.RLock()
         self.seen_remote_actions = {}
         self.seen_translation_requests = {}
+        self.translation_runtime = None
+        self.translation_runtime_lock = threading.Lock()
         self.frame_window = None
         self.frame_label = None
         self.frame_photo = None
@@ -758,7 +760,11 @@ class PcCompanionApp:
                                 from .language_runtime import IndicTrans2Runtime
                             except ImportError:
                                 from language_runtime import IndicTrans2Runtime
-                            result = IndicTrans2Runtime().translate(text_value, source, target)
+                            with self.translation_runtime_lock:
+                                if self.translation_runtime is None:
+                                    self.translation_runtime = IndicTrans2Runtime()
+                                runtime = self.translation_runtime
+                            result = runtime.translate(text_value, source, target)
                             response = {"ok": True, "translation": result[:20000], "sourceLanguage": source, "targetLanguage": target}
                         except Exception as exc:
                             response = {"ok": False, "error": str(exc)[:500], "sourceLanguage": source, "targetLanguage": target}
