@@ -54,6 +54,25 @@ def _visible_state_evidence_observation(page, before_state, after_state, summary
         "state_summary": str(summary or "Visible target form state changed.")[:1000]
     }
 
+def _validate_reviewed_field_payload(values: dict[str, str]) -> None:
+    """Bound user-reviewed form data before it reaches Playwright or audit output."""
+    if not isinstance(values, dict) or not values or len(values) > 100:
+        raise ValueError("Provide 1–100 field-label/value pairs.")
+    total = 0
+    for label, value in values.items():
+        if not isinstance(label, str) or not isinstance(value, str):
+            raise ValueError("Every field label and value must be text.")
+        if not label.strip() or len(label) > 120 or len(value) > 2000:
+            raise ValueError("Field labels are limited to 120 characters and values to 2,000 characters.")
+        if any(ord(ch) < 32 and ch != "\t" for ch in label + value) or any(ord(ch) == 127 for ch in label + value):
+            raise ValueError("Control characters are not allowed in reviewed form fields.")
+        if SENSITIVE_LABEL.search(label):
+            raise ValueError("Password, OTP, PIN, CAPTCHA and other security fields cannot be auto-filled.")
+        total += len(label) + len(value)
+    if total > 20000:
+        raise ValueError("The reviewed form batch exceeds the 20,000-character safety limit.")
+
+
 def validate_akkps_url(url: str) -> str:
     """Allow only HTTPS pages on the two explicitly configured AKKPS domains."""
     raw = str(url or "").strip()
@@ -648,6 +667,7 @@ class AkkpsBrowserOperator:
 
     def preview(self, values: dict[str, str]):
         """Validate proposed fields and return a preview without changing the website."""
+        _validate_reviewed_field_payload(values)
         inventory = self.inventory()
         grouped = {}
         for field in inventory.fields:
@@ -689,8 +709,7 @@ class AkkpsBrowserOperator:
 
     def fill_reviewed_fields(self, values: dict[str, str]):
         """Pre-validate every exact label, then fill a reviewed batch without submitting."""
-        if not isinstance(values, dict) or not values or len(values) > 100:
-            raise ValueError("Provide 1–100 field-label/value pairs.")
+        _validate_reviewed_field_payload(values)
         preview = self.preview(values)
         forms = self.page.locator("form:visible")
         if forms.count() != 1:
