@@ -306,7 +306,7 @@ fun VisualLensScreen(navController: NavController) {
             Column(Modifier.weight(1f)) {
                 Text("Cloud scene analysis • separate consent", color = colors.textPrimary)
                 Text(
-                    if (cloudAnalysisConsent) "Selected camera frames may be sent to your configured HTTPS AI backend."
+                    if (cloudAnalysisConsent) "Selected camera frames and fresh Live Eyes text observations may be sent to your configured HTTPS AI backend, including as context in chat while Live Eyes is active."
                     else "Off: camera OCR and object tracking stay on this device; no background frames are uploaded.",
                     color = colors.textSecondary
                 )
