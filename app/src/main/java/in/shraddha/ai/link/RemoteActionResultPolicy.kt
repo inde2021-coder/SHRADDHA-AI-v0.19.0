@@ -35,6 +35,9 @@ internal object RemoteActionResultPolicy {
         }
         return Decision(true, companionResult.take(12_000), reportedOutcome.take(80), false)
     }
+    fun uncertainTimeout(detail: String = "The command was sent, but no authenticated result arrived before timeout. Inspect the target application before considering any retry."): Decision =
+        Decision(false, detail.take(12_000), "UNCERTAIN_TIMEOUT", false)
+
     fun payloadKindMatches(expectedActionKind: String, payloadActionKind: String): Boolean =
         expectedActionKind.isNotBlank() && expectedActionKind.length <= 32 &&
             expectedActionKind == payloadActionKind
