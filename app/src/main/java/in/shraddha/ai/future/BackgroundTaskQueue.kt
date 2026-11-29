@@ -137,7 +137,7 @@ object BackgroundTaskQueue {
     private fun enqueuePersistedTask(context: Context, schedulerTaskId: String) {
         val request = buildRequest(schedulerTaskId)
         WorkManager.getInstance(context).enqueueUniqueWork(
-            UNIQUE_WORK_PREFIX + schedulerTaskId,
+            uniqueWorkName(schedulerTaskId),
             ExistingWorkPolicy.KEEP,
             request
         )
@@ -160,12 +160,16 @@ object BackgroundTaskQueue {
     private fun schedulerTaskId(workId: UUID): String =
         "bg_" + workId.toString().replace("-", "")
 
+    fun uniqueWorkName(id: UUID): String = uniqueWorkName(schedulerTaskId(id))
+
+    private fun uniqueWorkName(taskId: String): String = UNIQUE_WORK_PREFIX + taskId
+
     private fun isValidSchedulerTaskId(taskId: String): Boolean =
         taskId.startsWith("bg_") && taskId.removePrefix("bg_").matches(Regex("[0-9a-fA-F]{32}"))
 
     fun cancel(context: Context, id: UUID) {
         val taskId = schedulerTaskId(id)
-        WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_WORK_PREFIX + taskId)
+        WorkManager.getInstance(context.applicationContext).cancelUniqueWork(uniqueWorkName(taskId))
         val scheduler = MainBrainSchedulerRuntime.get(context.applicationContext)
         val state = scheduler.get(taskId)?.state
         if (state == SharedTaskScheduler.State.PENDING || state == SharedTaskScheduler.State.RUNNING) {
