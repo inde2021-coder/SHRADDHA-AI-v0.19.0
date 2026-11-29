@@ -270,4 +270,27 @@ class UniversalVisibleTaskPlannerTest {
         )
     }
 
+    @Test fun defersScrollTargetResolutionUntilAfterNavigation() {
+        val plan = """{"steps":[
+            {"action":"OPEN_APP","target":"WhatsApp"},
+            {"action":"SCROLL_FORWARD","expectedVisibleText":"Older messages"}
+        ]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "open WhatsApp and scroll down", snapshot
+        )
+        assertNull(result.error)
+        assertTrue(result.steps.last().requiresRuntimeTargetResolution)
+    }
+
+    @Test fun rejectsAmbiguousInitialScrollContainers() {
+        val ambiguous = snapshot.copy(elements = snapshot.elements + listOf(
+            ScreenElement("feed1", "", "", "RecyclerView", Rect(0,100,300,300), false, false, true, false),
+            ScreenElement("feed2", "", "", "RecyclerView", Rect(0,310,300,500), false, false, true, false)
+        ))
+        val plan = """{"steps":[{"action":"SCROLL_FORWARD","expectedVisibleText":"Older messages"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(plan, "scroll down", ambiguous).error
+        )
+    }
+
 }
