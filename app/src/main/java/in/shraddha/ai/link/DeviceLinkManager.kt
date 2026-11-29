@@ -48,7 +48,6 @@ object DeviceLinkManager {
         if (saved && !enabled) {
             activeAiCalls.toList().forEach { call -> runCatching { call.cancel() } }
             activeAiCalls.clear()
-            `in`.shraddha.ai.future.OnlineAiRequestRegistry.cancelAll()
         }
         saved
     }
