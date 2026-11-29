@@ -295,7 +295,7 @@ fun VoiceScreen(
                                 )
 
                             }
-                        }                        }
+                        }
                     }
                     if (shraddhaVoicePreviewStatus.isNotBlank()) {
                         Text(shraddhaVoicePreviewStatus, color = colors.textSecondary, fontSize = 11.sp)
