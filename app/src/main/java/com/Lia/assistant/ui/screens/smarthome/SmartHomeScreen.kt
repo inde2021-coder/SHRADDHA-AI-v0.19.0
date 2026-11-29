@@ -58,6 +58,8 @@ fun SmartHomeScreen(navController: NavController) {
     var baseUrl by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
     var entities by remember { mutableStateOf(emptyList<HomeAssistantGateway.Entity>()) }
+    var matterEntities by remember { mutableStateOf(emptyList<HomeAssistantGateway.Entity>()) }
+    var matterDiscoveryAvailable by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<HomeAssistantGateway.Entity?>(null) }
     var pendingService by remember { mutableStateOf("") }
     var temperature by remember { mutableStateOf("24") }
@@ -96,6 +98,21 @@ fun SmartHomeScreen(navController: NavController) {
                 }
             }, enabled = !busy && baseUrl.isNotBlank() && token.length >= 16, modifier = Modifier.fillMaxWidth())
             NovaButton(text = "REFRESH DEVICES", onClick = { refresh() }, enabled = !busy, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
+            NovaButton(text = "DISCOVER COMMISSIONED MATTER DEVICES", onClick = {
+                busy = true
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) { gateway.listMatterEntities() }
+                    result.onSuccess {
+                        matterEntities = it
+                        matterDiscoveryAvailable = true
+                        status = if (it.isEmpty()) "No supported Matter entities are registered. Pair devices in Home Assistant first."
+                            else "Discovered ${it.size} commissioned Matter entities."
+                    }.onFailure {
+                        status = it.localizedMessage ?: "Matter discovery failed. Check Home Assistant WebSocket access."
+                    }
+                    busy = false
+                }
+            }, enabled = !busy, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
             NovaButton(text = "FORGET CONNECTION", onClick = {
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { gateway.clearConfig() }
@@ -103,6 +120,23 @@ fun SmartHomeScreen(navController: NavController) {
                         .onFailure { status = it.localizedMessage ?: "Could not clear credentials." }
                 }
             }, type = NovaButtonType.TEXT)
+        }
+        if (matterDiscoveryAvailable) {
+            NovaGlassCard {
+                Text("COMMISSIONED MATTER DEVICES", color = colors.accent)
+                if (matterEntities.isEmpty()) {
+                    Text("No supported Matter entities found. Pair devices through Home Assistant's Matter integration, then discover again.", color = colors.textSecondary)
+                }
+                matterEntities.forEach { entity ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text(entity.name, color = colors.textPrimary)
+                            Text("${entity.entityId} • ${entity.state}", color = colors.textSecondary)
+                        }
+                        NovaButton(text = "Control", onClick = { selected = entity }, type = NovaButtonType.TEXT)
+                    }
+                }
+            }
         }
         NovaGlassCard {
             Text("SUPPORTED DEVICES", color = colors.accent)
