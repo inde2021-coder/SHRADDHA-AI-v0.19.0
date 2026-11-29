@@ -56,6 +56,6 @@ Credentials and permissions must be configured again on a replacement device. Re
 
 The encrypted payload is parsed and bounded before user state is mutated. Each supported section is validated before writes begin. The restore process snapshots the affected local stores and preferences, replaces supported sections, then rebuilds reminders and daily research scheduling. If a write fails, the app attempts to restore the previous snapshots and schedules.
 
-This is a best-effort multi-store rollback, not a single filesystem transaction: Android storage providers, Keystore failures, or a second storage failure during rollback can prevent perfect recovery. Keep the original encrypted backup and do not uninstall the old device until the restored device has been reviewed.
+This is a best-effort multi-store rollback, not a single filesystem transaction: Android storage providers, Keystore failures, or a second storage failure during rollback can prevent perfect recovery. Every rollback section is now attempted independently; rollback errors are collected and included in the restore failure result so the UI can distinguish a completed rollback from an incomplete one. Keep the original encrypted backup and do not uninstall the old device until the restored device has been reviewed.
 
 Portable v2 backups and device-recovery v1/v2 bundles remain readable. Older portable backups that do not contain newer optional sections leave those sections unchanged on the target device rather than guessing or silently clearing them.
