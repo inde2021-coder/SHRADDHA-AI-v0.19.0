@@ -127,6 +127,30 @@ class OperatorPostconditionPolicyTest {
         assertFalse(OperatorPostconditionPolicy.verify(step.copy(expectedVisibleText = "Done"), before, after))
     }
 
+    @Test fun explicitlyAuthorizedLikeStillUsesLikeStateVerification() {
+        val before = snapshot(element("Like", Rect(10, 100, 110, 150), clickable = true))
+        val after = snapshot(element("Unlike", Rect(10, 100, 110, 150), clickable = true))
+        val step = OperatorStep(
+            OperatorActionType.CLICK_TEXT,
+            target = "Like",
+            expectedVisibleText = "Unlike",
+            explicitlyAuthorizedByUser = true
+        )
+        assertTrue(OperatorPostconditionPolicy.verify(step, before, after))
+    }
+
+    @Test fun explicitlyAuthorizedCommentStillUsesPostedContentVerification() {
+        val before = snapshot(element("Comment", Rect(0, 0, 100, 40), clickable = true))
+        val after = snapshot(element("Nice photo!", Rect(0, 200, 300, 250)))
+        val step = OperatorStep(
+            OperatorActionType.CLICK_TEXT,
+            target = "Comment",
+            expectedVisibleText = "Nice photo!",
+            explicitlyAuthorizedByUser = true
+        )
+        assertTrue(OperatorPostconditionPolicy.verify(step, before, after))
+    }
+
     @Test fun anAlreadyVisiblePostconditionCannotVerifyANewClick() {
         val before = snapshot(
             element("Search results", Rect(0, 100, 220, 150)),
