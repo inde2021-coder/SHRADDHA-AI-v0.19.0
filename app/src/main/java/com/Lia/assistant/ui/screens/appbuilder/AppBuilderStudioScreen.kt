@@ -1,12 +1,14 @@
 package com.Lia.assistant.ui.screens.appbuilder
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import `in`.shraddha.ai.brain.EncryptedFeatureStore
 import `in`.shraddha.ai.appbuilder.AppBuilderProject
 import `in`.shraddha.ai.appbuilder.AppBuilderProjectCodec
 import `in`.shraddha.ai.appbuilder.AppComponent
@@ -21,9 +23,29 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
     val components = remember { mutableStateListOf<AppComponent>() }
     var status by remember { mutableStateOf("Add components, preview your screen, then export the project and Compose source.") }
     var showCode by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val store = remember(context) { EncryptedFeatureStore(context.applicationContext) }
+    val jsonExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val payload = encoded.getOrNull()
+        if (uri != null && payload != null) {
+            runCatching { context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(payload) } ?: error("Cannot write project file.") }
+                .onSuccess { status = "Project JSON exported." }
+                .onFailure { status = "Project export failed: ${it.message}" }
+        }
+    }
+    val sourceExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-kotlin")) { uri ->
+        val payload = generated.getOrNull()
+        if (uri != null && payload != null) {
+            runCatching { context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(payload) } ?: error("Cannot write Kotlin source.") }
+                .onSuccess { status = "Compose Kotlin source exported. Button actions still require app-specific implementation." }
+                .onFailure { status = "Source export failed: ${it.message}" }
+        }
+    }
 
     fun addComponent() {
-        val id = "component" + (components.size + 1)
+        var next = components.size + 1
+        while (components.any { it.id == "component$next" }) next++
+        val id = "component" + next
         components.add(AppComponent(
             id = id,
             type = selectedType,
@@ -80,8 +102,27 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                         AppComponent.Type.SPACER -> Spacer(Modifier.height(12.dp))
                         AppComponent.Type.DIVIDER -> HorizontalDivider()
                     }
+                    OutlinedTextField(
+                        value = item.label,
+                        onValueChange = { value -> components[index] = item.copy(label = value.take(120)) },
+                        label = { Text("Component ${index + 1} label") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("#${index + 1} ${item.type.name}: ${item.label.ifBlank { "(no label)" }}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Text("#${index + 1} ${item.type.name}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = {
+                            if (index > 0) {
+                                val current = components.removeAt(index)
+                                components.add(index - 1, current)
+                            }
+                        }, enabled = index > 0) { Text("Up") }
+                        TextButton(onClick = {
+                            if (index < components.lastIndex) {
+                                val current = components.removeAt(index)
+                                components.add(index + 1, current)
+                            }
+                        }, enabled = index < components.lastIndex) { Text("Down") }
                         TextButton(onClick = { components.removeAt(index) }) { Text("Remove") }
                     }
                 }
@@ -89,13 +130,36 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { showCode = !showCode }) { Text(if (showCode) "Hide generated code" else "View generated code") }
+            OutlinedButton(onClick = {
+                val json = encoded.getOrElse { status = it.message ?: "Project validation failed."; return@OutlinedButton }
+                store.put("app_builder_project_v1", json).onSuccess { status = "Project saved in encrypted device storage." }
+                    .onFailure { status = "Project save failed: ${it.message}" }
+            }, enabled = components.isNotEmpty()) { Text("Save locally") }
+            OutlinedButton(onClick = {
+                val raw = store.get("app_builder_project_v1").getOrElse { status = it.message ?: "Project load failed."; return@OutlinedButton }
+                if (raw.isBlank()) status = "No saved App Builder project found."
+                else AppBuilderProjectCodec.decode(raw).onSuccess { saved ->
+                    projectName = saved.name
+                    screenTitle = saved.screenTitle
+                    packageName = saved.packageName
+                    components.clear()
+                    components.addAll(saved.components)
+                    status = "Encrypted project loaded."
+                }.onFailure { status = "Saved project is invalid: ${it.message}" }
+            }) { Text("Load saved") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { showCode = !showCode }) { Text(if (showCode) "Hide code" else "View code") }
             Button(onClick = {
                 val json = encoded.getOrElse { status = it.message ?: "Project validation failed."; return@Button }
                 val source = generated.getOrElse { status = it.message ?: "Code generation failed."; return@Button }
                 onExport(json, source)
-                status = "Project JSON and Compose source passed validation and were handed to the export handler."
-            }, enabled = components.isNotEmpty()) { Text("Export project") }
+                jsonExport.launch("${projectName.replace(Regex("[^A-Za-z0-9_-]"), "_")}.shraddha.json")
+            }, enabled = components.isNotEmpty()) { Text("Export JSON") }
+            OutlinedButton(onClick = {
+                generated.getOrElse { status = it.message ?: "Code generation failed."; return@OutlinedButton }
+                sourceExport.launch("${projectName.replace(Regex("[^A-Za-z0-9_-]"), "_")}Screen.kt")
+            }, enabled = components.isNotEmpty()) { Text("Export Kotlin") }
         }
         if (showCode) {
             Text("Generated Compose source", style = MaterialTheme.typography.titleMedium)
