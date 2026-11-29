@@ -36,7 +36,10 @@ internal object RemoteActionEvidenceContract {
     )
 
     fun requiresTargetEvidence(operation: String): Boolean =
-        operation in setOf("upload_document", "upload_boundary_kml", "reopen_plot_after_boundary_upload")
+        operation in setOf(
+            "upload_document", "upload_boundary_kml", "reopen_plot_after_boundary_upload",
+            "add_awd_row", "fill_awd_row", "autocomplete"
+        )
 
     fun parse(payload: JSONObject, expectedActionId: String, expectedActionKind: String): Evidence? {
         val raw = payload.optJSONObject("evidence") ?: return null
