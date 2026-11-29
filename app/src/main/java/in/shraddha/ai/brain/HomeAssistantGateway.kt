@@ -94,6 +94,7 @@ class HomeAssistantGateway(context: Context) {
         val socket = clientForSocket.newWebSocket(request, object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 try {
+                    require(text.length <= 1_000_000) { "Home Assistant WebSocket response exceeds the 1 MB safety limit." }
                     val message = JSONObject(text)
                     when (message.optString("type")) {
                         "auth_required" -> webSocket.send(JSONObject().put("type", "auth").put("access_token", config.token).toString())
