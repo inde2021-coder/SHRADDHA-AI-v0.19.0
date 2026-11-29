@@ -13,7 +13,7 @@ class LanguageModelCapabilityCatalogTest {
         listOf("hi", "sa").forEach { code ->
             val item = requireNotNull(LanguageModelCapabilityCatalog.get(code))
             assertEquals(LanguageModelCapabilityCatalog.State.READY_TO_DOWNLOAD, item.asrState)
-            assertEquals(LanguageModelCapabilityCatalog.State.CANDIDATE_NOT_INTEGRATED, item.ttsState)
+            assertEquals(LanguageModelCapabilityCatalog.State.USER_IMPORT_REQUIRED, item.ttsState)
             assertEquals(LanguageModelCapabilityCatalog.State.CANDIDATE_NOT_INTEGRATED, item.translationState)
         }
     }
