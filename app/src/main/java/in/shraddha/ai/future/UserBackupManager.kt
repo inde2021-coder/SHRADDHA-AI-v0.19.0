@@ -121,6 +121,8 @@ class UserBackupManager(context: Context) {
         val personalKnowledgeBackup = personalKnowledgeStore.exportForBackup().getOrThrow()
         val akkpsBackupStore = AkkpsPortableBackupStore(app)
         val akkpsBackup = akkpsBackupStore.exportForBackup().getOrThrow()
+        val mainBrainSchedulerStore = MainBrainSchedulerStore(app)
+        val mainBrainTasksBackup = mainBrainSchedulerStore.exportForBackup().getOrThrow()
         val peopleMemoryStore = PersonMemoryStore(app)
         val peopleMemoryRecords = peopleMemoryStore.exportForBackup().getOrThrow()
         val peopleMemoryJson = JSONArray().apply {
@@ -142,6 +144,7 @@ class UserBackupManager(context: Context) {
         requireJsonSize(personalMemoryJson.toString(), 300_000, "Personal memory records exceed the backup size budget.")
         requireJsonSize(personalKnowledgeBackup.toString(), 500_000, "Personal knowledge timeline, approved skills and routines exceed the backup size budget.")
         requireJsonSize(akkpsBackup.toString(), 400_000, "AKKPS plot boundaries and GPS drafts exceed the backup size budget.")
+        requireJsonSize(mainBrainTasksBackup.toString(), 500_000, "Offline Main Brain task queue exceeds the backup size budget.")
         requireJsonSize(peopleMemoryJson.toString(), 250_000, "People Memory records exceed the backup size budget.")
         requireJsonSize(operatorWorkflowCheckpointsJson.toString(), 450_000, "App workflow checkpoints exceed the backup size budget.")
         requireJsonSize(appProfilesJson.toString(), 350_000, "Learned app profiles exceed the backup size budget. Remove unused profiles and retry.")
@@ -174,6 +177,7 @@ class UserBackupManager(context: Context) {
             .put("personalMemoryRecords", personalMemoryJson)
             .put("personalKnowledgeRecords", personalKnowledgeBackup)
             .put("akkpsLocalRecords", akkpsBackup)
+            .put("mainBrainOfflineTasks", mainBrainTasksBackup)
             .put("peopleMemoryRecords", peopleMemoryJson)
             .put("operatorWorkflowCheckpoints", operatorWorkflowCheckpointsJson)
         val serialized = payload.toString()
@@ -397,6 +401,10 @@ class UserBackupManager(context: Context) {
                 UnifiedMemoryRepository.MemoryRecord(item.getString("key"), item.getString("value"))
             }
         } else emptyList()
+        val hasMainBrainOfflineTasks = backup.has("mainBrainOfflineTasks")
+        val restoredMainBrainOfflineTasks = if (hasMainBrainOfflineTasks) {
+            backup.optJSONArray("mainBrainOfflineTasks") ?: error("Offline Main Brain task backup section is malformed.")
+        } else JSONArray()
         val hasAkkpsLocalRecords = backup.has("akkpsLocalRecords")
         val restoredAkkpsLocalRecords = if (hasAkkpsLocalRecords) {
             backup.optJSONObject("akkpsLocalRecords") ?: error("AKKPS local backup section is malformed.")
@@ -460,6 +468,8 @@ class UserBackupManager(context: Context) {
         val peopleMemoryStore = PersonMemoryStore(app)
         val personalKnowledgeStore = PersonalKnowledgeStore(app)
         val akkpsBackupStore = AkkpsPortableBackupStore(app)
+        val mainBrainSchedulerStore = MainBrainSchedulerStore(app)
+        if (hasMainBrainOfflineTasks) mainBrainSchedulerStore.validateBackup(restoredMainBrainOfflineTasks).getOrThrow()
         if (hasAkkpsLocalRecords) akkpsBackupStore.validateBackup(restoredAkkpsLocalRecords).getOrThrow()
         if (hasPersonalKnowledgeRecords) personalKnowledgeStore.validateBackup(restoredPersonalKnowledge).getOrThrow()
         if (hasPersonalMemoryRecords) localMemoryRepository.validateBackupRecords(restoredPersonalMemoryRecords).getOrThrow()
@@ -514,6 +524,7 @@ class UserBackupManager(context: Context) {
         val oldPeopleMemoryRecords = if (hasPeopleMemoryRecords) peopleMemoryStore.exportForBackup().getOrThrow() else emptyList()
         val oldPersonalKnowledge = if (hasPersonalKnowledgeRecords) personalKnowledgeStore.exportForBackup().getOrThrow() else JSONObject()
         val oldAkkpsLocalRecords = if (hasAkkpsLocalRecords) akkpsBackupStore.exportForBackup().getOrThrow() else JSONObject()
+        val oldMainBrainOfflineTasks = if (hasMainBrainOfflineTasks) mainBrainSchedulerStore.exportForBackup().getOrThrow() else JSONArray()
         val oldOperatorWorkflowCheckpoints = if (hasOperatorWorkflowCheckpoints) workflowCheckpointStore.exportForBackup().getOrThrow() else emptyMap()
 
         try {
@@ -596,6 +607,7 @@ class UserBackupManager(context: Context) {
         if (hasCurriculumProgress) curriculumStore.restoreProgressFromBackup(restoredCurriculumProgress).getOrThrow()
         if (hasLearnedAppProfiles) appProfileStore.restoreFromBackup(restoredAppProfiles).getOrThrow()
         if (hasPersonalMemoryRecords) localMemoryRepository.restoreLocalRecordsFromBackup(restoredPersonalMemoryRecords).getOrThrow()
+        if (hasMainBrainOfflineTasks) mainBrainSchedulerStore.restoreFromBackup(restoredMainBrainOfflineTasks).getOrThrow()
         if (hasAkkpsLocalRecords) akkpsBackupStore.restoreFromBackup(restoredAkkpsLocalRecords).getOrThrow()
         if (hasPersonalKnowledgeRecords) personalKnowledgeStore.restoreFromBackup(restoredPersonalKnowledge).getOrThrow()
         if (hasPeopleMemoryRecords) peopleMemoryStore.restoreFromBackup(restoredPeopleMemoryRecords).getOrThrow()
@@ -648,6 +660,7 @@ class UserBackupManager(context: Context) {
             if (hasCurriculumProgress) rollbackStep("curriculum progress") { curriculumStore.restoreProgressFromBackup(oldCurriculumProgress).getOrThrow() }
             if (hasLearnedAppProfiles) rollbackStep("learned app profiles") { appProfileStore.restoreFromBackup(oldAppProfiles).getOrThrow() }
             if (hasPersonalMemoryRecords) rollbackStep("personal memory records") { localMemoryRepository.restoreLocalRecordsFromBackup(oldPersonalMemoryRecords).getOrThrow() }
+            if (hasMainBrainOfflineTasks) rollbackStep("offline Main Brain task queue") { mainBrainSchedulerStore.restoreFromBackup(oldMainBrainOfflineTasks).getOrThrow() }
             if (hasAkkpsLocalRecords) rollbackStep("AKKPS local plot records") { akkpsBackupStore.restoreFromBackup(oldAkkpsLocalRecords).getOrThrow() }
             if (hasPersonalKnowledgeRecords) rollbackStep("personal knowledge records") { personalKnowledgeStore.restoreFromBackup(oldPersonalKnowledge).getOrThrow() }
             if (hasPeopleMemoryRecords) rollbackStep("People Memory records") { peopleMemoryStore.restoreFromBackup(oldPeopleMemoryRecords).getOrThrow() }
