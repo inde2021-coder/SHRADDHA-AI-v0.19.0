@@ -209,7 +209,6 @@ jobs:
           script: bash .github/scripts/android-onnx-smoke.sh
       - name: Upload Android instrumentation reports
         if: always() && github.head_ref != 'integration/shraddha-complete-coding-v2' && github.ref != 'refs/heads/integration/shraddha-complete-coding-v2'
-        if: always()
         uses: actions/upload-artifact@v6
         with:
           name: android-instrumentation-reports
