@@ -524,7 +524,7 @@ fun DataVaultScreen(navController: NavController) {
                 value = passphrase,
                 onValueChange = { passphrase = it.take(128) },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = "At least ${SecureBackupCodec.MIN_PASSPHRASE_LENGTH} characters",
+                placeholder = "${SecureBackupCodec.MIN_PASSPHRASE_LENGTH}-${SecureBackupCodec.MAX_PASSPHRASE_LENGTH} characters",
                 secret = true
             )
             NovaTextField(
@@ -540,7 +540,7 @@ fun DataVaultScreen(navController: NavController) {
                 text = if (isBusy) "Preparing…" else "Create Encrypted Backup",
                 onClick = {
                     if (passphrase.length < SecureBackupCodec.MIN_PASSPHRASE_LENGTH) {
-                        status = "Passphrase must contain at least 12 characters."
+                        status = "Passphrase must contain 12–128 characters."
                     } else if (passphrase != confirmation) {
                         status = "Passphrase confirmation does not match."
                     } else {
@@ -578,7 +578,7 @@ fun DataVaultScreen(navController: NavController) {
                 text = "Choose Backup File",
                 onClick = {
                     if (passphrase.length < SecureBackupCodec.MIN_PASSPHRASE_LENGTH) {
-                        status = "Enter the backup passphrase first (minimum 12 characters)."
+                        status = "Enter the backup passphrase first (12–128 characters)."
                     } else {
                         importLauncher.launch(arrayOf("application/octet-stream", "application/*", "text/plain", "*/*"))
                     }
