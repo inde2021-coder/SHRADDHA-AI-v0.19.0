@@ -351,6 +351,18 @@ def remote_action_result_kind_matches(payload, action_kind):
     )
 
 
+def valid_phone_remote_action_result(payload, action_kind):
+    """Validate the minimal result contract emitted by the Android phone receiver."""
+    return (
+        isinstance(payload, dict)
+        and set(payload) == {"ok", "result", "action_kind"}
+        and type(payload.get("ok")) is bool
+        and isinstance(payload.get("result"), str)
+        and 1 <= len(payload["result"]) <= 14000
+        and remote_action_result_kind_matches(payload, action_kind)
+    )
+
+
 def remote_action_approval_summary(peer_id, action):
     """Build the exact bounded action summary shown before local PC approval."""
     if not isinstance(peer_id, str) or not peer_id.strip() or len(peer_id) > 80:
