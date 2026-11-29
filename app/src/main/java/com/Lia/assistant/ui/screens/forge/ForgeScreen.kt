@@ -2,8 +2,13 @@ package com.Lia.assistant.ui.screens.forge
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -13,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.Lia.assistant.forge.ForgeController
 import com.Lia.assistant.forge.ForgePhase
@@ -34,6 +40,7 @@ fun ForgeScreen(
     var showEditDialog by remember { mutableStateOf(false) }
     var editInput by remember { mutableStateOf("") }
     var useFallbackScene by remember { mutableStateOf(false) }
+    var startMessage by remember { mutableStateOf("") }
 
     Box(
         modifier = modifier
@@ -43,17 +50,35 @@ fun ForgeScreen(
         when (state.phase) {
             ForgePhase.IDLE -> {
                 var promptInput by remember { mutableStateOf("") }
-                Box(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
                     NovaEmptyState(
                         title = "Website Forge",
-                        subtitle = "Speak or describe the website you want to generate in 3D.",
-                        actionText = "Forge Website",
-                        onActionClick = {
-                            if (promptInput.isNotBlank()) {
-                                ForgeController.start(context, promptInput)
-                            }
-                        }
+                        subtitle = "Describe the website or Android-friendly web experience you want Shraddha AI to build."
                     )
+                    OutlinedTextField(
+                        value = promptInput,
+                        onValueChange = { promptInput = it.take(6000) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Describe your app or website") },
+                        placeholder = { Text("Example: Build a responsive shop website with product catalog, cart and admin dashboard…") },
+                        minLines = 4
+                    )
+                    NovaButton(
+                        text = "Forge Website",
+                        onClick = {
+                            val result = ForgeController.start(context, promptInput)
+                            startMessage = result.message
+                            if (result is com.Lia.assistant.forge.ForgeStartResult.MissingKey) {
+                                navController.navigate("api_keys")
+                            }
+                        },
+                        enabled = promptInput.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (startMessage.isNotBlank()) Text(startMessage, color = colors.textSecondary)
                 }
             }
 
