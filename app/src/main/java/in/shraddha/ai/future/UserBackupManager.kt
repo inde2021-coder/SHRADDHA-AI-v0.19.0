@@ -22,6 +22,7 @@ import com.Lia.assistant.data.Personality
 import com.Lia.assistant.data.PersonalityRepository
 import com.Lia.assistant.data.assistantDataStore
 import com.Lia.assistant.voice.VoiceSessionManager
+import com.Lia.assistant.voice.ConversationMemory
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -51,6 +52,7 @@ class UserBackupManager(context: Context) {
         require(tasks.length <= 100_000) { "Task planner data is too large" }
         val twin = app.getSharedPreferences("shraddha_digital_twin", Context.MODE_PRIVATE)
         val memoryEnabled = PersistentChatMemory.isEnabled(app)
+        val voiceConversationMemoryBackup = ConversationMemory.exportForBackup(app)
         val prefs = app.getSharedPreferences("nova_prefs", Context.MODE_PRIVATE)
         val assistantSettings = runBlocking(Dispatchers.IO) { app.assistantDataStore.data.first() }
         val settings = JSONObject()
@@ -170,6 +172,7 @@ class UserBackupManager(context: Context) {
             .put("dailyResearchTopics", planner.getString(DailyBriefingResearchWorker.KEY_SAVED_TOPICS, "").orEmpty().take(1000))
             .put("conversationMemoryEnabled", memoryEnabled)
             .put("conversationRecap", if (memoryEnabled) PersistentChatMemory.recap(app).orEmpty() else "")
+            .put("voiceConversationMemory", voiceConversationMemoryBackup)
             .put("auditTrail", boundAuditExport(LocalAuditTrail(app).exportText().getOrThrow()))
             .put("personalKnowledgeDocuments", documentsJson)
             .put("expertStudioResults", expertJson)
@@ -318,6 +321,11 @@ class UserBackupManager(context: Context) {
         val recap = backup.strictOptionalString("conversationRecap", "")
         require(recap.length <= 12_000) { "Conversation recap is too large" }
         val restoreMemoryEnabled = backup.strictOptionalBoolean("conversationMemoryEnabled", false)
+        val hasVoiceConversationMemory = backup.has("voiceConversationMemory")
+        val restoredVoiceConversationMemory = if (hasVoiceConversationMemory) {
+            backup.optJSONObject("voiceConversationMemory")
+                ?: error("Voice conversation memory backup section is malformed.")
+        } else JSONObject()
         val hasAuditTrail = backup.has("auditTrail")
         val auditExport = backup.strictOptionalString("auditTrail", "")
         require(auditExport.length <= 80_000) { "Audit history is too large" }
@@ -481,6 +489,7 @@ class UserBackupManager(context: Context) {
         val peopleMemoryStore = PersonMemoryStore(app)
         val personalKnowledgeStore = PersonalKnowledgeStore(app)
         val akkpsBackupStore = AkkpsPortableBackupStore(app)
+        if (hasVoiceConversationMemory) ConversationMemory.validateBackup(restoredVoiceConversationMemory).getOrThrow()
         val mainBrainSchedulerStore = MainBrainSchedulerStore(app)
         val deviceUserRecordsStore = DeviceUserRecordsBackupStore(app)
         if (hasDeviceUserRecords) deviceUserRecordsStore.validateBackup(restoredDeviceUserRecords).getOrThrow()
@@ -526,6 +535,7 @@ class UserBackupManager(context: Context) {
         val oldAssistantSettings = runBlocking(Dispatchers.IO) { app.assistantDataStore.data.first() }
         val oldMemoryEnabled = PersistentChatMemory.isEnabled(app)
         val oldMemoryRecap = PersistentChatMemory.recap(app).orEmpty()
+        val oldVoiceConversationMemory = if (hasVoiceConversationMemory) ConversationMemory.exportForBackup(app) else JSONObject()
         val auditTrail = LocalAuditTrail(app)
         val oldAuditSnapshot = if (hasAuditTrail) auditTrail.snapshotForRollback().getOrThrow() else ""
         val oldKnowledgeDocuments = if (hasKnowledgeDocuments) knowledgeStore.exportPersonalDocuments().getOrThrow() else emptyList()
@@ -602,6 +612,9 @@ class UserBackupManager(context: Context) {
             PersistentChatMemory.setEnabled(app, false)
             check(PersistentChatMemory.clear(app)) { "Could not clear disabled conversation memory." }
         }
+        if (hasVoiceConversationMemory) {
+            ConversationMemory.restoreFromBackup(app, restoredVoiceConversationMemory).getOrThrow()
+        }
         if (hasAuditTrail) LocalAuditTrail(app).restoreExportText(auditExport).getOrThrow()
         if (hasKnowledgeDocuments) knowledgeStore.restorePersonalDocuments(restoredKnowledgeDocuments).getOrThrow()
         if (hasExpertResults) expertLibrary.restoreFromBackup(restoredExpertEntries).getOrThrow()
@@ -659,6 +672,9 @@ class UserBackupManager(context: Context) {
                     }
                     VoiceSessionManager.refreshInstructions(app)
                 }
+            }
+            if (hasVoiceConversationMemory) rollbackStep("voice conversation history") {
+                ConversationMemory.restoreFromBackup(app, oldVoiceConversationMemory).getOrThrow()
             }
             rollbackStep("conversation memory") {
                 if (oldMemoryEnabled) {
