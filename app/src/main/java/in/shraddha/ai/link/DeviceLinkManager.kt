@@ -719,9 +719,20 @@ object DeviceLinkManager {
         }
     }
 
-    fun sendRemoteActionResult(targetDeviceId: String, actionId: String, actionKind: String, result: String): Boolean {
+    fun sendRemoteActionResult(
+        targetDeviceId: String,
+        actionId: String,
+        actionKind: String,
+        result: String,
+        ok: Boolean = true
+    ): Boolean {
         if (!actionId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
-        return sendEncryptedPeerMessage(targetDeviceId, "remote_action_result", JSONObject().put("ok", true).put("result", result.take(14000)), actionId, -1, actionKind.take(32))
+        if (actionKind.isBlank() || actionKind.length > 32 || result.length > 14000) return false
+        return sendEncryptedPeerMessage(
+            targetDeviceId, "remote_action_result",
+            JSONObject().put("ok", ok).put("result", result),
+            actionId, -1, actionKind
+        )
     }
     private fun sendEncryptedPeerMessage(targetDeviceId: String, kind: String, payload: JSONObject, correlationId: String, index: Int = -1, actionKind: String = "", category: String? = null): Boolean {
         val state = peerKeys[targetDeviceId] ?: return false
