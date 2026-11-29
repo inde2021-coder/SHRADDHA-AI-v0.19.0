@@ -20,6 +20,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.util.UUID
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 private class WipingByteArrayOutputStream : ByteArrayOutputStream() {
@@ -126,14 +127,56 @@ object SocialPublishingClient {
             .put("fileName", "shraddha-upload.$extension")
     }
 
-    suspend fun publish(context: Context, platform: String, text: String, mediaKind: String? = null, mediaUrl: String? = null, mediaBase64: String? = null, mimeType: String? = null, fileName: String? = null, requestId: String = UUID.randomUUID().toString().replace("-", "").take(32)): JSONObject {
+    private fun stablePublishRequestId(
+        context: Context, platform: String, text: String, mediaKind: String?,
+        mediaUrl: String?, mediaBase64: String?, mimeType: String?, fileName: String?
+    ): String {
+        val mediaDigest = mediaBase64?.let {
+            MessageDigest.getInstance("SHA-256").digest(it.toByteArray(Charsets.UTF_8))
+                .joinToString("") { byte -> "%02x".format(byte) }
+        }.orEmpty()
+        val identity = listOf(platform, text, mediaKind.orEmpty(), mediaUrl.orEmpty(), mediaDigest, mimeType.orEmpty(), fileName.orEmpty())
+            .joinToString("\u0000")
+        val fingerprint = MessageDigest.getInstance("SHA-256")
+            .digest(identity.toByteArray(Charsets.UTF_8)).joinToString("") { byte -> "%02x".format(byte) }
+        val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
+        val key = "request_$fingerprint"
+        synchronized(SocialPublishingClient) {
+            val existing = preferences.getString(key, null)
+            if (!existing.isNullOrBlank()) return existing
+            val created = UUID.randomUUID().toString().replace("-", "")
+            check(preferences.edit().putString(key, created).commit()) {
+                "Could not save the social publish request ID safely; no post was submitted."
+            }
+            return created
+        }
+    }
+
+    private fun clearStablePublishRequestId(context: Context, requestId: String) {
+        val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
+        synchronized(SocialPublishingClient) {
+            val editor = preferences.edit()
+            for ((key, value) in preferences.all) {
+                if (key.startsWith("request_") && value == requestId) editor.remove(key)
+            }
+            check(editor.commit()) { "The accepted post receipt could not clear its local replay key; keep this request ID for inspection." }
+        }
+    }
+
+    suspend fun publish(context: Context, platform: String, text: String, mediaKind: String? = null, mediaUrl: String? = null, mediaBase64: String? = null, mimeType: String? = null, fileName: String? = null, requestId: String? = null): JSONObject {
         val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with the authorized Firebase owner account before publishing.")
         val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
         return withContext(Dispatchers.IO) {
-            val body = JSONObject().put("platform", platform).put("text", text).put("preview", text).put("confirmed", true).put("requestId", requestId)
+            val stableRequestId = requestId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{16,80}")) }
+                ?: stablePublishRequestId(context, platform, text, mediaKind, mediaUrl, mediaBase64, mimeType, fileName)
+            require(requestId == null || requestId == stableRequestId) { "The supplied social request ID is invalid." }
+            val body = JSONObject().put("platform", platform).put("text", text).put("preview", text)
+                .put("confirmed", true).put("requestId", stableRequestId)
             if (platform == "instagram" || platform == "facebook") body.put("mediaKind", mediaKind).put("mediaUrl", mediaUrl)
             if (!mediaBase64.isNullOrBlank()) body.put("mediaKind", mediaKind).put("mediaBase64", mediaBase64).put("mimeType", mimeType).put("fileName", fileName)
-            request(context, "/api/social/publish", body, idToken)
+            val result = request(context, "/api/social/publish", body, idToken)
+            if (result.optString("replayState").isBlank()) clearStablePublishRequestId(context, stableRequestId)
+            result
         }
     }
 
