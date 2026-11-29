@@ -57,7 +57,10 @@ class LocalAuditTrail(context: Context) {
         require(rows.size <= 300) { "Audit backup contains too many records" }
         val parsed = JSONArray()
         rows.forEach { row ->
-            val parts = row.split(" | ")
+            val delimiter = " | "
+            val delimiterCount = row.windowed(delimiter.length).count { it == delimiter }
+            require(delimiterCount == 3) { "Audit backup contains a malformed record" }
+            val parts = row.split(delimiter, limit = 4)
             require(parts.size == 4) {
                 "Audit backup contains a malformed record"
             }
