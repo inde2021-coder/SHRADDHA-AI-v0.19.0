@@ -16,12 +16,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import `in`.shraddha.ai.social.YouTubeVideoPublisher
+import `in`.shraddha.ai.social.YouTubePendingUpload
+import `in`.shraddha.ai.social.YouTubeUploadRecovery
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.LaunchedEffect
 import java.io.File
 
 @Composable
@@ -29,6 +32,8 @@ fun YouTubePublishScreen(navController: NavController) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val recovery = remember(context) { YouTubeUploadRecovery(context) }
+    var pendingUpload by remember { mutableStateOf(recovery.load().getOrNull()) }
     var videoFile by remember { mutableStateOf<File?>(null) }
     var mimeType by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
@@ -40,6 +45,23 @@ fun YouTubePublishScreen(navController: NavController) {
     var progress by remember { mutableStateOf(0f) }
     var status by remember { mutableStateOf("Select a video. Upload uses your own Google OAuth authorization.") }
     var publishedUrl by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        pendingUpload?.let { record ->
+            val recovered = recovery.pendingFile(record)
+            if (recovered != null) {
+                videoFile = recovered
+                mimeType = record.mimeType
+                title = record.title
+                description = record.description
+                tags = record.tags.joinToString(", ")
+                privacy = record.privacyStatus
+                status = "An interrupted YouTube upload was recovered. Reconnect Google, then resume safely."
+            } else {
+                status = "A saved YouTube upload session exists, but its original video file is missing or changed. Check YouTube Studio before starting a new upload."
+            }
+        }
+    }
 
     val googleAuthorization = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
