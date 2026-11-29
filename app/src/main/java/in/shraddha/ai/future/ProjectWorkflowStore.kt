@@ -36,7 +36,7 @@ class ProjectWorkflowStore(context: Context) {
     /** Exports every durable workflow checkpoint without replaying interrupted work. */
     @Synchronized
     fun exportForBackup(): Result<List<ProjectWorkflowSnapshot>> = runCatching {
-        store.getAllWithPrefixes(setOf("project_workflow_")).getOrThrow()
+        val snapshots = store.getAllWithPrefixes(setOf("project_workflow_")).getOrThrow()
             .toSortedMap()
             .values
             .filter { it.isNotBlank() }
@@ -50,6 +50,8 @@ class ProjectWorkflowStore(context: Context) {
                     revision = snapshot.revision + 1
                 ) else snapshot
             }
+        validateBackupSnapshots(snapshots).getOrThrow()
+        snapshots
     }
 
     @Synchronized
