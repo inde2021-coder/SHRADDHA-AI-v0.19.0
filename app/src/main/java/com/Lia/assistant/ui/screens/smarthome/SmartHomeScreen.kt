@@ -118,7 +118,7 @@ fun SmartHomeScreen(navController: NavController) {
                             Text(entity.deviceClass.replace('_', ' '), color = colors.textSecondary)
                         }
                     }
-                    NovaButton(text = if (selected?.entityId == entity.entityId) "Selected" else "Control", onClick = { selected = entity }, type = NovaButtonType.TEXT)
+                    NovaButton(text = if (selected?.entityId == entity.entityId) "Selected" else if (entity.domain in setOf("light", "switch", "fan", "climate", "cover")) "Control" else "Details", onClick = { selected = entity }, type = NovaButtonType.TEXT)
                 }
             }
         }
@@ -136,6 +136,7 @@ fun SmartHomeScreen(navController: NavController) {
                         OutlinedTextField(value = temperature, onValueChange = { temperature = it.filter { ch -> ch.isDigit() || ch == '.' }.take(5) }, label = { Text("Temperature °C (16–30)") })
                         NovaButton(text = "SET TEMPERATURE", onClick = { pendingService = "set_temperature"; showConfirm = true }, modifier = Modifier.fillMaxWidth())
                     }
+                    else -> Text("Read-only sensor • this entity can be observed but not controlled from Shraddha AI.", color = colors.textSecondary)
                 }
             }
         }
