@@ -335,6 +335,54 @@ class LocalKnowledgeDocumentStore(context: Context) {
         }.sortedByDescending { it.importedAt }
     }
 
+    /** Exports user-imported documents only; signed APK curriculum remains app-owned. */
+    @Synchronized
+    fun exportPersonalDocuments(): Result<List<Document>> = runCatching {
+        listDocuments().getOrThrow().filterNot { it.id.startsWith("curriculum_") }
+    }
+
+    /**
+     * Replaces only user-imported documents in one encrypted preference transaction.
+     * Built-in curriculum records are retained and cannot be overwritten by a backup.
+     */
+    @Synchronized
+    fun restorePersonalDocuments(documents: List<Document>): Result<Unit> = runCatching {
+        require(documents.size <= MAX_DOCUMENTS) { "Backup contains too many knowledge documents." }
+        val ids = documents.map { it.id }
+        require(ids.distinct().size == ids.size) { "Backup contains duplicate knowledge document IDs." }
+        documents.forEach { document ->
+            require(document.id.matches(ID_PATTERN) && !document.id.startsWith("curriculum_")) {
+                "Backup contains a reserved or invalid knowledge document ID."
+            }
+            require(document.title.isNotBlank() && document.title.length <= 160)
+            require(document.sourceLabel.isNotBlank() && document.sourceLabel.length <= 200)
+            require(document.sourceUri == null || (document.sourceUri.length <= 2_048 && isAllowedSourceUri(document.sourceUri)))
+            require(document.content.isNotBlank() && document.content.length <= MAX_DOCUMENT_CHARS)
+            require(document.importedAt > 0L)
+            chunk(document.content)
+        }
+        val currentIds = readIndex()
+        val bundledIds = currentIds.filter { it.startsWith("curriculum_") }.toSet()
+        require(bundledIds.size + documents.size <= MAX_DOCUMENTS) {
+            "Built-in curriculum and personal documents exceed the local knowledge limit."
+        }
+        val values = linkedMapOf<String, String>()
+        documents.forEach { document ->
+            values[DOC_PREFIX + document.id] = JSONObject()
+                .put("schemaVersion", 1)
+                .put("id", document.id)
+                .put("title", document.title.trim())
+                .put("sourceLabel", document.sourceLabel.trim())
+                .put("sourceUri", document.sourceUri)
+                .put("content", document.content.replace("\u0000", "").trim())
+                .put("importedAt", document.importedAt)
+                .toString()
+        }
+        values[INDEX_KEY] = JSONArray((bundledIds + ids).sorted()).toString()
+        val oldPersonalKeys = currentIds.filterNot { it.startsWith("curriculum_") }.map { DOC_PREFIX + it }.toSet()
+        store.putAllAndRemove(values, oldPersonalKeys - values.keys).getOrThrow()
+    }
+
     @Synchronized
     fun delete(id: String): Result<Boolean> = runCatching {
         require(id.matches(ID_PATTERN))
