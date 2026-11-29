@@ -22,9 +22,7 @@ class AkkpsPortableBackupStore(context: Context) {
             .put("records", JSONObject().apply {
                 records.toSortedMap().forEach { (key, value) -> put(key, value) }
             })
-            .put("commonFields", AkkpsLocalCommonFieldMemory.snapshot(appContext).also {
-                AkkpsLocalCommonFieldMemory.validateBackup(it).getOrThrow()
-            })
+            .put("commonFields", AkkpsLocalCommonFieldMemory.exportForBackup(appContext).getOrThrow())
     }
 
     fun validateBackup(value: JSONObject): Result<Unit> = runCatching {
