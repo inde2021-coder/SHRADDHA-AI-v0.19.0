@@ -91,6 +91,7 @@ object IndicConformerRuntime {
             "ee60967630213f31951817ac8b402b92ec18cce80718a24a49b388e56672dfb2"
         )
     )
+    private const val MAX_TRANSCRIPT_CHARS = 20_000
     private var activeRecognizerLanguage: Language? = null
     private var activeRecognizer: OfflineRecognizer? = null
     private val verifiedArtifactFingerprints = mutableMapOf<String, Triple<Long, Long, String>>()
@@ -236,7 +237,14 @@ object IndicConformerRuntime {
         return try {
             stream.acceptWaveform(pcm16kMono, sampleRate = 16_000)
             recognizer.decode(stream)
-            recognizer.getResult(stream).text.trim()
+            val transcript = recognizer.getResult(stream).text.trim()
+            check(transcript.isNotEmpty()) {
+                "Offline ${language.label} speech recognition returned no words. Try a clearer recording."
+            }
+            check(transcript.length <= MAX_TRANSCRIPT_CHARS) {
+                "Offline transcript exceeded the safety limit."
+            }
+            transcript
         } finally {
             runCatching { stream.release() }
         }
