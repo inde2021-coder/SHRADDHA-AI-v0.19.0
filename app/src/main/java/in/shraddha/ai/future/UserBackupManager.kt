@@ -561,7 +561,6 @@ class UserBackupManager(context: Context) {
         }
     }
 
-    /** Keeps complete, newest audit rows; never truncates a row into an unrestorable backup. */
     /** Keeps complete, newest audit rows within the UTF-8 byte budget. */
     private fun boundAuditExport(raw: String, maxBytes: Int = 80_000): String {
         val rawBytes = raw.toByteArray(Charsets.UTF_8)
