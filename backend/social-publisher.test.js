@@ -125,7 +125,7 @@ test('Instagram feed image creates and publishes a verified container', async ()
 
 test('X image attachment is rejected for video MIME before upload', async () => {
   const { validateMediaAttachment } = await import('./social-publishing.js');
-  assert.throws(() => validateMediaAttachment({ mediaKind: 'video', mimeType: 'video/mp4', mediaBase64: Buffer.from('video-data').toString('base64') }, 'x'), /Media type and MIME type/);
+  assert.throws(() => validateMediaAttachment({ mediaKind: 'video', mimeType: 'video/quicktime', mediaBase64: Buffer.from('video-data').toString('base64') }, 'x'), /Media type and MIME type/);
 });
 
 
