@@ -143,7 +143,7 @@ object ForgeController {
     fun reset() {
         buildJob?.cancel()
         buildJob = null
-        currentAccumulatedHtml = ""
+        synchronized(htmlLock) { currentAccumulatedHtml = StringBuilder() }
         _state.value = ForgeUiState()
     }
 
