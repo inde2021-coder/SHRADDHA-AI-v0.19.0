@@ -28,4 +28,11 @@ class RemoteActionResultPolicyTest {
         assertFalse(RemoteActionResultPolicy.matches("", actionId, kind, peer, actionId, kind))
         assertFalse(RemoteActionResultPolicy.matches(peer, actionId, "", peer, actionId, kind))
     }
+    @Test fun resultPayloadKindMustMatchAuthenticatedEnvelopeKind() {
+        assertTrue(RemoteActionResultPolicy.payloadKindMatches("akkps_workflow", "akkps_workflow"))
+        assertFalse(RemoteActionResultPolicy.payloadKindMatches("akkps_workflow", "open_app"))
+        assertFalse(RemoteActionResultPolicy.payloadKindMatches("akkps_workflow", ""))
+        assertFalse(RemoteActionResultPolicy.payloadKindMatches("", "akkps_workflow"))
+    }
+
 }
