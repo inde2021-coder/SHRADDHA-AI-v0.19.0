@@ -169,11 +169,11 @@ class OperatorEngine(
             OperatorActionType.OPEN_APP -> screenChanged ||
                 after.packageName.contains(step.target, true) ||
                 after.activityName.contains(step.target, true)
-            OperatorActionType.CLICK_TEXT -> if (step.expectedVisibleText.isNotBlank()) {
-                OperatorPostconditionPolicy.verify(step, before, after)
-            } else screenChanged
-            OperatorActionType.BACK, OperatorActionType.HOME,
-            OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD -> screenChanged
+            OperatorActionType.CLICK_TEXT,
+            OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD ->
+                step.expectedVisibleText.isNotBlank() &&
+                    OperatorPostconditionPolicy.verify(step, before, after)
+            OperatorActionType.BACK, OperatorActionType.HOME -> screenChanged
         }
         if (!actionVerified) {
             emit(OperatorEvent(OperatorTaskState.FAILED,
