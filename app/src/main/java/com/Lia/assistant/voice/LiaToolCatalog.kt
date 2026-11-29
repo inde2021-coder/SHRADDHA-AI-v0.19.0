@@ -6,6 +6,16 @@ object LiaToolCatalog {
     fun declarations(assistantName: String = com.Lia.assistant.data.AssistantBrand.FULL_NAME): JSONArray {
         val array = JSONArray()
 
+        // Universal UI command: use this for new multi-step phone tasks instead of asking the user to train an app workflow.
+        array.put(
+            GeminiToolUtils.functionDecl(
+                name = "run_universal_command",
+                description = "Runs a NEW natural-language phone UI task through Shraddha's Universal Command Planner without App Training. Use for general multi-step tasks across installed apps when no dedicated native tool applies. Pass the user's exact command in Hindi, English or Hinglish. The Universal Planner inspects the live screen, creates a bounded plan, re-resolves every target at runtime and verifies each postcondition. Cloud screen-planning consent may be requested. Sensitive or consequential steps require step-specific user approval. Never claim the task completed merely because the planner opened.",
+                params = mapOf("command" to "The user's exact natural-language phone command, maximum 3000 characters"),
+                required = listOf("command")
+            )
+        )
+
         // Base tools
         array.put(
             GeminiToolUtils.functionDecl(
