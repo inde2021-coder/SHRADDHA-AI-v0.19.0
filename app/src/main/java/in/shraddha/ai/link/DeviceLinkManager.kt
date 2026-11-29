@@ -223,7 +223,7 @@ object DeviceLinkManager {
                                     // evidence envelope. Read-only inspection and local UI preparation must
                                     // not be misclassified as failed merely because they have no write evidence.
                                     val evidenceRequired = actionKind == "akkps_workflow" &&
-                                        operation in setOf("upload_document", "upload_boundary_kml", "reopen_plot_after_boundary_upload")
+                                        RemoteActionEvidenceContract.requiresTargetEvidence(operation)
                                     val succeeded = reportedSuccess && (!evidenceRequired || evidence != null)
                                     val resultText = if (reportedSuccess && evidenceRequired && evidence == null) {
                                         "Windows companion reported success for $operation, but supplied no valid action-bound target-application evidence. Result remains unverified; do not retry automatically. " +
