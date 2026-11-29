@@ -143,7 +143,7 @@ class UserBackupManagerInstrumentedTest {
     fun encryptedBackupRoundTripsConsentGatedPeopleMemory() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = PersonMemoryStore(context)
-        val original = store.exportForBackup().getOrThrow()
+        val original = store.snapshotForRollback().getOrThrow()
         val personId = "backup-person-0001"
         try {
             store.save(
@@ -169,7 +169,7 @@ class UserBackupManagerInstrumentedTest {
             assertEquals("User-approved note", person.notes)
             assertEquals(1_800_000_000_000L, person.consentedAt)
         } finally {
-            store.restoreFromBackup(original).getOrThrow()
+            store.restoreSnapshotForRollback(original).getOrThrow()
         }
     }
 
