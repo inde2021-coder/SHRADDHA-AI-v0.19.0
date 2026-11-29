@@ -35,8 +35,11 @@ class OperatorEngine(
             append(snapshot.packageName).append('|').append(snapshot.activityName)
             snapshot.elements.forEach { element ->
                 append('|').append(element.id).append(':').append(element.text).append(':')
-                    .append(element.description).append(':').append(element.className).append(':')
-                    .append(element.bounds.flattenToString()).append(':').append(element.scrollable)
+                    .append(element.description).append(':').append(element.hintText).append(':')
+                    .append(element.className).append(':').append(element.packageName).append(':')
+                    .append(element.bounds.flattenToString()).append(':').append(element.clickable)
+                    .append(':').append(element.editable).append(':').append(element.password)
+                    .append(':').append(element.scrollable)
             }
         }
 
