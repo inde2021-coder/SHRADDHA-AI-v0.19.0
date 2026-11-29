@@ -459,7 +459,7 @@ const server = http.createServer(async (req, res) => {
       let replayGuard;
       try {
         const { db } = getSocialAdmin();
-        replayGuard = createDurableMessageReplayGuard({ collection: db.collection('socialPublishRequests') });
+        replayGuard = createDurableMessageReplayGuard({ collection: db.collection('socialPublishRequests'), ttlMs: 365 * 24 * 60 * 60 * 1000 });
       } catch {
         return json(res, 503, { error: 'Durable social-publish protection is unavailable; no post was submitted.' });
       }
