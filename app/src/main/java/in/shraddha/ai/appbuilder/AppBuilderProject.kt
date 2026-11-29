@@ -86,6 +86,57 @@ object AppBuilderProjectCodec {
             body + "\n    }\n}\n"
     }
 
+    /** Creates an Android Studio starter project around the generated Compose screen. */
+    fun generateAndroidProjectFiles(project: AppBuilderProject): Result<Map<String, String>> = validate(project).map { p ->
+        val tick = 96.toChar().toString()
+        val packagePath = p.packageName.split('.').joinToString("/") { it }
+        val packageDeclaration = p.packageName.split('.').joinToString(".") { segment ->
+            if (segment in kotlinKeywords) tick + segment + tick else segment
+        }
+        val screenSource = generateCompose(p).getOrThrow()
+        val activitySource = "package " + packageDeclaration + "\n\n" +
+            "import android.os.Bundle\nimport android.widget.Toast\n" +
+            "import androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\n" +
+            "import androidx.compose.material3.MaterialTheme\n\n" +
+            "class MainActivity : ComponentActivity() {\n" +
+            "    override fun onCreate(savedInstanceState: Bundle?) {\n" +
+            "        super.onCreate(savedInstanceState)\n        setContent {\n" +
+            "            MaterialTheme {\n" +
+            "                " + p.id + "Screen(onAction = { action ->\n" +
+            "                    Toast.makeText(this, \"Action: \" + action, Toast.LENGTH_SHORT).show()\n" +
+            "                })\n            }\n        }\n    }\n}\n"
+        val xmlLabel = p.name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            .replace("\"", "&quot;").replace("'", "&apos;")
+        mapOf(
+            "settings.gradle.kts" to "pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\n" +
+                "dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\n" +
+                "rootProject.name = \"" + p.name.replace("\"", "") + "\"\ninclude(\":app\")\n",
+            "build.gradle.kts" to "plugins {\n" +
+                "    id(\"com.android.application\") version \"8.9.1\" apply false\n" +
+                "    id(\"org.jetbrains.kotlin.android\") version \"2.4.0\" apply false\n" +
+                "    id(\"org.jetbrains.kotlin.plugin.compose\") version \"2.4.0\" apply false\n}\n",
+            "gradle.properties" to "org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\nkotlin.code.style=official\n",
+            "app/build.gradle.kts" to "plugins { id(\"com.android.application\"); id(\"org.jetbrains.kotlin.android\"); id(\"org.jetbrains.kotlin.plugin.compose\") }\n" +
+                "android { namespace = \"" + p.packageName + "\"; compileSdk = 35; defaultConfig { applicationId = \"" +
+                p.packageName + "\"; minSdk = 24; targetSdk = 35; versionCode = 1; versionName = \"1.0\" }; buildFeatures { compose = true } }\n" +
+                "dependencies { implementation(platform(\"androidx.compose:compose-bom:2025.01.00\")); " +
+                "implementation(\"androidx.activity:activity-compose:1.10.0\"); implementation(\"androidx.compose.material3:material3\") }\n",
+            "app/src/main/AndroidManifest.xml" to "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n" +
+                "    <application android:allowBackup=\"false\" android:label=\"" + xmlLabel +
+                "\" android:theme=\"@android:style/Theme.Material.Light.NoActionBar\">\n" +
+                "        <activity android:name=\".MainActivity\" android:exported=\"true\">\n" +
+                "            <intent-filter><action android:name=\"android.intent.action.MAIN\" /><category android:name=\"android.intent.category.LAUNCHER\" /></intent-filter>\n" +
+                "        </activity>\n    </application>\n</manifest>\n",
+            "app/src/main/java/" + packagePath + "/MainActivity.kt" to activitySource,
+            "app/src/main/java/" + packagePath + "/" + p.id + "Screen.kt" to screenSource,
+            "README.md" to "# " + p.name + "\n\nGenerated with Shraddha AI Visual App Builder.\n\n" +
+                "1. Extract this ZIP.\n2. Open the folder in Android Studio (Ladybug or newer).\n" +
+                "3. Allow Gradle sync, then build and run on a device or emulator.\n\n" +
+                "Button callbacks currently show their action key in a Toast. Connect each action to real app logic before publishing.\n" +
+                "This is an Android Studio starter project, not a signed APK; signing credentials are not included.\n"
+        )
+    }
+
     private fun escape(value: String): String = value.replace("\\", "\\\\").replace("\"", "\\\"")
         .replace("$", "\\$").replace("\n", "\\n").replace("\r", "\\r")
 }
