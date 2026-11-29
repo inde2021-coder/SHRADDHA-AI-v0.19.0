@@ -10,24 +10,21 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.json.JSONArray
 
+/** Retry only transient provider/network failures; validation and policy errors fail closed. */
+internal fun isRetryableProviderFailure(error: Throwable): Boolean {
+    if (error is java.io.IOException) return true
+    val description = sequenceOf(error.message, error.cause?.message, error.javaClass.simpleName)
+        .filterNotNull()
+        .joinToString(" ")
+    return Regex("(?i)(\\b429\\b|\\b5[0-9]{2}\\b|timeout|timed out|temporarily unavailable)")
+        .containsMatchIn(description)
+}
+
 /** WorkManager adapter for the shared Main Brain scheduler and provider council. */
 class BackgroundAgentWorker(
     appContext: Context,
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
-
-    internal fun isRetryableProviderFailure(error: Throwable): Boolean {
-        if (error is java.io.IOException) return true
-        val description = sequenceOf(error.message, error.cause?.message, error.javaClass.simpleName)
-            .filterNotNull()
-            .joinToString(" ")
-        return RETRYABLE_PROVIDER_FAILURE.containsMatchIn(description)
-    }
-
-    private companion object {
-        val RETRYABLE_PROVIDER_FAILURE =
-            Regex("(?i)(\\b429\\b|\\b5[0-9]{2}\\b|timeout|timed out|temporarily unavailable)")
-    }
 
     override suspend fun doWork(): Result {
         if (isStopped) return Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to "Task cancelled before it started."))
