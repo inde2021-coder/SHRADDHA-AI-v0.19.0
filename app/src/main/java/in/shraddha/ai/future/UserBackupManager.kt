@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import `in`.shraddha.ai.brain.PersistentChatMemory
+import `in`.shraddha.ai.brain.PersonMemoryStore
 import `in`.shraddha.ai.brain.LocalKnowledgeDocumentStore
 import `in`.shraddha.ai.brain.UnifiedMemoryRepository
 import `in`.shraddha.ai.learning.CurriculumProgressStore
@@ -114,12 +115,26 @@ class UserBackupManager(context: Context) {
                 put(JSONObject().put("key", record.key).put("value", record.value))
             }
         }
+        val peopleMemoryStore = PersonMemoryStore(app)
+        val peopleMemoryRecords = peopleMemoryStore.exportForBackup().getOrThrow()
+        val peopleMemoryJson = JSONArray().apply {
+            peopleMemoryRecords.forEach { person ->
+                put(JSONObject()
+                    .put("id", person.id)
+                    .put("name", person.name)
+                    .put("relationship", person.relationship)
+                    .put("notes", person.notes)
+                    .put("consentedAt", person.consentedAt)
+                    .put("updatedAt", person.updatedAt))
+            }
+        }
         val councilJson = JSONArray().apply {
             councilEvidence.toSortedMap().forEach { (key, value) ->
                 put(JSONObject().put("key", key).put("value", value))
             }
         }
         requireJsonSize(personalMemoryJson.toString(), 300_000, "Personal memory records exceed the backup size budget.")
+        requireJsonSize(peopleMemoryJson.toString(), 250_000, "People Memory records exceed the backup size budget.")
         requireJsonSize(operatorWorkflowCheckpointsJson.toString(), 450_000, "App workflow checkpoints exceed the backup size budget.")
         requireJsonSize(appProfilesJson.toString(), 350_000, "Learned app profiles exceed the backup size budget. Remove unused profiles and retry.")
         requireJsonSize(documentsJson.toString(), 900_000, "Imported Personal Knowledge documents exceed the backup size budget. Remove older or larger documents and retry.")
@@ -148,6 +163,7 @@ class UserBackupManager(context: Context) {
             .put("curriculumProgress", curriculumProgress)
             .put("learnedAppProfiles", appProfilesJson)
             .put("personalMemoryRecords", personalMemoryJson)
+            .put("peopleMemoryRecords", peopleMemoryJson)
             .put("operatorWorkflowCheckpoints", operatorWorkflowCheckpointsJson)
         val serialized = payload.toString()
         val serializedBytes = serialized.toByteArray(Charsets.UTF_8)
@@ -364,6 +380,23 @@ class UserBackupManager(context: Context) {
                 UnifiedMemoryRepository.MemoryRecord(item.getString("key"), item.getString("value"))
             }
         } else emptyList()
+        val hasPeopleMemoryRecords = backup.has("peopleMemoryRecords")
+        val restoredPeopleMemoryRecords = if (hasPeopleMemoryRecords) {
+            val array = backup.optJSONArray("peopleMemoryRecords")
+                ?: error("People Memory backup section is malformed.")
+            require(array.length() <= 200) { "Backup contains too many People Memory records." }
+            (0 until array.length()).map { index ->
+                val item = array.getJSONObject(index)
+                PersonMemoryStore.Person(
+                    id = item.getString("id"),
+                    name = item.getString("name"),
+                    relationship = item.optString("relationship"),
+                    notes = item.optString("notes"),
+                    consentedAt = item.getLong("consentedAt"),
+                    updatedAt = item.getLong("updatedAt")
+                )
+            }
+        } else emptyList()
         val hasLearnedAppProfiles = backup.has("learnedAppProfiles")
         val restoredAppProfiles = if (hasLearnedAppProfiles) {
             val array = backup.optJSONArray("learnedAppProfiles")
@@ -384,7 +417,9 @@ class UserBackupManager(context: Context) {
         val appProfileStore = AppProfileStore(app)
         val workflowCheckpointStore = WorkflowCheckpointStore(app)
         val localMemoryRepository = UnifiedMemoryRepository(app)
+        val peopleMemoryStore = PersonMemoryStore(app)
         if (hasPersonalMemoryRecords) localMemoryRepository.validateBackupRecords(restoredPersonalMemoryRecords).getOrThrow()
+        if (hasPeopleMemoryRecords) peopleMemoryStore.validateBackupRecords(restoredPeopleMemoryRecords).getOrThrow()
         if (hasOperatorWorkflowCheckpoints) workflowCheckpointStore.validateBackupRecords(restoredOperatorWorkflowCheckpoints).getOrThrow()
         if (hasLearnedAppProfiles) appProfileStore.validateBackupProfiles(restoredAppProfiles).getOrThrow()
         if (hasKnowledgeDocuments) knowledgeStore.validatePersonalDocuments(restoredKnowledgeDocuments).getOrThrow()
@@ -432,6 +467,7 @@ class UserBackupManager(context: Context) {
         val oldCurriculumProgress = if (hasCurriculumProgress) curriculumStore.exportProgressForBackup().toString() else ""
         val oldAppProfiles = if (hasLearnedAppProfiles) appProfileStore.exportForBackup().getOrThrow() else emptyList()
         val oldPersonalMemoryRecords = if (hasPersonalMemoryRecords) localMemoryRepository.exportLocalRecordsForBackup().getOrThrow() else emptyList()
+        val oldPeopleMemoryRecords = if (hasPeopleMemoryRecords) peopleMemoryStore.exportForBackup().getOrThrow() else emptyList()
         val oldOperatorWorkflowCheckpoints = if (hasOperatorWorkflowCheckpoints) workflowCheckpointStore.exportForBackup().getOrThrow() else emptyMap()
 
         try {
@@ -514,6 +550,7 @@ class UserBackupManager(context: Context) {
         if (hasCurriculumProgress) curriculumStore.restoreProgressFromBackup(restoredCurriculumProgress).getOrThrow()
         if (hasLearnedAppProfiles) appProfileStore.restoreFromBackup(restoredAppProfiles).getOrThrow()
         if (hasPersonalMemoryRecords) localMemoryRepository.restoreLocalRecordsFromBackup(restoredPersonalMemoryRecords).getOrThrow()
+        if (hasPeopleMemoryRecords) peopleMemoryStore.restoreFromBackup(restoredPeopleMemoryRecords).getOrThrow()
         if (hasOperatorWorkflowCheckpoints) workflowCheckpointStore.restoreFromBackup(restoredOperatorWorkflowCheckpoints).getOrThrow()
         ReminderBootReceiver.restoreOrThrow(app)
         LocalAuditTrail(app).append("backup_restore", "completed", "encrypted user-selected backup").getOrThrow()
@@ -563,6 +600,7 @@ class UserBackupManager(context: Context) {
             if (hasCurriculumProgress) rollbackStep("curriculum progress") { curriculumStore.restoreProgressFromBackup(oldCurriculumProgress).getOrThrow() }
             if (hasLearnedAppProfiles) rollbackStep("learned app profiles") { appProfileStore.restoreFromBackup(oldAppProfiles).getOrThrow() }
             if (hasPersonalMemoryRecords) rollbackStep("personal memory records") { localMemoryRepository.restoreLocalRecordsFromBackup(oldPersonalMemoryRecords).getOrThrow() }
+            if (hasPeopleMemoryRecords) rollbackStep("People Memory records") { peopleMemoryStore.restoreFromBackup(oldPeopleMemoryRecords).getOrThrow() }
             if (hasOperatorWorkflowCheckpoints) rollbackStep("operator workflow checkpoints") { workflowCheckpointStore.restoreFromBackup(oldOperatorWorkflowCheckpoints).getOrThrow() }
             rollbackStep("original reminder schedules") { ReminderBootReceiver.restoreOrThrow(app) }
 
