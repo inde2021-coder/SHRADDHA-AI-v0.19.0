@@ -54,6 +54,24 @@ class CouncilCostBudgetInstrumentedTest {
     }
 
     @Test
+    fun fractionalUsdSpendRetainsPrecisionBelowFloatResolution() {
+        val prefs = context.getSharedPreferences("council_cost_budget", Context.MODE_PRIVATE)
+        try {
+            prefs.edit().clear().commit()
+            CouncilCostBudget.saveSettings(
+                context, 0.000001,
+                """[{"provider":"GEMINI","model":"tiny-test","inputUsdPerMillionTokens":1.0,"outputUsdPerMillionTokens":0.0}]"""
+            )
+            CouncilCostBudget.recordUsageAndEnforce(
+                context, ProviderTokenUsage("GEMINI", "tiny-test", 1, 0)
+            )
+            assertEquals(0.000001, CouncilCostBudget.monthlySpendUsd(context), 1e-12)
+            expectIllegalState { CouncilCostBudget.ensureBudgetAllowsCall(context, "GEMINI") }
+        } finally {
+            prefs.edit().clear().commit()
+        }
+    }
+    @Test
     fun missingProviderPriceBlocksBeforeNetworkDispatch() {
         val prefs = context.getSharedPreferences("council_cost_budget", Context.MODE_PRIVATE)
         try {
