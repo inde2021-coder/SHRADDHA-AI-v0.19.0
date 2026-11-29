@@ -210,14 +210,12 @@ class AkkpsProtocolTests(unittest.TestCase):
             self.assertIsNone(validate_remote_action({"kind": kind, "script": "bad"}))
 
 
-if __name__ == "__main__":
-    unittest.main()
 
     def test_remote_action_evidence_contract_binds_target_and_action(self):
         evidence = {
             "contract_version": 1, "action_id": "0123456789abcdef01234567",
             "action_kind": "akkps_workflow",
-            "target_application": "www.akkps.ngo/runner/plots/123",
+            "target_application": "https://www.akkps.ngo/runner/plots/123",
             "target_window": "AKKPS Runner Plot 123",
             "source": "windows_browser_dom", "kind": "POST_RELOAD_STATE_CONFIRMED",
             "observed_at_epoch_ms": 1795940000000,
@@ -232,7 +230,7 @@ if __name__ == "__main__":
     def test_remote_action_evidence_rejects_relay_ack_and_bad_state_hashes(self):
         evidence = {
             "contract_version": 1, "action_id": "0123456789abcdef01234567",
-            "action_kind": "akkps_workflow", "target_application": "www.akkps.ngo",
+            "action_kind": "akkps_workflow", "target_application": "https://www.akkps.ngo/runner",
             "target_window": "AKKPS Runner", "source": "relay_ack",
             "kind": "POST_RELOAD_STATE_CONFIRMED", "observed_at_epoch_ms": 1795940000000,
             "before_fingerprint": "a" * 64, "after_fingerprint": "b" * 64,
@@ -243,3 +241,24 @@ if __name__ == "__main__":
         evidence["after_fingerprint"] = "invalid"
         self.assertFalse(valid_remote_action_evidence(evidence, "0123456789abcdef01234567", "akkps_workflow"))
 
+
+    def test_remote_action_evidence_rejects_unapproved_target_origins(self):
+        evidence = {
+            "contract_version": 1, "action_id": "0123456789abcdef01234567",
+            "action_kind": "akkps_workflow",
+            "target_application": "https://evil.example/runner/plots/123",
+            "target_window": "AKKPS Runner", "source": "windows_browser_dom",
+            "kind": "VISIBLE_STATE_CHANGED", "observed_at_epoch_ms": 1795940000000,
+            "before_fingerprint": "a" * 64, "after_fingerprint": "b" * 64,
+            "state_summary": "Target state changed.", "record_id": "", "parent_record_id": ""
+        }
+        self.assertFalse(valid_remote_action_evidence(evidence, "0123456789abcdef01234567", "akkps_workflow"))
+        evidence["target_application"] = "http://www.akkps.ngo/runner/plots/123"
+        self.assertFalse(valid_remote_action_evidence(evidence, "0123456789abcdef01234567", "akkps_workflow"))
+        evidence["target_application"] = "https://www.akkps.ngo/admin"
+        self.assertFalse(valid_remote_action_evidence(evidence, "0123456789abcdef01234567", "akkps_workflow"))
+
+
+
+if __name__ == "__main__":
+    unittest.main()
