@@ -9,6 +9,8 @@ import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -114,6 +116,12 @@ object OfflineShraddhaVoiceRuntime {
             activeTrack = track
         }
         try {
+            val completed = CountDownLatch(1)
+            track.setNotificationMarkerPosition(samples.size)
+            track.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
+                override fun onMarkerReached(audioTrack: AudioTrack) { completed.countDown() }
+                override fun onPeriodicNotification(audioTrack: AudioTrack) = Unit
+            })
             track.play()
             var offset = 0
             while (offset < samples.size) {
@@ -121,6 +129,10 @@ object OfflineShraddhaVoiceRuntime {
                 val written = track.write(samples, offset, count, AudioTrack.WRITE_BLOCKING)
                 check(written > 0) { "Local voice playback was interrupted." }
                 offset += written
+            }
+            val maxWaitSeconds = samples.size.toLong() / sampleRate + 6L
+            check(completed.await(maxWaitSeconds, TimeUnit.SECONDS)) {
+                "Local voice playback did not finish before its timeout."
             }
             track.stop()
         } finally {
