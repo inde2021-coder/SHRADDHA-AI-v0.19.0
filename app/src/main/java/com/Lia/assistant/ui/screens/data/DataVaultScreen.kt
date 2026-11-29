@@ -20,6 +20,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -512,7 +513,7 @@ fun DataVaultScreen(navController: NavController) {
                 }
             }
             Text(
-                "This creates an encrypted backup file at a location you choose. Automatic cloud sync is not active; individual cloud-memory deletion is available only when Firebase is configured and you explicitly consent.",
+                "This creates an encrypted backup file at a location you choose. An optional manual Firebase Storage backup is available separately after explicit consent; it never starts automatic cloud sync.",
                 color = Color(0xFFFFC477), fontSize = 11.sp
             )
             Text(
