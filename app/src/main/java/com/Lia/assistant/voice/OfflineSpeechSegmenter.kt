@@ -2,11 +2,13 @@ package com.Lia.assistant.voice
 
 /**
  * Bounded PCM segmenter for offline speech recognition.
- * Silence before speech is discarded; a short silence tail is retained to close utterances.
+ * Keeps a longer silence tail so natural pauses inside long Hindi/Sanskrit sentences
+ * do not prematurely split the utterance. A hard 60-second ceiling matches the
+ * recognizer's input guard and prevents unbounded memory growth.
  */
 internal class OfflineSpeechSegmenter(
-    private val maxSamples: Int = 16_000 * 18,
-    private val silenceChunksToEnd: Int = 9,
+    private val maxSamples: Int = 16_000 * 60,
+    private val silenceChunksToEnd: Int = 25,
     private val speechRmsThreshold: Float = 0.018f,
     private val minSpeechSamples: Int = 4_000
 ) {
