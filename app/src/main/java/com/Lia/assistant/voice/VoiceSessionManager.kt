@@ -54,11 +54,6 @@ object VoiceSessionManager {
     private val _lastError = MutableStateFlow<String?>(null)
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
-    private val _offlineTranscript = MutableStateFlow("")
-    val offlineTranscript: StateFlow<String> = _offlineTranscript.asStateFlow()
-    private val _offlineBrainResponse = MutableStateFlow("")
-    val offlineBrainResponse: StateFlow<String> = _offlineBrainResponse.asStateFlow()
-
     private val _currentPersonality = MutableStateFlow(Personality.NORMAL)
     val currentPersonality: StateFlow<Personality> = _currentPersonality.asStateFlow()
 
@@ -73,7 +68,6 @@ object VoiceSessionManager {
 
     @Volatile private var client: GeminiLiveClient? = null
     @Volatile private var audioIO: LiveAudioIO? = null
-    @Volatile private var offlineVoiceSession: OfflineIndicVoiceSession? = null
     private var appContext: Context? = null
 
     private var reconnectJob: Job? = null
@@ -90,10 +84,18 @@ object VoiceSessionManager {
     fun isCurrentSession(epoch: Long): Boolean = sessionEpoch.get() == epoch
     fun isActiveNow(): Boolean = _isActive.value
 
-    @Synchronized
     fun start(context: Context) {
         if (_isActive.value) return
         val application = context.applicationContext
+        if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(application)) {
+            appContext = application
+            _lastError.value = "Online AI is disabled. Enable Allow Online AI in Settings > Connections before starting cloud voice."
+            _statusText.value = "Enable Online AI in Settings"
+            _state.value = NovaOrbState.ERROR
+            _isActive.value = false
+            _muted.value = true
+            return
+        }
         if (ContextCompat.checkSelfPermission(application, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             appContext = application
             _lastError.value = "Microphone permission is required before starting a voice session."
@@ -180,74 +182,17 @@ object VoiceSessionManager {
         }
     }
 
-    /** Starts a user-selected, local-only speech session. This path has no cloud fallback. */
-    @Synchronized
-    fun startOffline(context: Context, language: IndicConformerRuntime.Language) {
-        stop()
-        val application = context.applicationContext
-        if (ContextCompat.checkSelfPermission(application, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            _lastError.value = "Microphone permission is required for offline voice."
-            _statusText.value = "Microphone permission required"
-            _state.value = NovaOrbState.ERROR
-            return
-        }
-        val modelStatus = IndicConformerRuntime.status(application, language)
-        if (modelStatus.availability != IndicConformerRuntime.Availability.READY) {
-            _lastError.value = modelStatus.detail
-            _statusText.value = modelStatus.detail
-            _state.value = NovaOrbState.ERROR
-            _isActive.value = false
-            return
-        }
-        appContext = application
-        _isActive.value = true
-        _muted.value = false
-        _lastError.value = null
-        _offlineTranscript.value = ""
-        _offlineBrainResponse.value = ""
-        _currentLanguage.value = when (language) {
-            IndicConformerRuntime.Language.HINDI -> LanguagePreference.HINDI
-            IndicConformerRuntime.Language.MARATHI -> LanguagePreference.MARATHI
-            IndicConformerRuntime.Language.SANSKRIT -> LanguagePreference.SANSKRIT
-        }
-        _state.value = NovaOrbState.CONNECTING
-        _statusText.value = "Starting offline ${language.label}..."
-        offlineVoiceSession?.release()
-        offlineVoiceSession = OfflineIndicVoiceSession(
-            onStatus = { message ->
-                if (_isActive.value) {
-                    _statusText.value = message
-                    if (message.contains("stopped", true)) {
-                        _isActive.value = false
-                        _state.value = NovaOrbState.IDLE
-                    } else {
-                        _state.value = NovaOrbState.LISTENING
-                    }
-                }
-            },
-            onTranscript = { text -> _offlineTranscript.value = text },
-            onBrainResponse = { text -> _offlineBrainResponse.value = text },
-            onError = { message ->
-                _isActive.value = false
-                _muted.value = true
-                _lastError.value = message
-                _statusText.value = message
-                _state.value = NovaOrbState.ERROR
-                VoiceForegroundService.stop(application)
-            }
-        )
-        runCatching { offlineVoiceSession?.start(application, language) }.onFailure { error ->
-            _lastError.value = error.localizedMessage ?: "Offline voice could not start."
-            _statusText.value = _lastError.value.orEmpty()
-            _state.value = NovaOrbState.ERROR
-            _isActive.value = false
-        }
-    }
-
     private suspend fun connectSession(isResuming: Boolean, expectedEpoch: Long? = null) {
         val currentContext = appContext ?: return
         val currentEpoch = expectedEpoch ?: sessionEpoch.incrementAndGet()
         if (!_isActive.value || sessionEpoch.get() != currentEpoch) return
+        if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(currentContext)) {
+            _lastError.value = "Online AI consent is off. The cloud voice session was stopped."
+            _state.value = NovaOrbState.ERROR
+            _statusText.value = "Online AI disabled"
+            stop()
+            return
+        }
         cancelToolJobs()
 
         synchronized(clientLock) {
@@ -286,6 +231,14 @@ object VoiceSessionManager {
             return
         }
 
+        // Recheck consent after the token request; revocation must not open a Live socket.
+        if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(currentContext)) {
+            _lastError.value = "Online AI consent was revoked during connection. Cloud voice was stopped."
+            _state.value = NovaOrbState.ERROR
+            _statusText.value = "Online AI disabled"
+            stop()
+            return
+        }
         // The user may stop while the ephemeral token request is in flight. Never
         // create a WebSocket client or restart the microphone for a stale session.
         if (!_isActive.value || sessionEpoch.get() != currentEpoch) return
@@ -521,8 +474,15 @@ object VoiceSessionManager {
 
         val nextClient = GeminiLiveClient(liveListener, assistantName)
         synchronized(clientLock) {
-            if (!_isActive.value || sessionEpoch.get() != currentEpoch) {
+            if (!_isActive.value || sessionEpoch.get() != currentEpoch ||
+                !`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(currentContext)) {
                 nextClient.disconnect()
+                if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(currentContext)) {
+                    _lastError.value = "Online AI consent was revoked before voice connection."
+                    _state.value = NovaOrbState.ERROR
+                    _statusText.value = "Online AI disabled"
+                    stop()
+                }
                 return
             }
             client = nextClient
@@ -653,7 +613,6 @@ object VoiceSessionManager {
         }
     }
 
-    @Synchronized
     fun stop() {
         val preserveError = _state.value == NovaOrbState.ERROR
         val previousError = _lastError.value
@@ -675,8 +634,6 @@ object VoiceSessionManager {
             audioIO = null
         }
 
-        offlineVoiceSession?.release()
-        offlineVoiceSession = null
         EchoGuard.reset()
         ConversationMemory.clear()
         synchronized(pendingTextLock) { pendingAssistantText.clear() }
