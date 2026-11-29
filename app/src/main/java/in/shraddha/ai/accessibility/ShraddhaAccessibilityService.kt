@@ -285,10 +285,25 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         // Resolve the exact file against the current picker, then observe the result.
         if (clickVisibleText(fileName)) return waitForUi()
 
-        // Opening search is its own transition: re-capture before resolving the input.
-        val openedSearch = clickVisibleText("Search") ||
-            clickVisibleText("Search files") || clickVisibleText("Search in")
-        if (!openedSearch || !waitForUi()) return false
+        // Resolve exactly one search control from a fresh picker snapshot. Never try
+        // several labels in sequence: an uncertain first click must not trigger a second.
+        val searchSnapshot = captureVisibleScreen() ?: return false
+        val searchLabels = setOf("search", "search files", "search in")
+        val searchTargets = searchSnapshot.elements.filter { element ->
+            element.clickable && !element.password &&
+                listOf(element.text, element.description).any {
+                    it.trim().lowercase(java.util.Locale.ROOT) in searchLabels
+                }
+        }
+        if (searchTargets.size != 1) return false
+        val searchTarget = searchTargets.single()
+        val searchLabel = listOf(searchTarget.text, searchTarget.description)
+            .firstOrNull { it.trim().lowercase(java.util.Locale.ROOT) in searchLabels }
+            ?.trim().orEmpty()
+        if (searchLabel.isBlank() || !clickVisibleText(
+                searchLabel, searchTarget.id, searchTarget.className, searchTarget.bounds
+            )) return false
+        if (!waitForUi()) return false
 
         pickerRoot = rootInActiveWindow ?: return false
         if (!FilePickerPackagePolicy.allows(pickerRoot.packageName?.toString().orEmpty())) return false
@@ -312,15 +327,22 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         if (queue.isNotEmpty()) return false
         if (searchFields.size != 1) return false
         val field = searchFields.single()
+        val fieldId = field.viewIdResourceName.orEmpty()
+        val fieldClass = field.className?.toString().orEmpty()
+        val fieldBounds = Rect().also { field.getBoundsInScreen(it) }
+        val fieldHint = field.hintText?.toString().orEmpty()
         if (!field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, fileName.take(240))
         })) return false
         if (!waitForUi()) return false
 
-        // The query must be visible in the uniquely identified search field before selecting a result.
+        // The exact query must be read back from the same field identity, not any editable field.
         val querySnapshot = captureVisibleScreen() ?: return false
         val queryMatches = querySnapshot.elements.filter { element ->
-            element.editable && !element.password && element.text == fileName.take(240)
+            element.editable && !element.password && element.text == fileName.take(240) &&
+                if (fieldId.isNotBlank()) element.id == fieldId else
+                    element.className == fieldClass && element.bounds == fieldBounds &&
+                        (fieldHint.isBlank() || element.hintText.equals(fieldHint, true))
         }
         if (queryMatches.size != 1) return false
 
