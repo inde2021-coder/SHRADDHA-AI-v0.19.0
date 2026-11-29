@@ -324,6 +324,12 @@ private fun SettingsScreenContent(
                     icon = Icons.Default.VolumeUp,
                     onClick = { navController.navigate("history") }
                 )
+                NovaSettingsRow(
+                    title = "People Memory",
+                    subtitle = "Consent-based encrypted people notes",
+                    icon = Icons.Default.Person,
+                    onClick = { navController.navigate("people_memory") }
+                )
             }
         }
 
