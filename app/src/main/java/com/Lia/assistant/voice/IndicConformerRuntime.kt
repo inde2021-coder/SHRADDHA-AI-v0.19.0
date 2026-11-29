@@ -134,6 +134,7 @@ object IndicConformerRuntime {
                         val buffer = ByteArray(256 * 1024)
                         try {
                             var total = 0L
+                            var lastReportedMegabyte = -1L
                             while (true) {
                                 val read = input.read(buffer)
                                 if (read < 0) break
@@ -143,7 +144,11 @@ object IndicConformerRuntime {
                                     "Model download stopped before exhausting device storage."
                                 }
                                 output.write(buffer, 0, read)
-                                onProgress("Downloaded ${total / (1024 * 1024)} MB")
+                                val downloadedMegabytes = total / (1024 * 1024)
+                                if (downloadedMegabytes != lastReportedMegabyte) {
+                                    lastReportedMegabyte = downloadedMegabytes
+                                    onProgress("Downloaded $downloadedMegabytes MB")
+                                }
                             }
                             check(declaredLength < 0L || total == declaredLength) {
                                 "Model download ended before the declared content length."
