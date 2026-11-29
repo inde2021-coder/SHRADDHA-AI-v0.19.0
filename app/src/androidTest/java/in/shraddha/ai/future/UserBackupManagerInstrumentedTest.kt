@@ -11,6 +11,8 @@ import com.Lia.assistant.data.NovaPreferences
 import `in`.shraddha.ai.brain.UnifiedMemoryRepository
 import `in`.shraddha.ai.brain.PersonMemoryStore
 import `in`.shraddha.ai.brain.PersonalKnowledgeStore
+import `in`.shraddha.ai.brain.EncryptedFeatureStore
+import `in`.shraddha.ai.cloud.DeviceUserRecordsBackupStore
 import `in`.shraddha.ai.operator.website.AkkpsBoundary
 import `in`.shraddha.ai.operator.website.AkkpsBoundaryStore
 import `in`.shraddha.ai.operator.website.AkkpsBoundaryDraftStore
@@ -279,6 +281,35 @@ class UserBackupManagerInstrumentedTest {
             )
         } finally {
             store.restoreFromBackup(original).getOrThrow()
+        }
+    }
+
+    @Test
+    fun encryptedBackupRoundTripsPeopleCareAndTaskRecords() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val encrypted = EncryptedFeatureStore(context)
+        val portable = DeviceUserRecordsBackupStore(context)
+        val original = portable.exportForBackup().getOrThrow()
+        val expected = mapOf(
+            "person_directory" to """[{"id":"backup-person-001"}]""",
+            "kids_profile" to "{}",
+            "kids_care_log" to "[]",
+            "task_inbox" to "[]"
+        )
+        try {
+            expected.forEach { (key, value) -> encrypted.put(key, value).getOrThrow() }
+            val envelope = UserBackupManager(context).export("device user records backup".toCharArray())
+            portable.restoreFromBackup(JSONObject().put("version", 1).put("records", JSONObject())).getOrThrow()
+
+            val restored = UserBackupManager(context).restore(
+                envelope, "device user records backup".toCharArray()
+            )
+            assertTrue("People, care and task records should restore", restored.isSuccess)
+            expected.forEach { (key, value) ->
+                assertEquals(value, encrypted.get(key).getOrThrow())
+            }
+        } finally {
+            portable.restoreFromBackup(original).getOrThrow()
         }
     }
 
