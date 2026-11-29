@@ -32,6 +32,7 @@ def validate_csv(csv_path: Path, audio_dir: Path | None = None) -> dict:
     errors: list[dict] = []
     warnings: list[dict] = []
     accepted: list[str] = []
+    eligible_profile_counts = {profile_id: 0 for profile_id in PROFILES}
     seen: set[str] = set()
     speaker_splits: dict[str, str] = {}
     total = 0
@@ -131,6 +132,8 @@ def validate_csv(csv_path: Path, audio_dir: Path | None = None) -> dict:
                 # both independent reviews, and no withdrawal. Public release / voice synthesis are separate.
                 if consents["consent_transcription"] == "YES" and consents["consent_research"] == "YES" and consents["consent_commercial_training"] == "YES" and "WITHDRAWN" not in consents.values() and reviews == ["APPROVED", "APPROVED"]:
                     accepted.append(rid)
+                    if profile in eligible_profile_counts:
+                        eligible_profile_counts[profile] += 1
                 else:
                     warnings.append({"row": row_no, "code": "NOT_TRAINING_ELIGIBLE", "message": "Valid record, but transcription/research/commercial-training consent is missing, any consent was withdrawn, or two approvals are not present."})
 
@@ -144,6 +147,11 @@ def validate_csv(csv_path: Path, audio_dir: Path | None = None) -> dict:
         "warnings": warnings,
         "speaker_count": len(speaker_splits),
         "split_speaker_counts": {split: len({speaker for speaker, assigned in speaker_splits.items() if assigned == split}) for split in ("train", "dev", "test")},
+        "eligible_profile_counts": eligible_profile_counts,
+        "collection_minimum_met": all(count >= 100 for count in eligible_profile_counts.values()),
+        "speaker_split_coverage": all(any(assigned == split for assigned in speaker_splits.values()) for split in ("train", "dev", "test")),
+        "model_release_allowed": False,
+        "model_release_blocker": "Separate dataset licence review, community sign-off, native-speaker pronunciation review and held-out ASR/TTS/translation evaluation are required; this CSV validator cannot grant release approval.",
         "note": "Validation does not itself authorize publication or model training; confirm licence, consent evidence and community release approval separately. Speaker IDs must be pseudonymous and speaker-disjoint across train/dev/test.",
     }
 
