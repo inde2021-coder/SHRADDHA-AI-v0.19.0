@@ -26,6 +26,7 @@ class EngineeringExportsTest {
         assertEquals(4, Regex("(?m)^LINE$").findAll(dxf).count())
         assertTrue(dxf.endsWith("0\nENDSEC\n0\nEOF\n"))
         assertTrue(EngineeringExports.dxfMountingPlate(10.0, 10.0, 3.0, 4.0, 5.0).isFailure)
+        assertTrue(EngineeringExports.dxfMountingPlate(100.0, 60.0, 3.0, 4.0, 1.0).isFailure)
     }
 
     @Test fun exportsBoundedKicadPlacementCsv() {
