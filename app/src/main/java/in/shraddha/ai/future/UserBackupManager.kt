@@ -430,6 +430,7 @@ class UserBackupManager(context: Context) {
                 if (oldMemoryEnabled) {
                     PersistentChatMemory.setEnabled(app, true)
                     if (oldMemoryRecap.isNotBlank()) PersistentChatMemory.restore(app, oldMemoryRecap).getOrThrow()
+                    else PersistentChatMemory.clear(app)
                 } else {
                     PersistentChatMemory.setEnabled(app, false)
                     PersistentChatMemory.clear(app)
