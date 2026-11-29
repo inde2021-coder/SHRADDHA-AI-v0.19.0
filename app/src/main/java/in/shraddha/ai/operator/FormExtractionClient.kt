@@ -67,7 +67,7 @@ object FormExtractionClient {
             .post(body)
             .build()
         `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
-        http.newCall(request).execute().use { response ->
+        `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(request)) { activeCall -> activeCall.execute().use { response ->
             val raw = response.body?.string().orEmpty()
             if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)) {
                 throw IllegalStateException("Online AI consent was revoked while extraction was running. The response was discarded.")
@@ -100,6 +100,7 @@ object FormExtractionClient {
                 fields = fields,
                 warnings = warnings
             )
+        }
         }
     }
 
