@@ -277,6 +277,43 @@ class BackgroundAgentWorker(
                 )
             }
             throw cancelled
+        } catch (error: Exception) {
+            // Provider adapters can throw before returning Result (for example, transport,
+            // serialization, or callback failures). Do not leave the shared task RUNNING:
+            // WorkManager's next attempt must see an explicitly retry-safe FAILED state.
+            val message = (error.message ?: error.javaClass.simpleName).take(1000)
+            val retryable = error is java.io.IOException ||
+                Regex("(?i)(\\b429\\b|\\b5[0-9]{2}\\b|timeout|timed out|temporarily unavailable)").containsMatchIn(message)
+            if (!isStopped && retryable && runAttemptCount < 2) {
+                runCatching {
+                    evidence.saveStatus(
+                        schedulerTaskId,
+                        "RETRY_PENDING",
+                        "Attempt ${attempt + 1} threw a transient provider error; partial stage evidence is retained.",
+                        attempt = attempt
+                    ).getOrThrow()
+                    scheduler.fail(
+                        schedulerTaskId,
+                        "Process stopped during execution; action was not replayed. Provider-only council retry: $message"
+                    )
+                }.onFailure { persistenceError ->
+                    runCatching { scheduler.fail(schedulerTaskId, "Could not persist retry state; task stopped safely.") }
+                    return Result.failure(workDataOf(
+                        BackgroundTaskQueue.KEY_ERROR to "Retry state could not be persisted: ${persistenceError.localizedMessage ?: "storage error"}"
+                    ))
+                }
+                return Result.retry()
+            }
+            runCatching { scheduler.fail(schedulerTaskId, "Background council threw before producing a verified result: $message".take(500)) }
+            runCatching {
+                evidence.saveStatus(
+                    schedulerTaskId,
+                    "FAILED",
+                    "Council stopped without a verified final result: $message",
+                    attempt = attempt
+                )
+            }
+            return Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message))
         }
 
         if (isStopped) {
