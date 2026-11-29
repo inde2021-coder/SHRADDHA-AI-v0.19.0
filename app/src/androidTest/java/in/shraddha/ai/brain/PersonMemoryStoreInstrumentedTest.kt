@@ -34,10 +34,14 @@ class PersonMemoryStoreInstrumentedTest {
             store.setOnlineAiContextConsent(true).getOrThrow()
             assertTrue(store.isOnlineAiContextAllowed().getOrThrow())
             assertTrue(store.onlineAiContextSummary().getOrThrow().contains("Asha"))
-            store.setOnlineAiContextConsent(false).getOrThrow()
+            // Adding another person invalidates the global approval until all records are reviewed.
+            store.save("Ravi", "Colleague", "New record", explicitConsent = true,
+                id = "person-test-0002", now = 1_800_000_100_000L).getOrThrow()
+            assertFalse(store.isOnlineAiContextAllowed().getOrThrow())
             assertEquals("", store.onlineAiContextSummary().getOrThrow())
 
             assertTrue(store.delete(saved.id).getOrThrow())
+            assertTrue(store.delete("person-test-0002").getOrThrow())
             assertTrue(store.list().getOrThrow().isEmpty())
             assertFalse(store.delete(saved.id).getOrThrow())
         } finally {
