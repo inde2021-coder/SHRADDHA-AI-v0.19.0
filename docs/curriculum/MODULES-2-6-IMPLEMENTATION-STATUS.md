@@ -139,7 +139,7 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 - Restore validates task IDs, titles, priorities, payload limits, dependency uniqueness/graph constraints and queue bounds before mutating the local queue.
 - PENDING, RUNNING and FAILED tasks are converted to CANCELLED with an explicit restore-review reason; this prevents BackgroundTaskQueue from automatically re-enqueueing even previously failed provider-only council jobs after cross-device restore.
 - Empty task-queue restore is now supported and covered by a JVM regression test.
-- The backup manager snapshots the previous queue for rollback. Android instrumentation coverage was added for a pending task round-trip and pending, running and failed task non-replay safety; tests have not been run.
+- The backup manager uses a separate exact local rollback snapshot so a failed restore does not convert the user's pre-existing pending tasks to cancelled. Android instrumentation coverage was added for a pending task round-trip, pending/running/failed non-replay safety, and exact rollback preservation of pending state; tests have not been run.
 
 ## Module 7 — Backup & Restore (AKKPS local data coverage)
 
