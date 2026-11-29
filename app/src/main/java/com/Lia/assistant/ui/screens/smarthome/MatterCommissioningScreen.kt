@@ -74,10 +74,9 @@ fun MatterCommissioningScreen(navController: NavController) {
         busy = true
         status = "Preparing secure Matter commissioning…"
         val request = runCatching {
-            CommissioningRequest.builder()
-                .setOnboardingPayload(payload)
-                .setStoreToGoogleFabric(true)
-                .build()
+            val builder = CommissioningRequest.builder().setStoreToGoogleFabric(true)
+            if (payload != null) builder.setOnboardingPayload(payload)
+            builder.build()
         }.getOrElse {
             busy = false
             status = "Could not create the Matter commissioning request: " + (it.localizedMessage ?: "invalid setup payload")
