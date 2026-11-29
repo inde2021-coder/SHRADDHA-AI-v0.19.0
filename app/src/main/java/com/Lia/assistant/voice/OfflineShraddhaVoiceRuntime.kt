@@ -4,6 +4,10 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
+import java.io.FileOutputStream
+import java.security.MessageDigest
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
@@ -42,6 +46,107 @@ object OfflineShraddhaVoiceRuntime {
             return Status(false, "Voice pack is incomplete. Required: model.onnx, model.onnx.json, tokens.txt and espeak-ng-data/.")
         }
         return Status(true, "Verified file layout found for local ${language.name.lowercase()} voice. Voice identity/license still depends on the supplied model.")
+    }
+
+    /**
+     * Imports a user-selected Piper model folder into app-private storage.
+     * Expected root entries: model.onnx, model.onnx.json, tokens.txt, espeak-ng-data/.
+     * This checks file structure and records a digest; it does not verify publisher identity or licensing.
+     */
+    fun installFromTree(context: Context, treeUri: Uri, language: Language): Result<Status> = runCatching {
+        val root = requireNotNull(DocumentFile.fromTreeUri(context, treeUri)) {
+            "Selected voice folder could not be opened."
+        }
+        require(root.isDirectory) { "Select the folder containing the voice model files." }
+        val staging = File(context.applicationContext.filesDir, "shraddha_voice/${language.folder}.importing")
+        val destination = directory(context, language)
+        val backup = File(destination.parentFile, destination.name + ".backup")
+        staging.deleteRecursively()
+        check(staging.mkdirs()) { "Could not create private voice model storage." }
+        try {
+            listOf("model.onnx", "model.onnx.json", "tokens.txt", "espeak-ng-data").forEach { name ->
+                val source = root.findFile(name) ?: error("Voice pack is missing $name.")
+                copyDocument(context, source, File(staging, name),
+                    if (name == "espeak-ng-data") 100L * 1024L * 1024L else 350L * 1024L * 1024L)
+            }
+            check(File(staging, "model.onnx").length() in 1..350L * 1024L * 1024L) {
+                "Voice model must be between 1 byte and 350 MB."
+            }
+            check(File(staging, "tokens.txt").length() in 1..20L * 1024L * 1024L) {
+                "Voice tokenizer is missing or oversized."
+            }
+            check(File(staging, "model.onnx.json").length() in 2..2L * 1024L * 1024L) {
+                "Piper model metadata is missing or oversized."
+            }
+            check(File(staging, "espeak-ng-data").isDirectory &&
+                (File(staging, "espeak-ng-data").listFiles()?.isNotEmpty() == true)) {
+                "Piper espeak-ng-data folder is empty."
+            }
+            val digest = sha256(File(staging, "model.onnx"))
+            check(context.getSharedPreferences("shraddha_local_voice_pack", Context.MODE_PRIVATE)
+                .edit().putString("${language.folder}_model_sha256", digest).commit()) {
+                "Could not save local voice pack fingerprint."
+            }
+            destination.parentFile?.let { check(it.exists() || it.mkdirs()) }
+            if (backup.exists()) check(backup.deleteRecursively()) { "Could not clear old voice backup." }
+            if (destination.exists()) check(destination.renameTo(backup)) { "Could not preserve previous voice pack." }
+            if (!staging.renameTo(destination)) {
+                if (backup.exists()) backup.renameTo(destination)
+                error("Could not activate the imported voice pack.")
+            }
+            backup.deleteRecursively()
+            status(context, language)
+        } catch (failure: Throwable) {
+            staging.deleteRecursively()
+            throw failure
+        }
+    }
+
+    private fun copyDocument(context: Context, source: DocumentFile, target: File, maxBytes: Long) {
+        if (source.isDirectory) {
+            check(target.exists() || target.mkdirs()) { "Could not create voice data folder." }
+            source.listFiles().forEach { child ->
+                val name = child.name
+                require(!name.isNullOrBlank() && name != "." && name != "..") {
+                    "Voice pack contains an invalid file name."
+                }
+                copyDocument(context, child, File(target, name), maxBytes)
+            }
+            return
+        }
+        require(source.isFile) { "Voice pack contains an unsupported document." }
+        check(source.length() in 1..maxBytes) { "Voice pack file is empty or oversized: ${source.name}" }
+        val resolver = context.applicationContext.contentResolver
+        val uri = source.uri
+        resolver.openInputStream(uri).use { stream ->
+            requireNotNull(stream) { "Could not read voice pack file: ${source.name}" }.use { input ->
+                FileOutputStream(target).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        check(total <= maxBytes) { "Voice pack file exceeded its size limit." }
+                        output.write(buffer, 0, count)
+                    }
+                    check(total > 0L) { "Voice pack file is empty: ${source.name}" }
+                }
+            }
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     /** Synthesize and play locally. Call from a background dispatcher. */
