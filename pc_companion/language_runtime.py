@@ -100,7 +100,7 @@ class IndicTrans2Runtime:
     }
 
     def __init__(self, model_dir: str | Path | None = None):
-        self.root_dir = Path(model_dir).expanduser().resolve() if model_dir else None
+        self.root_dir = Path(model_dir).expanduser() if model_dir else None
         self._loaded_key: str | None = None
         self._model = None
         self._tokenizer = None
@@ -112,13 +112,18 @@ class IndicTrans2Runtime:
     def _checkpoint_dir(self, direction: str) -> Path:
         configured = os.environ.get(self.MODEL_ENV[direction], "").strip()
         if configured:
-            path = Path(configured).expanduser().resolve()
+            candidate = Path(configured).expanduser()
         elif self.root_dir is not None:
-            path = self.root_dir / direction
+            candidate = self.root_dir / direction
         else:
             raise LanguageRuntimeError(
                 f"{self.MODEL_ENV[direction]} is not configured. Install the matching local IndicTrans2 checkpoint first."
             )
+        # Check the configured entry point before resolving it: resolve() would hide
+        # a symlinked checkpoint directory and make the later check ineffective.
+        if candidate.is_symlink():
+            raise LanguageRuntimeError("IndicTrans2 checkpoint directory must not be a symbolic link.")
+        path = candidate.resolve()
         if not path.is_dir():
             raise LanguageRuntimeError(f"Local IndicTrans2 {direction} checkpoint directory is missing: {path}")
         # Require safe tensor weights up front; never let Transformers fall back to pickle .bin files.
