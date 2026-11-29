@@ -11,7 +11,8 @@ data class UniversalVisibleStep(
     val value: String = "",
     val expectedVisibleText: String = "",
     val explicitlyAuthorizedByUser: Boolean = false,
-    val requiresRuntimeTargetResolution: Boolean = false
+    val requiresRuntimeTargetResolution: Boolean = false,
+    val requiredContextText: String = ""
 )
 
 /** Validates model output against observed UI evidence and the literal user command. */
@@ -49,6 +50,7 @@ object UniversalVisibleTaskPlanner {
 
             var explicitlyAuthorized = false
             var deferredTarget = false
+            var requiredContext = ""
             when (action) {
                 OperatorActionType.OPEN_APP -> {
                     if (target.isBlank() || !containsMention(userCommand, target)) {
@@ -95,7 +97,9 @@ object UniversalVisibleTaskPlanner {
                     if (isHighImpactTarget(target)) {
                         val isSendButton = target.lowercase().trim() in setOf("send", "send message", "भेजें", "भेजो", "सेंड")
                         if (isSendButton) {
-                            explicitlyAuthorized = isExplicitSendSequence(userCommand, target, expected, steps)
+                            requiredContext = explicitSendRecipient(userCommand, steps).orEmpty()
+                            explicitlyAuthorized = requiredContext.isNotBlank() &&
+                                isExplicitSendSequence(userCommand, target, expected, steps)
                             if (!explicitlyAuthorized) {
                                 return Result(error = "Send के लिए exact recipient, typed message और explicit send command आवश्यक है।")
                             }
@@ -162,7 +166,8 @@ object UniversalVisibleTaskPlanner {
                 value = value,
                 expectedVisibleText = expected,
                 explicitlyAuthorizedByUser = explicitlyAuthorized,
-                requiresRuntimeTargetResolution = deferredTarget
+                requiresRuntimeTargetResolution = deferredTarget,
+                requiredContextText = requiredContext
             )
             if (action in setOf(
                     OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT,
@@ -213,6 +218,18 @@ object UniversalVisibleTaskPlanner {
             else -> listOf("delete", "remove", "pay", "transfer", "purchase", "buy", "publish", "post", "submit", "confirm")
         }
         return !hasNegatedIntent(command, verbs) && verbs.any { command.contains(it, ignoreCase = true) }
+    }
+
+    private fun explicitSendRecipient(
+        command: String,
+        previous: List<UniversalVisibleStep>
+    ): String? {
+        val navigationLabels = setOf("chats", "chat", "search", "messages", "message", "contacts", "खोज", "चैट", "संदेश", "संपर्क")
+        return previous.lastOrNull {
+            it.action == OperatorActionType.CLICK_TEXT &&
+                it.target.lowercase().trim() !in navigationLabels &&
+                containsMention(command, it.target)
+        }?.target
     }
 
     private fun isExplicitSendSequence(
