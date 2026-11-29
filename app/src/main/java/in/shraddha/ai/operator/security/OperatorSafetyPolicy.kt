@@ -50,13 +50,9 @@ object OperatorSafetyPolicy {
             "code" in tokens || containsSeparatedSecretLabel(all)) {
             return Decision(Risk.BLOCK, "पासवर्ड, OTP, PIN या भुगतान-सुरक्षा जानकारी AI द्वारा नहीं भरी जाएगी।")
         }
-        val normalizedAction = normalize(action).replace(Regex("[^a-z0-9]+"), "_").trim('_')
-        val normalizedTarget = normalize(target).replace(Regex("\\s+"), " ").trim()
-        val exactSendButton = normalizedAction == "click_text" &&
-            normalizedTarget in setOf("send", "send message", "भेजें", "भेजो", "सेंड")
-        // The planner sets this flag only after proving that the original user command
-        // contains the exact recipient and message and the visible Send control is unique.
-        if (explicitlyAuthorizedByUser && exactSendButton) return Decision(Risk.LOW, "उपयोगकर्ता ने इसी recipient और message को स्पष्ट रूप से भेजने का निर्देश दिया।")
+        // Even when the user explicitly requested a send, the final Send control is
+        // consequential. Keep the step-specific approval gate until recipient context
+        // can be independently bound to the exact conversation at dispatch time.
         if (destructiveWords.any { all.contains(it) }) return Decision(Risk.CONFIRM, "इस कार्रवाई से संदेश, भुगतान, खरीद, प्रकाशन या डेटा हट सकता है; स्पष्ट पुष्टि आवश्यक है।")
         if (all.contains("accessibility settings") || all.contains("unknown sources") || all.contains("install apk")) return Decision(Risk.BLOCK, "सुरक्षा सेटिंग/अनजान APK की अनुमति AI स्वयं नहीं बदलेगा।")
         return Decision(Risk.LOW, "सामान्य कार्रवाई")
