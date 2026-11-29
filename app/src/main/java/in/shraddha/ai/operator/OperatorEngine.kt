@@ -105,6 +105,16 @@ class OperatorEngine(
             record("operator_action", "observe_failed", step)
             return false
         }
+        if (step.action == OperatorActionType.CLICK_TEXT &&
+            step.target.trim().lowercase(java.util.Locale.ROOT) in setOf("send", "send message", "भेजें", "भेजो", "सेंड")) {
+            if (!step.explicitlyAuthorizedByUser ||
+                !OperatorPostconditionPolicy.hasUniqueVisibleContext(before, step.requiredContextText)) {
+                emit(OperatorEvent(OperatorTaskState.FAILED,
+                    "Send रोक दिया गया: live screen पर exact recipient की unique पुष्टि नहीं हुई। कोई message नहीं भेजा गया।", before))
+                record("operator_action", "send_recipient_context_unverified", step, before)
+                return false
+            }
+        }
         val beforeField = if (step.action == OperatorActionType.TYPE_TEXT) {
             resolveEditableField(step, before)
         } else null
