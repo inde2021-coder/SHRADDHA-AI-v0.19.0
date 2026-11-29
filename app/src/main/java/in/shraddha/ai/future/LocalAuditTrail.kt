@@ -40,6 +40,31 @@ class LocalAuditTrail(context: Context) {
         }.joinToString("\n")
     }
 
+    /** Exact encrypted-store payload snapshot used only for best-effort restore rollback. */
+    @Synchronized
+    fun snapshotForRollback(): Result<String> = runCatching {
+        store.get(key).getOrThrow().ifBlank { "[]" }
+    }
+
+    /** Restores a previously captured local audit snapshot without the portable text-export cap. */
+    @Synchronized
+    fun restoreSnapshotForRollback(snapshot: String): Result<Unit> = runCatching {
+        require(snapshot.length <= 100_000) { "Local audit rollback snapshot is too large" }
+        val records = JSONArray(snapshot)
+        require(records.length() <= 300) { "Local audit rollback snapshot contains too many records" }
+        for (index in 0 until records.length()) {
+            val record = records.getJSONObject(index)
+            require(record.optLong("at") > 0L &&
+                record.optString("event").isNotBlank() && record.optString("event").length <= 80 &&
+                record.optString("outcome").isNotBlank() && record.optString("outcome").length <= 40 &&
+                record.optString("detail").length <= 240) {
+                "Local audit rollback snapshot contains an invalid record"
+            }
+        }
+        check(legacyPrefs.edit().remove("events").commit()) { "Could not purge legacy plaintext audit history" }
+        store.put(key, snapshot).getOrThrow()
+    }
+
     /**
      * Replaces the local audit history from a decrypted user backup.
      * Input is bounded and every row is normalized before the encrypted slot changes.
