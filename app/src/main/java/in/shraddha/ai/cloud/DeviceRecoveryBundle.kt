@@ -81,7 +81,7 @@ object DeviceRecoveryBundle {
         val encoded = bundle.toByteArray(Charsets.UTF_8)
         try {
             require(encoded.size <= maxCharacters) {
-                "Selected recovery bundle exceeds the 100 KB Firestore limit; remove older records first."
+                "Selected recovery bundle exceeds the configured ${maxCharacters}-byte limit; remove older records first."
             }
         } finally {
             encoded.fill(0)
@@ -167,7 +167,7 @@ object DeviceRecoveryBundle {
             expertProjectCount = parsed.records["expert_project_library"]?.let { JSONArray(it).length() } ?: 0,
             hasMemory = parsed.memory.isNotBlank(),
             hasActiveProject = parsed.activeProject.isNotBlank(),
-            hasKnowledgeGraph = parsed.knowledgeGraph != "[]"
+            hasKnowledgeGraph = decodeKnowledgeGraph(parsed.version, parsed.knowledgeGraph).let { it.allNodes().isNotEmpty() || it.allEdges().isNotEmpty() }
         )
     }
 
@@ -192,10 +192,10 @@ object DeviceRecoveryBundle {
             require(value is String) { "Recovery record '$key' is not text" }
             val allowed = if (version == 1) key in legacyV1Keys else prefixes.any { key.startsWith(it) }
             require(allowed) { "Recovery bundle contains an unapproved key: $key" }
-            if (version == 2) validateRecord(key, value)
+            if (version in 2..3) validateRecord(key, value)
             else if (key in setOf("person_directory", "kids_care_log", "task_inbox")) JSONArray(value)
             else if (key == "kids_profile" && value.isNotBlank()) JSONObject(value)
-            if (version == 2) records[key] = value
+            if (version in 2..3) records[key] = value
             else if (key !in setOf("workflow_checkpoint", "active_project", "digital_twin")) records[key] = value
         }
 
