@@ -40,4 +40,36 @@ class LocalAuditTrailInstrumentedTest {
             trail.clear()
         }
     }
+
+    @Test fun backupAuditRestoreReplacesHistoryAndKeepsItEncrypted() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val trail = LocalAuditTrail(context)
+        val feature = context.getSharedPreferences("shraddha_feature_store", Context.MODE_PRIVATE)
+        try {
+            assertTrue(trail.append("before_backup", "completed", "old record").isSuccess)
+            val exported = trail.exportText().getOrThrow()
+            assertTrue(trail.append("after_backup", "completed", "new record").isSuccess)
+            assertTrue(trail.restoreExportText(exported).isSuccess)
+            val restored = trail.exportText().getOrThrow()
+            assertTrue(restored.contains("before_backup"))
+            assertFalse(restored.contains("after_backup"))
+            val encrypted = feature.getString("security_audit_v2", null)
+            assertNotNull(encrypted)
+            assertFalse(encrypted!!.contains("before_backup"))
+        } finally {
+            trail.clear()
+        }
+    }
+
+    @Test fun malformedBackupAuditDoesNotOverwriteExistingHistory() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val trail = LocalAuditTrail(context)
+        try {
+            assertTrue(trail.append("keep_me", "completed", "preserve").isSuccess)
+            assertTrue(trail.restoreExportText("not a valid audit row").isFailure)
+            assertTrue(trail.exportText().getOrThrow().contains("keep_me"))
+        } finally {
+            trail.clear()
+        }
+    }
 }
