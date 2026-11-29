@@ -90,5 +90,36 @@ class PawariTrainingPackagerTests(unittest.TestCase):
         self.assertEqual(result["records_packaged"], 1)
 
 
+    def test_rejects_symlinked_csv_entry_point(self):
+        link = self.root / "records-link.csv"
+        try:
+            link.symlink_to(self.csv)
+        except (OSError, NotImplementedError):
+            self.skipTest("Symlinks are unavailable on this platform.")
+        with self.assertRaisesRegex(ValueError, "symbolic links"):
+            package_training_data(link, self.audio, self.output)
+
+    def test_rejects_symlinked_source_audio_directory(self):
+        link = self.root / "audio-link"
+        try:
+            link.symlink_to(self.audio, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("Symlinks are unavailable on this platform.")
+        with self.assertRaisesRegex(ValueError, "symbolic links"):
+            package_training_data(self.csv, link, self.output)
+
+    def test_rejects_symlinked_output_directory(self):
+        target = self.root / "existing-target"
+        target.mkdir()
+        link = self.root / "output-link"
+        try:
+            link.symlink_to(target, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("Symlinks are unavailable on this platform.")
+        with self.assertRaisesRegex(ValueError, "symbolic links"):
+            package_training_data(self.csv, self.audio, link)
+        self.assertEqual(list(target.iterdir()), [])
+
+
 if __name__ == "__main__":
     unittest.main()
