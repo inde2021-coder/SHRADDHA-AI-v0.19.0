@@ -81,7 +81,10 @@ export function createXOAuthManager({
         tx.delete(stateRef);
         return snapshot.data();
       });
-      if (!record || !(record.expiresAt instanceof Date) || record.expiresAt.getTime() <= now()) {
+      const expiresAtMs = record?.expiresAt instanceof Date
+        ? record.expiresAt.getTime()
+        : (typeof record?.expiresAt?.toMillis === 'function' ? record.expiresAt.toMillis() : 0);
+      if (!record || expiresAtMs <= now()) {
         fail(400, 'X OAuth state expired or was already used. Start account connection again.');
       }
       let verifierRecord;
