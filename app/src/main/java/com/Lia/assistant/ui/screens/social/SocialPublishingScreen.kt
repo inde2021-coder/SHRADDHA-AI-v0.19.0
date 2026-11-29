@@ -209,8 +209,9 @@ fun SocialPublishingScreen(navController: NavController) {
                     }
                 }
             }
-            OutlinedTextField(value = text, onValueChange = { text = it.take(5000) }, label = { Text("Post text") }, modifier = Modifier.fillMaxWidth(), minLines = 6)
-            Text("${text.length}/5000 characters", color = colors.textSecondary)
+            OutlinedTextField(value = text, onValueChange = { text = if (platform == "x") it.takeCodePoints(280) else it.take(5000) }, label = { Text("Post text") }, modifier = Modifier.fillMaxWidth(), minLines = 6)
+            Text(if (platform == "x") "${text.codePointCount(0, text.length)}/280 characters • X weighted-length rules may be stricter" else "${text.length}/5000 characters", color = colors.textSecondary)
+            if (platform == "x") Text("X API v2 text-only publishing. OAuth user token is configured on the backend; media attachments are not available for X.", color = colors.textSecondary)
             if (platform == "instagram" || platform == "facebook") {
                 Text(if (platform == "instagram") "Instagram media type" else "Facebook Page media type", color = colors.accent)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -341,4 +342,10 @@ fun SocialPublishingScreen(navController: NavController) {
             dismissButton = { TextButton(onClick = { pendingAction = "" }, enabled = !busy) { Text("Cancel") } }
         )
     }
+}
+
+private fun String.takeCodePoints(maximum: Int): String {
+    if (maximum <= 0 || isEmpty()) return ""
+    val count = codePointCount(0, length)
+    return if (count <= maximum) this else substring(0, offsetByCodePoints(0, maximum))
 }
