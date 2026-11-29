@@ -131,6 +131,18 @@ class BackupCoverageManifestTest {
         BackupCoverageManifest.validate(previous)
     }
 
+    @Test
+    fun versionTenManifestRemainsRestorable() {
+        val previous = BackupCoverageManifest.create()
+            .put("version", 10)
+            .put("excluded", versionTenExcluded())
+        BackupCoverageManifest.validate(previous)
+    }
+
+    private fun versionTenExcluded() = versionNineExcluded().put(
+        "remote_firebase_vault_records_and_account_credentials"
+    )
+
     private fun versionNineExcluded() = versionEightExcluded().put(
         "external_action_journals_and_pending_side_effects"
     )
