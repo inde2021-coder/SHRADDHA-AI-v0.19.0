@@ -10,6 +10,7 @@ import org.junit.Test
 import com.Lia.assistant.data.NovaPreferences
 import `in`.shraddha.ai.brain.UnifiedMemoryRepository
 import `in`.shraddha.ai.brain.PersonMemoryStore
+import `in`.shraddha.ai.brain.PersonalKnowledgeStore
 import `in`.shraddha.ai.operator.learning.WorkflowCheckpoint
 import `in`.shraddha.ai.operator.learning.WorkflowCheckpointStore
 
@@ -159,6 +160,42 @@ class UserBackupManagerInstrumentedTest {
             assertEquals("Friend", person.relationship)
             assertEquals("User-approved note", person.notes)
             assertEquals(1_800_000_000_000L, person.consentedAt)
+        } finally {
+            store.restoreFromBackup(original).getOrThrow()
+        }
+    }
+
+    @Test
+    fun encryptedBackupRoundTripsPersonalTimelineSkillsAndRoutines() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = PersonalKnowledgeStore(context)
+        val original = store.exportForBackup().getOrThrow()
+        val eventId = "backup-event-001"
+        val skillId = "backup-skill-001"
+        val routineId = "backup-routine-001"
+        try {
+            store.addTimelineEvent(PersonalKnowledgeStore.TimelineEvent(
+                eventId, "Backup event", "personal", 1_800_000_000_000L, "portable note"
+            )).getOrThrow()
+            store.addApprovedSkillExample(true, PersonalKnowledgeStore.SkillExample(
+                skillId, "formatting", "input", "approved output", 1_800_000_000_001L
+            )).getOrThrow()
+            store.saveRoutine(PersonalKnowledgeStore.Routine(
+                routineId, "Backup routine", "manual", "prepare a draft", true, true, 1_800_000_000_002L
+            )).getOrThrow()
+
+            val envelope = UserBackupManager(context).export("personal knowledge backup".toCharArray())
+            store.clearAll().getOrThrow()
+            val restored = UserBackupManager(context).restore(
+                envelope, "personal knowledge backup".toCharArray()
+            )
+
+            assertTrue("Personal knowledge records should restore", restored.isSuccess)
+            assertEquals("portable note", store.searchTimeline("Backup event").getOrThrow()
+                .single { it.id == eventId }.note)
+            assertEquals("approved output", store.skillExamples("formatting").getOrThrow()
+                .single { it.id == skillId }.approvedOutput)
+            assertTrue(store.routines().getOrThrow().any { it.id == routineId && it.enabled })
         } finally {
             store.restoreFromBackup(original).getOrThrow()
         }
