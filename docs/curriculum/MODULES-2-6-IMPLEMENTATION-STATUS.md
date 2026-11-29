@@ -88,3 +88,17 @@ Blocked by required external inputs:
 ## Validation phase
 
 Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physical microphone tests and model quality evaluation remain deferred until coding scope is complete. No test-pass, build-pass, merge or deployment claim is made here.
+
+
+## Module 7 — Backup & Restore (continued)
+
+Implemented in source:
+- New user exports include a versioned, validated coverage manifest. It explicitly identifies the data sections included in the portable backup and the device-only/security-sensitive data excluded from it.
+- Restore validates the manifest before inspecting or mutating stores. Existing v2/v3 backups without a manifest remain backward compatible.
+- The manifest makes clear that this is a user-data backup, not a full device image: API/authentication secrets, biometric templates, device Keystore keys, runtime capture state, downloaded model/voice files, Android permissions, external-app data, paired-device private keys and live sessions are not exported.
+- Added JVM regression-test source for manifest completeness, tampering, malformed names, duplicates and unsupported versions.
+
+Pending:
+- Confirm every app-managed persistent store and file-backed feature against the manifest and add any missing user-owned data that is safe and portable.
+- Verify model/voice assets can be re-downloaded and SHA-verified after restore; confirm user-facing restore flow explains permission re-grants and device re-pairing.
+- Run backup/restore tests, interrupted-restore fault injection and physical-device storage checks only in the later Module 8 validation phase.
