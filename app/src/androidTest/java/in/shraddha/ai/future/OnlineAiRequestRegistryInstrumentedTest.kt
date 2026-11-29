@@ -38,8 +38,8 @@ class OnlineAiRequestRegistryInstrumentedTest {
             OnlineAiRequestRegistry.register(context, first)
             OnlineAiRequestRegistry.register(context, second)
             assertTrue(OnlineAiConsent.setAllowed(context, false))
-            assertTrue(first.isCanceled)
-            assertTrue(second.isCanceled)
+            assertTrue(first.isCanceled())
+            assertTrue(second.isCanceled())
         } finally {
             OnlineAiRequestRegistry.cancelAll()
             OnlineAiConsent.setAllowed(context, previous)
@@ -57,7 +57,7 @@ class OnlineAiRequestRegistryInstrumentedTest {
                 OnlineAiRequestRegistry.register(context, call)
                 throw AssertionError("A cloud call must not register after consent revocation")
             } catch (_: IllegalStateException) {
-                assertFalse(call.isCanceled)
+                assertFalse(call.isCanceled())
             }
         } finally {
             OnlineAiRequestRegistry.cancelAll()
@@ -73,12 +73,12 @@ class OnlineAiRequestRegistryInstrumentedTest {
             assertTrue(OnlineAiConsent.setAllowed(context, true))
             OnlineAiRequestRegistry.register(context, call)
             assertTrue(OnlineAiConsent.setAllowed(context, false))
-            assertTrue(call.isCanceled)
+            assertTrue(call.isCanceled())
             try {
                 OnlineAiRequestRegistry.register(context, FakeCall())
                 throw AssertionError("Registration must fail after the revoke transaction")
             } catch (_: IllegalStateException) {
-                assertTrue(call.isCanceled)
+                assertTrue(call.isCanceled())
             }
         } finally {
             OnlineAiRequestRegistry.cancelAll()
