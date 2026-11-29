@@ -490,11 +490,11 @@ fun DataVaultScreen(navController: NavController) {
                 color = Color(0xFFFFC477), fontSize = 11.sp
             )
             Text(
-                "Included: selected preferences, assistant name, tasks, knowledge graph, active project, digital-twin settings, conversation recap, audit trail, imported Personal Knowledge documents (content and source metadata), Expert Studio saved results, and Project Lab milestone plans.",
+                "Included: selected preferences, assistant name, tasks, knowledge graph, active project, digital-twin settings, conversation recap, audit trail, imported Personal Knowledge documents (content and source metadata), Expert Studio saved results, Project Lab milestone plans, and Project Lab workflow checkpoints.",
                 color = colors.textSecondary, fontSize = 11.sp
             )
             Text(
-                "Excluded: API keys, gateway tokens, passwords, biometrics, device-pairing secrets, multi-agent evidence, Personal Timeline/Skill/Routine records.",
+                "Excluded: API keys, gateway tokens, passwords, biometrics, device-pairing secrets, multi-agent evidence, Personal Timeline/Skill/Routine records and multi-agent evidence.",
                 color = colors.textSecondary, fontSize = 11.sp
             )
         }
