@@ -191,9 +191,16 @@ class LiveEyesCameraService : Service() {
                             }
                         }
                     }
-                    // Translation is an independent, explicit opt-in. The session copies
-                    // each frame before this service zeroes its camera buffer.
-                    liveTranslationSession?.offerFrame(jpeg)
+                    // Translation is an independent, explicit opt-in. Re-check both
+                    // consent switches on every frame so revocation takes effect immediately.
+                    val translationAllowedNow = getSharedPreferences(AMBIENT_PREFS, Context.MODE_PRIVATE)
+                        .getBoolean(PREF_LIVE_TRANSLATION_ENABLED, false) && OnlineAiConsent.isAllowed(this)
+                    if (translationAllowedNow) {
+                        liveTranslationSession?.offerFrame(jpeg)
+                    } else {
+                        liveTranslationSession?.stop()
+                        liveTranslationSession = null
+                    }
                     val cloudConsent = getSharedPreferences(AMBIENT_PREFS, Context.MODE_PRIVATE)
                         .getBoolean(PREF_CLOUD_ANALYSIS_ENABLED, false)
                     val backendReadyNow = baseUrl.startsWith("https://") && token.isNotBlank()
