@@ -9,18 +9,18 @@ data class ScreenElement(
     val description: String,
     val className: String,
     val bounds: Rect,
-    // Primitive coordinates keep geometry policies testable on the local JVM where
-    // android.graphics.Rect is a stub; production defaults snapshot the real bounds.
-    val screenLeft: Int = bounds.left,
-    val screenTop: Int = bounds.top,
-    val screenRight: Int = bounds.right,
-    val screenBottom: Int = bounds.bottom,
     val clickable: Boolean,
     val editable: Boolean,
     val scrollable: Boolean,
     val password: Boolean,
     val packageName: String = "",
-    val hintText: String = ""
+    val hintText: String = "",
+    // Primitive coordinates keep geometry policies testable on the local JVM where
+    // android.graphics.Rect is a stub; production defaults snapshot the real bounds.
+    val screenLeft: Int = bounds.left,
+    val screenTop: Int = bounds.top,
+    val screenRight: Int = bounds.right,
+    val screenBottom: Int = bounds.bottom
 )
 
 data class ScreenSnapshot(
