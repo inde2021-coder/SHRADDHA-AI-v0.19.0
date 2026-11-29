@@ -35,6 +35,16 @@ internal object OfflineUniversalCommandParser {
             else -> null
         }
         if (navigation != null) return Result(step = navigation, message = "ऑफलाइन नेविगेशन कमांड पहचानी गई। कार्रवाई चलाने के लिए पुष्टि करें।")
+        val sanskritApp = when (normalizedCommand) {
+            "चित्रग्राहकं उद्घाटय", "चित्रयन्त्रं उद्घाटय" -> "Camera"
+            "यूट्यूब उद्घाटय" -> "YouTube"
+            "व्हाट्सएप उद्घाटय", "व्हाट्सऐप उद्घाटय" -> "WhatsApp"
+            else -> null
+        }
+        if (sanskritApp != null) return Result(
+            step = OperatorStep(OperatorActionType.OPEN_APP, target = sanskritApp),
+            message = "Sanskrit offline app command recognized. Review and tap कमांड चलाएँ to confirm."
+        )
         val target = prefixes.firstNotNullOfOrNull { pattern ->
             pattern.matchEntire(raw)?.groupValues?.getOrNull(1)?.trim()
         }?.trim(' ', '.', '!', '?', '"', '\'', '“', '”', '।')
