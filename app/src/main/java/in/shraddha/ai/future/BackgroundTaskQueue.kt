@@ -146,10 +146,9 @@ object BackgroundTaskQueue {
 
     private fun buildRequest(schedulerTaskId: String): OneTimeWorkRequest =
         OneTimeWorkRequestBuilder<BackgroundAgentWorker>()
-            // The public task ID returned to the UI is also the WorkManager request ID.
-            // This keeps status observation and cancellation stable after process restart.
-            .setId(workIdFromSchedulerTaskId(schedulerTaskId)
-                ?: error("Invalid persisted background task identifier"))
+            // Keep WorkManager's internal request UUID fresh. The durable public identity
+            // is the unique-work name derived from schedulerTaskId; reusing a completed
+            // WorkRequest UUID can collide with WorkManager's retained WorkSpec row.
             .setInputData(workDataOf(
                 KEY_MAIN_BRAIN_TASK to true,
                 KEY_SCHEDULER_TASK_ID to schedulerTaskId
