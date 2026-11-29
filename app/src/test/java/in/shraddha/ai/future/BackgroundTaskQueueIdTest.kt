@@ -1,0 +1,40 @@
+package `in`.shraddha.ai.future
+
+import java.util.UUID
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotEquals
+import org.junit.Test
+
+class BackgroundTaskQueueIdTest {
+    @Test fun schedulerTaskIdRoundTripsToStableWorkManagerId() {
+        val original = UUID.fromString("a17d8e2b-3f4c-4a5b-9c6d-7e8f9012abcd")
+        val schedulerId = BackgroundTaskQueue.schedulerTaskId(original)
+
+        assertEquals("bg_a17d8e2b3f4c4a5b9c6d7e8f9012abcd", schedulerId)
+        assertEquals(original, BackgroundTaskQueue.workIdFromSchedulerTaskId(schedulerId))
+        assertEquals(original, BackgroundTaskQueue.workIdFromSchedulerTaskId(schedulerId))
+    }
+
+    @Test fun malformedOrForeignSchedulerIdsCannotBecomeWorkIds() {
+        assertNull(BackgroundTaskQueue.workIdFromSchedulerTaskId("voice_0123456789abcdef0123456789abcdef"))
+        assertNull(BackgroundTaskQueue.workIdFromSchedulerTaskId("bg_0123456789abcdef"))
+        assertNull(BackgroundTaskQueue.workIdFromSchedulerTaskId("bg_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"))
+    }
+
+    @Test fun differentTaskIdsProduceDifferentWorkManagerIds() {
+        val first = UUID.randomUUID()
+        val second = UUID.randomUUID()
+
+        val firstWorkId = BackgroundTaskQueue.workIdFromSchedulerTaskId(
+            BackgroundTaskQueue.schedulerTaskId(first)
+        )
+        val secondWorkId = BackgroundTaskQueue.workIdFromSchedulerTaskId(
+            BackgroundTaskQueue.schedulerTaskId(second)
+        )
+
+        assertEquals(first, firstWorkId)
+        assertEquals(second, secondWorkId)
+        assertNotEquals(firstWorkId, secondWorkId)
+    }
+}
