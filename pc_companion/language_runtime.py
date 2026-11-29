@@ -10,7 +10,7 @@ import wave
 from pathlib import Path
 from typing import Optional
 
-SUPPORTED_TRANSLATION = {"hi": "hin_Deva", "en": "eng_Latn", "mr": "mar_Deva"}
+SUPPORTED_TRANSLATION = {"hi": "hin_Deva", "en": "eng_Latn", "mr": "mar_Deva", "sa": "san_Deva"}
 SUPPORTED_ASR = {"hi", "mr", "en"}
 SUPPORTED_INDICF5_TTS = {"hi", "mr"}
 
@@ -118,7 +118,7 @@ class IndicTrans2Runtime:
     def translate(self, text: str, source: str, target: str) -> str:
         source_code, target_code = SUPPORTED_TRANSLATION.get(source), SUPPORTED_TRANSLATION.get(target)
         if not source_code or not target_code:
-            raise LanguageRuntimeError("IndicTrans2 adapter supports Hindi, English and Marathi only; Sanskrit and Pawari remain disabled until validated.")
+            raise LanguageRuntimeError("IndicTrans2 adapter supports Hindi, English, Marathi and Sanskrit. Pawari remains disabled until a community-validated model and dataset exist.")
         if not isinstance(text, str) or not text.strip() or len(text) > 5000:
             raise LanguageRuntimeError("Translation text must contain 1–5000 characters.")
         if source == target:
