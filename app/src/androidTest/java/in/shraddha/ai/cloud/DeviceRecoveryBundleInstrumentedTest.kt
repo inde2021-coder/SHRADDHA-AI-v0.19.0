@@ -107,6 +107,28 @@ class DeviceRecoveryBundleInstrumentedTest {
         check(editor.commit())
     }
 
+    @Test fun legacyV2RecoveryBundleStillPreviewsItsKnowledgeGraph() {
+        val legacyGraph = JSONObject()
+            .put("id", "legacy-node")
+            .put("label", "Legacy knowledge")
+            .put("kind", "Note")
+            .put("note", "Migrated from v2")
+            .put("updated", 1_700_000_000_000L)
+        val bundle = JSONObject()
+            .put("version", 2)
+            .put("schema", "shraddha-device-recovery-v2")
+            .put("items", JSONObject())
+            .put("memory", "")
+            .put("preferences", JSONObject()
+                .put("activeProject", "")
+                .put("digitalTwin", JSONObject())
+                .put("knowledgeGraph", org.json.JSONArray().put(legacyGraph).toString()))
+            .toString()
+        val preview = DeviceRecoveryBundle.preview(bundle).getOrThrow()
+        assertEquals(2, preview.version)
+        assertTrue(preview.hasKnowledgeGraph)
+    }
+
     @Test fun recoveryPreviewEnforcesUtf8ByteLimitForMultibyteContent() {
         val oversizedUtf8 = JSONObject()
             .put("version", 2)
