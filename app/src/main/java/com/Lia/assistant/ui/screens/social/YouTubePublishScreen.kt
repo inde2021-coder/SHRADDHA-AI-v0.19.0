@@ -47,18 +47,24 @@ fun YouTubePublishScreen(navController: NavController) {
     var publishedUrl by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
-        pendingUpload?.let { record ->
-            val recovered = recovery.pendingFile(record)
-            if (recovered != null) {
-                videoFile = recovered
-                mimeType = record.mimeType
-                title = record.title
-                description = record.description
-                tags = record.tags.joinToString(", ")
-                privacy = record.privacyStatus
-                status = "An interrupted YouTube upload was recovered. Reconnect Google, then resume safely."
-            } else {
-                status = "A saved YouTube upload session exists, but its original video file is missing or changed. Check YouTube Studio before starting a new upload."
+        val recoveryResult = recovery.load()
+        if (recoveryResult.isFailure) {
+            status = "Saved YouTube recovery data could not be read. Check YouTube Studio before starting another upload."
+        } else {
+            recoveryResult.getOrNull()?.let { record ->
+                pendingUpload = record
+                val recovered = recovery.pendingFile(record)
+                if (recovered != null) {
+                    videoFile = recovered
+                    mimeType = record.mimeType
+                    title = record.title
+                    description = record.description
+                    tags = record.tags.joinToString(", ")
+                    privacy = record.privacyStatus
+                    status = "An interrupted YouTube upload was recovered. Reconnect Google, then resume safely."
+                } else {
+                    status = "A saved YouTube upload session exists, but its original video file is missing or changed. Check YouTube Studio before starting a new upload."
+                }
             }
         }
     }
