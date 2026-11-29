@@ -84,6 +84,46 @@ class UserBackupManagerInstrumentedTest {
         }
     }
 
+    @Test
+    fun malformedTypedFieldsAreRejectedBeforeAnyPreferenceMutation() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val nova = context.getSharedPreferences("nova_prefs", Context.MODE_PRIVATE)
+        val planner = context.getSharedPreferences("shraddha_task_planner", Context.MODE_PRIVATE)
+        val oldNova = nova.all.toMap()
+        val oldPlanner = planner.all.toMap()
+        val graph = JSONObject().put("nodes", JSONArray()).put("edges", JSONArray())
+        val malformedPayloads = listOf(
+            JSONObject().put("schema", 7),
+            JSONObject().put("schema", "shraddha-backup-v3")
+                .put("knowledgeGraph", JSONObject().put("nodes", JSONArray().put(
+                    JSONObject().put("id", "node-a").put("label", 123).put("updatedAt", 1L)
+                )).put("edges", JSONArray())),
+            JSONObject().put("schema", "shraddha-backup-v3")
+                .put("knowledgeGraph", graph)
+                .put("tasks", JSONArray().put(
+                    JSONObject().put("id", "99").put("title", "Task").put("dueAt", 1_900_000_000_000L)
+                ).toString()),
+            JSONObject().put("schema", "shraddha-backup-v3")
+                .put("knowledgeGraph", graph)
+                .put("tasks", JSONArray().put(
+                    JSONObject().put("id", 99L).put("title", "Task")
+                        .put("dueAt", 1_900_000_000_000L).put("done", "false")
+                ).toString())
+        )
+        malformedPayloads.forEachIndexed { index, payload ->
+            payload.put("activeProject", "")
+            payload.put("tasks", payload.optString("tasks", "[]"))
+            val envelope = SecureBackupCodec.encrypt(payload.toString(), "correct horse battery".toCharArray())
+            val result = UserBackupManager(context).restore(
+                envelope,
+                "correct horse battery".toCharArray()
+            )
+            assertTrue("Malformed backup $index must be rejected", result.isFailure)
+            assertEquals(oldNova, nova.all)
+            assertEquals(oldPlanner, planner.all)
+        }
+    }
+
     private fun restorePreferences(preferences: android.content.SharedPreferences, values: Map<String, *>) {
         val editor = preferences.edit().clear()
         values.forEach { (key, value) ->
