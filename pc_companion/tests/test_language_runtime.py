@@ -86,13 +86,34 @@ class LanguageRuntimeTests(unittest.TestCase):
             self.assertEqual(runtime._loaded_key, f"en-indic:{checkpoint.resolve()}")
 
     def test_translation_does_not_guess_missing_direction_model(self):
+        from pc_companion.language_runtime import IndicTrans2Runtime
         with tempfile.TemporaryDirectory() as directory:
-            runtime = __import__("pc_companion.language_runtime", fromlist=["IndicTrans2Runtime"]).IndicTrans2Runtime(directory)
+            root = Path(directory)
+            runtime = IndicTrans2Runtime(root)
             with self.assertRaisesRegex(LanguageRuntimeError, "en-indic"):
                 runtime._checkpoint_dir("en-indic")
-            (root / "en-indic").mkdir()
-            (root / "en-indic" / "config.json").write_text("{}", encoding="utf-8")
+            checkpoint = root / "en-indic"
+            checkpoint.mkdir()
+            (checkpoint / "config.json").write_text("{}", encoding="utf-8")
             with self.assertRaisesRegex(LanguageRuntimeError, "safetensors"):
+                runtime._checkpoint_dir("en-indic")
+
+    def test_translation_rejects_symlinked_checkpoint_directory(self):
+        import os
+        from pc_companion.language_runtime import IndicTrans2Runtime
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            actual = root / "actual"
+            actual.mkdir()
+            (actual / "config.json").write_text("{}", encoding="utf-8")
+            (actual / "model.safetensors").write_bytes(b"safe-weights")
+            link = root / "en-indic"
+            try:
+                os.symlink(actual, link, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("Directory symlinks are unavailable on this platform.")
+            runtime = IndicTrans2Runtime(root)
+            with self.assertRaisesRegex(LanguageRuntimeError, "symbolic link"):
                 runtime._checkpoint_dir("en-indic")
 
     def test_translation_normalizes_language_codes_and_same_language_is_identity(self):
