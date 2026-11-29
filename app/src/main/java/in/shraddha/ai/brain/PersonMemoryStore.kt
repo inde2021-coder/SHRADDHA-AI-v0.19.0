@@ -100,13 +100,14 @@ class PersonMemoryStore(context: Context) {
     @Synchronized
     fun onlineAiContextSummary(): Result<String> = runCatching {
         if (!isOnlineAiContextAllowed().getOrThrow()) return@runCatching ""
-        readAll().sortedBy { it.name.lowercase() }.take(20).joinToString("\\n") { person ->
-            buildString {
-                append(person.name)
-                if (person.relationship.isNotBlank()) append(" (").append(person.relationship).append(')')
-                if (person.notes.isNotBlank()) append(": ").append(person.notes.take(300))
+        JSONArray().apply {
+            readAll().sortedBy { it.name.lowercase() }.take(20).forEach { person ->
+                put(JSONObject()
+                    .put("name", person.name)
+                    .put("relationship", person.relationship)
+                    .put("notes", person.notes.take(300)))
             }
-        }.take(4_000)
+        }.toString().take(4_000)
     }
 
     /** Export consented records for an already encrypted, user-initiated backup envelope. */
