@@ -64,7 +64,7 @@ class LocalAuditTrail(context: Context) {
         } finally {
             inputBytes.fill(0)
         }
-        val rows = if (text.isBlank()) emptyList() else text.split('\\n')
+        val rows = if (text.isBlank()) emptyList() else text.split('\n')
         require(rows.size <= 300) { "Audit backup contains too many records" }
         val parsed = JSONArray()
         rows.forEach { row ->
