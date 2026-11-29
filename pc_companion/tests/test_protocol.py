@@ -260,5 +260,16 @@ class AkkpsProtocolTests(unittest.TestCase):
 
 
 
+    def test_remote_action_evidence_requires_absolute_runner_url_not_host_only(self):
+        evidence = {
+            "contract_version": 1, "action_id": "0123456789abcdef01234567",
+            "action_kind": "akkps_workflow", "target_application": "akkps.ngo",
+            "target_window": "AKKPS Runner", "source": "windows_browser_dom",
+            "kind": "VISIBLE_STATE_CHANGED", "observed_at_epoch_ms": 1795940000000,
+            "before_fingerprint": "a" * 64, "after_fingerprint": "b" * 64,
+            "state_summary": "Draw tool became active.", "record_id": "", "parent_record_id": ""
+        }
+        self.assertFalse(valid_remote_action_evidence(evidence, "0123456789abcdef01234567", "akkps_workflow"))
+
 if __name__ == "__main__":
     unittest.main()
