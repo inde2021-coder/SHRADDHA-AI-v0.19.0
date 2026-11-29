@@ -408,12 +408,15 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && req.url === '/api/messages/send') {
       if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
-      try { await authorizedMessageSenderUid(req); }
-      catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Message sender authorization failed').slice(0, 240) }); }
       const body = await readBody(req, 16 * 1024);
       let intent;
       try { intent = validateMessageSendIntent(body); }
       catch (error) { return json(res, 400, { error: error.message }); }
+      // Validate the bounded, non-sensitive request shape before requiring Firebase
+      // identity. Invalid requests get a deterministic 400; valid sends still require
+      // a verified owner identity before any durable claim or provider operation.
+      try { await authorizedMessageSenderUid(req); }
+      catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Message sender authorization failed').slice(0, 240) }); }
       let messageReplayGuard;
       try {
         const { db } = getSocialAdmin();
