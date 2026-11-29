@@ -166,3 +166,5 @@ This section supersedes earlier "remaining work" bullets where they conflict wit
 
 ### X media limits
 - The X API's documented one-shot upload supports images and GIFs; video uses the dedicated chunked v2 endpoints. This build limits binary payloads to 8 MiB and enforces X's 5 MiB image ceiling; the official GIF category can allow more, but the current app gateway intentionally stays below its own 8 MiB cap.
+
+- CAD Move now has independent X/Y/Z axis locks, in addition to optional grid snapping. These are basic translation constraints; full parametric/geometric constraint solving is still not implemented.
