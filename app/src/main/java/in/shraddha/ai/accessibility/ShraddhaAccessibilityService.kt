@@ -378,7 +378,8 @@ class ShraddhaAccessibilityService : AccessibilityService() {
             while (queue.isNotEmpty() && count < 180) {
                 val node = queue.removeFirst(); count++
                 val rect = Rect(); node.getBoundsInScreen(rect)
-                if (node.isVisibleToUser && (node.text != null || node.contentDescription != null || node.isClickable || node.isEditable)) {
+                if (node.isVisibleToUser && (node.text != null || node.contentDescription != null ||
+                        node.isClickable || node.isEditable || node.isScrollable)) {
                     val sensitive = service.isSensitiveNode(node)
                     found.add(ScreenElement(
                         id = node.viewIdResourceName ?: "node_$count",
