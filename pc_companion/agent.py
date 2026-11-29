@@ -836,6 +836,8 @@ class PcCompanionApp:
             aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|remote_action_result|{action_id}".encode("utf-8")
             plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
             result = json.loads(plain.decode("utf-8"))
+            if not isinstance(result, dict) or result.get("action_kind") != action_kind:
+                raise ValueError("Encrypted action result kind does not match its authenticated envelope.")
             self.status_var.set(f"Android {action_kind}: {str(result.get('result', 'No result'))[:220]}")
         except Exception as exc:
             self.status_var.set(f"Could not verify Android action result: {str(exc)[:120]}")
@@ -1279,6 +1281,9 @@ class PcCompanionApp:
         target_id = peer_id
         session_id = str(self.config.get("sessionId", ""))
         aad = f"{session_id}|{source_id}|{target_id}|{kind}|{action_id}".encode("utf-8")
+        if kind == "remote_action_result":
+            payload = dict(payload)
+            payload["action_kind"] = action_kind
         nonce, ciphertext = DeviceE2ECrypto.encrypt(key, json.dumps(payload, separators=(",", ":")).encode("utf-8"), aad)
         return self._send_json({
             "type": "e2e_message", "targetDeviceId": target_id, "messageKind": kind,
