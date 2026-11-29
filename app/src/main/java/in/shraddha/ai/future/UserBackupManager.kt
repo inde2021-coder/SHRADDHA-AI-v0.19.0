@@ -12,6 +12,7 @@ import `in`.shraddha.ai.brain.UnifiedMemoryRepository
 import `in`.shraddha.ai.learning.CurriculumProgressStore
 import `in`.shraddha.ai.operator.learning.AppProfileStore
 import `in`.shraddha.ai.operator.learning.AppTrainingProfile
+import `in`.shraddha.ai.operator.learning.WorkflowCheckpointStore
 import com.Lia.assistant.data.LanguagePreference
 import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.data.Personality
@@ -103,6 +104,10 @@ class UserBackupManager(context: Context) {
         val curriculumProgress = CurriculumProgressStore(app).exportProgressForBackup().toString()
         val appProfiles = AppProfileStore(app).exportForBackup().getOrThrow()
         val appProfilesJson = JSONArray().apply { appProfiles.forEach { put(it.toJson()) } }
+        val operatorWorkflowCheckpoints = WorkflowCheckpointStore(app).exportForBackup().getOrThrow()
+        val operatorWorkflowCheckpointsJson = JSONObject().apply {
+            operatorWorkflowCheckpoints.toSortedMap().forEach { (key, value) -> put(key, value) }
+        }
         val localMemoryRepository = UnifiedMemoryRepository(app)
         val personalMemoryRecords = localMemoryRepository.exportLocalRecordsForBackup().getOrThrow()
         val personalMemoryJson = JSONArray().apply {
@@ -116,6 +121,7 @@ class UserBackupManager(context: Context) {
             }
         }
         requireJsonSize(personalMemoryJson.toString(), 300_000, "Personal memory records exceed the backup size budget.")
+        requireJsonSize(operatorWorkflowCheckpointsJson.toString(), 450_000, "App workflow checkpoints exceed the backup size budget.")
         requireJsonSize(appProfilesJson.toString(), 350_000, "Learned app profiles exceed the backup size budget. Remove unused profiles and retry.")
         requireJsonSize(documentsJson.toString(), 900_000, "Imported Personal Knowledge documents exceed the backup size budget. Remove older or larger documents and retry.")
         val payload = JSONObject()
@@ -143,6 +149,7 @@ class UserBackupManager(context: Context) {
             .put("curriculumProgress", curriculumProgress)
             .put("learnedAppProfiles", appProfilesJson)
             .put("personalMemoryRecords", personalMemoryJson)
+            .put("operatorWorkflowCheckpoints", operatorWorkflowCheckpointsJson)
         val serialized = payload.toString()
         val serializedBytes = serialized.toByteArray(Charsets.UTF_8)
         try {
@@ -315,6 +322,21 @@ class UserBackupManager(context: Context) {
         } else emptyMap()
         val hasCurriculumProgress = backup.has("curriculumProgress")
         val restoredCurriculumProgress = if (hasCurriculumProgress) backup.optString("curriculumProgress") else ""
+        val hasOperatorWorkflowCheckpoints = backup.has("operatorWorkflowCheckpoints")
+        val restoredOperatorWorkflowCheckpoints = if (hasOperatorWorkflowCheckpoints) {
+            val source = backup.optJSONObject("operatorWorkflowCheckpoints")
+                ?: error("App workflow checkpoint backup section is malformed.")
+            require(source.length() <= 200) { "Backup contains too many app workflow checkpoints." }
+            val records = linkedMapOf<String, String>()
+            val keys = source.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = source.get(key)
+                require(value is String) { "App workflow checkpoint record must be text." }
+                records[key] = value
+            }
+            records
+        } else emptyMap()
         val hasPersonalMemoryRecords = backup.has("personalMemoryRecords")
         val restoredPersonalMemoryRecords = if (hasPersonalMemoryRecords) {
             val array = backup.optJSONArray("personalMemoryRecords")
@@ -343,8 +365,10 @@ class UserBackupManager(context: Context) {
         val councilStore = CouncilEvidenceStore(app)
         val curriculumStore = CurriculumProgressStore(app)
         val appProfileStore = AppProfileStore(app)
+        val workflowCheckpointStore = WorkflowCheckpointStore(app)
         val localMemoryRepository = UnifiedMemoryRepository(app)
         if (hasPersonalMemoryRecords) localMemoryRepository.validateBackupRecords(restoredPersonalMemoryRecords).getOrThrow()
+        if (hasOperatorWorkflowCheckpoints) workflowCheckpointStore.validateBackupRecords(restoredOperatorWorkflowCheckpoints).getOrThrow()
         if (hasLearnedAppProfiles) appProfileStore.validateBackupProfiles(restoredAppProfiles).getOrThrow()
         if (hasKnowledgeDocuments) knowledgeStore.validatePersonalDocuments(restoredKnowledgeDocuments).getOrThrow()
         if (hasExpertResults) expertLibrary.validateBackupEntries(restoredExpertEntries).getOrThrow()
@@ -390,6 +414,7 @@ class UserBackupManager(context: Context) {
         val oldCurriculumProgress = if (hasCurriculumProgress) curriculumStore.exportProgressForBackup().toString() else ""
         val oldAppProfiles = if (hasLearnedAppProfiles) appProfileStore.exportForBackup().getOrThrow() else emptyList()
         val oldPersonalMemoryRecords = if (hasPersonalMemoryRecords) localMemoryRepository.exportLocalRecordsForBackup().getOrThrow() else emptyList()
+        val oldOperatorWorkflowCheckpoints = if (hasOperatorWorkflowCheckpoints) workflowCheckpointStore.exportForBackup().getOrThrow() else emptyMap()
 
         try {
         // A restore is a security boundary: stop any live capture before replacing preferences.
@@ -471,6 +496,7 @@ class UserBackupManager(context: Context) {
         if (hasCurriculumProgress) curriculumStore.restoreProgressFromBackup(restoredCurriculumProgress).getOrThrow()
         if (hasLearnedAppProfiles) appProfileStore.restoreFromBackup(restoredAppProfiles).getOrThrow()
         if (hasPersonalMemoryRecords) localMemoryRepository.restoreLocalRecordsFromBackup(restoredPersonalMemoryRecords).getOrThrow()
+        if (hasOperatorWorkflowCheckpoints) workflowCheckpointStore.restoreFromBackup(restoredOperatorWorkflowCheckpoints).getOrThrow()
         ReminderBootReceiver.restoreOrThrow(app)
         LocalAuditTrail(app).append("backup_restore", "completed", "encrypted user-selected backup").getOrThrow()
         } catch (restoreFailure: Exception) {
@@ -509,6 +535,7 @@ class UserBackupManager(context: Context) {
             if (hasCurriculumProgress) runCatching { curriculumStore.restoreProgressFromBackup(oldCurriculumProgress).getOrThrow() }
             if (hasLearnedAppProfiles) runCatching { appProfileStore.restoreFromBackup(oldAppProfiles).getOrThrow() }
             if (hasPersonalMemoryRecords) runCatching { localMemoryRepository.restoreLocalRecordsFromBackup(oldPersonalMemoryRecords).getOrThrow() }
+            if (hasOperatorWorkflowCheckpoints) runCatching { workflowCheckpointStore.restoreFromBackup(oldOperatorWorkflowCheckpoints).getOrThrow() }
             runCatching { ReminderBootReceiver.restore(app) }
             throw IllegalStateException(
                 "Backup restore failed. The app attempted to roll back all changed data; verify the current backup and local state.",
