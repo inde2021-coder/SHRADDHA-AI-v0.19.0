@@ -87,9 +87,10 @@ class YouTubeVideoPublisher(
         total: Long,
         onProgress: (Long, Long) -> Unit
     ): String {
+        var offset = 0L
+        var completedVideoId: String? = null
         RandomAccessFile(file, "r").use { input ->
-            var offset = 0L
-            while (offset < total) {
+            while (offset < total && completedVideoId == null) {
                 val length = minOf(CHUNK_BYTES.toLong(), total - offset).toInt()
                 val bytes = ByteArray(length)
                 input.seek(offset)
@@ -106,29 +107,29 @@ class YouTubeVideoPublisher(
                 var nextOffset = offset + length
                 try {
                     client.newCall(request).execute().use { response ->
-                    if (response.code == 308) {
-                        val acceptedRange = response.header("Range")
-                            ?: error("YouTube did not confirm the accepted byte range. Upload stopped safely; check upload status before retrying.")
-                        nextOffset = nextOffsetFromRange(acceptedRange, offset, length)
-                        onProgress(nextOffset, total)
-                    } else if (response.code == 200 || response.code == 201) {
-                        val payload = response.body?.string().orEmpty()
-                        val id = JSONObject(payload).optString("id")
-                        require(id.matches(Regex("[A-Za-z0-9_-]{6,64}"))) { "YouTube returned an invalid video ID." }
-                        onProgress(total, total)
-                        return id
-                    } else {
-                        throw IllegalStateException("YouTube upload failed at byte $offset (HTTP ${response.code}). Do not blindly retry; check the YouTube Studio upload status first.")
-                    }
+                        if (response.code == 308) {
+                            val acceptedRange = response.header("Range")
+                                ?: error("YouTube did not confirm the accepted byte range. Upload stopped safely; check upload status before retrying.")
+                            nextOffset = nextOffsetFromRange(acceptedRange, offset, length)
+                            onProgress(nextOffset, total)
+                        } else if (response.code == 200 || response.code == 201) {
+                            val payload = response.body?.string().orEmpty()
+                            val id = JSONObject(payload).optString("id")
+                            require(id.matches(Regex("[A-Za-z0-9_-]{6,64}"))) { "YouTube returned an invalid video ID." }
+                            completedVideoId = id
+                            onProgress(total, total)
+                        } else {
+                            throw IllegalStateException("YouTube upload failed at byte $offset (HTTP ${response.code}). Do not blindly retry; check the YouTube Studio upload status first.")
+                        }
                     }
                 } finally {
-                    // Release the per-chunk video buffer as soon as OkHttp finishes using it.
                     bytes.fill(0)
                 }
                 offset = nextOffset
             }
         }
-        throw IllegalStateException("YouTube upload ended without a final video ID. Check YouTube Studio before retrying.")
+        return completedVideoId
+            ?: throw IllegalStateException("YouTube upload ended without a final video ID. Check YouTube Studio before retrying.")
     }
 
     companion object {
