@@ -64,6 +64,10 @@ object IndicConformerRuntime {
             "ee60967630213f31951817ac8b402b92ec18cce80718a24a49b388e56672dfb2"
         )
     )
+    private var activeRecognizerLanguage: Language? = null
+    private var activeRecognizer: OfflineRecognizer? = null
+    private val verifiedArtifactFingerprints = mutableMapOf<String, Pair<Long, Long>>()
+
     private val http = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS)
         .callTimeout(30, TimeUnit.MINUTES).followRedirects(true).build()
@@ -79,7 +83,7 @@ object IndicConformerRuntime {
         val tokens = File(dir, "tokens.txt")
         if (!model.isFile) return Status(language, Availability.MODEL_MISSING, "Offline model डाउनलोड नहीं हुआ है।")
         if (!tokens.isFile) return Status(language, Availability.TOKENS_MISSING, "Tokenizer file उपलब्ध नहीं है।")
-        if (!sha256(model).equals(pack.modelSha256, true) || !sha256(tokens).equals(pack.tokensSha256, true))
+        if (!matchesPinnedDigest(model, pack.modelSha256!!) || !matchesPinnedDigest(tokens, pack.tokensSha256!!))
             return Status(language, Availability.INVALID_MODEL, "SHA-256 जाँच विफल। Model इस्तेमाल नहीं होगा।")
         return Status(language, Availability.READY, "Offline ${language.label} model verified और तैयार है।")
     }
@@ -95,6 +99,7 @@ object IndicConformerRuntime {
         check(dir.exists() || dir.mkdirs()) { "Model storage folder could not be created." }
         downloadVerified(pack.modelUrl, pack.modelSha256!!, File(dir, "model.int8.onnx"), onProgress)
         downloadVerified(pack.tokensUrl, pack.tokensSha256!!, File(dir, "tokens.txt"), onProgress)
+        releaseRecognizer()
         val verified = status(context, language)
         check(verified.availability == Availability.READY) { verified.detail }
     }
@@ -160,6 +165,7 @@ object IndicConformerRuntime {
     }
 
     /** Offline one-utterance decode; input is mono Float32 PCM sampled at 16 kHz. */
+    @Synchronized
     fun transcribe(context: Context, language: Language, pcm16kMono: FloatArray): String {
         require(pcm16kMono.isNotEmpty()) { "Audio is empty." }
         require(pcm16kMono.size <= 16_000 * 60) { "Audio segment is longer than 60 seconds." }
@@ -175,7 +181,13 @@ object IndicConformerRuntime {
             ),
             decodingMethod = "greedy_search"
         )
-        val recognizer = OfflineRecognizer(config = config)
+        val recognizer = if (activeRecognizer == null || activeRecognizerLanguage != language) {
+            releaseRecognizer()
+            OfflineRecognizer(config = config).also {
+                activeRecognizer = it
+                activeRecognizerLanguage = language
+            }
+        } else activeRecognizer!!
         val stream = recognizer.createStream()
         return try {
             stream.acceptWaveform(pcm16kMono, sampleRate = 16_000)
@@ -183,8 +195,30 @@ object IndicConformerRuntime {
             recognizer.getResult(stream).text.trim()
         } finally {
             runCatching { stream.release() }
-            runCatching { recognizer.release() }
         }
+    }
+
+
+    @Synchronized
+    private fun releaseRecognizer() {
+        runCatching { activeRecognizer?.release() }
+        activeRecognizer = null
+        activeRecognizerLanguage = null
+    }
+
+    @Synchronized
+    private fun matchesPinnedDigest(file: File, expectedSha: String): Boolean {
+        if (!file.isFile) return false
+        val key = file.absolutePath
+        val fingerprint = file.length() to file.lastModified()
+        if (verifiedArtifactFingerprints[key] == fingerprint) return true
+        val actual = runCatching { sha256(file) }.getOrNull() ?: return false
+        if ((file.length() to file.lastModified()) != fingerprint || !actual.equals(expectedSha, true)) {
+            verifiedArtifactFingerprints.remove(key)
+            return false
+        }
+        verifiedArtifactFingerprints[key] = fingerprint
+        return true
     }
 
     private fun modelDirectory(context: Context, language: Language) =
