@@ -147,6 +147,9 @@ object ConversationMemory {
         val app = context.applicationContext
         val enabled = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ENABLED, false)
         if (appContext !== app || (enabled && !persistenceEnabled)) initialize(app)
+        if (enabled) require(persistenceError == null && persistenceEnabled) {
+            persistenceError ?: "Encrypted voice conversation history is unavailable; backup was stopped to avoid silently omitting it."
+        }
         JSONObject()
             .put("version", 1)
             .put("enabled", enabled && persistenceEnabled)
