@@ -135,6 +135,7 @@ class UserBackupManager(context: Context) {
         val schema = backup.optString("schema")
         require(schema in setOf("shraddha-backup-v2", "shraddha-backup-v3")) { "Unsupported backup schema" }
         val settings = backup.optJSONObject("settings") ?: JSONObject()
+        val assistantName = backup.optString("assistantName", "Shraddha AI").trim().take(60).ifBlank { "Shraddha AI" }
         val userName = settings.optString("userName", "Friend").filterNot { it.isISOControl() }.trim().take(60).ifBlank { "Friend" }
         val themeMode = settings.optString("themeMode", "DARK").uppercase().takeIf { it in setOf("DARK", "LIGHT", "SYSTEM") } ?: "DARK"
         val orbStyle = settings.optString("orbStyle", "SATURN").uppercase().takeIf { it in setOf("SATURN", "CLASSIC", "ENERGY", "NEON", "AURA") } ?: "SATURN"
@@ -215,7 +216,6 @@ class UserBackupManager(context: Context) {
             cleanTasks.put(JSONObject().put("id", id).put("title", title).put("note", task.optString("note").take(500))
                 .put("dueAt", dueAt).put("done", task.optBoolean("done")))
         }
-        val assistantName = backup.optString("assistantName", "Shraddha AI").trim().take(60).ifBlank { "Shraddha AI" }
         val recap = backup.optString("conversationRecap", "")
         require(recap.length <= 12_000) { "Conversation recap is too large" }
         val restoreMemory = backup.optBoolean("conversationMemoryEnabled") && recap.isNotBlank()
