@@ -93,7 +93,12 @@ object SocialPublishingClient {
         val allowed = when (platform) {
             "telegram" -> if (mediaKind == "image") setOf("image/jpeg", "image/png") else if (mediaKind == "video") setOf("video/mp4") else emptySet()
             "mastodon" -> if (mediaKind == "image") setOf("image/jpeg", "image/png", "image/webp") else if (mediaKind == "video") setOf("video/mp4", "video/quicktime") else emptySet()
-            "x" -> if (mediaKind == "image") setOf("image/jpeg", "image/png") else emptySet()
+            "x" -> when (mediaKind) {
+                "image" -> setOf("image/jpeg", "image/png")
+                "video" -> setOf("video/mp4")
+                "gif" -> setOf("image/gif")
+                else -> emptySet()
+            }
             else -> emptySet()
         }
         require(mime in allowed) { "Choose a supported image or video file." }
@@ -122,6 +127,7 @@ object SocialPublishingClient {
             "image/webp" -> "webp"
             "video/mp4" -> "mp4"
             "video/quicktime" -> "mov"
+            "image/gif" -> "gif"
             else -> error("Unsupported media type.")
         }
         val encoded = try { Base64.encodeToString(bytes, Base64.NO_WRAP) } finally { bytes.fill(0) }
