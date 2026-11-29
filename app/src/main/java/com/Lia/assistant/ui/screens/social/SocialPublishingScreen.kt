@@ -250,7 +250,7 @@ fun SocialPublishingScreen(navController: NavController) {
             }
             OutlinedTextField(value = text, onValueChange = { text = if (platform == "x") it.takeCodePoints(280) else it.take(5000) }, label = { Text("Post text") }, modifier = Modifier.fillMaxWidth(), minLines = 6)
             Text(if (platform == "x") "${text.codePointCount(0, text.length)}/280 characters • X weighted-length rules may be stricter" else "${text.length}/5000 characters", color = colors.textSecondary)
-            if (platform == "x") Text("X supports text, JPEG/PNG images, MP4 video and GIF attachments in this flow. Publishing uses the configured X user access token on the backend.", color = colors.textSecondary)
+            if (platform == "x") Text("X supports text, JPEG/PNG images, MP4 video and GIF attachments (up to 8 MiB per media file in this build). Connect your X account below; OAuth tokens stay encrypted on the backend.", color = colors.textSecondary)
             if (platform == "x") {
                 Text(if (xConnected) "X account is connected with OAuth 2.0." else "Connect your X account with OAuth 2.0 PKCE. Shraddha never asks you to paste an X password or access token.", color = colors.textSecondary)
                 NovaButton(text = if (xConnected) "RECONNECT X ACCOUNT" else "CONNECT X ACCOUNT", onClick = {
