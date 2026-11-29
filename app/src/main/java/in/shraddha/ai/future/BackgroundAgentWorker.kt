@@ -16,7 +16,7 @@ internal fun isRetryableProviderFailure(error: Throwable): Boolean {
     val description = sequenceOf(error.message, error.cause?.message, error.javaClass.simpleName)
         .filterNotNull()
         .joinToString(" ")
-    return Regex("(?i)(\\b429\\b|\\b5[0-9]{2}\\b|timeout|timed out|temporarily unavailable)")
+    return Regex("(?i)(\\b(?:408|425|429|5[0-9]{2})\\b|timeout|timed out|temporarily unavailable)")
         .containsMatchIn(description)
 }
 
