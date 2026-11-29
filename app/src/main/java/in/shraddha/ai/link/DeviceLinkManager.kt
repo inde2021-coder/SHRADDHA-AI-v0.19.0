@@ -117,7 +117,7 @@ object DeviceLinkManager {
     private val e2eCrypto by lazy { DeviceE2ECrypto.create() }
     private data class PeerKeyState(val key: ByteArray, val fingerprint: String, @Volatile var localConfirmed: Boolean = false, @Volatile var remoteConfirmed: Boolean = false)
     private val peerKeys = ConcurrentHashMap<String, PeerKeyState>()
-    // Reject duplicate authenticated actions for the same peer within this process/session.
+    // Persist replay claims before dispatch; duplicates remain blocked across app restarts.
     private val remoteActionReplayGuard = RemoteActionReplayGuard()
     data class RemoteActionResult(val peerId: String, val actionId: String, val actionKind: String, val ok: Boolean, val result: String, val outcome: String = "", val automaticRetry: Boolean = false, val evidence: RemoteActionEvidenceContract.Evidence? = null)
     private class PendingRemoteAction(val peerId: String, val actionKind: String) {
