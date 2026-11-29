@@ -106,11 +106,14 @@ class ReminderBootReceiver : BroadcastReceiver() {
             val raw = preferences.getString("tasks", "[]") ?: "[]"
             val tasks = org.json.JSONArray(raw)
             val now = System.currentTimeMillis()
+            val seenTaskIds = hashSetOf<Long>()
             for (i in 0 until tasks.length()) {
                 val task = tasks.getJSONObject(i)
                 val dueAt = task.optLong("dueAt", 0L)
                 val taskId = task.optLong("id")
-                require(taskId > 0L) { "Reminder contains an invalid task ID." }
+                require(taskId > 0L && seenTaskIds.add(taskId)) {
+                    "Reminder contains an invalid or duplicate task ID."
+                }
                 ReminderAlarmScheduler.cancel(context, taskId)
                 if (task.optBoolean("done") || dueAt <= now) continue
                 ReminderAlarmScheduler.schedule(
