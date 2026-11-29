@@ -1433,6 +1433,12 @@ class AkkpsBrowserOperator:
             "visible_vector_layer_hints_after_reload": visible_hints,
             "post_reload_polygon_path_count": after_path_count,
             "rendered_polygon_fingerprint_matches": fingerprint_matches,
+            # Fingerprints are non-reversible hashes of visible SVG geometry, not coordinates.
+            # They bind this observation to the exact same Plot route but do not prove server persistence.
+            "before_fingerprint": before_signature or "",
+            "after_fingerprint": after_signature or "",
+            "target_application": urlparse(self.page.url).netloc,
+            "target_window": str(self.page.title() or "")[:240],
             "polygon_persistence_verified": False,
             "outcome": "rendered_geometry_matches_before_and_after_reload" if fingerprint_matches else ("reopened_but_rendered_geometry_did_not_match" if before_signature else "reopened_but_no_comparable_polygon_fingerprint"),
             "note": "A matching pre-save/post-reload SVG fingerprint is supporting visual evidence only. It does not independently bind the rendered polygon to this Record ID; verify the Plot boundary in AKKPS before treating persistence as complete."
