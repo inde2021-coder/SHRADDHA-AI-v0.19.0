@@ -82,6 +82,11 @@ fun DeviceCenterScreen(navController: NavController) {
     var pendingFingerprint by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showClearPairing by remember { mutableStateOf(false) }
     var commandText by remember { mutableStateOf("") }
+    var translationInput by remember { mutableStateOf("") }
+    var translationOutput by remember { mutableStateOf("") }
+    var translationSource by remember { mutableStateOf("hi") }
+    var translationTarget by remember { mutableStateOf("mr") }
+    var translationBusy by remember { mutableStateOf(false) }
 
     DisposableEffect(context) {
         DeviceLinkManager.initialize(context)
@@ -119,6 +124,13 @@ fun DeviceCenterScreen(navController: NavController) {
                     }
                     "peer_status" -> status = message.optString("name", "Device") + ": " +
                         if (message.optBoolean("online")) "online" else "offline"
+                    "translation_response" -> {
+                        translationBusy = false
+                        if (message.optBoolean("ok")) {
+                            translationOutput = message.optString("translation").take(20000)
+                            status = "Windows PC से offline translation प्राप्त हुआ।"
+                        } else status = "Offline translation नहीं हुआ: " + message.optString("error").take(400)
+                    }
                     "remote_action_result" -> {
                         val companionEvidenceReceived = message.optJSONObject("evidence") != null
                         val outcome = message.optString("outcome").take(80)
@@ -372,6 +384,26 @@ fun DeviceCenterScreen(navController: NavController) {
                         modifier = Modifier.weight(1f),
                         enabled = connected && peer.online && peerTrusted && !busy && commandText.isNotBlank()
                     )
+                }
+                Text("OFFLINE TRANSLATION • WINDOWS PC", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                NovaTextField(value = translationInput, onValueChange = { translationInput = it.take(5000) }, modifier = Modifier.fillMaxWidth(), placeholder = "अनुवाद के लिए text लिखें (अधिकतम 5000 अक्षर)")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NovaTextField(value = translationSource, onValueChange = { translationSource = it.trim().lowercase().take(2) }, modifier = Modifier.weight(1f), placeholder = "Source: hi")
+                    NovaTextField(value = translationTarget, onValueChange = { translationTarget = it.trim().lowercase().take(2) }, modifier = Modifier.weight(1f), placeholder = "Target: mr")
+                }
+                NovaButton(text = if (translationBusy) "Translating…" else "Translate on paired PC", onClick = {
+                    val requestId = DeviceLinkManager.requestPcTranslation(peer.id, translationInput, translationSource, translationTarget)
+                    translationBusy = requestId != null
+                    status = if (requestId != null) "Translation request securely sent. Windows PC approval is required."
+                        else "Request नहीं भेजा गया। Language codes hi/en/mr/sa, connection और text जाँचें।"
+                }, enabled = connected && peer.online && peerTrusted && !translationBusy && translationInput.isNotBlank() && translationSource != translationTarget, modifier = Modifier.fillMaxWidth())
+                if (translationOutput.isNotBlank()) {
+                    NovaTextField(value = translationOutput, onValueChange = {}, modifier = Modifier.fillMaxWidth(), placeholder = "Translation result")
+                    NovaButton(text = "Copy translation", onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Shraddha translation", translationOutput))
+                        status = "Translation copied."
+                    }, type = NovaButtonType.SECONDARY)
                 }
                 Text(
                     "बोलकर या लिखकर PC चलाएँ। AKKPS voice उदाहरण: “akkps map inspect”, “akkps awd add Drying events button Add row”, “akkps autocomplete Village search Jabalpur choose Jabalpur”, “akkps map draw Draw polygon”. Text में autocomplete के लिए “akkps autocomplete Village | Jabalpur | Jabalpur” और boundary reopen के लिए “akkps boundary reopen BOUNDARY-ID” लिखें। AWD fill JSON text command से दें। हर action पर Windows PC की अलग अनुमति जरूरी है।",
