@@ -60,8 +60,8 @@ internal object AkkpsLocalCommonFieldMemory {
         val safe = JSONObject()
         val keys = value.keys()
         while (keys.hasNext()) {
-            val key = normalize(keys.next())
-            safe.put(key, value.getString(key))
+            val rawKey = keys.next()
+            safe.put(normalize(rawKey), value.getString(rawKey))
         }
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_VALUES, safe.toString()).commit()) {
