@@ -163,7 +163,12 @@ fun DataVaultScreen(navController: NavController) {
                     runCatching {
                         val output = context.contentResolver.openOutputStream(uri, "wt")
                             ?: error("Could not open the selected backup destination.")
-                        output.use { it.write(envelope.toByteArray(StandardCharsets.UTF_8)) }
+                        val bytes = envelope.toByteArray(StandardCharsets.UTF_8)
+                        try {
+                            output.use { it.write(bytes) }
+                        } finally {
+                            bytes.fill(0)
+                        }
                     }
                 }
                 status = result.fold(
