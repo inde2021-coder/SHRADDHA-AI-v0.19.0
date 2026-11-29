@@ -6,6 +6,7 @@
 - The portable envelope uses AES-256-GCM with a random 96-bit nonce, random 128-bit salt, PBKDF2-HMAC-SHA256 (210,000 iterations), and authenticated format metadata.
 - The passphrase is never written to the backup. Caller buffers are cleared after success or failure.
 - The encrypted payload is capped at 1.5 MB before encryption. The backup UI must keep the exported file in user-controlled storage.
+- Restore validates optional creation timestamps as positive whole-number values before reading or mutating any local store; malformed provenance metadata is rejected.
 - Restore accepts the supported `shraddha-backup-v2` and `shraddha-backup-v3` payload schemas.
 
 ## Optional Firebase Storage copy
