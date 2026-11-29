@@ -51,6 +51,7 @@ object SecureBackupCodec {
     fun decrypt(envelope: String, passphrase: CharArray): String = try {
         require(passphrase.size in MIN_PASSPHRASE_LENGTH..MAX_PASSPHRASE_LENGTH) { "Backup passphrase must contain 12-128 characters" }
         require(envelope.length in 40..2_100_000) { "Encrypted backup is empty or too large" }
+        require(envelope.all { it.code in 0x21..0x7e }) { "Encrypted backup envelope must contain only ASCII data" }
         val parts = envelope.split('.', limit = 4)
         require(parts.size == 4 && parts[0] == VERSION) { "Unsupported or invalid encrypted backup format" }
         val decoder = Base64.getUrlDecoder()
