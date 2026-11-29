@@ -198,8 +198,12 @@ fun DataVaultScreen(navController: NavController) {
                             }
                             output.toByteArray()
                         }
-                        String(bytes, StandardCharsets.UTF_8).also {
-                            require(it.length in 40..2_100_000) { "Selected file is not a supported encrypted backup." }
+                        try {
+                            String(bytes, StandardCharsets.UTF_8).also {
+                                require(it.length in 40..2_100_000) { "Selected file is not a supported encrypted backup." }
+                            }
+                        } finally {
+                            bytes.fill(0)
                         }
                     }
                 }
