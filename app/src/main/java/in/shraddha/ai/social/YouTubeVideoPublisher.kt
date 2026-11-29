@@ -71,7 +71,7 @@ class YouTubeVideoPublisher(
             .header("X-Upload-Content-Length", total.toString())
             .post(body)
             .build()
-        client.newCall(request).execute().use { response ->
+        return client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IllegalStateException("YouTube upload initialization failed (HTTP ${response.code}).")
             val location = response.header("Location") ?: throw IllegalStateException("YouTube did not return a resumable upload URL.")
             require(isTrustedUploadUrl(location)) { "YouTube returned an untrusted upload destination." }
