@@ -31,6 +31,27 @@ object VoiceGatewaySettings {
     private const val IV = "config_iv"
     private const val ALIAS = "shraddha_voice_gateway_aes_v1"
     private data class ProviderCache(val baseUrl: String, val tokenFingerprint: String, val fetchedAt: Long, val providers: Set<String>, val models: Map<String, String>)
+
+    internal data class ProviderCatalog(val providers: Set<String>, val models: Map<String, String>)
+
+    internal fun parseProviderCatalog(raw: String): ProviderCatalog {
+        val root = JSONObject(raw)
+        val flags = root.optJSONObject("providers") ?: error("Gateway provider status is malformed.")
+        val supported = listOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
+        val providers = supported.filter { provider ->
+            flags.optBoolean(if (provider == "CLAUDE") "anthropic" else provider.lowercase())
+        }.toSet()
+        val models = linkedMapOf<String, String>()
+        val catalog = root.optJSONArray("catalog") ?: JSONArray()
+        for (index in 0 until minOf(catalog.length(), 10)) {
+            val item = catalog.optJSONObject(index) ?: continue
+            val name = item.optString("name").trim().lowercase()
+            val model = item.optString("model").trim()
+            if (name in setOf("gemini", "openai", "groq", "anthropic", "perplexity") &&
+                model.isNotBlank() && model.length <= 160) models[name] = model
+        }
+        return ProviderCatalog(providers, models)
+    }
     @Volatile private var providerCache: ProviderCache? = null
     private fun tokenFingerprint(token: String): String =
         MessageDigest.getInstance("SHA-256")
@@ -201,22 +222,9 @@ object VoiceGatewaySettings {
                 val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
                 throw GatewayRequestException(response.code, message.ifBlank { "Cloud provider status failed (HTTP " + response.code + ")." })
             }
-            val root = JSONObject(raw)
-            val flags = root.optJSONObject("providers") ?: error("Gateway provider status is malformed.")
-            val providers = listOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
-                .filter { provider -> flags.optBoolean(if (provider == "CLAUDE") "anthropic" else provider.lowercase()) }
-                .toSet()
-            val models = linkedMapOf<String, String>()
-            val catalog = root.optJSONArray("catalog") ?: JSONArray()
-            for (index in 0 until minOf(catalog.length(), 10)) {
-                val item = catalog.optJSONObject(index) ?: continue
-                val name = item.optString("name").trim().lowercase()
-                val model = item.optString("model").trim()
-                if (name in setOf("gemini", "openai", "groq", "anthropic", "perplexity") &&
-                    model.isNotBlank() && model.length <= 160) models[name] = model
-            }
-            providerCache = ProviderCache(config.baseUrl, fingerprint, now, providers, models)
-            return providers
+            val catalog = parseProviderCatalog(raw)
+            providerCache = ProviderCache(config.baseUrl, fingerprint, now, catalog.providers, catalog.models)
+            return catalog.providers
         }
         }
     }
