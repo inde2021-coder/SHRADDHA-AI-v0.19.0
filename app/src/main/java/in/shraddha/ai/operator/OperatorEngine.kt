@@ -138,10 +138,14 @@ class OperatorEngine(
             record("operator_action", "target_missing_or_ambiguous", step, before)
             return false
         }
+        val scrollTarget = if (step.action in setOf(
+                OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD
+            )) before.elements.filter { it.scrollable }.singleOrNull() else null
         if (step.action in setOf(OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD) &&
-            before.elements.none { it.scrollable }) {
-            emit(OperatorEvent(OperatorTaskState.FAILED, "कोई वर्तमान scrollable surface नहीं मिला।", before))
-            record("operator_action", "scroll_target_missing", step, before)
+            scrollTarget == null) {
+            emit(OperatorEvent(OperatorTaskState.FAILED,
+                "Scrollable target गायब या ambiguous है; अनुमान से scroll नहीं किया गया।", before))
+            record("operator_action", "scroll_target_missing_or_ambiguous", step, before)
             return false
         }
 
@@ -166,8 +170,12 @@ class OperatorEngine(
             )
             OperatorActionType.BACK -> ShraddhaAccessibilityService.goBack()
             OperatorActionType.HOME -> ShraddhaAccessibilityService.goHome()
-            OperatorActionType.SCROLL_FORWARD -> ShraddhaAccessibilityService.scrollForward()
-            OperatorActionType.SCROLL_BACKWARD -> ShraddhaAccessibilityService.scrollBackward()
+            OperatorActionType.SCROLL_FORWARD -> ShraddhaAccessibilityService.scrollForward(
+                scrollTarget?.id, scrollTarget?.className, scrollTarget?.bounds
+            )
+            OperatorActionType.SCROLL_BACKWARD -> ShraddhaAccessibilityService.scrollBackward(
+                scrollTarget?.id, scrollTarget?.className, scrollTarget?.bounds
+            )
         }
         if (!ok) {
             emit(OperatorEvent(OperatorTaskState.FAILED, "कार्रवाई नहीं हुई या बीच का UI target बदल गया। अनुमान से आगे नहीं बढ़ा।", before))
