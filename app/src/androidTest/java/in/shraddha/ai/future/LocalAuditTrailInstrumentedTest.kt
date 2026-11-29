@@ -30,6 +30,13 @@ class LocalAuditTrailInstrumentedTest {
         assertTrue(trail.restoreExportText(exported).isSuccess)
     }
 
+    @Test fun auditRestoreRejectsExtraDelimitersWithoutReplacingExistingHistory() = withIsolatedAuditState { _, trail, _, _ ->
+        assertTrue(trail.append("keep_me", "completed", "preserve").isSuccess)
+        val malformed = "${System.currentTimeMillis()} | event | outcome | detail | injected"
+        assertTrue(trail.restoreExportText(malformed).isFailure)
+        assertTrue(trail.exportText().getOrThrow().contains("keep_me"))
+    }
+
     @Test fun auditClearRemovesEncryptedAndLegacyRecords() = withIsolatedAuditState { _, trail, legacy, feature ->
         legacy.edit().putString("events", "legacy").commit()
         assertTrue(trail.append("task", "started").isSuccess)
