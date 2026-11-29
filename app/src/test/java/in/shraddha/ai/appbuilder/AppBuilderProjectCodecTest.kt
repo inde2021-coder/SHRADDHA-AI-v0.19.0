@@ -51,6 +51,17 @@ class AppBuilderProjectCodecTest {
         assertFalse(AppBuilderProjectCodec.validate(invalid).isSuccess)
     }
 
+    @Test fun createsAndroidStudioProjectFilesWithManifestAndLauncher() {
+        val files = AppBuilderProjectCodec.generateAndroidProjectFiles(sample()).getOrThrow()
+        assertTrue(files.containsKey("settings.gradle.kts"))
+        assertTrue(files.containsKey("app/build.gradle.kts"))
+        assertTrue(files.containsKey("app/src/main/AndroidManifest.xml"))
+        assertTrue(files.containsKey("app/src/main/java/in/shraddha/generated/MainActivity.kt"))
+        assertTrue(files["app/src/main/java/in/shraddha/generated/MainActivity.kt"]!!.contains("StarterScreen(onAction"))
+        assertTrue(files["app/src/main/AndroidManifest.xml"]!!.contains("android.intent.action.MAIN"))
+        assertTrue(files["README.md"]!!.contains("not a signed APK"))
+    }
+
     @Test fun rejectsKotlinKeywordsAsGeneratedFunctionAndFieldNames() {
         assertFalse(AppBuilderProjectCodec.validate(sample().copy(id = "class")).isSuccess)
         val keywordField = sample().copy(components = listOf(
