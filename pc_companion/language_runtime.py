@@ -5,6 +5,7 @@ This module deliberately fails closed for unsupported language/model combination
 """
 from __future__ import annotations
 
+import array
 import os
 import wave
 import threading
@@ -30,8 +31,7 @@ def _required_file(env_name: str) -> Path:
     return path
 
 
-def _read_pcm16_mono(path: Path) -> tuple[list[float], int]:
-    import array
+def _read_pcm16_mono(path: Path) -> tuple[array.array, int]:
     with wave.open(str(path), "rb") as wav:
         channels, width, rate = wav.getnchannels(), wav.getsampwidth(), wav.getframerate()
         frame_count = wav.getnframes()
