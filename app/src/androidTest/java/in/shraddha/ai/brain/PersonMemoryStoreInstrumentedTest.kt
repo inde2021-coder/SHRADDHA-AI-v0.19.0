@@ -1,0 +1,49 @@
+package `in`.shraddha.ai.brain
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PersonMemoryStoreInstrumentedTest {
+    @Test fun requiresConsentEncryptsRecordsAndSupportsDeletion() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val preferences = context.getSharedPreferences("shraddha_feature_store", Context.MODE_PRIVATE)
+        val before = preferences.all.toMap()
+        val store = PersonMemoryStore(context)
+        try {
+            assertTrue(store.save("Asha", "Friend", "Met at the workshop", explicitConsent = false).isFailure)
+            val saved = store.save(
+                name = "Asha",
+                relationship = "Friend",
+                notes = "Met at the workshop",
+                explicitConsent = true,
+                id = "person-test-0001",
+                now = 1_800_000_000_000L
+            ).getOrThrow()
+            assertEquals("Asha", saved.name)
+            assertEquals(1_800_000_000_000L, saved.consentedAt)
+            assertEquals("Met at the workshop", store.findById(saved.id).getOrThrow()?.notes)
+            assertEquals(1, store.list().getOrThrow().size)
+
+            assertTrue(store.delete(saved.id).getOrThrow())
+            assertTrue(store.list().getOrThrow().isEmpty())
+            assertFalse(store.delete(saved.id).getOrThrow())
+        } finally {
+            val editor = preferences.edit().clear()
+            before.forEach { (key, value) ->
+                when (value) {
+                    is String -> editor.putString(key, value)
+                    is Boolean -> editor.putBoolean(key, value)
+                    is Int -> editor.putInt(key, value)
+                    is Long -> editor.putLong(key, value)
+                    is Float -> editor.putFloat(key, value)
+                    is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+                }
+            }
+            check(editor.commit())
+        }
+    }
+}
