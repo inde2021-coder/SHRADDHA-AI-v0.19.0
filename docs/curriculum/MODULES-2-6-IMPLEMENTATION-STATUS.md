@@ -104,9 +104,9 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 ## Module 7 — Backup & Restore (AKKPS verified common defaults)
 
 - Added the local AKKPS administrative defaults (district, block and tehsil) to the portable AKKPS backup section.
-- The adapter only accepts the three approved administrative labels and bounded plain-text values. Farmer identity, phone numbers, plot IDs, survey numbers and measurements are not part of this common-default record.
+- The adapter only accepts the three approved administrative labels and bounded plain-text values. Existing malformed preference data causes export/update to fail closed instead of being silently replaced or omitted. Farmer identity, phone numbers, plot IDs, survey numbers and measurements are not part of this common-default record.
 - AKKPS portable section version 2 carries these defaults; version 1 remains restorable without them. The user-level coverage manifest is version 10.
-- Added an Android instrumentation round-trip test through the encrypted user backup envelope. It has not been run.
+- Added Android instrumentation coverage for encrypted backup round-trip and preservation of corrupt existing defaults. It has not been run.
 
 ## Module 7 — Backup & Restore (external media portability boundary)
 
