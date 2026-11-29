@@ -24,9 +24,11 @@ class SocialPublishApprovalPolicyTest {
         assertTrue(SocialPublishApprovalPolicy.validate("telegram", "TEXT_POST", "😀".repeat(2501)) != null)
     }
 
-    @Test fun enforcesXTextCharacterLimit() {
+    @Test fun enforcesXTextCharacterLimitByUnicodeCodePoint() {
         assertNull(SocialPublishApprovalPolicy.validate("x", "TEXT_POST", "x".repeat(280)))
         assertTrue(SocialPublishApprovalPolicy.validate("x", "TEXT_POST", "x".repeat(281)) != null)
+        assertNull(SocialPublishApprovalPolicy.validate("x", "TEXT_POST", "😀".repeat(280)))
+        assertTrue(SocialPublishApprovalPolicy.validate("x", "TEXT_POST", "😀".repeat(281)) != null)
     }
 
     @Test fun rejectsMediaAndUnsupportedActions() {
