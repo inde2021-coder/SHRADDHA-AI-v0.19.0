@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { pinnedHttpsJsonRequest } from './pinned-https.js';
-import { publishXImagePost } from './x-media-publisher.js';
+import { publishXImagePost, publishXVideoOrGifPost } from './x-media-publisher.js';
 
 import {
   validateBlueskyCredentials, validateLinkedInAuthor, validateLinkedInVersion,
@@ -175,6 +175,7 @@ export async function publishSocialPost(body, intent, env = process.env, depende
   }
 
   if (intent.platform === 'x' && body.mediaBase64 !== undefined) {
+    if (intent.mediaKind === 'video' || intent.mediaKind === 'gif') return publishXVideoOrGifPost(body, intent, env);
     return publishXImagePost(body, intent, env);
   }
 
