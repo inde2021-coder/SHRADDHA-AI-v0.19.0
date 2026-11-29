@@ -42,7 +42,7 @@ This report records source-level checks performed on the `audit-fixes-v0.19.1` b
 
 
 ## Follow-up operator hardening (2026-11-19)
-- Voice screen tools now route through the primary `Shraddha AI — Device Control` Accessibility service used by the Universal App Operator, rather than requiring the separate optional LIA compatibility service.
+- Voice screen tools now route through the primary `Shraddha AI — Device Control` Accessibility service used by the Universal App Operator, rather than requiring the separate optional legacy compatibility service.
 - Added directional swipe commands (up/down/left/right) alongside screen reading, unique-label taps, safe text entry, scroll, Back and Home.
 - Screen snapshots redact password, OTP, PIN, CVV, verification-code and UPI-labelled fields before their values can reach the voice tool response.
 - Focused and resource-ID text entry reject sensitive fields. Trained workflows now assess resolved runtime values, not only template names.
