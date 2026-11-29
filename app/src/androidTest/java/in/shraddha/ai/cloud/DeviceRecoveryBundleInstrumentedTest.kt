@@ -348,4 +348,44 @@ class DeviceRecoveryBundleInstrumentedTest {
             DeviceRecoveryBundle.preview(futureBundle).isFailure
         )
     }
+
+    @Test fun restoreRejectsUnapprovedRecordsBeforeChangingLocalState() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = EncryptedFeatureStore(context)
+        val memory = SecureMemoryVault(context)
+        val prefixes = setOf(
+            "person_directory", "kids_profile", "kids_care_log", "task_inbox",
+            "workflow_checkpoint_", "app_profile_", "expert_project_library"
+        )
+        val projectPrefs = context.getSharedPreferences("shraddha_projects", Context.MODE_PRIVATE)
+        val twinPrefs = context.getSharedPreferences("shraddha_digital_twin", Context.MODE_PRIVATE)
+        val graphPrefs = context.getSharedPreferences("shraddha_knowledge_graph", Context.MODE_PRIVATE)
+        val mirrorPrefs = context.getSharedPreferences("shraddha_local_memory", Context.MODE_PRIVATE)
+        val oldRecords = store.getAllWithPrefixes(prefixes).getOrThrow()
+        val oldMemory = memory.load().getOrThrow()
+        val oldProject = projectPrefs.all.toMap()
+        val oldTwin = twinPrefs.all.toMap()
+        val oldGraphPrefs = graphPrefs.all.toMap()
+        val oldMirror = mirrorPrefs.all.toMap()
+        val invalidBundle = JSONObject()
+            .put("version", 3)
+            .put("schema", "shraddha-device-recovery-v3")
+            .put("items", JSONObject().put("api_key", "must-never-be-restored"))
+            .put("memory", "untrusted memory")
+            .put("preferences", JSONObject()
+                .put("activeProject", "untrusted project")
+                .put("digitalTwin", JSONObject().put("name", "untrusted"))
+                .put("knowledgeGraph", "KG1"))
+            .toString()
+
+        val result = DeviceRecoveryBundle.restore(context, invalidBundle)
+
+        assertTrue("Unapproved records must make restore fail", result.isFailure)
+        assertEquals(oldRecords, store.getAllWithPrefixes(prefixes).getOrThrow())
+        assertEquals(oldMemory, memory.load().getOrThrow())
+        assertEquals(oldProject, projectPrefs.all)
+        assertEquals(oldTwin, twinPrefs.all)
+        assertEquals(oldGraphPrefs, graphPrefs.all)
+        assertEquals(oldMirror, mirrorPrefs.all)
+    }
 }
