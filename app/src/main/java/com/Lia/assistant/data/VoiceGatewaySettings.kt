@@ -3,6 +3,7 @@ package com.Lia.assistant.data
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.os.SystemClock
 import android.util.Base64
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -205,10 +206,12 @@ object VoiceGatewaySettings {
         val config = get(context)
         require(config.readError == null) { config.readError ?: "Gateway settings could not be read." }
         if (config.baseUrl.isBlank() || config.gatewayToken.isBlank()) return null
-        val now = System.currentTimeMillis()
+        val now = SystemClock.elapsedRealtime()
         val fingerprint = tokenFingerprint(config.gatewayToken)
         val cached = providerCache
-        if (cached != null && cached.baseUrl == config.baseUrl && cached.tokenFingerprint == fingerprint && now - cached.fetchedAt < 30_000L) {
+        val cacheAge = cached?.let { now - it.fetchedAt } ?: Long.MAX_VALUE
+        if (cached != null && cached.baseUrl == config.baseUrl && cached.tokenFingerprint == fingerprint &&
+            cacheAge in 0..30_000L) {
             return cached.providers
         }
         val request = Request.Builder()
