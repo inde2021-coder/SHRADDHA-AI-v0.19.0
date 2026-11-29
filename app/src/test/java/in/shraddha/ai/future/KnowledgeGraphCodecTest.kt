@@ -39,6 +39,7 @@ class KnowledgeGraphCodecTest {
         val graph = KnowledgeGraph()
         try { graph.upsert(KnowledgeNode("", "Title", "note")); throw AssertionError("Blank ID should fail") } catch (_: IllegalArgumentException) { }
         try { graph.upsert(KnowledgeNode("id", " ", "note")); throw AssertionError("Blank title should fail") } catch (_: IllegalArgumentException) { }
+        try { graph.upsert(KnowledgeNode("invalid-time", "Invalid time", "note", updatedAt = 0L)); throw AssertionError("Invalid timestamp should fail") } catch (_: IllegalArgumentException) { }
         graph.upsert(KnowledgeNode("a", "Alpha", "note"))
         try { graph.connect("a", "related_to", "a"); throw AssertionError("Self-link should fail") } catch (_: IllegalArgumentException) { }
     }
