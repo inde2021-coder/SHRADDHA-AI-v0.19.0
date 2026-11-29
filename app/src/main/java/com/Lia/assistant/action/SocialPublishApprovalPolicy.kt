@@ -20,7 +20,7 @@ object SocialPublishApprovalPolicy {
         }
         if (text.isBlank()) return "Post text is required"
         // Bluesky counts Unicode code points; the other backend adapters enforce JS string length.
-        val length = if (normalizedPlatform == "bluesky") text.codePointCount(0, text.length) else text.length
+        val length = if (normalizedPlatform in setOf("bluesky", "x")) text.codePointCount(0, text.length) else text.length
         if (length > maxCharacters(normalizedPlatform)) return "Post exceeds the selected platform character limit"
         return null
     }
