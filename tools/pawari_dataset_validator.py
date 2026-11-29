@@ -120,8 +120,18 @@ def validate_csv(csv_path: Path, audio_dir: Path | None = None) -> dict:
                 else:
                     try:
                         with wave.open(str(audio_path), "rb") as wav:
-                            if wav.getcomptype() != "NONE" or wav.getsampwidth() * 8 < 16 or wav.getframerate() < 16000:
-                                issue(row_no, "AUDIO_WAV_INVALID", "Audio must be uncompressed PCM WAV, >=16-bit and >=16 kHz.")
+                            actual_rate = wav.getframerate()
+                            actual_bits = wav.getsampwidth() * 8
+                            actual_channels = wav.getnchannels()
+                            actual_frames = wav.getnframes()
+                            declared_rate = int(row.get("sample_rate_hz") or "0")
+                            declared_bits = int(row.get("bit_depth") or "0")
+                            if (wav.getcomptype() != "NONE" or actual_bits < 16 or actual_rate < 16000
+                                    or actual_channels not in (1, 2) or actual_frames <= 0
+                                    or actual_frames > actual_rate * 600):
+                                issue(row_no, "AUDIO_WAV_INVALID", "Audio must be non-empty, uncompressed PCM WAV, mono/stereo, >=16-bit, >=16 kHz and no longer than 10 minutes.")
+                            if actual_rate != declared_rate or actual_bits != declared_bits:
+                                issue(row_no, "AUDIO_METADATA_MISMATCH", "CSV sample_rate_hz/bit_depth must exactly match the WAV file metadata.")
                     except (wave.Error, OSError):
                         issue(row_no, "AUDIO_WAV_INVALID", "Audio file is not a readable WAV.")
 
