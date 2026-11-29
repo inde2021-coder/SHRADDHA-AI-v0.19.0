@@ -218,6 +218,13 @@ fun SocialPublishingScreen(navController: NavController) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
             }
         })
+        NovaButton(
+            text = "OPEN YOUTUBE VIDEO PUBLISHER",
+            onClick = { navController.navigate("youtube_publisher") { launchSingleTop = true } },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+            type = NovaButtonType.SECONDARY
+        )
         NovaGlassCard {
             Text("PLATFORM", color = colors.accent)
             platforms.chunked(2).forEach { row ->
