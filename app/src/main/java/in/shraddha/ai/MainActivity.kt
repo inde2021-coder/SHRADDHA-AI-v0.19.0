@@ -67,7 +67,15 @@ class MainActivity : AppCompatActivity() {
     private fun launchActivityForResult(intent: Intent, requestCode: Int) {
         check(pendingActivityRequestCode == null) { "Another activity result request is already in progress" }
         pendingActivityRequestCode = requestCode
-        activityResultLauncher.launch(intent)
+        try {
+            activityResultLauncher.launch(intent)
+        } catch (error: Exception) {
+            // Do not leave the result channel permanently locked if Android rejects
+            // the launch (for example, a missing handler or an invalid activity state).
+            pendingActivityRequestCode = null
+            android.util.Log.e("ShraddhaActivityResult", "Could not launch activity request $requestCode.", error)
+            Toast.makeText(this, "यह Android action अभी शुरू नहीं हो सका। कृपया दोबारा प्रयास करें।", Toast.LENGTH_LONG).show()
+        }
     }
     private val assistantDisplayName: String
         get() = NovaPreferences.getString(this, NovaPreferences.Keys.ASSISTANT_NAME, AssistantBrand.NAME).trim().ifBlank { AssistantBrand.NAME }
