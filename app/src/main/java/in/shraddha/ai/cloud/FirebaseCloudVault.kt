@@ -41,6 +41,7 @@ class FirebaseCloudVault(private val context: Context) {
         private const val APP_NAME = "shraddha_cloud_vault"
         private const val MAX_CLOUD_BACKUP_ENVELOPE_CHARS = 2_100_000
         private const val MAX_CLOUD_STORAGE_CIPHERTEXT_BYTES = 3L * 1024 * 1024
+        private const val MAX_CLOUD_STORAGE_ENCRYPTED_CHARS = 3_000_000
     }
 
     private fun initialize(): FirebaseApp {
@@ -313,6 +314,7 @@ class FirebaseCloudVault(private val context: Context) {
             val bytes = encrypted.toByteArray(Charsets.UTF_8)
             var uploaded = false
             var metadataSaved = false
+            var objectRef: com.google.firebase.storage.StorageReference? = null
             try {
                 require(bytes.size.toLong() <= MAX_CLOUD_STORAGE_CIPHERTEXT_BYTES) {
                     "Encrypted cloud backup exceeds the 3 MB Storage limit."
@@ -321,13 +323,14 @@ class FirebaseCloudVault(private val context: Context) {
                 val revisionId = "backup_${now}_${UUID.randomUUID().toString().take(8)}"
                 val storagePath = "users/${user.uid}/backups/${revisionId}.enc"
                 val storage = FirebaseStorage.getInstance(app)
-                val objectRef = storage.reference.child(storagePath)
+                val uploadRef = storage.reference.child(storagePath)
+                objectRef = uploadRef
                 val metadata = StorageMetadata.Builder()
                     .setContentType("application/octet-stream")
                     .setCustomMetadata("format", "AES-256-GCM/PBKDF2-SHA256-v1")
                     .setCustomMetadata("updatedAt", now.toString())
                     .build()
-                objectRef.putBytes(bytes, metadata).await()
+                uploadRef.putBytes(bytes, metadata).await()
                 uploaded = true
                 val collection = FirebaseFirestore.getInstance(app).collection("users").document(user.uid).collection("storage_backups")
                 collection.document(revisionId).set(mapOf(
@@ -350,7 +353,7 @@ class FirebaseCloudVault(private val context: Context) {
                 }
                 revisionId
             } catch (error: Exception) {
-                if (uploaded && !metadataSaved) runCatching { objectRef.delete().await() }
+                if (uploaded && !metadataSaved) runCatching { objectRef?.delete()?.await() }
                 throw error
             } finally {
                 bytes.fill(0)
