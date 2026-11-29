@@ -19,6 +19,7 @@ class MessageReviewActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var sendButton: Button
     private lateinit var fallbackButton: Button
+    private lateinit var statusButton: Button
     private var fallbackChannel = ""
     private var fallbackRecipient = ""
     private var fallbackBody = ""
@@ -102,6 +103,7 @@ class MessageReviewActivity : Activity() {
                                     }
                                     if (ambiguous) {
                                         fallbackButton.visibility = android.view.View.GONE
+                                        statusButton.visibility = android.view.View.VISIBLE
                                         sendButton.isEnabled = false
                                     } else {
                                         fallbackChannel = channel
@@ -124,6 +126,31 @@ class MessageReviewActivity : Activity() {
             setOnClickListener { openNativeComposer(fallbackChannel, fallbackRecipient, fallbackBody) }
         }
         root.addView(fallbackButton)
+        statusButton = Button(this).apply {
+            text = "डिलीवरी स्थिति जाँचें"
+            visibility = android.view.View.GONE
+            setOnClickListener {
+                isEnabled = false
+                status.text = "Provider delivery status जाँची जा रही है…"
+                Thread {
+                    val lookup = runBlocking {
+                        ProviderMessageClient.getStatus(applicationContext, requestId)
+                    }
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        lookup.onSuccess { delivery ->
+                            val provider = delivery.providerStatus.ifBlank { "अभी provider status नहीं आया" }
+                            status.text = "Request: ${delivery.state} • Provider: $provider" +
+                                if (delivery.providerErrorCode.isNotBlank()) " • Error: ${delivery.providerErrorCode}" else ""
+                        }.onFailure { error ->
+                            status.text = "Status उपलब्ध नहीं: ${error.localizedMessage ?: "unknown error"}"
+                        }
+                        isEnabled = true
+                    }
+                }.start()
+            }
+        }
+        root.addView(statusButton)
         root.addView(Button(this).apply {
             text = "रद्द करें"
             setOnClickListener { finish() }
