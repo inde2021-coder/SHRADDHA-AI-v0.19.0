@@ -438,6 +438,11 @@ class MainBrain(
         plannerJson: String
     ): MainBrainExecutionResult {
         val workflowId = "visible_" + UUID.randomUUID().toString().replace("-", "")
+        if (appContext == null || actionJournal == null) {
+            return MainBrainExecutionResult.Failed(
+                workflowId, "Encrypted action journal is unavailable; no Accessibility action was started.", scheduler.snapshot()
+            )
+        }
         if (userCommand.isBlank() || userCommand.length > 3000) {
             return MainBrainExecutionResult.Failed(workflowId, "Natural command is empty or too long.", scheduler.snapshot())
         }
