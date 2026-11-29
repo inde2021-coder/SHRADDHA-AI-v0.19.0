@@ -85,6 +85,30 @@ class PersonMemoryStore(context: Context) {
     }
 
 
+    /** Separate opt-in: saved third-party notes are never sent to cloud AI by default. */
+    @Synchronized
+    fun setOnlineAiContextConsent(allowed: Boolean): Result<Unit> = runCatching {
+        encrypted.put(ONLINE_CONTEXT_CONSENT_KEY, allowed.toString()).getOrThrow()
+    }
+
+    @Synchronized
+    fun isOnlineAiContextAllowed(): Result<Boolean> = runCatching {
+        encrypted.get(ONLINE_CONTEXT_CONSENT_KEY).getOrThrow().equals("true", ignoreCase = true)
+    }
+
+    /** Minimal bounded context for an online prompt, available only after separate opt-in. */
+    @Synchronized
+    fun onlineAiContextSummary(): Result<String> = runCatching {
+        if (!isOnlineAiContextAllowed().getOrThrow()) return@runCatching ""
+        readAll().sortedBy { it.name.lowercase() }.take(20).joinToString("\\n") { person ->
+            buildString {
+                append(person.name)
+                if (person.relationship.isNotBlank()) append(" (").append(person.relationship).append(')')
+                if (person.notes.isNotBlank()) append(": ").append(person.notes.take(300))
+            }
+        }.take(4_000)
+    }
+
     /** Export consented records for an already encrypted, user-initiated backup envelope. */
     @Synchronized
     fun exportForBackup(): Result<List<Person>> = list()
@@ -149,6 +173,7 @@ class PersonMemoryStore(context: Context) {
 
     private companion object {
         const val STORE_KEY = "people_memory_v1"
+        const val ONLINE_CONTEXT_CONSENT_KEY = "people_memory_online_ai_consent_v1"
         const val MAX_PEOPLE = 200
     }
 }
