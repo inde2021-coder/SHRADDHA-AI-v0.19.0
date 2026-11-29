@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import `in`.shraddha.ai.brain.TrainingCurriculumInstaller
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
@@ -185,7 +186,7 @@ class CurriculumProgressStore(context: Context) {
         val cleanPacks = linkedSetOf<String>()
         for (index in 0 until packs.length()) {
             val pack = packs.getString(index)
-            require(pack.matches(Regex("curriculum_[a-z0-9_]{3,60}")) && cleanPacks.add(pack)) {
+            require(TrainingCurriculumInstaller.isBundledPackId(pack) && cleanPacks.add(pack)) {
                 "Curriculum backup contains an invalid or duplicate lesson pack ID."
             }
         }
@@ -220,7 +221,7 @@ class CurriculumProgressStore(context: Context) {
     }
 
     @Synchronized fun markPackComplete(packId: String) {
-        require(packId.matches(Regex("curriculum_[a-z0-9_]{3,60}")))
+        require(TrainingCurriculumInstaller.isBundledPackId(packId)) { "Unknown curriculum pack ID." }
         val state = readState()
         val values = state.stringSet("completedPacks").toMutableSet()
         values.add(packId)
