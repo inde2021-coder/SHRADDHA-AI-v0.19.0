@@ -67,6 +67,20 @@ class KnowledgeGraphCodecTest {
         } catch (_: IllegalArgumentException) { }
     }
 
+    @Test fun rejectsNonPositiveNodeTimestampsAndUnnormalizedRelationshipLabels() {
+        val nodeWithInvalidTimestamp = "KG1\nN|aWQ|VGl0bGU|Tm90ZQ||0"
+        try {
+            KnowledgeGraphCodec.decode(nodeWithInvalidTimestamp)
+            throw AssertionError("Non-positive node timestamps must be rejected")
+        } catch (_: IllegalArgumentException) { }
+
+        val nodes = "KG1\nN|YQ|QQ|Tm90ZQ||1\nN|Yg|Qg|Tm90ZQ||1"
+        try {
+            KnowledgeGraphCodec.decode("$nodes\nE|YQ|IHJlbGF0aW9uIA|Yg")
+            throw AssertionError("Padded relationship labels must be rejected")
+        } catch (_: IllegalArgumentException) { }
+    }
+
     @Test fun rejectsDuplicateRelationshipsAndInvalidRelationLengths() {
         val nodeA = "N|YQ|QQ|Tm90ZQ||1"
         val nodeB = "N|Yg|Qg|Tm90ZQ||1"
