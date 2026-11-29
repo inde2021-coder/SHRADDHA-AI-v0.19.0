@@ -40,16 +40,20 @@ object OperatorPostconditionPolicy {
             // Only a Send control uses message-delivery verification. Other authorized
             // actions (Like/Follow/Share/Comment) must reach their own action-specific
             // postconditions below; authorization is not a postcondition type.
-            val alreadyPresent = before.elements.any { element ->
+            val priorMatches = before.elements.count { element ->
                 !element.password && !element.editable && containsExpected(element, expected)
             }
-            val messageItem = visible.any { element ->
+            val deliveredMatches = visible.count { element ->
                 !element.editable && containsExpected(element, expected)
             }
             val composerStillContains = visible.any { element ->
                 element.editable && containsExpected(element, expected)
             }
-            return !alreadyPresent && messageItem && !composerStillContains
+            // Accessibility evidence is accepted only when it is a single newly visible
+            // conversation item in the same target app. Repeated copies, stale content,
+            // a changed package, or a composer-only value are ambiguous/uncertain.
+            return before.packageName == after.packageName &&
+                priorMatches == 0 && deliveredMatches == 1 && !composerStillContains
         }
 
         // A postcondition must be newly visible after this step, not merely somewhere
