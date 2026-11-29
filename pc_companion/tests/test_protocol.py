@@ -12,6 +12,14 @@ class ProtocolTests(unittest.TestCase):
         self.assertFalse(valid_pairing_ids("a" * 24, "not-a-device-id"))
         self.assertFalse(valid_pairing_ids(None, "b" * 24))
 
+    def test_remote_action_result_payload_binds_exact_envelope_kind(self):
+        from pc_companion.protocol import remote_action_result_kind_matches
+        self.assertTrue(remote_action_result_kind_matches({"action_kind": "akkps_workflow"}, "akkps_workflow"))
+        self.assertFalse(remote_action_result_kind_matches({"action_kind": "open_app"}, "akkps_workflow"))
+        self.assertFalse(remote_action_result_kind_matches({}, "akkps_workflow"))
+        self.assertFalse(remote_action_result_kind_matches({"action_kind": "akkps_workflow"}, ""))
+        self.assertFalse(remote_action_result_kind_matches([], "akkps_workflow"))
+
     def test_remote_action_replay_guard_fails_closed_at_capacity(self):
         receipts = {("peer", f"action_{index:06d}"): 100.0 for index in range(3)}
         self.assertTrue(claim_remote_action_id(receipts, "peer", "action_fresh_01", 101.0, ttl_seconds=600, max_entries=4))
