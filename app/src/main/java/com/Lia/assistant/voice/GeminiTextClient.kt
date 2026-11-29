@@ -158,6 +158,10 @@ object GeminiTextClient {
             kotlinx.coroutines.runBlocking { resolveModel(context, apiKey) }
         }.getOrDefault("models/gemini-3.8-flash")
 
+        val normalizedModelName = modelName.removePrefix("models/")
+        runCatching {
+            `in`.shraddha.ai.future.CouncilCostBudget.ensureBudgetAllowsCall(context, "GEMINI", normalizedModelName)
+        }.onFailure { return ChatReplyResult.Error(it.message ?: "Monthly API budget blocked this model.") }
         val modelEndpoint = if (modelName.startsWith("models/")) modelName else "models/$modelName"
         val url = "https://generativelanguage.googleapis.com/v1beta/$modelEndpoint:generateContent"
 
