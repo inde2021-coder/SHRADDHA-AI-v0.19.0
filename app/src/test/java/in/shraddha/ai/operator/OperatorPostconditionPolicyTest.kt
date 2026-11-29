@@ -5,6 +5,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OperatorPostconditionPolicyTest {
+    private var captureSequence = 0L
     private fun element(
         text: String,
         bounds: Rect,
@@ -34,7 +35,7 @@ class OperatorPostconditionPolicyTest {
     private fun snapshot(vararg elements: ScreenElement) = ScreenSnapshot(
         packageName = "com.whatsapp",
         activityName = "FeedActivity",
-        capturedAt = 1L,
+        capturedAt = ++captureSequence,
         elements = elements.toList()
     )
 
