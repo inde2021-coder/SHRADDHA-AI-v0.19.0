@@ -1,0 +1,65 @@
+package in.shraddha.ai.cad
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.nio.file.Files
+
+class Cad3dExportTest {
+    private fun triangle() = CadMesh(
+        name = "Desk Model",
+        vertices = listOf(
+            CadVertex(0.0, 0.0, 0.0),
+            CadVertex(1.0, 0.0, 0.0),
+            CadVertex(0.0, 1.0, 0.0)
+        ),
+        triangles = listOf(CadTriangle(0, 1, 2))
+    )
+
+    @Test fun exportsObjStlAndPlyWithExpectedGeometry() {
+        val mesh = triangle()
+        val obj = Cad3dExport.toObj(mesh)
+        val stl = Cad3dExport.toAsciiStl(mesh)
+        val ply = Cad3dExport.toAsciiPly(mesh)
+        assertTrue(obj.contains("v 1 0 0"))
+        assertTrue(obj.contains("f 1 2 3"))
+        assertTrue(stl.contains("facet normal 0 0 1"))
+        assertTrue(stl.contains("endsolid Desk_Model"))
+        assertTrue(ply.contains("element vertex 3"))
+        assertTrue(ply.contains("element face 1"))
+        assertTrue(ply.contains("3 0 1 2"))
+    }
+
+    @Test fun rejectsNonFiniteCoordinatesAndInvalidFaceIndices() {
+        val invalidCoordinate = triangle().copy(vertices = listOf(
+            CadVertex(Double.NaN, 0.0, 0.0), CadVertex(1.0, 0.0, 0.0), CadVertex(0.0, 1.0, 0.0)
+        ))
+        assertTrue(Cad3dExport.validate(invalidCoordinate).isFailure)
+        val invalidIndex = triangle().copy(triangles = listOf(CadTriangle(0, 1, 3)))
+        assertTrue(Cad3dExport.validate(invalidIndex).isFailure)
+    }
+
+    @Test fun rejectsDegenerateAndDuplicateVertexTriangles() {
+        val degenerate = triangle().copy(vertices = listOf(
+            CadVertex(0.0, 0.0, 0.0), CadVertex(1.0, 1.0, 1.0), CadVertex(2.0, 2.0, 2.0)
+        ))
+        assertTrue(Cad3dExport.validate(degenerate).isFailure)
+        val duplicate = triangle().copy(triangles = listOf(CadTriangle(0, 0, 2)))
+        assertTrue(Cad3dExport.validate(duplicate).isFailure)
+    }
+
+    @Test fun writesExportInsidePrivateDirectory() {
+        val directory = Files.createTempDirectory("shraddha-cad").toFile()
+        try {
+            val result = Cad3dExport.export(directory, triangle(), CadExportFormat.OBJ).getOrThrow()
+            assertTrue(result.file.exists())
+            assertEquals("obj", result.file.extension)
+            assertEquals(3, result.vertexCount)
+            assertEquals(1, result.triangleCount)
+            assertFalse(result.file.readText().isBlank())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+}
