@@ -67,7 +67,9 @@ class AppProfileStore(context: Context) {
 
     /** Portable encrypted-backup snapshot of learned app profiles; restoring never executes workflows. */
     @Synchronized
-    fun exportForBackup(): Result<List<AppTrainingProfile>> = runCatching { all() }
+    fun exportForBackup(): Result<List<AppTrainingProfile>> = runCatching {
+        all().also { validateBackupProfiles(it).getOrThrow() }
+    }
 
     @Synchronized
     fun validateBackupProfiles(profiles: List<AppTrainingProfile>): Result<Unit> = runCatching {
