@@ -50,6 +50,26 @@ class LocalAuditTrailInstrumentedTest {
         assertTrue(trail.exportText().getOrThrow().contains("keep_me"))
     }
 
+    @Test fun rollbackSnapshotPreservesUnicodeAuditHistoryLargerThanPortableExportLimit() = withIsolatedAuditState { _, trail, _, _ ->
+        repeat(120) { index ->
+            assertTrue(trail.append("history_$index", "completed", "क".repeat(240)).isSuccess)
+        }
+        val snapshot = trail.snapshotForRollback().getOrThrow()
+        val snapshotBytes = snapshot.toByteArray(Charsets.UTF_8)
+        try {
+            assertTrue(snapshot.length < 100_000)
+            assertTrue("Rollback snapshot should exceed the portable text-export byte cap", snapshotBytes.size > 80_000)
+        } finally {
+            snapshotBytes.fill(0)
+        }
+
+        assertTrue(trail.append("temporary_after_snapshot", "completed").isSuccess)
+        assertTrue(trail.restoreSnapshotForRollback(snapshot).isSuccess)
+        val restored = trail.exportText().getOrThrow()
+        assertTrue(restored.contains("history_0"))
+        assertFalse(restored.contains("temporary_after_snapshot"))
+    }
+
     @Test fun auditClearRemovesEncryptedAndLegacyRecords() = withIsolatedAuditState { _, trail, legacy, feature ->
         legacy.edit().putString("events", "legacy").commit()
         assertTrue(trail.append("task", "started").isSuccess)
