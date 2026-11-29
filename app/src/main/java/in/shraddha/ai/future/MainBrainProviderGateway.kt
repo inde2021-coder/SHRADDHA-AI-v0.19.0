@@ -79,7 +79,7 @@ object MainBrainProviderGateway {
             .build()
         OnlineAiConsent.requireAllowed(context)
         val call = GeminiTextClient.internalHttpClient.newCall(request)
-        call.execute().use { response ->
+        OnlineAiRequestRegistry.execute(context, call) { activeCall -> activeCall.execute().use { response ->
             if (!response.isSuccessful) return StreamingTextResult(response.code, "", null)
             val input = response.body?.byteStream()
                 ?: return StreamingTextResult(response.code, "", null)
@@ -109,7 +109,7 @@ object MainBrainProviderGateway {
                 line = reader.readLine()
             }
             return StreamingTextResult(response.code, accumulated.toString(), finishReason)
-        }
+        } }
     }
 
     fun reply(
