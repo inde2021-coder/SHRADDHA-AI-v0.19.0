@@ -90,13 +90,44 @@ class IndicConformerRuntime:
 
 
 class IndicTrans2Runtime:
-    """Local-only IndicTrans2 Transformers adapter; no cloud fallback or model download."""
+    """Local IndicTrans2 adapter with the correct checkpoint per translation direction."""
 
-    def __init__(self, model_dir: str | Path):
-        self.model_dir = Path(model_dir).expanduser().resolve()
-        if not self.model_dir.is_dir() or not any(self.model_dir.iterdir()):
-            raise LanguageRuntimeError("IndicTrans2 local model directory is missing or empty.")
+    MODEL_ENV = {
+        "en-indic": "SHRADDHA_TRANSLATION_EN_INDIC_MODEL_DIR",
+        "indic-en": "SHRADDHA_TRANSLATION_INDIC_EN_MODEL_DIR",
+        "indic-indic": "SHRADDHA_TRANSLATION_INDIC_INDIC_MODEL_DIR",
+    }
+
+    def __init__(self, model_dir: str | Path | None = None):
+        self.root_dir = Path(model_dir).expanduser().resolve() if model_dir else None
+        self._loaded_key: str | None = None
+        self._model = None
+        self._tokenizer = None
+        self._processor = None
+        self._torch = None
+        self._device = "cpu"
+
+    def _checkpoint_dir(self, direction: str) -> Path:
+        configured = os.environ.get(self.MODEL_ENV[direction], "").strip()
+        if configured:
+            path = Path(configured).expanduser().resolve()
+        elif self.root_dir is not None:
+            path = self.root_dir / direction
+        else:
+            raise LanguageRuntimeError(
+                f"{self.MODEL_ENV[direction]} is not configured. Install the matching local IndicTrans2 checkpoint first."
+            )
+        if not path.is_dir() or not any(path.iterdir()):
+            raise LanguageRuntimeError(f"Local IndicTrans2 {direction} checkpoint directory is missing or empty: {path}")
+        return path
+
+    def _load_direction(self, direction: str) -> None:
+        path = self._checkpoint_dir(direction)
+        key = f"{direction}:{path}"
+        if self._loaded_key == key and self._model is not None:
+            return
         try:
+            import gc
             import torch
             from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
             from IndicTransToolkit import IndicProcessor
@@ -104,33 +135,41 @@ class IndicTrans2Runtime:
             raise LanguageRuntimeError(
                 "Install transformers, sentencepiece, torch and IndicTransToolkit from requirements-language.txt."
             ) from exc
+        self._model = None
+        self._tokenizer = None
+        gc.collect()
         try:
-            self.device = "cuda" if torch.cuda.is_available() else "cpu"
-            # Never execute Python code shipped inside a downloaded model repository.
-            self.tokenizer = AutoTokenizer.from_pretrained(str(self.model_dir), local_files_only=True)
-            self.model = AutoModelForSeq2SeqLM.from_pretrained(
-                str(self.model_dir), local_files_only=True, use_safetensors=True
-            ).to(self.device)
-            self.processor = IndicProcessor(inference=True)
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+            tokenizer = AutoTokenizer.from_pretrained(str(path), local_files_only=True)
+            model = AutoModelForSeq2SeqLM.from_pretrained(
+                str(path), local_files_only=True, use_safetensors=True
+            ).to(device)
+            self._torch = torch
+            self._device = device
+            self._tokenizer = tokenizer
+            self._model = model
+            self._processor = IndicProcessor(inference=True)
+            self._loaded_key = key
         except Exception as exc:
-            raise LanguageRuntimeError(f"Could not load the local IndicTrans2 checkpoint: {exc}") from exc
+            raise LanguageRuntimeError(f"Could not load local IndicTrans2 {direction} checkpoint: {exc}") from exc
 
     def translate(self, text: str, source: str, target: str) -> str:
         source_code, target_code = SUPPORTED_TRANSLATION.get(source), SUPPORTED_TRANSLATION.get(target)
         if not source_code or not target_code:
-            raise LanguageRuntimeError("IndicTrans2 adapter supports Hindi, English, Marathi and Sanskrit. Pawari remains disabled until a community-validated model and dataset exist.")
+            raise LanguageRuntimeError("Supported languages: Hindi, English, Marathi and Sanskrit. Pawari remains disabled until community validation.")
         if not isinstance(text, str) or not text.strip() or len(text) > 5000:
             raise LanguageRuntimeError("Translation text must contain 1–5000 characters.")
         if source == target:
             return text.strip()
+        direction = "en-indic" if source == "en" else "indic-en" if target == "en" else "indic-indic"
+        self._load_direction(direction)
         try:
-            import torch
-            batch = self.processor.preprocess_batch([text.strip()], src_lang=source_code, tgt_lang=target_code)
-            inputs = self.tokenizer(batch, truncation=True, padding="longest", return_tensors="pt").to(self.device)
-            with torch.inference_mode():
-                generated = self.model.generate(**inputs, num_beams=5, num_return_sequences=1, max_length=512)
-            decoded = self.tokenizer.batch_decode(generated, skip_special_tokens=True, clean_up_tokenization_spaces=True)
-            output = self.processor.postprocess_batch(decoded, lang=target_code)
+            batch = self._processor.preprocess_batch([text.strip()], src_lang=source_code, tgt_lang=target_code)
+            inputs = self._tokenizer(batch, truncation=True, padding="longest", return_tensors="pt").to(self._device)
+            with self._torch.inference_mode():
+                generated = self._model.generate(**inputs, num_beams=5, num_return_sequences=1, max_length=512)
+            decoded = self._tokenizer.batch_decode(generated, skip_special_tokens=True, clean_up_tokenization_spaces=True)
+            output = self._processor.postprocess_batch(decoded, lang=target_code)
             result = output[0].strip() if output else ""
             if not result:
                 raise LanguageRuntimeError("IndicTrans2 returned an empty translation.")
@@ -139,7 +178,6 @@ class IndicTrans2Runtime:
             raise
         except Exception as exc:
             raise LanguageRuntimeError(f"IndicTrans2 translation failed: {exc}") from exc
-
 
 class IndicF5Runtime:
     """Local IndicF5 adapter; requires a local checkpoint and a consented reference clip."""
