@@ -112,6 +112,36 @@ class DeviceRecoveryBundleInstrumentedTest {
         check(editor.commit())
     }
 
+    @Test fun v3RecoveryRoundTripsEncryptedKnowledgeGraphRelationships() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val graphStore = PersistentKnowledgeGraph(context)
+        val legacyPrefs = context.getSharedPreferences("shraddha_knowledge_graph", Context.MODE_PRIVATE)
+        val oldGraph = graphStore.load().getOrThrow()
+        val oldLegacy = legacyPrefs.all.toMap()
+        try {
+            val graph = KnowledgeGraph()
+            graph.upsert(`in`.shraddha.ai.future.KnowledgeNode("recovery-a", "Recovery A", "project", "First note"))
+            graph.upsert(`in`.shraddha.ai.future.KnowledgeNode("recovery-b", "Recovery B", "project", "Second note"))
+            graph.connect("recovery-a", "related_to", "recovery-b")
+            graphStore.save(graph).getOrThrow()
+            legacyPrefs.edit().remove("nodes").commit()
+
+            val bundle = DeviceRecoveryBundle.capture(context).getOrThrow()
+            val preview = DeviceRecoveryBundle.preview(bundle).getOrThrow()
+            assertTrue(preview.hasKnowledgeGraph)
+
+            graphStore.save(KnowledgeGraph()).getOrThrow()
+            DeviceRecoveryBundle.restore(context, bundle).getOrThrow()
+            val restored = graphStore.load().getOrThrow()
+            assertEquals(2, restored.allNodes().size)
+            assertEquals(1, restored.allEdges().size)
+            assertEquals("related_to", restored.allEdges().single().relation)
+        } finally {
+            graphStore.save(oldGraph).getOrThrow()
+            restorePrefs(legacyPrefs, oldLegacy)
+        }
+    }
+
     @Test fun legacyV2RecoveryBundleStillPreviewsItsKnowledgeGraph() {
         val legacyGraph = JSONObject()
             .put("id", "legacy-node")
