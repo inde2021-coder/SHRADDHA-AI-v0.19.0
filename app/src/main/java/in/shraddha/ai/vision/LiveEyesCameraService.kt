@@ -290,9 +290,16 @@ class LiveEyesCameraService : Service() {
         const val STATE_ACTIVE = "ACTIVE"
 
         fun getLatestObservation(context: Context): String {
-            if (getState(context) != STATE_ACTIVE) return ""
             val store = EncryptedFeatureStore(context.applicationContext)
-            val timestamp = store.get(PREF_OBSERVATION_AT).getOrDefault("").toLongOrNull() ?: return ""
+            if (getState(context) != STATE_ACTIVE) {
+                store.remove(PREF_OBSERVATION)
+                store.remove(PREF_OBSERVATION_AT)
+                return ""
+            }
+            val timestamp = store.get(PREF_OBSERVATION_AT).getOrDefault("").toLongOrNull() ?: run {
+                store.remove(PREF_OBSERVATION)
+                return ""
+            }
             val age = System.currentTimeMillis() - timestamp
             if (age !in 0..OBSERVATION_MAX_AGE_MS) {
                 store.remove(PREF_OBSERVATION)
