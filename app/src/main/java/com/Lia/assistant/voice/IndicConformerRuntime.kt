@@ -14,6 +14,14 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 
+internal fun validateOfflineIndicPcm(pcm16kMono: FloatArray) {
+    require(pcm16kMono.isNotEmpty()) { "Audio is empty." }
+    require(pcm16kMono.size <= 16_000 * 60) { "Audio segment is longer than 60 seconds." }
+    require(pcm16kMono.all { it.isFinite() && it in -1.0f..1.0f }) {
+        "Audio contains invalid or out-of-range PCM samples."
+    }
+}
+
 /** Preserve the last installed artifact after a process death during replacement. */
 internal fun recoverModelBackup(destination: File, backup: File) {
     if (!backup.exists()) return
@@ -183,11 +191,7 @@ object IndicConformerRuntime {
     /** Offline one-utterance decode; input is mono Float32 PCM sampled at 16 kHz. */
     @Synchronized
     fun transcribe(context: Context, language: Language, pcm16kMono: FloatArray): String {
-        require(pcm16kMono.isNotEmpty()) { "Audio is empty." }
-        require(pcm16kMono.size <= 16_000 * 60) { "Audio segment is longer than 60 seconds." }
-        require(pcm16kMono.all { it.isFinite() && it in -1.0f..1.0f }) {
-            "Audio contains invalid or out-of-range PCM samples."
-        }
+        validateOfflineIndicPcm(pcm16kMono)
         val current = status(context, language)
         check(current.availability == Availability.READY) { current.detail }
         val dir = modelDirectory(context, language)
