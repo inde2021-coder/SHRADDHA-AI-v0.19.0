@@ -374,12 +374,14 @@ class UserBackupManager(context: Context) {
         cancelTaskAlarms(oldTasks)
         val researchTopics = backup.optString("dailyResearchTopics").trim().replace(Regex("\\s+"), " ").take(1000)
         val researchEnabled = backup.optBoolean("dailyResearchEnabled", false) && researchTopics.isNotBlank()
-        check(planner.edit().putString("tasks", cleanTasks.toString())
+        val plannerEditor = planner.edit()
+            .putString("tasks", cleanTasks.toString())
             .putBoolean("daily_briefing_enabled", backup.optBoolean("dailyBriefingEnabled"))
-            .putBoolean(DailyBriefingResearchWorker.KEY_ENABLED, researchEnabled)
-            .putString(DailyBriefingResearchWorker.KEY_SAVED_TOPICS, researchTopics).commit()) {
-            "Could not restore task planner data"
+        if (backup.has("dailyResearchEnabled") || backup.has("dailyResearchTopics")) {
+            plannerEditor.putBoolean(DailyBriefingResearchWorker.KEY_ENABLED, researchEnabled)
+                .putString(DailyBriefingResearchWorker.KEY_SAVED_TOPICS, researchTopics)
         }
+        check(plannerEditor.commit()) { "Could not restore task planner data" }
         val projectEditor = projectPrefs.edit()
         if (project.isBlank()) projectEditor.remove("active_project") else projectEditor.putString("active_project", project)
         check(projectEditor.commit()) { "Could not restore project data" }
