@@ -228,12 +228,15 @@ object DeviceLinkManager {
                                     val resultText = if (reportedSuccess && evidenceRequired && evidence == null) {
                                         "Windows companion reported success for $operation, but supplied no valid action-bound target-application evidence. Result remains unverified; do not retry automatically. " +
                                             payload.optString("result").take(1000)
-                                    } else payload.optString("result)
+                                    } else payload.optString("result")
                                     onRemoteActionResult?.invoke(peerId, actionKind, resultText)
                                     onRemoteActionEvidenceResultWithId?.invoke(peerId, actionId, actionKind, succeeded, resultText, evidence)
                                     val forwarded = JSONObject().put("type", "remote_action_result").put("fromDeviceId", peerId)
                                         .put("actionId", actionId).put("actionKind", actionKind)
                                         .put("ok", succeeded).put("result", resultText)
+                                    if (operation.isNotBlank()) forwarded.put("operation", operation)
+                                    if (payload.has("outcome")) forwarded.put("outcome", payload.optString("outcome"))
+                                    if (payload.has("automatic_retry")) forwarded.put("automatic_retry", payload.optBoolean("automatic_retry"))
                                     if (evidence != null) forwarded.put("evidence", payload.optJSONObject("evidence"))
                                     onPeerMessage?.invoke(forwarded)
                                 }
