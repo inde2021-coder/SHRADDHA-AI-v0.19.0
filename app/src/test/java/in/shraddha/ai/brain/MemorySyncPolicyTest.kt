@@ -5,21 +5,30 @@ import org.junit.Test
 
 class MemorySyncPolicyTest {
     @Test fun portableBackupValidationBoundsAndDeduplicatesLocalRecords() {
-        val repository = UnifiedMemoryRepository::class.java
         val valid = listOf(
             UnifiedMemoryRepository.MemoryRecord("timeline", "A local timeline entry"),
             UnifiedMemoryRepository.MemoryRecord("skill_notes", "A local skill note")
         )
-        // The validator is a pure policy gate; it does not require Firebase consent or network access.
-        val validator = UnifiedMemoryRepository::class.java
-        assertNotNull(repository)
-        assertNotNull(validator)
+        MemorySyncPolicy.validateBackupRecords(valid)
+
         try {
-            MemorySyncPolicy.validateRecord(valid.first().key, valid.first().value)
-            MemorySyncPolicy.validateRecord(valid.last().key, valid.last().value)
-        } catch (error: Exception) {
-            fail(error.message)
-        }
+            MemorySyncPolicy.validateBackupRecords(valid + valid.first())
+            fail("Duplicate memory keys must be rejected")
+        } catch (_: IllegalArgumentException) { }
+
+        try {
+            MemorySyncPolicy.validateBackupRecords(
+                listOf(UnifiedMemoryRepository.MemoryRecord("oversized", "x".repeat(100_001)))
+            )
+            fail("Oversized memory values must be rejected")
+        } catch (_: IllegalArgumentException) { }
+
+        try {
+            MemorySyncPolicy.validateBackupRecords(
+                (0..100).map { UnifiedMemoryRepository.MemoryRecord("record_$it", "value") }
+            )
+            fail("More than 100 records must be rejected")
+        } catch (_: IllegalArgumentException) { }
     }
 
     @Test fun cloudSyncRequiresExplicitConsent() {
