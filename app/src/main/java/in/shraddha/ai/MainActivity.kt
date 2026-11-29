@@ -40,6 +40,8 @@ import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
 import `in`.shraddha.ai.brain.SecureMemoryVault
 import `in`.shraddha.ai.brain.OfflineCommandEngine
 import `in`.shraddha.ai.brain.LocalOfflineLlm
+import `in`.shraddha.ai.brain.LocalBrainCoordinator
+import `in`.shraddha.ai.brain.OfflineFirstRoutingPolicy
 import `in`.shraddha.ai.brain.LocalKnowledgeBase
 import `in`.shraddha.ai.link.DeviceLinkManager
 import `in`.shraddha.ai.overlay.ShraddhaOverlayService
@@ -705,17 +707,33 @@ class MainActivity : AppCompatActivity() {
                 val check = LocalOfflineLlm.checkDevice(this@MainActivity, model.absolutePath)
                 offlineResult.text = check.report
             })
-            addView(actionButton("RUN LOCAL OFFLINE AI", "Local inference • NPU/GPU acceleration where supported • safe CPU fallback") {
+            addView(actionButton("RUN LOCAL OFFLINE AI", "Offline-first brain • local model only • failure never uploads the prompt") {
                 val model = java.io.File(filesDir, "offline-models/shraddha.litertlm")
                 val prompt = localModelPrompt.text.toString().trim()
                 if (!model.isFile || model.length() < 10_000_000L) { offlineResult.text = "पहले compatible .litertlm model import करें।" }
                 else if (prompt.isBlank() || prompt.length > 6000) { offlineResult.text = "Prompt 1-6000 characters का होना चाहिए।" }
                 else {
-                    val check = LocalOfflineLlm.checkDevice(this@MainActivity, model.absolutePath)
+                    val check = LocalOfflineLlm.checkDevice(this@MainActivity, model.absolutePath, localBackend.selectedItem?.toString() ?: "auto")
                     offlineResult.text = check.report + "\n\nLocal model लोड हो रहा है…"
                     if (check.allowed) Thread {
-                        val answer = runCatching { LocalOfflineLlm.generate(this@MainActivity, model.absolutePath, prompt, localBackend.selectedItem?.toString() ?: "auto") }
-                        runOnUiThread { offlineResult.text = LocalOfflineLlm.lastRuntimeInfo + "\n\n" + answer.getOrElse { "Local inference failed: ${it.message}" } }
+                        val outcome = LocalBrainCoordinator.answer(
+                            OfflineFirstRoutingPolicy.TaskKind.GENERAL_CHAT,
+                            OfflineFirstRoutingPolicy.Availability(
+                                deterministicSkillAvailable = false,
+                                localModelAvailable = true,
+                                localKnowledgeAvailable = false,
+                                networkAvailable = false,
+                                freeApiEnabledByUser = false,
+                                freeQuotaAvailable = false
+                            ),
+                            LocalBrainCoordinator.Engines(localModel = {
+                                LocalOfflineLlm.generate(this@MainActivity, model.absolutePath, prompt, localBackend.selectedItem?.toString() ?: "auto")
+                            })
+                        )
+                        runOnUiThread {
+                            offlineResult.text = LocalOfflineLlm.lastRuntimeInfo + "\n\n" + outcome.text +
+                                (outcome.failure?.let { "\n\nLocal error: $it" } ?: "")
+                        }
                     }.start()
                 }
             })
