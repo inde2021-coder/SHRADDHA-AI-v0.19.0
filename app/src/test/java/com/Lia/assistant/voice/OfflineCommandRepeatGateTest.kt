@@ -19,6 +19,14 @@ class OfflineCommandRepeatGateTest {
         assertTrue(gate.shouldSuppress("open farmer", 2_000L))
     }
 
+    @Test fun resetAllowsSameCommandAtNextVoiceSession() {
+        val gate = OfflineCommandRepeatGate()
+        assertFalse(gate.shouldSuppress("किसान खोलो", 10_000L))
+        assertTrue(gate.shouldSuppress("किसान खोलो", 11_000L))
+        gate.reset()
+        assertFalse(gate.shouldSuppress("किसान खोलो", 11_100L))
+    }
+
     @Test fun invalidTimeAndBlankTranscriptsDoNotPoisonTheGate() {
         val gate = OfflineCommandRepeatGate()
         assertFalse(gate.shouldSuppress("", 1_000L))
