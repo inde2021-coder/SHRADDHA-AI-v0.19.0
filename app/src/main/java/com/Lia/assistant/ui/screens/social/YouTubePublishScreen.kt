@@ -37,10 +37,6 @@ fun YouTubePublishScreen(navController: NavController) {
     var status by remember { mutableStateOf("Select a video. Upload uses your own Google OAuth authorization.") }
     var publishedUrl by remember { mutableStateOf("") }
 
-    DisposableEffect(videoFile) {
-        onDispose { videoFile?.delete() }
-    }
-
     val chooseVideo = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             busy = true
@@ -158,6 +154,8 @@ fun YouTubePublishScreen(navController: NavController) {
                         status = "Upload stopped: ${it.localizedMessage ?: "Unknown error"}. If connection failed, check YouTube Studio before retrying."
                         accessToken = ""
                     }
+                    selected.delete()
+                    if (videoFile == selected) videoFile = null
                     busy = false
                 }
             },
