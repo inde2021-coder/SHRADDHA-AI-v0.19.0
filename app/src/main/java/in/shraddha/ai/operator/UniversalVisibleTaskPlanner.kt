@@ -43,7 +43,8 @@ object UniversalVisibleTaskPlanner {
                 return Result(error = "Step $index की सीमा पार हुई।")
             }
             if (!screenMayHaveChanged && expected.isNotBlank() && snapshot.elements.any { element ->
-                    element.text.contains(expected, true) || element.description.contains(expected, true)
+                    element.text.contains(expected, true) || element.description.contains(expected, true) ||
+                        element.hintText.contains(expected, true)
                 }) return Result(error = "Step $index का expected result पहले से स्क्रीन पर है; verification अनुमानित नहीं होगा।")
 
             var explicitlyAuthorized = false
