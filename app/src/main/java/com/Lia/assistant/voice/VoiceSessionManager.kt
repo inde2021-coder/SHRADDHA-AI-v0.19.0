@@ -203,14 +203,10 @@ object VoiceSessionManager {
             _state.value = NovaOrbState.ERROR
             return
         }
-        val modelStatus = IndicConformerRuntime.status(application, language)
-        if (modelStatus.availability != IndicConformerRuntime.Availability.READY) {
-            _lastError.value = modelStatus.detail
-            _statusText.value = modelStatus.detail
-            _state.value = NovaOrbState.ERROR
-            _isActive.value = false
-            return
-        }
+
+        // File hashing can take seconds for large ONNX packs. Keep it on the manager's
+        // IO dispatcher and guard the asynchronous startup against a newer stop/start.
+        val startupEpoch = sessionEpoch.get()
         appContext = application
         _isActive.value = true
         _muted.value = false
@@ -223,40 +219,72 @@ object VoiceSessionManager {
             IndicConformerRuntime.Language.SANSKRIT -> LanguagePreference.SANSKRIT
         }
         _state.value = NovaOrbState.CONNECTING
-        _statusText.value = "Starting offline ${language.label}..."
-        offlineVoiceSession?.release()
-        offlineVoiceSession = OfflineIndicVoiceSession(
-            onStatus = { message ->
-                if (_isActive.value) {
-                    _statusText.value = message
-                    if (message.contains("stopped", true)) {
-                        _isActive.value = false
-                        _state.value = NovaOrbState.IDLE
-                    } else {
-                        _state.value = if (message.contains("speaking with local Shraddha voice", true)) {
-                            NovaOrbState.SPEAKING
-                        } else {
-                            NovaOrbState.LISTENING
-                        }
-                    }
-                }
-            },
-            onTranscript = { text -> _offlineTranscript.value = text },
-            onBrainResponse = { text -> _offlineBrainResponse.value = text },
-            onError = { message ->
+        _statusText.value = "Verifying offline ${language.label} model…"
+
+        scope.launch {
+            val modelStatus = runCatching { IndicConformerRuntime.status(application, language) }
+            if (!_isActive.value || sessionEpoch.get() != startupEpoch) return@launch
+            val status = modelStatus.getOrElse { error ->
+                _lastError.value = error.localizedMessage ?: "Offline model verification failed."
+                _statusText.value = _lastError.value.orEmpty()
+                _state.value = NovaOrbState.ERROR
                 _isActive.value = false
                 _muted.value = true
-                _lastError.value = message
-                _statusText.value = message
-                _state.value = NovaOrbState.ERROR
-                VoiceForegroundService.stop(application)
+                return@launch
             }
-        )
-        runCatching { offlineVoiceSession?.start(application, language) }.onFailure { error ->
-            _lastError.value = error.localizedMessage ?: "Offline voice could not start."
-            _statusText.value = _lastError.value.orEmpty()
-            _state.value = NovaOrbState.ERROR
-            _isActive.value = false
+            if (status.availability != IndicConformerRuntime.Availability.READY) {
+                _lastError.value = status.detail
+                _statusText.value = status.detail
+                _state.value = NovaOrbState.ERROR
+                _isActive.value = false
+                _muted.value = true
+                return@launch
+            }
+
+            val session = OfflineIndicVoiceSession(
+                onStatus = { message ->
+                    if (_isActive.value && sessionEpoch.get() == startupEpoch) {
+                        _statusText.value = message
+                        if (message.contains("stopped", true)) {
+                            _isActive.value = false
+                            _state.value = NovaOrbState.IDLE
+                        } else {
+                            _state.value = if (message.contains("speaking with local Shraddha voice", true)) {
+                                NovaOrbState.SPEAKING
+                            } else {
+                                NovaOrbState.LISTENING
+                            }
+                        }
+                    }
+                },
+                onTranscript = { text ->
+                    if (_isActive.value && sessionEpoch.get() == startupEpoch) _offlineTranscript.value = text
+                },
+                onBrainResponse = { text ->
+                    if (_isActive.value && sessionEpoch.get() == startupEpoch) _offlineBrainResponse.value = text
+                },
+                onError = { message ->
+                    if (sessionEpoch.get() == startupEpoch) {
+                        _isActive.value = false
+                        _muted.value = true
+                        _lastError.value = message
+                        _statusText.value = message
+                        _state.value = NovaOrbState.ERROR
+                        VoiceForegroundService.stop(application)
+                    }
+                }
+            )
+            offlineVoiceSession = session
+            runCatching { session.start(application, language) }.onFailure { error ->
+                if (sessionEpoch.get() == startupEpoch) {
+                    _lastError.value = error.localizedMessage ?: "Offline voice could not start."
+                    _statusText.value = _lastError.value.orEmpty()
+                    _state.value = NovaOrbState.ERROR
+                    _isActive.value = false
+                    _muted.value = true
+                    VoiceForegroundService.stop(application)
+                }
+            }
         }
     }
 
