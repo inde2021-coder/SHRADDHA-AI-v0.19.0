@@ -4,12 +4,39 @@ import math
 import re
 import time
 import urllib.parse
+import unicodedata
 
 _ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow"}
 _ALLOWED_CHORDS = {"enter", "escape", "tab", "ctrl+c", "ctrl+f", "ctrl+z", "alt+tab", "alt+left", "alt+right", "ctrl+s", "ctrl+a", "ctrl+v", "ctrl+x", "shift+tab"}
 _DEVICE_ID = re.compile(r"^[a-f0-9]{24}$")
 _SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 _SECRET_TEXT = re.compile(r"(?i)(?:\b(?:password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|security code|verification code|captcha|secret key|recovery phrase)\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी)")
+
+_SECRET_COMPACT = re.compile(
+    r"(?i)(?:password|passcode|onetimepassword|onetimecode|otp|"
+    r"verificationcode|securitycode|secretkey|recoveryphrase|"
+    r"recoverycode|captcha|cvv|cvc|upipin|bankpin)"
+)
+
+
+def _contains_secret_text(value):
+    visible = "".join(
+        char for char in unicodedata.normalize("NFKC", value)
+        if unicodedata.category(char) != "Cf"
+    )
+    if _SECRET_TEXT.search(visible):
+        return True
+    compact = re.sub(r"[^a-z0-9]+", "", visible.casefold())
+    if _SECRET_COMPACT.search(compact):
+        return True
+    tokens = re.findall(r"[a-z]+|[0-9]+", visible.casefold())
+    return any(
+        "".join(tokens[index:index + count]) in {"pin", "upipin", "bankpin"}
+        for index in range(len(tokens))
+        for count in (1, 2, 3, 4)
+    )
+
+
 
 
 def valid_pairing_ids(session_id, device_id):
@@ -93,7 +120,7 @@ def validate_remote_action(action):
         limit = 2000 if kind == "type" else 120
         if not isinstance(text, str) or not text.strip() or len(text) > limit:
             return None
-        if kind == "type" and _SECRET_TEXT.search(text):
+        if kind == "type" and _contains_secret_text(text):
             return None
         clean["text"] = text
     elif kind == "open_app":
@@ -164,7 +191,7 @@ def validate_remote_action(action):
         clean["operation"] = operation
         def safe_label(key, limit=100):
             value = action.get(key)
-            if not isinstance(value, str) or not value.strip() or len(value.strip()) > limit or _SECRET_TEXT.search(value):
+            if not isinstance(value, str) or not value.strip() or len(value.strip()) > limit or _contains_secret_text(value):
                 return None
             return value.strip()
         if operation == "add_awd_row":
@@ -181,8 +208,8 @@ def validate_remote_action(action):
             normalized = {}
             for label, value in values.items():
                 if (not isinstance(label, str) or not label.strip() or len(label.strip()) > 100 or
-                        _SECRET_TEXT.search(label) or not isinstance(value, str) or
-                        not value.strip() or len(value) > 2000 or _SECRET_TEXT.search(value)):
+                        _contains_secret_text(label) or not isinstance(value, str) or
+                        not value.strip() or len(value) > 2000 or _contains_secret_text(value)):
                     return None
                 normalized_label = label.strip()
                 if normalized_label in normalized:
