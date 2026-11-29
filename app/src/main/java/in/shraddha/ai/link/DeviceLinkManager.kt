@@ -218,7 +218,8 @@ object DeviceLinkManager {
                                     if (!actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) ||
                                         actionKind.isBlank() || actionKind.length > 32 ||
                                         !payload.has("ok") || !payload.has("result") ||
-                                        payload.optString("result").length > 14000) {
+                                        payload.optString("result").length > 14000 ||
+                                        payload.optString("action_kind") != actionKind) {
                                         onStatus?.invoke("Malformed remote action result blocked.")
                                         return
                                     }
@@ -733,7 +734,7 @@ object DeviceLinkManager {
         if (actionKind.isBlank() || actionKind.length > 32 || result.length > 14000) return false
         return sendEncryptedPeerMessage(
             targetDeviceId, "remote_action_result",
-            JSONObject().put("ok", ok).put("result", result),
+            JSONObject().put("ok", ok).put("result", result).put("action_kind", actionKind),
             actionId, -1, actionKind
         )
     }
