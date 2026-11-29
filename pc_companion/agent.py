@@ -106,6 +106,7 @@ class PcCompanionApp:
         self.peer_keys = {}
         self.e2e_lock = threading.RLock()
         self.seen_remote_actions = {}
+        self.seen_translation_requests = {}
         self.frame_window = None
         self.frame_label = None
         self.frame_photo = None
@@ -700,6 +701,75 @@ class PcCompanionApp:
             if message_kind == "remote_action_result":
                 self._handle_phone_remote_action_result(msg, peer_id, action_id, action_kind)
                 return
+            if message_kind == "translation_request":
+                request_id = str(msg.get("requestId", ""))
+                if not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", request_id):
+                    self.status_var.set("Blocked malformed translation request ID.")
+                    return
+                with self.e2e_lock:
+                    state = self.peer_keys.get(peer_id)
+                    if not state or not state["local_confirmed"] or not state["remote_confirmed"]:
+                        state = None
+                    key = bytes(state["key"]) if state else None
+                if key is None:
+                    self.status_var.set("Blocked translation: peer fingerprint is not mutually verified.")
+                    return
+                try:
+                    aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|translation_request|{request_id}".encode("utf-8")
+                    plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
+                    payload = json.loads(plain.decode("utf-8"))
+                    if not isinstance(payload, dict):
+                        raise ValueError("Invalid translation payload.")
+                    text_value = payload.get("text")
+                    source = str(payload.get("sourceLanguage", "")).strip().lower()
+                    target = str(payload.get("targetLanguage", "")).strip().lower()
+                    if not isinstance(text_value, str) or not text_value.strip() or len(text_value) > 5000 or "\x00" in text_value:
+                        raise ValueError("Translation text must contain 1–5000 valid characters.")
+                    if source not in {"hi", "mr", "sa", "en"} or target not in {"hi", "mr", "sa", "en"} or source == target:
+                        raise ValueError("Unsupported translation language pair.")
+                except Exception as exc:
+                    self.status_var.set(f"Translation request rejected: {str(exc)[:140]}")
+                    return
+                now = time.time()
+                with self.e2e_lock:
+                    self.seen_translation_requests = {k: v for k, v in self.seen_translation_requests.items() if now - v < 900}
+                    replay_key = (peer_id, request_id)
+                    if replay_key in self.seen_translation_requests:
+                        self.status_var.set("Blocked replayed translation request.")
+                        return
+                    self.seen_translation_requests[replay_key] = now
+                def approve_translation():
+                    approved = messagebox.askyesno(
+                        "Shraddha AI • Offline translation request",
+                        f"Paired device requests local translation ({source} → {target}).\n\n"
+                        f"Text ({len(text_value)} characters):\n{text_value[:1200]}\n\n"
+                        "Approve processing on this Windows PC? The text stays in the local model runtime.",
+                        parent=self.root
+                    )
+                    if not approved:
+                        self._send_e2e_message(peer_id, "translation_response",
+                            {"ok": False, "error": "Translation was declined on the Windows PC."}, request_id)
+                        self.status_var.set("Translation request declined locally.")
+                        return
+                    self.status_var.set("Loading local offline translation model…")
+                    def translate_worker():
+                        try:
+                            try:
+                                from .language_runtime import IndicTrans2Runtime
+                            except ImportError:
+                                from language_runtime import IndicTrans2Runtime
+                            result = IndicTrans2Runtime().translate(text_value, source, target)
+                            response = {"ok": True, "translation": result[:20000], "sourceLanguage": source, "targetLanguage": target}
+                        except Exception as exc:
+                            response = {"ok": False, "error": str(exc)[:500], "sourceLanguage": source, "targetLanguage": target}
+                        sent = self._send_e2e_message(peer_id, "translation_response", response, request_id)
+                        self.root.after(0, lambda: self.status_var.set(
+                            "Offline translation result sent securely." if sent else
+                            "Translation finished, but the encrypted response could not be delivered."
+                        ))
+                    threading.Thread(target=translate_worker, daemon=True).start()
+                self._invoke_on_ui_thread(approve_translation)
+                return
             if message_kind != "remote_action" or not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id):
                 self.status_var.set("Ignored unsupported encrypted peer message.")
                 return
@@ -1286,11 +1356,17 @@ class PcCompanionApp:
             payload = dict(payload)
             payload["action_kind"] = action_kind
         nonce, ciphertext = DeviceE2ECrypto.encrypt(key, json.dumps(payload, separators=(",", ":")).encode("utf-8"), aad)
-        return self._send_json({
+        envelope = {
             "type": "e2e_message", "targetDeviceId": target_id, "messageKind": kind,
-            "actionId": action_id, "actionKind": action_kind,
             "nonce": nonce, "ciphertext": ciphertext
-        })
+        }
+        if kind == "translation_response":
+            envelope["requestId"] = action_id
+        else:
+            envelope["actionId"] = action_id
+        if action_kind:
+            envelope["actionKind"] = action_kind
+        return self._send_json(envelope)
 
     def _invoke_on_ui_thread(self, callback, timeout_seconds=180):
         """Run browser/Tk work on the thread that created the Tk root and Playwright session."""
