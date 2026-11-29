@@ -95,6 +95,21 @@ class DeviceRecoveryBundleInstrumentedTest {
         check(editor.commit())
     }
 
+    @Test fun recoveryPreviewEnforcesUtf8ByteLimitForMultibyteContent() {
+        val oversizedUtf8 = JSONObject()
+            .put("version", 2)
+            .put("schema", "shraddha-device-recovery-v2")
+            .put("items", JSONObject())
+            .put("memory", "😀".repeat(26_000))
+            .put("preferences", JSONObject()
+                .put("activeProject", "")
+                .put("digitalTwin", JSONObject())
+                .put("knowledgeGraph", "[]"))
+            .toString()
+        assertTrue("UTF-8 payload above the portable size cap must be rejected", oversizedUtf8.length < 100_000)
+        assertTrue(DeviceRecoveryBundle.preview(oversizedUtf8).isFailure)
+    }
+
     @Test fun recoveryRejectsUnapprovedKeysAndMalformedPersonDirectory() {
         val unknown = JSONObject()
             .put("version", 2)
