@@ -502,7 +502,7 @@ class UserBackupManager(context: Context) {
             retained.addFirst(row)
             total += added
         }
-        return retained.joinToString("\\n")
+        return retained.joinToString("\n")
     }
 
     private fun cancelTaskAlarms(tasks: JSONArray) {
