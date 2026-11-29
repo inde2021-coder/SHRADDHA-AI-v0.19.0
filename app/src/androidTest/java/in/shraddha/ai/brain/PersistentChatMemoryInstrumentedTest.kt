@@ -9,6 +9,19 @@ import org.junit.Test
 
 class PersistentChatMemoryInstrumentedTest {
     @Test
+    fun credentialAndLongNumberTurnsAreNotPersisted() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        try {
+            PersistentChatMemory.setEnabled(context, false)
+            PersistentChatMemory.setEnabled(context, true)
+            PersistentChatMemory.record(context, "User", "My password is secret123").getOrThrow()
+            PersistentChatMemory.record(context, "User", "My phone number is 9876543210").getOrThrow()
+            assertNull(PersistentChatMemory.recap(context))
+        } finally {
+            PersistentChatMemory.setEnabled(context, false)
+        }
+    }
+    @Test
     fun disablingMemoryDeletesTheEncryptedRecapInsteadOfOnlyHidingIt() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         try {
