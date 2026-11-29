@@ -70,7 +70,9 @@ object UniversalVisibleTaskPlanner {
                     }
                     // Generated plans may add only controls named by the user, plus a
                     // small set of neutral navigation controls needed to reach that target.
-                    if (!containsMention(userCommand, target) && !isSafeNavigationTarget(target)) {
+                    val explicitlyActionTarget = isHighImpactTarget(target) || isLikeTarget(target)
+                    if (!containsMention(userCommand, target) &&
+                        !isSafeNavigationTarget(target) && !explicitlyActionTarget) {
                         return Result(error = "Step $index का target user command के scope में नहीं है; अतिरिक्त कार्रवाई रोकी गई।")
                     }
                     if (matches.size != 1 && !screenMayHaveChanged) {
