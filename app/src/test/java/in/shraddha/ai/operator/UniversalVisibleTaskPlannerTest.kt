@@ -136,7 +136,7 @@ class UniversalVisibleTaskPlannerTest {
     }
 
     @Test fun acceptsWhitespaceAfterAValidPlan() {
-        val valid = """{"steps":[{"action":"CLICK_TEXT","target":"Search"}]}"""
+        val valid = """{"steps":[{"action":"CLICK_TEXT","target":"Search","expectedVisibleText":"Search results"}]}"""
         assertNull(
             UniversalVisibleTaskPlanner.parseAndValidate(
                 valid + "   \n\t", "press Search", snapshot
@@ -194,6 +194,24 @@ class UniversalVisibleTaskPlannerTest {
             result.steps[1].requiresRuntimeTargetResolution)
     }
 
+
+    @Test fun rejectsClicksWithoutAnExplicitPostcondition() {
+        val plan = """{"steps":[{"action":"CLICK_TEXT","target":"Search"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(plan, "press Search", snapshot).error
+        )
+    }
+
+    @Test fun rejectsNavigationActionsThatWereNotRequested() {
+        val home = """{"steps":[{"action":"HOME"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(home, "search for Rahul", snapshot).error
+        )
+        val back = """{"steps":[{"action":"BACK"}]}"""
+        assertNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(back, "go back", snapshot).error
+        )
+    }
 
     @Test fun rejectsVisibleButUnrequestedTargetsOutsideCommandScope() {
         val withAds = snapshot.copy(elements = snapshot.elements + ScreenElement(
