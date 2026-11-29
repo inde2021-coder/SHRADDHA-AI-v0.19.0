@@ -142,6 +142,103 @@ object ConversationMemory {
         if (fullText.isEmpty()) null else if (fullText.length > MAX_RECAP_CHARS) fullText.takeLast(MAX_RECAP_CHARS) else fullText
     }
 
+    /** Export only explicitly persisted voice history; the outer user backup encrypts this data again. */
+    fun exportForBackup(context: Context): JSONObject = synchronized(lock) {
+        val app = context.applicationContext
+        val enabled = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ENABLED, false)
+        if (appContext !== app || (enabled && !persistenceEnabled)) initialize(app)
+        JSONObject()
+            .put("version", 1)
+            .put("enabled", enabled && persistenceEnabled)
+            .put("turns", JSONArray().apply {
+                if (enabled && persistenceEnabled) turns.forEach { turn ->
+                    put(JSONObject().put("role", turn.role.name).put("text", turn.text))
+                }
+            }).also { validateBackup(it).getOrThrow() }
+    }
+
+    fun validateBackup(value: JSONObject): Result<Unit> = runCatching {
+        require(value.optInt("version", -1) == 1) { "Unsupported voice conversation backup version." }
+        val enabled = value.opt("enabled")
+        require(enabled is Boolean) { "Voice conversation backup consent flag is malformed." }
+        val array = value.optJSONArray("turns") ?: error("Voice conversation backup turns are malformed.")
+        require(array.length() <= MAX_TURNS) { "Voice conversation backup contains too many turns." }
+        if (!enabled) require(array.length() == 0) {
+            "Disabled voice conversation history must not contain saved turns."
+        }
+        for (index in 0 until array.length()) {
+            val item = array.getJSONObject(index)
+            require(item.length() == 2) { "Voice conversation turn contains unsupported fields." }
+            require(runCatching { MemoryRole.valueOf(item.getString("role")) }.isSuccess) {
+                "Voice conversation turn has an invalid role."
+            }
+            val text = item.getString("text")
+            require(text.isNotBlank() && text == text.trim() && text.length <= 1200 &&
+                !Regex("(?i)\\b(password|passcode|pass word|otp|one[- ]time code|pin|cvv|card number)\\b").containsMatchIn(text) &&
+                !Regex("(?<!\\d)\\d{4,8}(?!\\d)").containsMatchIn(text)) {
+                "Voice conversation turn is invalid or contains data excluded from memory."
+            }
+        }
+    }
+
+    /** Restore the user's explicit voice-history preference and its bounded turns on this device. */
+    fun restoreFromBackup(context: Context, value: JSONObject): Result<Unit> = runCatching {
+        validateBackup(value).getOrThrow()
+        synchronized(lock) {
+            val app = context.applicationContext
+            val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val oldPrefs = prefs.all.toMap()
+            val oldTurns = turns.toList()
+            val oldEnabled = persistenceEnabled
+            val oldContext = appContext
+            try {
+                appContext = app
+                turns.clear()
+                val array = value.getJSONArray("turns")
+                for (index in 0 until array.length()) {
+                    val item = array.getJSONObject(index)
+                    turns.add(MemoryTurn(MemoryRole.valueOf(item.getString("role")), item.getString("text")))
+                }
+                persistenceEnabled = value.getBoolean("enabled")
+                if (persistenceEnabled) {
+                    persistLocked()
+                    check(persistenceError == null) {
+                        persistenceError ?: "Could not persist restored voice conversation history."
+                    }
+                    check(prefs.edit().putBoolean(ENABLED, true).commit()) {
+                        "Could not enable restored voice conversation history."
+                    }
+                } else {
+                    check(prefs.edit().putBoolean(ENABLED, false).remove(PAYLOAD).remove(IV).commit()) {
+                        "Could not clear disabled restored voice conversation history."
+                    }
+                    persistenceError = null
+                }
+            } catch (failure: Throwable) {
+                turns.clear()
+                turns.addAll(oldTurns)
+                persistenceEnabled = oldEnabled
+                appContext = oldContext
+                runCatching {
+                    val editor = prefs.edit().clear()
+                    oldPrefs.forEach { (key, raw) ->
+                        when (raw) {
+                            is String -> editor.putString(key, raw)
+                            is Boolean -> editor.putBoolean(key, raw)
+                            is Int -> editor.putInt(key, raw)
+                            is Long -> editor.putLong(key, raw)
+                            is Float -> editor.putFloat(key, raw)
+                            is Set<*> -> editor.putStringSet(key, raw.filterIsInstance<String>().toSet())
+                            else -> error("Unsupported voice memory preference type.")
+                        }
+                    }
+                    check(editor.commit()) { "Could not roll back voice conversation preferences." }
+                }.onFailure(failure::addSuppressed)
+                throw failure
+            }
+        }
+    }
+
     /** Clears only the active in-memory session. Encrypted history remains if the user opted in. */
     fun clear() { synchronized(lock) { turns.clear() } }
     fun size(): Int = synchronized(lock) { turns.size }
