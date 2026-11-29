@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from pc_companion.protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_approval_summary, claim_remote_action_id
+from pc_companion.protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_approval_summary, claim_remote_action_id, valid_remote_action_evidence
 
 
 class ProtocolTests(unittest.TestCase):
@@ -212,3 +212,34 @@ class AkkpsProtocolTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_remote_action_evidence_contract_binds_target_and_action(self):
+        evidence = {
+            "contract_version": 1, "action_id": "0123456789abcdef01234567",
+            "action_kind": "akkps_workflow",
+            "target_application": "www.akkps.ngo/runner/plots/123",
+            "target_window": "AKKPS Runner Plot 123",
+            "source": "windows_browser_dom", "kind": "POST_RELOAD_STATE_CONFIRMED",
+            "observed_at_epoch_ms": 1795940000000,
+            "before_fingerprint": "a" * 64, "after_fingerprint": "a" * 64,
+            "state_summary": "Same Plot route reopened; matching visible geometry fingerprint.",
+            "record_id": "boundary-456", "parent_record_id": "123"
+        }
+        self.assertTrue(valid_remote_action_evidence(evidence, "0123456789abcdef01234567", "akkps_workflow"))
+        self.assertFalse(valid_remote_action_evidence(evidence, "1123456789abcdef01234567", "akkps_workflow"))
+        self.assertFalse(valid_remote_action_evidence(evidence, "0123456789abcdef01234567", "other"))
+
+    def test_remote_action_evidence_rejects_relay_ack_and_bad_state_hashes(self):
+        evidence = {
+            "contract_version": 1, "action_id": "0123456789abcdef01234567",
+            "action_kind": "akkps_workflow", "target_application": "www.akkps.ngo",
+            "target_window": "AKKPS Runner", "source": "relay_ack",
+            "kind": "POST_RELOAD_STATE_CONFIRMED", "observed_at_epoch_ms": 1795940000000,
+            "before_fingerprint": "a" * 64, "after_fingerprint": "b" * 64,
+            "state_summary": "Companion acknowledged action.", "record_id": "", "parent_record_id": ""
+        }
+        self.assertFalse(valid_remote_action_evidence(evidence, "0123456789abcdef01234567", "akkps_workflow"))
+        evidence["source"] = "windows_browser_dom"
+        evidence["after_fingerprint"] = "invalid"
+        self.assertFalse(valid_remote_action_evidence(evidence, "0123456789abcdef01234567", "akkps_workflow"))
+
