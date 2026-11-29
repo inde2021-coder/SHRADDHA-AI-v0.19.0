@@ -116,6 +116,26 @@ class LanguageRuntimeTests(unittest.TestCase):
             with self.assertRaisesRegex(LanguageRuntimeError, "symbolic link"):
                 runtime._checkpoint_dir("en-indic")
 
+    def test_translation_rejects_symlinked_nested_tokenizer_assets(self):
+        import os
+        from pc_companion.language_runtime import IndicTrans2Runtime
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkpoint = root / "en-indic"
+            tokenizer = checkpoint / "tokenizer"
+            tokenizer.mkdir(parents=True)
+            (checkpoint / "config.json").write_text("{}", encoding="utf-8")
+            (checkpoint / "model.safetensors").write_bytes(b"safe-weights")
+            external = root / "external-tokenizer.json"
+            external.write_text("{}", encoding="utf-8")
+            try:
+                os.symlink(external, tokenizer / "tokenizer.json")
+            except (OSError, NotImplementedError):
+                self.skipTest("File symlinks are unavailable on this platform.")
+            runtime = IndicTrans2Runtime(root)
+            with self.assertRaisesRegex(LanguageRuntimeError, "symbolic links"):
+                runtime._checkpoint_dir("en-indic")
+
     def test_translation_normalizes_language_codes_and_same_language_is_identity(self):
         from pc_companion.language_runtime import IndicTrans2Runtime
         runtime = IndicTrans2Runtime()
