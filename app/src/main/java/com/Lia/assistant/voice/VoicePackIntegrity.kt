@@ -8,7 +8,7 @@ internal object VoicePackIntegrity {
     fun verify(root: File, declared: Map<String, String>): Result<Unit> = runCatching {
         require(root.isDirectory) { "Voice pack root is not a directory." }
         val actual = root.walkTopDown()
-            .filter { it.isFile && it.name != "voice-pack.json" }
+            .filter { it.isFile && it.relativeTo(root).invariantSeparatorsPath != "voice-pack.json" }
             .associateBy { it.relativeTo(root).invariantSeparatorsPath }
         require(actual.isNotEmpty() && actual.size <= MAX_FILES) {
             "Voice pack contains no payload or too many files."
