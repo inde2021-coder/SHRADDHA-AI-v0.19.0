@@ -108,7 +108,7 @@ class MainBrainSchedulerStore(context: Context) {
         backup
     }
 
-    /** Exact scheduler snapshot for rollback on the same device; unlike portable restore it preserves states. */
+    /** Same-device rollback snapshot preserves pending and terminal states; an interrupted RUNNING task remains FAILED. */
     @Synchronized
     fun snapshotForRollback(): Result<JSONArray> = runCatching {
         val snapshot = JSONArray().apply {
