@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import `in`.shraddha.ai.brain.EncryptedFeatureStore
 import `in`.shraddha.ai.brain.SecureMemoryVault
 import `in`.shraddha.ai.future.ExpertProjectLibrary
+import `in`.shraddha.ai.future.KnowledgeGraph
+import `in`.shraddha.ai.future.PersistentKnowledgeGraph
 import `in`.shraddha.ai.operator.learning.AppProfileStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -21,9 +23,11 @@ class DeviceRecoveryBundleInstrumentedTest {
         val mirrorPrefs = context.getSharedPreferences("shraddha_local_memory", Context.MODE_PRIVATE)
         val graphPrefs = context.getSharedPreferences("shraddha_knowledge_graph", Context.MODE_PRIVATE)
         val projectLibrary = ExpertProjectLibrary(context)
+        val graphStore = PersistentKnowledgeGraph(context)
         // Run legacy migrations before snapshotting so cleanup preserves the migrated records.
         AppProfileStore(context).all()
         projectLibrary.load().getOrThrow()
+        val oldGraphModel = graphStore.load().getOrThrow()
         val prefixes = setOf("person_directory", "kids_profile", "kids_care_log", "task_inbox", "workflow_checkpoint_", "app_profile_", "expert_project_library")
         val oldRecords = store.getAllWithPrefixes(prefixes).getOrThrow()
         val oldMemory = memory.load().getOrThrow()
@@ -44,7 +48,7 @@ class DeviceRecoveryBundleInstrumentedTest {
             memory.save("private recovery note").getOrThrow()
             projectPrefs.edit().putString("active_project", "{\"title\":\"Test project\"}").commit()
             twinPrefs.edit().putString("name", "Shraddha").putString("language", "Hindi").putString("style", "step-by-step").commit()
-            graphPrefs.edit().putString("nodes", "[{\"id\":\"node-1\"}]").commit()
+            graphPrefs.edit().putString("nodes", "[{\"id\":\"node-1\",\"label\":\"Test node\",\"kind\":\"Note\",\"note\":\"\",\"updated\":1700000000000}]").commit()
             projectLibrary.save("Test expert project", "Encrypted output", "electronics", "course", "gemini").getOrThrow()
 
             val bundle = DeviceRecoveryBundle.capture(context).getOrThrow()
@@ -62,7 +66,7 @@ class DeviceRecoveryBundleInstrumentedTest {
             memory.save("changed local note").getOrThrow()
             projectPrefs.edit().putString("active_project", "changed").commit()
             twinPrefs.edit().putString("name", "Changed").commit()
-            graphPrefs.edit().putString("nodes", "[]").commit()
+            graphStore.save(KnowledgeGraph()).getOrThrow()
             projectLibrary.save("Changed expert project", "Changed output", "creator", "create", "openai").getOrThrow()
 
             DeviceRecoveryBundle.restore(context, bundle).getOrThrow()
@@ -71,7 +75,9 @@ class DeviceRecoveryBundleInstrumentedTest {
             assertEquals("private recovery note", memory.load().getOrThrow())
             assertEquals("{\"title\":\"Test project\"}", projectPrefs.getString("active_project", ""))
             assertEquals("Shraddha", twinPrefs.getString("name", ""))
-            assertEquals("[{\"id\":\"node-1\"}]", graphPrefs.getString("nodes", "[]"))
+            val restoredGraph = graphStore.load().getOrThrow()
+            assertEquals("node-1", restoredGraph.allNodes().single().id)
+            assertEquals("Test node", restoredGraph.allNodes().single().label)
             assertEquals("Test expert project", projectLibrary.load().getOrThrow().single().title)
             assertEquals("private recovery note", mirrorPrefs.getString("notes", ""))
         } finally {
@@ -80,6 +86,7 @@ class DeviceRecoveryBundleInstrumentedTest {
             restorePrefs(projectPrefs, oldProject)
             restorePrefs(twinPrefs, oldTwin)
             restorePrefs(mirrorPrefs, oldMirror)
+            graphStore.save(oldGraphModel).getOrThrow()
             restorePrefs(graphPrefs, oldGraph)
         }
     }
