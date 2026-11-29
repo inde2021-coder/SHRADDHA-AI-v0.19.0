@@ -683,7 +683,7 @@ fun DataVaultScreen(navController: NavController) {
             onDismissRequest = { showRestoreConfirmation = false; pendingImport = null; passphrase = ""; confirmation = "" },
             title = { Text("Restore this backup?") },
             text = {
-                Text("This can replace assistant preferences, tasks, knowledge graph, active project, digital-twin settings, conversation memory, imported Personal Knowledge documents, Expert Studio results, Project Lab plans/workflow checkpoints and multi-agent evidence. In-flight workflows are restored paused/failed and are never replayed. API keys, gateway tokens, biometrics and device-pairing secrets are not restored. Continue only if you trust the file. If a storage write fails, the app attempts to restore the previous local data and reminders.")
+                Text("This can replace assistant preferences, tasks, knowledge graph, active project, digital-twin settings, conversation memory, imported Personal Knowledge documents, Expert Studio results, Project Lab plans/workflow checkpoints and multi-agent evidence. In-flight workflows are restored paused/failed and are never replayed. API keys, gateway tokens, guardian PINs, biometrics and device-pairing secrets are not restored. Continue only if you trust the file. If a storage write fails, the app attempts to restore the previous local data and reminders.")
             },
             confirmButton = {
                 TextButton(onClick = {
