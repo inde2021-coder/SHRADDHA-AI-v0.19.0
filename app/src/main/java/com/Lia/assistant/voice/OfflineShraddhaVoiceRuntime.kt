@@ -234,15 +234,20 @@ object OfflineShraddhaVoiceRuntime {
             check(!expectedDigest.isNullOrBlank() && packSha256(dir).equals(expectedDigest, true)) {
                 "Local voice pack fingerprint changed. Re-import the voice pack."
             }
+            // Respect the voice author's Piper synthesis profile instead of forcing
+            // one generic prosody/noise configuration onto every imported language voice.
+            val profile = PiperVoiceProfile.fromJson(
+                File(dir, "model.onnx.json").readText(Charsets.UTF_8)
+            )
             val config = OfflineTtsConfig(
                 model = OfflineTtsModelConfig(
                     vits = OfflineTtsVitsModelConfig(
                         model = File(dir, "model.onnx").absolutePath,
                         tokens = File(dir, "tokens.txt").absolutePath,
                         dataDir = File(dir, "espeak-ng-data").absolutePath,
-                        noiseScale = 0.667f,
-                        noiseScaleW = 0.8f,
-                        lengthScale = 1.0f
+                        noiseScale = profile.noiseScale,
+                        noiseScaleW = profile.noiseScaleW,
+                        lengthScale = profile.lengthScale
                     ),
                     numThreads = 2,
                     debug = false,
