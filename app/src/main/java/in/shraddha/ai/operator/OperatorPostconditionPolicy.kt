@@ -48,7 +48,8 @@ object OperatorPostconditionPolicy {
 
     private fun containsExpected(element: ScreenElement, expected: String): Boolean =
         element.text.contains(expected, ignoreCase = true) ||
-            element.description.contains(expected, ignoreCase = true)
+            element.description.contains(expected, ignoreCase = true) ||
+            element.hintText.contains(expected, ignoreCase = true)
 
     private fun normalize(value: String): String =
         value.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
