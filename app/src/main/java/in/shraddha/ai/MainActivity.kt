@@ -3102,8 +3102,16 @@ class MainActivity : AppCompatActivity() {
                     status.text = if (msg.optBoolean("accepted")) "Task " + msg.optString("taskId") + " accepted by " + msg.optString("fromDeviceName", "paired device") + "."
                     else "Task offer was not accepted: " + msg.optString("note", "No reason supplied")
                 }
-            } else if (msg.optString("type") == "translation_response") {
+            } else if (msg.optString("type") == "translation_response" &&
+                DeviceLinkManager.consumePcTranslationResponse(msg.optString("fromDeviceId"), msg.optString("requestId"))) {
                 val ok = msg.optBoolean("ok", false)
+                val hasValidText = msg.has("translation") && msg.optString("translation").isNotBlank() &&
+                    msg.optString("translation").length <= 20000
+                val validFailure = msg.has("error") && msg.optString("error").isNotBlank() && msg.optString("error").length <= 500
+                if ((ok && !hasValidText) || (!ok && !validFailure)) {
+                    status.text = "Malformed Windows translation response rejected."
+                    return@onPeerMessage
+                }
                 val translated = msg.optString("translation").take(20000)
                 val error = msg.optString("error").take(500)
                 runOnUiThread {
