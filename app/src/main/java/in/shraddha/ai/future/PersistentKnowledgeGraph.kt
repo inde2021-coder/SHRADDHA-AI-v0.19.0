@@ -35,8 +35,10 @@ class PersistentKnowledgeGraph(context: Context) {
         require(legacy.length() <= KnowledgeGraph.MAX_NODES) { "Legacy graph exceeds the current memory limit; export it before migration." }
         for (i in 0 until legacy.length()) {
             val item = legacy.getJSONObject(i)
+            val updatedAt = item.optLong("updatedAt", item.optLong("updated", System.currentTimeMillis()))
+                .takeIf { it > 0L } ?: System.currentTimeMillis()
             graph.upsert(KnowledgeNode(item.optString("id").ifBlank { "legacy-$i" }, item.optString("label"),
-                item.optString("kind", "Note"), item.optString("note"), item.optLong("updated", System.currentTimeMillis())))
+                item.optString("kind", "Note"), item.optString("note"), updatedAt))
         }
         if (legacy.length() > 0) {
             vault.saveSlot(slot, KnowledgeGraphCodec.encode(graph)).getOrThrow()
