@@ -37,6 +37,14 @@ object PersistentChatMemory {
             .getOrNull()?.takeIf { it.isNotBlank() }
     }
 
+    /**
+     * Adds the encrypted long-term recap only when the user has opted in.
+     * When memory is off or no recap exists, the current in-session context is
+     * returned unchanged and is never persisted by this method.
+     */
+    fun promptRecap(context: Context, sessionRecap: String): String =
+        recap(context)?.takeIf { it.isNotBlank() } ?: sessionRecap
+
     fun record(context: Context, role: String, text: String): Result<Unit> = runCatching {
         require(role == "User" || role == "Assistant") { "Unsupported memory role" }
         val safeText = text.trim().take(MAX_TURN_CHARS)
@@ -53,7 +61,7 @@ object PersistentChatMemory {
     internal fun mergeRecap(existing: String, role: String, text: String): String {
         val turns = existing.lineSequence().filter { it.isNotBlank() }.toMutableList()
         turns.add("$role: ${text.trim().take(MAX_TURN_CHARS)}")
-        return turns.takeLast(MAX_TURNS).joinToString("\n").takeLast(12_000)
+        return turns.takeLast(MAX_TURNS).joinToString("\\n").takeLast(12_000)
     }
 
     fun restore(context: Context, recap: String): Result<Unit> = runCatching {
