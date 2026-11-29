@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Key
@@ -568,6 +569,30 @@ private fun SettingsScreenContent(
             }
         }
 
+        }
+
+        SettingsGroupHeader(
+            title = "Creation & 3D Tools",
+            expanded = expandedSettingsGroup == "Creation & 3D Tools",
+            onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "Creation & 3D Tools") null else "Creation & 3D Tools" }
+        )
+        if (expandedSettingsGroup == "Creation & 3D Tools") {
+            NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Column {
+                    NovaSettingsRow(
+                        title = "Website / App Builder",
+                        subtitle = "Generate and refine a website project",
+                        icon = Icons.Default.Build,
+                        onClick = { navController.navigate("forge") }
+                    )
+                    NovaSettingsRow(
+                        title = "CAD / 3D Export",
+                        subtitle = "Import OBJ and export OBJ, STL or PLY locally",
+                        icon = Icons.Default.Build,
+                        onClick = { navController.navigate("cad_export") }
+                    )
+                }
+            }
         }
 
         SettingsGroupHeader(
