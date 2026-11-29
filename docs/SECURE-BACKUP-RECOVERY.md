@@ -13,7 +13,7 @@
 - Assistant preferences and the separate DataStore identity/personality/language/voice values.
 - User task planner records, daily briefing opt-in, and daily web-research opt-in/topics.
 - Knowledge graph, active project, digital-twin preferences, and enabled conversation recap.
-- Local audit history.
+- The newest complete local audit-history rows up to the 80 KB portable section limit.
 - Imported Personal Knowledge documents (content and source metadata); built-in signed curriculum documents remain app-owned.
 - Expert Studio saved results.
 - Project Lab plans and workflow checkpoints.
