@@ -379,6 +379,33 @@ object VoiceSessionManager {
                 _state.value = NovaOrbState.THINKING
                 _statusText.value = "Working on it..."
 
+                if (name == "run_universal_command") {
+                    val response = runCatching {
+                        val command = args.optString("command").trim()
+                        require(command.isNotBlank() && command.length <= 3000) {
+                            "Universal command must contain 1-3000 characters."
+                        }
+                        val launch = android.content.Intent(
+                            currentContext, `in`.shraddha.ai.operator.OperatorActivity::class.java
+                        ).apply {
+                            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            putExtra("mobile_voice_command", command)
+                            putExtra("auto_plan_mobile_voice_command", true)
+                        }
+                        currentContext.startActivity(launch)
+                        JSONObject()
+                            .put("status", "universal_planner_opened")
+                            .put("message", "The exact voice command was handed to the Universal Planner. Planning, consent and any required step approvals are still pending; no completion is claimed.")
+                    }.getOrElse { error ->
+                        JSONObject().put("status", "error")
+                            .put("message", error.localizedMessage ?: "Universal Planner could not be opened.")
+                    }
+                    client?.sendToolResponse(id, name, response)
+                    _state.value = NovaOrbState.LISTENING
+                    _statusText.value = "Listening..."
+                    return
+                }
+
                 if (name == "plan_multi_agent_task") {
                     runCatching {
                         val goal = args.optString("goal").trim()
