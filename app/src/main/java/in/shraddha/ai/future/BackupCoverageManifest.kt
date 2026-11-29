@@ -44,8 +44,9 @@ internal object BackupCoverageManifest {
     )
 
     private val versionSevenIncluded = included.filterNot { it == "akkps_common_field_defaults" }
-    private val versionSixIncluded = versionSevenIncluded.filterNot { it == "akkps_runner_module_inventory" }
-    private val versionFourIncluded = versionSixIncluded.filterNot { it == "device_people_care_and_task_records" }
+    private val versionSixIncluded = versionSevenIncluded
+    private val versionFiveIncluded = versionSixIncluded.filterNot { it == "akkps_runner_module_inventory" }
+    private val versionFourIncluded = versionFiveIncluded.filterNot { it == "device_people_care_and_task_records" }
     private val versionThreeIncluded = versionFourIncluded.filterNot { it == "main_brain_offline_task_queue" }
     private val versionTwoIncluded = versionThreeIncluded.filterNot { it == "akkps_plot_boundaries_and_gps_drafts" }
     private val versionOneIncluded = versionTwoIncluded.filterNot { it == "personal_knowledge_timeline_skills_and_routines" }
@@ -86,7 +87,7 @@ internal object BackupCoverageManifest {
             LEGACY_VERSION -> versionOneIncluded
             PREVIOUS_VERSION -> versionSevenIncluded
             VERSION_SIX -> versionSevenIncluded
-            VERSION_FIVE -> versionSixIncluded
+            VERSION_FIVE -> versionFiveIncluded
             VERSION_FOUR -> versionFourIncluded
             VERSION_THREE -> versionThreeIncluded
             VERSION_TWO -> versionTwoIncluded
