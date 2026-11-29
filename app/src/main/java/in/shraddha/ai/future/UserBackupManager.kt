@@ -292,6 +292,20 @@ class UserBackupManager(context: Context) {
         val hasCurriculumProgress = backup.has("curriculumProgress")
         val restoredCurriculumProgress = if (hasCurriculumProgress) backup.optString("curriculumProgress") else ""
 
+        // Validate every optional encrypted section before changing any user data.
+        val knowledgeStore = LocalKnowledgeDocumentStore(app)
+        val expertLibrary = ExpertProjectLibrary(app)
+        val projectPlans = ProjectPlanStore(app)
+        val workflowStore = ProjectWorkflowStore(app)
+        val councilStore = CouncilEvidenceStore(app)
+        val curriculumStore = CurriculumProgressStore(app)
+        if (hasKnowledgeDocuments) knowledgeStore.validatePersonalDocuments(restoredKnowledgeDocuments).getOrThrow()
+        if (hasExpertResults) expertLibrary.validateBackupEntries(restoredExpertEntries).getOrThrow()
+        if (hasProjectLabPlans) projectPlans.validateJsonBackup(restoredProjectPlansJson).getOrThrow()
+        if (hasProjectWorkflows) workflowStore.validateBackupSnapshots(restoredProjectWorkflows).getOrThrow()
+        if (hasCouncilEvidence) councilStore.validateBackupRecords(restoredCouncilEvidence).getOrThrow()
+        if (hasCurriculumProgress) curriculumStore.validateProgressBackup(restoredCurriculumProgress).getOrThrow()
+
         // Snapshot every affected store before the first mutation so a failed restore can roll back.
         val oldGraph = PersistentKnowledgeGraph(app).load().getOrThrow()
         val planner = app.getSharedPreferences("shraddha_task_planner", Context.MODE_PRIVATE)
@@ -306,17 +320,11 @@ class UserBackupManager(context: Context) {
         val oldMemoryEnabled = PersistentChatMemory.isEnabled(app)
         val oldMemoryRecap = PersistentChatMemory.recap(app).orEmpty()
         val oldAudit = LocalAuditTrail(app).exportText().getOrThrow()
-        val knowledgeStore = LocalKnowledgeDocumentStore(app)
         val oldKnowledgeDocuments = if (hasKnowledgeDocuments) knowledgeStore.exportPersonalDocuments().getOrThrow() else emptyList()
-        val expertLibrary = ExpertProjectLibrary(app)
         val oldExpertEntries = if (hasExpertResults) expertLibrary.exportForBackup().getOrThrow() else emptyList()
-        val projectPlans = ProjectPlanStore(app)
         val oldProjectPlansJson = if (hasProjectLabPlans) projectPlans.exportJson().getOrThrow() else ""
-        val workflowStore = ProjectWorkflowStore(app)
         val oldProjectWorkflows = if (hasProjectWorkflows) workflowStore.exportForBackup().getOrThrow() else emptyList()
-        val councilStore = CouncilEvidenceStore(app)
         val oldCouncilEvidence = if (hasCouncilEvidence) councilStore.exportForBackup().getOrThrow() else emptyMap()
-        val curriculumStore = CurriculumProgressStore(app)
         val oldCurriculumProgress = if (hasCurriculumProgress) curriculumStore.exportProgressForBackup().toString() else ""
 
         try {
