@@ -207,13 +207,20 @@ object DeviceLinkManager {
                                     }
                                 }
                                 "remote_action_result" -> {
+                                    val actionKind = msg.optString("actionKind").trim()
+                                    if (!actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) ||
+                                        actionKind.isBlank() || actionKind.length > 32 ||
+                                        !payload.has("ok") || !payload.has("result") ||
+                                        payload.optString("result").length > 14000) {
+                                        onStatus?.invoke("Malformed remote action result blocked.")
+                                        return
+                                    }
                                     val resultText = payload.optString("result")
-                                    val actionKind = msg.optString("actionKind")
                                     val succeeded = payload.optBoolean("ok", false)
                                     onRemoteActionResult?.invoke(peerId, actionKind, resultText)
                                     onRemoteActionResultWithId?.invoke(peerId, actionId, actionKind, succeeded, resultText)
                                     onPeerMessage?.invoke(JSONObject().put("type", "remote_action_result").put("fromDeviceId", peerId)
-                                        .put("actionId", actionId).put("actionKind", msg.optString("actionKind")).put("ok", payload.optBoolean("ok")).put("result", payload.optString("result")))
+                                        .put("actionId", actionId).put("actionKind", actionKind).put("ok", succeeded).put("result", resultText))
                                 }
                                 "file_transfer_chunk" -> {
                                     payload.put("type", "file_transfer_chunk").put("fromDeviceId", peerId)
