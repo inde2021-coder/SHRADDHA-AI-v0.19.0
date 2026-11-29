@@ -23,6 +23,19 @@ export function createDurableMessageReplayGuard({ collection, now = () => Date.n
   };
 
   return {
+    async getStatus(requestId) {
+      if (typeof requestId !== 'string' || !/^[A-Za-z0-9_-]{16,80}$/.test(requestId)) return null;
+      const snapshot = await referenceFor(requestId).get();
+      if (!snapshot.exists) return null;
+      const data = snapshot.data() || {};
+      return {
+        state: ['pending', 'sent', 'failed', 'unknown'].includes(data.state) ? data.state : 'unknown',
+        providerStatus: typeof data.providerStatus === 'string' ? data.providerStatus : '',
+        providerErrorCode: typeof data.providerErrorCode === 'string' ? data.providerErrorCode : '',
+        updatedAt: safeDate(data.updatedAt)
+      };
+    },
+
     async claim(requestId, fingerprint) {
       if (typeof requestId !== 'string' || !requestId || typeof fingerprint !== 'string' || !/^[a-f0-9]{64}$/i.test(fingerprint)) {
         return { ok: false, reason: 'invalid_claim' };
