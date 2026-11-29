@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { publishXVideoOrGifPost } from './x-media-publisher.js';
+
+const TOKEN = 'x-user-access-token-abcdefghijklmnopqrstuvwxyz';
+
+test('X MP4 publisher initializes, appends chunks, finalizes and publishes a video', async () => {
+  const previous = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url: String(url), method: options.method, headers: options.headers, body: options.body });
+    const target = String(url);
+    if (target.includes('command=INIT')) return new Response(JSON.stringify({ data: { id: '19000000000000001' } }), { status: 202 });
+    if (target.includes('command=APPEND')) return new Response('', { status: 204 });
+    if (target.includes('command=FINALIZE')) return new Response(JSON.stringify({ data: { id: '19000000000000001' } }), { status: 200 });
+    if (target.endsWith('/2/tweets')) return new Response(JSON.stringify({ data: { id: '19000000000000002' } }), { status: 201 });
+    throw new Error('Unexpected X endpoint: ' + target);
+  };
+  try {
+    const result = await publishXVideoOrGifPost({
+      mediaKind: 'video', mimeType: 'video/mp4', fileName: 'clip.mp4',
+      mediaBase64: Buffer.from('small-mp4-fixture').toString('base64')
+    }, { platform: 'x', text: 'Video from Shraddha' }, { X_USER_ACCESS_TOKEN: TOKEN });
+    assert.equal(result.mediaKind, 'video');
+    assert.equal(result.postId, '19000000000000002');
+    assert.equal(calls.filter(call => call.url.includes('command=APPEND')).length, 1);
+    assert.ok(calls.every(call => call.headers.authorization === 'Bearer ' + TOKEN));
+  } finally { globalThis.fetch = previous; }
+});
+
+test('X GIF publisher selects tweet_gif media category', async () => {
+  const previous = globalThis.fetch;
+  let initUrl = '';
+  globalThis.fetch = async (url, options) => {
+    const target = String(url);
+    if (target.includes('command=INIT')) {
+      initUrl = target;
+      return new Response(JSON.stringify({ data: { id: '19000000000000011' } }), { status: 202 });
+    }
+    if (target.includes('command=APPEND')) return new Response('', { status: 204 });
+    if (target.includes('command=FINALIZE')) return new Response(JSON.stringify({ data: { id: '19000000000000011' } }), { status: 200 });
+    if (target.endsWith('/2/tweets')) return new Response(JSON.stringify({ data: { id: '19000000000000012' } }), { status: 201 });
+    throw new Error('Unexpected X endpoint: ' + target);
+  };
+  try {
+    const result = await publishXVideoOrGifPost({
+      mediaKind: 'gif', mimeType: 'image/gif', fileName: 'reaction.gif',
+      mediaBase64: Buffer.from('small-gif-fixture').toString('base64')
+    }, { platform: 'x', text: 'GIF from Shraddha' }, { X_USER_ACCESS_TOKEN: TOKEN });
+    assert.match(initUrl, /media_category=tweet_gif/);
+    assert.equal(result.mediaKind, 'gif');
+    assert.equal(result.postId, '19000000000000012');
+  } finally { globalThis.fetch = previous; }
+});
