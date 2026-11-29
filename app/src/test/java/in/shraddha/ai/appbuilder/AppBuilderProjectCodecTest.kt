@@ -27,7 +27,7 @@ class AppBuilderProjectCodecTest {
 
     @Test fun generatedComposeContainsOnlyDeclaredComponents() {
         val source = AppBuilderProjectCodec.generateCompose(sample()).getOrThrow()
-        assertTrue(source.contains("fun StarterScreen()"))
+        assertTrue(source.contains("fun StarterScreen(onAction: (String) -> Unit = {})"))
         assertTrue(source.contains("OutlinedTextField"))
         assertTrue(source.contains("onAction: (String) -> Unit"))
         assertTrue(source.contains("onAction(\\"continueFlow\\")"))
