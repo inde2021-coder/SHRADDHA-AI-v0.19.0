@@ -27,7 +27,7 @@ The authenticated Social Publisher supports:
 - Telegram Bot API: text and bounded image/video posts to the configured chat/channel.
 - Mastodon API: text and bounded image/video status posts; visibility defaults to `unlisted`.
 - Bluesky AT Protocol: text posts using a dedicated app password.
-- X API v2: text posts up to 280 Unicode code points using an OAuth 2.0 user access token with write permission.
+- X API v2: text posts up to 280 Unicode code points and bounded JPEG/PNG image posts using an OAuth 2.0 user access token with `tweet.write` and `media.write` permissions.
 - LinkedIn Posts API: text posts using the configured member/organization author URN.
 - Facebook Pages: text, image and video posts.
 - Instagram professional accounts: Feed image, Reel, Story image and Story video publishing.
@@ -51,7 +51,7 @@ Mastodon:
 - `MASTODON_VISIBILITY` — `public`, `unlisted`, `private` or `direct`; defaults to `unlisted`.
 
 X:
-- `X_USER_ACCESS_TOKEN` — OAuth 2.0 user access token with `tweet.write` scope; keep it server-side.
+- `X_USER_ACCESS_TOKEN` — OAuth 2.0 user access token with `tweet.write` and `media.write` scopes; keep it server-side. Image uploads are limited to JPEG/PNG and 8 MiB. X video upload is not included.
 
 Bluesky:
 - `BLUESKY_IDENTIFIER` — handle or account email.
@@ -94,6 +94,6 @@ A due job is claimed before the provider call. Failed or ambiguous outcomes are 
 - LinkedIn text is limited to 3000 characters by this connector.
 - Telegram and Mastodon media uploads are bounded to 8 MiB by the backend.
 - Android Firebase Storage media selection allows up to 100 MiB for Meta media URLs; Meta's own format, duration, aspect-ratio, account and API limits still apply.
-- YouTube video upload, X media upload, comment/analytics management, editing/deleting published posts, and automatic browser login are not provided.
+- YouTube video upload, X video upload, comment/analytics management, editing/deleting published posts, and automatic browser login are not provided.
 - Android image/video shares are copied into the app-private inbox and can be explicitly attached from the Social Publisher. The user still chooses the destination platform, reviews the exact post/media and confirms publishing; the share receiver never publishes automatically.
 - Never automate social website logins or store a user's social account password. Use official APIs and dedicated tokens/app passwords only.
