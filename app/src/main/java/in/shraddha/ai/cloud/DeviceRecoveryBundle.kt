@@ -287,8 +287,11 @@ object DeviceRecoveryBundle {
             val label = item.strictString("label", "")
             val kind = item.strictString("kind", "Note")
             val note = item.strictString("note", "")
-            val updatedAt = item.strictLong("updatedAt", item.strictLong("updated", System.currentTimeMillis()))
-                .takeIf { it > 0L } ?: System.currentTimeMillis()
+            val updatedAt = (if (item.has("updatedAt") && !item.isNull("updatedAt")) {
+                item.strictLong("updatedAt", 0L)
+            } else {
+                item.strictLong("updated", System.currentTimeMillis())
+            }).takeIf { it > 0L } ?: System.currentTimeMillis()
             require(id == id.trim() && ids.add(id)) { "Legacy knowledge graph contains a duplicate or malformed note ID" }
             require(label.isNotBlank() && label.length <= 160 && kind.length <= 40 && note.length <= 1_000) {
                 "Legacy knowledge graph contains an invalid note"
