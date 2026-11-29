@@ -77,7 +77,8 @@ test('X OAuth state is single-use and callback replay is rejected', async () => 
     redirectUri: 'https://shraddha.example/api/social/x/oauth/callback',
     encryptionKey: KEY, fetchImpl: async () => new Response(JSON.stringify({
       access_token: 'x-access-token-valid-abcdefghijklmnopqrstuvwxyz',
-      refresh_token: 'x-refresh-token-valid-abcdefghijklmnopqrstuvwxyz', expires_in: 3600
+      refresh_token: 'x-refresh-token-valid-abcdefghijklmnopqrstuvwxyz', expires_in: 3600,
+      scope: 'tweet.read tweet.write users.read media.write offline.access'
     }), { status: 200 })
   });
   const start = await manager.start('owner-uid-123');
