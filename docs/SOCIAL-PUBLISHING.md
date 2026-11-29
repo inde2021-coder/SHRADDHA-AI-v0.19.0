@@ -32,7 +32,7 @@ The authenticated Social Publisher supports:
 - Facebook Pages: text, image and video posts.
 - Instagram professional accounts: Feed image, Reel, Story image and Story video publishing.
 
-Every publish request requires `confirmed: true` and `preview` exactly equal to `text`. The Android Social Publisher requires a final confirmation before publishing. Platform credentials stay in backend environment secrets; never place them in the APK.
+Every publish request requires `confirmed: true` and `preview` exactly equal to `text`. The Android Social Publisher and voice tool require a final exact-preview confirmation before publishing. Voice publishing also requires an authenticated Firebase owner session and reuses a locally persisted request ID after uncertain outcomes. Platform credentials stay in backend environment secrets; never place them in the APK.
 
 ## Backend environment
 
@@ -49,6 +49,9 @@ Mastodon:
 - `MASTODON_BASE_URL` — public HTTPS instance origin only.
 - `MASTODON_ACCESS_TOKEN`
 - `MASTODON_VISIBILITY` — `public`, `unlisted`, `private` or `direct`; defaults to `unlisted`.
+
+X:
+- `X_USER_ACCESS_TOKEN` — OAuth 2.0 user access token with `tweet.write` scope; keep it server-side.
 
 Bluesky:
 - `BLUESKY_IDENTIFIER` — handle or account email.
