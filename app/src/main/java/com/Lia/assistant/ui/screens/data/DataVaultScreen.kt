@@ -535,6 +535,7 @@ fun DataVaultScreen(navController: NavController) {
                 secret = true
             )
             Text("The passphrase is never stored. SecureBackupCodec clears its CharArray after encryption/decryption.", color = colors.textTertiary, fontSize = 10.sp)
+            Text("For safety, restoring never auto-starts the microphone or wake-word listener. Re-enable them manually after checking permissions.", color = colors.textSecondary, fontSize = 10.sp)
             NovaButton(
                 text = if (isBusy) "Preparing…" else "Create Encrypted Backup",
                 onClick = {
