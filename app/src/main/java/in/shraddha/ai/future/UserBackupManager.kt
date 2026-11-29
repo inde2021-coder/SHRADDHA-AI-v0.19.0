@@ -49,12 +49,13 @@ class UserBackupManager(context: Context) {
         val prefs = app.getSharedPreferences("nova_prefs", Context.MODE_PRIVATE)
         val assistantSettings = runBlocking(Dispatchers.IO) { app.assistantDataStore.data.first() }
         val settings = JSONObject()
-            .put("userName", prefs.getString(NovaPreferences.Keys.USER_NAME, "Friend").orEmpty().take(60))
+            .put("userName", prefs.getString(NovaPreferences.Keys.USER_NAME, "Friend").orEmpty().filterNot { it.isISOControl() }.take(60))
             .put("themeMode", prefs.getString(NovaPreferences.Keys.THEME_MODE, "DARK"))
             .put("homeDesign", prefs.getString(NovaPreferences.Keys.HOME_DESIGN, ""))
             .put("reducedMotion", prefs.getBoolean(NovaPreferences.Keys.REDUCED_MOTION, false))
             .put("voiceInputEnabled", prefs.getBoolean(NovaPreferences.Keys.VOICE_INPUT_ENABLED, true))
             .put("voiceSessionEnabled", prefs.getBoolean(NovaPreferences.Keys.VOICE_SESSION_ENABLED, false))
+            .put("wakeWordEnabled", prefs.getBoolean(NovaPreferences.Keys.WAKE_WORD_ENABLED, false))
             .put("wakeWordEnabled", prefs.getBoolean(NovaPreferences.Keys.WAKE_WORD_ENABLED, false))
             .put("hasOnboarded", prefs.getBoolean(NovaPreferences.Keys.HAS_ONBOARDED, false))
             .put("responseStyle", prefs.getString(NovaPreferences.Keys.RESPONSE_STYLE, ""))
@@ -397,8 +398,8 @@ class UserBackupManager(context: Context) {
             .putString(NovaPreferences.Keys.HOME_DESIGN, settings.optString("homeDesign").filterNot { it.isISOControl() }.take(80))
             .putBoolean(NovaPreferences.Keys.REDUCED_MOTION, settings.optBoolean("reducedMotion", false))
             .putBoolean(NovaPreferences.Keys.VOICE_INPUT_ENABLED, settings.optBoolean("voiceInputEnabled", true))
-            .putBoolean(NovaPreferences.Keys.VOICE_SESSION_ENABLED, settings.optBoolean("voiceSessionEnabled", false))
-            .putBoolean(NovaPreferences.Keys.WAKE_WORD_ENABLED, settings.optBoolean("wakeWordEnabled", false))
+            .putBoolean(NovaPreferences.Keys.VOICE_SESSION_ENABLED, false) // Never auto-start microphone capture during restore.
+            .putBoolean(NovaPreferences.Keys.WAKE_WORD_ENABLED, false) // Re-enable wake word manually after reviewing permissions.
             .putBoolean(NovaPreferences.Keys.HAS_ONBOARDED, settings.optBoolean("hasOnboarded", true))
             .putString(NovaPreferences.Keys.RESPONSE_STYLE, settings.optString("responseStyle").filterNot { it.isISOControl() }.take(80))
             .putString(NovaPreferences.Keys.ORB_STYLE, orbStyle)
