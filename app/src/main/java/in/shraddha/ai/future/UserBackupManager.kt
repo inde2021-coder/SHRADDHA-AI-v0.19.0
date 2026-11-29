@@ -146,6 +146,16 @@ class UserBackupManager(context: Context) {
         val aiProvider = settings.optString("aiProvider", "GEMINI").uppercase().takeIf {
             it in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
         } ?: "GEMINI"
+        val repositoryAssistantName = settings.optString("repositoryAssistantName", assistantName)
+            .filterNot { it.isISOControl() }.trim().take(40).ifBlank { assistantName }
+        val repositoryPersonality = Personality.fromString(
+            settings.optString("repositoryPersonality", personality.name)
+        )
+        val repositoryLanguage = LanguagePreference.fromString(
+            settings.optString("repositoryLanguage", language.name)
+        )
+        val repositoryVoiceName = settings.optString("repositoryVoiceName", voiceName)
+            .filterNot { it.isISOControl() }.trim().take(80).ifBlank { voiceName }
 
         val graphJson = backup.getJSONObject("knowledgeGraph")
         val graph = KnowledgeGraph()
@@ -315,10 +325,10 @@ class UserBackupManager(context: Context) {
             .putString(NovaPreferences.Keys.AI_PROVIDER, aiProvider)
             .commit()) { "Could not restore assistant preferences" }
         runBlocking(Dispatchers.IO) {
-            PersonalityRepository.setAssistantName(app, assistantName)
-            PersonalityRepository.setPersonality(app, personality)
-            PersonalityRepository.setLanguage(app, language)
-            PersonalityRepository.setVoiceName(app, voiceName)
+            PersonalityRepository.setAssistantName(app, repositoryAssistantName)
+            PersonalityRepository.setPersonality(app, repositoryPersonality)
+            PersonalityRepository.setLanguage(app, repositoryLanguage)
+            PersonalityRepository.setVoiceName(app, repositoryVoiceName)
         }
         if (restoreMemory) {
             PersistentChatMemory.setEnabled(app, true)
