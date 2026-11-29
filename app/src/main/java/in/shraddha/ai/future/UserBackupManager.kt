@@ -483,7 +483,6 @@ class UserBackupManager(context: Context) {
             if (hasCurriculumProgress) runCatching { curriculumStore.restoreProgressFromBackup(oldCurriculumProgress).getOrThrow() }
             if (hasLearnedAppProfiles) runCatching { appProfileStore.restoreFromBackup(oldAppProfiles).getOrThrow() }
             runCatching { ReminderBootReceiver.restore(app) }
-            runCatching { restoreDailyResearchSchedule() }
             throw IllegalStateException(
                 "Backup restore failed. The app attempted to roll back all changed data; verify the current backup and local state.",
                 restoreFailure
