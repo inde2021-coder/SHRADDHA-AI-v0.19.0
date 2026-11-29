@@ -59,6 +59,7 @@ import com.Lia.assistant.ui.theme.nightSky
 import com.Lia.assistant.voice.ChatPromptBuilder
 import `in`.shraddha.ai.brain.PersonMemoryStore
 import `in`.shraddha.ai.vision.LiveEyesCameraService
+import `in`.shraddha.ai.vision.VisualContextSharingPolicy
 import `in`.shraddha.ai.future.OnlineAiConsent
 import com.Lia.assistant.voice.ShraddhaSpeechClient
 import com.Lia.assistant.voice.LanguageDetector
@@ -161,9 +162,12 @@ fun ChatScreen(
             val cloudVisualConsent = context.getSharedPreferences(
                 LiveEyesCameraService.AMBIENT_PREFS, android.content.Context.MODE_PRIVATE
             ).getBoolean(LiveEyesCameraService.PREF_CLOUD_ANALYSIS_ENABLED, false)
-            val visualObservation = if (cloudVisualConsent && OnlineAiConsent.isAllowed(context.applicationContext)) {
-                LiveEyesCameraService.getLatestObservation(context.applicationContext)
-            } else ""
+            val visualObservation = VisualContextSharingPolicy.approvedObservation(
+                cloudSceneConsent = cloudVisualConsent,
+                onlineAiConsent = OnlineAiConsent.isAllowed(context.applicationContext),
+                liveEyesActive = LiveEyesCameraService.getState(context.applicationContext) == LiveEyesCameraService.STATE_ACTIVE,
+                observation = LiveEyesCameraService.getLatestObservation(context.applicationContext)
+            )
             val visualInstruction = if (visualObservation.isNotBlank()) {
                 "\n\nCurrent Live Eyes scene observation (user enabled cloud scene analysis; captured within the last minute; may be incomplete):\n" + visualObservation
             } else ""
