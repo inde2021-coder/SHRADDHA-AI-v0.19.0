@@ -121,6 +121,7 @@ class BackupCoverageManifestTest {
             in 7..8 -> versionEightExcluded()
             9 -> versionNineExcluded()
             10 -> versionTenExcluded()
+            11 -> versionElevenExcluded()
             else -> currentExcluded()
         }
         return manifest.put("version", version)
@@ -146,8 +147,12 @@ class BackupCoverageManifestTest {
             .put("commonFields", JSONObject()))
     }
 
-    private fun currentExcluded() = versionTenExcluded().put(
+    private fun versionElevenExcluded() = versionTenExcluded().put(
         "device_specific_privacy_and_notification_consents"
+    )
+
+    private fun currentExcluded() = versionElevenExcluded().put(
+        "guardian_controls_and_learning_usage_state"
     )
 
     private fun versionTenExcluded() = versionNineExcluded().put(
