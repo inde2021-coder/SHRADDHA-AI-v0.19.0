@@ -63,6 +63,31 @@ class UniversalVisibleTaskPlannerTest {
         assertEquals("Rahul", result.steps.last().requiredContextText)
     }
 
+    @Test fun alternateSendLabelsStillRequireRecipientContext() {
+        val screen = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "rahul", "Rahul", "", "TextView", Rect(0,100,100,140), true, false, false, false
+        ))
+        val plan = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Rahul","expectedVisibleText":"Message"},
+            {"action":"TYPE_TEXT","target":"Message","value":"Hello Rahul"},
+            {"action":"CLICK_TEXT","target":"Send message now","expectedVisibleText":"Hello Rahul"}
+        ]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(plan, "WhatsApp पर Rahul को Hello Rahul भेजो", screen)
+        assertNull(result.error)
+        assertEquals("Rahul", result.steps.last().requiredContextText)
+    }
+
+    @Test fun recipientMustBeSelectedBeforeTheExactMessageIsTyped() {
+        val plan = """{"steps":[
+            {"action":"TYPE_TEXT","target":"Message","value":"Hello Rahul"},
+            {"action":"CLICK_TEXT","target":"Rahul","expectedVisibleText":"Message"},
+            {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"Hello Rahul"}
+        ]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "WhatsApp पर Rahul को Hello Rahul भेजो", snapshot
+        )
+        assertNotNull(result.error)
+    }
     @Test fun rejectsSendWithoutExplicitRecipientOrExactMessage() {
         val messagingScreen = snapshot.copy(elements = snapshot.elements + listOf(
             ScreenElement("message", "", "Message", "EditText", Rect(0,150,100,190), false, true, false, false, hintText = "Message"),
