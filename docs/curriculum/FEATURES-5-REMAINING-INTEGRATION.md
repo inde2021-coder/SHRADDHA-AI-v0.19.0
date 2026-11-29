@@ -83,3 +83,5 @@ These five feature areas remain open until implementation, UI integration, permi
 - No second uploader, Matter adapter, CAD exporter, App Builder, or task queue was created. Existing components were extended only.
 
 - OBJ import now rejects source files with more than 1,000,000 lines, individual lines over 1 MiB, and faces containing more than 4,096 vertices. These bounds stop pathological single-line and polygon inputs before large parser allocations; regression tests were added but not run.
+
+- Existing Android background-task enqueue now normalizes and allowlists output language (`AUTO`, `HI`, `EN`, `MR`, `SA`) before persisting the task; unsupported values are rejected before scheduler submission. The existing handoff screen now shows Marathi (`MR`) as an available option. Regression tests were added but not run.
