@@ -56,6 +56,11 @@ Pending:
 - Hardened Android response correlation: each pending request now records peer, creation time, source language and target language. A response is accepted only when all four match, its ID is valid, its age is within ten minutes, and its success/error payload is bounded. The pending entry is atomically consumed only after validation; a mismatched peer cannot consume another request. Added JVM policy tests for peer/language mismatch, expiry, malformed IDs and payload bounds.
 - Pending-request cleanup now removes both expired and future-dated entries (for example after a device wall-clock rollback), so invalid requests cannot occupy the 20-request capacity indefinitely. Expired/future entries are also removed when explicitly consumed.
 
+### Module 4 — local checkpoint and long-input hardening (coding update)
+- Windows IndicTrans2 now rejects symbolic links throughout the entire selected checkpoint tree, including nested tokenizer assets and weight shards, rather than checking only the top-level config and weight files.
+- Translation tokenization no longer silently truncates long input. The runtime checks the encoded sequence and returns a clear split-the-passage error above 1,024 tokens; generation uses an explicit 512-token output budget.
+- These are source changes only. No Python tests, Android builds, or model/device validation were run during this coding phase.
+
 ## Module 5 — Marathi offline ASR
 
 Implemented in source:
