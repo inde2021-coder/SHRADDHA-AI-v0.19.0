@@ -27,7 +27,7 @@ import websocket
 from PIL import Image, ImageTk
 
 from actions import execute_action
-from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, remote_action_approval_summary, claim_remote_action_id, valid_remote_action_evidence
+from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, remote_action_approval_summary, claim_remote_action_id, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
 from reconnect import reconnect_delay_ms
@@ -1446,14 +1446,8 @@ class PcCompanionApp:
             message = f"Action failed: {str(exc)[:160]}"
             self.status_var.set(message)
             if peer_id and action_id:
-                side_effect_kinds = {"akkps_workflow"}
-                side_effect_operations = {
-                    "upload_document", "upload_boundary_kml", "reopen_plot_after_boundary_upload",
-                    "fill_awd_row", "autocomplete", "add_awd_row"
-                }
-                uncertain = (
-                    action.get("kind") in side_effect_kinds and
-                    action.get("operation") in side_effect_operations
+                uncertain = remote_action_requires_uncertain_recovery(
+                    action.get("kind"), action.get("operation")
                 )
                 result_payload = {
                     "ok": False,
