@@ -30,7 +30,7 @@ import com.google.android.gms.home.matter.Matter
 import com.google.android.gms.home.matter.commissioning.CommissioningRequest
 import com.google.android.gms.home.matter.commissioning.CommissioningResult
 
-/** Native Google Play services Matter commissioning. Pairing payloads are never persisted. */
+/** Native Google Home Mobile SDK (play-services-home 16.0.0) commissioning. Pairing payloads are never persisted. */
 @Composable
 fun MatterCommissioningScreen(navController: NavController) {
     val context = LocalContext.current
