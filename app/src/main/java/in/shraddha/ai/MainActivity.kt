@@ -3146,13 +3146,13 @@ class MainActivity : AppCompatActivity() {
                                 val removed = (beforeVisible - afterVisible).take(12).joinToString(" | ").take(700)
                                 val packageChanged = before != null && after != null && before.packageName != after.packageName
                                 val verification = when {
-                                    after == null -> "OUTCOME_UNVERIFIED: screen capture unavailable"
+                                    before == null || after == null -> "OUTCOME_UNVERIFIED: before/after screen capture unavailable"
                                     packageChanged || added.isNotBlank() || removed.isNotBlank() -> "VISIBLE_UI_CHANGE_DETECTED"
                                     else -> "NO_VISIBLE_UI_CHANGE_DETECTED: action outcome is not proven"
                                 }
-                                val evidence = if (after != null) {
-                                    "$verification; accessibility_dispatch_accepted=true; app=${after.packageName.take(120)}; previous_app=${before?.packageName.orEmpty().take(120)}; added_text=$added; removed_text=$removed; current_visible_text=$visible"
-                                } else "OUTCOME_UNVERIFIED: screen observation unavailable; accessibility dispatch was accepted but the actual UI result is unknown."
+                                val evidence = if (before != null && after != null) {
+                                    "$verification; accessibility_dispatch_accepted=true; app=${after.packageName.take(120)}; previous_app=${before.packageName.take(120)}; added_text=$added; removed_text=$removed; current_visible_text=$visible"
+                                } else "OUTCOME_UNVERIFIED: both before and after screen observations are required; accessibility dispatch was accepted but the actual UI result is unknown."
                                 DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, evidence,
                                     ok = verification == "VISIBLE_UI_CHANGE_DETECTED")
                                 status.text = "Remote $kind: $verification."
