@@ -426,6 +426,77 @@ class MainBrain(
         }
     }
 
+    /**
+     * Entry point for a newly spoken/typed natural-language command after the AI planner
+     * has returned a JSON proposal. The proposal is validated against a live screen here,
+     * then converted to typed actions and sent through the same journaled Operator bridge.
+     * The caller must not send model prose directly to an Accessibility adapter.
+     */
+    @Synchronized
+    fun executeUniversalVisibleCommand(
+        userCommand: String,
+        plannerJson: String
+    ): MainBrainExecutionResult {
+        val workflowId = "visible_" + UUID.randomUUID().toString().replace("-", "")
+        if (userCommand.isBlank() || userCommand.length > 3000) {
+            return MainBrainExecutionResult.Failed(workflowId, "Natural command is empty or too long.", scheduler.snapshot())
+        }
+        val snapshot = `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.captureVisibleScreen()
+            ?: return MainBrainExecutionResult.Failed(
+                workflowId, "Live Accessibility screen is unavailable; no action was planned.", scheduler.snapshot()
+            )
+        val parsed = `in`.shraddha.ai.operator.UniversalVisibleTaskPlanner.parseAndValidate(
+            plannerJson, userCommand, snapshot
+        )
+        if (parsed.error != null || parsed.steps.isEmpty()) {
+            audit("universal_command", "plan_rejected",
+                "workflow=$workflowId; reason=${parsed.error.orEmpty().take(180)}")
+            return MainBrainExecutionResult.Failed(
+                workflowId, parsed.error ?: "Planner returned no executable steps.", scheduler.snapshot()
+            )
+        }
+        val actions = parsed.steps.mapIndexed { index, visibleStep ->
+            val typed = OperatorStep(
+                action = visibleStep.action,
+                target = visibleStep.target,
+                value = visibleStep.value,
+                expectedVisibleText = visibleStep.expectedVisibleText,
+                explicitlyAuthorizedByUser = visibleStep.explicitlyAuthorizedByUser
+            )
+            val safety = OperatorSafetyPolicy.assess(
+                typed.action.name, typed.target, typed.value,
+                typed.expectedVisibleText, typed.explicitlyAuthorizedByUser
+            )
+            PlannedOperatorAction(
+                id = "visible_step_$index",
+                title = "${typed.action}: ${typed.target.ifBlank { "current screen" }}".take(120),
+                step = typed,
+                priority = 2,
+                risk = if (safety.risk == OperatorSafetyPolicy.Risk.CONFIRM) Risk.SENSITIVE else Risk.READ_ONLY,
+                requiresApproval = safety.risk == OperatorSafetyPolicy.Risk.CONFIRM
+            )
+        }
+        return try {
+            enqueueOperatorWorkflow(
+                WorkflowRequest(
+                    id = workflowId,
+                    title = userCommand.trim().take(120),
+                    actions = actions,
+                    priority = 2
+                )
+            )
+            audit("universal_command", "validated_and_queued",
+                "workflow=$workflowId; steps=${actions.size}; package=${snapshot.packageName.take(100)}")
+            startNextWorkflow()
+        } catch (error: Exception) {
+            audit("universal_command", "queue_failed",
+                "workflow=$workflowId; reason=${error.javaClass.simpleName}")
+            MainBrainExecutionResult.Failed(
+                workflowId, error.message ?: "Universal command could not be queued.", scheduler.snapshot()
+            )
+        }
+    }
+
     /** Voice and text adapters use this same typed command boundary. */
     @Synchronized
     fun enqueueOperatorWorkflow(request: WorkflowRequest): SharedTaskScheduler.Snapshot {
