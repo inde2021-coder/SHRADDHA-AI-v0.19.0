@@ -317,6 +317,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
             }
             for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
         }
+        if (queue.isNotEmpty()) return false
         if (searchFields.size != 1) return false
         val field = searchFields.single()
         if (!field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
@@ -372,6 +373,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
             }
             for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
         }
+        if (queue.isNotEmpty()) return false
         if (candidates.size != 1) return false
         val selected = candidates.single()
         if (!expectedId.isNullOrBlank() && !expectedId.startsWith("node_")) {
