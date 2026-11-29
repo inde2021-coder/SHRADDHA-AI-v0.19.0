@@ -39,7 +39,7 @@ const apiAttempts = new Map();
 const edesyCalls = new Map();
 const edesyConfigured = () => Boolean(process.env.EDESY_STREAM_TOKEN && process.env.OPENAI_API_KEY);
 
-const AI_ROUTES = new Set(['/api/ai/gemini-live-token','/api/vision','/api/ai/providers','/api/ai/summarize','/api/chat','/api/agent/plan','/api/studio/work','/api/expert/assist','/api/agents/council','/api/agents/council/operator-plan','/api/ai/compare','/api/voice/synthesize','/api/social/publish','/api/social/schedule','/api/social/schedule/list','/api/social/schedule/cancel','/api/plugins/verify','/api/plugins/execute','/api/messages/send','/api/form/extract']);
+const AI_ROUTES = new Set(['/api/ai/gemini-live-token','/api/vision','/api/ai/providers','/api/ai/summarize','/api/chat','/api/agent/plan','/api/studio/work','/api/expert/assist','/api/agents/council','/api/agents/council/operator-plan','/api/ai/compare','/api/voice/synthesize','/api/social/publish','/api/social/schedule','/api/social/schedule/list','/api/social/schedule/cancel','/api/plugins/verify','/api/plugins/execute','/api/messages/send','/api/messages/status','/api/form/extract']);
 const gatewayAuthorized = req => Boolean(process.env.GATEWAY_TOKEN) && safeEqual(extractBearerToken(req.headers.authorization), process.env.GATEWAY_TOKEN);
 const json = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
 
@@ -477,6 +477,23 @@ const server = http.createServer(async (req, res) => {
         providerStatus: response.status || 'accepted', recipient: intent.to,
         deliveryConfirmed: ['delivered', 'read'].includes(String(response.status || '').toLowerCase())
       });
+    }
+    if (req.method === 'POST' && req.url === '/api/messages/status') {
+      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      try { await authorizedMessageSenderUid(req); }
+      catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Message sender authorization failed').slice(0, 240) }); }
+      const body = await readBody(req, 4096);
+      const requestId = typeof body?.requestId === 'string' ? body.requestId : '';
+      if (!/^[A-Za-z0-9_-]{16,80}$/.test(requestId)) return json(res, 400, { error: 'A valid requestId is required' });
+      try {
+        const { db } = getSocialAdmin();
+        const store = createDurableMessageReplayGuard({ collection: db.collection('messageSendRequests') });
+        const status = await store.getStatus(requestId);
+        if (!status) return json(res, 404, { error: 'No message request was found for this ID' });
+        return json(res, 200, { ok: true, requestId, ...status });
+      } catch (error) {
+        return json(res, 503, { error: String(error.message || 'Message status is unavailable').slice(0, 200) });
+      }
     }
     if (req.method === 'POST' && req.url === '/api/plugins/verify') {
       if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
