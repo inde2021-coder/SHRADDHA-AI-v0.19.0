@@ -1459,7 +1459,7 @@ async def run_once(args) -> None:
                     sender_id = str(message.get("fromDeviceId", ""))
                     task_id = str(message.get("requestId", ""))
                     task = message.get("task")
-                    expires_at = task.get("expiresAt") if isinstance(task, dict) else None
+                    expires_at = message.get("expiresAt")
                     if (not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", task_id) or
                         not isinstance(task, dict) or not isinstance(expires_at, (int, float)) or
                         isinstance(expires_at, bool) or not time.time() * 1000 < expires_at <= time.time() * 1000 + 15 * 60_000 or
