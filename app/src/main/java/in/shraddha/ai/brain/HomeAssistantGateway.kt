@@ -53,7 +53,7 @@ class HomeAssistantGateway(context: Context) {
                 val item = array.getJSONObject(i)
                 val entityId = item.optString("entity_id")
                 val domain = entityId.substringBefore('.', "")
-                if (domain !in ALLOWED_DOMAINS || !ENTITY_ID.matches(entityId)) return@mapNotNull null
+                if (!isSupportedEntityDomain(domain) || !ENTITY_ID.matches(entityId)) return@mapNotNull null
                 val attrs = item.optJSONObject("attributes") ?: JSONObject()
                 Entity(entityId, attrs.optString("friendly_name").ifBlank { entityId }.take(100),
                     item.optString("state").take(80), domain)
@@ -109,6 +109,8 @@ class HomeAssistantGateway(context: Context) {
             "climate" to setOf("set_temperature"),
             "cover" to setOf("open_cover", "close_cover", "stop_cover")
         )
+
+        fun isSupportedEntityDomain(domain: String): Boolean = domain in ALLOWED_DOMAINS
 
         fun normalizeBaseUrl(value: String): String {
             val uri = URI(value.trim())
