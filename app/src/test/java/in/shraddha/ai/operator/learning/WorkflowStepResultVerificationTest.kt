@@ -29,7 +29,7 @@ class WorkflowStepResultVerificationTest {
     }
 
     @Test fun emptyExpectedTextStillRequiresChangedScreen() {
-        assertEquals(WorkflowStepResultVerification.Decision.VERIFIED, assess(expectedText = "", visible = emptyList()))
+        assertEquals(WorkflowStepResultVerification.Decision.REVIEW_REQUIRED, assess(expectedText = "", visible = emptyList()))
         assertEquals(WorkflowStepResultVerification.Decision.REVIEW_REQUIRED, assess(expectedText = "", before = "same", after = "same"))
     }
 
