@@ -44,6 +44,18 @@ object AkkpsPageInventory {
         return runCatching { JSONObject(raw) }.getOrNull()
     }
 
+    /** First-level module links observed in the latest authenticated Runner inspection. */
+    fun observedRoutes(context: Context): List<AkkpsObservedRunnerRoute> {
+        val page = last(context) ?: return emptyList()
+        val modules = page.optJSONArray("modules") ?: return emptyList()
+        return (0 until modules.length()).mapNotNull { index ->
+            val item = modules.optJSONObject(index) ?: return@mapNotNull null
+            AkkpsObservedRunnerRoutePolicy.validate(
+                item.optString("label"), item.optString("path"), AkkpsWebsiteProfile.CANONICAL_URL
+            )?.copy(active = item.optBoolean("active"))
+        }.distinctBy { it.path }.take(30)
+    }
+
     /** Build the minimal field metadata allowed to leave the device for AI mapping. */
     fun aiMappingPage(module: String, fields: JSONArray): JSONObject {
         val safeFields = JSONArray()
@@ -78,11 +90,12 @@ object AkkpsPageInventory {
     private fun safeModules(source: JSONArray?): JSONArray = JSONArray().also { out ->
         for (i in 0 until minOf(source?.length() ?: 0, 30)) {
             val item = source?.optJSONObject(i) ?: continue
-            val label = item.optString("label").trim().take(80)
-            val path = safePath(item.optString("path"))
-            if (label.isNotBlank() && path.isNotBlank()) {
-                out.put(JSONObject().put("label", label).put("path", path).put("active", item.optBoolean("active")))
-            }
+            val route = AkkpsObservedRunnerRoutePolicy.validate(
+                item.optString("label").trim().take(80), item.optString("path"),
+                AkkpsWebsiteProfile.CANONICAL_URL
+            ) ?: continue
+            out.put(JSONObject().put("label", route.label).put("path", route.path)
+                .put("active", item.optBoolean("active")))
         }
     }
 
