@@ -9,77 +9,43 @@ import android.content.Context
 object PersistentChatMemory {
     private const val PREFS = "nova_prefs"
     private const val ENABLED_KEY = "remember_conversations"
-    private const val CLEAR_PENDING_KEY = "conversation_memory_clear_pending"
     private const val MAX_TURNS = 12
     private const val MAX_TURN_CHARS = 1_000
+    private val sensitiveContent = Regex(
+        "(?i)\\b(password|passcode|otp|one[- ]time code|pin|cvv|cvc|card number|account number|upi pin)\\b|पासवर्ड|पासकोड|ओटीपी|ओ टी पी|वन टाइम पासवर्ड|सुरक्षा कोड|यूपीआई पिन|पिन|सीवीवी"
+    )
+    private val longNumber = Regex("(?<!\\d)\\d{4,16}(?!\\d)")
 
     private val lock = Any()
 
-    fun isEnabled(context: Context): Boolean {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return prefs.getBoolean(ENABLED_KEY, false) && !prefs.getBoolean(CLEAR_PENDING_KEY, false)
-    }
+    fun isEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(ENABLED_KEY, false)
 
-    fun setEnabled(context: Context, enabled: Boolean) {
-        synchronized(lock) {
-            val appContext = context.applicationContext
-            val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val vault = SecureMemoryVault(appContext)
-            if (!enabled) {
-                // Persist a revocation tombstone before deleting the vault. If deletion fails,
-                // stale recap data must remain inaccessible and cannot reappear on re-enable.
-                check(prefs.edit()
-                    .putBoolean(ENABLED_KEY, false)
-                    .putBoolean(CLEAR_PENDING_KEY, true)
-                    .commit()) { "Could not save conversation-memory revocation." }
-                check(vault.clear()) {
-                    "Conversation memory deletion is pending; memory remains disabled until it succeeds."
-                }
-                check(prefs.edit().remove(CLEAR_PENDING_KEY).commit()) {
-                    "Conversation memory was cleared, but its revocation marker could not be finalized."
-                }
-            } else {
-                // A fresh opt-in must not resurrect recap content retained by an older build
-                // that only hid memory on opt-out. Clear before re-enabling from a disabled state.
-                if (prefs.getBoolean(CLEAR_PENDING_KEY, false) || !prefs.getBoolean(ENABLED_KEY, false)) {
-                    check(vault.clear()) {
-                        "Previous conversation-memory deletion is still pending; memory cannot be re-enabled."
-                    }
-                }
-                if (prefs.getBoolean(CLEAR_PENDING_KEY, false)) {
-                    check(prefs.edit().remove(CLEAR_PENDING_KEY).commit()) {
-                        "Could not finalize previous conversation-memory deletion."
-                    }
-                }
-                check(prefs.edit().putBoolean(ENABLED_KEY, true).commit()) {
-                    "Could not save conversation-memory consent."
-                }
-            }
+    fun setEnabled(context: Context, enabled: Boolean) = synchronized(lock) {
+        val app = context.applicationContext
+        if (!enabled) {
+            check(SecureMemoryVault(app).clear()) { "Could not clear encrypted conversation memory." }
         }
+        check(app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(ENABLED_KEY, enabled).commit()) { "Could not save encrypted conversation memory preference." }
     }
 
-    fun recap(context: Context): String? = synchronized(lock) {
-        if (!isEnabled(context)) return@synchronized null
-        SecureMemoryVault(context.applicationContext).load()
-            .getOrThrow().takeIf { it.isNotBlank() }
-    }
-
-    /** Prefer the consented encrypted recap for a new voice prompt; otherwise keep session context. */
-    fun promptRecap(context: Context, sessionRecap: String?): String? {
-        if (!isEnabled(context)) return sessionRecap
-        return recap(context) ?: sessionRecap
+    fun recap(context: Context): String? {
+        if (!isEnabled(context)) return null
+        return SecureMemoryVault(context.applicationContext).load()
+            .getOrNull()?.takeIf { it.isNotBlank() }
     }
 
     fun record(context: Context, role: String, text: String): Result<Unit> = runCatching {
         require(role == "User" || role == "Assistant") { "Unsupported memory role" }
         val safeText = text.trim().take(MAX_TURN_CHARS)
-        if (safeText.isEmpty()) return@runCatching
+        if (safeText.isEmpty() || sensitiveContent.containsMatchIn(safeText) ||
+            longNumber.containsMatchIn(safeText) || !isEnabled(context)) return@runCatching
         synchronized(lock) {
-            // Re-check consent inside the same lock as revocation/clear to prevent a late write.
             if (!isEnabled(context)) return@synchronized
             val vault = SecureMemoryVault(context.applicationContext)
-            // Never overwrite unreadable/corrupt encrypted data with a fresh recap.
-            val existing = vault.load().getOrThrow()
+            val existing = vault.load().getOrElse { "" }
             vault.save(mergeRecap(existing, role, safeText)).getOrThrow()
         }
     }
@@ -99,7 +65,6 @@ object PersistentChatMemory {
         }
     }
 
-    fun clear(context: Context): Boolean = synchronized(lock) {
+    fun clear(context: Context): Boolean =
         SecureMemoryVault(context.applicationContext).clear()
-    }
 }
