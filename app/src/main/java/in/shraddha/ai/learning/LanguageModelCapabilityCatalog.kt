@@ -2,7 +2,7 @@ package `in`.shraddha.ai.learning
 
 /** A licensed candidate is not the same as an integrated, evaluated or installed model. */
 object LanguageModelCapabilityCatalog {
-    enum class State { READY_TO_DOWNLOAD, CHECKSUM_BLOCKED, CANDIDATE_NOT_INTEGRATED, COMMUNITY_DATA_REQUIRED }
+    enum class State { READY_TO_DOWNLOAD, USER_IMPORT_REQUIRED, CHECKSUM_BLOCKED, CANDIDATE_NOT_INTEGRATED, COMMUNITY_DATA_REQUIRED }
     data class LanguageCapability(
         val code: String, val name: String,
         val asrCandidate: String, val asrState: State,
@@ -12,21 +12,21 @@ object LanguageModelCapabilityCatalog {
     )
     val languages = listOf(
         LanguageCapability("hi", "Hindi", "AI4Bharat IndicConformer / sherpa-onnx", State.READY_TO_DOWNLOAD,
-            "AI4Bharat IndicF5 (MIT; speaker reference consent required)", State.CANDIDATE_NOT_INTEGRATED,
+            "Piper/VITS ONNX voice pack (licensed user import)", State.USER_IMPORT_REQUIRED,
             "AI4Bharat IndicTrans2 (MIT)", State.CANDIDATE_NOT_INTEGRATED,
-            "Offline ASR runtime is integrated; download and SHA-256 verification are required. TTS/translation runtimes are not integrated."),
+            "Offline ASR runtime is integrated. Local Piper/VITS TTS runtime is integrated; import requires a licensed voice pack with per-file SHA-256 verification. Translation runtime is not integrated on Android."),
         LanguageCapability("en", "English", "sherpa-onnx NeMo FastConformer / Whisper candidate", State.CANDIDATE_NOT_INTEGRATED,
-            "Piper / other licensed voice candidate", State.CANDIDATE_NOT_INTEGRATED,
+            "Piper/VITS ONNX voice pack (licensed user import)", State.USER_IMPORT_REQUIRED,
             "IndicTrans2 English-Indic", State.CANDIDATE_NOT_INTEGRATED,
-            "Existing online English path is separate. Offline English ASR/TTS is not enabled in this Android runtime."),
+            "Offline English ASR is not enabled. Local Piper/VITS TTS can run after importing a licensed English voice pack with per-file SHA-256 verification."),
         LanguageCapability("sa", "Sanskrit", "AI4Bharat IndicConformer / sherpa-onnx", State.READY_TO_DOWNLOAD,
-            "No release-approved Sanskrit voice", State.CANDIDATE_NOT_INTEGRATED,
+            "Piper/VITS ONNX voice pack (licensed user import; specialist review)", State.USER_IMPORT_REQUIRED,
             "No validated Sanskrit translation runtime", State.CANDIDATE_NOT_INTEGRATED,
-            "Offline ASR runtime is integrated; model download and SHA-256 verification are required. Sanskrit pronunciation and TTS need specialist review."),
+            "Offline ASR runtime is integrated. Local Piper/VITS TTS runtime is integrated but requires an imported Sanskrit pack and specialist pronunciation review."),
         LanguageCapability("mr", "Marathi", "AI4Bharat IndicConformer / sherpa-onnx", State.READY_TO_DOWNLOAD,
             "AI4Bharat IndicF5 (MIT; speaker reference consent required)", State.CANDIDATE_NOT_INTEGRATED,
             "AI4Bharat IndicTrans2 (MIT)", State.CANDIDATE_NOT_INTEGRATED,
-            "Marathi ONNX and tokens have source-controlled SHA-256 pins in IndicConformerRuntime; download verifies both artifacts before inference. Device recognition quality and latency still require validation."),
+            "Marathi ASR model and token SHA-256 pins are source-controlled. Local Piper/VITS TTS requires a licensed imported pack with per-file SHA-256 verification. Device recognition and pronunciation quality still require validation."),
         LanguageCapability("pav", "Pawari/Powari", "No verified district-variety model", State.COMMUNITY_DATA_REQUIRED,
             "No consented community voice model", State.COMMUNITY_DATA_REQUIRED,
             "No reviewed parallel corpus", State.COMMUNITY_DATA_REQUIRED,
