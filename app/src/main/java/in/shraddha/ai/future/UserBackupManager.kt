@@ -447,7 +447,7 @@ class UserBackupManager(context: Context) {
             else check(PersistentChatMemory.clear(app)) { "Could not clear empty restored conversation memory." }
         } else {
             PersistentChatMemory.setEnabled(app, false)
-            PersistentChatMemory.clear(app)
+            check(PersistentChatMemory.clear(app)) { "Could not clear disabled conversation memory." }
         }
         if (hasAuditTrail) LocalAuditTrail(app).restoreExportText(auditExport).getOrThrow()
         if (hasKnowledgeDocuments) knowledgeStore.restorePersonalDocuments(restoredKnowledgeDocuments).getOrThrow()
@@ -492,10 +492,10 @@ class UserBackupManager(context: Context) {
                 if (oldMemoryEnabled) {
                     PersistentChatMemory.setEnabled(app, true)
                     if (oldMemoryRecap.isNotBlank()) PersistentChatMemory.restore(app, oldMemoryRecap).getOrThrow()
-                    else PersistentChatMemory.clear(app)
+                    else check(PersistentChatMemory.clear(app)) { "Could not restore the previous empty conversation memory." }
                 } else {
                     PersistentChatMemory.setEnabled(app, false)
-                    PersistentChatMemory.clear(app)
+                    check(PersistentChatMemory.clear(app)) { "Could not restore disabled conversation memory." }
                 }
             }
             if (hasAuditTrail) runCatching { LocalAuditTrail(app).restoreExportText(oldAudit).getOrThrow() }
