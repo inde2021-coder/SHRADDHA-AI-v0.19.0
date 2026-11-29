@@ -59,3 +59,9 @@ Android now exposes user-imported Piper/VITS voice-pack profiles for Hindi, Mara
 5. Measure peak RAM, download size, real-time factor, and battery use.
 6. Integrate translation only after bidirectional language coverage and licence review.
 7. Integrate TTS only after per-voice licence review, SHA-256 pinning, and offline playback tests.
+
+
+## 6. Imported voice-pack filesystem boundary hardening (2026-11-29)
+- Voice-pack verification now enumerates bounded entries and rejects symbolic links in the pack root, descendants, and manifest before hashing payloads.
+- Every entry's normalized absolute path must equal its canonical path and remain under the canonical approved root, preventing a pack from redirecting checksum reads to external files.
+- Runtime/build verification and targeted filesystem regression tests remain deferred until the coding phase is complete.
