@@ -59,7 +59,7 @@ Set model paths locally before starting the companion (never paste private model
 
 - `SHRADDHA_ASR_MODEL_HI`, `SHRADDHA_ASR_MODEL_MR`, `SHRADDHA_ASR_MODEL_EN`: local Sherpa-ONNX model files.
 - `SHRADDHA_ASR_TOKENS_INDIC` and `SHRADDHA_ASR_TOKENS_EN`: matching local token files.
-- `SHRADDHA_TRANSLATION_MODEL_DIR`: local IndicTrans2 checkpoint directory.
+- `SHRADDHA_TRANSLATION_MODEL_DIR`: root directory containing `en-indic/`, `indic-en/` and `indic-indic/` checkpoints; or set `SHRADDHA_TRANSLATION_EN_INDIC_MODEL_DIR`, `SHRADDHA_TRANSLATION_INDIC_EN_MODEL_DIR` and `SHRADDHA_TRANSLATION_INDIC_INDIC_MODEL_DIR` individually.
 - `SHRADDHA_INDICF5_MODEL_DIR`: local licensed IndicF5 checkpoint directory. The runtime refuses implicit model IDs, cache lookup and network downloads; the directory must exist and contain model files.
 
 The optional lab's Python unit tests are included in the PC test suite. A successful unit test does not prove that a user's GPU, model files, microphone or speaker produce acceptable inference; validate each installed model locally before relying on it.
