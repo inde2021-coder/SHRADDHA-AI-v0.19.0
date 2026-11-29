@@ -211,8 +211,8 @@ class UserBackupManager(context: Context) {
             require(id.isNotBlank() && id.length <= 120 && id == id.trim() && graphNodeIds.add(id)) {
                 "Backup contains an invalid or duplicate knowledge node ID."
             }
-            require(label.isNotBlank() && label.length <= 160 && kind.length <= 40 &&
-                note.length <= 1_000 && updatedAt > 0L) {
+            require(label.isNotBlank() && label.length <= 160 && label == label.trim() &&
+                kind.length <= 40 && kind == kind.trim() && note.length <= 1_000 && updatedAt > 0L) {
                 "Backup contains an invalid knowledge node."
             }
             graph.upsert(KnowledgeNode(id, label, kind, note, updatedAt))
@@ -224,7 +224,7 @@ class UserBackupManager(context: Context) {
             val relation = edge.strictOptionalString("relation", "")
             val toId = edge.strictOptionalString("toId", "")
             require(fromId in graphNodeIds && toId in graphNodeIds && fromId != toId &&
-                relation.isNotBlank() && relation.length <= 60) {
+                relation.isNotBlank() && relation.length <= 60 && relation == relation.trim()) {
                 "Backup contains an invalid knowledge relationship."
             }
             require(graphEdges.add(KnowledgeEdge(fromId, relation.trim(), toId))) {
@@ -278,7 +278,7 @@ class UserBackupManager(context: Context) {
                     id = item.getString("id"),
                     title = item.getString("title"),
                     sourceLabel = item.getString("sourceLabel"),
-                    sourceUri = item.optString("sourceUri").takeIf { it.isNotBlank() },
+                    sourceUri = item.strictOptionalString("sourceUri", "").takeIf { it.isNotBlank() },
                     content = item.getString("content"),
                     importedAt = item.getLong("importedAt")
                 )
@@ -294,7 +294,7 @@ class UserBackupManager(context: Context) {
             }
         } else emptyList()
         val hasProjectLabPlans = backup.has("projectLabPlans")
-        val restoredProjectPlansJson = if (hasProjectLabPlans) backup.optString("projectLabPlans") else ""
+        val restoredProjectPlansJson = if (hasProjectLabPlans) backup.strictOptionalString("projectLabPlans", "") else ""
         val hasProjectWorkflows = backup.has("projectWorkflowCheckpoints")
         val restoredProjectWorkflows = if (hasProjectWorkflows) {
             val array = backup.optJSONArray("projectWorkflowCheckpoints")
@@ -306,10 +306,10 @@ class UserBackupManager(context: Context) {
                 ProjectWorkflowSnapshot(
                     projectId = item.getString("projectId"),
                     state = ProjectWorkflowState.valueOf(item.getString("state")),
-                    currentMilestoneId = item.optString("currentMilestoneId").takeIf { it.isNotBlank() && it != "null" },
+                    currentMilestoneId = item.strictOptionalString("currentMilestoneId", "").takeIf { it.isNotBlank() && it != "null" },
                     completedMilestoneIds = (0 until completed.length()).map { completed.getString(it) },
                     updatedAt = item.getLong("updatedAt"),
-                    message = item.optString("message").take(1000),
+                    message = item.strictOptionalString("message", "").take(1000),
                     revision = item.getLong("revision")
                 )
             }
@@ -329,7 +329,7 @@ class UserBackupManager(context: Context) {
             }
         } else emptyMap()
         val hasCurriculumProgress = backup.has("curriculumProgress")
-        val restoredCurriculumProgress = if (hasCurriculumProgress) backup.optString("curriculumProgress") else ""
+        val restoredCurriculumProgress = if (hasCurriculumProgress) backup.strictOptionalString("curriculumProgress", "") else ""
         val hasOperatorWorkflowCheckpoints = backup.has("operatorWorkflowCheckpoints")
         val restoredOperatorWorkflowCheckpoints = if (hasOperatorWorkflowCheckpoints) {
             val source = backup.optJSONObject("operatorWorkflowCheckpoints")
