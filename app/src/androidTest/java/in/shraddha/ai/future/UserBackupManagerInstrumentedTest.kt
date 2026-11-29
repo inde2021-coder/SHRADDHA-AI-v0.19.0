@@ -16,6 +16,11 @@ class UserBackupManagerInstrumentedTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val nova = context.getSharedPreferences("nova_prefs", Context.MODE_PRIVATE)
         val planner = context.getSharedPreferences("shraddha_task_planner", Context.MODE_PRIVATE)
+        nova.edit().putString(
+            NovaPreferences.Keys.USER_NAME,
+            nova.getString(NovaPreferences.Keys.USER_NAME, "Friend") ?: "Friend"
+        ).commit()
+        planner.edit().putString("tasks", planner.getString("tasks", "[]") ?: "[]").commit()
         val oldNova = nova.all.toMap()
         val oldPlanner = planner.all.toMap()
         val memory = UnifiedMemoryRepository(context)
