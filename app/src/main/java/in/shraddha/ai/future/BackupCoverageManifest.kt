@@ -10,8 +10,9 @@ import org.json.JSONObject
  * never make an incomplete export look like a complete device image.
  */
 internal object BackupCoverageManifest {
-    private const val VERSION = 2
-    private const val PREVIOUS_VERSION = 1
+    private const val VERSION = 3
+    private const val PREVIOUS_VERSION = 2
+    private const val LEGACY_VERSION = 1
 
     private val included = listOf(
         "assistant_settings",
@@ -22,6 +23,7 @@ internal object BackupCoverageManifest {
         "audit_trail",
         "personal_knowledge_documents",
         "personal_knowledge_timeline_skills_and_routines",
+        "akkps_plot_boundaries_and_gps_drafts",
         "expert_studio_results",
         "project_lab_plans_and_workflows",
         "multi_agent_evidence",
@@ -32,7 +34,8 @@ internal object BackupCoverageManifest {
         "operator_workflow_checkpoints"
     )
 
-    private val versionOneIncluded = included.filterNot { it == "personal_knowledge_timeline_skills_and_routines" }
+    private val versionTwoIncluded = included.filterNot { it == "akkps_plot_boundaries_and_gps_drafts" }
+    private val versionOneIncluded = versionTwoIncluded.filterNot { it == "personal_knowledge_timeline_skills_and_routines" }
 
     private val excluded = listOf(
         "api_keys_and_authentication_secrets",
@@ -55,13 +58,17 @@ internal object BackupCoverageManifest {
             "Unsupported backup coverage manifest version."
         }
         val version = value.optInt("version", -1)
-        require(version == VERSION || version == PREVIOUS_VERSION) {
+        require(version == VERSION || version == PREVIOUS_VERSION || version == LEGACY_VERSION) {
             "Unsupported backup coverage manifest version."
         }
         require(value.opt("kind") == "user_data_backup_not_full_device_image") {
             "Backup coverage manifest kind is invalid."
         }
-        val expectedIncluded = if (version == PREVIOUS_VERSION) versionOneIncluded else included
+        val expectedIncluded = when (version) {
+            LEGACY_VERSION -> versionOneIncluded
+            PREVIOUS_VERSION -> versionTwoIncluded
+            else -> included
+        }
         require(readNames(value, "included") == expectedIncluded) {
             "Backup coverage manifest does not match the supported included data sections."
         }
