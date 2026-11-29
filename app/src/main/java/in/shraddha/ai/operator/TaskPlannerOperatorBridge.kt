@@ -79,6 +79,7 @@ class TaskPlannerOperatorBridge(
         require(step.value.length <= 1_000) { "Operator input is longer than 1,000 characters" }
         require(step.expectedVisibleText.length <= 300) { "Expected verification text is too long" }
         require(step.requiredContextText.length <= 160) { "Required live context text is too long" }
+        require(step.expectedMessageText.length <= 2_000) { "Expected message text is too long" }
         if (step.action == OperatorActionType.CLICK_TEXT &&
             step.target.trim().lowercase(java.util.Locale.ROOT).let { label -> label in setOf("send", "send message", "भेजें", "भेजो", "सेंड") || label.contains("send") || label.contains("भेज") || label.contains("सेंड") }) {
             require(step.explicitlyAuthorizedByUser && step.requiredContextText.isNotBlank()) {
