@@ -108,7 +108,7 @@ class OperatorEngine(
                 OperatorActionType.SCROLL_BACKWARD
             ) && step.expectedVisibleText.isNotBlank() && !step.explicitlyAuthorizedByUser) {
             val postconditionAlreadyVisible = before.elements.any { element ->
-                !element.password && !element.editable &&
+                !element.password &&
                     (element.text.contains(step.expectedVisibleText, true) ||
                         element.description.contains(step.expectedVisibleText, true) ||
                         element.hintText.contains(step.expectedVisibleText, true))
