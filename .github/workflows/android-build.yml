@@ -12,6 +12,7 @@ on:
       - feature/shraddha-multilingual-voice-pawari
       - audit-fixes-v0.19.1
       - redesign-v0.19.2
+      - integration/shraddha-complete-coding-v2
       - 'optimization/**'
   pull_request:
     branches:
