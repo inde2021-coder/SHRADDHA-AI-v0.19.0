@@ -131,7 +131,14 @@ fun PeopleMemoryScreen(navController: NavController) {
                             result.onSuccess {
                                 name = ""; relationship = ""; notes = ""; consent = false
                                 people = withContext(Dispatchers.IO) { store.list().getOrThrow() }
-                                status = "Person saved in encrypted device storage."
+                                allowOnlineAiContext = withContext(Dispatchers.IO) {
+                                    store.isOnlineAiContextAllowed().getOrDefault(false)
+                                }
+                                status = if (allowOnlineAiContext) {
+                                    "Person saved. Online AI sharing permission is unchanged."
+                                } else {
+                                    "Person saved in encrypted device storage. Review all-person permission again before online AI sharing."
+                                }
                             }.onFailure { status = it.message ?: "Could not save this person." }
                             busy = false
                         }
