@@ -90,6 +90,11 @@ Blocked by required external inputs:
 Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physical microphone tests and model quality evaluation remain deferred until coding scope is complete. No test-pass, build-pass, merge or deployment claim is made here.
 
 
+## Module 7 — Backup & Restore (device-specific consent boundary)
+
+- Manifest version 11 explicitly excludes per-device privacy/notification consents, including online AI context consent, Firebase push/FCM opt-ins and Android permission grants. These require fresh user review on the destination device; restoring a data backup must not silently grant consent.
+- Versions 1–10 remain accepted with their original historical coverage lists.
+
 ## Module 7 — Backup & Restore (Firebase cloud-vault boundary)
 
 - Manifest version 10 explicitly states that remote Firebase vault copies and Firebase account credentials are not part of the local portable backup. The local encrypted memory records are included; remote records remain in Firebase and are not modified by portable restore.
@@ -129,8 +134,8 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 
 ## Module 7 — Backup & Restore (coverage manifest update)
 
-- The current coverage manifest is version 10 and includes assistant/user preferences, knowledge and memory stores, Personal Knowledge timeline/skills/routines, AKKPS plot data, the offline Main Brain task queue, device people/care/task records, the AKKPS Runner capability inventory and verified common defaults, and the previously documented project/operator/curriculum sections.
-- Manifest versions 1–9 remain accepted with their original included/excluded lists; old backups without a manifest remain readable.
+- The current coverage manifest is version 11 and includes assistant/user preferences, knowledge and memory stores, Personal Knowledge timeline/skills/routines, AKKPS plot data, the offline Main Brain task queue, device people/care/task records, the AKKPS Runner capability inventory and verified common defaults, and the previously documented project/operator/curriculum sections.
+- Manifest versions 1–10 remain accepted with their original included/excluded lists; old backups without a manifest remain readable.
 - Secrets, biometrics, Android Keystore keys, live capture/permission state, downloaded models/voice packs, external app data and paired-device secrets remain excluded.
 
 ## Module 7 — Backup & Restore (offline Main Brain queue coverage)
