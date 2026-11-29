@@ -1,4 +1,4 @@
-package in.shraddha.ai.social
+package `in`.shraddha.ai.social
 
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
