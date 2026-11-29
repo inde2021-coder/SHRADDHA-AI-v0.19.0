@@ -23,6 +23,6 @@ class OfflineUniversalCommandParserTest {
 
     @Test fun rejectsOversizedAndControlCharacterTargets() {
         assertNull(OfflineUniversalCommandParser.parse("open " + "A".repeat(100)).step)
-        assertNull(OfflineUniversalCommandParser.parse("open Chrome\\u0000").step)
+        assertNull(OfflineUniversalCommandParser.parse("open Chrome" + '\u0000').step)
     }
 }
