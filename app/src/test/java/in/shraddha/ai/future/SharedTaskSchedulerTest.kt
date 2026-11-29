@@ -119,6 +119,20 @@ class SharedTaskSchedulerTest {
         assertEquals("bg_1", scheduler.claimSpecific("bg_1")?.task?.id)
     }
 
+    @Test fun adapterClaimSkipsHigherPriorityTasksOwnedByAnotherAdapter() {
+        val scheduler = SharedTaskScheduler(maxParallel = 1)
+        scheduler.submitAll(listOf(
+            SharedTaskScheduler.Task("operator_urgent", "Operator task", priority = 1),
+            SharedTaskScheduler.Task("background_ready", "Background task", priority = 2)
+        ))
+
+        val claimed = scheduler.claimReadyMatching { it.task.id.startsWith("background_") }
+
+        assertEquals(listOf("background_ready"), claimed.map { it.task.id })
+        assertEquals(SharedTaskScheduler.State.PENDING, scheduler.get("operator_urgent")?.state)
+        assertEquals(SharedTaskScheduler.State.RUNNING, scheduler.get("background_ready")?.state)
+    }
+
     @Test fun pendingForegroundTasksAreFailedClosedWithoutExecution() {
         val scheduler = SharedTaskScheduler()
         scheduler.submitAll(listOf(SharedTaskScheduler.Task("voice", "Voice tool")))
