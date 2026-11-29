@@ -124,7 +124,7 @@ test('Telegram, Mastodon and X binary publishing intents accept only supported m
   for (const platform of ['telegram', 'mastodon']) {
     const base = { platform, text: 'caption', preview: 'caption', confirmed: true, mediaBase64: Buffer.from('fake-media-bytes').toString('base64'), mimeType: 'image/jpeg', fileName: 'upload.jpg', mediaKind: 'image' };
     assert.deepEqual(validatePublishIntent(base), { platform, text: 'caption', mediaKind: 'image' });
-    assert.throws(() => validatePublishIntent({ ...base, mediaKind: 'unknown' }), /image or video/);
+    assert.throws(() => validatePublishIntent({ ...base, mediaKind: 'unknown' }), /image, video or GIF/);
     assert.throws(() => validatePublishIntent({ ...base, mediaUrl: 'https://cdn.example.com/x.jpg' }), /cannot include a public media URL/);
   }
   const xVideo = validatePublishIntent({
