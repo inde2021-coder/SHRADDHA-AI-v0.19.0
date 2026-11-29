@@ -15,7 +15,7 @@ class UniversalVisibleTaskPlannerTest {
         )
     )
     @Test fun acceptsOnlyVisibleUniqueTargetsAndLiteralUserValues() {
-        val json = """{"steps":[{"action":"TYPE_TEXT","target":"Search or type URL","value":"weather in Bhopal"},{"action":"CLICK_TEXT","target":"Search"}]}"""
+        val json = """{"steps":[{"action":"TYPE_TEXT","target":"Search or type URL","value":"weather in Bhopal"},{"action":"CLICK_TEXT","target":"Search","expectedVisibleText":"Search results"}]}"""
         val result = UniversalVisibleTaskPlanner.parseAndValidate(json, "type weather in Bhopal and press Search", snapshot)
         assertNull(result.error)
         assertEquals(2, result.steps.size)
@@ -78,7 +78,7 @@ class UniversalVisibleTaskPlannerTest {
     @Test fun allowsTargetsOnlyAfterAVisibleScreenTransitionAndRechecksAtExecution() {
         val json = """{"steps":[
             {"action":"OPEN_APP","target":"WhatsApp"},
-            {"action":"CLICK_TEXT","target":"Chats"},
+            {"action":"CLICK_TEXT","target":"Chats","expectedVisibleText":"Search"},
             {"action":"TYPE_TEXT","target":"Search","value":"Rahul"}
         ]}"""
         val result = UniversalVisibleTaskPlanner.parseAndValidate(
@@ -93,7 +93,7 @@ class UniversalVisibleTaskPlannerTest {
     @Test fun acceptsExactUserNamedFileSelectionAndReverseScroll() {
         val json = """{"steps":[
             {"action":"SELECT_FILE","target":"invoice.pdf","expectedVisibleText":"invoice.pdf"},
-            {"action":"SCROLL_BACKWARD"}
+            {"action":"SCROLL_BACKWARD","expectedVisibleText":"Older messages"}
         ]}"""
         val scrollableSnapshot = snapshot.copy(elements = snapshot.elements + ScreenElement(
             "feed", "Feed", "", "RecyclerView", Rect(0,100,300,500), false, false, true, false
@@ -127,7 +127,7 @@ class UniversalVisibleTaskPlannerTest {
 
 
     @Test fun rejectsTrailingContentAfterAValidPlan() {
-        val valid = """{"steps":[{"action":"CLICK_TEXT","target":"Search"}]}"""
+        val valid = """{"steps":[{"action":"CLICK_TEXT","target":"Search","expectedVisibleText":"Search results"}]}"""
         assertNotNull(
             UniversalVisibleTaskPlanner.parseAndValidate(
                 valid + " unexpected", "press Search", snapshot
@@ -184,7 +184,7 @@ class UniversalVisibleTaskPlannerTest {
     @Test fun typingForcesNextTargetToBeResolvedFromTheUpdatedLiveScreen() {
         val json = """{"steps":[
             {"action":"TYPE_TEXT","target":"Search or type URL","value":"Rahul"},
-            {"action":"CLICK_TEXT","target":"Rahul Sharma"}
+            {"action":"CLICK_TEXT","target":"Rahul Sharma","expectedVisibleText":"Rahul Sharma"}
         ]}"""
         val result = UniversalVisibleTaskPlanner.parseAndValidate(
             json, "type Rahul and select Rahul Sharma", snapshot
