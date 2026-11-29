@@ -66,6 +66,31 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                 .onFailure { status = "Project export failed: ${it.message}" }
         }
     }
+    val projectImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                    val output = StringBuilder()
+                    val buffer = CharArray(8192)
+                    while (true) {
+                        val count = reader.read(buffer)
+                        if (count < 0) break
+                        require(output.length + count <= 256_000) { "Project file exceeds 256 KB." }
+                        output.append(buffer, 0, count)
+                    }
+                    output.toString()
+                } ?: error("Cannot open the selected project file.")
+                AppBuilderProjectCodec.decode(raw).getOrThrow()
+            }.onSuccess { saved ->
+                projectName = saved.name
+                screenTitle = saved.screenTitle
+                packageName = saved.packageName
+                components.clear()
+                components.addAll(saved.components)
+                status = "Project imported and validated. Save locally to keep an encrypted copy."
+            }.onFailure { status = "Project import failed: ${it.localizedMessage ?: "invalid project file"}" }
+        }
+    }
     val sourceExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-kotlin")) { uri ->
         val payload = generated.getOrNull()
         if (uri != null && payload != null) {
@@ -151,6 +176,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { projectImport.launch(arrayOf("application/json", "text/json", "text/plain")) }) { Text("Import JSON") }
             OutlinedButton(onClick = {
                 val json = encoded.getOrElse { status = it.message ?: "Project validation failed."; return@OutlinedButton }
                 store.put("app_builder_project_v1", json).onSuccess { status = "Project saved in encrypted device storage." }
