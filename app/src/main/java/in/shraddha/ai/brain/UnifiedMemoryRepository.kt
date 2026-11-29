@@ -103,6 +103,35 @@ class UnifiedMemoryRepository(context: Context) {
             .sortedBy { it.key }
     }
 
+    /** Portable encrypted-backup support for device-local Personal Timeline/Skill/Routine records. */
+    fun exportLocalRecordsForBackup(): Result<List<MemoryRecord>> = runCatching {
+        local.getAllWithPrefixes(setOf("memory_")).getOrThrow()
+            .map { (storedKey, value) -> MemoryRecord(storedKey.removePrefix("memory_"), value) }
+            .also { validateBackupRecords(it).getOrThrow() }
+            .sortedBy { it.key }
+    }
+
+    fun validateBackupRecords(records: List<MemoryRecord>): Result<Unit> = runCatching {
+        require(records.size <= 100) { "Backup contains too many personal memory records." }
+        require(records.map { it.key }.distinct().size == records.size) {
+            "Backup contains duplicate personal memory keys."
+        }
+        var total = 0
+        records.forEach { record ->
+            MemorySyncPolicy.validateRecord(record.key, record.value)
+            total += record.key.length + record.value.length
+            require(total <= 250_000) { "Personal memory records exceed the backup size budget." }
+        }
+    }
+
+    /** Replaces only local memory_ records. Firebase cloud copies are never changed by portable restore. */
+    fun restoreLocalRecordsFromBackup(records: List<MemoryRecord>): Result<Unit> = runCatching {
+        validateBackupRecords(records).getOrThrow()
+        val values = records.associate { localKey(it.key) to it.value }
+        val oldKeys = local.getAllWithPrefixes(setOf("memory_")).getOrThrow().keys
+        local.putAllAndRemove(values, oldKeys - values.keys).getOrThrow()
+    }
+
     /** Explicit cloud comparison. No overwrite occurs during preview. */
     fun compareLocalAndCloud(
         key: String,
