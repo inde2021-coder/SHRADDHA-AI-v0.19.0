@@ -191,6 +191,34 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         return candidates.single().performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
 
+    private fun performObservedScroll(forward: Boolean): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
+        val candidates = mutableListOf<AccessibilityNodeInfo>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 500) {
+            val node = queue.removeFirst()
+            visited++
+            if (node.isVisibleToUser && node.isEnabled && node.isScrollable && !isSensitiveNode(node)) {
+                candidates += node
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
+        }
+        if (queue.isNotEmpty()) return false
+        val unique = candidates.distinctBy { node ->
+            val bounds = Rect().also { node.getBoundsInScreen(it) }
+            listOf(node.viewIdResourceName.orEmpty(), node.className?.toString().orEmpty(),
+                bounds.left, bounds.top, bounds.right, bounds.bottom).joinToString(":")
+        }
+        // Multiple visible scroll containers are ambiguous; do not scroll the root or guess one.
+        if (unique.size != 1) return false
+        return unique.single().performAction(
+            if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+            else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        )
+    }
+
     private fun clickByResourceId(resourceId: String): Boolean {
         val root = rootInActiveWindow ?: return false
         if (!resourceId.contains(":id/")) return false
@@ -394,8 +422,8 @@ class ShraddhaAccessibilityService : AccessibilityService() {
                 else -> false
             }
         }
-        fun scrollForward(): Boolean = active?.rootInActiveWindow?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) == true
-        fun scrollBackward(): Boolean = active?.rootInActiveWindow?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) == true
+        fun scrollForward(): Boolean = active?.performObservedScroll(true) == true
+        fun scrollBackward(): Boolean = active?.performObservedScroll(false) == true
         fun goBack(): Boolean = active?.performGlobalAction(GLOBAL_ACTION_BACK) == true
     }
 }
