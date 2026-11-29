@@ -227,7 +227,10 @@ object DeviceLinkManager {
                                     // Complete only the waiter registered for this exact peer/action ID/type.
                                     // Late, duplicate or cross-peer results are ignored by the waiter.
                                     pendingRemoteActions[actionId]?.let { pending ->
-                                        if (pending.peerId == peerId && pending.actionKind == actionKind) {
+                                        if (RemoteActionResultPolicy.matches(
+                                                pending.peerId, actionId, pending.actionKind,
+                                                peerId, actionId, actionKind
+                                            )) {
                                             pending.result = RemoteActionResult(peerId, actionId, actionKind, succeeded, resultText)
                                             pending.completed.countDown()
                                         }
