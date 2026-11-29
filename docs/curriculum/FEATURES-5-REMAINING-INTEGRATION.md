@@ -146,3 +146,5 @@ This section supersedes earlier "remaining work" bullets where they conflict wit
 - X video upload was aligned with the current X API v2 protocol: dedicated /2/media/upload/initialize, /{media_id}/append, /{media_id}/finalize paths; STATUS uses the documented command query. GIF uses the v2 simple media upload path with tweet_gif category. The in-app media payload remains capped at 8 MiB, below the platform's advertised category limits.
 - X Disconnect removes the encrypted server-side token record. Provider-side OAuth grant revocation is not invoked; remove Shraddha AI from X account connected apps for full provider revocation.
 - Verification remains pending on GitHub Actions; no merge, production deployment, or real-account publishing has been performed.
+
+- CAD preview now includes a user-controlled orbit/yaw slider; grid snapping remains optional and applies only to XYZ Move deltas. Full scene hierarchy, constraints and material authoring are still open.
