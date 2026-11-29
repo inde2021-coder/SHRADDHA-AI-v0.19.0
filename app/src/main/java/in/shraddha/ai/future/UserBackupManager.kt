@@ -206,8 +206,11 @@ class UserBackupManager(context: Context) {
         // Older v2/v3 exports remain readable; new exports carry an explicit statement
         // of what is and is not portable so users are not misled about device migration.
         if (backup.has("coverageManifest")) {
-            BackupCoverageManifest.validate(backup.optJSONObject("coverageManifest")
-                ?: error("Backup coverage manifest is malformed."))
+            BackupCoverageManifest.validatePayload(
+                backup.optJSONObject("coverageManifest")
+                    ?: error("Backup coverage manifest is malformed."),
+                backup
+            )
         }
         // Reject malformed provenance metadata before any store is inspected or mutated.
         if (backup.has("createdAt") && !backup.isNull("createdAt")) {
