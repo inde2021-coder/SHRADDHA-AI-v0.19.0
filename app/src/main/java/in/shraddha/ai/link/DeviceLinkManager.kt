@@ -13,6 +13,7 @@ import okio.ByteString
 import org.json.JSONObject
 import org.json.JSONArray
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicLong
 
 /** Authenticated relay client. Deploy behind HTTPS/WSS; never use an untrusted relay. */
@@ -108,6 +109,7 @@ object DeviceLinkManager {
     @Volatile var onFileTransferMessage: ((JSONObject) -> Unit)? = null
     @Volatile var onRemoteActionResult: ((String, String, String) -> Unit)? = null
     @Volatile var onRemoteActionEvidenceResultWithId: ((String, String, String, Boolean, String, RemoteActionEvidenceContract.Evidence?) -> Unit)? = null
+    @Volatile var onRemoteActionResultWithId: ((String, String, String, Boolean, String) -> Unit)? = null
 
     @Volatile var onE2EVerification: ((String, String) -> Unit)? = null
     private val e2eCrypto by lazy { DeviceE2ECrypto.create() }
@@ -115,6 +117,12 @@ object DeviceLinkManager {
     private val peerKeys = ConcurrentHashMap<String, PeerKeyState>()
     // Reject duplicate authenticated actions for the same peer within this process/session.
     private val remoteActionReplayGuard = RemoteActionReplayGuard()
+    data class RemoteActionResult(val peerId: String, val actionId: String, val actionKind: String, val ok: Boolean, val result: String)
+    private class PendingRemoteAction(val peerId: String, val actionKind: String) {
+        val completed = CountDownLatch(1)
+        @Volatile var result: RemoteActionResult? = null
+    }
+    private val pendingRemoteActions = ConcurrentHashMap<String, PendingRemoteAction>()
 
     data class PairedDeviceSnapshot(val id: String, val name: String, val online: Boolean, val platform: String)
     private val pairedDeviceSnapshots = ConcurrentHashMap<String, PairedDeviceSnapshot>()
@@ -280,9 +288,6 @@ object DeviceLinkManager {
                                     } else null
                                     val reportedSuccess = payload.optBoolean("ok", false)
                                     val operation = payload.optString("operation").trim()
-                                    // Only portal writes/reload verification require the shared target-state
-                                    // evidence envelope. Read-only inspection and local UI preparation must
-                                    // not be misclassified as failed merely because they have no write evidence.
                                     val evidenceRequired = actionKind == "akkps_workflow" &&
                                         RemoteActionEvidenceContract.requiresTargetEvidence(operation)
                                     val succeeded = reportedSuccess && (!evidenceRequired || evidence != null)
@@ -290,7 +295,21 @@ object DeviceLinkManager {
                                         "Windows companion reported success for $operation, but supplied no valid action-bound target-application evidence. Result remains unverified; do not retry automatically. " +
                                             payload.optString("result").take(1000)
                                     } else payload.optString("result")
+                                    pendingRemoteActions[actionId]?.let { pending ->
+                                        if (RemoteActionResultPolicy.matches(
+                                                pending.peerId, actionId, pending.actionKind,
+                                                peerId, actionId, actionKind
+                                            )) {
+                                            pending.result = RemoteActionResult(
+                                                peerId, actionId, actionKind, succeeded, resultText,
+                                                evidence, payload.optString("outcome"),
+                                                payload.optBoolean("automatic_retry", false)
+                                            )
+                                            pending.completed.countDown()
+                                        }
+                                    }
                                     onRemoteActionResult?.invoke(peerId, actionKind, resultText)
+                                    onRemoteActionResultWithId?.invoke(peerId, actionId, actionKind, succeeded, resultText)
                                     onRemoteActionEvidenceResultWithId?.invoke(peerId, actionId, actionKind, succeeded, resultText, evidence)
                                     val forwarded = JSONObject().put("type", "remote_action_result").put("fromDeviceId", peerId)
                                         .put("actionId", actionId).put("actionKind", actionKind)
@@ -744,11 +763,60 @@ object DeviceLinkManager {
     fun respondRemoteControl(requesterDeviceId: String, approved: Boolean, minutes: Int = 5): Boolean = socket?.send(JSONObject().put("type", "control_response").put("requesterDeviceId", requesterDeviceId).put("approved", approved).put("minutes", minutes.coerceIn(1, 5)).toString()) == true
     fun sendAction(targetDeviceId: String, action: JSONObject): Boolean {
         val actionId = java.util.UUID.randomUUID().toString().replace("-", "")
-        return sendEncryptedPeerMessage(targetDeviceId, "remote_action", action, actionId, -1)
+        return sendActionWithId(targetDeviceId, actionId, action)
     }
-    fun sendRemoteActionResult(targetDeviceId: String, actionId: String, actionKind: String, result: String): Boolean {
+
+    /** Send a restricted remote action with a caller-owned correlation ID. Register the
+     * matching result listener before calling this method to avoid a fast-response race. */
+    fun sendActionWithId(targetDeviceId: String, actionId: String, action: JSONObject): Boolean {
+        if (targetDeviceId.isBlank() || !actionId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
+        val kind = action.optString("kind").trim()
+        if (kind.isBlank() || kind.length > 64) return false
+        return sendEncryptedPeerMessage(targetDeviceId, "remote_action", action, actionId, -1, kind)
+    }
+    /**
+     * Dispatch one paired-PC action and wait for its authenticated, actionId-correlated result.
+     * Must be called from a worker thread, never the Android main thread. A timeout is an
+     * uncertain outcome: callers must inspect the target app before considering a retry.
+     */
+    fun sendActionAndAwaitResult(
+        targetDeviceId: String,
+        action: JSONObject,
+        timeoutMs: Long = 45000
+    ): RemoteActionResult? {
+        if (Looper.myLooper() == Looper.getMainLooper()) return null
+        if (targetDeviceId.isBlank() || timeoutMs !in 1L..60000L) return null
+        val actionKind = action.optString("kind").trim()
+        if (actionKind.isBlank() || actionKind.length > 32 || !isE2ETrusted(targetDeviceId)) return null
+        val actionId = java.util.UUID.randomUUID().toString().replace("-", "")
+        val pending = PendingRemoteAction(targetDeviceId, actionKind)
+        if (pendingRemoteActions.putIfAbsent(actionId, pending) != null) return null
+        try {
+            if (!sendActionWithId(targetDeviceId, actionId, action)) return null
+            if (!pending.completed.await(timeoutMs, TimeUnit.MILLISECONDS)) return null
+            return pending.result
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return null
+        } finally {
+            pendingRemoteActions.remove(actionId, pending)
+        }
+    }
+
+    fun sendRemoteActionResult(
+        targetDeviceId: String,
+        actionId: String,
+        actionKind: String,
+        result: String,
+        ok: Boolean = true
+    ): Boolean {
         if (!actionId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
-        return sendEncryptedPeerMessage(targetDeviceId, "remote_action_result", JSONObject().put("result", result.take(14000)), actionId, -1, actionKind.take(32))
+        if (actionKind.isBlank() || actionKind.length > 32 || result.length > 14000) return false
+        return sendEncryptedPeerMessage(
+            targetDeviceId, "remote_action_result",
+            JSONObject().put("ok", ok).put("result", result).put("action_kind", actionKind),
+            actionId, -1, actionKind
+        )
     }
     private fun sendEncryptedPeerMessage(targetDeviceId: String, kind: String, payload: JSONObject, correlationId: String, index: Int = -1, actionKind: String = "", category: String? = null): Boolean {
         val state = peerKeys[targetDeviceId] ?: return false
