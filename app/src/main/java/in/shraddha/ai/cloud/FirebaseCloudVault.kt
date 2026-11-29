@@ -39,6 +39,8 @@ class FirebaseCloudVault(private val context: Context) {
         private val appCheckInstalled = mutableSetOf<String>()
 
         private const val APP_NAME = "shraddha_cloud_vault"
+        private const val MAX_CLOUD_BACKUP_ENVELOPE_CHARS = 2_100_000
+        private const val MAX_CLOUD_STORAGE_CIPHERTEXT_BYTES = 3L * 1024 * 1024
     }
 
     private fun initialize(): FirebaseApp {
@@ -296,7 +298,9 @@ class FirebaseCloudVault(private val context: Context) {
 
     /** Uploads an encrypted recovery bundle to Firebase Storage (up to 1.4 MB plaintext). */
     fun signInAndUploadStorageBundle(email: String, password: String, bundleJson: String): Result<String> = runCatching {
-        require(bundleJson.isNotBlank() && bundleJson.length <= 1_400_000) { "Storage backup must be 1-1,400,000 characters" }
+        require(bundleJson.isNotBlank() && bundleJson.length <= MAX_CLOUD_BACKUP_ENVELOPE_CHARS) {
+            "Encrypted device backup must be 1-2,100,000 characters before cloud encryption."
+        }
         val normalizedEmail = email.trim()
         require(normalizedEmail.matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"))) { "Valid email address required" }
         require(password.length >= 8) { "Password must contain at least 8 characters" }
@@ -307,15 +311,17 @@ class FirebaseCloudVault(private val context: Context) {
             runCatching { registerStoredPushToken(app, user.uid) }
             val encrypted = encrypt(bundleJson, password)
             val bytes = encrypted.toByteArray(Charsets.UTF_8)
-            require(bytes.size <= 2 * 1024 * 1024) { "Encrypted backup exceeds the 2 MB Storage limit" }
-            val now = System.currentTimeMillis()
-            val revisionId = "backup_${now}_${UUID.randomUUID().toString().take(8)}"
-            val storagePath = "users/${user.uid}/backups/${revisionId}.enc"
-            val storage = FirebaseStorage.getInstance(app)
-            val objectRef = storage.reference.child(storagePath)
             var uploaded = false
             var metadataSaved = false
             try {
+                require(bytes.size.toLong() <= MAX_CLOUD_STORAGE_CIPHERTEXT_BYTES) {
+                    "Encrypted cloud backup exceeds the 3 MB Storage limit."
+                }
+                val now = System.currentTimeMillis()
+                val revisionId = "backup_${now}_${UUID.randomUUID().toString().take(8)}"
+                val storagePath = "users/${user.uid}/backups/${revisionId}.enc"
+                val storage = FirebaseStorage.getInstance(app)
+                val objectRef = storage.reference.child(storagePath)
                 val metadata = StorageMetadata.Builder()
                     .setContentType("application/octet-stream")
                     .setCustomMetadata("format", "AES-256-GCM/PBKDF2-SHA256-v1")
@@ -388,7 +394,7 @@ class FirebaseCloudVault(private val context: Context) {
                 "Storage backup record format is missing or unsupported."
             }
             val size = metadata.getLong("sizeBytes") ?: error("Storage backup size is missing")
-            require(size in 1..(2L * 1024 * 1024)) { "Storage backup size is invalid" }
+            require(size in 1..MAX_CLOUD_STORAGE_CIPHERTEXT_BYTES) { "Storage backup size is invalid" }
             val storageRef = FirebaseStorage.getInstance(app).reference.child(storagePath)
             val objectMetadata = storageRef.metadata.await()
             require(objectMetadata.contentType == "application/octet-stream")
@@ -397,10 +403,10 @@ class FirebaseCloudVault(private val context: Context) {
                 "Storage object timestamp does not match Firestore metadata."
             }
             require(objectMetadata.sizeBytes == size) { "Storage object metadata does not match Firestore metadata" }
-            val bytes = storageRef.getBytes(2L * 1024 * 1024).await()
+            val bytes = storageRef.getBytes(MAX_CLOUD_STORAGE_CIPHERTEXT_BYTES).await()
             try {
                 require(bytes.size.toLong() == size) { "Downloaded backup size does not match metadata" }
-                decrypt(String(bytes, Charsets.UTF_8), password)
+                decrypt(String(bytes, Charsets.UTF_8), password, MAX_CLOUD_STORAGE_ENVELOPE_CHARS)
             } finally {
                 bytes.fill(0)
             }
@@ -528,8 +534,10 @@ class FirebaseCloudVault(private val context: Context) {
         }
     }
 
-    private fun decrypt(payload: String, password: String): String {
-        require(payload.length <= 190_000) { "Encrypted backup is too large." }
+    private fun decrypt(payload: String, password: String, maxChars: Int = 190_000): String {
+        require(maxChars in 1..MAX_CLOUD_STORAGE_ENVELOPE_CHARS && payload.length <= maxChars) {
+            "Encrypted backup is too large."
+        }
         val parts = payload.split('.')
         require(parts.size == 3) { "Encrypted backup format is invalid" }
         val salt = Base64.decode(parts[0], Base64.NO_WRAP or Base64.URL_SAFE)
