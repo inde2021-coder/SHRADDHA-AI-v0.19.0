@@ -2,7 +2,7 @@ import math
 import unittest
 import time
 
-from pc_companion.protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_approval_summary, claim_remote_action_id, valid_remote_action_evidence
+from pc_companion.protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_approval_summary, claim_remote_action_id, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
 
 
 class ProtocolTests(unittest.TestCase):
@@ -288,6 +288,14 @@ class AkkpsProtocolTests(unittest.TestCase):
         self.assertFalse(valid_remote_action_evidence(evidence, evidence["action_id"], "akkps_workflow"))
         evidence["observed_at_epoch_ms"] = True
         self.assertFalse(valid_remote_action_evidence(evidence, evidence["action_id"], "akkps_workflow"))
+
+
+    def test_akkps_map_activation_is_uncertain_after_interrupted_dispatch(self):
+        self.assertTrue(remote_action_requires_uncertain_recovery("akkps_workflow", "activate_map_tool"))
+        self.assertTrue(remote_action_requires_uncertain_recovery("akkps_workflow", "upload_boundary_kml"))
+        self.assertFalse(remote_action_requires_uncertain_recovery("akkps_workflow", "inspect_map"))
+        self.assertFalse(remote_action_requires_uncertain_recovery("other", "activate_map_tool"))
+
 
 if __name__ == "__main__":
     unittest.main()
