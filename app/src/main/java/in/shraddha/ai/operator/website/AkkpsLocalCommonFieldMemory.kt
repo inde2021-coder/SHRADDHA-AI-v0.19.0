@@ -37,6 +37,38 @@ internal object AkkpsLocalCommonFieldMemory {
         prefs.edit().putString(KEY_VALUES, saved.toString()).apply()
     }
 
+    fun validateBackup(value: JSONObject): Result<Unit> = runCatching {
+        require(value.length() <= allowedKeys.size) { "AKKPS common-field backup contains too many defaults." }
+        val normalizedKeys = mutableSetOf<String>()
+        val keys = value.keys()
+        while (keys.hasNext()) {
+            val rawKey = keys.next()
+            val key = normalize(rawKey)
+            val rawValue = value.get(rawKey)
+            require(key in allowedKeys.map(::normalize)) { "AKKPS backup contains an unsupported common-field name." }
+            require(normalizedKeys.add(key)) { "AKKPS backup contains duplicate common-field names." }
+            require(rawValue is String && rawValue == rawValue.trim() &&
+                rawValue.isNotBlank() && rawValue.length <= 100 &&
+                rawValue.none { it.isISOControl() }) {
+                "AKKPS common-field value is invalid."
+            }
+        }
+    }
+
+    fun restoreSnapshot(context: Context, value: JSONObject): Result<Unit> = runCatching {
+        validateBackup(value).getOrThrow()
+        val safe = JSONObject()
+        val keys = value.keys()
+        while (keys.hasNext()) {
+            val key = normalize(keys.next())
+            safe.put(key, value.getString(key))
+        }
+        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_VALUES, safe.toString()).commit()) {
+            "Could not restore AKKPS common-field defaults."
+        }
+    }
+
     fun snapshot(context: Context): JSONObject {
         val saved = runCatching {
             JSONObject(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
