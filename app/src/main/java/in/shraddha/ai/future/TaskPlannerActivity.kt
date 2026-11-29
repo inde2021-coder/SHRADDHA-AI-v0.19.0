@@ -173,17 +173,18 @@ class TaskPlannerActivity : AppCompatActivity() {
     }
 
     private fun schedule(task: Task) {
-        val intent = Intent(this, ReminderReceiver::class.java).apply {
-            putExtra("title", task.title); putExtra("note", task.note.ifBlank { "Your scheduled task is due." })
-        }
-        val pending = PendingIntent.getBroadcast(this, task.id.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        (getSystemService(Context.ALARM_SERVICE) as AlarmManager).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, task.dueAt, pending)
+        ReminderAlarmScheduler.cancel(this, task.id)
+        ReminderAlarmScheduler.schedule(
+            this,
+            task.id,
+            task.dueAt,
+            task.title,
+            task.note.ifBlank { "Your scheduled task is due." }
+        )
     }
 
     private fun cancelReminder(task: Task) {
-        val pending = PendingIntent.getBroadcast(this, task.id.hashCode(), Intent(this, ReminderReceiver::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        (getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pending); pending.cancel()
+        ReminderAlarmScheduler.cancel(this, task.id)
     }
 
     private fun render() {
