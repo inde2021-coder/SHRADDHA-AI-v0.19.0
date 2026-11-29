@@ -137,15 +137,16 @@ class OfflineIndicVoiceSession(
                             })
                         }.onSuccess {
                             onStatus("Offline command ready • review it and tap कमांड चलाएँ to confirm")
-                            // Do not keep a hot microphone running while the user reviews
-                            // and confirms the proposed operator action.
-                            runCatching { VoiceForegroundService.stop(context) }
                         }.onFailure {
                             onStatus("Offline command recognized • open Operator to review and confirm")
                         }
                     } else {
                         onStatus("Offline command recognized • this action needs its dedicated safe confirmation flow")
                     }
+                    // Stop after every recognized command, including intents without a
+                    // deterministic local action. This prevents duplicate proposals and
+                    // avoids silently leaving the microphone hot while awaiting consent.
+                    runCatching { VoiceForegroundService.stop(context) }
                     return@launch
                 }
                 val modelPath = context.getSharedPreferences(MODEL_PREFS, Context.MODE_PRIVATE)
