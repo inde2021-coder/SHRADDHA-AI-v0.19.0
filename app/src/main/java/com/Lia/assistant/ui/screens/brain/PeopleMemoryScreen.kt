@@ -115,9 +115,9 @@ fun PeopleMemoryScreen(navController: NavController) {
                             busy = false
                         }
                     }, enabled = !busy)
-                    Text("Separately allow these notes in online AI voice context (off by default).", color = colors.textSecondary)
+                    Text("I have separate permission from every saved person (or guardian) to share their notes with online AI.", color = colors.textSecondary)
                 }
-                Text("Without this separate permission, People Memory remains on this device and is never added to cloud voice prompts.", color = colors.textSecondary)
+                Text("Off by default. Adding or editing a person turns sharing off again until you review permission for everyone.", color = colors.textSecondary)
                 NovaButton(
                     text = if (busy) "SAVING…" else "SAVE WITH CONSENT",
                     enabled = !busy && consent && name.isNotBlank(),
