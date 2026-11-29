@@ -72,7 +72,7 @@ class LiveVisualTranslationSession(
 
     companion object {
         private const val MAX_FRAME_BYTES = 2_500_000
-        private val LANGUAGES = setOf("auto", "hi", "en", "mr", "es", "fr", "de")
+        private val LANGUAGES = setOf("auto", "hi", "sa", "en", "mr", "es", "fr", "de")
     }
 }
 
