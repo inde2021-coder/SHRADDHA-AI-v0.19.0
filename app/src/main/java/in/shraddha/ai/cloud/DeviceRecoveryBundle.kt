@@ -283,7 +283,7 @@ object DeviceRecoveryBundle {
         val ids = hashSetOf<String>()
         for (index in 0 until legacy.length()) {
             val item = legacy.getJSONObject(index)
-            val id = item.optString("id").ifBlank { "legacy-$index" }
+            val id = item.strictString("id", "").ifBlank { "legacy-$index" }
             val label = item.strictString("label", "")
             val kind = item.strictString("kind", "Note")
             val note = item.strictString("note", "")
