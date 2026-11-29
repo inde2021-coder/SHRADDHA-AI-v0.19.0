@@ -8,6 +8,8 @@ import { ref as databaseRef, set as databaseSet, get as databaseGet } from "fire
 
 const projectId = "demo-shraddha-ai";
 const format = "AES-256-GCM/PBKDF2-SHA256-v1";
+const storageBackupFormat = "AES-256-GCM/PBKDF2-SHA256-v2";
+const checksum = "a".repeat(64);
 const readRules = relativePath => fs.readFileSync(new URL(relativePath, import.meta.url), "utf8");
 const deployedFirestoreRules = readRules("../firestore.rules");
 const deployedStorageRules = readRules("../storage.rules");
@@ -60,11 +62,11 @@ test("Firestore Storage metadata and FCM device records are scoped to the owner"
   }));
   await assertSucceeds(setDoc(doc(alice, "users/alice/storage_backups/backup_1770000000000_deadbeef"), {
     storagePath: "users/alice/backups/backup_1770000000000_deadbeef.enc",
-    format, updatedAt: Date.now(), sizeBytes: 128
+    format: storageBackupFormat, updatedAt: Date.now(), sizeBytes: 128, sha256: checksum
   }));
   await assertFails(setDoc(doc(alice, "users/alice/storage_backups/backup_1770000000000_deadbeef"), {
     storagePath: "users/bob/backups/backup_1770000000000_deadbeef.enc",
-    format, updatedAt: Date.now(), sizeBytes: 128
+    format: storageBackupFormat, updatedAt: Date.now(), sizeBytes: 128, sha256: checksum
   }));
 });
 
