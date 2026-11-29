@@ -77,6 +77,23 @@ class OperatorPostconditionPolicyTest {
         assertTrue(OperatorPostconditionPolicy.verify(step, before, posted))
     }
 
+    @Test fun sendRequiresOneUniqueVisibleRecipientContext() {
+        val exact = snapshot(element("Rahul", Rect(10, 10, 160, 50)))
+        assertTrue(OperatorPostconditionPolicy.hasUniqueVisibleContext(exact, "Rahul"))
+    }
+
+    @Test fun sendRecipientContextFailsClosedWhenMissingDuplicatedOrEditable() {
+        val missing = snapshot(element("Hello Rahul", Rect(10, 100, 250, 150)))
+        assertFalse(OperatorPostconditionPolicy.hasUniqueVisibleContext(missing, "Rahul"))
+        val duplicated = snapshot(
+            element("Rahul", Rect(10, 10, 160, 50)),
+            element("Rahul", Rect(10, 200, 160, 240))
+        )
+        assertFalse(OperatorPostconditionPolicy.hasUniqueVisibleContext(duplicated, "Rahul"))
+        val composerOnly = snapshot(element("Rahul", Rect(10, 10, 160, 50), editable = true))
+        assertFalse(OperatorPostconditionPolicy.hasUniqueVisibleContext(composerOnly, "Rahul"))
+        assertFalse(OperatorPostconditionPolicy.hasUniqueVisibleContext(duplicated, ""))
+    }
     @Test fun sentMessageMustLeaveComposerAndAppearAsConversationItem() {
         val before = snapshot(element("Send", Rect(0, 0, 80, 40), clickable = true))
         val step = OperatorStep(
