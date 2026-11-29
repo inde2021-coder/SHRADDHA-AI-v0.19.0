@@ -99,9 +99,8 @@ fun VisualLensScreen(navController: NavController) {
         LifecycleCameraController(context).apply {
             cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
             imageCaptureMode = ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
-            // PreviewView requires PREVIEW to be enabled alongside IMAGE_CAPTURE.
-            // Without this, capture can work while the live camera surface stays blank.
-            setEnabledUseCases(CameraController.PREVIEW or CameraController.IMAGE_CAPTURE)
+            // LifecycleCameraController keeps preview enabled automatically; capture is
+            // available through its default enabled use cases.
         }
     }
 
