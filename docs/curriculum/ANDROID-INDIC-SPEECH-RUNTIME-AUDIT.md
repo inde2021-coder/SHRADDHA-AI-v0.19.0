@@ -1,6 +1,6 @@
 # Android Indic Speech Runtime Feasibility Audit
 
-Status: Hindi/Sanskrit offline ASR implementation is code-complete on the current integration branch. Build, unit-test execution, and end-to-end Android device validation remain deliberately deferred until the full coding phase is declared complete.
+Status: Hindi, Sanskrit and Marathi offline ASR model wiring is implemented on the current integration branch. Build, unit-test execution, and end-to-end Android device validation remain deliberately deferred until the full coding phase is declared complete.
 
 ## 1. ASR runtime selected
 
@@ -8,8 +8,8 @@ Status: Hindi/Sanskrit offline ASR implementation is code-complete on the curren
 - Android API: `OfflineRecognizer` + `OfflineNemoEncDecCtcModelConfig`, matching the IndicConformer CTC exports.
 - Audio contract: mono Float32 PCM, 16 kHz.
 - Model files are downloaded to app-private storage, written as `.part`, checked against source-controlled SHA-256 pins, then installed. Unpinned artifacts are blocked.
-- Hindi and Sanskrit have pinned model digests and the shared tokenizer digest in the current implementation.
-- Marathi model digest is not yet independently pinned; its download/load remains blocked.
+- Hindi and Sanskrit use pinned model digests and the shared IndicConformer tokenizer digest.
+- Marathi uses the pinned sherpa-onnx `indic-v1` release model and its matching language-specific token file; both exact SHA-256 digests are recorded in the third-party notice and source code.
 - No model weights are bundled in the APK.
 
 Sources: sherpa-onnx Android/JitPack documentation; IndicConformer Android model card and Xet file metadata. See links in PR notes.
@@ -23,16 +23,16 @@ The Android implementation now has an explicit offline microphone pipeline:
 - A bounded two-segment decode queue prevents silent overwrite; overflow is surfaced to the user. PCM buffers are cleared after use or cancellation.
 - SHA-256 verification is cached only against file size, modification time, and the exact expected digest. The recognizer is serialized to prevent concurrent native access races.
 - Model download has progress reporting, a 350 MB per-file cap, a 100 MB free-space reserve, partial-file verification, and backup recovery for interrupted replacement.
-- Hindi/Sanskrit/English offline command proposals are normalized locally. Explicit app-launch and Home/Back commands are routed to the compact Operator review screen; no device action executes automatically. The microphone stops after a recognized command while the user reviews it.
+- Hindi/Marathi/Sanskrit offline command proposals are normalized locally. Explicit app-launch and Home/Back commands are routed to the compact Operator review screen; no device action executes automatically. The microphone stops after a recognized command while the user reviews it.
 - Model source, pinned revisions, hashes, and attribution are recorded in `app/src/main/assets/indicconformer/THIRD_PARTY_NOTICES.txt`.
 - Recognized text is stored in local chat memory and, when a verified/imported LiteRT-LM model exists, passed to LocalOfflineLlm.
 - This offline class has no network client and no cloud fallback.
 - If the ASR model is missing or not verified, the service does not start.
 - If the local text model is not imported, the transcript is shown and the app explains that a local Brain model is still required.
 
-Still pending as validation (not implementation): Android build verification, execution of the added JVM and device smoke tests, real microphone tests on Hindi/Sanskrit speakers, device memory/latency measurements, and a UI pass across lifecycle edge cases. These checks must be run only after all module coding is complete, per the project workflow.
+Still pending as validation (not implementation): Android build verification, execution of the added JVM and device smoke tests, real microphone tests on Hindi/Marathi/Sanskrit speakers, device memory/latency measurements, and a UI pass across lifecycle edge cases. These checks must be run only after all module coding is complete, per the project workflow.
 
-## 3. Translation feasibility
+## 3. Translation implementation and Android feasibility
 
 A small Android-oriented IndicTrans2 ONNX export is available as a technical candidate:
 - INT8 encoder/decoder files total about 333 MB, plus tokenizer metadata.
@@ -40,24 +40,21 @@ A small Android-oriented IndicTrans2 ONNX export is available as a technical can
 - The repository includes a Kotlin/JVM reference implementation, but this is not yet an Android integration or a validated Hindi↔Marathi/Sanskrit translator.
 - The larger general IndicTrans2 ONNX export is multi-gigabyte and is not a sensible default APK payload.
 
-Decision: do not silently wire this one-way Hindi/Tamil candidate as a general-purpose multilingual translator. A separate, explicitly selected, direction-aware Android translation runtime and per-language test corpus are required.
+Windows PC Language Lab now uses the local IndicTrans2 Transformers adapter with separate `en-indic`, `indic-en` and `indic-indic` checkpoints and supports Hindi, English, Marathi and Sanskrit tags. No network download or cloud fallback is used. Android-native offline translation remains pending; do not silently wire the one-way Hindi/Tamil candidate as a general-purpose translator.
 
-## 4. TTS feasibility
+## 4. TTS implementation and model availability
 
 sherpa-onnx supports Android VITS/Piper-style TTS. Community Indic packs demonstrate that Hindi/Marathi voices can run locally, but some available MMS voice packs are marked CC-BY-NC 4.0 (non-commercial). A different pack advertises Indic-TTS FastPitch + HiFi-GAN exports, but its per-voice model provenance and licence must be checked before redistribution.
 
 Sanskrit: no verified, appropriately licensed, device-ready voice has been selected in this audit.
 
-Decision:
-- Hindi/Marathi: technically feasible to prototype with sherpa-onnx after licence and checksum review.
-- Sanskrit: remain clearly unavailable until a verified voice pack is identified.
-- Do not replace Shraddha's configured custom voice or use Android/Google TTS as a hidden fallback.
+Android now exposes user-imported Piper/VITS voice-pack profiles for Hindi, Marathi, Sanskrit and English. The offline microphone response path selects the corresponding pack and invokes only the local sherpa-onnx runtime. The user must supply a licensed compatible pack; the repository does not claim that Marathi/Sanskrit voice weights are bundled or quality-validated. Do not replace Shraddha's configured custom voice or use Android/Google TTS as a hidden fallback.
 
 ## 5. Release gates
 
-1. Pin the Marathi ONNX model SHA-256 and verify the shared tokenizer hash against the exact pinned repository revision.
+1. Download and verify the pinned Marathi model/tokenizer artifacts on a physical Android device.
 2. Run Gradle dependency resolution and `assembleDebug` on CI.
-3. Test Hindi and Sanskrit on a real Android phone with airplane mode enabled after download.
+3. Test Hindi, Marathi and Sanskrit on a real Android phone with airplane mode enabled after model/voice-pack import.
 4. Test checksum mismatch, missing model, permission denial, service stop, and app background/foreground transitions.
 5. Measure peak RAM, download size, real-time factor, and battery use.
 6. Integrate translation only after bidirectional language coverage and licence review.
