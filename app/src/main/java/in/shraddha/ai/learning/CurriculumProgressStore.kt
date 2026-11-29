@@ -153,9 +153,9 @@ class CurriculumProgressStore(context: Context) {
             .put("completedPacks", JSONArray(state.stringSet("completedPacks").sorted()))
     }
 
-    /** Restores lesson completion while preserving this device's guardian PIN and safety limits. */
+    /** Validates lesson completion without changing guardian PINs or local safety state. */
     @Synchronized
-    fun restoreProgressFromBackup(raw: String): Result<Unit> = runCatching {
+    fun validateProgressBackup(raw: String): Result<Unit> = runCatching {
         require(raw.length <= 100_000) { "Curriculum progress backup is too large." }
         val source = JSONObject(raw)
         val verses = source.optJSONArray("completedVerses") ?: JSONArray()
@@ -176,14 +176,22 @@ class CurriculumProgressStore(context: Context) {
         val cleanPacks = linkedSetOf<String>()
         for (index in 0 until packs.length()) {
             val pack = packs.getString(index)
-            require(pack.matches(Regex("curriculum_[a-z0-9_]{3,60}"))) {
-                "Curriculum backup contains an invalid lesson pack ID."
+            require(pack.matches(Regex("curriculum_[a-z0-9_]{3,60}")) && cleanPacks.add(pack)) {
+                "Curriculum backup contains an invalid or duplicate lesson pack ID."
             }
-            require(cleanPacks.add(pack)) { "Curriculum backup contains duplicate lesson pack IDs." }
         }
+    }
+
+    /** Restores lesson completion while preserving this device's guardian PIN and safety limits. */
+    @Synchronized
+    fun restoreProgressFromBackup(raw: String): Result<Unit> = runCatching {
+        validateProgressBackup(raw).getOrThrow()
+        val source = JSONObject(raw)
+        val verses = source.optJSONArray("completedVerses") ?: JSONArray()
+        val packs = source.optJSONArray("completedPacks") ?: JSONArray()
         val state = readState()
-        state.put("completedVerses", JSONArray(cleanVerses.sorted()))
-            .put("completedPacks", JSONArray(cleanPacks.sorted()))
+        state.put("completedVerses", JSONArray((0 until verses.length()).map { verses.getString(it) }.sorted()))
+            .put("completedPacks", JSONArray((0 until packs.length()).map { packs.getString(it) }.sorted()))
         writeState(state)
     }
 
