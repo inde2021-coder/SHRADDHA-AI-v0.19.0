@@ -36,9 +36,15 @@ class PersonMemoryStore(context: Context) {
         val cleanName = name.trim()
         val cleanRelationship = relationship.trim()
         val cleanNotes = notes.trim()
-        require(cleanName.length in 1..100) { "Name must contain 1-100 characters." }
-        require(cleanRelationship.length <= 60) { "Relationship is too long." }
-        require(cleanNotes.length <= 1_000) { "Notes are limited to 1,000 characters." }
+        require(cleanName.length in 1..100 && cleanName.none { it.isISOControl() }) {
+            "Name must contain 1-100 safe characters."
+        }
+        require(cleanRelationship.length <= 60 && cleanRelationship.none { it.isISOControl() }) {
+            "Relationship must contain at most 60 safe characters."
+        }
+        require(cleanNotes.length <= 1_000 && cleanNotes.none { it.isISOControl() }) {
+            "Notes are limited to 1,000 safe characters."
+        }
         require(id.matches(Regex("[A-Za-z0-9_-]{8,64}"))) { "Invalid person record ID." }
         require(now > 0L) { "Invalid consent timestamp." }
 
