@@ -30,6 +30,26 @@ class LanguageRuntimeTests(unittest.TestCase):
         self.assertEqual(SUPPORTED_TRANSLATION["en"], "eng_Latn")
         self.assertNotIn("pav", SUPPORTED_TRANSLATION)
 
+    def test_sanskrit_translation_tag_is_supported(self):
+        self.assertEqual(SUPPORTED_TRANSLATION["sa"], "san_Deva")
+
+    def test_translation_requires_direction_specific_local_checkpoints(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("en-indic", "indic-en", "indic-indic"):
+                (root / name).mkdir()
+                (root / name / "config.json").write_text("{}", encoding="utf-8")
+            runtime = __import__("pc_companion.language_runtime", fromlist=["IndicTrans2Runtime"]).IndicTrans2Runtime(root)
+            self.assertEqual(runtime._checkpoint_dir("en-indic"), root / "en-indic")
+            self.assertEqual(runtime._checkpoint_dir("indic-en"), root / "indic-en")
+            self.assertEqual(runtime._checkpoint_dir("indic-indic"), root / "indic-indic")
+
+    def test_translation_does_not_guess_missing_direction_model(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runtime = __import__("pc_companion.language_runtime", fromlist=["IndicTrans2Runtime"]).IndicTrans2Runtime(directory)
+            with self.assertRaisesRegex(LanguageRuntimeError, "en-indic"):
+                runtime._checkpoint_dir("en-indic")
+
     def test_voice_synthesis_requires_explicit_owner_consent(self):
         with self.assertRaises(LanguageRuntimeError):
             require_reference_voice_consent(False)
