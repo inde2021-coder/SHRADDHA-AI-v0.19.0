@@ -13,6 +13,19 @@ object MemorySyncPolicy {
         require(key.matches(Regex("[a-zA-Z0-9_-]{1,64}"))) { "Invalid memory record key" }
         require(value.isNotBlank() && value.length <= 100_000) { "Memory record is empty or too large" }
     }
+
+    fun validateBackupRecords(records: List<UnifiedMemoryRepository.MemoryRecord>) {
+        require(records.size <= 100) { "Backup contains too many personal memory records." }
+        require(records.map { it.key }.distinct().size == records.size) {
+            "Backup contains duplicate personal memory keys."
+        }
+        var total = 0
+        records.forEach { record ->
+            validateRecord(record.key, record.value)
+            total += record.key.length + record.value.length
+            require(total <= 250_000) { "Personal memory records exceed the backup size budget." }
+        }
+    }
 }
 
 /**
@@ -111,18 +124,8 @@ class UnifiedMemoryRepository(context: Context) {
             .sortedBy { it.key }
     }
 
-    fun validateBackupRecords(records: List<MemoryRecord>): Result<Unit> = runCatching {
-        require(records.size <= 100) { "Backup contains too many personal memory records." }
-        require(records.map { it.key }.distinct().size == records.size) {
-            "Backup contains duplicate personal memory keys."
-        }
-        var total = 0
-        records.forEach { record ->
-            MemorySyncPolicy.validateRecord(record.key, record.value)
-            total += record.key.length + record.value.length
-            require(total <= 250_000) { "Personal memory records exceed the backup size budget." }
-        }
-    }
+    fun validateBackupRecords(records: List<MemoryRecord>): Result<Unit> =
+        runCatching { MemorySyncPolicy.validateBackupRecords(records) }
 
     /** Replaces only local memory_ records. Firebase cloud copies are never changed by portable restore. */
     fun restoreLocalRecordsFromBackup(records: List<MemoryRecord>): Result<Unit> = runCatching {
