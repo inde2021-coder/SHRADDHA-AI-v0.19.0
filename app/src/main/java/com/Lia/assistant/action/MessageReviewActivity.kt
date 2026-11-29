@@ -10,7 +10,7 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import java.util.UUID
+import java.security.MessageDigest
 import kotlinx.coroutines.runBlocking
 
 /** Non-exported final review screen. The exact recipient and full body are shown before sending. */
@@ -35,7 +35,11 @@ class MessageReviewActivity : Activity() {
             finishWithError("Message request invalid है। कोई संदेश नहीं भेजा गया।")
             return
         }
-        val requestId = UUID.randomUUID().toString().replace("-", "")
+        // Stable across screen/app restarts: identical requests reuse the same server idempotency key.
+        // The request ID is a one-way digest; it does not store the recipient or message text.
+        val requestId = MessageDigest.getInstance("SHA-256")
+            .digest((channel + "\u0000" + recipient + "\u0000" + body).toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(28, 32, 28, 24)
