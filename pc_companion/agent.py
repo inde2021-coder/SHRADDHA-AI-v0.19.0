@@ -1427,6 +1427,13 @@ class PcCompanionApp:
                 result_payload = {"ok": bool(ok), "result": str(message)[:12000]}
                 if action.get("kind") == "akkps_workflow":
                     result_payload["operation"] = str(action.get("operation", ""))[:64]
+                    if isinstance(result, dict):
+                        if result.get("outcome") in {"verified", "uncertain", "failed"}:
+                            result_payload["outcome"] = result["outcome"]
+                        if isinstance(result.get("automatic_retry"), bool):
+                            result_payload["automatic_retry"] = result["automatic_retry"]
+                        if isinstance(result.get("record_submitted"), bool):
+                            result_payload["record_submitted"] = result["record_submitted"]
                 if evidence is not None:
                     result_payload["evidence"] = evidence
                 sent = self._send_e2e_message(peer_id, "remote_action_result",
