@@ -9,7 +9,8 @@ class RemoteActionEvidenceContractTest {
         actionId: String = "0123456789abcdef01234567",
         actionKind: String = "akkps_workflow",
         before: String = "a".repeat(64),
-        after: String = "b".repeat(64)
+        after: String = "b".repeat(64),
+        evidenceKind: String = "POST_RELOAD_STATE_CONFIRMED"
     ) = JSONObject().put("evidence", JSONObject()
         .put("contract_version", 1)
         .put("action_id", actionId)
@@ -17,7 +18,7 @@ class RemoteActionEvidenceContractTest {
         .put("target_application", "https://www.akkps.ngo/runner/plots/123")
         .put("target_window", "AKKPS Runner • Plot 123")
         .put("source", "windows_browser_dom")
-        .put("kind", "POST_RELOAD_STATE_CONFIRMED")
+        .put("kind", evidenceKind)
         .put("observed_at_epoch_ms", 1795940000000L)
         .put("before_fingerprint", before)
         .put("after_fingerprint", after)
@@ -33,7 +34,6 @@ class RemoteActionEvidenceContractTest {
         assertTrue(RemoteActionEvidenceContract.requiresTargetEvidence("fill_awd_row"))
         assertTrue(RemoteActionEvidenceContract.requiresTargetEvidence("autocomplete"))
         assertFalse(RemoteActionEvidenceContract.requiresTargetEvidence("inspect_map"))
-        assertFalse(RemoteActionEvidenceContract.requiresTargetEvidence("inspect_map"))
         assertFalse(RemoteActionEvidenceContract.requiresTargetEvidence("attach_document"))
     }
 
@@ -43,6 +43,24 @@ class RemoteActionEvidenceContractTest {
         )
         assertNotNull(evidence)
         assertEquals("boundary-456", evidence?.recordId)
+    }
+
+    @Test fun acceptsUploadAndVisibleStateEvidenceKinds() {
+        val upload = RemoteActionEvidenceContract.parse(
+            payload(evidenceKind = "UPLOAD_RESPONSE_CONFIRMED"),
+            "0123456789abcdef01234567", "akkps_workflow"
+        )
+        val record = RemoteActionEvidenceContract.parse(
+            payload(evidenceKind = "RECORD_ID_CONFIRMED"),
+            "0123456789abcdef01234567", "akkps_workflow"
+        )
+        val visible = RemoteActionEvidenceContract.parse(
+            payload(evidenceKind = "VISIBLE_STATE_CHANGED"),
+            "0123456789abcdef01234567", "akkps_workflow"
+        )
+        assertNotNull(upload)
+        assertNotNull(record)
+        assertNotNull(visible)
     }
 
     @Test fun rejectsWrongActionCorrelationOrKind() {
