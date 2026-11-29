@@ -2,7 +2,7 @@
 
 ## Portable backup format
 
-- User starts export explicitly and chooses a passphrase of at least 12 characters.
+- User starts export explicitly and chooses a passphrase of 12–128 characters.
 - The portable envelope uses AES-256-GCM with a random 96-bit nonce, random 128-bit salt, PBKDF2-HMAC-SHA256 (210,000 iterations), and authenticated format metadata.
 - The passphrase is never written to the backup. Caller buffers are cleared after success or failure.
 - The encrypted payload is capped at 1.5 MB before encryption. The backup UI must keep the exported file in user-controlled storage.
