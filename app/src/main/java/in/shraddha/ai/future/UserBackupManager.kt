@@ -108,6 +108,9 @@ class UserBackupManager(context: Context) {
                 put(JSONObject().put("key", key).put("value", value))
             }
         }
+        require(appProfilesJson.toString().toByteArray(Charsets.UTF_8).size <= 350_000) {
+            "Learned app profiles exceed the backup size budget. Remove unused profiles and retry."
+        }
         require(documentsJson.toString().toByteArray(Charsets.UTF_8).size <= 900_000) {
             "Imported Personal Knowledge documents exceed the backup size budget. Remove older or larger documents and retry."
         }
