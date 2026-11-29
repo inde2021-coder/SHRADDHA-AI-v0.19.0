@@ -118,13 +118,13 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 ## Module 7 — Backup & Restore (Firebase cloud-vault boundary)
 
 - Manifest version 10 explicitly states that remote Firebase vault copies and Firebase account credentials are not part of the local portable backup. The local encrypted memory records are included; remote records remain in Firebase and are not modified by portable restore.
-- Versions 1–10 remain accepted with their exact historical included/excluded lists. No Firebase login or cloud deletion is attempted during local backup/restore.
+- Versions 1–11 remain accepted with their exact historical included/excluded lists. No Firebase login or cloud deletion is attempted during local backup/restore.
 
 ## Module 7 — Backup & Restore (device-bound external action safety)
 
 - Manifest version 9 explicitly excludes Command Execution, Operator Action and Voice Tool action journals. Their in-flight/uncertain state is tied to the original device and current external app state; copying it to another device could misrepresent whether a call, message, form submission or other side effect already occurred.
 - These journals are not replayed by backup restore. Portable workflow checkpoints remain a separate section and restore their interrupted steps as failed/review-required.
-- Versions 1–10 remain accepted with the exact historical coverage lists.
+- Versions 1–11 remain accepted with the exact historical coverage lists.
 
 ## Module 7 — Backup & Restore (AKKPS verified common defaults)
 
