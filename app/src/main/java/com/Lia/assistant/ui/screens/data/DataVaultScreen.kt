@@ -509,7 +509,7 @@ fun DataVaultScreen(navController: NavController) {
                 color = Color(0xFFFFC477), fontSize = 11.sp
             )
             Text(
-                "Included: selected preferences, assistant name, tasks, knowledge graph, active project, digital-twin settings, conversation recap, audit trail, imported Personal Knowledge documents (content and source metadata), Expert Studio saved results, Project Lab milestone plans, Project Lab workflow checkpoints, multi-agent evidence, curriculum lesson completion, learned app profiles (saved workflows are restored as data only and never auto-executed), local Personal Timeline/Skill/Routine memory records, and opt-in daily research topics.",
+                "Included: selected preferences, assistant name, tasks, knowledge graph, active project, digital-twin settings, conversation recap, audit trail, imported Personal Knowledge documents (content and source metadata), Expert Studio saved results, Project Lab milestone plans, Project Lab workflow checkpoints, multi-agent evidence, curriculum lesson completion, learned app profiles (saved workflows are restored as data only and never auto-executed), local Personal Timeline/Skill/Routine memory records (up to 100 records / 250 KB), and opt-in daily research topics.",
                 color = colors.textSecondary, fontSize = 11.sp
             )
             Text(
