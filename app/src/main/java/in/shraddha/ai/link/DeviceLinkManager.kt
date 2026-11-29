@@ -218,12 +218,17 @@ object DeviceLinkManager {
                                         RemoteActionEvidenceContract.parse(payload, actionId, actionKind)
                                     } else null
                                     val reportedSuccess = payload.optBoolean("ok", false)
-                                    val evidenceRequired = actionKind == "akkps_workflow"
+                                    val operation = payload.optString("operation").trim()
+                                    // Only portal writes/reload verification require the shared target-state
+                                    // evidence envelope. Read-only inspection and local UI preparation must
+                                    // not be misclassified as failed merely because they have no write evidence.
+                                    val evidenceRequired = actionKind == "akkps_workflow" &&
+                                        operation in setOf("upload_document", "upload_boundary_kml", "reopen_plot_after_boundary_upload")
                                     val succeeded = reportedSuccess && (!evidenceRequired || evidence != null)
                                     val resultText = if (reportedSuccess && evidenceRequired && evidence == null) {
-                                        "Windows companion reported success, but no valid target-application evidence was supplied. Result remains unverified. " +
+                                        "Windows companion reported success for $operation, but supplied no valid action-bound target-application evidence. Result remains unverified; do not retry automatically. " +
                                             payload.optString("result").take(1000)
-                                    } else payload.optString("result")
+                                    } else payload.optString("result)
                                     onRemoteActionResult?.invoke(peerId, actionKind, resultText)
                                     onRemoteActionEvidenceResultWithId?.invoke(peerId, actionId, actionKind, succeeded, resultText, evidence)
                                     val forwarded = JSONObject().put("type", "remote_action_result").put("fromDeviceId", peerId)
