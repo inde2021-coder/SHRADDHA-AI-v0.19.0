@@ -25,17 +25,22 @@ import java.util.Calendar
 object ReminderAlarmScheduler {
     fun schedule(context: Context, taskId: Long, dueAt: Long, title: String, note: String) {
         require(taskId > 0L && dueAt > 0L) { "Reminder identity and due time must be positive." }
+        val pending = pendingIntent(context, taskId, title, note)
+        (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager)
+            .setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, dueAt, pending)
+    }
+
+    internal fun pendingIntent(context: Context, taskId: Long, title: String, note: String): PendingIntent {
+        require(taskId > 0L) { "Reminder identity must be positive." }
         val intent = Intent(context, ReminderReceiver::class.java).apply {
             data = Uri.parse("shraddha-ai://reminder/$taskId")
             putExtra("title", title.take(100))
             putExtra("note", note.take(500))
         }
-        val pending = PendingIntent.getBroadcast(
+        return PendingIntent.getBroadcast(
             context, 0, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager)
-            .setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, dueAt, pending)
     }
 
     fun cancel(context: Context, taskId: Long) {
@@ -48,11 +53,7 @@ object ReminderAlarmScheduler {
         )
         alarm.cancel(legacy)
         legacy.cancel()
-        val current = PendingIntent.getBroadcast(
-            context, 0,
-            Intent(context, ReminderReceiver::class.java).setData(Uri.parse("shraddha-ai://reminder/$taskId")),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val current = pendingIntent(context, taskId, "", "")
         alarm.cancel(current)
         current.cancel()
     }
