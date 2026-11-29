@@ -47,8 +47,24 @@ export function createDurableMessageReplayGuard({ collection, now = () => Date.n
       });
     },
 
-    async markSent(requestId, fingerprint) {
-      return this._mark(requestId, fingerprint, 'sent', ttlMs);
+    async markSent(requestId, fingerprint, providerMessageId = '') {
+      return this._mark(requestId, fingerprint, 'sent', ttlMs,
+        providerMessageId ? { providerMessageId } : {});
+    },
+
+    async recordProviderStatus(providerMessageId, status, errorCode = '') {
+      if (typeof providerMessageId !== 'string' || !/^SM[0-9a-f]{32}$/i.test(providerMessageId) ||
+          !['accepted', 'queued', 'sending', 'sent', 'delivered', 'read', 'undelivered', 'failed'].includes(status) ||
+          (errorCode && !/^\\d{1,10}$/.test(errorCode))) return false;
+      const snapshot = await collection.where('providerMessageId', '==', providerMessageId).limit(1).get();
+      if (snapshot.empty) return false;
+      const doc = snapshot.docs[0];
+      await doc.ref.update({
+        providerStatus: status,
+        providerErrorCode: errorCode || null,
+        providerStatusUpdatedAt: now()
+      });
+      return true;
     },
 
     async markUnknown(requestId, fingerprint) {
@@ -59,12 +75,12 @@ export function createDurableMessageReplayGuard({ collection, now = () => Date.n
       return this._mark(requestId, fingerprint, 'failed', Math.min(ttlMs, DEFINITE_FAILURE_TTL_MS));
     },
 
-    async _mark(requestId, fingerprint, state, retentionMs) {
+    async _mark(requestId, fingerprint, state, retentionMs, extra = {}) {
       const ref = referenceFor(requestId);
       return collection.firestore.runTransaction(async tx => {
         const snapshot = await tx.get(ref);
         if (!snapshot.exists || snapshot.data()?.fingerprint !== fingerprint) return false;
-        tx.update(ref, { state, updatedAt: now(), expiresAt: new Date(now() + retentionMs) });
+        tx.update(ref, { state, updatedAt: now(), expiresAt: new Date(now() + retentionMs), ...extra });
         return true;
       });
     }
