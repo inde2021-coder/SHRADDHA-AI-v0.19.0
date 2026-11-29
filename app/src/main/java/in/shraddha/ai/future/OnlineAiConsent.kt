@@ -15,8 +15,12 @@ object OnlineAiConsent {
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getBoolean(KEY_ALLOW_ONLINE_AI, false)
 
-    /** Persist consent synchronously so revocation is visible before active cloud work is stopped. */
+    /** Serialize consent changes with every cloud request registration. */
     fun setAllowed(context: Context, allowed: Boolean): Boolean =
+        OnlineAiRequestRegistry.updateConsent(context.applicationContext, allowed)
+
+    /** Internal persistence primitive; caller must hold OnlineAiRequestRegistry's lock. */
+    internal fun persistAllowed(context: Context, allowed: Boolean): Boolean =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_ALLOW_ONLINE_AI, allowed).commit()
 
