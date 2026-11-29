@@ -128,13 +128,17 @@ object ShraddhaSpeechClient {
             done(Result.failure(IllegalStateException("Online AI consent was revoked before speech synthesis.")))
             return
         }
-        http.newCall(request).enqueue(object : Callback {
+        val call = http.newCall(request)
+        runCatching { `in`.shraddha.ai.future.OnlineAiRequestRegistry.register(context, call) }
+            .onFailure { done(Result.failure(it)); return }
+        call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
+                `in`.shraddha.ai.future.OnlineAiRequestRegistry.unregister(call)
                 done(Result.failure(e))
             }
 
             override fun onResponse(call: Call, response: Response) {
-                response.use {
+                try { response.use {
                     if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)) {
                         done(Result.failure(IllegalStateException("Online AI consent was revoked while speech synthesis was running. Audio was discarded.")))
                         return
@@ -155,6 +159,8 @@ object ShraddhaSpeechClient {
                         return
                     }
                     done(Result.success(bytes))
+                } } finally {
+                    `in`.shraddha.ai.future.OnlineAiRequestRegistry.unregister(call)
                 }
             }
         })
