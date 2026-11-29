@@ -4,20 +4,28 @@ import android.content.Context
 import okhttp3.Call
 import java.util.concurrent.ConcurrentHashMap
 
-/** Tracks synchronous cloud calls so consent revocation can cancel them immediately. */
+/** Tracks cloud HTTP calls so consent revocation can cancel in-flight requests. */
 object OnlineAiRequestRegistry {
     private val lock = Any()
     private val active = ConcurrentHashMap.newKeySet<Call>()
 
-    fun <T> execute(context: Context, call: Call, block: (Call) -> T): T {
+    fun register(context: Context, call: Call) {
         synchronized(lock) {
             OnlineAiConsent.requireAllowed(context)
             active.add(call)
         }
+    }
+
+    fun unregister(call: Call) {
+        synchronized(lock) { active.remove(call) }
+    }
+
+    fun <T> execute(context: Context, call: Call, block: (Call) -> T): T {
+        register(context, call)
         try {
             return block(call)
         } finally {
-            synchronized(lock) { active.remove(call) }
+            unregister(call)
         }
     }
 
