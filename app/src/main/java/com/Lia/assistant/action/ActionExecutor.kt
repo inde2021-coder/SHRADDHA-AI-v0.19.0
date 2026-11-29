@@ -15,6 +15,8 @@ import `in`.shraddha.ai.operator.CommandReferenceResolution
 import `in`.shraddha.ai.operator.CommandFollowUpContextRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.tasks.await
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import org.json.JSONArray
@@ -903,9 +905,22 @@ object ActionExecutor {
 
     private suspend fun publishSocialPost(baseUrl: String, gatewayToken: String, platform: String, exactText: String): Result<String> =
         suspendCancellableCoroutine { continuation ->
+            val firebaseUser = FirebaseAuth.getInstance().currentUser
+                ?: run {
+                    continuation.resume(Result.failure(IllegalStateException("Sign in to the authorized Firebase owner account before social publishing.")))
+                    return@suspendCancellableCoroutine
+                }
+            val firebaseIdToken = try {
+                firebaseUser.getIdToken(false).await().token
+                    ?: throw IllegalStateException("Could not obtain Firebase owner authentication token.")
+            } catch (error: Exception) {
+                continuation.resume(Result.failure(error))
+                return@suspendCancellableCoroutine
+            }
             DeviceLinkManager.publishSocialPost(
                 baseUrl, gatewayToken, platform, exactText,
                 userConfirmed = true, confirmedPlatform = platform, confirmedText = exactText,
+                firebaseIdToken = firebaseIdToken,
                 onCall = { request -> continuation.invokeOnCancellation { request.cancel() } }
             ) { response ->
                 if (continuation.isActive) continuation.resume(response)
