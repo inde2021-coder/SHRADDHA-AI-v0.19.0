@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import `in`.shraddha.ai.brain.PersistentChatMemory
 import `in`.shraddha.ai.brain.LocalKnowledgeDocumentStore
 import `in`.shraddha.ai.learning.CurriculumProgressStore
+import `in`.shraddha.ai.operator.learning.AppProfileStore
+import `in`.shraddha.ai.operator.learning.AppTrainingProfile
 import com.Lia.assistant.data.LanguagePreference
 import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.data.Personality
@@ -99,6 +101,8 @@ class UserBackupManager(context: Context) {
         }
         val councilEvidence = CouncilEvidenceStore(app).exportForBackup().getOrThrow()
         val curriculumProgress = CurriculumProgressStore(app).exportProgressForBackup().toString()
+        val appProfiles = AppProfileStore(app).exportForBackup().getOrThrow()
+        val appProfilesJson = JSONArray().apply { appProfiles.forEach { put(it.toJson()) } }
         val councilJson = JSONArray().apply {
             councilEvidence.toSortedMap().forEach { (key, value) ->
                 put(JSONObject().put("key", key).put("value", value))
@@ -128,6 +132,7 @@ class UserBackupManager(context: Context) {
             .put("projectWorkflowCheckpoints", workflowJson)
             .put("multiAgentEvidence", councilJson)
             .put("curriculumProgress", curriculumProgress)
+            .put("learnedAppProfiles", appProfilesJson)
         val serialized = payload.toString()
         require(serialized.toByteArray(Charsets.UTF_8).size <= 1_400_000) {
             "Complete backup exceeds the portable backup size limit. Remove older knowledge documents or evidence and retry."
@@ -291,6 +296,15 @@ class UserBackupManager(context: Context) {
         } else emptyMap()
         val hasCurriculumProgress = backup.has("curriculumProgress")
         val restoredCurriculumProgress = if (hasCurriculumProgress) backup.optString("curriculumProgress") else ""
+        val hasLearnedAppProfiles = backup.has("learnedAppProfiles")
+        val restoredAppProfiles = if (hasLearnedAppProfiles) {
+            val array = backup.optJSONArray("learnedAppProfiles")
+                ?: error("Learned app profiles backup section is malformed.")
+            require(array.length() <= 100) { "Backup contains too many learned app profiles." }
+            (0 until array.length()).map { index ->
+                AppTrainingProfile.fromJson(array.getJSONObject(index))
+            }
+        } else emptyList()
 
         // Validate every optional encrypted section before changing any user data.
         val knowledgeStore = LocalKnowledgeDocumentStore(app)
@@ -299,6 +313,8 @@ class UserBackupManager(context: Context) {
         val workflowStore = ProjectWorkflowStore(app)
         val councilStore = CouncilEvidenceStore(app)
         val curriculumStore = CurriculumProgressStore(app)
+        val appProfileStore = AppProfileStore(app)
+        if (hasLearnedAppProfiles) appProfileStore.validateBackupProfiles(restoredAppProfiles).getOrThrow()
         if (hasKnowledgeDocuments) knowledgeStore.validatePersonalDocuments(restoredKnowledgeDocuments).getOrThrow()
         if (hasExpertResults) expertLibrary.validateBackupEntries(restoredExpertEntries).getOrThrow()
         if (hasProjectLabPlans) projectPlans.validateJsonBackup(restoredProjectPlansJson).getOrThrow()
@@ -341,6 +357,7 @@ class UserBackupManager(context: Context) {
         val oldProjectWorkflows = if (hasProjectWorkflows) workflowStore.exportForBackup().getOrThrow() else emptyList()
         val oldCouncilEvidence = if (hasCouncilEvidence) councilStore.exportForBackup().getOrThrow() else emptyMap()
         val oldCurriculumProgress = if (hasCurriculumProgress) curriculumStore.exportProgressForBackup().toString() else ""
+        val oldAppProfiles = if (hasLearnedAppProfiles) appProfileStore.exportForBackup().getOrThrow() else emptyList()
 
         try {
         PersistentKnowledgeGraph(app).save(graph).getOrThrow()
@@ -408,6 +425,7 @@ class UserBackupManager(context: Context) {
         }
         if (hasCouncilEvidence) councilStore.restoreFromBackup(restoredCouncilEvidence).getOrThrow()
         if (hasCurriculumProgress) curriculumStore.restoreProgressFromBackup(restoredCurriculumProgress).getOrThrow()
+        if (hasLearnedAppProfiles) appProfileStore.restoreFromBackup(restoredAppProfiles).getOrThrow()
         ReminderBootReceiver.restore(app)
         LocalAuditTrail(app).append("backup_restore", "completed", "encrypted user-selected backup")
         } catch (restoreFailure: Exception) {
@@ -444,6 +462,7 @@ class UserBackupManager(context: Context) {
             if (hasProjectWorkflows) runCatching { workflowStore.restoreFromBackup(oldProjectWorkflows).getOrThrow() }
             if (hasCouncilEvidence) runCatching { councilStore.restoreFromBackup(oldCouncilEvidence).getOrThrow() }
             if (hasCurriculumProgress) runCatching { curriculumStore.restoreProgressFromBackup(oldCurriculumProgress).getOrThrow() }
+            if (hasLearnedAppProfiles) runCatching { appProfileStore.restoreFromBackup(oldAppProfiles).getOrThrow() }
             runCatching { ReminderBootReceiver.restore(app) }
             throw IllegalStateException(
                 "Backup restore failed. The app attempted to roll back all changed data; verify the current backup and local state.",
