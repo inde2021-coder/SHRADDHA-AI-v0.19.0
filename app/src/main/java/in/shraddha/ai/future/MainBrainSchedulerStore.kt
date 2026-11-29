@@ -88,6 +88,62 @@ class MainBrainSchedulerStore(context: Context) {
         }
     }
 
+    /** Portable export of offline task metadata; device encryption keys are never exported. */
+    @Synchronized
+    fun exportForBackup(): Result<JSONArray> = runCatching {
+        JSONArray().apply {
+            load().forEach { item ->
+                put(JSONObject()
+                    .put("id", item.task.id)
+                    .put("title", item.task.title)
+                    .put("dependsOn", JSONArray().apply { item.task.dependsOn.sorted().forEach { put(it) } })
+                    .put("priority", item.task.priority)
+                    .put("payload", item.task.payload)
+                    .put("state", item.state.name)
+                    .put("submittedOrder", item.submittedOrder)
+                    .put("error", item.error ?: JSONObject.NULL))
+            }
+        }
+    }
+
+    @Synchronized
+    fun validateBackup(value: JSONArray): Result<List<SharedTaskScheduler.Snapshot>> = runCatching {
+        require(value.length() <= 200) { "Offline task backup exceeds the task limit." }
+        val snapshots = (0 until value.length()).map { index ->
+            val item = value.getJSONObject(index)
+            val dependencies = item.getJSONArray("dependsOn")
+            require(dependencies.length() <= 50) { "Offline task has too many dependencies." }
+            val dependencyIds = (0 until dependencies.length()).map { dependencies.getString(it) }
+            require(dependencyIds.distinct().size == dependencyIds.size) { "Offline task contains duplicate dependencies." }
+            val savedState = SharedTaskScheduler.State.valueOf(item.getString("state"))
+            val interrupted = savedState == SharedTaskScheduler.State.RUNNING
+            SharedTaskScheduler.Snapshot(
+                task = SharedTaskScheduler.Task(
+                    id = item.getString("id"),
+                    title = item.getString("title"),
+                    dependsOn = dependencyIds.toSet(),
+                    priority = item.getInt("priority"),
+                    payload = item.optString("payload")
+                ),
+                state = if (interrupted) SharedTaskScheduler.State.FAILED else savedState,
+                submittedOrder = item.getLong("submittedOrder"),
+                error = if (interrupted) {
+                    "Process stopped during execution; action was not replayed. Review and enqueue again."
+                } else item.optString("error").takeIf { it.isNotBlank() && it != "null" }
+            )
+        }
+        val validator = SharedTaskScheduler()
+        validator.restore(snapshots)
+        validator.snapshot()
+    }
+
+    @Synchronized
+    fun restoreFromBackup(value: JSONArray): Result<Unit> = runCatching {
+        val validator = SharedTaskScheduler()
+        validator.restore(validateBackup(value).getOrThrow())
+        save(validator.snapshot())
+    }
+
     private fun encrypt(clear: ByteArray): ByteArray {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
