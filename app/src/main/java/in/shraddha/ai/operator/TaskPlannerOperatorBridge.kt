@@ -47,7 +47,8 @@ class TaskPlannerOperatorBridge(
             validateOperatorStep(action.step)
             val safety = OperatorSafetyPolicy.assess(
                 action.step.action.name, action.step.target, action.step.value,
-                action.step.expectedVisibleText, action.step.explicitlyAuthorizedByUser
+                action.step.expectedVisibleText, action.step.explicitlyAuthorizedByUser,
+                action.step.requiredContextText
             )
             require(safety.risk != OperatorSafetyPolicy.Risk.BLOCK) {
                 "Operator plan contains an action blocked by safety policy: ${safety.reason}"
