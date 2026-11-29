@@ -88,11 +88,12 @@ object SocialPublishingClient {
 
     /** Encodes bounded Telegram/Mastodon media for the backend's validated 8 MiB upload path. */
     suspend fun encodeBinaryMedia(context: Context, uri: Uri, platform: String, mediaKind: String): JSONObject = withContext(Dispatchers.IO) {
-        require(platform == "telegram" || platform == "mastodon") { "Binary media is supported only for Telegram and Mastodon." }
+        require(platform in setOf("telegram", "mastodon", "x")) { "Binary media is supported only for Telegram, Mastodon and X." }
         val mime = context.contentResolver.getType(uri)?.lowercase() ?: error("The selected file has no recognized MIME type.")
         val allowed = when (platform) {
             "telegram" -> if (mediaKind == "image") setOf("image/jpeg", "image/png") else if (mediaKind == "video") setOf("video/mp4") else emptySet()
             "mastodon" -> if (mediaKind == "image") setOf("image/jpeg", "image/png", "image/webp") else if (mediaKind == "video") setOf("video/mp4", "video/quicktime") else emptySet()
+            "x" -> if (mediaKind == "image") setOf("image/jpeg", "image/png") else emptySet()
             else -> emptySet()
         }
         require(mime in allowed) { "Choose a supported image or video file." }
@@ -159,12 +160,13 @@ object SocialPublishingClient {
 
     /** Prepare a bounded shared inbox file for Telegram/Mastodon binary publishing. */
     suspend fun encodeSharedBinaryMediaFile(file: File, platform: String, mediaKind: String): JSONObject = withContext(Dispatchers.IO) {
-        require(platform == "telegram" || platform == "mastodon") { "Binary media is supported only for Telegram and Mastodon." }
+        require(platform in setOf("telegram", "mastodon", "x")) { "Binary media is supported only for Telegram, Mastodon and X." }
         require(file.isFile && file.length() in 1L..(8L * 1024L * 1024L)) { "Telegram and Mastodon media uploads are limited to 8 MiB." }
         val mime = mimeTypeForSharedFile(file)
         val allowed = when (platform) {
             "telegram" -> if (mediaKind == "image") setOf("image/jpeg", "image/png") else if (mediaKind == "video") setOf("video/mp4") else emptySet()
-            else -> if (mediaKind == "image") setOf("image/jpeg", "image/png", "image/webp") else if (mediaKind == "video") setOf("video/mp4", "video/quicktime") else emptySet()
+            "mastodon" -> if (mediaKind == "image") setOf("image/jpeg", "image/png", "image/webp") else if (mediaKind == "video") setOf("video/mp4", "video/quicktime") else emptySet()
+            else -> if (mediaKind == "image") setOf("image/jpeg", "image/png") else emptySet()
         }
         require(mime in allowed) { "The shared file type is not supported for this platform and media type." }
         val bytes = file.inputStream().use { input ->
