@@ -96,7 +96,7 @@ object MultiProviderChatClient {
 
         return try {
             `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
-            http.newCall(builder.build()).execute().use { response ->
+            `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(builder.build())) { activeCall -> activeCall.execute().use { response ->
                 val raw = response.body?.string().orEmpty()
                 if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)) {
                     return ChatReplyResult.Error("Online AI consent was revoked while the request was running. The response was discarded.")
@@ -136,6 +136,7 @@ object MultiProviderChatClient {
                     }
                 }
                 parsedResult
+            }
             }
         } catch (_: IOException) {
             ChatReplyResult.Error("Couldn't reach $selected. Check the internet connection and try again.")
