@@ -32,7 +32,7 @@ class LocalAuditTrailInstrumentedTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val trail = LocalAuditTrail(context)
         try {
-            assertTrue(trail.append("event\\nforged", "completed\\nstatus", "detail\\nforged row").isSuccess)
+            assertTrue(trail.append("event\nforged", "completed\nstatus", "detail\nforged row").isSuccess)
             val exported = trail.exportText().getOrThrow()
             assertEquals(1, exported.lines().size)
             assertTrue(exported.contains("eventforged"))
