@@ -137,6 +137,9 @@ class OfflineIndicVoiceSession(
                             })
                         }.onSuccess {
                             onStatus("Offline command ready • review it and tap कमांड चलाएँ to confirm")
+                            // Do not keep a hot microphone running while the user reviews
+                            // and confirms the proposed operator action.
+                            VoiceForegroundService.stop(context)
                         }.onFailure {
                             onStatus("Offline command recognized • open Operator to review and confirm")
                         }
