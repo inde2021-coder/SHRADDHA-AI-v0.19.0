@@ -54,6 +54,19 @@ class Cad3dExportTest {
         assertTrue(Cad3dExport.parseObj(source).isFailure)
     }
 
+    @Test fun rejectsObjLinesThatExceedTheParserLimit() {
+        val oversized = "v " + "1".repeat(1_048_576)
+        assertTrue(Cad3dExport.parseObj(oversized).isFailure)
+    }
+
+    @Test fun rejectsFacesWithExcessiveVertexListsBeforeAllocatingIndices() {
+        val vertices = buildString {
+            repeat(4_097) { index -> append("v ").append(index).append(" 0 0\\n") }
+        }
+        val face = "f " + (1..4_097).joinToString(" ")
+        assertTrue(Cad3dExport.parseObj(vertices + face).isFailure)
+    }
+
     @Test fun rejectsNonFiniteCoordinatesAndInvalidFaceIndices() {
         val invalidCoordinate = triangle().copy(vertices = listOf(
             CadVertex(Double.NaN, 0.0, 0.0), CadVertex(1.0, 0.0, 0.0), CadVertex(0.0, 1.0, 0.0)
