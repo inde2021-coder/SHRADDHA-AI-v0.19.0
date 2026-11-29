@@ -92,7 +92,7 @@ These five feature areas remain open until implementation, UI integration, permi
 
 ## Additional implementation progress (2026-11-30; automated verification pending)
 - CAD core creates validated parametric box, cylinder and UV-sphere triangle meshes and supports validated translate, non-uniform scale and axis rotation operations. Unit tests cover primitive counts, transforms and invalid inputs. The CAD screen now exposes primitive creation, Move XYZ, Scale XYZ, Rotate X/Y/Z, a 30-step in-memory Undo stack, model bounds and an auto-fit isometric wireframe mesh preview, alongside OBJ import and OBJ/STL/PLY export. Persistent project files, selectable scene hierarchy, snapping/constraints, dimensions/material editing, interactive camera manipulation, STEP/IGES and binary streaming exports remain open. Android build verification for this UI increment is pending.
-- Smart Home now includes an Android Google Play services Matter commissioning action using the official CommissioningClient flow and a result callback; it targets the Google fabric. It is not a custom Shraddha fabric commissioner and does not replace Home Assistant discovery/control. Device commissioning requires compatible Google Play services, an eligible Google Home/Matter hub, user consent and a real commissionable Matter device.
+- Smart Home now includes an Android Google Play services Matter commissioning action using the official CommissioningClient flow and a result callback; it commissions into the phone's Android fabric. It is not a custom Shraddha fabric commissioner and does not automatically share the device to Google Home or Home Assistant. Commissioning requires compatible Google Play services, user consent and a real commissionable Matter device.
 - The Matter commissioning dependency and UI code were added to the integration branch. Android compilation and device commissioning have not yet been verified; wait for CI and physical-device testing before treating this as complete.
 - App Builder still needs a true visual editor/project model, deterministic source generation, isolated build/test runner, artifact install/export, preview and approval gates. Website Forge alone is not a complete visual native-app builder.
 - YouTube still needs durable encrypted upload-session persistence and UI recovery wiring around the existing status/resume primitive; no real account upload was performed.
@@ -114,7 +114,7 @@ This section supersedes earlier "remaining work" bullets where they conflict wit
 - Snapping, geometric constraints, dimension tools, materials, scene hierarchy, camera interaction, durable project storage, STEP/IGES and binary/streaming exports remain outstanding.
 
 ### Matter
-- The Smart Home screen exposes native Google Play services CommissioningClient commissioning to the Google fabric.
+- The Smart Home screen exposes native Google Play services CommissioningClient commissioning to the phone's Android fabric.
 - A separate matter_commissioning route supports an empty-payload Google QR scanner flow or a manually entered MT: payload / 11- or 21-digit pairing code. Pairing payloads are not persisted.
 - Home Assistant Matter registry discovery remains a separate post-commissioning integration. A custom Shraddha Matter fabric, direct Matter control and physical-device commissioning verification are not claimed.
 
