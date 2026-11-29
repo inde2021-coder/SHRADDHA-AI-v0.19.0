@@ -90,6 +90,13 @@ Blocked by required external inputs:
 Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physical microphone tests and model quality evaluation remain deferred until coding scope is complete. No test-pass, build-pass, merge or deployment claim is made here.
 
 
+## Module 7 — Backup & Restore (opted-in voice conversation history)
+
+- Manifest version 12 adds the separately encrypted recent voice conversation history to portable user backups, but only when its existing encrypted-history preference is enabled. Disabled history exports as disabled with no turns.
+- The outer backup passphrase envelope encrypts the exported turns again. Validation rejects malformed roles, excess turns, sensitive-looking credential/OTP content and any turn payload while persistence consent is off.
+- Restore applies the saved preference and re-encrypts turns under the destination device's Android Keystore key; it never transfers the source device key. If an opted-in history cannot be decrypted during export, backup fails instead of silently omitting it.
+- Unit test sources cover valid consent states and malformed/sensitive records. They have not been run.
+
 ## Module 7 — Backup & Restore (manifest-to-payload integrity)
 
 - Export validates the generated manifest against the assembled payload before encryption; restore validates the manifest version and exact section lists and verifies every declared included section is present in the decrypted payload.
@@ -105,7 +112,7 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 
 ## Module 7 — Backup & Restore (device-specific consent boundary)
 
-- Manifest version 11 explicitly excludes device-specific privacy and notification consent choices. These are not portable because Android permissions, notification access, accessibility access and user privacy choices must be reviewed and granted on the destination device.
+- Manifest version 12 explicitly excludes device-specific privacy and notification consent choices. These are not portable because Android permissions, notification access, accessibility access and user privacy choices must be reviewed and granted on the destination device.
 - Versions 1–10 remain accepted with the exact historical included/excluded lists. The version 11 regression test validates the new generated manifest.
 
 ## Module 7 — Backup & Restore (Firebase cloud-vault boundary)
@@ -123,7 +130,7 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 
 - Added the local AKKPS administrative defaults (district, block and tehsil) to the portable AKKPS backup section.
 - The adapter only accepts the three approved administrative labels and bounded plain-text values. Existing malformed preference data causes export/update to fail closed instead of being silently replaced or omitted. Farmer identity, phone numbers, plot IDs, survey numbers and measurements are not part of this common-default record.
-- AKKPS portable section version 2 carries these defaults; version 1 remains restorable without them. This category was introduced in manifest version 8 and remains included in the current version 11 manifest.
+- AKKPS portable section version 2 carries these defaults; version 1 remains restorable without them. This category was introduced in manifest version 8 and remains included in the current version 12 manifest.
 - Added Android instrumentation coverage for encrypted backup round-trip and preservation of corrupt existing defaults. It has not been run.
 
 ## Module 7 — Backup & Restore (external media portability boundary)
@@ -147,7 +154,7 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 
 ## Module 7 — Backup & Restore (coverage manifest update)
 
-- The current coverage manifest is version 11 and includes assistant/user preferences, knowledge and memory stores, Personal Knowledge timeline/skills/routines, AKKPS plot data, the offline Main Brain task queue, device people/care/task records, the AKKPS Runner capability inventory and verified common defaults, and the previously documented project/operator/curriculum sections.
+- The current coverage manifest is version 12 and includes assistant/user preferences, knowledge and memory stores, Personal Knowledge timeline/skills/routines, AKKPS plot data, the offline Main Brain task queue, device people/care/task records, the AKKPS Runner capability inventory and verified common defaults, and the previously documented project/operator/curriculum sections.
 - Manifest versions 1–10 remain accepted with their original included/excluded lists; old backups without a manifest remain readable.
 - Secrets, biometrics, Android Keystore keys, live capture/permission state, downloaded models/voice packs, external app data and paired-device secrets remain excluded.
 
