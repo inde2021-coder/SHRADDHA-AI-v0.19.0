@@ -600,7 +600,7 @@ object DeviceLinkManager {
             done(Result.failure(IllegalStateException("Exact social post preview approval is required")))
             return null
         }
-        val characterLength = if (normalizedPlatform == "bluesky") exactText.codePointCount(0, exactText.length) else exactText.length
+        val characterLength = if (normalizedPlatform in setOf("bluesky", "x")) exactText.codePointCount(0, exactText.length) else exactText.length
         val limit = when (normalizedPlatform) {
             "bluesky" -> 300
             "linkedin" -> 3000
