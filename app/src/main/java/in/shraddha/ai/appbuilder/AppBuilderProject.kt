@@ -21,9 +21,7 @@ object AppBuilderProjectCodec {
     fun validate(project: AppBuilderProject): Result<AppBuilderProject> = runCatching {
         require(safeId.matches(project.id) && project.id !in kotlinKeywords) { "Project ID must be a safe Kotlin function name." }
         require(project.name.isNotBlank() && project.name.length <= 80) { "Project name must contain 1–80 characters." }
-        require(safePackage.matches(project.packageName) && project.packageName.split('.').none { it in kotlinKeywords }) {
-            "Enter a valid lowercase Android package name without Kotlin keywords."
-        }
+        require(safePackage.matches(project.packageName)) { "Enter a valid lowercase Android package name." }
         require(project.screenTitle.isNotBlank() && project.screenTitle.length <= 80) { "Screen title must contain 1–80 characters." }
         require(project.components.size in 1..100) { "A screen must contain 1–100 components." }
         require(project.components.map { it.id }.distinct().size == project.components.size) { "Component IDs must be unique." }
@@ -73,7 +71,7 @@ object AppBuilderProjectCodec {
                 AppComponent.Type.DIVIDER -> "        HorizontalDivider()"
             }
         }
-        "package " + p.packageName + "\n\n" +
+        "package " + p.packageName.split('.').joinToString(".") { segment -> if (segment in kotlinKeywords) "`" + segment + "`" else segment } + "\n\n" +
             "import androidx.compose.foundation.layout.*\nimport androidx.compose.material3.*\n" +
             "import androidx.compose.runtime.*\nimport androidx.compose.ui.Modifier\nimport androidx.compose.ui.unit.dp\n\n" +
             "@Composable\nfun " + p.id + "Screen(onAction: (String) -> Unit = {}) {\n" +
