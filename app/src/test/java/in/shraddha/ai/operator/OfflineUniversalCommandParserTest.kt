@@ -16,6 +16,7 @@ class OfflineUniversalCommandParserTest {
         assertEquals("Chrome", OfflineUniversalCommandParser.parse("open app Chrome").step?.target)
         assertEquals("Chrome", OfflineUniversalCommandParser.parse("Chrome खोल दो").step?.target)
         assertEquals("Camera", OfflineUniversalCommandParser.parse("Camera खोलो").step?.target)
+        assertEquals("Camera", OfflineUniversalCommandParser.parse("कैमरा खोलो").step?.target)
     }
 
     @Test fun parsesExplicitSanskritAppLaunchCommands() {
