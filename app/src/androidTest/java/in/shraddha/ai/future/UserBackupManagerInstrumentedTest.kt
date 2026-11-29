@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.Lia.assistant.data.NovaPreferences
 import `in`.shraddha.ai.brain.UnifiedMemoryRepository
+import `in`.shraddha.ai.brain.PersonMemoryStore
 import `in`.shraddha.ai.operator.learning.WorkflowCheckpoint
 import `in`.shraddha.ai.operator.learning.WorkflowCheckpointStore
 
@@ -126,6 +127,40 @@ class UserBackupManagerInstrumentedTest {
             assertTrue("Malformed backup $index must be rejected", result.isFailure)
             assertEquals(oldNova, nova.all)
             assertEquals(oldPlanner, planner.all)
+        }
+    }
+
+    @Test
+    fun encryptedBackupRoundTripsConsentGatedPeopleMemory() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = PersonMemoryStore(context)
+        val original = store.exportForBackup().getOrThrow()
+        val personId = "backup-person-0001"
+        try {
+            store.save(
+                name = "Backup Test Person",
+                relationship = "Friend",
+                notes = "User-approved note",
+                explicitConsent = true,
+                id = personId,
+                now = 1_800_000_000_000L
+            ).getOrThrow()
+            val envelope = UserBackupManager(context).export("people memory backup".toCharArray())
+            store.clear().getOrThrow()
+
+            val restored = UserBackupManager(context).restore(
+                envelope,
+                "people memory backup".toCharArray()
+            )
+            assertTrue("People Memory must restore from the encrypted backup", restored.isSuccess)
+            val person = store.findById(personId).getOrThrow()
+                ?: error("People Memory record was not restored")
+            assertEquals("Backup Test Person", person.name)
+            assertEquals("Friend", person.relationship)
+            assertEquals("User-approved note", person.notes)
+            assertEquals(1_800_000_000_000L, person.consentedAt)
+        } finally {
+            store.restoreFromBackup(original).getOrThrow()
         }
     }
 
