@@ -340,9 +340,9 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         val querySnapshot = captureVisibleScreen() ?: return false
         val queryMatches = querySnapshot.elements.filter { element ->
             element.editable && !element.password && element.text == fileName.take(240) &&
-                if (fieldId.isNotBlank()) element.id == fieldId else
+                (if (fieldId.isNotBlank()) element.id == fieldId else
                     element.className == fieldClass && element.bounds == fieldBounds &&
-                        (fieldHint.isBlank() || element.hintText.equals(fieldHint, true))
+                        (fieldHint.isBlank() || element.hintText.equals(fieldHint, true)))
         }
         if (queryMatches.size != 1) return false
 
