@@ -1,0 +1,125 @@
+package `in`.shraddha.ai.brain
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/**
+ * Consent-gated, device-local People Memory.
+ *
+ * Stores only details explicitly supplied by the user/person. It does not perform face
+ * recognition, speaker identification, biometric matching, background recording or cloud sync.
+ */
+class PersonMemoryStore(context: Context) {
+    data class Person(
+        val id: String,
+        val name: String,
+        val relationship: String,
+        val notes: String,
+        val consentedAt: Long,
+        val updatedAt: Long
+    )
+
+    private val encrypted = EncryptedFeatureStore(context.applicationContext)
+
+    @Synchronized
+    fun save(
+        name: String,
+        relationship: String = "",
+        notes: String = "",
+        explicitConsent: Boolean,
+        id: String = UUID.randomUUID().toString(),
+        now: Long = System.currentTimeMillis()
+    ): Result<Person> = runCatching {
+        require(explicitConsent) { "Person Memory requires explicit permission from the person or their authorized guardian." }
+        val cleanName = name.trim()
+        val cleanRelationship = relationship.trim()
+        val cleanNotes = notes.trim()
+        require(cleanName.length in 1..100) { "Name must contain 1-100 characters." }
+        require(cleanRelationship.length <= 60) { "Relationship is too long." }
+        require(cleanNotes.length <= 1_000) { "Notes are limited to 1,000 characters." }
+        require(id.matches(Regex("[A-Za-z0-9_-]{8,64}"))) { "Invalid person record ID." }
+        require(now > 0L) { "Invalid consent timestamp." }
+
+        val people = readAll().associateBy { it.id }.toMutableMap()
+        val existing = people[id]
+        val person = Person(
+            id = id,
+            name = cleanName,
+            relationship = cleanRelationship,
+            notes = cleanNotes,
+            consentedAt = existing?.consentedAt ?: now,
+            updatedAt = now
+        )
+        people[id] = person
+        require(people.size <= MAX_PEOPLE) { "People Memory is full; delete an old entry first." }
+        encrypted.put(STORE_KEY, encode(people.values)).getOrThrow()
+        person
+    }
+
+    @Synchronized
+    fun list(): Result<List<Person>> = runCatching {
+        readAll().sortedBy { it.name.lowercase() }
+    }
+
+    @Synchronized
+    fun findById(id: String): Result<Person?> = runCatching {
+        require(id.matches(Regex("[A-Za-z0-9_-]{8,64}")))
+        readAll().firstOrNull { it.id == id }
+    }
+
+    @Synchronized
+    fun delete(id: String): Result<Boolean> = runCatching {
+        require(id.matches(Regex("[A-Za-z0-9_-]{8,64}")))
+        val remaining = readAll().filterNot { it.id == id }
+        if (remaining.size == readAll().size) return@runCatching false
+        encrypted.put(STORE_KEY, encode(remaining)).getOrThrow()
+        true
+    }
+
+    @Synchronized
+    fun clear(): Result<Unit> = runCatching {
+        check(encrypted.remove(STORE_KEY)) { "People Memory could not be cleared." }
+    }
+
+    private fun readAll(): List<Person> {
+        val raw = encrypted.get(STORE_KEY).getOrThrow()
+        if (raw.isBlank()) return emptyList()
+        val array = JSONArray(raw)
+        require(array.length() <= MAX_PEOPLE) { "People Memory contains too many records." }
+        return (0 until array.length()).map { index ->
+            val item = array.getJSONObject(index)
+            val person = Person(
+                id = item.getString("id"),
+                name = item.getString("name"),
+                relationship = item.optString("relationship"),
+                notes = item.optString("notes"),
+                consentedAt = item.getLong("consentedAt"),
+                updatedAt = item.getLong("updatedAt")
+            )
+            require(person.id.matches(Regex("[A-Za-z0-9_-]{8,64}")))
+            require(person.name.length in 1..100 && person.relationship.length <= 60 && person.notes.length <= 1_000)
+            person
+        }.also { records ->
+            require(records.map { it.id }.distinct().size == records.size) { "People Memory contains duplicate IDs." }
+        }
+    }
+
+    private fun encode(people: Collection<Person>): String = JSONArray().apply {
+        people.sortedBy { it.id }.forEach { person ->
+            put(JSONObject()
+                .put("id", person.id)
+                .put("name", person.name)
+                .put("relationship", person.relationship)
+                .put("notes", person.notes)
+                .put("consentedAt", person.consentedAt)
+                .put("updatedAt", person.updatedAt))
+        }
+    }.toString()
+
+    private companion object {
+        const val STORE_KEY = "people_memory_v1"
+        const val MAX_PEOPLE = 200
+    }
+}
