@@ -49,6 +49,10 @@ Pending:
 - This is Android-to-Windows assisted offline translation, not an Android-native translation engine. Native Android tokenizer/model/pre/post-processing and model artifacts are still required for phone-only offline translation.
 - Sanskrit/Marathi translation quality must be measured on held-out reviewed sentences.
 
+- Added an Android-to-Windows translation request path over the existing mutually fingerprint-verified E2E peer channel. Requests are bounded to 5,000 characters and supported language codes; responses are bound to a pending request ID and originating peer, with unsolicited/expired replies rejected.
+- Windows requires a local user approval dialog before passing text to the local IndicTrans2 runtime; it sends only an encrypted response. Duplicate request IDs are blocked for the active companion session.
+- Android UI exposes paired-PC translation and result copy. This is a PC-assisted offline path, not an Android-native offline model. Actual local checkpoint files, runtime compatibility, and end-to-end device validation remain prerequisites.
+
 ## Module 5 — Marathi offline ASR
 
 Implemented in source:
