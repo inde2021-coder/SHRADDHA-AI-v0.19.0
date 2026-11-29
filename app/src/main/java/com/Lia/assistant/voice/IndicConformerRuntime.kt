@@ -158,6 +158,7 @@ object IndicConformerRuntime {
             check(!backup.exists() || backup.delete()) {
                 "New model is installed, but the previous model backup could not be removed."
             }
+            synchronized(this) { verifiedArtifactFingerprints.remove(destination.absolutePath) }
         } finally {
             partial.delete()
             if (!destination.exists() && backup.exists()) backup.renameTo(destination)
