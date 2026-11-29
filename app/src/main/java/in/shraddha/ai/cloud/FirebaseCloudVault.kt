@@ -581,13 +581,18 @@ class FirebaseCloudVault(private val context: Context) {
             "Encrypted backup is too large."
         }
         require(payload.all { it.code in 0x21..0x7e }) { "Encrypted backup envelope must contain only ASCII data." }
-        val parts = payload.split('.')
-        require(parts.size == 3) { "Encrypted backup format is invalid" }
-        val salt = Base64.decode(parts[0], Base64.NO_WRAP or Base64.URL_SAFE)
-        val iv = Base64.decode(parts[1], Base64.NO_WRAP or Base64.URL_SAFE)
-        val encrypted = Base64.decode(parts[2], Base64.NO_WRAP or Base64.URL_SAFE)
-        return try {
-            require(salt.size == 16 && iv.size == 12 && encrypted.size >= 16) { "Encrypted backup parameters are invalid." }
+        val parts = payload.split('.', limit = 3)
+        require(parts.size == 3 && parts.all { it.isNotEmpty() }) { "Encrypted backup format is invalid" }
+        var salt: ByteArray? = null
+        var iv: ByteArray? = null
+        var encrypted: ByteArray? = null
+        try {
+            salt = Base64.decode(parts[0], Base64.NO_WRAP or Base64.URL_SAFE)
+            iv = Base64.decode(parts[1], Base64.NO_WRAP or Base64.URL_SAFE)
+            encrypted = Base64.decode(parts[2], Base64.NO_WRAP or Base64.URL_SAFE)
+            require(salt.size == 16 && iv.size == 12 && encrypted.size in 16..(MAX_CLOUD_STORAGE_CIPHERTEXT_BYTES.toInt())) {
+                "Encrypted backup parameters are invalid."
+            }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, derive(password, salt), GCMParameterSpec(128, iv))
             val clear = cipher.doFinal(encrypted)
@@ -600,9 +605,9 @@ class FirebaseCloudVault(private val context: Context) {
                 clear.fill(0)
             }
         } finally {
-            salt.fill(0)
-            iv.fill(0)
-            encrypted.fill(0)
+            salt?.fill(0)
+            iv?.fill(0)
+            encrypted?.fill(0)
         }
     }
 
