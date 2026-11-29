@@ -2,6 +2,7 @@
 import json
 import math
 import re
+import time
 import urllib.parse
 
 _ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow"}
@@ -279,7 +280,11 @@ def valid_remote_action_evidence(evidence, action_id, action_kind):
     }:
         return False
     observed = evidence.get("observed_at_epoch_ms")
-    if not _number(observed) or observed <= 0:
+    if not _number(observed) or isinstance(observed, bool) or observed <= 0:
+        return False
+    now_ms = int(time.time() * 1000)
+    # Match Android's freshness window; authenticated but old evidence is still replayable.
+    if observed < now_ms - 10 * 60 * 1000 or observed > now_ms + 2 * 60 * 1000:
         return False
     before = evidence.get("before_fingerprint")
     after = evidence.get("after_fingerprint")
