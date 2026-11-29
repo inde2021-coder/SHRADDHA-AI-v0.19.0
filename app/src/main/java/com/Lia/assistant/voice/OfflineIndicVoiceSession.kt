@@ -121,14 +121,15 @@ class OfflineIndicVoiceSession(
                 // local LLM. This produces a proposal only; privileged actions still require
                 // the existing confirmation/operator flow and are never executed here.
                 val commandProposal = OfflineCommandEngine.recognize(transcript)
-                if (commandProposal != null) {
-                    val proposalText = "ऑफलाइन कमांड पहचानी गई: ${commandProposal.summary}. इसे चलाने से पहले स्पष्ट अनुमति और पुष्टि आवश्यक है।"
+                val operatorCommand = OfflineUniversalCommandParser.parse(transcript)
+                if (commandProposal != null || operatorCommand.step != null) {
+                    val recognizedSummary = commandProposal?.summary ?: operatorCommand.message
+                    val proposalText = "ऑफलाइन कमांड पहचानी गई: $recognizedSummary. इसे चलाने से पहले स्पष्ट अनुमति और पुष्टि आवश्यक है।"
                     PersistentChatMemory.record(context, "Assistant", proposalText)
                     onBrainResponse(proposalText)
-                    // Hand only deterministic, locally supported actions to the compact
+                    // Hand deterministic, locally supported commands to the compact
                     // operator review screen. Nothing runs automatically: the user must
                     // inspect the transcript and tap the command button.
-                    val operatorCommand = OfflineUniversalCommandParser.parse(transcript)
                     if (operatorCommand.step != null) {
                         runCatching {
                             context.startActivity(Intent(context, OperatorActivity::class.java).apply {
