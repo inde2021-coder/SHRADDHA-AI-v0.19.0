@@ -66,16 +66,27 @@ class OperatorSafetyPolicyTest {
         assertEquals("UPI account number postcondition", OperatorSafetyPolicy.Risk.BLOCK, OperatorSafetyPolicy.assess("TYPE", "Field", "", "UPI account number").risk)
     }
 
-    @Test fun everySendRequiresStepSpecificApprovalEvenWhenUserRequestedIt() {
+    @Test fun oneToOneSendSkipsExtraPromptOnlyWithExplicitIntentAndRecipientContext() {
         assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
             OperatorSafetyPolicy.assess("CLICK_TEXT", "Send", "", "Hello").risk)
         assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
             OperatorSafetyPolicy.assess(
                 "CLICK_TEXT", "Send", "", "Hello", explicitlyAuthorizedByUser = true
             ).risk)
+        assertEquals(OperatorSafetyPolicy.Risk.LOW,
+            OperatorSafetyPolicy.assess(
+                "CLICK_TEXT", "Send", "", "Hello",
+                explicitlyAuthorizedByUser = true, requiredContextText = "Rahul"
+            ).risk)
         assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
             OperatorSafetyPolicy.assess(
-                "CLICK_TEXT", "Send to all", "", "Hello", explicitlyAuthorizedByUser = true
+                "CLICK_TEXT", "Send to all", "", "Hello",
+                explicitlyAuthorizedByUser = true, requiredContextText = "Rahul"
+            ).risk)
+        assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
+            OperatorSafetyPolicy.assess(
+                "CLICK_TEXT", "Send", "", "Hello",
+                explicitlyAuthorizedByUser = true, requiredContextText = ""
             ).risk)
     }
 
