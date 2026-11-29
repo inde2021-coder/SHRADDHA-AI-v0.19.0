@@ -269,6 +269,7 @@ fun VisualLensScreen(navController: NavController) {
             Column(Modifier.weight(1f)) {
                 Text("Live Eyes • Background", color = colors.textPrimary)
                 Text("स्क्रीन बंद होने पर भी दृश्य जागरूकता; Android notification और camera indicator चालू रहेंगे।", color = colors.textSecondary)
+                Text("आखिरी local observation encrypted रहती है, अधिकतम 60 सेकंड बाद expire होती है और Live Eyes बंद होने पर मिटा दी जाती है।", color = colors.textSecondary)
             }
             Switch(
                 checked = backgroundEyes,
