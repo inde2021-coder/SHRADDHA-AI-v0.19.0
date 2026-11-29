@@ -56,13 +56,21 @@ object OperatorSafetyPolicy {
         // independently verifies that recipient immediately before dispatch. Broadcast
         // controls, generic "send" requests and every other side effect remain gated.
         val normalizedTarget = normalize(target).trim()
+        val normalizedAction = normalize(action).trim()
         val exactSendControl = normalizedTarget in setOf("send", "send message", "भेजें", "भेजो", "सेंड")
-        val verifiedSendIntent = exactSendControl &&
+        val normalizedRecipient = normalize(requiredContextText).trim()
+        val broadcastOrGroupContext = Regex(
+            """(?i)(?:\\b(?:all|everyone|everybody|group|broadcast|team)\\b|सभी|सबको|ग्रुप|समूह)"""
+        ).containsMatchIn(normalizedRecipient)
+        val verifiedSendIntent = normalizedAction in setOf("click_text", "click", "tap") &&
+            exactSendControl &&
             explicitlyAuthorizedByUser &&
+            expectedVisibleText.isNotBlank() &&
             requiredContextText.isNotBlank() &&
             requiredContextText.length <= 160 &&
-            !secretPattern.containsMatchIn(normalize(requiredContextText)) &&
-            !genericCodePattern.containsMatchIn(normalize(requiredContextText))
+            !broadcastOrGroupContext &&
+            !secretPattern.containsMatchIn(normalizedRecipient) &&
+            !genericCodePattern.containsMatchIn(normalizedRecipient)
         val hasUngatedDestructiveAction = destructiveWords.any { word ->
             all.contains(word) && !(word == "send" && verifiedSendIntent)
         }
