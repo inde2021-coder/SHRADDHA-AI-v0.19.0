@@ -219,7 +219,7 @@ object DeviceLinkManager {
                                         actionKind.isBlank() || actionKind.length > 32 ||
                                         !payload.has("ok") || !payload.has("result") ||
                                         payload.optString("result").length > 14000 ||
-                                        payload.optString("action_kind") != actionKind) {
+                                        !RemoteActionResultPolicy.payloadKindMatches(actionKind, payload.optString("action_kind"))) {
                                         onStatus?.invoke("Malformed remote action result blocked.")
                                         return
                                     }
