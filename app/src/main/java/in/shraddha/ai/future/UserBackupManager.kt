@@ -169,8 +169,9 @@ class UserBackupManager(context: Context) {
         require(schema in setOf("shraddha-backup-v2", "shraddha-backup-v3")) { "Unsupported backup schema" }
         // Reject malformed provenance metadata before any store is inspected or mutated.
         if (backup.has("createdAt") && !backup.isNull("createdAt")) {
-            require(backup.strictOptionalLong("createdAt", 0L) > 0L) {
-                "Backup creation timestamp must be a positive whole number."
+            val createdAt = backup.strictOptionalLong("createdAt", 0L)
+            require(createdAt > 0L && createdAt <= System.currentTimeMillis() + 86_400_000L) {
+                "Backup creation timestamp must be a positive whole number and cannot be more than 24 hours in the future."
             }
         }
         val settingsValue = backup.opt("settings")
