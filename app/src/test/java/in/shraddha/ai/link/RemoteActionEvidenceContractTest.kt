@@ -19,7 +19,7 @@ class RemoteActionEvidenceContractTest {
         .put("target_window", "AKKPS Runner • Plot 123")
         .put("source", "windows_browser_dom")
         .put("kind", evidenceKind)
-        .put("observed_at_epoch_ms", 1795940000000L)
+        .put("observed_at_epoch_ms", System.currentTimeMillis())
         .put("before_fingerprint", before)
         .put("after_fingerprint", after)
         .put("state_summary", "Same Plot route reopened; visible state changed.")
@@ -95,5 +95,13 @@ class RemoteActionEvidenceContractTest {
         assertNull(RemoteActionEvidenceContract.parse(untrusted, "0123456789abcdef01234567", "akkps_workflow"))
         val malformed = payload(before = "not-a-fingerprint")
         assertNull(RemoteActionEvidenceContract.parse(malformed, "0123456789abcdef01234567", "akkps_workflow"))
+    }
+    @Test fun rejectsStaleAndFarFutureEvidenceTimestamps() {
+        val stale = payload().put("evidence", payload().getJSONObject("evidence")
+            .put("observed_at_epoch_ms", System.currentTimeMillis() - 11 * 60 * 1000L))
+        val future = payload().put("evidence", payload().getJSONObject("evidence")
+            .put("observed_at_epoch_ms", System.currentTimeMillis() + 3 * 60 * 1000L))
+        assertNull(RemoteActionEvidenceContract.parse(stale, "0123456789abcdef01234567", "akkps_workflow"))
+        assertNull(RemoteActionEvidenceContract.parse(future, "0123456789abcdef01234567", "akkps_workflow"))
     }
 }
