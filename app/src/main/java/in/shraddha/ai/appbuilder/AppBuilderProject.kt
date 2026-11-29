@@ -86,7 +86,7 @@ object AppBuilderProjectCodec {
         "package " + p.packageName.split('.').joinToString(".") { segment -> if (segment in kotlinKeywords) "`" + segment + "`" else segment } + "\n\n" +
             "import androidx.compose.foundation.layout.*\nimport androidx.compose.material3.*\n" +
             "import androidx.compose.runtime.*\nimport androidx.compose.ui.Modifier\nimport androidx.compose.ui.unit.dp\n\n" +
-            "@Composable\nfun " + p.id + "Screen(onAction: (String) -> Unit = {}) {\n" +
+            "@Composable\nfun " + p.id + "(onAction: (String) -> Unit = {}) {\n" +
             "    Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {\n" +
             "        Text(text = \"" + escape(p.screenTitle) + "\", style = MaterialTheme.typography.headlineSmall)\n" +
             body + "\n    }\n}\n"
@@ -135,7 +135,7 @@ object AppBuilderProjectCodec {
                 "            <intent-filter><action android:name=\"android.intent.action.MAIN\" /><category android:name=\"android.intent.category.LAUNCHER\" /></intent-filter>\n" +
                 "        </activity>\n    </application>\n</manifest>\n",
             "app/src/main/java/" + packagePath + "/MainActivity.kt" to activitySource,
-            "app/src/main/java/" + packagePath + "/" + p.id + "Screen.kt" to screenSource,
+            "app/src/main/java/" + packagePath + "/" + p.id + ".kt" to screenSource,
             "README.md" to "# " + p.name + "\n\nGenerated with Shraddha AI Visual App Builder.\n\n" +
                 "1. Extract this ZIP.\n2. Open the folder in Android Studio (Ladybug or newer).\n" +
                 "3. Allow Gradle sync, then build and run on a device or emulator.\n\n" +
