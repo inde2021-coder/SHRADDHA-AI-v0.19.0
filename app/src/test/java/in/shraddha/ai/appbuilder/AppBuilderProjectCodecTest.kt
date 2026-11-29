@@ -27,6 +27,7 @@ class AppBuilderProjectCodecTest {
 
     @Test fun generatedComposeContainsOnlyDeclaredComponents() {
         val source = AppBuilderProjectCodec.generateCompose(sample()).getOrThrow()
+        assertTrue(source.contains("package `in`.shraddha.generated"))
         assertTrue(source.contains("fun StarterScreen(onAction: (String) -> Unit = {})"))
         assertTrue(source.contains("OutlinedTextField"))
         assertTrue(source.contains("onAction: (String) -> Unit"))
@@ -48,6 +49,14 @@ class AppBuilderProjectCodecTest {
             AppComponent("label", AppComponent.Type.TEXT, "Label", action = "runAnything")
         ))
         assertFalse(AppBuilderProjectCodec.validate(invalid).isSuccess)
+    }
+
+    @Test fun rejectsKotlinKeywordsAsGeneratedFunctionAndFieldNames() {
+        assertFalse(AppBuilderProjectCodec.validate(sample().copy(id = "class")).isSuccess)
+        val keywordField = sample().copy(components = listOf(
+            AppComponent("when", AppComponent.Type.TEXT_FIELD, "Value")
+        ))
+        assertFalse(AppBuilderProjectCodec.validate(keywordField).isSuccess)
     }
 
     @Test fun rejectsUnsupportedSchemaVersions() {
