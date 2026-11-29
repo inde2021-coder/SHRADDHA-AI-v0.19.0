@@ -121,3 +121,9 @@ test('Instagram feed image creates and publishes a verified container', async ()
     assert.match(calls[0].body, /image_url=https%3A%2F%2Fcdn/);
   } finally { globalThis.fetch = previous; }
 });
+
+
+test('X image attachment is rejected for video MIME before upload', async () => {
+  const { validateMediaAttachment } = await import('./social-publishing.js');
+  assert.throws(() => validateMediaAttachment({ mediaKind: 'video', mimeType: 'video/mp4', mediaBase64: Buffer.from('video-data').toString('base64') }, 'x'), /Media type and MIME type/);
+});
