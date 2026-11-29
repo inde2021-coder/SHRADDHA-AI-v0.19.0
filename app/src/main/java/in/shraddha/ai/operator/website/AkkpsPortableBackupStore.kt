@@ -17,12 +17,14 @@ class AkkpsPortableBackupStore(context: Context) {
 
     fun exportForBackup(): Result<JSONObject> = runCatching {
         val records = encrypted.getAllWithPrefixes(prefixes).getOrThrow()
-        JSONObject()
+        val backup = JSONObject()
             .put("version", 2)
             .put("records", JSONObject().apply {
                 records.toSortedMap().forEach { (key, value) -> put(key, value) }
             })
             .put("commonFields", AkkpsLocalCommonFieldMemory.exportForBackup(appContext).getOrThrow())
+        validateBackup(backup).getOrThrow()
+        backup
     }
 
     fun validateBackup(value: JSONObject): Result<Unit> = runCatching {
