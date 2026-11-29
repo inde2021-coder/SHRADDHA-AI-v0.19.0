@@ -14,6 +14,11 @@ object CouncilCostBudget {
     private const val KEY_SPEND = "month_spend_usd"
     private const val KEY_UNKNOWN = "unknown_usage_seen"
     data class Settings(val monthlyLimitUsd: Double, val pricesJson: String)
+    private fun readLimit(p: android.content.SharedPreferences): Double =
+        p.getString(KEY_LIMIT, null)?.toDoubleOrNull() ?: p.getFloat(KEY_LIMIT, 0f).toDouble()
+
+    private fun readSpend(p: android.content.SharedPreferences): Double =
+        p.getString(KEY_SPEND, null)?.toDoubleOrNull() ?: p.getFloat(KEY_SPEND, 0f).toDouble()
 
     fun settings(context: Context): Settings {
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -36,7 +41,7 @@ object CouncilCostBudget {
             require(seen.add("$provider|${model.lowercase()}")) { "Duplicate provider/model price: $provider / $model" }
         }
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putFloat(KEY_LIMIT, monthlyLimitUsd.toFloat()).putString(KEY_PRICES, parsed.toString()).apply()
+            .putString(KEY_LIMIT, monthlyLimitUsd.toString()).putString(KEY_PRICES, parsed.toString()).apply()
     }
 
     /** Fail closed before dispatch when the configured monthly ceiling is already reached. */
@@ -47,7 +52,7 @@ object CouncilCostBudget {
         if (limit <= 0.0) return
         val month = YearMonth.now(ZoneOffset.UTC).toString()
         if (p.getString(KEY_MONTH, null) != month) {
-            check(p.edit().putString(KEY_MONTH, month).putFloat(KEY_SPEND, 0f)
+            check(p.edit().putString(KEY_MONTH, month).putString(KEY_SPEND, "0.0")
                 .putBoolean(KEY_UNKNOWN, false).commit()) { "Could not initialize monthly API budget state." }
         }
         check(!p.getBoolean(KEY_UNKNOWN, false)) {
@@ -99,7 +104,7 @@ object CouncilCostBudget {
         require(added.isFinite() && added >= 0.0) { "Token cost calculation is invalid." }
         val updated = p.getFloat(KEY_SPEND, 0f).toDouble() + added
         require(updated.isFinite()) { "Monthly API spend overflowed." }
-        p.edit().putFloat(KEY_SPEND, updated.toFloat()).commit()
+        check(p.edit().putString(KEY_SPEND, updated.toString()).commit()) { "Could not persist monthly API spend; further cloud calls are blocked." }
         if (updated > limit) throw IllegalStateException("Monthly API budget exceeded: estimated spend USD ${updated} is above configured limit USD ${limit}. Further council provider calls are stopped.")
     }
 
