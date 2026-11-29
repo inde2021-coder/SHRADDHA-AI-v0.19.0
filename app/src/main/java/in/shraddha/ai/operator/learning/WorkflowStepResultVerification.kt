@@ -15,7 +15,9 @@ internal object WorkflowStepResultVerification {
             beforeFingerprint == currentFingerprint) return Decision.REVIEW_REQUIRED
 
         val expected = expectedText.trim()
-        if (expected.isBlank()) return Decision.VERIFIED
+        // A changed screen alone is not evidence that the requested action completed.
+        // Missing postconditions must remain review-required, including legacy plans.
+        if (expected.isBlank()) return Decision.REVIEW_REQUIRED
 
         if (!expectedTextAbsentBefore) return Decision.REVIEW_REQUIRED
         return if (visibleText.any { it.contains(expected, ignoreCase = true) }) {
