@@ -2,11 +2,13 @@ package `in`.shraddha.ai.social
 
 import android.content.Context
 import com.Lia.assistant.data.VoiceGatewaySettings
+import com.google.firebase.auth.FirebaseAuth
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.tasks.await
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -61,6 +63,10 @@ object MessageSendClient {
         require(config.baseUrl.startsWith("https://") && config.gatewayToken.isNotBlank()) {
             "Configure the secure HTTPS gateway and token in Settings."
         }
+        val user = FirebaseAuth.getInstance().currentUser
+            ?: error("Sign in with the authorized Shraddha owner account before sending messages.")
+        val firebaseIdToken = user.getIdToken(false).await().token
+            ?: error("Could not obtain the signed-in owner's Firebase identity token.")
         val digest = fingerprint(channel, to, message)
         val requestId = stableRequestId(context, digest)
         return withContext(Dispatchers.IO) {
@@ -74,6 +80,7 @@ object MessageSendClient {
             val request = Request.Builder()
                 .url(config.baseUrl.trimEnd('/') + "/api/messages/send")
                 .header("Authorization", "Bearer " + config.gatewayToken)
+                .header("X-Firebase-ID-Token", firebaseIdToken)
                 .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
                 .build()
             http.newCall(request).execute().use { response ->
