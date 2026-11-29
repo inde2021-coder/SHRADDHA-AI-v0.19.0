@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - feature/complete-pending-shraddha-features
+      - integration/shraddha-complete-coding-v2
     paths:
       - "app/**"
       - "pc_companion/**"
