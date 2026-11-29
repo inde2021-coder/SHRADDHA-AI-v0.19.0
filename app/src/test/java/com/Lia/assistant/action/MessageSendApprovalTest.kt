@@ -36,3 +36,25 @@ class MessageSendApprovalTest {
         assertTrue(runCatching { MessageSendApproval.afterExplicitConfirmation("sms", recipient, "", requestId) }.isFailure)
     }
 }
+
+class MessageRequestIdTest {
+    @Test fun exactSameIntentReusesStableIdAcrossReviewReopens() {
+        val first = MessageRequestId.forExactMessage("whatsapp", "+919876543210", "नमस्ते")
+        val reopened = MessageRequestId.forExactMessage("whatsapp", "+919876543210", "नमस्ते")
+        assertEquals(first, reopened)
+        assertEquals(64, first.length)
+    }
+
+    @Test fun changedChannelRecipientOrBodyGetsDifferentId() {
+        val base = MessageRequestId.forExactMessage("whatsapp", "+919876543210", "नमस्ते")
+        assertNotEquals(base, MessageRequestId.forExactMessage("sms", "+919876543210", "नमस्ते"))
+        assertNotEquals(base, MessageRequestId.forExactMessage("whatsapp", "+919876543211", "नमस्ते"))
+        assertNotEquals(base, MessageRequestId.forExactMessage("whatsapp", "+919876543210", "नमस्ते!"))
+    }
+
+    @Test fun invalidIntentCannotMintRequestId() {
+        assertTrue(runCatching { MessageRequestId.forExactMessage("email", "+919876543210", "Hi") }.isFailure)
+        assertTrue(runCatching { MessageRequestId.forExactMessage("sms", "123", "Hi") }.isFailure)
+        assertTrue(runCatching { MessageRequestId.forExactMessage("sms", "+919876543210", "") }.isFailure)
+    }
+}
