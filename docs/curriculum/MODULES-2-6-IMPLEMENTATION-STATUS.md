@@ -38,7 +38,8 @@ Implemented in source:
 - IndicTrans2 routes each request to a direction-specific local checkpoint: `en-indic`, `indic-en` or `indic-indic`.
 - Checkpoints load from local-only paths; remote model code and implicit downloads are not used.
 - Individual environment paths or a root folder with all three checkpoints are supported.
-- Each direction now fails closed unless its folder contains `config.json` and at least one `.safetensors` weight file; symlinked checkpoint files are rejected.
+- Each direction now fails closed unless its folder contains `config.json` and at least one `.safetensors` weight file; symlinked checkpoint directories, config files and weight files are rejected before model loading.
+- Added regression coverage for a symlinked checkpoint directory and repaired the missing local test fixture in the direction-checkpoint test.
 - Model loading uses `use_safetensors=True`, `local_files_only=True`, `eval()` and a lock around direction switching/inference.
 - Input length/NUL checks, language-code normalization, output-size cap and same-language identity handling are implemented.
 
