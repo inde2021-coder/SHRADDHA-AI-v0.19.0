@@ -92,7 +92,7 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 
 ## Module 7 — Backup & Restore (manifest-to-payload integrity)
 
-- Restore now validates not only the coverage manifest version and exact section lists, but also verifies every declared included section is actually present in the decrypted payload.
+- Export validates the generated manifest against the assembled payload before encryption; restore validates the manifest version and exact section lists and verifies every declared included section is present in the decrypted payload.
 - The AKKPS common-default category additionally requires portable-section version 2 and a commonFields object. This blocks an incomplete or edited envelope from claiming a section it does not carry.
 - Regression test sources cover missing payload sections and missing AKKPS common defaults. They have not been executed yet.
 
