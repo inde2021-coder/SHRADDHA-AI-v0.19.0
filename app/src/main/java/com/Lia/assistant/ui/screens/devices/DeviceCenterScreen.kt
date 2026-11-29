@@ -119,7 +119,18 @@ fun DeviceCenterScreen(navController: NavController) {
                     }
                     "peer_status" -> status = message.optString("name", "Device") + ": " +
                         if (message.optBoolean("online")) "online" else "offline"
-                    "remote_action_result" -> status = (if (message.optBoolean("ok")) "PC action succeeded: " else "PC action failed: ") + message.optString("result").take(4000)
+                    "remote_action_result" -> {
+                        val evidenceVerified = message.optJSONObject("evidence") != null
+                        val outcome = message.optString("outcome").take(80)
+                        val retry = message.optBoolean("automatic_retry", false)
+                        val state = when {
+                            evidenceVerified -> "Target application evidence verified"
+                            message.optBoolean("ok") -> "Action result accepted"
+                            else -> "Failed / unverified; do not assume completion"
+                        }
+                        status = "$state • outcome: $outcome • automatic retry: $retry • " +
+                            message.optString("result").take(4000)
+                    }
                     "control_mode" -> {
                         val granted = message.optBoolean("enabled",
                             message.optBoolean("approved", message.optBoolean("allowed", false)))
