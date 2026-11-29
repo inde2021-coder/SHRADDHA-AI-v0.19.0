@@ -23,6 +23,9 @@ object Cad3dExport {
     private const val MAX_VERTICES = 250_000
     private const val MAX_TRIANGLES = 500_000
     private const val MAX_OUTPUT_BYTES = 64L * 1024L * 1024L
+    private const val MAX_OBJ_LINE_LENGTH = 1_048_576
+    private const val MAX_OBJ_LINES = 1_000_000
+    private const val MAX_FACE_VERTICES = 4_096
 
     fun validate(mesh: CadMesh): Result<Unit> = runCatching {
         require(mesh.name.isNotBlank() && mesh.name.length <= 80 && mesh.name.none { it.isISOControl() }) {
@@ -82,6 +85,8 @@ object Cad3dExport {
         val vertices = ArrayList<CadVertex>()
         val faces = ArrayList<CadTriangle>()
         source.lineSequence().forEachIndexed { lineIndex, rawLine ->
+            require(lineIndex < MAX_OBJ_LINES) { "OBJ contains too many lines." }
+            require(rawLine.length <= MAX_OBJ_LINE_LENGTH) { "OBJ line ${lineIndex + 1} exceeds the 1 MiB line limit." }
             val line = rawLine.substringBefore('#').trim()
             if (line.isEmpty()) return@forEachIndexed
             val parts = line.split(Regex("\\s+"))
@@ -93,6 +98,7 @@ object Cad3dExport {
                 }
                 "f" -> {
                     require(parts.size >= 4) { "OBJ line ${lineIndex + 1}: face needs at least three vertices." }
+                    require(parts.size - 1 <= MAX_FACE_VERTICES) { "OBJ line ${lineIndex + 1}: face has too many vertices." }
                     val indices = parts.drop(1).map { token ->
                         val rawIndex = token.substringBefore('/').toInt()
                         require(rawIndex != 0) { "OBJ indices cannot be zero." }
