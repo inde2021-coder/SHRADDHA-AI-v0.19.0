@@ -51,7 +51,12 @@ test('X OAuth uses PKCE, persists encrypted refresh credentials and refreshes ac
   assert.equal(auth.searchParams.get('code_challenge_method'), 'S256');
   assert.match(auth.searchParams.get('code_challenge'), /^[A-Za-z0-9_-]{43}$/);
   assert.match(auth.searchParams.get('scope'), /media.write/);
+  const stateRecord = collection.documents.get(auth.searchParams.get('state'));
+  assert.equal(typeof stateRecord.iv, 'string');
+  assert.equal(typeof stateRecord.ciphertext, 'string');
+  assert.equal(stateRecord.verifier, undefined);
   await manager.complete('authorization-code-12345', auth.searchParams.get('state'));
+  assert.equal(collection.documents.has(auth.searchParams.get('state')), false);
   assert.equal((await manager.status('owner-uid-123')).connected, true);
   const stored = collection.documents.get('owner-uid-123');
   assert.equal(stored.version, 1);
