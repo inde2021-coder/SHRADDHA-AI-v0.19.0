@@ -349,6 +349,13 @@ object DeviceRecoveryBundle {
         check(editor.commit()) { "Could not restore previous recovery preferences" }
     }
 
+    /** Validates only the explicitly user-owned people/care/task records for portable backup. */
+    fun validatePortableUserRecords(records: Map<String, String>): Result<Unit> = runCatching {
+        val allowed = setOf("person_directory", "kids_profile", "kids_care_log", "task_inbox")
+        require(records.keys.all { it in allowed }) { "Backup contains an unapproved device user-data key." }
+        records.forEach { (key, value) -> validateRecord(key, value) }
+    }
+
     private fun validateRecord(key: String, value: String) {
         when {
             key == "person_directory" -> {
