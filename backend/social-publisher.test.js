@@ -127,3 +127,11 @@ test('X image attachment is rejected for video MIME before upload', async () => 
   const { validateMediaAttachment } = await import('./social-publishing.js');
   assert.throws(() => validateMediaAttachment({ mediaKind: 'video', mimeType: 'video/mp4', mediaBase64: Buffer.from('video-data').toString('base64') }, 'x'), /Media type and MIME type/);
 });
+
+
+test('generic social publisher rejects YouTube rather than falling through to Mastodon', async () => {
+  await assert.rejects(
+    () => publishSocialPost({}, { platform: 'youtube', text: 'Video title', mediaKind: 'video', mediaUrl: 'https://cdn.example/video.mp4' }, {}),
+    /direct resumable publisher/
+  );
+});
