@@ -110,11 +110,14 @@ export function validateMediaAttachment(body, platform) {
         ? new Set(['image/gif'])
         : new Set();
   if (!allowed.has(mimeType)) throw new Error('Media type and MIME type are not supported');
-  if (typeof body.mediaBase64 !== 'string' || body.mediaBase64.length < 8 || body.mediaBase64.length > 11_200_000 ||
-      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(body.mediaBase64)) {
+  if (typeof body.mediaBase64 !== 'string' || body.mediaBase64.length < 8 ||
+      body.mediaBase64.length > 11_200_000 || body.mediaBase64.length % 4 !== 0) {
     throw new Error('Media must be valid Base64 and no larger than 8 MiB');
   }
   const bytes = Buffer.from(body.mediaBase64, 'base64');
+  if (bytes.length === 0 || bytes.toString('base64') !== body.mediaBase64) {
+    throw new Error('Media must be valid canonical Base64');
+  }
   const maxBytes = platform === 'x' && kind === 'image' ? 5 * 1024 * 1024 : 8 * 1024 * 1024;
   if (bytes.length < 1 || bytes.length > maxBytes) {
     throw new Error(platform === 'x' && kind === 'image'
