@@ -132,8 +132,9 @@ class OfflineIndicVoiceSession(
                         onStatus("Offline " + language.label + " • text response ready; " + voiceStatus.detail)
                     } else {
                         onStatus("Offline " + language.label + " • speaking with local Shraddha voice")
-                        OfflineShraddhaVoiceRuntime.speak(context, answer, voiceLanguage)
-                            .onSuccess {
+                        OfflineShraddhaVoiceRuntime.speak(context, answer, voiceLanguage) {
+                            running.get() && sessionEpoch.get() == epoch
+                        }.onSuccess {
                                 onStatus("Offline " + language.label + " • Brain response ready")
                             }
                             .onFailure { failure ->
