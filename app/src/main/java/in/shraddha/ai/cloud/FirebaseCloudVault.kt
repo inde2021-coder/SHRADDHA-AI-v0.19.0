@@ -586,7 +586,7 @@ class FirebaseCloudVault(private val context: Context) {
         var salt: ByteArray? = null
         var iv: ByteArray? = null
         var encrypted: ByteArray? = null
-        try {
+        return try {
             val saltBytes = Base64.decode(parts[0], Base64.NO_WRAP or Base64.URL_SAFE)
             salt = saltBytes
             val ivBytes = Base64.decode(parts[1], Base64.NO_WRAP or Base64.URL_SAFE)
