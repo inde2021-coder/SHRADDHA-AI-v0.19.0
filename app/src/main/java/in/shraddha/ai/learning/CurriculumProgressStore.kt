@@ -160,8 +160,15 @@ class CurriculumProgressStore(context: Context) {
     fun validateProgressBackup(raw: String): Result<Unit> = runCatching {
         require(raw.length <= 100_000) { "Curriculum progress backup is too large." }
         val source = JSONObject(raw)
-        val verses = source.optJSONArray("completedVerses") ?: JSONArray()
-        val packs = source.optJSONArray("completedPacks") ?: JSONArray()
+        val allowedFields = setOf("completedVerses", "completedPacks")
+        val actualFields = source.keys().asSequence().toSet()
+        require(actualFields == allowedFields) {
+            "Curriculum progress backup contains missing or unsupported fields."
+        }
+        val verses = source.optJSONArray("completedVerses")
+            ?: error("Curriculum completed verses must be an array.")
+        val packs = source.optJSONArray("completedPacks")
+            ?: error("Curriculum completed lesson packs must be an array.")
         require(verses.length() <= 700 && packs.length() <= 100) { "Curriculum progress backup exceeds its record limits." }
         val cleanVerses = linkedSetOf<String>()
         for (index in 0 until verses.length()) {
