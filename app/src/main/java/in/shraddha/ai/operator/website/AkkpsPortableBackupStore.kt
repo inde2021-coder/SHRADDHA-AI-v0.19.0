@@ -1,0 +1,55 @@
+package `in`.shraddha.ai.operator.website
+
+import android.content.Context
+import `in`.shraddha.ai.brain.EncryptedFeatureStore
+import org.json.JSONObject
+
+/**
+ * Portable user-data adapter for locally saved AKKPS plot boundaries, unfinished GPS drafts,
+ * and the observed runner module inventory. Authentication/session material is never included.
+ */
+class AkkpsPortableBackupStore(context: Context) {
+    private val encrypted = EncryptedFeatureStore(context.applicationContext)
+    private val prefixes = setOf("akkps_boundary_", "akkps_runner_observed_module_inventory_v1")
+    private val boundaryKey = Regex("akkps_boundary_[a-f0-9]{32}")
+    private val draftKey = Regex("akkps_boundary_draft_[a-f0-9]{32}")
+
+    fun exportForBackup(): Result<JSONObject> = runCatching {
+        val records = encrypted.getAllWithPrefixes(prefixes).getOrThrow()
+        JSONObject().put("version", 1).put("records", JSONObject().apply {
+            records.toSortedMap().forEach { (key, value) -> put(key, value) }
+        })
+    }
+
+    fun validateBackup(value: JSONObject): Result<Unit> = runCatching {
+        require(value.optInt("version", -1) == 1) { "Unsupported AKKPS backup version." }
+        val records = value.optJSONObject("records")
+            ?: error("AKKPS backup records are malformed.")
+        require(records.length() <= 250) { "AKKPS backup contains too many local records." }
+        val keys = records.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val raw = records.get(key)
+            require(raw is String && raw.length in 1..200_000) { "AKKPS backup record is invalid." }
+            when {
+                key.matches(boundaryKey) -> AkkpsBoundaryGeometry.fromJson(raw)
+                key.matches(draftKey) -> AkkpsBoundaryDraftCodec.decode(raw)
+                key == "akkps_runner_observed_module_inventory_v1" ->
+                    AkkpsObservedModuleInventoryCodec.decode(raw)
+                else -> error("AKKPS backup contains an unapproved local record key.")
+            }
+        }
+    }
+
+    fun restoreFromBackup(value: JSONObject): Result<Unit> = runCatching {
+        validateBackup(value).getOrThrow()
+        val records = value.getJSONObject("records")
+        val values = linkedMapOf<String, String>()
+        val keys = records.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            values[key] = records.getString(key)
+        }
+        encrypted.replaceAllWithPrefixes(values, prefixes).getOrThrow()
+    }
+}
