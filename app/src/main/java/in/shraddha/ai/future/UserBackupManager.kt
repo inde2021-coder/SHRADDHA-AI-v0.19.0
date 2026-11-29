@@ -4,6 +4,8 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import `in`.shraddha.ai.brain.PersistentChatMemory
 import `in`.shraddha.ai.brain.LocalKnowledgeDocumentStore
 import `in`.shraddha.ai.learning.CurriculumProgressStore
@@ -43,6 +45,7 @@ class UserBackupManager(context: Context) {
         val twin = app.getSharedPreferences("shraddha_digital_twin", Context.MODE_PRIVATE)
         val memoryEnabled = PersistentChatMemory.isEnabled(app)
         val prefs = app.getSharedPreferences("nova_prefs", Context.MODE_PRIVATE)
+        val assistantSettings = runBlocking(Dispatchers.IO) { app.assistantDataStore.data.first() }
         val settings = JSONObject()
             .put("userName", prefs.getString(NovaPreferences.Keys.USER_NAME, "Friend").orEmpty().take(60))
             .put("themeMode", prefs.getString(NovaPreferences.Keys.THEME_MODE, "DARK"))
@@ -54,6 +57,10 @@ class UserBackupManager(context: Context) {
             .put("speechSpeed", prefs.getFloat(NovaPreferences.Keys.SPEECH_SPEED, 1.0f).toDouble())
             .put("voiceVolume", prefs.getFloat(NovaPreferences.Keys.VOICE_VOLUME, 1.0f).toDouble())
             .put("aiProvider", prefs.getString(NovaPreferences.Keys.AI_PROVIDER, "GEMINI"))
+            .put("repositoryAssistantName", assistantSettings[stringPreferencesKey("assistant_name")])
+            .put("repositoryPersonality", assistantSettings[stringPreferencesKey("assistant_personality")])
+            .put("repositoryLanguage", assistantSettings[stringPreferencesKey("assistant_language")])
+            .put("repositoryVoiceName", assistantSettings[stringPreferencesKey("assistant_voice")])
         val personalDocuments = LocalKnowledgeDocumentStore(app).exportPersonalDocuments().getOrThrow()
         val documentsJson = JSONArray().apply {
             personalDocuments.forEach { document ->
