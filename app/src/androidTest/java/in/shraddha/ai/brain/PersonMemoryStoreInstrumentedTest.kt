@@ -28,6 +28,15 @@ class PersonMemoryStoreInstrumentedTest {
             assertEquals("Met at the workshop", store.findById(saved.id).getOrThrow()?.notes)
             assertEquals(1, store.list().getOrThrow().size)
 
+            // Third-party notes must not enter online prompts without a separate opt-in.
+            assertFalse(store.isOnlineAiContextAllowed().getOrThrow())
+            assertEquals("", store.onlineAiContextSummary().getOrThrow())
+            store.setOnlineAiContextConsent(true).getOrThrow()
+            assertTrue(store.isOnlineAiContextAllowed().getOrThrow())
+            assertTrue(store.onlineAiContextSummary().getOrThrow().contains("Asha"))
+            store.setOnlineAiContextConsent(false).getOrThrow()
+            assertEquals("", store.onlineAiContextSummary().getOrThrow())
+
             assertTrue(store.delete(saved.id).getOrThrow())
             assertTrue(store.list().getOrThrow().isEmpty())
             assertFalse(store.delete(saved.id).getOrThrow())
