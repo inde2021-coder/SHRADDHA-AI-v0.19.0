@@ -29,7 +29,7 @@ class AkkpsPerimeterTrack(
         skipNextSpeedCheck = points.isNotEmpty()
     }
 
-    enum class AddResult { ACCEPTED, POOR_ACCURACY, TOO_CLOSE, OUT_OF_ORDER, IMPLAUSIBLE_JUMP }
+    enum class AddResult { ACCEPTED, POOR_ACCURACY, TOO_CLOSE, OUT_OF_ORDER, IMPLAUSIBLE_JUMP, POINT_LIMIT_REACHED }
     val points: List<AkkpsGeoPoint> get() = accepted.toList()
 
     fun add(point: AkkpsGeoPoint, accuracyMeters: Float, timestampMillis: Long): AddResult {
@@ -38,6 +38,7 @@ class AkkpsPerimeterTrack(
         if (!accuracyMeters.isFinite() || accuracyMeters < 0f || accuracyMeters > maxAccuracyMeters)
             return AddResult.POOR_ACCURACY
         if (timestampMillis <= lastTimestampMillis) return AddResult.OUT_OF_ORDER
+        if (accepted.size >= AkkpsBoundaryGeometry.MAX_POINTS) return AddResult.POINT_LIMIT_REACHED
         val previous = accepted.lastOrNull()
         if (previous != null) {
             val elapsed = (timestampMillis - lastTimestampMillis) / 1000.0
