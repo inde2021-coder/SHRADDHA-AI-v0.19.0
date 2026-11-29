@@ -60,6 +60,7 @@ import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import `in`.shraddha.ai.link.DeviceLinkManager
 import `in`.shraddha.ai.vision.LiveEyesCameraService
+import `in`.shraddha.ai.future.OnlineAiConsent
 import kotlinx.coroutines.delay
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -362,7 +363,7 @@ fun VisualLensScreen(navController: NavController) {
             Column(Modifier.weight(1f)) {
                 Text("Live translation overlay • Hindi", color = colors.textPrimary)
                 Text(
-                    if (liveTranslationConsent) "Live Eyes के कैमरा frames सुरक्षित HTTPS AI backend पर भेजकर हिंदी में अनुवाद करेगा। Source auto-detect है; बंद करने पर अगली frames नहीं भेजी जाएँगी।"
+                    if (liveTranslationConsent) "Live Eyes के कैमरा frames सुरक्षित HTTPS AI backend पर भेजकर हिंदी में अनुवाद करेगा। Settings > Connections में Allow Online AI भी चालू होना चाहिए। Source auto-detect है।"
                     else "Off: background camera frames का translation backend पर नहीं भेजा जाएगा।",
                     color = colors.textSecondary
                 )
@@ -372,7 +373,9 @@ fun VisualLensScreen(navController: NavController) {
                 onCheckedChange = { enabled ->
                     if (enabled) {
                         val config = VoiceGatewaySettings.get(context)
-                        if (config.readError != null || !config.baseUrl.startsWith("https://") || config.gatewayToken.isBlank()) {
+                        if (!OnlineAiConsent.isAllowed(context)) {
+                            answer = "पहले Settings > Connections में Allow Online AI चालू करें। Live camera frames तभी cloud पर भेजे जाएँगे।"
+                        } else if (config.readError != null || !config.baseUrl.startsWith("https://") || config.gatewayToken.isBlank()) {
                             answer = "Live translation चालू करने से पहले सुरक्षित HTTPS AI backend सेट करें।"
                         } else {
                             liveTranslationConsent = true
