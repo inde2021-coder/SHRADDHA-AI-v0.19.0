@@ -671,10 +671,10 @@ Rules:
                 val reply = VoiceGatewaySettings.executeAgent(
                     this, provider, "Universal Command Planner", system, prompt
                 ) ?: error("Secure AI gateway/provider configured नहीं है।")
-                val first = reply.text.indexOf('{')
-                val last = reply.text.lastIndexOf('}')
-                if (first < 0 || last <= first) error("AI ने JSON task plan नहीं दिया।")
-                val plannerJson = reply.text.substring(first, last + 1)
+                val plannerJson = reply.text.trim()
+                if (!plannerJson.startsWith("{") || !plannerJson.endsWith("}")) {
+                    error("AI ने केवल JSON task plan नहीं दिया; अतिरिक्त prose या अधूरा JSON मिला।")
+                }
                 val parsed = UniversalVisibleTaskPlanner.parseAndValidate(plannerJson, command, snapshot)
                 if (parsed.error != null) error(parsed.error)
                 if (parsed.steps.isEmpty()) error("इस कमांड के लिए कोई सुरक्षित supported action plan नहीं मिला।")
