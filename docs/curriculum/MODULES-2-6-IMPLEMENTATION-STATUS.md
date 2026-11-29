@@ -90,6 +90,15 @@ Blocked by required external inputs:
 Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physical microphone tests and model quality evaluation remain deferred until coding scope is complete. No test-pass, build-pass, merge or deployment claim is made here.
 
 
+## Module 7 — Backup & Restore (AKKPS local data coverage)
+
+- Added a portable adapter for encrypted user-saved AKKPS plot boundaries, unfinished GPS boundary drafts, and the observed Runner module inventory.
+- The adapter exports only the explicitly namespaced AKKPS local record keys; it does not export login credentials, cookies, or live website sessions.
+- Before restore, every record key is checked against the approved hashed-key formats and each payload is decoded by its corresponding boundary, GPS-draft, or observed-inventory validator.
+- Restore replaces the selected encrypted record families atomically. The user backup manager snapshots these records and attempts rollback if a later restore step fails.
+- Coverage manifest version 3 lists this category; versions 1 and 2 remain accepted, as do legacy backups without a manifest.
+- An Android instrumentation round-trip test covers a saved boundary and an unfinished GPS draft. It has not been run.
+
 ## Module 7 — Backup & Restore (personal knowledge coverage)
 
 - Added encrypted portable export/restore for Personal Knowledge timeline events, explicitly approved skill examples, and routine definitions.
