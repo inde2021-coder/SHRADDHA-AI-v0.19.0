@@ -1,6 +1,6 @@
 # Android Indic Speech Runtime Feasibility Audit
 
-Status: implementation in progress; no end-to-end Android device validation has been completed.
+Status: Hindi/Sanskrit offline ASR implementation is code-complete on the current integration branch. Build, unit-test execution, and end-to-end Android device validation remain deliberately deferred until the full coding phase is declared complete.
 
 ## 1. ASR runtime selected
 
@@ -19,13 +19,18 @@ Sources: sherpa-onnx Android/JitPack documentation; IndicConformer Android model
 The Android implementation now has an explicit offline microphone pipeline:
 - User selects Hindi, Marathi, or Sanskrit; the chosen language is not auto-switched silently.
 - AudioRecord input is captured by the existing 16 kHz LiveAudioIO layer.
-- Speech segments are closed after a short silence window and sent to the local IndicConformer recognizer.
+- Speech segments use a bounded primitive PCM buffer, support utterances up to 60 seconds, and close after a configurable silence tail before being sent to the local IndicConformer recognizer.
+- A bounded two-segment decode queue prevents silent overwrite; overflow is surfaced to the user. PCM buffers are cleared after use or cancellation.
+- SHA-256 verification is cached only against file size, modification time, and the exact expected digest. The recognizer is serialized to prevent concurrent native access races.
+- Model download has progress reporting, a 350 MB per-file cap, a 100 MB free-space reserve, partial-file verification, and backup recovery for interrupted replacement.
+- Hindi/Sanskrit/English offline command proposals are normalized locally. Explicit app-launch and Home/Back commands are routed to the compact Operator review screen; no device action executes automatically. The microphone stops after a recognized command while the user reviews it.
+- Model source, pinned revisions, hashes, and attribution are recorded in `app/src/main/assets/indicconformer/THIRD_PARTY_NOTICES.txt`.
 - Recognized text is stored in local chat memory and, when a verified/imported LiteRT-LM model exists, passed to LocalOfflineLlm.
 - This offline class has no network client and no cloud fallback.
 - If the ASR model is missing or not verified, the service does not start.
 - If the local text model is not imported, the transcript is shown and the app explains that a local Brain model is still required.
 
-Still pending: Android build verification, real microphone tests, device memory/latency measurements, and a UI pass to distinguish offline-active from online-active state in every lifecycle edge case.
+Still pending as validation (not implementation): Android build verification, execution of the added JVM and device smoke tests, real microphone tests on Hindi/Sanskrit speakers, device memory/latency measurements, and a UI pass across lifecycle edge cases. These checks must be run only after all module coding is complete, per the project workflow.
 
 ## 3. Translation feasibility
 
