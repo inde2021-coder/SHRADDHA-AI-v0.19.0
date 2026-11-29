@@ -94,6 +94,8 @@ class UserBackupManagerInstrumentedTest {
         val graph = JSONObject().put("nodes", JSONArray()).put("edges", JSONArray())
         val malformedPayloads = listOf(
             JSONObject().put("schema", 7),
+            JSONObject().put("schema", "shraddha-backup-v3").put("createdAt", "not-a-timestamp")
+                .put("knowledgeGraph", graph),
             JSONObject().put("schema", "shraddha-backup-v3")
                 .put("knowledgeGraph", JSONObject().put("nodes", JSONArray().put(
                     JSONObject().put("id", "node-a").put("label", 123).put("updatedAt", 1L)
