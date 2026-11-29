@@ -79,6 +79,9 @@ class AkkpsPortableBackupStore(context: Context) {
         try {
             encrypted.replaceAllWithPrefixes(values, prefixes).getOrThrow()
         } catch (failure: Throwable) {
+            runCatching {
+                encrypted.replaceAllWithPrefixes(previousRecords, prefixes).getOrThrow()
+            }.onFailure(failure::addSuppressed)
             if (includesCommonFields) {
                 runCatching {
                     AkkpsLocalCommonFieldMemory.restoreSnapshot(appContext, previousCommonFields).getOrThrow()
