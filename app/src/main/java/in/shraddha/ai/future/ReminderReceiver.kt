@@ -96,17 +96,10 @@ class ReminderBootReceiver : BroadcastReceiver() {
 
         private fun restoreInternal(context: Context, waitForWorkCancellation: Boolean) {
             val preferences = context.getSharedPreferences("shraddha_task_planner", Context.MODE_PRIVATE)
-            // Remove stale one-time/periodic research work. The single 08:00 briefing alarm
-            // will enqueue the opted-in research worker on its next run.
-            val cancellation = WorkManager.getInstance(context.applicationContext)
-                .cancelUniqueWork(DailyBriefingResearchWorker.UNIQUE_WORK)
-            if (waitForWorkCancellation) cancellation.result.get()
-            if (preferences.getBoolean("daily_briefing_enabled", false)) DailyBriefingReceiver.scheduleNext(context)
-            else DailyBriefingReceiver.cancel(context)
             val raw = preferences.getString("tasks", "[]") ?: "[]"
             val tasks = org.json.JSONArray(raw)
             val seenTaskIds = hashSetOf<Long>()
-            // Validate the complete planner snapshot before changing any alarm.
+            // Validate the complete planner snapshot before changing WorkManager or any alarm.
             val taskRecords = (0 until tasks.length()).map { index ->
                 tasks.getJSONObject(index).also { task ->
                     val taskId = task.optLong("id")
@@ -116,6 +109,13 @@ class ReminderBootReceiver : BroadcastReceiver() {
                     }
                 }
             }
+            // Remove stale one-time/periodic research work. The single 08:00 briefing alarm
+            // will enqueue the opted-in research worker on its next run.
+            val cancellation = WorkManager.getInstance(context.applicationContext)
+                .cancelUniqueWork(DailyBriefingResearchWorker.UNIQUE_WORK)
+            if (waitForWorkCancellation) cancellation.result.get()
+            if (preferences.getBoolean("daily_briefing_enabled", false)) DailyBriefingReceiver.scheduleNext(context)
+            else DailyBriefingReceiver.cancel(context)
             val now = System.currentTimeMillis()
             taskRecords.forEach { task ->
                 val taskId = task.getLong("id")
