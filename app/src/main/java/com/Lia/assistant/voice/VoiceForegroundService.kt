@@ -92,7 +92,7 @@ class VoiceForegroundService : Service() {
                 val language = runCatching {
                     IndicConformerRuntime.Language.valueOf(intent.getStringExtra(EXTRA_OFFLINE_LANGUAGE).orEmpty())
                 }.getOrNull()
-                if (language == null || IndicConformerRuntime.status(this, language).availability != IndicConformerRuntime.Availability.READY) {
+                if (language == null) {
                     VoiceSessionManager.stop()
                     stopSelf(startId)
                     return START_NOT_STICKY
