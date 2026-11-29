@@ -1050,8 +1050,10 @@ object DeviceLinkManager {
 
     fun consumePcTranslationResponse(peerDeviceId: String, requestId: String): Boolean {
         if (peerDeviceId.isBlank() || !requestId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
-        val pending = pendingTranslations.remove(requestId) ?: return false
-        return pending.peerId == peerDeviceId && System.currentTimeMillis() - pending.createdAt in 0..10 * 60_000L
+        val pending = pendingTranslations[requestId] ?: return false
+        val age = System.currentTimeMillis() - pending.createdAt
+        if (pending.peerId != peerDeviceId || age !in 0..TranslationResponsePolicy.MAX_PENDING_AGE_MS) return false
+        return pendingTranslations.remove(requestId, pending)
     }
 
     fun setControlMode(masterOnly: Boolean): Boolean = socket?.send(JSONObject().put("type", "set_control_mode").put("mode", if (masterOnly) "master" else "mutual").toString()) == true
