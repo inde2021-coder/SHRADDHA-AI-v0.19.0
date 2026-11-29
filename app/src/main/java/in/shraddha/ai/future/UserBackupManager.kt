@@ -315,14 +315,7 @@ class UserBackupManager(context: Context) {
         try {
         PersistentKnowledgeGraph(app).save(graph).getOrThrow()
         val oldTasks = JSONArray(planner.getString("tasks", "[]") ?: "[]")
-        val alarm = app.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        for (i in 0 until oldTasks.length()) {
-            val id = oldTasks.optJSONObject(i)?.optLong("id") ?: continue
-            val pending = PendingIntent.getBroadcast(app, id.hashCode(), Intent(app, ReminderReceiver::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            alarm.cancel(pending)
-            pending.cancel()
-        }
+        cancelTaskAlarms(oldTasks)
         check(planner.edit().putString("tasks", cleanTasks.toString())
             .putBoolean("daily_briefing_enabled", backup.optBoolean("dailyBriefingEnabled")).commit()) {
             "Could not restore task planner data"
@@ -407,6 +400,7 @@ class UserBackupManager(context: Context) {
                 }
             }
             runCatching { LocalAuditTrail(app).restoreExportText(oldAudit).getOrThrow() }
+            runCatching { cancelTaskAlarms(cleanTasks) }
             if (hasKnowledgeDocuments) runCatching { knowledgeStore.restorePersonalDocuments(oldKnowledgeDocuments).getOrThrow() }
             if (hasExpertResults) runCatching { expertLibrary.restoreFromBackup(oldExpertEntries).getOrThrow() }
             if (hasProjectLabPlans) runCatching { projectPlans.restoreJsonFromBackup(oldProjectPlansJson).getOrThrow() }
@@ -420,6 +414,19 @@ class UserBackupManager(context: Context) {
             )
         }
     }
+    private fun cancelTaskAlarms(tasks: JSONArray) {
+        val alarm = app.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        for (index in 0 until tasks.length()) {
+            val id = tasks.optJSONObject(index)?.optLong("id") ?: continue
+            val pending = PendingIntent.getBroadcast(
+                app, id.hashCode(), Intent(app, ReminderReceiver::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            alarm.cancel(pending)
+            pending.cancel()
+        }
+    }
+
     private fun restorePreferences(
         preferences: android.content.SharedPreferences,
         snapshot: Map<String, *>
