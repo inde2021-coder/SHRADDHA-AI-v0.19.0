@@ -443,6 +443,12 @@ class MainBrain(
                 workflowId, "Encrypted action journal is unavailable; no Accessibility action was started.", scheduler.snapshot()
             )
         }
+        if (!appContext.getSharedPreferences("universal_command_planner", Context.MODE_PRIVATE)
+                .getBoolean("cloud_screen_planning_consent", false)) {
+            return MainBrainExecutionResult.Failed(
+                workflowId, "Universal screen-planning consent is not active; no AI-generated plan was executed.", scheduler.snapshot()
+            )
+        }
         if (userCommand.isBlank() || userCommand.length > 3000) {
             return MainBrainExecutionResult.Failed(workflowId, "Natural command is empty or too long.", scheduler.snapshot())
         }
