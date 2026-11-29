@@ -253,18 +253,19 @@ object DeviceRecoveryBundle {
         val legacy = JSONArray(raw)
         require(legacy.length() <= KnowledgeGraph.MAX_NODES) { "Knowledge graph contains too many notes" }
         val graph = KnowledgeGraph()
+        val ids = hashSetOf<String>()
         for (index in 0 until legacy.length()) {
             val item = legacy.getJSONObject(index)
+            val id = item.optString("id").ifBlank { "legacy-$index" }
+            val label = item.optString("label")
+            val kind = item.optString("kind", "Note")
+            val note = item.optString("note")
             val updatedAt = item.optLong("updatedAt", item.optLong("updated", System.currentTimeMillis()))
-            graph.upsert(
-                KnowledgeNode(
-                    item.optString("id").ifBlank { "legacy-$index" },
-                    item.optString("label"),
-                    item.optString("kind", "Note"),
-                    item.optString("note"),
-                    updatedAt
-                )
-            )
+            require(id == id.trim() && ids.add(id)) { "Legacy knowledge graph contains a duplicate or malformed note ID" }
+            require(label.isNotBlank() && label.length <= 160 && kind.length <= 40 && note.length <= 1_000) {
+                "Legacy knowledge graph contains an invalid note"
+            }
+            graph.upsert(KnowledgeNode(id, label, kind, note, updatedAt))
         }
         return graph
     }
