@@ -392,6 +392,9 @@ class UserBackupManager(context: Context) {
         val oldPersonalMemoryRecords = if (hasPersonalMemoryRecords) localMemoryRepository.exportLocalRecordsForBackup().getOrThrow() else emptyList()
 
         try {
+        // A restore is a security boundary: stop any live capture before replacing preferences.
+        // The microphone and wake-word listener are never restarted automatically after restore.
+        VoiceSessionManager.stop()
         PersistentKnowledgeGraph(app).save(graph).getOrThrow()
         val oldTasks = JSONArray(planner.getString("tasks", "[]") ?: "[]")
         cancelTaskAlarms(oldTasks)
