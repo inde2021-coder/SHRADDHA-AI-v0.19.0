@@ -532,7 +532,7 @@ class UserBackupManager(context: Context) {
         val oldCurriculumProgress = if (hasCurriculumProgress) curriculumStore.exportProgressForBackup().toString() else ""
         val oldAppProfiles = if (hasLearnedAppProfiles) appProfileStore.exportForBackup().getOrThrow() else emptyList()
         val oldPersonalMemoryRecords = if (hasPersonalMemoryRecords) localMemoryRepository.exportLocalRecordsForBackup().getOrThrow() else emptyList()
-        val oldPeopleMemoryRecords = if (hasPeopleMemoryRecords) peopleMemoryStore.exportForBackup().getOrThrow() else emptyList()
+        val oldPeopleMemoryRecords = if (hasPeopleMemoryRecords) peopleMemoryStore.snapshotForRollback().getOrThrow() else null
         val oldPersonalKnowledge = if (hasPersonalKnowledgeRecords) personalKnowledgeStore.exportForBackup().getOrThrow() else JSONObject()
         val oldAkkpsLocalRecords = if (hasAkkpsLocalRecords) akkpsBackupStore.exportForBackup().getOrThrow() else JSONObject()
         val oldMainBrainOfflineTasks = if (hasMainBrainOfflineTasks) mainBrainSchedulerStore.snapshotForRollback().getOrThrow() else JSONArray()
@@ -683,7 +683,7 @@ class UserBackupManager(context: Context) {
             }
             if (hasAkkpsLocalRecords) rollbackStep("AKKPS local plot records") { akkpsBackupStore.restoreFromBackup(oldAkkpsLocalRecords).getOrThrow() }
             if (hasPersonalKnowledgeRecords) rollbackStep("personal knowledge records") { personalKnowledgeStore.restoreFromBackup(oldPersonalKnowledge).getOrThrow() }
-            if (hasPeopleMemoryRecords) rollbackStep("People Memory records") { peopleMemoryStore.restoreFromBackup(oldPeopleMemoryRecords).getOrThrow() }
+            if (hasPeopleMemoryRecords) rollbackStep("People Memory records and local consent") { peopleMemoryStore.restoreSnapshotForRollback(oldPeopleMemoryRecords!!).getOrThrow() }
             if (hasOperatorWorkflowCheckpoints) rollbackStep("operator workflow checkpoints") { workflowCheckpointStore.restoreFromBackup(oldOperatorWorkflowCheckpoints).getOrThrow() }
             rollbackStep("original reminder schedules") { ReminderBootReceiver.restoreOrThrow(app) }
 
