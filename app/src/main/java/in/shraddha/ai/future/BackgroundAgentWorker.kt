@@ -49,10 +49,9 @@ class BackgroundAgentWorker(
                 .lastOrNull { it.has("status") && !it.has("output") }
                 ?.optString("providerUsage").orEmpty()
         } catch (error: Exception) {
-            return Result.failure(workDataOf(
-                BackgroundTaskQueue.KEY_ERROR to
-                    "Encrypted provider usage evidence could not be read; refusing to overwrite it."
-            ))
+            val message = "Encrypted provider usage evidence could not be read; task stopped without overwriting prior evidence."
+            runCatching { scheduler.failPending(schedulerTaskId, message) }
+            return Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message))
         }
         val usageCounts = linkedMapOf<String, Int>()
         try {
@@ -94,10 +93,9 @@ class BackgroundAgentWorker(
                 }
             }
         } catch (error: Exception) {
-            return Result.failure(workDataOf(
-                BackgroundTaskQueue.KEY_ERROR to
-                    "Stored provider usage evidence is malformed; refusing to overwrite it."
-            ))
+            val message = "Stored provider usage evidence is malformed; task stopped without overwriting prior evidence."
+            runCatching { scheduler.failPending(schedulerTaskId, message) }
+            return Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message))
         }
 
         // WorkManager may restart this provider-reasoning task after process death.
