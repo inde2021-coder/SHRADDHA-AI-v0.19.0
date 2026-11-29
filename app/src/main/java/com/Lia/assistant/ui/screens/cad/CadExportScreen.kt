@@ -35,6 +35,8 @@ fun CadExportScreen(navController: NavController) {
     var a by remember { mutableStateOf("100") }
     var b by remember { mutableStateOf("100") }
     var c by remember { mutableStateOf("100") }
+    var snapEnabled by remember { mutableStateOf(false) }
+    var snapStep by remember { mutableStateOf("1") }
     var status by remember { mutableStateOf("Create a primitive or import an OBJ model. Geometry stays on this device.") }
 
     fun applyEdit(result: Result<CadMesh>) {
@@ -44,6 +46,13 @@ fun CadExportScreen(navController: NavController) {
             mesh = next
             status = "Model updated: ${next.vertices.size} vertices • ${next.triangles.size} triangles."
         }.onFailure { status = "CAD operation failed: ${it.localizedMessage ?: "Invalid dimensions"}" }
+    }
+
+    fun snapDelta(value: Double): Double {
+        if (!snapEnabled) return value
+        val step = snapStep.toDoubleOrNull() ?: return Double.NaN
+        if (!step.isFinite() || step <= 0.0) return Double.NaN
+        return kotlin.math.round(value / step) * step
     }
 
     fun values(): Triple<Double, Double, Double>? {
@@ -242,7 +251,12 @@ fun CadExportScreen(navController: NavController) {
                 Text("2. Transform selected model")
                 Text("A/B/C fields act as X/Y/Z translation, scale factors, or rotation angle input.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { mesh?.let { applyEdit(Cad3dExport.translate(it, a.toDoubleOrNull() ?: Double.NaN, b.toDoubleOrNull() ?: Double.NaN, c.toDoubleOrNull() ?: Double.NaN)) } }, enabled = mesh != null && !busy) { Text("Move XYZ") }
+                    Text("Grid snap for Move", modifier = Modifier.padding(top = 12.dp))
+                    Switch(checked = snapEnabled, onCheckedChange = { snapEnabled = it }, enabled = !busy)
+                    OutlinedTextField(value = snapStep, onValueChange = { snapStep = it.take(12) }, label = { Text("Grid step") }, enabled = !busy, singleLine = true, modifier = Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { mesh?.let { applyEdit(Cad3dExport.translate(it, snapDelta(a.toDoubleOrNull() ?: Double.NaN), snapDelta(b.toDoubleOrNull() ?: Double.NaN), snapDelta(c.toDoubleOrNull() ?: Double.NaN))) } }, enabled = mesh != null && !busy) { Text("Move XYZ") }
                     OutlinedButton(onClick = { mesh?.let { applyEdit(Cad3dExport.scale(it, a.toDoubleOrNull() ?: Double.NaN, b.toDoubleOrNull() ?: Double.NaN, c.toDoubleOrNull() ?: Double.NaN)) } }, enabled = mesh != null && !busy) { Text("Scale XYZ") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
