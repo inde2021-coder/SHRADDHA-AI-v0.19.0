@@ -44,7 +44,7 @@ class DeviceRecoveryBundleInstrumentedTest {
                 .put("workflowHash", "a".repeat(64))
                 .put("nextStep", 0)
                 .put("totalSteps", 1)
-                .put("state", "READY").toString()).getOrThrow()
+                .put("state", "EXECUTING").toString()).getOrThrow()
             memory.save("private recovery note").getOrThrow()
             check(graphStore.clear())
             projectPrefs.edit().putString("active_project", "{\"title\":\"Test project\"}").commit()
@@ -80,6 +80,10 @@ class DeviceRecoveryBundleInstrumentedTest {
             assertEquals("node-1", restoredGraph.allNodes().single().id)
             assertEquals("Test node", restoredGraph.allNodes().single().label)
             assertEquals("Test expert project", projectLibrary.load().getOrThrow().single().title)
+            val recoveredCheckpoint = JSONObject(
+                store.get("workflow_checkpoint_0123456789abcdef0123456789abcdef").getOrThrow()
+            )
+            assertEquals("FAILED", recoveredCheckpoint.optString("state"))
             assertEquals("private recovery note", mirrorPrefs.getString("notes", ""))
         } finally {
             store.replaceAllWithPrefixes(oldRecords, prefixes).getOrThrow()
