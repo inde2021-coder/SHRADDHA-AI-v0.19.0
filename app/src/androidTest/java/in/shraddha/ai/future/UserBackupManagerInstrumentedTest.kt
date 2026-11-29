@@ -358,7 +358,7 @@ class UserBackupManagerInstrumentedTest {
         try {
             AkkpsLocalCommonFieldMemory.rememberVerified(
                 context, expected.map { it.first to it.second }
-            )
+            ).getOrThrow()
             val envelope = UserBackupManager(context).export("akkps defaults backup".toCharArray())
             AkkpsLocalCommonFieldMemory.restoreSnapshot(context, JSONObject()).getOrThrow()
 
