@@ -10,13 +10,21 @@ class OperatorPostconditionPolicyTest {
         bounds: Rect,
         clickable: Boolean = false,
         editable: Boolean = false,
-        description: String = ""
+        description: String = "",
+        left: Int = 0,
+        top: Int = 0,
+        right: Int = 0,
+        bottom: Int = 0
     ) = ScreenElement(
         id = text.lowercase().replace(" ", "_"),
         text = text,
         description = description,
         className = "Button",
         bounds = bounds,
+        screenLeft = left,
+        screenTop = top,
+        screenRight = right,
+        screenBottom = bottom,
         clickable = clickable,
         editable = editable,
         scrollable = false,
@@ -31,8 +39,8 @@ class OperatorPostconditionPolicyTest {
     )
 
     @Test fun likeMustChangeToLikedStateInTheSameVisibleControlRegion() {
-        val before = snapshot(element("Like", Rect(10, 100, 110, 150), clickable = true))
-        val after = snapshot(element("Unlike", Rect(10, 100, 110, 150), clickable = true))
+        val before = snapshot(element("Like", Rect(10, 100, 110, 150), clickable = true, left = 10, top = 100, right = 110, bottom = 150))
+        val after = snapshot(element("Unlike", Rect(10, 100, 110, 150), clickable = true, left = 10, top = 100, right = 110, bottom = 150))
         val step = OperatorStep(
             OperatorActionType.CLICK_TEXT,
             target = "Like",
@@ -42,8 +50,8 @@ class OperatorPostconditionPolicyTest {
     }
 
     @Test fun unrelatedLikedTextElsewhereCannotVerifyLikeAction() {
-        val before = snapshot(element("Like", Rect(10, 100, 110, 150), clickable = true))
-        val after = snapshot(element("Liked", Rect(10, 500, 110, 550)))
+        val before = snapshot(element("Like", Rect(10, 100, 110, 150), clickable = true, left = 10, top = 100, right = 110, bottom = 150))
+        val after = snapshot(element("Liked", Rect(10, 500, 110, 550), left = 10, top = 500, right = 110, bottom = 550))
         val step = OperatorStep(
             OperatorActionType.CLICK_TEXT,
             target = "Like",
@@ -53,8 +61,8 @@ class OperatorPostconditionPolicyTest {
     }
 
     @Test fun followRequiresFollowingStateNearTheOriginalFollowControl() {
-        val before = snapshot(element("Follow", Rect(200, 80, 300, 125), clickable = true))
-        val after = snapshot(element("Following", Rect(200, 80, 300, 125), clickable = true))
+        val before = snapshot(element("Follow", Rect(200, 80, 300, 125), clickable = true, left = 200, top = 80, right = 300, bottom = 125))
+        val after = snapshot(element("Following", Rect(200, 80, 300, 125), clickable = true, left = 200, top = 80, right = 300, bottom = 125))
         val step = OperatorStep(
             OperatorActionType.CLICK_TEXT,
             target = "Follow",
