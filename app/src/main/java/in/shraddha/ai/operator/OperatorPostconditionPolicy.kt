@@ -15,16 +15,24 @@ object OperatorPostconditionPolicy {
 
         val visible = after.elements.filter { !it.password }
         if (step.explicitlyAuthorizedByUser) {
-            // For a send, the exact dictated body must appear as a non-editable item
-            // and must no longer remain in any editable composer.
+            // For a send, the exact dictated body must appear as a new non-editable item
+            // and must no longer remain in any editable composer. An old matching message
+            // is not evidence that this send happened.
+            val alreadyPresent = before.elements.any { element ->
+                !element.password && !element.editable && containsExpected(element, expected)
+            }
             val messageItem = visible.any { element ->
                 !element.editable && containsExpected(element, expected)
             }
             val composerStillContains = visible.any { element ->
                 element.editable && containsExpected(element, expected)
             }
-            return messageItem && !composerStillContains
+            return !alreadyPresent && messageItem && !composerStillContains
         }
+
+        // A postcondition must be newly visible after this step, not merely somewhere
+        // on the screen before and after it.
+        if (before.elements.any { !it.password && containsExpected(it, expected) }) return false
 
         val target = normalize(step.target)
         return when {
