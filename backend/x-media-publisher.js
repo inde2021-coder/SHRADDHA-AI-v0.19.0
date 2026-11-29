@@ -20,7 +20,6 @@ export async function publishXImagePost(body, intent, env = process.env) {
   const form = new FormData();
   form.set('media', new Blob([media.bytes], { type: media.mimeType }), media.fileName);
   form.set('media_category', 'tweet_image');
-  form.set('media_type', media.mimeType);
   let upload;
   try {
     upload = await fetch('https://api.x.com/2/media/upload', {
@@ -110,7 +109,6 @@ export async function publishXVideoOrGifPost(body, intent, env = process.env) {
     const form = new FormData();
     form.set('media', new Blob([media.bytes], { type: media.mimeType }), media.fileName);
     form.set('media_category', 'tweet_gif');
-    form.set('media_type', 'image/gif');
     let upload;
     try {
       upload = await fetch(endpoint, {
