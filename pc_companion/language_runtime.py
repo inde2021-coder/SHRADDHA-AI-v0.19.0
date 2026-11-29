@@ -142,9 +142,17 @@ class IndicTrans2Runtime:
 
 
 class IndicF5Runtime:
-    """Local IndicF5 adapter; requires a consented reference voice clip and its transcript."""
+    """Local IndicF5 adapter; requires a local checkpoint and a consented reference clip."""
 
-    def __init__(self, model_id: str = "ai4bharat/IndicF5"):
+    def __init__(self, model_dir: str | Path | None = None):
+        configured = str(model_dir or os.environ.get("SHRADDHA_INDICF5_MODEL_DIR", "")).strip()
+        if not configured:
+            raise LanguageRuntimeError(
+                "SHRADDHA_INDICF5_MODEL_DIR is not configured. Select a locally installed, licensed IndicF5 checkpoint."
+            )
+        self.model_dir = Path(configured).expanduser().resolve()
+        if not self.model_dir.is_dir() or not any(self.model_dir.iterdir()):
+            raise LanguageRuntimeError("Configured IndicF5 model directory is missing or empty.")
         try:
             import torch
             from transformers import AutoModel
@@ -154,7 +162,7 @@ class IndicF5Runtime:
             self.device = "cuda" if torch.cuda.is_available() else "cpu"
             # Remote model code is not trusted or executed by the desktop companion.
             self.model = AutoModel.from_pretrained(
-                model_id, local_files_only=True, use_safetensors=True
+                str(self.model_dir), local_files_only=True, use_safetensors=True
             ).to(self.device)
         except Exception as exc:
             raise LanguageRuntimeError(
