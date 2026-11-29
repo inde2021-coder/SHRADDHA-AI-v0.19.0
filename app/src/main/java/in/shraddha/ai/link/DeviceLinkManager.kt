@@ -1037,6 +1037,12 @@ object DeviceLinkManager {
         else { pendingTranslations.remove(requestId); null }
     }
 
+    fun consumePcTranslationResponse(peerDeviceId: String, requestId: String): Boolean {
+        if (peerDeviceId.isBlank() || !requestId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
+        val pending = pendingTranslations.remove(requestId) ?: return false
+        return pending.first == peerDeviceId && System.currentTimeMillis() - pending.second <= 10 * 60_000L
+    }
+
     fun setControlMode(masterOnly: Boolean): Boolean = socket?.send(JSONObject().put("type", "set_control_mode").put("mode", if (masterOnly) "master" else "mutual").toString()) == true
     fun sendFrame(jpeg: ByteArray, frameType: Int = 1, targetDeviceId: String? = null): Boolean {
         if (jpeg.size !in 1..2_500_000 || !DeviceFrameValidation.isValidJpeg(jpeg) || frameType !in 1..2) return false
