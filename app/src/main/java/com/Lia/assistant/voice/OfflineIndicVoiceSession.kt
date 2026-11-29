@@ -172,7 +172,7 @@ class OfflineIndicVoiceSession(
                         LocalOfflineLlm.generate(
                             context,
                             modelPath,
-                            "User voice transcript (" + language.label + "): $transcript\\nRespond naturally in the same language. This is local-only; do not claim device actions."
+                            "User voice transcript (" + language.label + "): $transcript\nRespond naturally in the same language. This is local-only; do not claim device actions."
                         )
                     })
                 )
