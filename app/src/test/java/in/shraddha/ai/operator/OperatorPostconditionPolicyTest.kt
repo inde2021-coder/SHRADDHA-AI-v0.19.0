@@ -1,0 +1,112 @@
+package `in`.shraddha.ai.operator
+
+import android.graphics.Rect
+import org.junit.Assert.*
+import org.junit.Test
+
+class OperatorPostconditionPolicyTest {
+    private fun element(
+        text: String,
+        bounds: Rect,
+        clickable: Boolean = false,
+        editable: Boolean = false,
+        description: String = ""
+    ) = ScreenElement(
+        id = text.lowercase().replace(" ", "_"),
+        text = text,
+        description = description,
+        className = "Button",
+        bounds = bounds,
+        clickable = clickable,
+        editable = editable,
+        scrollable = false,
+        password = false
+    )
+
+    private fun snapshot(vararg elements: ScreenElement) = ScreenSnapshot(
+        packageName = "com.example.social",
+        activityName = "FeedActivity",
+        capturedAt = 1L,
+        elements = elements.toList()
+    )
+
+    @Test fun likeMustChangeToLikedStateInTheSameVisibleControlRegion() {
+        val before = snapshot(element("Like", Rect(10, 100, 110, 150), clickable = true))
+        val after = snapshot(element("Unlike", Rect(10, 100, 110, 150), clickable = true))
+        val step = OperatorStep(
+            OperatorActionType.CLICK_TEXT,
+            target = "Like",
+            expectedVisibleText = "Unlike"
+        )
+        assertTrue(OperatorPostconditionPolicy.verify(step, before, after))
+    }
+
+    @Test fun unrelatedLikedTextElsewhereCannotVerifyLikeAction() {
+        val before = snapshot(element("Like", Rect(10, 100, 110, 150), clickable = true))
+        val after = snapshot(element("Liked", Rect(10, 500, 110, 550)))
+        val step = OperatorStep(
+            OperatorActionType.CLICK_TEXT,
+            target = "Like",
+            expectedVisibleText = "Liked"
+        )
+        assertFalse(OperatorPostconditionPolicy.verify(step, before, after))
+    }
+
+    @Test fun followRequiresFollowingStateNearTheOriginalFollowControl() {
+        val before = snapshot(element("Follow", Rect(200, 80, 300, 125), clickable = true))
+        val after = snapshot(element("Following", Rect(200, 80, 300, 125), clickable = true))
+        val step = OperatorStep(
+            OperatorActionType.CLICK_TEXT,
+            target = "Follow",
+            expectedVisibleText = "Following"
+        )
+        assertTrue(OperatorPostconditionPolicy.verify(step, before, after))
+        assertFalse(OperatorPostconditionPolicy.verify(step.copy(expectedVisibleText = "Profile updated"), before, after))
+    }
+
+    @Test fun commentMustAppearAsNonEditableContent() {
+        val before = snapshot(element("Comment", Rect(0, 0, 100, 40), clickable = true))
+        val step = OperatorStep(
+            OperatorActionType.CLICK_TEXT,
+            target = "Comment",
+            expectedVisibleText = "Nice photo!"
+        )
+        val composerOnly = snapshot(element("Nice photo!", Rect(0, 100, 300, 150), editable = true))
+        val posted = snapshot(element("Nice photo!", Rect(0, 200, 300, 250)))
+        assertFalse(OperatorPostconditionPolicy.verify(step, before, composerOnly))
+        assertTrue(OperatorPostconditionPolicy.verify(step, before, posted))
+    }
+
+    @Test fun sentMessageMustLeaveComposerAndAppearAsConversationItem() {
+        val before = snapshot(element("Send", Rect(0, 0, 80, 40), clickable = true))
+        val step = OperatorStep(
+            OperatorActionType.CLICK_TEXT,
+            target = "Send",
+            expectedVisibleText = "Hello Rahul",
+            explicitlyAuthorizedByUser = true
+        )
+        val stillInComposer = snapshot(
+            element("Hello Rahul", Rect(0, 100, 300, 150), editable = true)
+        )
+        val sent = snapshot(
+            element("Hello Rahul", Rect(0, 200, 300, 250))
+        )
+        assertFalse(OperatorPostconditionPolicy.verify(step, before, stillInComposer))
+        assertTrue(OperatorPostconditionPolicy.verify(step, before, sent))
+    }
+
+    @Test fun unsupportedOrAmbiguousSocialPostconditionsFailClosed() {
+        val before = snapshot(
+            element("Like", Rect(0, 0, 100, 40), clickable = true),
+            element("Like", Rect(0, 60, 100, 100), clickable = true)
+        )
+        val after = snapshot(element("Unlike", Rect(0, 0, 100, 40)))
+        val step = OperatorStep(
+            OperatorActionType.CLICK_TEXT,
+            target = "Like",
+            expectedVisibleText = "Unlike"
+        )
+        assertFalse(OperatorPostconditionPolicy.verify(step, before, after))
+        assertFalse(OperatorPostconditionPolicy.verify(step.copy(expectedVisibleText = "Done"), before, after))
+    }
+}
