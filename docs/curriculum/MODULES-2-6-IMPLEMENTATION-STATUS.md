@@ -90,6 +90,15 @@ Blocked by required external inputs:
 Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physical microphone tests and model quality evaluation remain deferred until coding scope is complete. No test-pass, build-pass, merge or deployment claim is made here.
 
 
+## Module 7 — Backup & Restore (personal knowledge coverage)
+
+- Added encrypted portable export/restore for Personal Knowledge timeline events, explicitly approved skill examples, and routine definitions.
+- Restore validates version, record limits, IDs, duplicate IDs, required text, and field bounds before any store mutation. All three collections are committed together through the encrypted feature store.
+- Existing routine definitions are restored as definitions only; they do not execute during restore and still require fresh action approval at runtime.
+- The user backup manager now includes this section and snapshots it for rollback if a later restore step fails.
+- Coverage manifest version 2 lists this category. Manifest version 1 remains accepted for already-created backups; backups without a manifest remain compatible.
+- An Android instrumentation round-trip test was added; it has not been run. No build or test result is claimed.
+
 ## Module 7 — Backup & Restore (continued)
 
 Implemented in source:
