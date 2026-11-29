@@ -75,6 +75,80 @@ class WorkflowCheckpointStore(context: Context) {
         return encrypted.put(key(checkpoint.packageName, checkpoint.workflowName), json.toString()).isSuccess
     }
 
+    /** Exports verified checkpoints; in-flight steps are marked failed in the portable copy. */
+    @Synchronized
+    fun exportForBackup(): Result<Map<String, String>> = runCatching {
+        val records = encrypted.getAllWithPrefixes(setOf("workflow_checkpoint_")).getOrThrow()
+        validateBackupRecords(records).getOrThrow()
+        records.mapValues { (_, raw) -> safeBackupCheckpoint(raw) }
+    }
+
+    @Synchronized
+    fun validateBackupRecords(records: Map<String, String>): Result<Unit> = runCatching {
+        require(records.size <= 200) { "Backup contains too many app workflow checkpoints." }
+        records.forEach { (recordKey, raw) ->
+            require(recordKey.matches(Regex("workflow_checkpoint_[a-f0-9]{32}"))) {
+                "Backup contains an invalid workflow checkpoint key."
+            }
+            require(raw.isNotBlank() && raw.length <= 20_000) { "Workflow checkpoint is empty or too large." }
+            val checkpoint = decodeCheckpoint(raw)
+            require(recordKey == key(checkpoint.packageName, checkpoint.workflowName)) {
+                "Workflow checkpoint key does not match its app and workflow identity."
+            }
+            require(WorkflowCheckpointPolicy.isValid(checkpoint)) {
+                "Backup contains an invalid workflow checkpoint."
+            }
+        }
+    }
+
+    /** Replaces only app-workflow checkpoints and makes any interrupted step non-resumable. */
+    @Synchronized
+    fun restoreFromBackup(records: Map<String, String>): Result<Unit> = runCatching {
+        validateBackupRecords(records).getOrThrow()
+        val safeRecords = records.mapValues { (_, raw) -> safeBackupCheckpoint(raw) }
+        val oldKeys = encrypted.getAllWithPrefixes(setOf("workflow_checkpoint_")).getOrThrow().keys
+        encrypted.putAllAndRemove(safeRecords, oldKeys - safeRecords.keys).getOrThrow()
+    }
+
+    private fun decodeCheckpoint(raw: String): WorkflowCheckpoint {
+        val o = JSONObject(raw)
+        return WorkflowCheckpoint(
+            packageName = o.getString("packageName"),
+            workflowName = o.getString("workflowName"),
+            workflowHash = o.getString("workflowHash"),
+            nextStep = o.getInt("nextStep"),
+            totalSteps = o.getInt("totalSteps"),
+            state = o.getString("state"),
+            expectedText = o.optString("expectedText"),
+            beforeScreenFingerprint = o.optString("beforeScreenFingerprint"),
+            expectedTextAbsentBefore = o.optBoolean("expectedTextAbsentBefore", false),
+            updatedAt = o.optLong("updatedAt")
+        )
+    }
+
+    private fun safeBackupCheckpoint(raw: String): String {
+        val checkpoint = decodeCheckpoint(raw)
+        val safe = if (checkpoint.state == "EXECUTING") checkpoint.copy(
+            state = "FAILED",
+            expectedText = "",
+            beforeScreenFingerprint = "",
+            expectedTextAbsentBefore = false,
+            updatedAt = System.currentTimeMillis()
+        ) else checkpoint
+        return JSONObject()
+            .put("packageName", safe.packageName)
+            .put("workflowName", safe.workflowName)
+            .put("workflowHash", safe.workflowHash)
+            .put("nextStep", safe.nextStep)
+            .put("totalSteps", safe.totalSteps)
+            .put("state", safe.state)
+            .put("expectedText", safe.expectedText)
+            .put("beforeScreenFingerprint", safe.beforeScreenFingerprint)
+            .put("expectedTextAbsentBefore", safe.expectedTextAbsentBefore)
+            .put("updatedAt", safe.updatedAt)
+            .toString()
+    }
+
     fun clear(packageName: String, workflowName: String): Boolean =
         encrypted.remove(key(packageName, workflowName))
 
