@@ -39,6 +39,18 @@ class BackupCoverageManifestTest {
     }
 
     @Test
+    fun previousManifestVersionRemainsRestorable() {
+        val previous = BackupCoverageManifest.create()
+        val included = previous.getJSONArray("included")
+        val currentNames = (0 until included.length()).map { included.getString(it) }
+            .filterNot { it == "personal_knowledge_timeline_skills_and_routines" }
+        previous.put("version", 1)
+            .put("included", JSONArray(currentNames))
+
+        BackupCoverageManifest.validate(previous)
+    }
+
+    @Test
     fun unknownManifestVersionIsRejected() {
         val manifest = BackupCoverageManifest.create().put("version", 99)
         assertTrue(runCatching { BackupCoverageManifest.validate(manifest) }.isFailure)
