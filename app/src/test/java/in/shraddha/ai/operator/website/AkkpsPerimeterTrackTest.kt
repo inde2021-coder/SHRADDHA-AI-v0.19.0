@@ -43,7 +43,7 @@ class AkkpsPerimeterTrackTest {
             assertEquals(AkkpsPerimeterTrack.AddResult.ACCEPTED,
                 track.add(p, 3f, (i + 1) * 10_000L))
         }
-        assertEquals(4, track.finish().size)
+        val finished = track.finish()\n        assertEquals(5, finished.size)\n        assertEquals(fixes.last(), finished.last())
     }
 
     @Test fun refusesToCloseAnIncompleteWalkByGuessing() {
