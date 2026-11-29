@@ -20,9 +20,15 @@ class DeviceRecoveryBundleInstrumentedTest {
         val mirrorPrefs = context.getSharedPreferences("shraddha_local_memory", Context.MODE_PRIVATE)
         val graphPrefs = context.getSharedPreferences("shraddha_knowledge_graph", Context.MODE_PRIVATE)
         val projectLibrary = ExpertProjectLibrary(context)
+        val prefixes = setOf("person_directory", "kids_profile", "kids_care_log", "task_inbox", "workflow_checkpoint_", "app_profile_", "expert_project_library")
+        val oldRecords = store.getAllWithPrefixes(prefixes).getOrThrow()
+        val oldMemory = memory.load().getOrThrow()
+        val oldProject = projectPrefs.all.toMap()
+        val oldTwin = twinPrefs.all.toMap()
+        val oldMirror = mirrorPrefs.all.toMap()
+        val oldGraph = graphPrefs.all.toMap()
         try {
-            listOf("person_directory", "kids_profile", "kids_care_log", "task_inbox", "workflow_checkpoint_", "app_profile_", "expert_project_library")
-                .forEach { store.removeAllWithPrefix(it) }
+            store.replaceAllWithPrefixes(emptyMap(), prefixes).getOrThrow()
             store.put("person_directory", "[]").getOrThrow()
             store.put("workflow_checkpoint_0123456789abcdef0123456789abcdef", JSONObject()
                 .put("packageName", "com.example.app")
@@ -65,14 +71,28 @@ class DeviceRecoveryBundleInstrumentedTest {
             assertEquals("Test expert project", projectLibrary.load().getOrThrow().single().title)
             assertEquals("private recovery note", mirrorPrefs.getString("notes", ""))
         } finally {
-            listOf("person_directory", "kids_profile", "kids_care_log", "task_inbox", "workflow_checkpoint_", "app_profile_", "expert_project_library")
-                .forEach { store.removeAllWithPrefix(it) }
-            memory.clear()
-            projectPrefs.edit().clear().commit()
-            twinPrefs.edit().clear().commit()
-            mirrorPrefs.edit().clear().commit()
-            graphPrefs.edit().clear().commit()
+            store.replaceAllWithPrefixes(oldRecords, prefixes).getOrThrow()
+            if (oldMemory.isBlank()) memory.clear() else memory.save(oldMemory).getOrThrow()
+            restorePrefs(projectPrefs, oldProject)
+            restorePrefs(twinPrefs, oldTwin)
+            restorePrefs(mirrorPrefs, oldMirror)
+            restorePrefs(graphPrefs, oldGraph)
         }
+    }
+
+    private fun restorePrefs(prefs: android.content.SharedPreferences, snapshot: Map<String, *>) {
+        val editor = prefs.edit().clear()
+        snapshot.forEach { (key, value) ->
+            when (value) {
+                is String -> editor.putString(key, value)
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+                is Float -> editor.putFloat(key, value)
+                is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+            }
+        }
+        check(editor.commit())
     }
 
     @Test fun recoveryRejectsUnapprovedKeysAndMalformedPersonDirectory() {
