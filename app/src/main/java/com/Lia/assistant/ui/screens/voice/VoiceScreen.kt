@@ -285,7 +285,7 @@ fun VoiceScreen(
                     if (offlineTranscript.isNotBlank()) Text("पहचाना गया: $offlineTranscript", color = colors.textPrimary, fontSize = 12.sp)
                     if (offlineBrainResponse.isNotBlank()) {
                         Text(offlineBrainResponse, color = colors.textPrimary, fontSize = 12.sp)
-                        Text("यह उत्तर अभी text-only है। Local Shraddha voice model install होने तक कोई Google या cloud TTS fallback नहीं होगा।", color = colors.textSecondary, fontSize = 10.sp)
+                        Text("Local Shraddha voice model वैकल्पिक है; Google या cloud TTS fallback नहीं होगा।", color = colors.textSecondary, fontSize = 10.sp)
                     }
                     if (!hasKey) {
                         NovaButton(text = "Configure Secure Backend", onClick = { navController.navigate("settings") }, type = NovaButtonType.TEXT)
