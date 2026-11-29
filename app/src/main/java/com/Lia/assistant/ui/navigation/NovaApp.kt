@@ -40,6 +40,7 @@ import com.Lia.assistant.ui.screens.profile.ProfileScreen
 import com.Lia.assistant.ui.screens.plugins.PluginManagerScreen
 import com.Lia.assistant.ui.screens.social.SocialPublishingScreen
 import com.Lia.assistant.ui.screens.phone.PhoneCallAgentScreen
+import com.Lia.assistant.ui.screens.phone.CommunicationHubScreen
 import com.Lia.assistant.ui.screens.quickactions.QuickActionsScreen
 import com.Lia.assistant.ui.screens.settings.SettingsScreen
 import com.Lia.assistant.ui.screens.settings.ApiKeysScreen
@@ -136,6 +137,7 @@ fun NovaApp(appState: NovaAppState) {
                         )
                     }
                     composable("phone_call_agent") { PhoneCallAgentScreen(navController) }
+                    composable("communication_hub") { CommunicationHubScreen(navController) }
                     composable("device_center") { DeviceCenterScreen(navController) }
                     composable("expert_studio") { ExpertStudioScreen(navController) }
                     composable("engineering_workbench") { EngineeringWorkbenchScreen(navController) }
