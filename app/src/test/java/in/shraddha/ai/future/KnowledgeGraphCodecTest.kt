@@ -43,6 +43,44 @@ class KnowledgeGraphCodecTest {
         try { graph.connect("a", "related_to", "a"); throw AssertionError("Self-link should fail") } catch (_: IllegalArgumentException) { }
     }
 
+    @Test fun rejectsOversizedUtf8GraphPayloadBeforeDecoding() {
+        val oversized = "KG1\n" + "N|" + "eA|" + "eA|" + "Tm90ZQ|" + "8J-YgA".repeat(12_000) + "|1"
+        try {
+            KnowledgeGraphCodec.decode(oversized)
+            throw AssertionError("Oversized UTF-8 graph must be rejected")
+        } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun rejectsUnnormalizedAndOversizedNodeFields() {
+        val paddedId = "KG1\nN|IGlkIA|VGl0bGU|Tm90ZQ||1"
+        try {
+            KnowledgeGraphCodec.decode(paddedId)
+            throw AssertionError("Whitespace-padded IDs must be rejected")
+        } catch (_: IllegalArgumentException) { }
+
+        val oversizedTitle = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("T".repeat(161).toByteArray(Charsets.UTF_8))
+        val payload = "KG1\nN|aWQ|$oversizedTitle|Tm90ZQ||1"
+        try {
+            KnowledgeGraphCodec.decode(payload)
+            throw AssertionError("Oversized titles must be rejected")
+        } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun rejectsDuplicateRelationshipsAndInvalidRelationLengths() {
+        val nodeA = "N|YQ|QQ|Tm90ZQ||1"
+        val nodeB = "N|Yg|Qg|Tm90ZQ||1"
+        val edge = "E|YQ|cmVsYXRlZA|Yg"
+        try {
+            KnowledgeGraphCodec.decode("KG1\n$nodeA\n$nodeB\n$edge\n$edge")
+            throw AssertionError("Duplicate relationships must be rejected")
+        } catch (_: IllegalArgumentException) { }
+        try {
+            KnowledgeGraphCodec.decode("KG1\n$nodeA\n$nodeB\nE|YQ||Yg")
+            throw AssertionError("Blank relationship labels must be rejected")
+        } catch (_: IllegalArgumentException) { }
+    }
+
     @Test fun removingNodeAlsoRemovesItsRelationships() {
         val graph = KnowledgeGraph()
         graph.upsert(KnowledgeNode("a", "Alpha", "note")); graph.upsert(KnowledgeNode("b", "Beta", "note"))
