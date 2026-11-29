@@ -43,7 +43,6 @@ class RemoteActionResultPolicyTest {
             evidenceAccepted = false,
             companionResult = "Window opened.",
             reportedOutcome = "COMPLETED",
-            requestedAutomaticRetry = true
         )
         assertTrue(decision.success)
         assertEquals("COMPLETED", decision.outcome)
