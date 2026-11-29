@@ -224,6 +224,14 @@ object DeviceLinkManager {
                                     }
                                     val resultText = payload.optString("result")
                                     val succeeded = payload.optBoolean("ok", false)
+                                    // Complete only the waiter registered for this exact peer/action ID/type.
+                                    // Late, duplicate or cross-peer results are ignored by the waiter.
+                                    pendingRemoteActions[actionId]?.let { pending ->
+                                        if (pending.peerId == peerId && pending.actionKind == actionKind) {
+                                            pending.result = RemoteActionResult(peerId, actionId, actionKind, succeeded, resultText)
+                                            pending.completed.countDown()
+                                        }
+                                    }
                                     onRemoteActionResult?.invoke(peerId, actionKind, resultText)
                                     onRemoteActionResultWithId?.invoke(peerId, actionId, actionKind, succeeded, resultText)
                                     onPeerMessage?.invoke(JSONObject().put("type", "remote_action_result").put("fromDeviceId", peerId)
