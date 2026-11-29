@@ -214,7 +214,12 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         return selected.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
 
-    private fun performObservedScroll(forward: Boolean): Boolean {
+    private fun performObservedScroll(
+        forward: Boolean,
+        expectedId: String? = null,
+        expectedClassName: String? = null,
+        expectedBounds: Rect? = null
+    ): Boolean {
         val root = rootInActiveWindow ?: return false
         val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
         val candidates = mutableListOf<AccessibilityNodeInfo>()
@@ -236,7 +241,16 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         }
         // Multiple visible scroll containers are ambiguous; do not scroll the root or guess one.
         if (unique.size != 1) return false
-        return unique.single().performAction(
+        val selected = unique.single()
+        if (!expectedId.isNullOrBlank() && !expectedId.startsWith("node_")) {
+            if (selected.viewIdResourceName != expectedId) return false
+        } else if (expectedClassName != null && expectedBounds != null) {
+            val currentBounds = Rect().also { selected.getBoundsInScreen(it) }
+            if (selected.className?.toString().orEmpty() != expectedClassName || currentBounds != expectedBounds) {
+                return false
+            }
+        }
+        return selected.performAction(
             if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
             else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
         )
@@ -476,8 +490,16 @@ class ShraddhaAccessibilityService : AccessibilityService() {
                 else -> false
             }
         }
-        fun scrollForward(): Boolean = active?.performObservedScroll(true) == true
-        fun scrollBackward(): Boolean = active?.performObservedScroll(false) == true
+        fun scrollForward(
+            expectedId: String? = null,
+            expectedClassName: String? = null,
+            expectedBounds: Rect? = null
+        ): Boolean = active?.performObservedScroll(true, expectedId, expectedClassName, expectedBounds) == true
+        fun scrollBackward(
+            expectedId: String? = null,
+            expectedClassName: String? = null,
+            expectedBounds: Rect? = null
+        ): Boolean = active?.performObservedScroll(false, expectedId, expectedClassName, expectedBounds) == true
         fun goBack(): Boolean = active?.performGlobalAction(GLOBAL_ACTION_BACK) == true
     }
 }
