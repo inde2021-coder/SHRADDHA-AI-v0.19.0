@@ -36,6 +36,9 @@ fun CadExportScreen(navController: NavController) {
     var c by remember { mutableStateOf("100") }
     var snapEnabled by remember { mutableStateOf(false) }
     var snapStep by remember { mutableStateOf("1") }
+    var lockMoveX by remember { mutableStateOf(false) }
+    var lockMoveY by remember { mutableStateOf(false) }
+    var lockMoveZ by remember { mutableStateOf(false) }
     var cameraYaw by remember { mutableStateOf(45f) }
     var status by remember { mutableStateOf("Create Box, Cylinder, Sphere or Cone primitives, or import an OBJ model. Geometry stays on this device.") }
 
@@ -206,8 +209,32 @@ fun CadExportScreen(navController: NavController) {
                     Switch(checked = snapEnabled, onCheckedChange = { snapEnabled = it }, enabled = !busy)
                     OutlinedTextField(value = snapStep, onValueChange = { snapStep = it.take(12) }, label = { Text("Grid step") }, enabled = !busy, singleLine = true, modifier = Modifier.weight(1f))
                 }
+                Text("Move axis constraints")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(checked = lockMoveX, onCheckedChange = { lockMoveX = it }, enabled = !busy)
+                        Text("Lock X")
+                    }
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(checked = lockMoveY, onCheckedChange = { lockMoveY = it }, enabled = !busy)
+                        Text("Lock Y")
+                    }
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(checked = lockMoveZ, onCheckedChange = { lockMoveZ = it }, enabled = !busy)
+                        Text("Lock Z")
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { mesh?.let { applyEdit(Cad3dExport.translate(it, snapDelta(a.toDoubleOrNull() ?: Double.NaN), snapDelta(b.toDoubleOrNull() ?: Double.NaN), snapDelta(c.toDoubleOrNull() ?: Double.NaN))) } }, enabled = mesh != null && !busy) { Text("Move XYZ") }
+                    OutlinedButton(onClick = {
+                        mesh?.let {
+                            applyEdit(Cad3dExport.translate(
+                                it,
+                                if (lockMoveX) 0.0 else snapDelta(a.toDoubleOrNull() ?: Double.NaN),
+                                if (lockMoveY) 0.0 else snapDelta(b.toDoubleOrNull() ?: Double.NaN),
+                                if (lockMoveZ) 0.0 else snapDelta(c.toDoubleOrNull() ?: Double.NaN)
+                            ))
+                        }
+                    }, enabled = mesh != null && !busy) { Text("Move XYZ") }
                     OutlinedButton(onClick = { mesh?.let { applyEdit(Cad3dExport.scale(it, a.toDoubleOrNull() ?: Double.NaN, b.toDoubleOrNull() ?: Double.NaN, c.toDoubleOrNull() ?: Double.NaN)) } }, enabled = mesh != null && !busy) { Text("Scale XYZ") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
