@@ -59,6 +59,7 @@ import com.Lia.assistant.ui.theme.nightSky
 import com.Lia.assistant.voice.ChatPromptBuilder
 import `in`.shraddha.ai.brain.PersonMemoryStore
 import `in`.shraddha.ai.vision.LiveEyesCameraService
+import `in`.shraddha.ai.future.OnlineAiConsent
 import com.Lia.assistant.voice.ShraddhaSpeechClient
 import com.Lia.assistant.voice.LanguageDetector
 import `in`.shraddha.ai.brain.PersistentChatMemory
@@ -160,7 +161,7 @@ fun ChatScreen(
             val cloudVisualConsent = context.getSharedPreferences(
                 LiveEyesCameraService.AMBIENT_PREFS, android.content.Context.MODE_PRIVATE
             ).getBoolean(LiveEyesCameraService.PREF_CLOUD_ANALYSIS_ENABLED, false)
-            val visualObservation = if (cloudVisualConsent) {
+            val visualObservation = if (cloudVisualConsent && OnlineAiConsent.isAllowed(context.applicationContext)) {
                 LiveEyesCameraService.getLatestObservation(context.applicationContext)
             } else ""
             val visualInstruction = if (visualObservation.isNotBlank()) {
