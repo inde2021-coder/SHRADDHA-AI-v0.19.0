@@ -82,6 +82,11 @@ class AkkpsRunnerActivity : Activity() {
     private val gpsListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             if (!gpsWalkActive || !location.hasAccuracy()) return
+            if (boundaryPoints.size >= AkkpsBoundaryGeometry.MAX_POINTS) {
+                stopGpsWalk()
+                status.text = "500 GPS points पूरे हो गए। Walk रोक दी गई; boundary save करें।"
+                return
+            }
             val point = AkkpsGeoPoint(location.latitude, location.longitude)
             when (perimeterTrack.add(
                 point, location.accuracy, location.elapsedRealtimeNanos / 1_000_000L
@@ -105,11 +110,6 @@ class AkkpsRunnerActivity : Activity() {
                     return
                 }
                 AkkpsPerimeterTrack.AddResult.ACCEPTED -> Unit
-            }
-            if (boundaryPoints.size >= AkkpsBoundaryGeometry.MAX_POINTS) {
-                stopGpsWalk()
-                status.text = "500 GPS points पूरे हो गए। Walk रोक दी गई; boundary save करें।"
-                return
             }
             boundaryPoints.add(point)
             lastGpsAccuracyMeters = location.accuracy
@@ -238,7 +238,7 @@ class AkkpsRunnerActivity : Activity() {
         val exportActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         exportActions.addView(action("KML Import") { importBoundaryKml() }, LinearLayout.LayoutParams(0, dp(40), 1f))
         exportActions.addView(action("KML Export") { exportBoundaryKml() }, LinearLayout.LayoutParams(0, dp(40), 1f))
-        exportActions.addView(action("नई Walk") { boundaryPoints.clear(); perimeterTrack.clear(); boundaryProvenance = null; gpsWalkSessionInitialized = false; gpsWalkPlotId?.let { AkkpsBoundaryDraftStore(this).delete(it) }; gpsWalkPlotId = null; status.text = "नई boundary walk के लिए तैयार।" }, LinearLayout.LayoutParams(0, dp(40), 1f))
+        exportActions.addView(action("नई Walk") { if (gpsWalkActive) stopGpsWalk(); boundaryPoints.clear(); perimeterTrack.clear(); boundaryProvenance = null; gpsWalkSessionInitialized = false; gpsWalkPlotId?.let { AkkpsBoundaryDraftStore(this).delete(it) }; gpsWalkPlotId = null; status.text = "नई boundary walk के लिए तैयार।" }, LinearLayout.LayoutParams(0, dp(40), 1f))
         root.addView(exportActions)
         val candidateActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         candidateActions.addView(action("Satellite Candidate Import") { importSatelliteCandidate() },
