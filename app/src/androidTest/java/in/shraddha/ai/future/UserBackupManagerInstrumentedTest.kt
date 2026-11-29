@@ -76,6 +76,32 @@ class UserBackupManagerInstrumentedTest {
     }
 
     @Test
+    fun invalidPersonalMemorySectionIsRejectedBeforeAnyPreferenceMutation() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val nova = context.getSharedPreferences("nova_prefs", Context.MODE_PRIVATE)
+        val planner = context.getSharedPreferences("shraddha_task_planner", Context.MODE_PRIVATE)
+        val oldName = nova.getString(NovaPreferences.Keys.ASSISTANT_NAME, null)
+        val oldTasks = planner.getString("tasks", null)
+        val payload = JSONObject()
+            .put("schema", "shraddha-backup-v3")
+            .put("knowledgeGraph", JSONObject()
+                .put("nodes", JSONArray())
+                .put("edges", JSONArray()))
+            .put("activeProject", "")
+            .put("tasks", "[]")
+            .put("personalMemoryRecords", JSONArray().put(
+                JSONObject().put("key", "../unsafe").put("value", "must not be restored")
+            ))
+        val envelope = SecureBackupCodec.encrypt(payload.toString(), "correct horse battery".toCharArray())
+
+        val result = UserBackupManager(context).restore(envelope, "correct horse battery".toCharArray())
+
+        assertTrue("Invalid personal-memory keys must reject the backup", result.isFailure)
+        assertEquals(oldName, nova.getString(NovaPreferences.Keys.ASSISTANT_NAME, null))
+        assertEquals(oldTasks, planner.getString("tasks", null))
+    }
+
+    @Test
     fun invalidLearnedProfileIsRejectedBeforeAnyPreferenceMutation() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val nova = context.getSharedPreferences("nova_prefs", Context.MODE_PRIVATE)
