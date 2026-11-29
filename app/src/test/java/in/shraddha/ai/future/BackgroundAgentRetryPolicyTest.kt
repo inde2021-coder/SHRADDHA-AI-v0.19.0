@@ -8,6 +8,8 @@ import org.junit.Test
 class BackgroundAgentRetryPolicyTest {
     @Test fun networkAndTransientProviderFailuresAreRetryable() {
         assertTrue(isRetryableProviderFailure(IOException("connection reset")))
+        assertTrue(isRetryableProviderFailure(IllegalStateException("HTTP 408 request timeout")))
+        assertTrue(isRetryableProviderFailure(IllegalStateException("HTTP 425 too early")))
         assertTrue(isRetryableProviderFailure(IllegalStateException("HTTP 429 rate limit")))
         assertTrue(isRetryableProviderFailure(IllegalStateException("HTTP 503 temporarily unavailable")))
         assertTrue(isRetryableProviderFailure(IllegalStateException("request timed out")))
