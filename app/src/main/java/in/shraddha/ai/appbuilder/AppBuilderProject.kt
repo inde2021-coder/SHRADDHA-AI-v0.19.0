@@ -12,16 +12,23 @@ data class AppComponent(val id: String, val type: Type, val label: String, val v
 object AppBuilderProjectCodec {
     private val safeId = Regex("[A-Za-z][A-Za-z0-9_]{0,39}")
     private val safePackage = Regex("[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,5}")
+    private val kotlinKeywords = setOf(
+        "as", "break", "class", "continue", "do", "else", "false", "for", "fun", "if",
+        "in", "interface", "is", "null", "object", "package", "return", "super", "this",
+        "throw", "true", "try", "typealias", "typeof", "val", "var", "when", "while"
+    )
 
     fun validate(project: AppBuilderProject): Result<AppBuilderProject> = runCatching {
-        require(safeId.matches(project.id)) { "Project ID must be a safe identifier." }
+        require(safeId.matches(project.id) && project.id !in kotlinKeywords) { "Project ID must be a safe Kotlin function name." }
         require(project.name.isNotBlank() && project.name.length <= 80) { "Project name must contain 1–80 characters." }
-        require(safePackage.matches(project.packageName)) { "Enter a valid lowercase Android package name." }
+        require(safePackage.matches(project.packageName) && project.packageName.split('.').none { it in kotlinKeywords }) {
+            "Enter a valid lowercase Android package name without Kotlin keywords."
+        }
         require(project.screenTitle.isNotBlank() && project.screenTitle.length <= 80) { "Screen title must contain 1–80 characters." }
         require(project.components.size in 1..100) { "A screen must contain 1–100 components." }
         require(project.components.map { it.id }.distinct().size == project.components.size) { "Component IDs must be unique." }
         project.components.forEach { item ->
-            require(safeId.matches(item.id)) { "Component ID is invalid." }
+            require(safeId.matches(item.id) && item.id !in kotlinKeywords) { "Component ID must be a safe Kotlin identifier." }
             require(item.label.length <= 120 && item.value.length <= 500 && item.action.length <= 80) { "Component text exceeds the safe limit." }
             if (item.type == AppComponent.Type.BUTTON) require(item.action.isBlank() || safeId.matches(item.action)) { "Button action is invalid." }
             else require(item.action.isBlank()) { "Only buttons may declare actions." }
