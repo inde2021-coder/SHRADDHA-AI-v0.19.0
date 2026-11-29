@@ -19,8 +19,17 @@ class PersistentKnowledgeGraph(context: Context) {
 
     fun load(): Result<KnowledgeGraph> = runCatching {
         val payload = vault.loadSlot(slot).getOrThrow()
-        if (payload.isNotBlank()) return@runCatching KnowledgeGraphCodec.decode(payload)
         val legacyPrefs = appContext.getSharedPreferences("shraddha_knowledge_graph", Context.MODE_PRIVATE)
+        if (payload.isNotBlank()) {
+            val restored = KnowledgeGraphCodec.decode(payload)
+            // A prior migration may have committed encrypted data but failed to purge its plaintext source.
+            if (legacyPrefs.contains("nodes")) {
+                check(legacyPrefs.edit().remove("nodes").commit()) {
+                    "Encrypted graph is available but legacy plaintext cleanup failed."
+                }
+            }
+            return@runCatching restored
+        }
         val legacy = JSONArray(legacyPrefs.getString("nodes", "[]") ?: "[]")
         val graph = KnowledgeGraph()
         require(legacy.length() <= KnowledgeGraph.MAX_NODES) { "Legacy graph exceeds the current memory limit; export it before migration." }
