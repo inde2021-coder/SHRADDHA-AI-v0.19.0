@@ -1,6 +1,7 @@
 package `in`.shraddha.ai.link
 
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -8,6 +9,48 @@ class RemoteActionResultPolicyTest {
     private val peer = "paired-windows-device"
     private val actionId = "0123456789abcdef0123456789abcdef"
     private val kind = "akkps_workflow"
+
+
+    @Test fun companionEvidenceNeverCountsAsIndependentTargetVerification() {
+        val acceptedEvidence = RemoteActionResultPolicy.decide(
+            reportedSuccess = true,
+            evidenceRequired = true,
+            evidenceAccepted = true,
+            companionResult = "Browser DOM changed and record ID appeared.",
+            reportedOutcome = "SUCCESS",
+            requestedAutomaticRetry = true
+        )
+        assertFalse(acceptedEvidence.success)
+        assertEquals("REVIEW_REQUIRED", acceptedEvidence.outcome)
+        assertFalse(acceptedEvidence.automaticRetry)
+        assertTrue(acceptedEvidence.result.contains("no independent target-application verifier"))
+
+        val missingEvidence = RemoteActionResultPolicy.decide(
+            reportedSuccess = true,
+            evidenceRequired = true,
+            evidenceAccepted = false,
+            companionResult = "Action completed.",
+            reportedOutcome = "SUCCESS",
+            requestedAutomaticRetry = true
+        )
+        assertFalse(missingEvidence.success)
+        assertEquals("REVIEW_REQUIRED", missingEvidence.outcome)
+        assertFalse(missingEvidence.automaticRetry)
+    }
+
+    @Test fun ordinaryReadOnlyRemoteResultKeepsReportedSuccessButNeverAutoRetries() {
+        val decision = RemoteActionResultPolicy.decide(
+            reportedSuccess = true,
+            evidenceRequired = false,
+            evidenceAccepted = false,
+            companionResult = "Window opened.",
+            reportedOutcome = "COMPLETED",
+            requestedAutomaticRetry = true
+        )
+        assertTrue(decision.success)
+        assertEquals("COMPLETED", decision.outcome)
+        assertTrue(decision.automaticRetry)
+    }
 
     @Test fun acceptsOnlyExactPeerActionAndKind() {
         assertTrue(RemoteActionResultPolicy.matches(peer, actionId, kind, peer, actionId, kind))
