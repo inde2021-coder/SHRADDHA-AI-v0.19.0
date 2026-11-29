@@ -99,7 +99,7 @@ class LanguageLabDialog:
         language = tk.StringVar(value="hi")
         reference = tk.StringVar()
         output = tk.StringVar()
-        ttk.Label(page, text="IndicF5 supported in this adapter: Hindi and Marathi.").pack(anchor="w")
+        ttk.Label(page, text="IndicF5 supported in this adapter: Hindi and Marathi. Configure SHRADDHA_INDICF5_MODEL_DIR to a local licensed checkpoint; no model is downloaded automatically.", wraplength=680).pack(anchor="w")
         ttk.Combobox(page, textvariable=language, values=("hi", "mr"), state="readonly", width=10).pack(anchor="w", pady=5)
         text = tk.Text(page, height=6, wrap="word"); text.pack(fill="x", pady=6)
         ttk.Label(page, text="Consented reference voice audio (required by IndicF5)").pack(anchor="w")
