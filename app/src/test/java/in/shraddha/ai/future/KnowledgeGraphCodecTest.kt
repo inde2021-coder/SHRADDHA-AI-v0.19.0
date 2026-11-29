@@ -45,7 +45,8 @@ class KnowledgeGraphCodecTest {
     }
 
     @Test fun rejectsOversizedUtf8GraphPayloadBeforeDecoding() {
-        val oversized = "KG1\n" + "N|" + "eA|" + "eA|" + "Tm90ZQ|" + "8J-YgA".repeat(12_000) + "|1"
+        val oversized = "😀".repeat(15_001)
+        assertTrue(oversized.length < 60_000)
         try {
             KnowledgeGraphCodec.decode(oversized)
             throw AssertionError("Oversized UTF-8 graph must be rejected")
