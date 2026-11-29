@@ -16,13 +16,13 @@ class UserBackupManagerInstrumentedTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val nova = context.getSharedPreferences("nova_prefs", Context.MODE_PRIVATE)
         val planner = context.getSharedPreferences("shraddha_task_planner", Context.MODE_PRIVATE)
+        val oldNova = nova.all.toMap()
+        val oldPlanner = planner.all.toMap()
         nova.edit().putString(
             NovaPreferences.Keys.USER_NAME,
             nova.getString(NovaPreferences.Keys.USER_NAME, "Friend") ?: "Friend"
         ).commit()
         planner.edit().putString("tasks", planner.getString("tasks", "[]") ?: "[]").commit()
-        val oldNova = nova.all.toMap()
-        val oldPlanner = planner.all.toMap()
         val memory = UnifiedMemoryRepository(context)
         val oldMemoryValue = memory.listLocalRecords().getOrThrow()
             .firstOrNull { it.key == "backup_roundtrip_test" }?.value
@@ -43,10 +43,10 @@ class UserBackupManagerInstrumentedTest {
             )
 
             assertTrue("A valid encrypted backup should restore", restored.isSuccess)
-            assertEquals(oldPlanner["tasks"], planner.all["tasks"])
+            assertEquals(oldPlanner["tasks"] ?: "[]", planner.all["tasks"])
             assertEquals(false, nova.getBoolean(NovaPreferences.Keys.VOICE_SESSION_ENABLED, true))
             assertEquals(false, nova.getBoolean(NovaPreferences.Keys.WAKE_WORD_ENABLED, true))
-            assertEquals(oldNova[NovaPreferences.Keys.USER_NAME], nova.all[NovaPreferences.Keys.USER_NAME])
+            assertEquals(oldNova[NovaPreferences.Keys.USER_NAME] ?: "Friend", nova.all[NovaPreferences.Keys.USER_NAME])
             assertEquals(
                 "saved local timeline value",
                 memory.load("backup_roundtrip_test").getOrThrow().value
