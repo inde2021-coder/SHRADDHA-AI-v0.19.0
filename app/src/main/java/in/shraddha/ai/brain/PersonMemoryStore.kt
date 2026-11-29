@@ -118,7 +118,9 @@ class PersonMemoryStore(context: Context) {
 
     /** Export consented records for an already encrypted, user-initiated backup envelope. */
     @Synchronized
-    fun exportForBackup(): Result<List<Person>> = list()
+    fun exportForBackup(): Result<List<Person>> = runCatching {
+        list().getOrThrow().also { validateBackupRecords(it).getOrThrow() }
+    }
 
     @Synchronized
     fun validateBackupRecords(records: List<Person>): Result<Unit> = runCatching {
