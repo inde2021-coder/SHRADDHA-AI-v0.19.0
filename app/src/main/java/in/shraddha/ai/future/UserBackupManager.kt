@@ -235,7 +235,7 @@ class UserBackupManager(context: Context) {
         }
         val recap = backup.optString("conversationRecap", "")
         require(recap.length <= 12_000) { "Conversation recap is too large" }
-        val restoreMemory = backup.optBoolean("conversationMemoryEnabled") && recap.isNotBlank()
+        val restoreMemoryEnabled = backup.optBoolean("conversationMemoryEnabled")
         val auditExport = backup.optString("auditTrail", "")
         require(auditExport.length <= 80_000) { "Audit history is too large" }
         val hasKnowledgeDocuments = backup.has("personalKnowledgeDocuments")
@@ -408,9 +408,10 @@ class UserBackupManager(context: Context) {
             PersonalityRepository.setLanguage(app, repositoryLanguage)
             PersonalityRepository.setVoiceName(app, repositoryVoiceName)
         }
-        if (restoreMemory) {
+        if (restoreMemoryEnabled) {
             PersistentChatMemory.setEnabled(app, true)
-            PersistentChatMemory.restore(app, recap).getOrThrow()
+            if (recap.isNotBlank()) PersistentChatMemory.restore(app, recap).getOrThrow()
+            else check(PersistentChatMemory.clear(app)) { "Could not clear empty restored conversation memory." }
         } else {
             PersistentChatMemory.setEnabled(app, false)
             PersistentChatMemory.clear(app)
