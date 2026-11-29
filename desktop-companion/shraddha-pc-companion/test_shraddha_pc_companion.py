@@ -72,9 +72,10 @@ class DeviceE2ECryptoTests(unittest.TestCase):
 
         response_payload = {"accepted": True, "note": "Reviewed"}
         response_aad = e2e_associated_data("session-1", "windows-1", "android-1", "task_handoff_response", task_id)
-        response_cipher = AESGCM(key).encrypt(nonce, json.dumps(response_payload, separators=(",", ":")).encode(), response_aad)
+        response_nonce = bytes([10]) * 12
+        response_cipher = AESGCM(key).encrypt(response_nonce, json.dumps(response_payload, separators=(",", ":")).encode(), response_aad)
         response_envelope = {"fromDeviceId": "windows-1", "messageKind": "task_handoff_response",
-                             "requestId": task_id, "nonce": base64.b64encode(nonce).decode().rstrip("="),
+                             "requestId": task_id, "nonce": base64.b64encode(response_nonce).decode().rstrip("="),
                              "ciphertext": base64.b64encode(response_cipher).decode().rstrip("=")}
         response = decrypt_e2e_message(response_envelope,
             {"windows-1": {"key": key, "local_confirmed": True, "remote_confirmed": True}},
