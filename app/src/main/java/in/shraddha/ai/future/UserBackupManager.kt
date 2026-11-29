@@ -115,7 +115,7 @@ class UserBackupManager(context: Context) {
         require(serialized.toByteArray(Charsets.UTF_8).size <= 1_400_000) {
             "Complete backup exceeds the portable backup size limit. Remove older knowledge documents or evidence and retry."
         }
-        return SecureBackupCodec.encrypt(serialized, passphrase)
+        SecureBackupCodec.encrypt(serialized, passphrase)
     } finally {
         passphrase.fill('\u0000')
     }
