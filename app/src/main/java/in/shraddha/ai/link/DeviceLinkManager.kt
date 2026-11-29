@@ -297,7 +297,6 @@ object DeviceLinkManager {
                                         evidenceAccepted = evidence != null,
                                         companionResult = payload.optString("result"),
                                         reportedOutcome = payload.optString("outcome"),
-                                        requestedAutomaticRetry = payload.optBoolean("automatic_retry", false)
                                     )
                                     val succeeded = decision.success
                                     val resultText = decision.result
