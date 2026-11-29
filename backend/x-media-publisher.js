@@ -8,8 +8,8 @@ function fail(status, message) {
 
 /**
  * Publish an approved X image post using the official v2 media upload and
- * tweet endpoints. OAuth credentials remain server-side. The upload is
- * deliberately image-only and bounded by validateMediaAttachment (8 MiB).
+ * tweet endpoints. OAuth credentials remain server-side. Image uploads are
+ * bounded by validateMediaAttachment (8 MiB).
  */
 export async function publishXImagePost(body, intent, env = process.env) {
   const accessToken = env.X_USER_ACCESS_TOKEN || '';
