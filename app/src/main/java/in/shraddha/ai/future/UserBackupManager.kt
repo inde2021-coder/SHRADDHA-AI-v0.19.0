@@ -170,26 +170,26 @@ class UserBackupManager(context: Context) {
         val settings = settingsValue as? JSONObject ?: JSONObject()
         val assistantName = backup.strictOptionalString("assistantName", "Shraddha AI")
             .filterNot { it.isISOControl() }.trim().take(60).ifBlank { "Shraddha AI" }
-        val userName = settings.optString("userName", "Friend").filterNot { it.isISOControl() }.trim().take(60).ifBlank { "Friend" }
-        val themeMode = settings.optString("themeMode", "DARK").uppercase().takeIf { it in setOf("DARK", "LIGHT", "SYSTEM") } ?: "DARK"
-        val orbStyle = settings.optString("orbStyle", "SATURN").uppercase().takeIf { it in setOf("SATURN", "CLASSIC", "ENERGY", "NEON", "AURA") } ?: "SATURN"
-        val personality = Personality.fromString(settings.optString("personality", Personality.NORMAL.name))
-        val language = LanguagePreference.fromString(settings.optString("language", LanguagePreference.AUTO.name))
-        val voiceName = settings.optString("voiceName", "Aoede").filterNot { it.isISOControl() }.trim().take(80).ifBlank { "Aoede" }
-        val speechSpeed = settings.optDouble("speechSpeed", 1.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0.5f, 2.0f) ?: 1.0f
-        val voiceVolume = settings.optDouble("voiceVolume", 1.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0.1f, 1.0f) ?: 1.0f
-        val aiProvider = settings.optString("aiProvider", "GEMINI").uppercase().takeIf {
+        val userName = settings.strictOptionalString("userName", "Friend").filterNot { it.isISOControl() }.trim().take(60).ifBlank { "Friend" }
+        val themeMode = settings.strictOptionalString("themeMode", "DARK").uppercase().takeIf { it in setOf("DARK", "LIGHT", "SYSTEM") } ?: "DARK"
+        val orbStyle = settings.strictOptionalString("orbStyle", "SATURN").uppercase().takeIf { it in setOf("SATURN", "CLASSIC", "ENERGY", "NEON", "AURA") } ?: "SATURN"
+        val personality = Personality.fromString(settings.strictOptionalString("personality", Personality.NORMAL.name))
+        val language = LanguagePreference.fromString(settings.strictOptionalString("language", LanguagePreference.AUTO.name))
+        val voiceName = settings.strictOptionalString("voiceName", "Aoede").filterNot { it.isISOControl() }.trim().take(80).ifBlank { "Aoede" }
+        val speechSpeed = settings.strictOptionalDouble("speechSpeed", 1.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0.5f, 2.0f) ?: 1.0f
+        val voiceVolume = settings.strictOptionalDouble("voiceVolume", 1.0).toFloat().takeIf { it.isFinite() }?.coerceIn(0.1f, 1.0f) ?: 1.0f
+        val aiProvider = settings.strictOptionalString("aiProvider", "GEMINI").uppercase().takeIf {
             it in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
         } ?: "GEMINI"
-        val repositoryAssistantName = settings.optString("repositoryAssistantName", assistantName)
+        val repositoryAssistantName = settings.strictOptionalString("repositoryAssistantName", assistantName)
             .filterNot { it.isISOControl() }.trim().take(40).ifBlank { assistantName }
         val repositoryPersonality = Personality.fromString(
-            settings.optString("repositoryPersonality", personality.name)
+            settings.strictOptionalString("repositoryPersonality", personality.name)
         )
         val repositoryLanguage = LanguagePreference.fromString(
-            settings.optString("repositoryLanguage", language.name)
+            settings.strictOptionalString("repositoryLanguage", language.name)
         )
-        val repositoryVoiceName = settings.optString("repositoryVoiceName", voiceName)
+        val repositoryVoiceName = settings.strictOptionalString("repositoryVoiceName", voiceName)
             .filterNot { it.isISOControl() }.trim().take(80).ifBlank { voiceName }
 
         val graphValue = backup.opt("knowledgeGraph")
@@ -239,9 +239,9 @@ class UserBackupManager(context: Context) {
         val twinValue = backup.opt("digitalTwin")
         require(twinValue == null || twinValue is JSONObject) { "Backup digital twin section is malformed." }
         val twin = twinValue as? JSONObject ?: JSONObject()
-        val twinName = twin.optString("name").filterNot { it.isISOControl() }.trim().take(80)
-        val twinLanguage = twin.optString("language", "Hindi").filterNot { it.isISOControl() }.trim().take(40).ifBlank { "Hindi" }
-        val twinStyle = twin.optString("style", "step-by-step").filterNot { it.isISOControl() }.trim().take(80).ifBlank { "step-by-step" }
+        val twinName = twin.strictOptionalString("name", "").filterNot { it.isISOControl() }.trim().take(80)
+        val twinLanguage = twin.strictOptionalString("language", "Hindi").filterNot { it.isISOControl() }.trim().take(40).ifBlank { "Hindi" }
+        val twinStyle = twin.strictOptionalString("style", "step-by-step").filterNot { it.isISOControl() }.trim().take(80).ifBlank { "step-by-step" }
         val taskRaw = backup.strictOptionalString("tasks", "[]")
         require(taskRaw.length <= 100_000)
         val sourceTasks = JSONArray(taskRaw)
@@ -260,11 +260,11 @@ class UserBackupManager(context: Context) {
             cleanTasks.put(JSONObject().put("id", id).put("title", title).put("note", note)
                 .put("dueAt", dueAt).put("done", done))
         }
-        val recap = backup.optString("conversationRecap", "")
+        val recap = backup.strictOptionalString("conversationRecap", "")
         require(recap.length <= 12_000) { "Conversation recap is too large" }
-        val restoreMemoryEnabled = backup.optBoolean("conversationMemoryEnabled")
+        val restoreMemoryEnabled = backup.strictOptionalBoolean("conversationMemoryEnabled", false)
         val hasAuditTrail = backup.has("auditTrail")
-        val auditExport = backup.optString("auditTrail", "")
+        val auditExport = backup.strictOptionalString("auditTrail", "")
         require(auditExport.length <= 80_000) { "Audit history is too large" }
         if (hasAuditTrail) LocalAuditTrail(app).validateExportText(auditExport).getOrThrow()
         val hasKnowledgeDocuments = backup.has("personalKnowledgeDocuments")
@@ -432,11 +432,11 @@ class UserBackupManager(context: Context) {
         PersistentKnowledgeGraph(app).save(graph).getOrThrow()
         val oldTasks = JSONArray(planner.getString("tasks", "[]") ?: "[]")
         cancelTaskAlarms(oldTasks)
-        val researchTopics = backup.optString("dailyResearchTopics").trim().replace(Regex("\\s+"), " ").take(1000)
-        val researchEnabled = backup.optBoolean("dailyResearchEnabled", false) && researchTopics.isNotBlank()
+        val researchTopics = backup.strictOptionalString("dailyResearchTopics", "").trim().replace(Regex("\\s+"), " ").take(1000)
+        val researchEnabled = backup.strictOptionalBoolean("dailyResearchEnabled", false) && researchTopics.isNotBlank()
         val plannerEditor = planner.edit().putString("tasks", cleanTasks.toString())
         if (backup.has("dailyBriefingEnabled")) {
-            plannerEditor.putBoolean("daily_briefing_enabled", backup.optBoolean("dailyBriefingEnabled"))
+            plannerEditor.putBoolean("daily_briefing_enabled", backup.strictOptionalBoolean("dailyBriefingEnabled", false))
         }
         if (backup.has("dailyResearchEnabled") || backup.has("dailyResearchTopics")) {
             plannerEditor.putBoolean(DailyBriefingResearchWorker.KEY_ENABLED, researchEnabled)
@@ -455,13 +455,13 @@ class UserBackupManager(context: Context) {
             .putString(NovaPreferences.Keys.ASSISTANT_NAME, assistantName)
             .putString(NovaPreferences.Keys.USER_NAME, userName)
             .putString(NovaPreferences.Keys.THEME_MODE, themeMode)
-            .putString(NovaPreferences.Keys.HOME_DESIGN, settings.optString("homeDesign").filterNot { it.isISOControl() }.take(80))
-            .putBoolean(NovaPreferences.Keys.REDUCED_MOTION, settings.optBoolean("reducedMotion", false))
-            .putBoolean(NovaPreferences.Keys.VOICE_INPUT_ENABLED, settings.optBoolean("voiceInputEnabled", true))
+            .putString(NovaPreferences.Keys.HOME_DESIGN, settings.strictOptionalString("homeDesign", "").filterNot { it.isISOControl() }.take(80))
+            .putBoolean(NovaPreferences.Keys.REDUCED_MOTION, settings.strictOptionalBoolean("reducedMotion", false))
+            .putBoolean(NovaPreferences.Keys.VOICE_INPUT_ENABLED, settings.strictOptionalBoolean("voiceInputEnabled", true))
             .putBoolean(NovaPreferences.Keys.VOICE_SESSION_ENABLED, false) // Never auto-start microphone capture during restore.
             .putBoolean(NovaPreferences.Keys.WAKE_WORD_ENABLED, false) // Re-enable wake word manually after reviewing permissions.
-            .putBoolean(NovaPreferences.Keys.HAS_ONBOARDED, settings.optBoolean("hasOnboarded", true))
-            .putString(NovaPreferences.Keys.RESPONSE_STYLE, settings.optString("responseStyle").filterNot { it.isISOControl() }.take(80))
+            .putBoolean(NovaPreferences.Keys.HAS_ONBOARDED, settings.strictOptionalBoolean("hasOnboarded", true))
+            .putString(NovaPreferences.Keys.RESPONSE_STYLE, settings.strictOptionalString("responseStyle", "").filterNot { it.isISOControl() }.take(80))
             .putString(NovaPreferences.Keys.ORB_STYLE, orbStyle)
             .putString(NovaPreferences.Keys.PERSONALITY, personality.name)
             .putString(NovaPreferences.Keys.LANGUAGE, language.name)
@@ -633,6 +633,13 @@ private fun JSONObject.strictOptionalLong(key: String, default: Long): Long {
         "Backup field '$key' must be a whole number."
     }
     return number.toLong()
+}
+
+private fun JSONObject.strictOptionalDouble(key: String, default: Double): Double {
+    if (!has(key) || isNull(key)) return default
+    val value = opt(key)
+    require(value is Number) { "Backup field '$key' must be numeric." }
+    return value.toDouble().also { require(it.isFinite()) { "Backup field '$key' must be finite." } }
 }
 
 private fun JSONObject.strictOptionalBoolean(key: String, default: Boolean): Boolean {
