@@ -56,10 +56,12 @@ class RemoteActionReplayGuard(
                 "shraddha_remote_action_replay", Context.MODE_PRIVATE
             )
             val raw = prefs.getString("claims_v1", "[]") ?: return false
+            if (raw.length > 1_000_000) return false
             val now = System.currentTimeMillis()
             val claims = mutableListOf<Pair<String, Long>>()
             try {
                 val array = JSONArray(raw)
+                if (array.length() > capacity) return false
                 for (index in 0 until array.length()) {
                     val item = array.optJSONObject(index) ?: return false
                     val peer = item.optString("peer")
