@@ -1023,6 +1023,10 @@ object DeviceLinkManager {
         if (targetDeviceId.isBlank() || cleanText.isBlank() || cleanText.length > 5000 ||
             source !in allowed || target !in allowed || source == target ||
             cleanText.contains(0.toChar())) return null
+        if (pendingTranslations.size >= 20) {
+            onStatus?.invoke("Too many offline translation requests are pending. Wait for a response first.")
+            return null
+        }
         val requestId = UUID.randomUUID().toString().replace("-", "")
         val payload = JSONObject().put("text", cleanText).put("sourceLanguage", source)
             .put("targetLanguage", target).put("requestedAt", System.currentTimeMillis())
