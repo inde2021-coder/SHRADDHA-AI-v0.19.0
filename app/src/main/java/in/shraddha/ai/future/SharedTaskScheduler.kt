@@ -216,7 +216,7 @@ class SharedTaskScheduler(
         require(saved.size <= MAX_BATCH) { "Persisted scheduler snapshot exceeds the batch limit" }
         require(saved.map { it.task.id }.distinct().size == saved.size) { "Persisted scheduler has duplicate task IDs" }
         val validator = SharedTaskScheduler(maxParallel)
-        validator.submitAll(saved.sortedBy { it.submittedOrder }.map { it.task })
+        if (saved.isNotEmpty()) validator.submitAll(saved.sortedBy { it.submittedOrder }.map { it.task })
         entries.clear()
         sequence = 0L
         saved.sortedBy { it.submittedOrder }.forEach { item ->
