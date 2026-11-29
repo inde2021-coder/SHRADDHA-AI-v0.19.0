@@ -84,7 +84,7 @@ export function createXOAuthManager({
         });
       } catch { fail(502, 'X OAuth token exchange could not be reached'); }
       const tokens = await response.json().catch(() => ({}));
-      const grantedScopes = new Set(String(tokens.scope || '').split(/\\s+/).filter(Boolean));
+      const grantedScopes = new Set(String(tokens.scope || '').split(/\s+/).filter(Boolean));
       if (!response.ok || typeof tokens.access_token !== 'string' || tokens.access_token.length < 20 ||
           typeof tokens.refresh_token !== 'string' || tokens.refresh_token.length < 20 ||
           !['tweet.write', 'media.write'].every(scope => grantedScopes.has(scope))) {
@@ -123,7 +123,7 @@ export function createXOAuthManager({
         });
       } catch { fail(502, 'X OAuth refresh could not be reached'); }
       const refreshed = await response.json().catch(() => ({}));
-      const refreshedScopes = new Set(String(refreshed.scope || tokens.scope || '').split(/\\s+/).filter(Boolean));
+      const refreshedScopes = new Set(String(refreshed.scope || tokens.scope || '').split(/\s+/).filter(Boolean));
       if (!response.ok || typeof refreshed.access_token !== 'string' ||
           !['tweet.write', 'media.write'].every(scope => refreshedScopes.has(scope))) {
         fail(401, 'X OAuth session expired or required tweet.write/media.write permissions are missing. Reconnect your X account.');
