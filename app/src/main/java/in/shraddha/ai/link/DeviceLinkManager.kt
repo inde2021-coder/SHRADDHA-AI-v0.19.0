@@ -291,11 +291,16 @@ object DeviceLinkManager {
                                     val operation = payload.optString("operation").trim()
                                     val evidenceRequired = actionKind == "akkps_workflow" &&
                                         RemoteActionEvidenceContract.requiresTargetEvidence(operation)
-                                    val succeeded = reportedSuccess && (!evidenceRequired || evidence != null)
-                                    val resultText = if (reportedSuccess && evidenceRequired && evidence == null) {
-                                        "Windows companion reported success for $operation, but supplied no valid action-bound target-application evidence. Result remains unverified; do not retry automatically. " +
-                                            payload.optString("result").take(1000)
-                                    } else payload.optString("result")
+                                    val decision = RemoteActionResultPolicy.decide(
+                                        reportedSuccess = reportedSuccess,
+                                        evidenceRequired = evidenceRequired,
+                                        evidenceAccepted = evidence != null,
+                                        companionResult = payload.optString("result"),
+                                        reportedOutcome = payload.optString("outcome"),
+                                        requestedAutomaticRetry = payload.optBoolean("automatic_retry", false)
+                                    )
+                                    val succeeded = decision.success
+                                    val resultText = decision.result
                                     pendingRemoteActions[actionId]?.let { pending ->
                                         if (RemoteActionResultPolicy.matches(
                                                 pending.peerId, actionId, pending.actionKind,
@@ -303,8 +308,8 @@ object DeviceLinkManager {
                                             )) {
                                             pending.result = RemoteActionResult(
                                                 peerId, actionId, actionKind, succeeded, resultText,
-                                                evidence, payload.optString("outcome"),
-                                                payload.optBoolean("automatic_retry", false)
+                                                evidence, decision.outcome,
+                                                decision.automaticRetry
                                             )
                                             pending.completed.countDown()
                                         }
@@ -316,8 +321,8 @@ object DeviceLinkManager {
                                         .put("actionId", actionId).put("actionKind", actionKind)
                                         .put("ok", succeeded).put("result", resultText)
                                     if (operation.isNotBlank()) forwarded.put("operation", operation)
-                                    if (payload.has("outcome")) forwarded.put("outcome", payload.optString("outcome"))
-                                    if (payload.has("automatic_retry")) forwarded.put("automatic_retry", payload.optBoolean("automatic_retry"))
+                                    forwarded.put("outcome", decision.outcome)
+                                    forwarded.put("automatic_retry", decision.automaticRetry)
                                     if (evidence != null) forwarded.put("evidence", payload.optJSONObject("evidence"))
                                     onPeerMessage?.invoke(forwarded)
                                 }
