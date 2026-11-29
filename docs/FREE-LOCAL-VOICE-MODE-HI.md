@@ -29,6 +29,19 @@ Provide a voice-assistant path that does not require a paid speech API, paid Gem
 4. Make the PC state explicit: paired, local models ready, microphone permission, voice output ready. If the PC is offline, offer phone-only mode where available.
 5. PC-local processing must not call cloud AI providers. The existing PC-local GGUF path already avoids cloud inference for its offline action; extend it to conversational voice only after the relay protocol and consent boundaries are implemented.
 
+## Android local branded voice output (implementation in progress)
+
+Android now has an optional sherpa-onnx Piper/VITS playback runtime. It accepts a user-selected local voice pack folder containing:
+
+- `model.onnx`
+- `model.onnx.json`
+- `tokens.txt`
+- `espeak-ng-data/`
+
+In the Voice screen, choose **Import Local Shraddha Voice Pack** while Hindi offline mode is selected. The pack is copied into app-private storage, size-bounded, and its model SHA-256 fingerprint is recorded and checked again before synthesis. This fingerprint detects later file changes; it does not authenticate the publisher, prove the model is a unique Shraddha voice, or establish a license. Use only a model you are authorized to use.
+
+Hindi offline answers are spoken locally only when that pack is installed. Marathi and Sanskrit currently remain transcript/text-response paths without local branded TTS. No Google/Android TTS or cloud fallback is invoked by this local playback path. English pack import/output still needs UI and conversation-language integration.
+
 ## Required product behavior
 
 - Add a distinct **Free Local Voice** mode alongside **Cloud Voice**. Free Local Voice must not ask for `GATEWAY_TOKEN`, Gemini API key, paid STT key, or hosted TTS URL.
