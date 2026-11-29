@@ -817,4 +817,3 @@ private fun JSONObject.strictOptionalBoolean(key: String, default: Boolean): Boo
     require(value is Boolean) { "Backup field '$key' must be boolean." }
     return value
 }
-
