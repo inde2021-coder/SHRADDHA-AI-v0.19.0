@@ -206,9 +206,13 @@ class UniversalVisibleTaskPlannerTest {
         assertNotNull(
             UniversalVisibleTaskPlanner.parseAndValidate(home, "search for Rahul", snapshot).error
         )
-        val back = """{"steps":[{"action":"BACK"}]}"""
+        val back = """{"steps":[{"action":"BACK","expectedVisibleText":"Previous page"}]}"""
         assertNull(
             UniversalVisibleTaskPlanner.parseAndValidate(back, "go back", snapshot).error
+        )
+        val missingPostcondition = """{"steps":[{"action":"BACK"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(missingPostcondition, "go back", snapshot).error
         )
     }
 
@@ -230,7 +234,7 @@ class UniversalVisibleTaskPlannerTest {
         assertNotNull(
             UniversalVisibleTaskPlanner.parseAndValidate(open, "don't open WhatsApp", snapshot).error
         )
-        val back = """{"steps":[{"action":"BACK"}]}"""
+        val back = """{"steps":[{"action":"BACK","expectedVisibleText":"Previous page"}]}"""
         assertNotNull(
             UniversalVisibleTaskPlanner.parseAndValidate(back, "don't go back", snapshot).error
         )
