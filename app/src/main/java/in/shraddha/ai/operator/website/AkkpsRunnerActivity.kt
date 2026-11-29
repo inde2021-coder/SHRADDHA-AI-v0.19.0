@@ -2004,7 +2004,9 @@ class AkkpsRunnerActivity : Activity() {
             status.text = "Module: $module • ${obj.optString("title")} • Inventory: $inspectedCount/6\nForms: $forms • Tables: $tables • Navigation: ${navigationLabels.size}\n" +
                 "Observed: " + available.joinToString(" • ") + " • Unknown: $unknown\nActions: " +
                 actionLabels.take(8).joinToString(" • ") + "\nFields: " + labels.take(12).joinToString(" • ")
-            onReady?.invoke(obj)
+            // Only generic module + safe field labels may leave the device for AI mapping.
+            // Do not forward document.title, raw URL/path, form IDs, table captions or action text.
+            onReady?.invoke(AkkpsPageInventory.aiMappingPage(module, fields))
         }
     }
 
