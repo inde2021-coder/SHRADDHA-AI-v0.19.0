@@ -1,0 +1,80 @@
+package `in`.shraddha.ai.future
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Describes the portability boundary of a user backup.
+ *
+ * The manifest is informational but validated on restore: a malformed manifest must
+ * never make an incomplete export look like a complete device image.
+ */
+internal object BackupCoverageManifest {
+    private const val VERSION = 1
+
+    private val included = listOf(
+        "assistant_settings",
+        "knowledge_graph",
+        "task_planner_and_daily_research",
+        "digital_twin_preferences",
+        "conversation_memory_recap",
+        "audit_trail",
+        "personal_knowledge_documents",
+        "expert_studio_results",
+        "project_lab_plans_and_workflows",
+        "multi_agent_evidence",
+        "curriculum_progress",
+        "learned_app_profiles",
+        "personal_memory_records",
+        "consent_gated_people_memory",
+        "operator_workflow_checkpoints"
+    )
+
+    private val excluded = listOf(
+        "api_keys_and_authentication_secrets",
+        "biometric_templates_and_device_keystore_keys",
+        "microphone_camera_and_accessibility_runtime_state",
+        "downloaded_model_weights_and_voice_pack_files",
+        "temporary_caches_and_runtime_databases",
+        "android_permissions_and_external_app_data",
+        "paired_device_private_keys_and_live_sessions"
+    )
+
+    fun create(): JSONObject = JSONObject()
+        .put("version", VERSION)
+        .put("kind", "user_data_backup_not_full_device_image")
+        .put("included", JSONArray(included))
+        .put("excluded", JSONArray(excluded))
+
+    fun validate(value: JSONObject) {
+        require(value.opt("version") is Number &&
+            value.optInt("version", -1) == VERSION) {
+            "Unsupported backup coverage manifest version."
+        }
+        require(value.opt("kind") == "user_data_backup_not_full_device_image") {
+            "Backup coverage manifest kind is invalid."
+        }
+        require(readNames(value, "included") == included) {
+            "Backup coverage manifest does not match the supported included data sections."
+        }
+        require(readNames(value, "excluded") == excluded) {
+            "Backup coverage manifest does not match the documented excluded device data."
+        }
+    }
+
+    private fun readNames(value: JSONObject, key: String): List<String> {
+        val array = value.optJSONArray(key) ?: error("Backup coverage manifest '$key' list is missing.")
+        require(array.length() in 1..32) { "Backup coverage manifest '$key' list is invalid." }
+        return (0 until array.length()).map { index ->
+            val item = array.opt(index)
+            require(item is String && item.matches(Regex("[a-z0-9_]{2,80}"))) {
+                "Backup coverage manifest contains an invalid section name."
+            }
+            item
+        }.also { names ->
+            require(names.distinct().size == names.size) {
+                "Backup coverage manifest contains duplicate section names."
+            }
+        }
+    }
+}
