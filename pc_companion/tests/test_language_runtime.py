@@ -39,6 +39,7 @@ class LanguageRuntimeTests(unittest.TestCase):
             for name in ("en-indic", "indic-en", "indic-indic"):
                 (root / name).mkdir()
                 (root / name / "config.json").write_text("{}", encoding="utf-8")
+                (root / name / "model.safetensors").write_bytes(b"safe-weights")
             runtime = __import__("pc_companion.language_runtime", fromlist=["IndicTrans2Runtime"]).IndicTrans2Runtime(root)
             self.assertEqual(runtime._checkpoint_dir("en-indic"), root / "en-indic")
             self.assertEqual(runtime._checkpoint_dir("indic-en"), root / "indic-en")
@@ -54,6 +55,7 @@ class LanguageRuntimeTests(unittest.TestCase):
             checkpoint = Path(directory) / "en-indic"
             checkpoint.mkdir()
             (checkpoint / "config.json").write_text("{}", encoding="utf-8")
+            (checkpoint / "model.safetensors").write_bytes(b"safe-weights")
             torch = MagicMock()
             torch.cuda.is_available.return_value = False
             model = MagicMock()
@@ -87,6 +89,10 @@ class LanguageRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             runtime = __import__("pc_companion.language_runtime", fromlist=["IndicTrans2Runtime"]).IndicTrans2Runtime(directory)
             with self.assertRaisesRegex(LanguageRuntimeError, "en-indic"):
+                runtime._checkpoint_dir("en-indic")
+            (root / "en-indic").mkdir()
+            (root / "en-indic" / "config.json").write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(LanguageRuntimeError, "safetensors"):
                 runtime._checkpoint_dir("en-indic")
 
     def test_translation_normalizes_language_codes_and_same_language_is_identity(self):
