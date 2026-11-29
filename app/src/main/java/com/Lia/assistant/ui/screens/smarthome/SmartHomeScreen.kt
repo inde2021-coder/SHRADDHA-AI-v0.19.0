@@ -112,10 +112,10 @@ fun SmartHomeScreen(navController: NavController) {
                     busy = false
                 }
             }, enabled = !busy, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
-            NovaButton(text = "OPEN GOOGLE HOME • MATTER QR SETUP", onClick = {
+            NovaButton(text = "OPEN NATIVE MATTER QR / CODE SETUP", onClick = {
                 navController.navigate("matter_commissioning")
             }, enabled = !busy, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
-            Text("The official Google Home app completes QR scanning and Matter commissioning. After setup, refresh Home Assistant Matter discovery to list supported devices here.", color = colors.textSecondary)
+            Text("Google Play services opens the native Matter QR scanner or accepts a manual setup code, then commissions to the Google fabric. Refresh Home Assistant discovery afterward to list supported devices here.", color = colors.textSecondary)
             NovaButton(text = "FORGET CONNECTION", onClick = {
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { gateway.clearConfig() }
@@ -143,7 +143,7 @@ fun SmartHomeScreen(navController: NavController) {
         }
         NovaGlassCard {
             Text("SUPPORTED DEVICES", color = colors.accent)
-            Text("Matter devices पहले Home Assistant के Matter integration में commission करें। यहाँ supported light, switch, fan, climate, cover और read-only sensor entities दिखाई देंगी। Native Matter commissioning इस screen में नहीं होती।", color = colors.textSecondary)
+            Text("Matter devices को ऊपर दिए native Google Play services QR/code flow से commission करें। Home Assistant integration में add होने के बाद यहाँ supported light, switch, fan, climate, cover और read-only sensor entities दिखाई देंगी।", color = colors.textSecondary)
             if (entities.isEmpty()) Text("No devices loaded. Connect and refresh.", color = colors.textSecondary)
             entities.forEach { entity ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
