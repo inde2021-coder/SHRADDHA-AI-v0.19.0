@@ -1,0 +1,77 @@
+# Five Requested Feature Areas — Implementation Ledger
+
+Updated: 2026-11-29
+Branch: `integration/shraddha-complete-coding-v2`
+
+This ledger separates existing partial code from production-complete capability. A screen or adapter is not evidence that the end-to-end feature is finished.
+
+## 1. YouTube official video publishing and X media upload
+
+### Existing implementation
+- Android `YouTubeVideoPublisher` uses the official YouTube Data API v3 resumable upload flow, with user-authorized OAuth access token input, metadata validation, bounded 8 MiB chunks, and a private-by-default visibility setting.
+- X text publishing uses the official X API v2 `POST /2/tweets` endpoint.
+- X image publishing uses the official X API v2 media upload endpoint followed by tweet creation. The current supported X media type is JPEG/PNG image only, with an 8 MiB limit.
+- Backend social publisher keeps X credentials server-side and rejects redirects on its X requests.
+
+### Remaining work / blockers
+- X video/GIF upload is not implemented. Do not describe X media publishing as supporting all media types.
+- Complete and validate OAuth consent/token refresh/revocation and account-connection UX; no publisher credential may be embedded in the APK.
+- Add upload cancellation/resume state persistence and robust retry/status reconciliation for process death.
+- Verify current X API plan/entitlements and media endpoint permissions with a real authorized account.
+- Run official-account end-to-end tests only after coding is frozen.
+
+### Coding hardening added in this update
+- YouTube OkHttp client now disables HTTP and HTTPS redirects so a bearer token is not forwarded to a redirect destination.
+- Per-chunk video byte arrays are wiped immediately after the upload request completes.
+
+## 2. Matter device discovery, commissioning and control
+
+### Existing implementation
+- `HomeAssistantGateway` can query Home Assistant's authenticated entity registry and identify entities whose registry platform is `matter`.
+- `MqttHomeAssistantBridge` supports TLS MQTT connection, a constrained state subscription, and explicit-confirmation ON/OFF/TOGGLE command publishing.
+- Home Assistant REST control is HTTPS-only and restricted to a small service allowlist; each control call requires explicit confirmation.
+
+### Remaining work / blockers
+- This is Home Assistant integration discovery, not native Matter commissioning. Pairing, fabric creation, Thread credential handling, device attestation, and commissioning are not implemented in this adapter.
+- Native Android Matter commissioning/controller integration, device/fabric lifecycle, secure credential storage, and capability mapping remain to be built and validated against supported Matter devices.
+- MQTT broker acknowledgement is not proof that a physical device executed a command; state confirmation and timeout handling remain necessary.
+- Add device capability discovery, per-device user approval, revocation, and offline/LAN behavior before calling the feature complete.
+
+## 3. Full App Builder pipeline
+
+### Existing implementation
+- The repository contains agent/operator and task scheduling infrastructure that can accept goals and queue background AI work.
+
+### Remaining work
+- No verified end-to-end App Builder pipeline was found in the current integration branch during this review.
+- Still required: requirements/specification capture, project templates, deterministic file generation, dependency and secret policy, isolated build execution, lint/compile/test gates, artifact packaging, preview, user approval, deployment, rollback, and build logs.
+- Arbitrary generated code must not execute inside the Android app process. Build execution requires an isolated runner and explicit user approval for external effects.
+- Until the pipeline exists end to end, do not represent a task queue or code-generation helper as a full App Builder.
+
+## 4. CAD / 3D authoring and export
+
+### Existing implementation
+- `Cad3dExport` imports the geometry subset of Wavefront OBJ (vertices and faces) and exports OBJ, ASCII STL, and ASCII PLY.
+- It validates mesh bounds, vertex/triangle counts, indices, finite coordinates, and degenerate triangles.
+- The current UI is an OBJ import/export utility; it is not a CAD authoring workspace.
+
+### Remaining work
+- Interactive geometry authoring/editing tools, primitive creation, transforms, snapping, constraints, dimensions, materials, scene hierarchy, camera controls, and undo/redo are not implemented as a complete workflow.
+- STEP/IGES and native parametric CAD support are not present.
+- Add mesh preview and round-trip interoperability checks, binary STL/PLY where needed, and robust large-model streaming rather than constructing all output in memory.
+- Add export/import UI for the supported formats and explicit units/scale metadata.
+
+## 5. Offline task handoff and automatic task execution
+
+### Existing implementation
+- The current screen persists background AI tasks through the scheduler/WorkManager path and displays task history/results.
+- The screen itself documents that cloud providers require network access.
+
+### Remaining work
+- This is not yet a full offline peer-to-peer handoff protocol.
+- Required: signed task envelope, stable task ID/idempotency key, expiry, capability manifest, sender/receiver trust and consent, encrypted transfer queue, resumable delivery, acknowledgement, deduplication, cancellation propagation, and conflict handling.
+- Define a local execution policy that distinguishes tasks executable fully offline from tasks that require cloud/network access.
+- Add durable result handback and retry semantics across Android/Windows reconnects. Never claim a cloud task ran offline.
+
+## Completion rule
+These five feature areas remain open until implementation, UI integration, permission/credential flows, failure recovery, and post-coding validation are all complete. Per project workflow, do not run the final test/build campaign during the coding phase. GitHub Actions may run automatically; that is not a declaration that the project verification phase has begun.
