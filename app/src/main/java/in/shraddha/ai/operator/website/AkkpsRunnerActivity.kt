@@ -233,7 +233,7 @@ class AkkpsRunnerActivity : Activity() {
         val exportActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         exportActions.addView(action("KML Import") { importBoundaryKml() }, LinearLayout.LayoutParams(0, dp(40), 1f))
         exportActions.addView(action("KML Export") { exportBoundaryKml() }, LinearLayout.LayoutParams(0, dp(40), 1f))
-        exportActions.addView(action("नई Walk") { boundaryPoints.clear(); boundaryProvenance = null; gpsWalkSessionInitialized = false; gpsWalkPlotId?.let { AkkpsBoundaryDraftStore(this).delete(it) }; gpsWalkPlotId = null; status.text = "नई boundary walk के लिए तैयार।" }, LinearLayout.LayoutParams(0, dp(40), 1f))
+        exportActions.addView(action("नई Walk") { boundaryPoints.clear(); perimeterTrack.clear(); boundaryProvenance = null; gpsWalkSessionInitialized = false; gpsWalkPlotId?.let { AkkpsBoundaryDraftStore(this).delete(it) }; gpsWalkPlotId = null; status.text = "नई boundary walk के लिए तैयार।" }, LinearLayout.LayoutParams(0, dp(40), 1f))
         root.addView(exportActions)
         val candidateActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         candidateActions.addView(action("Satellite Candidate Import") { importSatelliteCandidate() },
@@ -2893,6 +2893,7 @@ Return exact JSON only. Do not include prose or markdown."""
                     .setPositiveButton("जाँचकर Editor में लाएँ") { _, _ ->
                         val replaceCandidate = {
                             boundaryPoints.clear()
+                            perimeterTrack.clear()
                             boundaryPoints.addAll(candidate.boundary.points)
                             boundaryProvenance = candidate.boundary
                             gpsWalkSessionInitialized = false
@@ -2947,6 +2948,7 @@ Return exact JSON only. Do not include prose or markdown."""
                 } finally { bytes.fill(0) }
             }.onSuccess { boundary ->
                 boundaryPoints.clear()
+                perimeterTrack.clear()
                 boundaryPoints.addAll(boundary.points)
                 boundaryProvenance = null
                 gpsWalkSessionInitialized = false
