@@ -1340,6 +1340,7 @@ class PcCompanionApp:
     def _execute(self, action, peer_id=None, action_id=None):
         ok = False
         message = "Action failed."
+        evidence = None
         try:
             if action.get("kind") in {"hardware_status", "set_volume", "set_brightness", "power"}:
                 ok, result = execute_hardware_action(
@@ -1363,6 +1364,25 @@ class PcCompanionApp:
                     ok = bool(result.get("boundary_upload_verified"))
                 elif operation == "reopen_plot_after_boundary_upload":
                     ok = boundary_reopen_persistence_verified(result)
+                    before_fp = str(result.get("before_fingerprint", ""))
+                    after_fp = str(result.get("after_fingerprint", ""))
+                    if (result.get("reopened") is True and result.get("same_plot_route") is True and
+                            result.get("rendered_polygon_fingerprint_matches") is True and
+                            re.fullmatch(r"[a-fA-F0-9]{64}", before_fp) and
+                            re.fullmatch(r"[a-fA-F0-9]{64}", after_fp) and before_fp != after_fp):
+                        evidence = {
+                            "contract_version": 1, "action_id": action_id,
+                            "action_kind": action.get("kind", ""),
+                            "target_application": str(result.get("target_application", ""))[:200],
+                            "target_window": str(result.get("target_window", ""))[:240],
+                            "source": "windows_browser_dom",
+                            "kind": "POST_RELOAD_STATE_CONFIRMED",
+                            "observed_at_epoch_ms": int(time.time() * 1000),
+                            "before_fingerprint": before_fp, "after_fingerprint": after_fp,
+                            "state_summary": "Same Plot route reopened and visible polygon SVG fingerprint matched; supporting visual evidence only, not proof of server-side polygon persistence.",
+                            "record_id": str(result.get("record_id", ""))[:160],
+                            "parent_record_id": str(result.get("plot_id", ""))[:160]
+                        }
                 elif operation == "activate_map_tool":
                     ok = bool(result.get("tool_active_verified"))
                 elif operation == "add_awd_row":
@@ -1384,9 +1404,11 @@ class PcCompanionApp:
                 ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds(), akkps_handler=self._run_akkps_action)
             self.status_var.set(message)
             if peer_id and action_id:
+                result_payload = {"ok": bool(ok), "result": str(message)[:12000]}
+                if evidence is not None:
+                    result_payload["evidence"] = evidence
                 sent = self._send_e2e_message(peer_id, "remote_action_result",
-                                              {"ok": bool(ok), "result": str(message)[:12000]},
-                                              action_id, action.get("kind", ""))
+                                              result_payload, action_id, action.get("kind", ""))
                 if not sent:
                     self.status_var.set("Action finished, but encrypted result could not be delivered.")
             if not ok and "fail-safe" in message.lower():
