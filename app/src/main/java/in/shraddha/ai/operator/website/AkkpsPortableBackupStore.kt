@@ -10,7 +10,7 @@ import org.json.JSONObject
  */
 class AkkpsPortableBackupStore(context: Context) {
     private val encrypted = EncryptedFeatureStore(context.applicationContext)
-    private val prefixes = setOf("akkps_boundary_", "akkps_runner_observed_module_inventory_v1")
+    private val prefixes = setOf("akkps_boundary_", "akkps_runner_observed_module_inventory_v1", "akkps_runner_module_inventory_v1")
     private val boundaryKey = Regex("akkps_boundary_[a-f0-9]{32}")
     private val draftKey = Regex("akkps_boundary_draft_[a-f0-9]{32}")
 
@@ -36,6 +36,8 @@ class AkkpsPortableBackupStore(context: Context) {
                 key.matches(draftKey) -> AkkpsBoundaryDraftCodec.decode(raw)
                 key == "akkps_runner_observed_module_inventory_v1" ->
                     AkkpsObservedModuleInventoryCodec.decode(raw)
+                key == "akkps_runner_module_inventory_v1" ->
+                    AkkpsModuleInventoryCodec.decode(raw)
                 else -> error("AKKPS backup contains an unapproved local record key.")
             }
         }
