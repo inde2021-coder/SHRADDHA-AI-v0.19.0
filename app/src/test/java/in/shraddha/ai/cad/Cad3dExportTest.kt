@@ -31,6 +31,29 @@ class Cad3dExportTest {
         assertTrue(ply.contains("3 0 1 2"))
     }
 
+    @Test fun importsObjTrianglesQuadsAndNegativeIndices() {
+        val source = """
+            # simple quad with UV-style face references
+            v 0 0 0
+            v 1 0 0
+            v 1 1 0
+            v 0 1 0
+            f 1/1 2/2 3/3 4/4
+        """.trimIndent()
+        val mesh = Cad3dExport.parseObj(source, "Imported Quad").getOrThrow()
+        assertEquals(4, mesh.vertices.size)
+        assertEquals(2, mesh.triangles.size)
+        val negative = Cad3dExport.parseObj(
+            "v 0 0 0\\nv 1 0 0\\nv 0 1 0\\nf -3 -2 -1"
+        ).getOrThrow()
+        assertEquals(CadTriangle(0, 1, 2), negative.triangles.single())
+    }
+
+    @Test fun rejectsObjFacesWithOutOfRangeIndices() {
+        val source = "v 0 0 0\\nv 1 0 0\\nv 0 1 0\\nf 1 2 4"
+        assertTrue(Cad3dExport.parseObj(source).isFailure)
+    }
+
     @Test fun rejectsNonFiniteCoordinatesAndInvalidFaceIndices() {
         val invalidCoordinate = triangle().copy(vertices = listOf(
             CadVertex(Double.NaN, 0.0, 0.0), CadVertex(1.0, 0.0, 0.0), CadVertex(0.0, 1.0, 0.0)
