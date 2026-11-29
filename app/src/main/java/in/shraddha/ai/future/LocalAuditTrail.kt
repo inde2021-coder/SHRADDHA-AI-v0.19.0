@@ -22,9 +22,9 @@ class LocalAuditTrail(context: Context) {
         val arr = JSONArray(store.get(key).getOrThrow().ifBlank { "[]" })
         arr.put(JSONObject()
             .put("at", System.currentTimeMillis())
-            .put("event", event.filterNot { it.isISOControl() }.take(80))
-            .put("outcome", outcome.filterNot { it.isISOControl() }.take(40))
-            .put("detail", detail.filterNot { it.isISOControl() }.take(240)))
+            .put("event", event.filterNot { it.isISOControl() }.replace("|", "/").take(80))
+            .put("outcome", outcome.filterNot { it.isISOControl() }.replace("|", "/").take(40))
+            .put("detail", detail.filterNot { it.isISOControl() }.replace("|", "/").take(240)))
         while (arr.length() > 300) arr.remove(0)
         store.put(key, arr.toString()).getOrThrow()
     }
@@ -35,7 +35,7 @@ class LocalAuditTrail(context: Context) {
         val arr = JSONArray(store.get(key).getOrThrow().ifBlank { "[]" })
         (0 until arr.length()).mapNotNull { i ->
             arr.optJSONObject(i)?.let {
-                "${it.optLong("at")} | ${it.optString("event").filterNot { ch -> ch.isISOControl() }.take(80)} | ${it.optString("outcome").filterNot { ch -> ch.isISOControl() }.take(40)} | ${it.optString("detail").filterNot { ch -> ch.isISOControl() }.take(240)}"
+                "${it.optLong("at")} | ${it.optString("event").filterNot { ch -> ch.isISOControl() }.replace("|", "/").take(80)} | ${it.optString("outcome").filterNot { ch -> ch.isISOControl() }.replace("|", "/").take(40)} | ${it.optString("detail").filterNot { ch -> ch.isISOControl() }.replace("|", "/").take(240)}"
             }
         }.joinToString("\n")
     }
@@ -52,7 +52,9 @@ class LocalAuditTrail(context: Context) {
         val parsed = JSONArray()
         rows.forEach { row ->
             val parts = row.split(" | ", limit = 4)
-            require(parts.size == 4) { "Audit backup contains a malformed record" }
+            require(parts.size == 4 && !parts[1].contains('|') && !parts[2].contains('|')) {
+                "Audit backup contains a malformed record"
+            }
             val at = parts[0].toLongOrNull() ?: error("Audit timestamp is invalid")
             require(at in 1L..(System.currentTimeMillis() + 86_400_000L)) { "Audit timestamp is outside the allowed range" }
             val event = parts[1].filterNot { it.isISOControl() }.take(80)
