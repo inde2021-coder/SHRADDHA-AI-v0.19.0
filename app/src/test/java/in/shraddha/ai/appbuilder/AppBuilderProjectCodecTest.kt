@@ -29,7 +29,8 @@ class AppBuilderProjectCodecTest {
         val source = AppBuilderProjectCodec.generateCompose(sample()).getOrThrow()
         assertTrue(source.contains("fun StarterScreen()"))
         assertTrue(source.contains("OutlinedTextField"))
-        assertTrue(source.contains("continueFlow"))
+        assertTrue(source.contains("onAction: (String) -> Unit"))
+        assertTrue(source.contains("onAction(\\"continueFlow\\")"))
         assertTrue(source.contains("HorizontalDivider()"))
     }
 
