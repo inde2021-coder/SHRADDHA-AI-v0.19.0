@@ -97,11 +97,14 @@ class YouTubeVideoPublisher(
         mimeType: String,
         metadata: Metadata,
         oauthAccessToken: String,
-        onProgress: (uploadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
+        onProgress: (uploadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
+        onSessionCreated: (uploadUrl: String) -> Unit = {}
     ): Result<PublishResult> = runCatching {
         validate(video, mimeType, metadata, oauthAccessToken)
         val total = video.length()
         val uploadUrl = initiateUpload(video, mimeType, metadata, oauthAccessToken, total)
+        require(isTrustedUploadUrl(uploadUrl)) { "YouTube returned an untrusted upload destination." }
+        onSessionCreated(uploadUrl)
         val videoId = uploadChunks(uploadUrl, video, mimeType, oauthAccessToken, total, 0L, onProgress)
         PublishResult(videoId, "https://www.youtube.com/watch?v=$videoId", total)
     }
