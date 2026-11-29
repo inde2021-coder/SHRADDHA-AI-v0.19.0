@@ -68,6 +68,14 @@ test("Firestore Storage metadata and FCM device records are scoped to the owner"
     storagePath: "users/bob/backups/backup_1770000000000_deadbeef.enc",
     format: storageBackupFormat, updatedAt: Date.now(), sizeBytes: 128, sha256: checksum
   }));
+  await assertFails(setDoc(doc(alice, "users/alice/storage_backups/backup_1770000000001_deadbeef"), {
+    storagePath: "users/alice/backups/backup_1770000000001_deadbeef.enc",
+    format: storageBackupFormat, updatedAt: Date.now(), sizeBytes: 128, sha256: "invalid"
+  }));
+  await assertFails(setDoc(doc(alice, "users/alice/storage_backups/backup_1770000000002_deadbeef"), {
+    storagePath: "users/alice/backups/backup_1770000000002_deadbeef.enc",
+    format, updatedAt: Date.now(), sizeBytes: 128
+  }));
 });
 
 test("Realtime Database encrypted vault is owner-only and rejects plaintext", async () => {
@@ -142,6 +150,10 @@ test("Firebase Storage accepts only owner-scoped encrypted backup objects", asyn
   await assertFails(uploadBytes(ref(alice, "users/alice/backups/backup_1770000000001_deadbeef.enc"), bytes, {
     contentType: "application/octet-stream",
     customMetadata: { format: "plaintext", updatedAt: String(Date.now()), sha256: checksum }
+  }));
+  await assertFails(uploadBytes(ref(alice, "users/alice/backups/backup_1770000000002_deadbeef.enc"), bytes, {
+    contentType: "application/octet-stream",
+    customMetadata: { format: storageBackupFormat, updatedAt: String(Date.now()), sha256: "invalid" }
   }));
   await assertFails(uploadBytes(ref(alice, "users/alice/backups/backup_1770000000002_deadbeef.enc"), bytes, {
     contentType: "application/octet-stream",
