@@ -83,6 +83,7 @@ fun VoiceScreen(
     val offlineBrainResponse by VoiceSessionManager.offlineBrainResponse.collectAsState()
     val scope = rememberCoroutineScope()
     var offlineLanguage by remember { mutableStateOf(IndicConformerRuntime.Language.HINDI) }
+    var pendingVoicePackLanguage by remember { mutableStateOf(OfflineShraddhaVoiceRuntime.Language.HINDI) }
     var offlineModelStatus by remember { mutableStateOf("") }
     var pendingOfflineStart by remember { mutableStateOf(false) }
     var showOfflinePanel by remember { mutableStateOf(!VoiceGatewaySettings.isConfigured(context)) }
@@ -122,7 +123,7 @@ fun VoiceScreen(
             scope.launch {
                 val result = withContext(Dispatchers.IO) {
                     OfflineShraddhaVoiceRuntime.installFromTree(
-                        context, uri, OfflineShraddhaVoiceRuntime.Language.HINDI
+                        context, uri, pendingVoicePackLanguage
                     )
                 }
                 offlineModelStatus = result.fold(
@@ -226,21 +227,24 @@ fun VoiceScreen(
                     }
                     Text("Pawari/Powari: community data collection and native-speaker validation required; not yet supported offline.", color = colors.textSecondary, fontSize = 10.sp)
                     val selectedStatus = IndicConformerRuntime.status(context, offlineLanguage)
-                    if (offlineLanguage == IndicConformerRuntime.Language.HINDI) {
-                        val localVoiceStatus = OfflineShraddhaVoiceRuntime.status(
-                            context, OfflineShraddhaVoiceRuntime.Language.HINDI
-                        )
-                        Text(
-                            text = "Local Shraddha voice: ${localVoiceStatus.detail}",
-                            color = if (localVoiceStatus.ready) colors.accent else colors.textSecondary,
-                            fontSize = 10.sp
-                        )
-                        NovaButton(
-                            text = "IMPORT LOCAL SHRADDHA VOICE PACK",
-                            onClick = { voicePackLauncher.launch(null) },
-                            enabled = !isActive,
-                            type = NovaButtonType.SECONDARY
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        OfflineShraddhaVoiceRuntime.Language.entries.forEach { voiceLanguage ->
+                            val localVoiceStatus = OfflineShraddhaVoiceRuntime.status(context, voiceLanguage)
+                            Text(
+                                text = "Local ${voiceLanguage.name.lowercase()} Shraddha voice: ${localVoiceStatus.detail}",
+                                color = if (localVoiceStatus.ready) colors.accent else colors.textSecondary,
+                                fontSize = 10.sp
+                            )
+                            NovaButton(
+                                text = "IMPORT ${voiceLanguage.name} SHRADDHA VOICE PACK",
+                                onClick = {
+                                    pendingVoicePackLanguage = voiceLanguage
+                                    voicePackLauncher.launch(null)
+                                },
+                                enabled = !isActive,
+                                type = NovaButtonType.SECONDARY
+                            )
+                        }
                     }
                     Text(
                         text = offlineModelStatus.ifBlank { selectedStatus.detail },
