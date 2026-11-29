@@ -14,6 +14,8 @@ import `in`.shraddha.ai.brain.EncryptedFeatureStore
 import `in`.shraddha.ai.appbuilder.AppBuilderProject
 import `in`.shraddha.ai.appbuilder.AppBuilderProjectCodec
 import `in`.shraddha.ai.appbuilder.AppComponent
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /** Visual screen composer. Parent navigation supplies the route and handles project persistence/export. */
 @Composable
@@ -89,6 +91,24 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                 components.addAll(saved.components)
                 status = "Project imported and validated. Save locally to keep an encrypted copy."
             }.onFailure { status = "Project import failed: ${it.localizedMessage ?: "invalid project file"}" }
+        }
+    }
+    val androidProjectExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) {
+            runCatching {
+                val files = AppBuilderProjectCodec.generateAndroidProjectFiles(project).getOrThrow()
+                val output = context.contentResolver.openOutputStream(uri) ?: error("Cannot create Android project ZIP.")
+                output.use { raw ->
+                    ZipOutputStream(raw).use { zip ->
+                        files.forEach { (name, content) ->
+                            zip.putNextEntry(ZipEntry(name))
+                            zip.write(content.toByteArray(Charsets.UTF_8))
+                            zip.closeEntry()
+                        }
+                    }
+                }
+            }.onSuccess { status = "Android Studio project ZIP exported. Extract it and open the folder in Android Studio." }
+                .onFailure { status = "Android project export failed: ${it.localizedMessage ?: "unknown error"}" }
         }
     }
     val sourceExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-kotlin")) { uri ->
@@ -207,6 +227,11 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                 generated.getOrElse { status = it.message ?: "Code generation failed."; return@OutlinedButton }
                 sourceExport.launch("${projectName.replace(Regex("[^A-Za-z0-9_-]"), "_")}Screen.kt")
             }, enabled = components.isNotEmpty()) { Text("Export Kotlin") }
+            Button(onClick = {
+                AppBuilderProjectCodec.generateAndroidProjectFiles(project)
+                    .onSuccess { androidProjectExport.launch("${projectName.replace(Regex("[^A-Za-z0-9_-]"), "_")}-AndroidStudio.zip") }
+                    .onFailure { status = it.message ?: "Android project generation failed." }
+            }, enabled = components.isNotEmpty()) { Text("Export Android ZIP") }
         }
         if (showCode) {
             Text("Generated Compose source", style = MaterialTheme.typography.titleMedium)
