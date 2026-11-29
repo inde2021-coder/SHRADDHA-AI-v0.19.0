@@ -2011,7 +2011,8 @@ class AkkpsRunnerActivity : Activity() {
                     if (module in AkkpsRunnerModule.entries.map { it.name }) record(module, capabilities)
                 }.load().size
             }.getOrDefault(0)
-            status.text = "Module: $module • ${obj.optString("title")} • Inventory: $inspectedCount/6\nForms: $forms • Tables: $tables • Navigation: ${navigationLabels.size}\n" +
+            val observedChecklist = runCatching { AkkpsObservedModuleInventoryStore(this).load() }.getOrDefault(emptyMap())
+            status.text = "Module: $module • ${obj.optString("title")} • Inventory: $inspectedCount/6 • Observed modules: ${observedChecklist.size}\nForms: $forms • Tables: $tables • Navigation: ${navigationLabels.size}\n" +
                 "Observed: " + available.joinToString(" • ") + " • Unknown: $unknown\nActions: " +
                 actionLabels.take(8).joinToString(" • ") + "\nFields: " + labels.take(12).joinToString(" • ")
             // Only generic module + safe field labels may leave the device for AI mapping.
