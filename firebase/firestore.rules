@@ -16,8 +16,6 @@ service cloud.firestore {
         && request.resource.data.payload is string
         && request.resource.data.payload.size() <= 150000
         && request.resource.data.updatedAt is int;
-      // Any authenticated owner may delete only their own bounded vault record.
-      // The client deletes the RTDB mirror first, then this authoritative Firestore record.
       allow delete: if signedInAs(userId)
         && entryId.matches('^[A-Za-z0-9_-]{1,64}$');
     }
@@ -36,34 +34,7 @@ service cloud.firestore {
         && request.resource.data.sizeBytes > 0
         && request.resource.data.sizeBytes <= 3145728
         && request.resource.data.sha256 is string
-        && request.resource.data.sha256.matches('^[a-f0-9]{64}
-      allow delete: if signedInAs(userId)
-        && backupId.matches('^backup_[0-9]{10,}_[a-f0-9]{8}$');
-    }
-
-    match /users/{userId}/devices/{deviceId} {
-      allow get, list: if signedInAs(userId);
-      allow create, update: if signedInAs(userId)
-        && deviceId.matches('^[a-f0-9]{64}$')
-        && request.resource.data.keys().hasOnly(['fcmToken', 'updatedAt', 'platform', 'deviceName'])
-        && request.resource.data.keys().hasAll(['fcmToken', 'updatedAt', 'platform', 'deviceName'])
-        && request.resource.data.fcmToken is string
-        && request.resource.data.fcmToken.size() >= 20
-        && request.resource.data.fcmToken.size() <= 4096
-        && request.resource.data.updatedAt is int
-        && request.resource.data.platform == 'android'
-        && request.resource.data.deviceName is string
-        && request.resource.data.deviceName.size() <= 80;
-      allow delete: if signedInAs(userId)
-        && deviceId.matches('^[a-f0-9]{64}$');
-    }
-
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-);
+        && request.resource.data.sha256.matches('^[a-f0-9]{64}$');
       allow delete: if signedInAs(userId)
         && backupId.matches('^backup_[0-9]{10,}_[a-f0-9]{8}$');
     }
