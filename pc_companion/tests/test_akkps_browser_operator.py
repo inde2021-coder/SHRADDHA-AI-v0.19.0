@@ -2,10 +2,40 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
-from pc_companion.akkps_browser_operator import AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _safe_runner_navigation_entry, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id, _is_approved_akkps_api_url, _repeater_row_shape_unchanged, _pending_boundary_reopen_matches, _pending_boundary_upload_matches, _pending_document_upload_is_fresh, boundary_reopen_persistence_verified
+from pc_companion.akkps_browser_operator import AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _safe_runner_navigation_entry, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id, _is_approved_akkps_api_url, _repeater_row_shape_unchanged, _pending_boundary_reopen_matches, _pending_boundary_upload_matches, _pending_document_upload_is_fresh, boundary_reopen_persistence_verified, _visible_state_evidence_observation
 
 
 class AkkpsBrowserOperatorTests(unittest.TestCase):
+    def test_action_local_evidence_hashes_state_without_returning_field_values(self):
+        page = SimpleNamespace(
+            url="https://www.akkps.ngo/runner/awd-reports",
+            title=lambda: "AKKPS AWD Reports"
+        )
+        before = {"field": "Drying date", "value": ""}
+        after = {"field": "Drying date", "value": "2026-11-29"}
+        evidence = _visible_state_evidence_observation(
+            page, before, after, "Newest AWD row field changed."
+        )
+        self.assertIsNotNone(evidence)
+        self.assertEqual(evidence["kind"], "VISIBLE_STATE_CHANGED")
+        self.assertEqual(len(evidence["before_fingerprint"]), 64)
+        self.assertEqual(len(evidence["after_fingerprint"]), 64)
+        self.assertNotEqual(evidence["before_fingerprint"], evidence["after_fingerprint"])
+        self.assertNotIn("2026-11-29", str(evidence))
+        self.assertIsNone(_visible_state_evidence_observation(
+            page, before, before, "No visible change."
+        ))
+
+    def test_upload_evidence_uses_response_specific_contract_kind(self):
+        page = SimpleNamespace(
+            url="https://www.akkps.ngo/runner/farmers",
+            title=lambda: "AKKPS Farmers"
+        )
+        evidence = _visible_state_evidence_observation(
+            page, {"status": "pending"}, {"status": 201, "document_id": "DOC-1"},
+            "Upload response returned a document ID.", kind="UPLOAD_RESPONSE_CONFIRMED"
+        )
+        self.assertEqual(evidence["kind"], "UPLOAD_RESPONSE_CONFIRMED")
     def test_polygon_persistence_requires_explicit_reloaded_server_evidence(self):
         base = {
             "reopened": True,
