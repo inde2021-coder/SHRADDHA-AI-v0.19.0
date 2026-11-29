@@ -8,6 +8,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.Lia.assistant.data.NovaPreferences
+import com.Lia.assistant.voice.ConversationMemory
+import com.Lia.assistant.voice.MemoryRole
 import `in`.shraddha.ai.brain.UnifiedMemoryRepository
 import `in`.shraddha.ai.brain.PersonMemoryStore
 import `in`.shraddha.ai.brain.PersonalKnowledgeStore
@@ -91,6 +93,37 @@ class UserBackupManagerInstrumentedTest {
             restorePreferences(nova, oldNova)
             restorePreferences(planner, oldPlanner)
             runCatching { ReminderBootReceiver.restore(context) }
+        }
+    }
+
+    @Test
+    fun userBackupRoundTripsOnlyOptedInVoiceConversationHistory() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        ConversationMemory.initialize(context)
+        val original = ConversationMemory.exportForBackup(context)
+        try {
+            ConversationMemory.restoreFromBackup(context, JSONObject()
+                .put("version", 1).put("enabled", false).put("turns", JSONArray())).getOrThrow()
+            ConversationMemory.setPersistenceEnabled(context, true).getOrThrow()
+            ConversationMemory.recordTurn(MemoryRole.USER, "Backup voice history integration")
+            ConversationMemory.recordTurn(MemoryRole.ASSISTANT, "Stored with explicit opt-in")
+
+            val envelope = UserBackupManager(context).export("voice history integration".toCharArray())
+            ConversationMemory.setPersistenceEnabled(context, false).getOrThrow()
+            val restored = UserBackupManager(context).restore(
+                envelope, "voice history integration".toCharArray()
+            )
+
+            assertTrue("User backup should restore opted-in voice history", restored.isSuccess)
+            val voiceBackup = ConversationMemory.exportForBackup(context)
+            assertTrue(voiceBackup.getBoolean("enabled"))
+            assertEquals(2, voiceBackup.getJSONArray("turns").length())
+            assertEquals(
+                "Backup voice history integration",
+                voiceBackup.getJSONArray("turns").getJSONObject(0).getString("text")
+            )
+        } finally {
+            ConversationMemory.restoreFromBackup(context, original).getOrThrow()
         }
     }
 
