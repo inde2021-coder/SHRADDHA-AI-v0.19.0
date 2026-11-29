@@ -86,6 +86,7 @@ fun VoiceScreen(
     var offlineLanguage by remember { mutableStateOf(IndicConformerRuntime.Language.HINDI) }
     var pendingVoicePackLanguage by remember { mutableStateOf(OfflineShraddhaVoiceRuntime.Language.HINDI) }
     var offlineModelStatus by remember { mutableStateOf("") }
+    var isDownloadingOfflineModel by remember { mutableStateOf(false) }
     var selectedModelStatus by remember { mutableStateOf(IndicConformerRuntime.Status(offlineLanguage, IndicConformerRuntime.Availability.MODEL_MISSING, "Offline model status जाँचा जा रहा है…")) }
     var pendingOfflineStart by remember { mutableStateOf(false) }
     var showOfflinePanel by remember { mutableStateOf(!VoiceGatewaySettings.isConfigured(context)) }
@@ -232,7 +233,7 @@ fun VoiceScreen(
                                 text = language.label,
                                 color = if (offlineLanguage == language) colors.accent else colors.textPrimary,
                                 modifier = Modifier.clip(RoundedCornerShape(12.dp))
-                                    .background(colors.surfaceGlass).clickable(enabled = !isActive) {
+                                    .background(colors.surfaceGlass).clickable(enabled = !isActive && !isDownloadingOfflineModel) {
                                         offlineLanguage = language
                                         offlineModelStatus = "जाँचा जा रहा है…"
                                     }.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -267,28 +268,36 @@ fun VoiceScreen(
                         fontSize = 11.sp
                     )
                     NovaButton(
-                        text = "DOWNLOAD / VERIFY ${offlineLanguage.label} MODEL",
+                        text = if (isDownloadingOfflineModel) "DOWNLOADING ${offlineLanguage.label} MODEL…" else "DOWNLOAD / VERIFY ${offlineLanguage.label} MODEL",
                         onClick = {
-                            offlineModelStatus = "Downloading ${offlineLanguage.label} model and checking SHA-256…"
+                            val downloadLanguage = offlineLanguage
+                            isDownloadingOfflineModel = true
+                            offlineModelStatus = "Downloading ${downloadLanguage.label} model and checking SHA-256…"
                             scope.launch {
-                                val result = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        IndicConformerRuntime.download(context, offlineLanguage) { progress ->
-                                            scope.launch(Dispatchers.Main) {
-                                                offlineModelStatus = "Downloading ${offlineLanguage.label} model • $progress"
+                                try {
+                                    val result = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            IndicConformerRuntime.download(context, downloadLanguage) { progress ->
+                                                scope.launch(Dispatchers.Main) {
+                                                    offlineModelStatus = "Downloading ${downloadLanguage.label} model • $progress"
+                                                }
                                             }
                                         }
                                     }
+                                    val refreshed = withContext(Dispatchers.IO) {
+                                        IndicConformerRuntime.status(context.applicationContext, downloadLanguage)
+                                    }
+                                    if (offlineLanguage == downloadLanguage) selectedModelStatus = refreshed
+                                    offlineModelStatus = result.fold(
+                                        { refreshed.detail },
+                                        { it.localizedMessage ?: "Model download failed safely." }
+                                    )
+                                } finally {
+                                    isDownloadingOfflineModel = false
                                 }
-                                val refreshed = withContext(Dispatchers.IO) { IndicConformerRuntime.status(context.applicationContext, offlineLanguage) }
-                                selectedModelStatus = refreshed
-                                offlineModelStatus = result.fold(
-                                    { refreshed.detail },
-                                    { it.localizedMessage ?: "Model download failed safely." }
-                                )
                             }
                         },
-                        enabled = !isActive && selectedStatus.availability != IndicConformerRuntime.Availability.CHECKSUM_NOT_PINNED,
+                        enabled = !isActive && !isDownloadingOfflineModel && selectedStatus.availability != IndicConformerRuntime.Availability.CHECKSUM_NOT_PINNED,
                         type = NovaButtonType.SECONDARY
                     )
                     NovaButton(
