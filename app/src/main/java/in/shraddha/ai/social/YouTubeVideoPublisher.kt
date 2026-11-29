@@ -87,7 +87,7 @@ class YouTubeVideoPublisher(
         total: Long,
         onProgress: (Long, Long) -> Unit
     ): String {
-        return RandomAccessFile(file, "r").use { input ->
+        RandomAccessFile(file, "r").use { input ->
             var offset = 0L
             while (offset < total) {
                 val length = minOf(CHUNK_BYTES.toLong(), total - offset).toInt()
