@@ -471,7 +471,7 @@ class UserBackupManager(context: Context) {
         if (hasLearnedAppProfiles) appProfileStore.restoreFromBackup(restoredAppProfiles).getOrThrow()
         if (hasPersonalMemoryRecords) localMemoryRepository.restoreLocalRecordsFromBackup(restoredPersonalMemoryRecords).getOrThrow()
         ReminderBootReceiver.restoreOrThrow(app)
-        LocalAuditTrail(app).append("backup_restore", "completed", "encrypted user-selected backup")
+        LocalAuditTrail(app).append("backup_restore", "completed", "encrypted user-selected backup").getOrThrow()
         } catch (restoreFailure: Exception) {
             // Restore preferences and domain stores; then re-arm the original reminders.
             runCatching { PersistentKnowledgeGraph(app).save(oldGraph).getOrThrow() }
