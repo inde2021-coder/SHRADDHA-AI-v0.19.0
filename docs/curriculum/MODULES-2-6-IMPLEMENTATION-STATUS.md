@@ -100,7 +100,7 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 - Manifest version 12 adds the separately encrypted recent voice conversation history to portable user backups, but only when its existing encrypted-history preference is enabled. Disabled history exports as disabled with no turns.
 - The outer backup passphrase envelope encrypts the exported turns again. Validation rejects malformed roles, excess turns, sensitive-looking credential/OTP content and any turn payload while persistence consent is off.
 - Restore applies the saved preference and re-encrypts turns under the destination device's Android Keystore key; it never transfers the source device key. If an opted-in history cannot be decrypted during export, backup fails instead of silently omitting it.
-- Unit test sources cover valid consent states and malformed/sensitive records. They have not been run.
+- Unit test sources cover valid consent states and malformed/sensitive records; Android instrumentation sources cover encrypted opt-in round-trip and disabled-history omission. They have not been run.
 
 ## Module 7 — Backup & Restore (manifest-to-payload integrity)
 
