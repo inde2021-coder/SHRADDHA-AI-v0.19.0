@@ -17,6 +17,21 @@ class LocalKnowledgeConversationBridge(context: Context) {
 
     private val documents = LocalKnowledgeDocumentStore(context.applicationContext)
 
+    /** Routes document/personal-memory requests through encrypted retrieval first. */
+    fun answer(
+        task: OfflineFirstRoutingPolicy.TaskKind,
+        availability: OfflineFirstRoutingPolicy.Availability,
+        engines: LocalBrainCoordinator.Engines,
+        query: String
+    ): LocalBrainCoordinator.Outcome {
+        val knowledgeEngines = engines.copy(localKnowledge = { retrieve(query).text })
+        return LocalBrainCoordinator.answer(
+            task,
+            availability.copy(localKnowledgeAvailable = true),
+            knowledgeEngines
+        )
+    }
+
     fun retrieve(query: String, limit: Int = DEFAULT_HIT_LIMIT): ContextResult {
         if (query.isBlank() || query.length > MAX_QUERY_CHARS) {
             return ContextResult(false, "कृपया 1 से $MAX_QUERY_CHARS अक्षरों का प्रश्न लिखें।",
