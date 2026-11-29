@@ -190,7 +190,7 @@ class OperatorEngine(
                 scrollTarget?.id, scrollTarget?.className, scrollTarget?.bounds, scrollTarget?.packageName
             )
             OperatorActionType.SCROLL_BACKWARD -> ShraddhaAccessibilityService.scrollBackward(
-                scrollTarget?.id, scrollTarget?.className, scrollTarget?.bounds
+                scrollTarget?.id, scrollTarget?.className, scrollTarget?.bounds, scrollTarget?.packageName
             )
         }
         if (!ok) {
