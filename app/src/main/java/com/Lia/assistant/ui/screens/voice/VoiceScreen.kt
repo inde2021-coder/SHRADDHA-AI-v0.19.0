@@ -272,7 +272,7 @@ fun VoiceScreen(
                                 val result = withContext(Dispatchers.IO) {
                                     runCatching { IndicConformerRuntime.download(context, offlineLanguage) }
                                 }
-                                val refreshed = IndicConformerRuntime.status(context.applicationContext, offlineLanguage)
+                                val refreshed = withContext(Dispatchers.IO) { IndicConformerRuntime.status(context.applicationContext, offlineLanguage) }
                                 selectedModelStatus = refreshed
                                 offlineModelStatus = result.fold(
                                     { refreshed.detail },
