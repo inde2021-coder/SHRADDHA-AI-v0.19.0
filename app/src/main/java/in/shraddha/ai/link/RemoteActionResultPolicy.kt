@@ -21,7 +21,6 @@ internal object RemoteActionResultPolicy {
         evidenceAccepted: Boolean,
         companionResult: String,
         reportedOutcome: String,
-        requestedAutomaticRetry: Boolean
     ): Decision {
         if (!reportedSuccess) {
             return Decision(false, companionResult.take(12_000), reportedOutcome.take(80), false)
