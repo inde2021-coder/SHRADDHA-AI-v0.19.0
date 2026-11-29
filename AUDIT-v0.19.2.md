@@ -221,7 +221,7 @@ This section describes the current `integration/shraddha-complete-coding-v2` bra
 - Windows offline language lab and Android LiteRT-LM local inference entry point are present. Android inference requires the user to import a compatible licensed `.litertlm` model; no model weights are bundled or downloaded implicitly.
 - AKKPS Runner and Windows browser operator include farmer/plot/AWD form workflows, bounded GPS geometry capture, resume-gap protection, KML/document selection and upload gates, plus action-bound evidence. Companion evidence is not described as independent proof of server persistence.
 - Global AI consent, cancellation, encrypted memory, spend controls, follow-up context, Learning Library and encrypted recovery workflows are integrated in source.
-- Social Publisher source now includes Telegram/Mastodon text and bounded media, Bluesky/LinkedIn/X text, Facebook Page and Instagram professional-account media flows, scheduled publishing, Firestore-backed immediate-publish replay protection, and Android share-sheet handoff into the explicit review composer. YouTube video publishing and X media upload are not implemented. Voice text publishing also uses Firebase owner authentication and a persisted request ID.
+- Social Publisher source includes Telegram/Mastodon text and bounded media, Bluesky/LinkedIn/X text, X JPEG/PNG image uploads, Facebook Page and Instagram professional-account media flows, scheduled publishing, Firestore-backed immediate-publish replay protection, and Android share-sheet handoff into the explicit review composer. YouTube video upload is a separate direct resumable-upload screen, not part of scheduled publishing. Voice text publishing also uses Firebase owner authentication and a persisted request ID.
 - Learned workflow steps require explicit observable postconditions. Missing/blank postconditions and screen changes alone remain review-required.
 
 ### Remaining implementation gaps (not to be represented as shipped)
@@ -236,5 +236,5 @@ This section describes the current `integration/shraddha-complete-coding-v2` bra
 - PC arbitrary command execution, raw hardware access, unrestricted delete/move and full remote desktop remain intentionally disabled for safety.
 
 ### Verification boundary
-- Per the user's requested sequence, coding continues before any test/build phase. This branch's latest source changes have not been run through Gradle, Python, Node, emulator, physical-device, APK/AAB or release-signing verification.
+- CI is being run after the latest source fixes. The previous Android unit-test run exposed stale language-capability expectations, missing outgoing-message evidence in test fixtures, and JVM geometry tests relying on Android Rect stubs; those are corrected in the current branch and await the new CI result. No emulator, physical-device, provider-account, APK/AAB signing or release-distribution verification is claimed.
 - GitHub branch/PR metadata can confirm commit ancestry and mergeability only; it does not prove compilation, runtime correctness, provider acceptance or physical-device behavior.
