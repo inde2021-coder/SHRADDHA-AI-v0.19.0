@@ -490,7 +490,7 @@ fun DataVaultScreen(navController: NavController) {
                 color = Color(0xFFFFC477), fontSize = 11.sp
             )
             Text(
-                "Included: selected preferences, assistant name, tasks, knowledge graph, active project, digital-twin settings, conversation recap, audit trail, imported Personal Knowledge documents (content and source metadata), Expert Studio saved results, Project Lab milestone plans, Project Lab workflow checkpoints, multi-agent evidence, and curriculum lesson completion.",
+                "Included: selected preferences, assistant name, tasks, knowledge graph, active project, digital-twin settings, conversation recap, audit trail, imported Personal Knowledge documents (content and source metadata), Expert Studio saved results, Project Lab milestone plans, Project Lab workflow checkpoints, multi-agent evidence, curriculum lesson completion, and learned app profiles (saved workflows are restored as data only and never auto-executed).",
                 color = colors.textSecondary, fontSize = 11.sp
             )
             Text(
@@ -683,7 +683,7 @@ fun DataVaultScreen(navController: NavController) {
             onDismissRequest = { showRestoreConfirmation = false; pendingImport = null; passphrase = ""; confirmation = "" },
             title = { Text("Restore this backup?") },
             text = {
-                Text("This can replace assistant preferences, tasks, knowledge graph, active project, digital-twin settings, conversation memory, imported Personal Knowledge documents, Expert Studio results, Project Lab plans/workflow checkpoints and multi-agent evidence and curriculum lesson completion. In-flight workflows are restored paused/failed and are never replayed; pending device/network actions are excluded. API keys, gateway tokens, guardian PINs, biometrics and device-pairing secrets are not restored. Continue only if you trust the file. If a storage write fails, the app attempts to restore the previous local data and reminders.")
+                Text("This can replace assistant preferences, tasks, knowledge graph, active project, digital-twin settings, conversation memory, imported Personal Knowledge documents, Expert Studio results, Project Lab plans/workflow checkpoints, multi-agent evidence, curriculum lesson completion and learned app profiles. Saved app workflows are restored as data only and are never auto-executed. In-flight workflows are restored paused/failed and are never replayed; pending device/network actions are excluded. API keys, gateway tokens, guardian PINs, biometrics and device-pairing secrets are not restored. Continue only if you trust the file. If a storage write fails, the app attempts to restore the previous local data and reminders.")
             },
             confirmButton = {
                 TextButton(onClick = {
