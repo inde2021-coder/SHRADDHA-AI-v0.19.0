@@ -138,3 +138,11 @@ This section supersedes earlier "remaining work" bullets where they conflict wit
 - Code changes above are committed to the draft integration branch only.
 - Backend tests and Android unit/build tests have not yet been executed in this environment. Physical device commissioning and real Google/X account actions have not been run.
 - Do not merge or deploy until CI/build and test results are reviewed.
+
+
+## Incremental UI hardening (2026-11-30)
+- App Builder now allows editing initial text-field values and button action keys, while preserving the existing encrypted local save/load and JSON/Kotlin export. It remains a screen composer rather than a complete multi-screen APK build pipeline.
+- CAD editor already had a versioned project codec and SAF save/reopen flow; the authoring screen now also exposes optional XYZ grid snapping for Move. Project files are portable JSON and remain separate from mesh exchange exports.
+- X video upload was aligned with the current X API v2 protocol: dedicated /2/media/upload/initialize, /{media_id}/append, /{media_id}/finalize paths; STATUS uses the documented command query. GIF uses the v2 simple media upload path with tweet_gif category. The in-app media payload remains capped at 8 MiB, below the platform's advertised category limits.
+- X Disconnect removes the encrypted server-side token record. Provider-side OAuth grant revocation is not invoked; remove Shraddha AI from X account connected apps for full provider revocation.
+- Verification remains pending on GitHub Actions; no merge, production deployment, or real-account publishing has been performed.
