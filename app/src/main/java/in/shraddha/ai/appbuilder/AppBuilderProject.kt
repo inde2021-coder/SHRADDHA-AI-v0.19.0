@@ -32,7 +32,9 @@ object AppBuilderProjectCodec {
         require(project.components.size in 1..100) { "A screen must contain 1–100 components." }
         require(project.components.map { it.id }.distinct().size == project.components.size) { "Component IDs must be unique." }
         project.components.forEach { item ->
-            require(safeId.matches(item.id) && item.id !in kotlinKeywords) { "Component ID must be a safe Kotlin identifier." }
+            require(safeId.matches(item.id) && item.id !in kotlinKeywords && item.id != "onAction") {
+                "Component ID must be a safe Kotlin identifier and cannot shadow the generated callback."
+            }
             require(item.label.length <= 120 && item.value.length <= 500 && item.action.length <= 80) { "Component text exceeds the safe limit." }
             if (item.type == AppComponent.Type.BUTTON) require(item.action.isBlank() || safeId.matches(item.action)) { "Button action is invalid." }
             else require(item.action.isBlank()) { "Only buttons may declare actions." }
