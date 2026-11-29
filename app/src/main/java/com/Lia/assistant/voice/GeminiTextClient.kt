@@ -62,7 +62,7 @@ object GeminiTextClient {
 
         try {
             `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
-            internalHttpClient.newCall(request).execute().use { response ->
+            `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, internalHttpClient.newCall(request)) { activeCall -> activeCall.execute().use { response ->
                 if (!response.isSuccessful) {
                     // A transient catalog outage must not be cached as a permanent
                     // model decision for this credential. Use the safe fallback for
@@ -117,6 +117,7 @@ object GeminiTextClient {
                 val chosen = flashCandidate ?: "models/gemini-3.8-flash"
                 resolvedModels[cacheKey] = chosen
                 return chosen
+            }
             }
         } catch (_: Exception) {
             // Do not poison the per-key model cache when discovery fails due to
@@ -193,7 +194,7 @@ object GeminiTextClient {
         for (attempt in 0..2) {
             try {
                 `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
-                internalHttpClient.newCall(request).execute().use { response ->
+                `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, internalHttpClient.newCall(request)) { activeCall -> activeCall.execute().use { response ->
                     if (!response.isSuccessful) {
                         val code = response.code
                         val errorBody = response.body?.string().orEmpty()
@@ -246,6 +247,7 @@ object GeminiTextClient {
                         return ChatReplyResult.Success(text, usage)
                     }
                     return ChatReplyResult.Error("The response was filtered or unavailable.")
+                }
                 }
                 if (attempt < 2 && lastTransientError != null) continue
             } catch (e: IOException) {
