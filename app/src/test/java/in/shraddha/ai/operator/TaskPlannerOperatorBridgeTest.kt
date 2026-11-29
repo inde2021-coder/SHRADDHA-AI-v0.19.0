@@ -81,6 +81,22 @@ class TaskPlannerOperatorBridgeTest {
         assertEquals(WorkflowStatus.COMPLETED, completed.workflow.status)
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun sendWithoutExactTypedMessagePostconditionIsRejected() {
+        val bridge = TaskPlannerOperatorBridge(executeVerified = { _, _ -> fail("Invalid send must never execute"); false })
+        bridge.createPlan("send-without-message", "Unsafe send", listOf(
+            PlannedOperatorAction(
+                "send", "Send",
+                OperatorStep(
+                    OperatorActionType.CLICK_TEXT,
+                    target = "Send",
+                    explicitlyAuthorizedByUser = true,
+                    requiredContextText = "Rahul"
+                )
+            )
+        ))
+    }
+
     @Test fun broadcastSendStillRequiresApproval() {
         val executed = mutableListOf<String>()
         val bridge = TaskPlannerOperatorBridge(executeVerified = { step, confirmed ->
