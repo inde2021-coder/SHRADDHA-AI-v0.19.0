@@ -90,6 +90,12 @@ Blocked by required external inputs:
 Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physical microphone tests and model quality evaluation remain deferred until coding scope is complete. No test-pass, build-pass, merge or deployment claim is made here.
 
 
+## Module 7 — Backup & Restore (coverage manifest update)
+
+- The current coverage manifest is version 4 and includes assistant/user preferences, knowledge and memory stores, Personal Knowledge timeline/skills/routines, AKKPS plot data, the offline Main Brain task queue, and the previously documented project/operator/curriculum sections.
+- Manifest versions 1, 2 and 3 remain accepted with their original included-section lists; old backups without a manifest remain readable.
+- Secrets, biometrics, Android Keystore keys, live capture/permission state, downloaded models/voice packs, external app data and paired-device secrets remain excluded.
+
 ## Module 7 — Backup & Restore (offline Main Brain queue coverage)
 
 - Added portable export/restore for the encrypted Main Brain dependency task queue. Queue contents are decrypted only in memory for the outer passphrase-encrypted backup; the Android Keystore key itself is never exported.
