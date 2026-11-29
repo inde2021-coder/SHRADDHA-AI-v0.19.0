@@ -96,4 +96,17 @@ class CouncilCostBudgetInstrumentedTest {
             // Expected fail-closed behavior.
         }
     }
+    @Test
+    fun exactModelPriceIsRequiredBeforeKnownModelDispatch() {
+        val prefs = context.getSharedPreferences("council_cost_budget", Context.MODE_PRIVATE)
+        try {
+            prefs.edit().clear().commit()
+            CouncilCostBudget.saveSettings(context, 10.0,
+                """[{"provider":"OPENAI","model":"gpt-configured","inputUsdPerMillionTokens":1.0,"outputUsdPerMillionTokens":1.0}]""")
+            CouncilCostBudget.ensureBudgetAllowsCall(context, "OPENAI", "gpt-configured")
+            expectIllegalState { CouncilCostBudget.ensureBudgetAllowsCall(context, "OPENAI", "gpt-unpriced") }
+        } finally {
+            prefs.edit().clear().commit()
+        }
+    }
 }
