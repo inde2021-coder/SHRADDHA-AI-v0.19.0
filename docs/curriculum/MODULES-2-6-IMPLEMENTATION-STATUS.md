@@ -211,3 +211,9 @@ Pending:
 ### Module 5 — Windows offline ASR memory hardening (coding update)
 - Windows PCM16 WAV decoding now converts mono/stereo samples into a packed float32 array instead of a Python list of boxed float objects. This materially reduces peak host-memory overhead for the existing bounded 10-minute recording limit before NumPy inference.
 - Regression-test source now checks the packed float32 representation and stereo downmix values. Tests remain deferred until the complete coding scope is closed.
+
+
+### Module 1 — Android offline ASR output hardening (coding update)
+- IndicConformer now rejects an empty transcript with a clear language-specific message rather than returning a successful-looking blank result to the voice pipeline.
+- Added a 20,000-character transcript ceiling before returning recognized text to downstream features.
+- This is a source-only change. No Android build, JVM tests, emulator tests, or physical microphone validation were run during this coding phase.
