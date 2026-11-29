@@ -1,6 +1,9 @@
 package `in`.shraddha.ai.link
 
 import android.os.SystemClock
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Bounded, process-local replay guard for end-to-end remote actions.
@@ -35,6 +38,58 @@ class RemoteActionReplayGuard(
             if (seen.size >= capacity) return false
             seen[key] = now
             return true
+        }
+    }
+
+
+    /**
+     * Durable replay claim for inbound E2E actions. The ID is committed before the
+     * action callback is invoked, so process death cannot reopen the same replay window.
+     * Wall-clock rollback fails closed instead of expiring claims prematurely.
+     */
+    fun claimPersisted(context: Context, peerId: String, actionId: String): Boolean {
+        if (peerId.isBlank() || peerId.length > 80 ||
+            !actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) || ttlMs <= 0L
+        ) return false
+        synchronized(lock) {
+            val prefs = context.applicationContext.getSharedPreferences(
+                "shraddha_remote_action_replay", Context.MODE_PRIVATE
+            )
+            val raw = prefs.getString("claims_v1", "[]") ?: return false
+            val now = System.currentTimeMillis()
+            val claims = mutableListOf<Pair<String, Long>>()
+            try {
+                val array = JSONArray(raw)
+                for (index in 0 until array.length()) {
+                    val item = array.optJSONObject(index) ?: return false
+                    val peer = item.optString("peer")
+                    val id = item.optString("action")
+                    val claimedAt = item.optLong("at", Long.MIN_VALUE)
+                    if (peer.isBlank() || peer.length > 80 ||
+                        !id.matches(Regex("[A-Za-z0-9_-]{12,64}")) || claimedAt <= 0L
+                    ) return false
+                    val age = now - claimedAt
+                    // A clock rollback makes age negative. Do not discard old claims:
+                    // reject this new action until the clock is trustworthy again.
+                    if (age < 0L) return false
+                    if (age < ttlMs) claims += (peer + "|" + id) to claimedAt
+                }
+            } catch (_: Exception) {
+                // Corrupt replay state must never silently reset the duplicate barrier.
+                return false
+            }
+            val key = "$peerId|$actionId"
+            if (claims.any { it.first == key }) return false
+            if (claims.size >= capacity) return false
+            claims += key to now
+            val next = JSONArray().apply {
+                claims.forEach { (claimKey, timestamp) ->
+                    val separator = claimKey.indexOf('|')
+                    put(JSONObject().put("peer", claimKey.substring(0, separator))
+                        .put("action", claimKey.substring(separator + 1)).put("at", timestamp))
+                }
+            }
+            return prefs.edit().putString("claims_v1", next.toString()).commit()
         }
     }
 
