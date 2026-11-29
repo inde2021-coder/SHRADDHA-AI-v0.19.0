@@ -206,3 +206,8 @@ Pending:
 - Confirm every app-managed persistent store and file-backed feature against the manifest and add any missing user-owned data that is safe and portable.
 - Verify model/voice assets can be re-downloaded and SHA-verified after restore; confirm user-facing restore flow explains permission re-grants and device re-pairing.
 - Run backup/restore tests, interrupted-restore fault injection and physical-device storage checks only in the later Module 8 validation phase.
+
+
+### Module 5 — Windows offline ASR memory hardening (coding update)
+- Windows PCM16 WAV decoding now converts mono/stereo samples into a packed float32 array instead of a Python list of boxed float objects. This materially reduces peak host-memory overhead for the existing bounded 10-minute recording limit before NumPy inference.
+- Regression-test source now checks the packed float32 representation and stereo downmix values. Tests remain deferred until the complete coding scope is closed.
