@@ -221,6 +221,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         expectedBounds: Rect? = null
     ): Boolean {
         val root = rootInActiveWindow ?: return false
+        if (!expectedPackage.isNullOrBlank() && root.packageName?.toString() != expectedPackage) return false
         val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
         val candidates = mutableListOf<AccessibilityNodeInfo>()
         queue.add(root)
@@ -366,7 +367,8 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         value: String,
         expectedId: String? = null,
         expectedClassName: String? = null,
-        expectedBounds: Rect? = null
+        expectedBounds: Rect? = null,
+        expectedPackage: String? = null
     ): Boolean {
         val wanted = target.trim()
         if (wanted.isBlank() || value.length > 4000) return false
@@ -488,8 +490,9 @@ class ShraddhaAccessibilityService : AccessibilityService() {
             value: String,
             expectedId: String? = null,
             expectedClassName: String? = null,
-            expectedBounds: Rect? = null
-        ): Boolean = active?.fillEditableField(target, value, expectedId, expectedClassName, expectedBounds) ?: false
+            expectedBounds: Rect? = null,
+            expectedPackage: String? = null
+        ): Boolean = active?.fillEditableField(target, value, expectedId, expectedClassName, expectedBounds, expectedPackage) ?: false
         fun fillByResourceId(resourceId: String, value: String): Boolean = active?.fillByResourceId(resourceId, value) ?: false
         fun selectFileInPicker(
             fileName: String,
