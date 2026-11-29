@@ -55,6 +55,7 @@ class AkkpsPortableBackupStore(context: Context) {
         }
     }
 
+    @Synchronized
     fun restoreFromBackup(value: JSONObject): Result<Unit> = runCatching {
         validateBackup(value).getOrThrow()
         val records = value.getJSONObject("records")
@@ -64,9 +65,26 @@ class AkkpsPortableBackupStore(context: Context) {
             val key = keys.next()
             values[key] = records.getString(key)
         }
-        encrypted.replaceAllWithPrefixes(values, prefixes).getOrThrow()
-        if (value.optInt("version", -1) >= 2) {
-            AkkpsLocalCommonFieldMemory.restoreSnapshot(appContext, value.getJSONObject("commonFields")).getOrThrow()
+
+        // Snapshot both persistence layers before changing either one. If encrypted record
+        // replacement fails after the preferences commit, put the prior defaults back.
+        val previousRecords = encrypted.getAllWithPrefixes(prefixes).getOrThrow()
+        val previousCommonFields = AkkpsLocalCommonFieldMemory.exportForBackup(appContext).getOrThrow()
+        val includesCommonFields = value.optInt("version", -1) >= 2
+        if (includesCommonFields) {
+            AkkpsLocalCommonFieldMemory.restoreSnapshot(
+                appContext, value.getJSONObject("commonFields")
+            ).getOrThrow()
+        }
+        try {
+            encrypted.replaceAllWithPrefixes(values, prefixes).getOrThrow()
+        } catch (failure: Throwable) {
+            if (includesCommonFields) {
+                runCatching {
+                    AkkpsLocalCommonFieldMemory.restoreSnapshot(appContext, previousCommonFields).getOrThrow()
+                }.onFailure(failure::addSuppressed)
+            }
+            throw failure
         }
     }
 }
