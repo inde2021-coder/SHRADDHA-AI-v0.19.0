@@ -10,6 +10,7 @@ import `in`.shraddha.ai.brain.PersonMemoryStore
 import `in`.shraddha.ai.brain.PersonalKnowledgeStore
 import `in`.shraddha.ai.brain.LocalKnowledgeDocumentStore
 import `in`.shraddha.ai.brain.UnifiedMemoryRepository
+import `in`.shraddha.ai.cloud.DeviceUserRecordsBackupStore
 import `in`.shraddha.ai.learning.CurriculumProgressStore
 import `in`.shraddha.ai.operator.learning.AppProfileStore
 import `in`.shraddha.ai.operator.learning.AppTrainingProfile
@@ -123,6 +124,8 @@ class UserBackupManager(context: Context) {
         val akkpsBackup = akkpsBackupStore.exportForBackup().getOrThrow()
         val mainBrainSchedulerStore = MainBrainSchedulerStore(app)
         val mainBrainTasksBackup = mainBrainSchedulerStore.exportForBackup().getOrThrow()
+        val deviceUserRecordsStore = DeviceUserRecordsBackupStore(app)
+        val deviceUserRecordsBackup = deviceUserRecordsStore.exportForBackup().getOrThrow()
         val peopleMemoryStore = PersonMemoryStore(app)
         val peopleMemoryRecords = peopleMemoryStore.exportForBackup().getOrThrow()
         val peopleMemoryJson = JSONArray().apply {
@@ -145,6 +148,7 @@ class UserBackupManager(context: Context) {
         requireJsonSize(personalKnowledgeBackup.toString(), 500_000, "Personal knowledge timeline, approved skills and routines exceed the backup size budget.")
         requireJsonSize(akkpsBackup.toString(), 400_000, "AKKPS plot boundaries and GPS drafts exceed the backup size budget.")
         requireJsonSize(mainBrainTasksBackup.toString(), 500_000, "Offline Main Brain task queue exceeds the backup size budget.")
+        requireJsonSize(deviceUserRecordsBackup.toString(), 300_000, "People, care-log and task records exceed the backup size budget.")
         requireJsonSize(peopleMemoryJson.toString(), 250_000, "People Memory records exceed the backup size budget.")
         requireJsonSize(operatorWorkflowCheckpointsJson.toString(), 450_000, "App workflow checkpoints exceed the backup size budget.")
         requireJsonSize(appProfilesJson.toString(), 350_000, "Learned app profiles exceed the backup size budget. Remove unused profiles and retry.")
@@ -178,6 +182,7 @@ class UserBackupManager(context: Context) {
             .put("personalKnowledgeRecords", personalKnowledgeBackup)
             .put("akkpsLocalRecords", akkpsBackup)
             .put("mainBrainOfflineTasks", mainBrainTasksBackup)
+            .put("deviceUserRecords", deviceUserRecordsBackup)
             .put("peopleMemoryRecords", peopleMemoryJson)
             .put("operatorWorkflowCheckpoints", operatorWorkflowCheckpointsJson)
         val serialized = payload.toString()
@@ -401,6 +406,10 @@ class UserBackupManager(context: Context) {
                 UnifiedMemoryRepository.MemoryRecord(item.getString("key"), item.getString("value"))
             }
         } else emptyList()
+        val hasDeviceUserRecords = backup.has("deviceUserRecords")
+        val restoredDeviceUserRecords = if (hasDeviceUserRecords) {
+            backup.optJSONObject("deviceUserRecords") ?: error("Device user-record backup section is malformed.")
+        } else JSONObject()
         val hasMainBrainOfflineTasks = backup.has("mainBrainOfflineTasks")
         val restoredMainBrainOfflineTasks = if (hasMainBrainOfflineTasks) {
             backup.optJSONArray("mainBrainOfflineTasks") ?: error("Offline Main Brain task backup section is malformed.")
@@ -469,6 +478,8 @@ class UserBackupManager(context: Context) {
         val personalKnowledgeStore = PersonalKnowledgeStore(app)
         val akkpsBackupStore = AkkpsPortableBackupStore(app)
         val mainBrainSchedulerStore = MainBrainSchedulerStore(app)
+        val deviceUserRecordsStore = DeviceUserRecordsBackupStore(app)
+        if (hasDeviceUserRecords) deviceUserRecordsStore.validateBackup(restoredDeviceUserRecords).getOrThrow()
         if (hasMainBrainOfflineTasks) mainBrainSchedulerStore.validateBackup(restoredMainBrainOfflineTasks).getOrThrow()
         if (hasAkkpsLocalRecords) akkpsBackupStore.validateBackup(restoredAkkpsLocalRecords).getOrThrow()
         if (hasPersonalKnowledgeRecords) personalKnowledgeStore.validateBackup(restoredPersonalKnowledge).getOrThrow()
@@ -525,6 +536,7 @@ class UserBackupManager(context: Context) {
         val oldPersonalKnowledge = if (hasPersonalKnowledgeRecords) personalKnowledgeStore.exportForBackup().getOrThrow() else JSONObject()
         val oldAkkpsLocalRecords = if (hasAkkpsLocalRecords) akkpsBackupStore.exportForBackup().getOrThrow() else JSONObject()
         val oldMainBrainOfflineTasks = if (hasMainBrainOfflineTasks) mainBrainSchedulerStore.exportForBackup().getOrThrow() else JSONArray()
+        val oldDeviceUserRecords = if (hasDeviceUserRecords) deviceUserRecordsStore.exportForBackup().getOrThrow() else JSONObject()
         val oldOperatorWorkflowCheckpoints = if (hasOperatorWorkflowCheckpoints) workflowCheckpointStore.exportForBackup().getOrThrow() else emptyMap()
 
         try {
@@ -607,6 +619,7 @@ class UserBackupManager(context: Context) {
         if (hasCurriculumProgress) curriculumStore.restoreProgressFromBackup(restoredCurriculumProgress).getOrThrow()
         if (hasLearnedAppProfiles) appProfileStore.restoreFromBackup(restoredAppProfiles).getOrThrow()
         if (hasPersonalMemoryRecords) localMemoryRepository.restoreLocalRecordsFromBackup(restoredPersonalMemoryRecords).getOrThrow()
+        if (hasDeviceUserRecords) deviceUserRecordsStore.restoreFromBackup(restoredDeviceUserRecords).getOrThrow()
         if (hasMainBrainOfflineTasks) mainBrainSchedulerStore.restoreFromBackup(restoredMainBrainOfflineTasks).getOrThrow()
         if (hasAkkpsLocalRecords) akkpsBackupStore.restoreFromBackup(restoredAkkpsLocalRecords).getOrThrow()
         if (hasPersonalKnowledgeRecords) personalKnowledgeStore.restoreFromBackup(restoredPersonalKnowledge).getOrThrow()
@@ -660,6 +673,7 @@ class UserBackupManager(context: Context) {
             if (hasCurriculumProgress) rollbackStep("curriculum progress") { curriculumStore.restoreProgressFromBackup(oldCurriculumProgress).getOrThrow() }
             if (hasLearnedAppProfiles) rollbackStep("learned app profiles") { appProfileStore.restoreFromBackup(oldAppProfiles).getOrThrow() }
             if (hasPersonalMemoryRecords) rollbackStep("personal memory records") { localMemoryRepository.restoreLocalRecordsFromBackup(oldPersonalMemoryRecords).getOrThrow() }
+            if (hasDeviceUserRecords) rollbackStep("device people/care/task records") { deviceUserRecordsStore.restoreFromBackup(oldDeviceUserRecords).getOrThrow() }
             if (hasMainBrainOfflineTasks) rollbackStep("offline Main Brain task queue") { mainBrainSchedulerStore.restoreFromBackup(oldMainBrainOfflineTasks).getOrThrow() }
             if (hasAkkpsLocalRecords) rollbackStep("AKKPS local plot records") { akkpsBackupStore.restoreFromBackup(oldAkkpsLocalRecords).getOrThrow() }
             if (hasPersonalKnowledgeRecords) rollbackStep("personal knowledge records") { personalKnowledgeStore.restoreFromBackup(oldPersonalKnowledge).getOrThrow() }
