@@ -86,8 +86,8 @@ class PersonMemoryStore(context: Context) {
 
     @Synchronized
     fun clear(): Result<Unit> = runCatching {
-        check(encrypted.remove(STORE_KEY)) { "People Memory could not be cleared." }
         encrypted.put(ONLINE_CONTEXT_CONSENT_KEY, "false").getOrThrow()
+        check(encrypted.remove(STORE_KEY)) { "People Memory could not be cleared." }
     }
 
 
