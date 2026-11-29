@@ -478,9 +478,21 @@ class MainBrain(
                 typed.action.name, typed.target, typed.value,
                 typed.expectedVisibleText, typed.explicitlyAuthorizedByUser
             )
+            val approvalTitle = if (visibleStep.explicitlyAuthorizedByUser) {
+                val prior = parsed.steps.take(index)
+                val navigationLabels = setOf("chats", "chat", "search", "messages", "contacts", "खोज", "चैट", "संदेश")
+                val recipient = prior.lastOrNull {
+                    it.action == OperatorActionType.CLICK_TEXT &&
+                        it.target.lowercase().trim() !in navigationLabels
+                }?.target ?: "recipient not verified"
+                val message = prior.lastOrNull { it.action == OperatorActionType.TYPE_TEXT }?.value.orEmpty()
+                "SEND to $recipient: \"${message.take(55)}\""
+            } else {
+                "${typed.action}: ${typed.target.ifBlank { "current screen" }}"
+            }
             PlannedOperatorAction(
                 id = "visible_step_$index",
-                title = "${typed.action}: ${typed.target.ifBlank { "current screen" }}".take(120),
+                title = approvalTitle.take(120),
                 step = typed,
                 priority = 2,
                 risk = if (safety.risk == OperatorSafetyPolicy.Risk.CONFIRM) Risk.SENSITIVE else Risk.READ_ONLY,
