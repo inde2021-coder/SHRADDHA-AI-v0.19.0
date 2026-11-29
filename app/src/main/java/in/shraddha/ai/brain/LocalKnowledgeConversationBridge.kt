@@ -1,0 +1,57 @@
+package `in`.shraddha.ai.brain
+
+import android.content.Context
+
+/**
+ * Connects the encrypted document store to the offline-first brain.
+ * Returns source excerpts instead of inventing facts when retrieval is empty.
+ * Never syncs documents, invokes a provider, or uploads the query.
+ */
+class LocalKnowledgeConversationBridge(context: Context) {
+    data class ContextResult(
+        val found: Boolean,
+        val text: String,
+        val citations: List<String>,
+        val failure: String? = null
+    )
+
+    private val documents = LocalKnowledgeDocumentStore(context.applicationContext)
+
+    fun retrieve(query: String, limit: Int = DEFAULT_HIT_LIMIT): ContextResult {
+        if (query.isBlank() || query.length > MAX_QUERY_CHARS) {
+            return ContextResult(false, "कृपया 1 से $MAX_QUERY_CHARS अक्षरों का प्रश्न लिखें।",
+                emptyList(), "Invalid knowledge query")
+        }
+        val hits = documents.search(query.trim(), limit.coerceIn(1, DEFAULT_HIT_LIMIT))
+            .getOrElse { error ->
+                return ContextResult(false,
+                    "स्थानीय निजी ज्ञान अभी पढ़ा नहीं जा सका। कोई cloud fallback नहीं किया गया।",
+                    emptyList(), error.message ?: error.javaClass.simpleName)
+            }
+        if (hits.isEmpty()) {
+            return ContextResult(false,
+                "आपके सुरक्षित स्थानीय दस्तावेज़ों में इस प्रश्न से संबंधित प्रमाणित जानकारी नहीं मिली।",
+                emptyList())
+        }
+
+        val citations = hits.map { it.citation }.distinct()
+        val contextText = buildString {
+            append("नीचे केवल उपयोगकर्ता के encrypted local documents से मिले स्रोत-अंश हैं। ")
+            append("उत्तर इन्हीं अंशों तक सीमित रखें; जानकारी न मिले तो स्पष्ट बताएं।\n\n")
+            hits.forEachIndexed { index, hit ->
+                if (index > 0) append("\n\n")
+                append("[").append(index + 1).append("] ")
+                    .append(hit.excerpt.trim())
+                    .append("\nSource: ").append(hit.citation)
+                hit.sourceUri?.let { append("\nSource URI: ").append(it) }
+            }
+        }.take(MAX_CONTEXT_CHARS)
+        return ContextResult(true, contextText, citations)
+    }
+
+    companion object {
+        const val DEFAULT_HIT_LIMIT = 6
+        const val MAX_QUERY_CHARS = 300
+        const val MAX_CONTEXT_CHARS = 8_000
+    }
+}
