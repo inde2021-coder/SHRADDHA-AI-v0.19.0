@@ -25,7 +25,7 @@ internal object ExternalActionEvidencePolicy {
         expectedRecipient: String
     ): Boolean {
         val provider = provider(before.packageName)
-        if (provider == Provider.UNSUPPORTED || after.packageName != before.packageName) return false
+        if (provider == Provider.UNSUPPORTED || after.packageName != before.packageName || after.capturedAt <= before.capturedAt) return false
         val message = normalize(expectedMessage)
         val recipient = normalize(expectedRecipient)
         if (message.isBlank() || recipient.isBlank()) return false
