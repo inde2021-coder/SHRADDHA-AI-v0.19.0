@@ -36,6 +36,23 @@ def _repeater_row_shape_unchanged(actual_count: int, expected_count: int) -> boo
     return type(actual_count) is int and type(expected_count) is int and expected_count > 0 and actual_count == expected_count
 
 
+
+def _visible_state_evidence_observation(page, before_state, after_state, summary):
+    """Hash only bounded action-local visible state; never return raw field values."""
+    before_bytes = json.dumps(before_state, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    after_bytes = json.dumps(after_state, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    before_fingerprint = hashlib.sha256(before_bytes).hexdigest()
+    after_fingerprint = hashlib.sha256(after_bytes).hexdigest()
+    if before_fingerprint == after_fingerprint:
+        return None
+    return {
+        "before_fingerprint": before_fingerprint,
+        "after_fingerprint": after_fingerprint,
+        "target_application": urlparse(page.url).netloc,
+        "target_window": str(page.title() or "")[:240],
+        "state_summary": str(summary or "Visible target form state changed.")[:1000]
+    }
+
 def validate_akkps_url(url: str) -> str:
     """Allow only HTTPS pages on the two explicitly configured AKKPS domains."""
     raw = str(url or "").strip()
@@ -848,9 +865,19 @@ class AkkpsBrowserOperator:
         baseline_signature = fields.evaluate_all(
             "(els) => els.map(e => [e.tagName, e.type || '', e.name || '', e.id || '', e.placeholder || ''])"
         )
+        before_evidence_state = {"section": section_label, "field_count": before, "field_signature": baseline_signature}
         add.first.click()
         self.page.wait_for_timeout(250)
-        after = section.locator("input,select,textarea").count()
+        after_fields = section.locator("input,select,textarea")
+        after = after_fields.count()
+        after_signature = after_fields.evaluate_all(
+            "(els) => els.map(e => [e.tagName, e.type || '', e.name || '', e.id || '', e.placeholder || ''])"
+        )
+        observation = _visible_state_evidence_observation(
+            self.page, before_evidence_state,
+            {"section": section_label, "field_count": after, "field_signature": after_signature},
+            "A new editable row appeared in the exact AWD section; no record was submitted."
+        )
         if after <= before:
             raise RuntimeError("No new fields appeared inside the selected AWD section; row addition was not verified.")
         self._last_repeater_snapshot = {
@@ -862,7 +889,8 @@ class AkkpsBrowserOperator:
         return {
             "section": section_label, "fields_before": before, "fields_after": after,
             "row_added": True, "submitted": False,
-            "next_step": "Review and fill the newest row with explicit user-provided values."
+            "next_step": "Review and fill the newest row with explicit user-provided values.",
+            "evidence_observation": observation
         }
 
     def _plan_latest_repeated_entry(self, values: dict[str, str]):
@@ -931,6 +959,10 @@ class AkkpsBrowserOperator:
         """Fill only fields added after the last confirmed AWD row-add action."""
         preview, planned = self._plan_latest_repeated_entry(values)
         validate_runner_url(self.page.url)
+        before_state = {
+            "section": preview["section"],
+            "fields": [{"label": label, "value": field.input_value() if field.evaluate("(e) => e.tagName.toLowerCase()") != "select" else field.locator("option:checked").inner_text().strip()} for label, _value, field in planned]
+        }
         filled = []
         for label, value, field in planned:
             if field.evaluate("(e) => e.tagName.toLowerCase()") == "select":
@@ -943,9 +975,18 @@ class AkkpsBrowserOperator:
                 raise RuntimeError(f"New AWD row field {label!r} did not retain the requested value; review it manually.")
             filled.append(label)
         self._last_repeater_snapshot = None
+        after_state = {
+            "section": preview["section"],
+            "fields": [{"label": label, "value": field.input_value() if field.evaluate("(e) => e.tagName.toLowerCase()") != "select" else field.locator("option:checked").inner_text().strip()} for label, _value, field in planned]
+        }
+        observation = _visible_state_evidence_observation(
+            self.page, before_state, after_state,
+            "The requested values are visible in the newest AWD row; the report was not submitted."
+        )
         return {
             "section": preview["section"], "filled_fields": filled,
-            "submitted": False, "requires_separate_submit_confirmation": True
+            "submitted": False, "requires_separate_submit_confirmation": True,
+            "evidence_observation": observation
         }
 
     def choose_autocomplete_option(self, field_label: str, query: str, exact_option: str):
@@ -975,6 +1016,7 @@ class AkkpsBrowserOperator:
                 field = candidates.nth(indexes[0])
         if field.count() != 1 or not field.first.is_visible() or not field.first.is_enabled():
             raise RuntimeError("Autocomplete field is missing, ambiguous or disabled.")
+        before_value = field.first.evaluate("(e) => String(e.value || '').trim()")
         field.first.fill(query)
         self.page.wait_for_timeout(150)
         selection = field.first.evaluate("""(e, expected) => {
@@ -1006,9 +1048,15 @@ class AkkpsBrowserOperator:
         selected_value = field.first.evaluate("(e) => String(e.value || '').trim()")
         if selected_value.casefold() != exact_option.casefold():
             raise RuntimeError("Autocomplete selection could not be verified from the selected field value; review it manually.")
+        observation = _visible_state_evidence_observation(
+            self.page,
+            {"field": field_label, "value": before_value},
+            {"field": field_label, "value": selected_value},
+            "The exact autocomplete option is now selected in its linked field; the form was not submitted."
+        )
         return {"field": field_label, "selected_option": exact_option,
                 "selection_verified": True, "suggestion_panel_scoped": True,
-                "submitted": False}
+                "submitted": False, "evidence_observation": observation}
 
     def attach_document(self, field_label: str, file_path: str | Path):
         """Attach a user-selected document to one exact file input; does not upload/submit."""
