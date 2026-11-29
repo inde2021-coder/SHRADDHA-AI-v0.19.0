@@ -60,6 +60,45 @@ class RemoteActionReplayGuardInstrumentedTest {
     }
 
     @Test
+    fun persistedReplayStoreFailsClosedWhenWallClockMovesBackwards() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("shraddha_remote_action_replay", Context.MODE_PRIVATE)
+        val old = prefs.getString("claims_v1", null)
+        try {
+            val future = System.currentTimeMillis() + 60_000L
+            val seeded = """[{"peer":"peer-clock","action":"action_clock_12345","at":$future}]"""
+            prefs.edit().putString("claims_v1", seeded).commit()
+            assertFalse(RemoteActionReplayGuard().claimPersisted(
+                context, "peer-clock", "action_new_clock_1234"
+            ))
+        } finally {
+            if (old == null) prefs.edit().remove("claims_v1").commit()
+            else prefs.edit().putString("claims_v1", old).commit()
+        }
+    }
+
+    @Test
+    fun persistedReplayStoreFailsClosedAtCapacity() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("shraddha_remote_action_replay", Context.MODE_PRIVATE)
+        val old = prefs.getString("claims_v1", null)
+        try {
+            val now = System.currentTimeMillis()
+            val seeded = """[{"peer":"peer-full","action":"action_existing_1234","at":$now}]"""
+            prefs.edit().putString("claims_v1", seeded).commit()
+            assertFalse(RemoteActionReplayGuard(maxEntries = 1).claimPersisted(
+                context, "peer-new", "action_new_claim_12345"
+            ))
+            assertFalse(RemoteActionReplayGuard(maxEntries = 1).claimPersisted(
+                context, "peer-full", "action_existing_1234"
+            ))
+        } finally {
+            if (old == null) prefs.edit().remove("claims_v1").commit()
+            else prefs.edit().putString("claims_v1", old).commit()
+        }
+    }
+
+    @Test
     fun corruptReplayStoreFailsClosed() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("shraddha_remote_action_replay", Context.MODE_PRIVATE)
