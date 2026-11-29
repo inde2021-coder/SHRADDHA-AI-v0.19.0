@@ -21,15 +21,25 @@ object SecureBackupCodec {
     fun encrypt(plaintext: String, passphrase: CharArray): String = try {
         require(passphrase.size >= MIN_PASSPHRASE_LENGTH) { "Backup passphrase must contain at least 12 characters" }
         val bytes = plaintext.toByteArray(StandardCharsets.UTF_8)
-        require(bytes.isNotEmpty() && bytes.size <= MAX_PLAINTEXT_BYTES) { "Backup payload is empty or exceeds 1.5 MB" }
-        val salt = ByteArray(16).also(SecureRandom()::nextBytes)
-        val iv = ByteArray(12).also(SecureRandom()::nextBytes)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, derive(passphrase, salt), GCMParameterSpec(128, iv))
-        cipher.updateAAD(aad)
-        val ciphertext = cipher.doFinal(bytes)
-        val encoder = Base64.getUrlEncoder().withoutPadding()
-        listOf(VERSION, encoder.encodeToString(salt), encoder.encodeToString(iv), encoder.encodeToString(ciphertext)).joinToString(".")
+        var salt: ByteArray? = null
+        var iv: ByteArray? = null
+        var ciphertext: ByteArray? = null
+        try {
+            require(bytes.isNotEmpty() && bytes.size <= MAX_PLAINTEXT_BYTES) { "Backup payload is empty or exceeds 1.5 MB" }
+            salt = ByteArray(16).also(SecureRandom()::nextBytes)
+            iv = ByteArray(12).also(SecureRandom()::nextBytes)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, derive(passphrase, salt), GCMParameterSpec(128, iv))
+            cipher.updateAAD(aad)
+            ciphertext = cipher.doFinal(bytes)
+            val encoder = Base64.getUrlEncoder().withoutPadding()
+            listOf(VERSION, encoder.encodeToString(salt), encoder.encodeToString(iv), encoder.encodeToString(ciphertext)).joinToString(".")
+        } finally {
+            bytes.fill(0)
+            salt?.fill(0)
+            iv?.fill(0)
+            ciphertext?.fill(0)
+        }
     } finally {
         passphrase.fill(0.toChar())
     }
@@ -40,19 +50,33 @@ object SecureBackupCodec {
         val parts = envelope.split('.')
         require(parts.size == 4 && parts[0] == VERSION) { "Unsupported or invalid encrypted backup format" }
         val decoder = Base64.getUrlDecoder()
-        val salt = decoder.decode(parts[1])
-        val iv = decoder.decode(parts[2])
-        val ciphertext = decoder.decode(parts[3])
-        require(salt.size == 16 && iv.size == 12 && ciphertext.size in 17..(MAX_PLAINTEXT_BYTES + 16)) {
-            "Encrypted backup fields are invalid"
-        }
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, derive(passphrase, salt), GCMParameterSpec(128, iv))
-        cipher.updateAAD(aad)
+        var salt: ByteArray? = null
+        var iv: ByteArray? = null
+        var ciphertext: ByteArray? = null
         try {
-            String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8)
-        } catch (_: AEADBadTagException) {
-            throw IllegalArgumentException("Wrong passphrase or backup integrity check failed")
+            salt = decoder.decode(parts[1])
+            iv = decoder.decode(parts[2])
+            ciphertext = decoder.decode(parts[3])
+            require(salt.size == 16 && iv.size == 12 && ciphertext.size in 17..(MAX_PLAINTEXT_BYTES + 16)) {
+                "Encrypted backup fields are invalid"
+            }
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, derive(passphrase, salt), GCMParameterSpec(128, iv))
+            cipher.updateAAD(aad)
+            val clear = try {
+                cipher.doFinal(ciphertext)
+            } catch (_: AEADBadTagException) {
+                throw IllegalArgumentException("Wrong passphrase or backup integrity check failed")
+            }
+            try {
+                String(clear, StandardCharsets.UTF_8)
+            } finally {
+                clear.fill(0)
+            }
+        } finally {
+            salt?.fill(0)
+            iv?.fill(0)
+            ciphertext?.fill(0)
         }
     } finally {
         passphrase.fill(0.toChar())
@@ -62,7 +86,11 @@ object SecureBackupCodec {
         val spec = PBEKeySpec(passphrase, salt, ITERATIONS, 256)
         return try {
             val bytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
-            SecretKeySpec(bytes, "AES")
+            try {
+                SecretKeySpec(bytes, "AES")
+            } finally {
+                bytes.fill(0)
+            }
         } finally {
             spec.clearPassword()
         }
