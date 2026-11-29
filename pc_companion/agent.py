@@ -1409,7 +1409,7 @@ class PcCompanionApp:
                         "target_application": str(observation.get("target_application", ""))[:200],
                         "target_window": str(observation.get("target_window", ""))[:240],
                         "source": "windows_browser_dom",
-                        "kind": "VISIBLE_STATE_CHANGED",
+                        "kind": str(observation.get("kind", "VISIBLE_STATE_CHANGED")),
                         "observed_at_epoch_ms": int(time.time() * 1000),
                         "before_fingerprint": str(observation.get("before_fingerprint", "")),
                         "after_fingerprint": str(observation.get("after_fingerprint", "")),
