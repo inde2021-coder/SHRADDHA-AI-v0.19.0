@@ -90,6 +90,12 @@ Blocked by required external inputs:
 Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physical microphone tests and model quality evaluation remain deferred until coding scope is complete. No test-pass, build-pass, merge or deployment claim is made here.
 
 
+## Module 7 — Backup & Restore (manifest-to-payload integrity)
+
+- Restore now validates not only the coverage manifest version and exact section lists, but also verifies every declared included section is actually present in the decrypted payload.
+- The AKKPS common-default category additionally requires portable-section version 2 and a commonFields object. This blocks an incomplete or edited envelope from claiming a section it does not carry.
+- Regression test sources cover missing payload sections and missing AKKPS common defaults. They have not been executed yet.
+
 ## Module 7 — Backup & Restore (device-specific consent boundary)
 - Failed restores use a separate same-device People Memory snapshot to reinstate the previous local online-context consent. Successful portable restores intentionally reset that consent to OFF and require fresh review.
 
