@@ -238,3 +238,10 @@ This section describes the current `integration/shraddha-complete-coding-v2` bra
 ### Verification boundary
 - CI is being run after the latest source fixes. The previous Android unit-test run exposed stale language-capability expectations, missing outgoing-message evidence in test fixtures, and JVM geometry tests relying on Android Rect stubs; those are corrected in the current branch and await the new CI result. No emulator, physical-device, provider-account, APK/AAB signing or release-distribution verification is claimed.
 - GitHub branch/PR metadata can confirm commit ancestry and mergeability only; it does not prove compilation, runtime correctness, provider acceptance or physical-device behavior.
+
+## 2026-11-29 — Shared scheduler adapter-claim correction
+
+- Fixed adapter-specific task claiming so the scheduler filters eligible pending tasks by the requesting adapter before choosing the next priority-ordered task. Previously, a higher-priority task belonging to another adapter could block the requesting adapter even when its own task was ready.
+- Added a regression test proving a background adapter can claim its ready task while a higher-priority operator task remains pending.
+- Commit: `9fb20b7d189350078afe1fe995a590d77f2c9708`.
+- Validation is pending on the current head; this change is not described as test-passing until the Android JVM test workflow completes.
