@@ -433,4 +433,3 @@ private fun JSONObject.strictLong(key: String, default: Long): Long {
         throw IllegalArgumentException("Recovery field '$key' must be a whole number.")
     }
 }
-
