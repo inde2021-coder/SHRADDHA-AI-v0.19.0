@@ -1,0 +1,46 @@
+package `in`.shraddha.ai.future
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BackupCoverageManifestTest {
+    @Test
+    fun generatedManifestDeclaresPortableAndExcludedData() {
+        val manifest = BackupCoverageManifest.create()
+        BackupCoverageManifest.validate(manifest)
+
+        assertEquals("user_data_backup_not_full_device_image", manifest.getString("kind"))
+        assertTrue(manifest.getJSONArray("included").length() >= 10)
+        assertTrue(manifest.getJSONArray("excluded").length() >= 5)
+    }
+
+    @Test
+    fun missingOrAlteredCoverageSectionsAreRejected() {
+        val missing = BackupCoverageManifest.create().put("included", JSONArray())
+        val altered = BackupCoverageManifest.create()
+            .put("excluded", JSONArray().put("api_keys_and_authentication_secrets"))
+
+        assertTrue(runCatching { BackupCoverageManifest.validate(missing) }.isFailure)
+        assertTrue(runCatching { BackupCoverageManifest.validate(altered) }.isFailure)
+    }
+
+    @Test
+    fun malformedAndDuplicateSectionNamesAreRejected() {
+        val malformed = BackupCoverageManifest.create()
+            .put("included", JSONArray().put("../secrets"))
+        val duplicate = BackupCoverageManifest.create()
+            .put("included", JSONArray().put("assistant_settings").put("assistant_settings"))
+
+        assertTrue(runCatching { BackupCoverageManifest.validate(malformed) }.isFailure)
+        assertTrue(runCatching { BackupCoverageManifest.validate(duplicate) }.isFailure)
+    }
+
+    @Test
+    fun unknownManifestVersionIsRejected() {
+        val manifest = BackupCoverageManifest.create().put("version", 99)
+        assertTrue(runCatching { BackupCoverageManifest.validate(manifest) }.isFailure)
+    }
+}
