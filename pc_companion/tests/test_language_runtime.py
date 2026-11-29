@@ -59,7 +59,7 @@ class LanguageRuntimeTests(unittest.TestCase):
         from pc_companion.language_runtime import IndicTrans2Runtime
         runtime = IndicTrans2Runtime()
         with self.assertRaisesRegex(LanguageRuntimeError, "valid characters"):
-            runtime.translate("hello\\x00world", "en", "hi")
+            runtime.translate("hello\x00world", "en", "hi")
         with self.assertRaises(LanguageRuntimeError):
             runtime.translate("hello", "unknown", "hi")
 
