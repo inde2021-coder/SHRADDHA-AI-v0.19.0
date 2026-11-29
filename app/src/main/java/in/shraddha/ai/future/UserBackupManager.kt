@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import `in`.shraddha.ai.brain.PersistentChatMemory
+import `in`.shraddha.ai.brain.LocalKnowledgeDocumentStore
 import com.Lia.assistant.data.LanguagePreference
 import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.data.Personality
@@ -51,6 +52,18 @@ class UserBackupManager(context: Context) {
             .put("speechSpeed", prefs.getFloat(NovaPreferences.Keys.SPEECH_SPEED, 1.0f).toDouble())
             .put("voiceVolume", prefs.getFloat(NovaPreferences.Keys.VOICE_VOLUME, 1.0f).toDouble())
             .put("aiProvider", prefs.getString(NovaPreferences.Keys.AI_PROVIDER, "GEMINI"))
+        val personalDocuments = LocalKnowledgeDocumentStore(app).exportPersonalDocuments().getOrThrow()
+        val documentsJson = JSONArray().apply {
+            personalDocuments.forEach { document ->
+                put(JSONObject()
+                    .put("id", document.id)
+                    .put("title", document.title)
+                    .put("sourceLabel", document.sourceLabel)
+                    .put("sourceUri", document.sourceUri)
+                    .put("content", document.content)
+                    .put("importedAt", document.importedAt))
+            }
+        }
         val payload = JSONObject()
             .put("schema", "shraddha-backup-v3")
             .put("settings", settings)
@@ -66,6 +79,7 @@ class UserBackupManager(context: Context) {
             .put("conversationMemoryEnabled", memoryEnabled)
             .put("conversationRecap", if (memoryEnabled) PersistentChatMemory.recap(app).orEmpty() else "")
             .put("auditTrail", LocalAuditTrail(app).exportText().getOrThrow().let { auditText -> auditText.substring(0, minOf(80_000, auditText.length)) })
+            .put("personalKnowledgeDocuments", documentsJson)
         return SecureBackupCodec.encrypt(payload.toString(), passphrase)
     }
 
@@ -127,6 +141,23 @@ class UserBackupManager(context: Context) {
         val restoreMemory = backup.optBoolean("conversationMemoryEnabled") && recap.isNotBlank()
         val auditExport = backup.optString("auditTrail", "")
         require(auditExport.length <= 80_000) { "Audit history is too large" }
+        val hasKnowledgeDocuments = backup.has("personalKnowledgeDocuments")
+        val restoredKnowledgeDocuments = if (hasKnowledgeDocuments) {
+            val array = backup.optJSONArray("personalKnowledgeDocuments")
+                ?: error("Personal knowledge backup section is malformed.")
+            require(array.length() <= 100) { "Backup contains too many personal knowledge documents." }
+            (0 until array.length()).map { index ->
+                val item = array.getJSONObject(index)
+                LocalKnowledgeDocumentStore.Document(
+                    id = item.getString("id"),
+                    title = item.getString("title"),
+                    sourceLabel = item.getString("sourceLabel"),
+                    sourceUri = item.optString("sourceUri").takeIf { it.isNotBlank() },
+                    content = item.getString("content"),
+                    importedAt = item.getLong("importedAt")
+                )
+            }
+        } else emptyList()
 
         // Snapshot every affected store before the first mutation so a failed restore can roll back.
         val oldGraph = PersistentKnowledgeGraph(app).load().getOrThrow()
@@ -142,6 +173,8 @@ class UserBackupManager(context: Context) {
         val oldMemoryEnabled = PersistentChatMemory.isEnabled(app)
         val oldMemoryRecap = PersistentChatMemory.recap(app).orEmpty()
         val oldAudit = LocalAuditTrail(app).exportText().getOrThrow()
+        val knowledgeStore = LocalKnowledgeDocumentStore(app)
+        val oldKnowledgeDocuments = if (hasKnowledgeDocuments) knowledgeStore.exportPersonalDocuments().getOrThrow() else emptyList()
 
         try {
         PersistentKnowledgeGraph(app).save(graph).getOrThrow()
@@ -192,6 +225,7 @@ class UserBackupManager(context: Context) {
             PersistentChatMemory.clear(app)
         }
         LocalAuditTrail(app).restoreExportText(auditExport).getOrThrow()
+        if (hasKnowledgeDocuments) knowledgeStore.restorePersonalDocuments(restoredKnowledgeDocuments).getOrThrow()
         ReminderBootReceiver.restore(app)
         LocalAuditTrail(app).append("backup_restore", "completed", "encrypted user-selected backup")
         } catch (restoreFailure: Exception) {
@@ -219,6 +253,7 @@ class UserBackupManager(context: Context) {
                 }
             }
             runCatching { LocalAuditTrail(app).restoreExportText(oldAudit).getOrThrow() }
+            if (hasKnowledgeDocuments) runCatching { knowledgeStore.restorePersonalDocuments(oldKnowledgeDocuments).getOrThrow() }
             runCatching { ReminderBootReceiver.restore(app) }
             throw IllegalStateException(
                 "Backup restore failed. The app attempted to roll back all changed data; verify the current backup and local state.",
