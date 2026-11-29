@@ -46,6 +46,17 @@ class AppLearningModelsBackupTest {
     }
 
     @Test
+    fun legacyProfileWithoutTimestampGetsAValidRecoveryTimestamp() {
+        val legacy = AppTrainingProfile.fromJson(
+            org.json.JSONObject()
+                .put("packageName", "com.example.legacy")
+                .put("displayName", "Legacy App")
+        )
+
+        assertTrue(legacy.updatedAt > 0L)
+    }
+
+    @Test
     fun workflowRestoreIsDataOnlyAndDoesNotRunActions() {
         val restored = AppTrainingProfile.fromJson(
             AppTrainingProfile(
