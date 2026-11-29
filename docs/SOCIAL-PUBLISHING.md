@@ -17,7 +17,7 @@ Provider mode uses the authenticated backend `POST /api/messages/send`. The back
 
 The destination must be E.164 format, for example `+919876543210`. Message text is limited to 1–4000 safe characters. Provider credentials remain on the server. A successful API response means Twilio accepted the message; it is not proof that the recipient handset received or read it.
 
-The backend has a bounded process-local replay guard: a request ID cannot be submitted twice while pending, after acceptance, or during the short failed-attempt hold. The same request ID must be reused after an uncertain network outcome. The replay guard is in-memory and resets when the backend process restarts; durable cross-restart idempotency and Twilio delivery-status webhooks are not yet implemented. The app deliberately does not fall back to local SMS/WhatsApp sending after a provider error, to avoid accidental duplicate delivery.
+The backend uses Firestore-backed cross-instance replay protection: a request ID is claimed transactionally before the provider call, and a one-way fingerprint is stored without the recipient number or message body. The same request ID is rejected while pending, after acceptance, or after an uncertain provider outcome; it must not be replaced automatically after a timeout. A definite pre-provider configuration failure can be manually retried only after inspecting the returned state and choosing a new request ID. Twilio delivery-status webhooks are not yet implemented. The app deliberately does not fall back to local SMS/WhatsApp sending after a provider error, to avoid accidental duplicate delivery.
 
 When no provider gateway is configured, Android can use its local SMS service or the verified foreground WhatsApp flow after the same exact-preview confirmation. Local SMS handoff does not prove handset delivery. WhatsApp automation requires Android Accessibility permission and verifies the foreground recipient before submission.
 
@@ -69,6 +69,10 @@ Instagram:
 - `INSTAGRAM_ACCESS_TOKEN`
 - `META_GRAPH_API_VERSION`
 The Instagram professional account must meet Meta's account/page linkage and API eligibility requirements. Meta must be able to fetch the supplied public HTTPS media URL. Video containers are polled before publishing; ambiguous publish outcomes must be checked in the account before any manual retry.
+
+## Immediate social publishing replay protection
+
+`POST /api/social/publish` requires a unique `requestId` (16–80 safe characters) in addition to exact-preview confirmation and the authenticated publisher owner. Before contacting a provider, the backend transactionally claims the request in Firestore collection `socialPublishRequests`, keyed by a hash of the request ID. The stored record contains only a SHA-256 fingerprint and lifecycle timestamps/state, not the post text or media bytes. Reusing the same ID with different content is rejected. A provider timeout or ambiguous response is marked `unknown`; no automatic retry is allowed. Android persists the request ID locally against a content fingerprint before sending and retains it after errors/restarts, so retrying the same post does not silently create a fresh ID. A successful, recorded publish clears the local pending key. If the provider accepted the post but the receipt update failed, the local key is retained and the server-side claim continues to block duplicate submission.
 
 ## Scheduled publishing
 
