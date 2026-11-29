@@ -29,6 +29,7 @@ class OfflineUniversalCommandParserTest {
         assertEquals(OperatorActionType.HOME, OfflineUniversalCommandParser.parse("गृहं गच्छ").step?.action)
         assertEquals(OperatorActionType.BACK, OfflineUniversalCommandParser.parse("वापस जाओ").step?.action)
         assertEquals(OperatorActionType.BACK, OfflineUniversalCommandParser.parse("प्रतिगच्छ").step?.action)
+        assertEquals(OperatorActionType.HOME, OfflineUniversalCommandParser.parse("गृहं गच्छ।").step?.action)
     }
 
     @Test fun rejectsAmbiguousOrDangerousCommands() {
