@@ -249,8 +249,9 @@ object UniversalVisibleTaskPlanner {
                 if (index < 0) break
                 val prefix = normalized.substring(maxOf(0, index - 48), index)
                 val suffix = normalized.substring(index + needle.length, minOf(normalized.length, index + needle.length + 24))
-                val negatedBefore = Regex("""(?is)(?:\b(?:do\s+not|don't|dont|never|avoid|without|not)\b|मत|ना|नहीं)[\s\p{Punct}]*$""")
-                    .containsMatchIn(prefix)
+                val negatedBefore = Regex(
+                    """(?is)(?:\b(?:do\s+not|don't|dont|never|avoid|without|not)\b|मत|ना|नहीं)(?:[\s\p{Punct}]+[\p{L}\p{M}0-9]+){0,2}[\s\p{Punct}]*$"""
+                ).containsMatchIn(prefix)
                 val negatedAfter = Regex("""(?is)^\s*(?:not\b|never\b|मत|ना|नहीं)""")
                     .containsMatchIn(suffix)
                 if (negatedBefore || negatedAfter) return true
