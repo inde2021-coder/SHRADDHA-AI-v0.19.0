@@ -1401,6 +1401,24 @@ class PcCompanionApp:
                     ok = bool(result.get("maps")) and int(result.get("visible_vector_layer_hints", 0) or 0) > 0
                 else:
                     ok = True
+                observation = result.get("evidence_observation") if isinstance(result, dict) else None
+                if evidence is None and isinstance(observation, dict):
+                    candidate_evidence = {
+                        "contract_version": 1, "action_id": action_id,
+                        "action_kind": action.get("kind", ""),
+                        "target_application": str(observation.get("target_application", ""))[:200],
+                        "target_window": str(observation.get("target_window", ""))[:240],
+                        "source": "windows_browser_dom",
+                        "kind": "VISIBLE_STATE_CHANGED",
+                        "observed_at_epoch_ms": int(time.time() * 1000),
+                        "before_fingerprint": str(observation.get("before_fingerprint", "")),
+                        "after_fingerprint": str(observation.get("after_fingerprint", "")),
+                        "state_summary": str(observation.get("state_summary", ""))[:1000],
+                        "record_id": str(result.get("record_id", ""))[:160],
+                        "parent_record_id": str(result.get("plot_id", ""))[:160]
+                    }
+                    if valid_remote_action_evidence(candidate_evidence, action_id, action.get("kind", "")):
+                        evidence = candidate_evidence
                 message = json.dumps(result, ensure_ascii=False)[:12000]
             else:
                 ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds(), akkps_handler=self._run_akkps_action)
