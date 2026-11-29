@@ -109,4 +109,34 @@ class OperatorPostconditionPolicyTest {
         assertFalse(OperatorPostconditionPolicy.verify(step, before, after))
         assertFalse(OperatorPostconditionPolicy.verify(step.copy(expectedVisibleText = "Done"), before, after))
     }
+
+    @Test fun anAlreadyVisiblePostconditionCannotVerifyANewClick() {
+        val before = snapshot(
+            element("Search results", Rect(0, 100, 220, 150)),
+            element("Search", Rect(0, 0, 100, 40), clickable = true)
+        )
+        val after = snapshot(element("Search results", Rect(0, 100, 220, 150)))
+        val step = OperatorStep(
+            OperatorActionType.CLICK_TEXT,
+            target = "Search",
+            expectedVisibleText = "Search results"
+        )
+        assertFalse(OperatorPostconditionPolicy.verify(step, before, after))
+    }
+
+    @Test fun fileSelectionRequiresPickerToReturnAndExactNameToBeAttached() {
+        val before = snapshot(element("invoice.pdf", Rect(0, 100, 200, 140)))
+            .copy(packageName = "com.android.documentsui")
+        val attached = snapshot(element("invoice.pdf", Rect(0, 100, 200, 140)))
+        val wrongFile = snapshot(element("other.pdf", Rect(0, 100, 200, 140)))
+        val step = OperatorStep(
+            OperatorActionType.SELECT_FILE,
+            target = "invoice.pdf",
+            expectedVisibleText = "invoice.pdf"
+        )
+        assertTrue(OperatorPostconditionPolicy.verify(step, before, attached))
+        assertFalse(OperatorPostconditionPolicy.verify(step, before, wrongFile))
+        assertFalse(OperatorPostconditionPolicy.verify(step, before, before))
+    }
+
 }
