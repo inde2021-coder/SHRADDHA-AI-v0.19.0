@@ -444,7 +444,7 @@ class UserBackupManager(context: Context) {
         if (hasCouncilEvidence) councilStore.restoreFromBackup(restoredCouncilEvidence).getOrThrow()
         if (hasCurriculumProgress) curriculumStore.restoreProgressFromBackup(restoredCurriculumProgress).getOrThrow()
         if (hasLearnedAppProfiles) appProfileStore.restoreFromBackup(restoredAppProfiles).getOrThrow()
-        ReminderBootReceiver.restore(app)
+        ReminderBootReceiver.restoreOrThrow(app)
         restoreDailyResearchSchedule()
         LocalAuditTrail(app).append("backup_restore", "completed", "encrypted user-selected backup")
         } catch (restoreFailure: Exception) {
