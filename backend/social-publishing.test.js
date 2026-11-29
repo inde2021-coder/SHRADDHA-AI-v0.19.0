@@ -22,6 +22,12 @@ test('X text publishing requires the exact preview and accepts text-only posts',
   assert.throws(() => validatePublishIntent({ platform: 'x', text: 'Hello', preview: 'Hello', confirmed: true, mediaKind: 'video', mediaUrl: 'https://cdn.example/video.mp4' }), /Public media URLs/);
 });
 
+test('X posts are limited to 280 Unicode code points', () => {
+  assert.deepEqual(validatePublishIntent({ platform: 'x', text: '😀'.repeat(280), preview: '😀'.repeat(280), confirmed: true }),
+    { platform: 'x', text: '😀'.repeat(280) });
+  assert.throws(() => validatePublishIntent({ platform: 'x', text: '😀'.repeat(281), preview: '😀'.repeat(281), confirmed: true }), /280 Unicode code points/);
+});
+
 test('Mastodon server URL must be a public HTTPS origin', () => {
   assert.equal(validateMastodonOrigin('https://mastodon.social'), 'https://mastodon.social');
   for (const url of ['http://mastodon.social', 'https://localhost', 'https://127.0.0.1', 'https://mastodon.social/api', 'https://user:pass@mastodon.social']) {
