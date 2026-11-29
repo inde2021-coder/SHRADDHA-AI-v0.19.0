@@ -120,6 +120,20 @@ def _is_distinct_boundary_record_id(record_id: str | None, plot_id: str | None) 
     return bool(record and plot and record != plot)
 
 
+def boundary_reopen_persistence_verified(result) -> bool:
+    """Only explicit server-backed polygon persistence evidence can complete a boundary workflow."""
+    if not isinstance(result, dict):
+        return False
+    return (
+        result.get("polygon_persistence_verified") is True and
+        result.get("reopened") is True and
+        result.get("same_plot_route") is True and
+        isinstance(result.get("map_count_after_reload"), int) and
+        not isinstance(result.get("map_count_after_reload"), bool) and
+        result.get("map_count_after_reload", 0) > 0
+    )
+
+
 def _pending_boundary_reopen_matches(pending, record_id: str, plot_id: str, page_url: str, now: float | None = None) -> bool:
     """Bind a reopen request to the exact recent upload and unchanged Plot URL."""
     if not isinstance(pending, dict) or not record_id or not plot_id or not page_url:
