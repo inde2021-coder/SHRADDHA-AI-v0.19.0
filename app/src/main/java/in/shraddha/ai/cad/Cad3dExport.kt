@@ -181,6 +181,30 @@ object Cad3dExport {
         CadMesh(name, vertices, faces).also { validate(it).getOrThrow() }
     }
 
+    /** Parametric cone with a flat triangulated base. */
+    fun createCone(name: String, radius: Double, height: Double, segments: Int = 32): Result<CadMesh> = runCatching {
+        requirePositiveDimension(radius, "radius")
+        requirePositiveDimension(height, "height")
+        require(segments in 8..256) { "Cone segments must be between 8 and 256." }
+        val vertices = ArrayList<CadVertex>(segments + 2)
+        val half = height / 2.0
+        repeat(segments) { i ->
+            val angle = 2.0 * Math.PI * i / segments
+            vertices += CadVertex(radius * kotlin.math.cos(angle), -half, radius * kotlin.math.sin(angle))
+        }
+        val apex = vertices.size
+        vertices += CadVertex(0.0, half, 0.0)
+        val center = vertices.size
+        vertices += CadVertex(0.0, -half, 0.0)
+        val faces = ArrayList<CadTriangle>(segments * 2)
+        repeat(segments) { i ->
+            val next = (i + 1) % segments
+            faces += CadTriangle(i, next, apex)
+            faces += CadTriangle(center, next, i)
+        }
+        CadMesh(name, vertices, faces).also { validate(it).getOrThrow() }
+    }
+
     /** Parametric cylinder with flat triangulated caps. */
     fun createCylinder(name: String, radius: Double, height: Double, segments: Int = 32): Result<CadMesh> = runCatching {
         requirePositiveDimension(radius, "radius"); requirePositiveDimension(height, "height")
