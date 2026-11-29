@@ -98,4 +98,29 @@ class Cad3dExportTest {
             directory.deleteRecursively()
         }
     }
+    @Test fun createsParametricBoxCylinderAndSphereMeshes() {
+        val box = Cad3dExport.createBox("Box", 2.0, 4.0, 6.0).getOrThrow()
+        assertEquals(8, box.vertices.size)
+        assertEquals(12, box.triangles.size)
+        val cylinder = Cad3dExport.createCylinder("Cylinder", 1.0, 3.0, 16).getOrThrow()
+        assertEquals(34, cylinder.vertices.size)
+        assertEquals(64, cylinder.triangles.size)
+        val sphere = Cad3dExport.createSphere("Sphere", 2.0, 16, 8).getOrThrow()
+        assertEquals(114, sphere.vertices.size)
+        assertEquals(224, sphere.triangles.size)
+    }
+
+    @Test fun transformsPreserveValidGeometryAndRejectInvalidScale() {
+        val box = Cad3dExport.createBox("Transform", 2.0, 2.0, 2.0).getOrThrow()
+        val moved = Cad3dExport.translate(box, 4.0, -2.0, 1.0).getOrThrow()
+        assertEquals(3.0, moved.vertices.first().x, 1.0e-9)
+        assertEquals(-3.0, moved.vertices.first().y, 1.0e-9)
+        val scaled = Cad3dExport.scale(box, 2.0, 1.0, 0.5).getOrThrow()
+        assertEquals(2.0, scaled.vertices[1].x, 1.0e-9)
+        val rotated = Cad3dExport.rotate(box, 'z', 90.0).getOrThrow()
+        assertEquals(1.0, rotated.vertices[0].y, 1.0e-9)
+        assertTrue(Cad3dExport.scale(box, 0.0, 1.0, 1.0).isFailure)
+        assertTrue(Cad3dExport.createCylinder("Bad", 1.0, 1.0, 4).isFailure)
+    }
+
 }
