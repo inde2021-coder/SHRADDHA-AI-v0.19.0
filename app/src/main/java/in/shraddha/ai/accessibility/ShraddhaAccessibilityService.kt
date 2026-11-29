@@ -142,30 +142,44 @@ class ShraddhaAccessibilityService : AccessibilityService() {
     }
 
 
-    private fun openInstalledApp(query: String): Boolean {
+    private fun resolveInstalledAppPackage(query: String): String? {
         val wanted = query.trim()
-        if (wanted.isBlank()) return false
+        if (wanted.isBlank()) return null
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val matches = packageManager.queryIntentActivities(launcher, 0)
         val exactPackages = matches.filter {
             it.loadLabel(packageManager).toString().trim().equals(wanted, ignoreCase = true)
         }.map { it.activityInfo.packageName }.distinct()
-        val selectedPackage = when {
+        return when {
             exactPackages.size == 1 -> exactPackages.single()
-            exactPackages.size > 1 -> return false
+            exactPackages.size > 1 -> null
             else -> {
                 val partialPackages = matches.filter {
                     it.loadLabel(packageManager).toString().contains(wanted, ignoreCase = true)
                 }.map { it.activityInfo.packageName }.distinct()
-                if (partialPackages.size != 1) return false
-                partialPackages.single()
+                partialPackages.singleOrNull()
             }
         }
+    }
+
+    private fun openInstalledApp(query: String): Boolean {
+        val selectedPackage = resolveInstalledAppPackage(query) ?: return false
         val launch = packageManager.getLaunchIntentForPackage(selectedPackage) ?: return false
         return try { launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(launch); true } catch (_: Exception) { false }
     }
 
-    private fun clickVisibleText(label: String): Boolean {
+    private fun isRequestedAppForeground(query: String): Boolean {
+        val expectedPackage = resolveInstalledAppPackage(query) ?: return false
+        val foregroundPackage = rootInActiveWindow?.packageName?.toString() ?: return false
+        return foregroundPackage == expectedPackage
+    }
+
+    private fun clickVisibleText(
+        label: String,
+        expectedId: String? = null,
+        expectedClassName: String? = null,
+        expectedBounds: Rect? = null
+    ): Boolean {
         val wanted = label.trim()
         if (wanted.isBlank()) return false
         val root = rootInActiveWindow ?: return false
@@ -188,7 +202,16 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         }
         // Ambiguous labels are refused; the agent must inspect the screen and ask which one.
         if (candidates.size != 1) return false
-        return candidates.single().performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        val selected = candidates.single()
+        if (!expectedId.isNullOrBlank() && !expectedId.startsWith("node_")) {
+            if (selected.viewIdResourceName != expectedId) return false
+        } else if (expectedClassName != null && expectedBounds != null) {
+            val currentBounds = Rect().also { selected.getBoundsInScreen(it) }
+            if (selected.className?.toString().orEmpty() != expectedClassName || currentBounds != expectedBounds) {
+                return false
+            }
+        }
+        return selected.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
 
     private fun performObservedScroll(forward: Boolean): Boolean {
@@ -305,7 +328,13 @@ class ShraddhaAccessibilityService : AccessibilityService() {
      * Fill only one explicitly identified visible field. A blank or ambiguous target
      * is refused; this prevents dictation from landing in an unrelated form field.
      */
-    private fun fillEditableField(target: String, value: String): Boolean {
+    private fun fillEditableField(
+        target: String,
+        value: String,
+        expectedId: String? = null,
+        expectedClassName: String? = null,
+        expectedBounds: Rect? = null
+    ): Boolean {
         val wanted = target.trim()
         if (wanted.isBlank() || value.length > 4000) return false
         val root = rootInActiveWindow ?: return false
@@ -330,7 +359,16 @@ class ShraddhaAccessibilityService : AccessibilityService() {
             for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
         }
         if (candidates.size != 1) return false
-        return candidates.single().performAction(
+        val selected = candidates.single()
+        if (!expectedId.isNullOrBlank() && !expectedId.startsWith("node_")) {
+            if (selected.viewIdResourceName != expectedId) return false
+        } else if (expectedClassName != null && expectedBounds != null) {
+            val currentBounds = Rect().also { selected.getBoundsInScreen(it) }
+            if (selected.className?.toString().orEmpty() != expectedClassName || currentBounds != expectedBounds) {
+                return false
+            }
+        }
+        return selected.performAction(
             AccessibilityNodeInfo.ACTION_SET_TEXT,
             Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
@@ -367,6 +405,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
             captureOcrTargets()?.filterNot { it.sensitive }?.joinToString("\n") { it.text }
                 fun fillFocusedField(text: String): Boolean = active?.setFocusedText(text) ?: false
         fun openApp(name: String): Boolean = active?.openInstalledApp(name) ?: false
+        fun isRequestedAppForeground(name: String): Boolean = active?.isRequestedAppForeground(name) ?: false
         fun goHome(): Boolean = active?.performGlobalAction(GLOBAL_ACTION_HOME) ?: false
         fun captureVisibleScreen(): ScreenSnapshot? {
             val service = active ?: return null
@@ -393,15 +432,29 @@ class ShraddhaAccessibilityService : AccessibilityService() {
                 }
                 for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
             }
+            // A truncated tree is not a safe basis for unique-target decisions.
+            // Fail closed rather than silently omitting a duplicate control beyond the scan limit.
+            if (queue.isNotEmpty()) return null
             return ScreenSnapshot(
                 packageName = root.packageName?.toString().orEmpty(),
                 activityName = root.className?.toString().orEmpty(),
                 capturedAt = System.currentTimeMillis(), elements = found
             )
         }
-        fun clickVisibleText(label: String): Boolean = active?.clickVisibleText(label) ?: false
+        fun clickVisibleText(
+            label: String,
+            expectedId: String? = null,
+            expectedClassName: String? = null,
+            expectedBounds: Rect? = null
+        ): Boolean = active?.clickVisibleText(label, expectedId, expectedClassName, expectedBounds) ?: false
         fun clickByResourceId(resourceId: String): Boolean = active?.clickByResourceId(resourceId) ?: false
-        fun fillEditableField(target: String, value: String): Boolean = active?.fillEditableField(target, value) ?: false
+        fun fillEditableField(
+            target: String,
+            value: String,
+            expectedId: String? = null,
+            expectedClassName: String? = null,
+            expectedBounds: Rect? = null
+        ): Boolean = active?.fillEditableField(target, value, expectedId, expectedClassName, expectedBounds) ?: false
         fun fillByResourceId(resourceId: String, value: String): Boolean = active?.fillByResourceId(resourceId, value) ?: false
         fun selectFileInPicker(
             fileName: String,
