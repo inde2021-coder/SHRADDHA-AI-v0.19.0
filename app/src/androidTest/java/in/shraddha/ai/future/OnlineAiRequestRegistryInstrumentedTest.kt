@@ -37,7 +37,7 @@ class OnlineAiRequestRegistryInstrumentedTest {
             assertTrue(OnlineAiConsent.setAllowed(context, true))
             OnlineAiRequestRegistry.register(context, first)
             OnlineAiRequestRegistry.register(context, second)
-            OnlineAiRequestRegistry.cancelAll()
+            assertTrue(OnlineAiConsent.setAllowed(context, false))
             assertTrue(first.isCanceled)
             assertTrue(second.isCanceled)
         } finally {
@@ -58,6 +58,27 @@ class OnlineAiRequestRegistryInstrumentedTest {
                 throw AssertionError("A cloud call must not register after consent revocation")
             } catch (_: IllegalStateException) {
                 assertFalse(call.isCanceled)
+            }
+        } finally {
+            OnlineAiRequestRegistry.cancelAll()
+            OnlineAiConsent.setAllowed(context, previous)
+        }
+    }
+    @Test
+    fun revocationAndRegistrationUseTheSameGate() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val previous = OnlineAiConsent.isAllowed(context)
+        val call = FakeCall()
+        try {
+            assertTrue(OnlineAiConsent.setAllowed(context, true))
+            OnlineAiRequestRegistry.register(context, call)
+            assertTrue(OnlineAiConsent.setAllowed(context, false))
+            assertTrue(call.isCanceled)
+            try {
+                OnlineAiRequestRegistry.register(context, FakeCall())
+                throw AssertionError("Registration must fail after the revoke transaction")
+            } catch (_: IllegalStateException) {
+                assertTrue(call.isCanceled)
             }
         } finally {
             OnlineAiRequestRegistry.cancelAll()
