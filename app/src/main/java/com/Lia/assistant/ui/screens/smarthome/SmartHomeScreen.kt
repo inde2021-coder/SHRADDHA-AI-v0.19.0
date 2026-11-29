@@ -112,7 +112,11 @@ fun SmartHomeScreen(navController: NavController) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
                         Text(entity.name, color = colors.textPrimary)
-                        Text("${entity.entityId} • ${entity.state}", color = colors.textSecondary)
+                        val reading = entity.state + if (entity.unit.isNotBlank()) " ${entity.unit}" else ""
+                        Text("${entity.entityId} • $reading", color = colors.textSecondary)
+                        if (entity.deviceClass.isNotBlank()) {
+                            Text(entity.deviceClass.replace('_', ' '), color = colors.textSecondary)
+                        }
                     }
                     NovaButton(text = if (selected?.entityId == entity.entityId) "Selected" else "Control", onClick = { selected = entity }, type = NovaButtonType.TEXT)
                 }
