@@ -55,6 +55,11 @@ class PersonMemoryStore(context: Context) {
         )
         people[id] = person
         require(people.size <= MAX_PEOPLE) { "People Memory is full; delete an old entry first." }
+        // A newly added or edited person's notes must not inherit another person's
+        // prior cloud-sharing approval. Require the user to review all records again.
+        if (encrypted.get(ONLINE_CONTEXT_CONSENT_KEY).getOrThrow().equals("true", ignoreCase = true)) {
+            encrypted.put(ONLINE_CONTEXT_CONSENT_KEY, "false").getOrThrow()
+        }
         encrypted.put(STORE_KEY, encode(people.values)).getOrThrow()
         person
     }
