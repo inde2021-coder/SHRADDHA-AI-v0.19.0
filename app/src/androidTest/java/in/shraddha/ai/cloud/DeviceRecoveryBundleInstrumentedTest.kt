@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import `in`.shraddha.ai.brain.EncryptedFeatureStore
 import `in`.shraddha.ai.brain.SecureMemoryVault
 import `in`.shraddha.ai.future.ExpertProjectLibrary
+import `in`.shraddha.ai.operator.learning.AppProfileStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,6 +21,9 @@ class DeviceRecoveryBundleInstrumentedTest {
         val mirrorPrefs = context.getSharedPreferences("shraddha_local_memory", Context.MODE_PRIVATE)
         val graphPrefs = context.getSharedPreferences("shraddha_knowledge_graph", Context.MODE_PRIVATE)
         val projectLibrary = ExpertProjectLibrary(context)
+        // Run legacy migrations before snapshotting so cleanup preserves the migrated records.
+        AppProfileStore(context).all()
+        projectLibrary.load().getOrThrow()
         val prefixes = setOf("person_directory", "kids_profile", "kids_care_log", "task_inbox", "workflow_checkpoint_", "app_profile_", "expert_project_library")
         val oldRecords = store.getAllWithPrefixes(prefixes).getOrThrow()
         val oldMemory = memory.load().getOrThrow()
