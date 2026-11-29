@@ -161,7 +161,11 @@ object ConversationMemory {
     }
 
     fun validateBackup(value: JSONObject): Result<Unit> = runCatching {
-        require(value.optInt("version", -1) == 1) { "Unsupported voice conversation backup version." }
+        require(value.length() == 3 && value.opt("version") is Number &&
+            value.optInt("version", -1) == 1 &&
+            value.has("enabled") && value.has("turns")) {
+            "Unsupported or malformed voice conversation backup envelope."
+        }
         val enabled = value.opt("enabled")
         require(enabled is Boolean) { "Voice conversation backup consent flag is malformed." }
         val array = value.optJSONArray("turns") ?: error("Voice conversation backup turns are malformed.")
@@ -176,7 +180,7 @@ object ConversationMemory {
                 "Voice conversation turn has an invalid role."
             }
             val text = item.getString("text")
-            require(text.isNotBlank() && text == text.trim() && text.length <= 1200 &&
+            require(text.isNotBlank() && text == text.trim() && text.length <= 1200 && text.none { it.isISOControl() } &&
                 !Regex("(?i)\\b(password|passcode|pass word|otp|one[- ]time code|pin|cvv|card number)\\b").containsMatchIn(text) &&
                 !Regex("(?<!\\d)\\d{4,8}(?!\\d)").containsMatchIn(text)) {
                 "Voice conversation turn is invalid or contains data excluded from memory."
