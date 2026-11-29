@@ -33,7 +33,9 @@ data class OperatorStep(
     val value: String = "",
     val expectedVisibleText: String = "",
     val requiresConfirmation: Boolean = false,
-    val explicitlyAuthorizedByUser: Boolean = false
+    val explicitlyAuthorizedByUser: Boolean = false,
+    /** Exact recipient label that must be uniquely visible in the live conversation before Send. */
+    val requiredContextText: String = ""
 )
 
 enum class OperatorTaskState { IDLE, OBSERVING, EXECUTING, VERIFYING, WAITING_CONFIRMATION, COMPLETED, FAILED, CANCELLED }
