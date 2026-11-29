@@ -143,8 +143,8 @@ fun ForgeScreen(
                         file?.delete()
                         ForgeController.reset()
                         navController.popBackStack()
-                    }
-                    ,onExport = { exportArchive.launch("shraddha-website.zip") }
+                    },
+                    onExport = { exportArchive.launch("shraddha-website.zip") }
                 )
             }
 
