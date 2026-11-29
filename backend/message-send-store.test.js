@@ -27,7 +27,7 @@ function fakeCollection() {
         }
       };
     },
-    where(field, value) {
+    where(field, operator, value) {
       return {
         limit() {
           return {
