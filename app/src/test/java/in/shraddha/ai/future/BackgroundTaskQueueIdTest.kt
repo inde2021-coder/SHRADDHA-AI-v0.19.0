@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BackgroundTaskQueueIdTest {
-    @Test fun schedulerTaskIdRoundTripsToStableWorkManagerId() {
+    @Test fun schedulerTaskIdRoundTripsToStablePublicHandoffIdentity() {
         val original = UUID.fromString("a17d8e2b-3f4c-4a5b-9c6d-7e8f9012abcd")
         val schedulerId = BackgroundTaskQueue.schedulerTaskId(original)
 
@@ -21,7 +21,7 @@ class BackgroundTaskQueueIdTest {
         assertNull(BackgroundTaskQueue.workIdFromSchedulerTaskId("bg_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"))
     }
 
-    @Test fun differentTaskIdsProduceDifferentWorkManagerIds() {
+    @Test fun differentTaskIdsProduceDifferentPublicHandoffIdentities() {
         val first = UUID.fromString("11111111-2222-4333-8444-555555555555")
         val second = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
 
