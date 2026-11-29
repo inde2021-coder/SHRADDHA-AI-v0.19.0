@@ -44,13 +44,13 @@ class Cad3dExportTest {
         assertEquals(4, mesh.vertices.size)
         assertEquals(2, mesh.triangles.size)
         val negative = Cad3dExport.parseObj(
-            "v 0 0 0\\nv 1 0 0\\nv 0 1 0\\nf -3 -2 -1"
+            "v 0 0 0\nv 1 0 0\nv 0 1 0\nf -3 -2 -1"
         ).getOrThrow()
         assertEquals(CadTriangle(0, 1, 2), negative.triangles.single())
     }
 
     @Test fun rejectsObjFacesWithOutOfRangeIndices() {
-        val source = "v 0 0 0\\nv 1 0 0\\nv 0 1 0\\nf 1 2 4"
+        val source = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 4"
         assertTrue(Cad3dExport.parseObj(source).isFailure)
     }
 
@@ -61,7 +61,7 @@ class Cad3dExportTest {
 
     @Test fun rejectsFacesWithExcessiveVertexListsBeforeAllocatingIndices() {
         val vertices = buildString {
-            repeat(4_097) { index -> append("v ").append(index).append(" 0 0\\n") }
+            repeat(4_097) { index -> append("v ").append(index).append(" 0 0\n") }
         }
         val face = "f " + (1..4_097).joinToString(" ")
         assertTrue(Cad3dExport.parseObj(vertices + face).isFailure)
