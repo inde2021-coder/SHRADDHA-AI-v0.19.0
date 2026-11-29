@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import `in`.shraddha.ai.brain.PersistentChatMemory
 import `in`.shraddha.ai.brain.LocalKnowledgeDocumentStore
+import `in`.shraddha.ai.brain.UnifiedMemoryRepository
 import `in`.shraddha.ai.learning.CurriculumProgressStore
 import `in`.shraddha.ai.operator.learning.AppProfileStore
 import `in`.shraddha.ai.operator.learning.AppTrainingProfile
@@ -104,10 +105,20 @@ class UserBackupManager(context: Context) {
         val curriculumProgress = CurriculumProgressStore(app).exportProgressForBackup().toString()
         val appProfiles = AppProfileStore(app).exportForBackup().getOrThrow()
         val appProfilesJson = JSONArray().apply { appProfiles.forEach { put(it.toJson()) } }
+        val localMemoryRepository = UnifiedMemoryRepository(app)
+        val personalMemoryRecords = localMemoryRepository.exportLocalRecordsForBackup().getOrThrow()
+        val personalMemoryJson = JSONArray().apply {
+            personalMemoryRecords.forEach { record ->
+                put(JSONObject().put("key", record.key).put("value", record.value))
+            }
+        }
         val councilJson = JSONArray().apply {
             councilEvidence.toSortedMap().forEach { (key, value) ->
                 put(JSONObject().put("key", key).put("value", value))
             }
+        }
+        require(personalMemoryJson.toString().toByteArray(Charsets.UTF_8).size <= 300_000) {
+            "Personal memory records exceed the backup size budget."
         }
         require(appProfilesJson.toString().toByteArray(Charsets.UTF_8).size <= 350_000) {
             "Learned app profiles exceed the backup size budget. Remove unused profiles and retry."
@@ -139,6 +150,7 @@ class UserBackupManager(context: Context) {
             .put("multiAgentEvidence", councilJson)
             .put("curriculumProgress", curriculumProgress)
             .put("learnedAppProfiles", appProfilesJson)
+            .put("personalMemoryRecords", personalMemoryJson)
         val serialized = payload.toString()
         val serializedBytes = serialized.toByteArray(Charsets.UTF_8)
         try {
@@ -311,6 +323,16 @@ class UserBackupManager(context: Context) {
         } else emptyMap()
         val hasCurriculumProgress = backup.has("curriculumProgress")
         val restoredCurriculumProgress = if (hasCurriculumProgress) backup.optString("curriculumProgress") else ""
+        val hasPersonalMemoryRecords = backup.has("personalMemoryRecords")
+        val restoredPersonalMemoryRecords = if (hasPersonalMemoryRecords) {
+            val array = backup.optJSONArray("personalMemoryRecords")
+                ?: error("Personal memory backup section is malformed.")
+            require(array.length() <= 100) { "Backup contains too many personal memory records." }
+            (0 until array.length()).map { index ->
+                val item = array.getJSONObject(index)
+                UnifiedMemoryRepository.MemoryRecord(item.getString("key"), item.getString("value"))
+            }
+        } else emptyList()
         val hasLearnedAppProfiles = backup.has("learnedAppProfiles")
         val restoredAppProfiles = if (hasLearnedAppProfiles) {
             val array = backup.optJSONArray("learnedAppProfiles")
@@ -329,6 +351,8 @@ class UserBackupManager(context: Context) {
         val councilStore = CouncilEvidenceStore(app)
         val curriculumStore = CurriculumProgressStore(app)
         val appProfileStore = AppProfileStore(app)
+        val localMemoryRepository = UnifiedMemoryRepository(app)
+        if (hasPersonalMemoryRecords) localMemoryRepository.validateBackupRecords(restoredPersonalMemoryRecords).getOrThrow()
         if (hasLearnedAppProfiles) appProfileStore.validateBackupProfiles(restoredAppProfiles).getOrThrow()
         if (hasKnowledgeDocuments) knowledgeStore.validatePersonalDocuments(restoredKnowledgeDocuments).getOrThrow()
         if (hasExpertResults) expertLibrary.validateBackupEntries(restoredExpertEntries).getOrThrow()
@@ -373,6 +397,7 @@ class UserBackupManager(context: Context) {
         val oldCouncilEvidence = if (hasCouncilEvidence) councilStore.exportForBackup().getOrThrow() else emptyMap()
         val oldCurriculumProgress = if (hasCurriculumProgress) curriculumStore.exportProgressForBackup().toString() else ""
         val oldAppProfiles = if (hasLearnedAppProfiles) appProfileStore.exportForBackup().getOrThrow() else emptyList()
+        val oldPersonalMemoryRecords = if (hasPersonalMemoryRecords) localMemoryRepository.exportLocalRecordsForBackup().getOrThrow() else emptyList()
 
         try {
         PersistentKnowledgeGraph(app).save(graph).getOrThrow()
@@ -450,6 +475,7 @@ class UserBackupManager(context: Context) {
         if (hasCouncilEvidence) councilStore.restoreFromBackup(restoredCouncilEvidence).getOrThrow()
         if (hasCurriculumProgress) curriculumStore.restoreProgressFromBackup(restoredCurriculumProgress).getOrThrow()
         if (hasLearnedAppProfiles) appProfileStore.restoreFromBackup(restoredAppProfiles).getOrThrow()
+        if (hasPersonalMemoryRecords) localMemoryRepository.restoreLocalRecordsFromBackup(restoredPersonalMemoryRecords).getOrThrow()
         ReminderBootReceiver.restoreOrThrow(app)
         LocalAuditTrail(app).append("backup_restore", "completed", "encrypted user-selected backup")
         } catch (restoreFailure: Exception) {
@@ -487,6 +513,7 @@ class UserBackupManager(context: Context) {
             if (hasCouncilEvidence) runCatching { councilStore.restoreFromBackup(oldCouncilEvidence).getOrThrow() }
             if (hasCurriculumProgress) runCatching { curriculumStore.restoreProgressFromBackup(oldCurriculumProgress).getOrThrow() }
             if (hasLearnedAppProfiles) runCatching { appProfileStore.restoreFromBackup(oldAppProfiles).getOrThrow() }
+            if (hasPersonalMemoryRecords) runCatching { localMemoryRepository.restoreLocalRecordsFromBackup(oldPersonalMemoryRecords).getOrThrow() }
             runCatching { ReminderBootReceiver.restore(app) }
             throw IllegalStateException(
                 "Backup restore failed. The app attempted to roll back all changed data; verify the current backup and local state.",
