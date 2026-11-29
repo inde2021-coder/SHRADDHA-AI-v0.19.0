@@ -10,8 +10,9 @@ import org.json.JSONObject
  * never make an incomplete export look like a complete device image.
  */
 internal object BackupCoverageManifest {
-    private const val VERSION = 10
-    private const val PREVIOUS_VERSION = 9
+    private const val VERSION = 11
+    private const val PREVIOUS_VERSION = 10
+    private const val VERSION_NINE = 9
     private const val VERSION_EIGHT = 8
     private const val VERSION_SEVEN = 7
     private const val VERSION_SIX = 6
@@ -69,7 +70,8 @@ internal object BackupCoverageManifest {
     )
 
     private val versionNineExcluded = versionEightExcluded + "external_action_journals_and_pending_side_effects"
-    private val excluded = versionNineExcluded + "remote_firebase_vault_records_and_account_credentials"
+    private val versionTenExcluded = versionNineExcluded + "remote_firebase_vault_records_and_account_credentials"
+    private val excluded = versionTenExcluded + "device_specific_privacy_and_notification_consents"
 
     fun create(): JSONObject = JSONObject()
         .put("version", VERSION)
@@ -82,7 +84,7 @@ internal object BackupCoverageManifest {
             "Unsupported backup coverage manifest version."
         }
         val version = value.optInt("version", -1)
-        require(version in setOf(VERSION, PREVIOUS_VERSION, VERSION_EIGHT, VERSION_SEVEN, VERSION_SIX, VERSION_FIVE, VERSION_FOUR, VERSION_THREE, VERSION_TWO, LEGACY_VERSION)) {
+        require(version in setOf(VERSION, PREVIOUS_VERSION, VERSION_NINE, VERSION_EIGHT, VERSION_SEVEN, VERSION_SIX, VERSION_FIVE, VERSION_FOUR, VERSION_THREE, VERSION_TWO, LEGACY_VERSION)) {
             "Unsupported backup coverage manifest version."
         }
         require(value.opt("kind") == "user_data_backup_not_full_device_image") {
@@ -91,6 +93,7 @@ internal object BackupCoverageManifest {
         val expectedIncluded = when (version) {
             LEGACY_VERSION -> versionOneIncluded
             PREVIOUS_VERSION -> versionSevenIncluded
+            VERSION_NINE -> versionSevenIncluded
             VERSION_EIGHT -> versionSevenIncluded
             VERSION_SEVEN -> versionSevenIncluded
             VERSION_SIX -> versionSevenIncluded
@@ -104,7 +107,8 @@ internal object BackupCoverageManifest {
             "Backup coverage manifest does not match the supported included data sections."
         }
         val expectedExcluded = when {
-            version >= 10 -> excluded
+            version >= 11 -> excluded
+            version == 10 -> versionTenExcluded
             version == 9 -> versionNineExcluded
             version >= 7 -> versionEightExcluded
             else -> legacyExcluded
