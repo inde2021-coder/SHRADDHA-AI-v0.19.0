@@ -223,18 +223,33 @@ class OperatorEngine(
                 OperatorPostconditionPolicy.verify(step, before, after)
             OperatorActionType.OPEN_APP ->
                 ShraddhaAccessibilityService.isRequestedAppForeground(step.target)
-            OperatorActionType.CLICK_TEXT,
+            OperatorActionType.CLICK_TEXT -> {
+                val sendAction = step.target.trim().lowercase(java.util.Locale.ROOT).let { label ->
+                    label in setOf("send", "send message", "भेजें", "भेजो", "सेंड") ||
+                        label.contains("send") || label.contains("भेज") || label.contains("सेंड")
+                }
+                if (sendAction) {
+                    ExternalActionEvidencePolicy.verifyMessageDelivery(
+                        before, after, step.expectedMessageText, step.requiredContextText
+                    )
+                } else {
+                    step.expectedVisibleText.isNotBlank() &&
+                        OperatorPostconditionPolicy.verify(step, before, after)
+                }
+            }
             OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD ->
-                step.expectedVisibleText.isNotBlank() &&
-                    OperatorPostconditionPolicy.verify(step, before, after)
+                step.expectedVisibleText.isNotBlank() && OperatorPostconditionPolicy.verify(step, before, after)
             OperatorActionType.BACK, OperatorActionType.HOME ->
                 step.expectedVisibleText.isNotBlank() &&
                     OperatorPostconditionPolicy.verify(step, before, after)
         }
         if (!actionVerified) {
+            val sendAction = step.action == OperatorActionType.CLICK_TEXT &&
+                step.target.trim().lowercase(java.util.Locale.ROOT).let { it.contains("send") || it.contains("भेज") || it.contains("सेंड") }
             emit(OperatorEvent(OperatorTaskState.FAILED,
-                "Postcondition सत्यापित नहीं हुआ। स्क्रीन बदलना अकेले सफलता का प्रमाण नहीं है।", after))
-            record("operator_action", "verification_failed", step, after)
+                if (sendAction) "भेजने का परिणाम target app के नए message/Sent view से independently verify नहीं हुआ। परिणाम अनिश्चित है; duplicate रोकने के लिए स्वतः दोबारा नहीं भेजा जाएगा।"
+                else "Postcondition सत्यापित नहीं हुआ। स्क्रीन बदलना अकेले सफलता का प्रमाण नहीं है।", after))
+            record("operator_action", if (sendAction) "external_action_uncertain_no_retry" else "verification_failed", step, after)
             return false
         }
         emit(OperatorEvent(OperatorTaskState.COMPLETED,
