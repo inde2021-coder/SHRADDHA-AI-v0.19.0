@@ -137,14 +137,37 @@ object WebsiteForgeClient {
             }
         }
 
-        // Apply safety net
+        // Apply safety net, then validate the complete document before it is saved or rendered.
         fullHtml = ForgeHtml.withSafetyNet(fullHtml)
+        val validation = ForgeHtml.validateDocument(fullHtml)
+        if (validation.isFailure) {
+            ForgeController.updateState {
+                it.copy(
+                    phase = ForgePhase.FAILED,
+                    error = validation.exceptionOrNull()?.localizedMessage ?: "Generated website failed document validation."
+                )
+            }
+            return true
+        }
 
-        // Save generated website
+        // Save to a temporary file and rename only after the full output is written.
         val dir = File(context.filesDir, "Websites")
-        if (!dir.exists()) dir.mkdirs()
-        val file = File(dir, "website_${System.currentTimeMillis()}.html")
-        file.writeText(fullHtml)
+        if (!dir.exists() && !dir.mkdirs()) {
+            ForgeController.updateState { it.copy(phase = ForgePhase.FAILED, error = "Could not create private Website storage.") }
+            return true
+        }
+        val file = File(dir, "website_${System.currentTimeMillis()}_${System.nanoTime()}.html")
+        val temporary = File(dir, ".${file.name}.tmp")
+        try {
+            temporary.writeText(fullHtml)
+            if (!temporary.renameTo(file)) throw IllegalStateException("Could not finalize generated website file.")
+        } catch (error: Exception) {
+            temporary.delete()
+            ForgeController.updateState {
+                it.copy(phase = ForgePhase.FAILED, error = error.localizedMessage ?: "Could not save generated website.")
+            }
+            return true
+        }
 
         val totalTime = ((System.currentTimeMillis() - startTime) / 1000).toInt()
         val sections = ForgeStageDetector.extractSectionNames(fullHtml)
