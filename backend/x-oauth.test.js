@@ -4,16 +4,21 @@ import { createXOAuthManager } from './x-oauth.js';
 
 function fakeCollection() {
   const documents = new Map();
-  return {
-    documents,
-    doc(id) {
-      return {
-        async get() { return { exists: documents.has(id), data: () => documents.get(id) }; },
-        async set(value) { documents.set(id, { ...(documents.get(id) || {}), ...value }); },
-        async delete() { documents.delete(id); }
-      };
+  const collection = { documents };
+  collection.doc = id => ({
+    async get() { return { exists: documents.has(id), data: () => documents.get(id) }; },
+    async set(value) { documents.set(id, { ...(documents.get(id) || {}), ...value }); },
+    async delete() { documents.delete(id); }
+  });
+  collection.firestore = {
+    async runTransaction(operation) {
+      return operation({
+        async get(reference) { return reference.get(); },
+        delete(reference) { return reference.delete(); }
+      });
     }
   };
+  return collection;
 }
 
 const KEY = Buffer.alloc(32, 7).toString('base64');
@@ -41,7 +46,7 @@ test('X OAuth uses PKCE, persists encrypted refresh credentials and refreshes ac
       }), { status: 200 });
     }
   });
-  const start = manager.start('owner-uid-123');
+  const start = await manager.start('owner-uid-123');
   const auth = new URL(start.authorizationUrl);
   assert.equal(auth.searchParams.get('code_challenge_method'), 'S256');
   assert.match(auth.searchParams.get('code_challenge'), /^[A-Za-z0-9_-]{43}$/);
@@ -90,8 +95,8 @@ test('X OAuth refuses tokens without required media.write and tweet.write scopes
   await assert.rejects(() => manager.complete('authorization-code-12345', state), /media.write/);
 });
 
-test('X OAuth rejects insecure callback URLs and invalid encryption keys', () => {
-  assert.throws(() => createXOAuthManager({
+test('X OAuth rejects insecure callback URLs and invalid encryption keys', async () => {
+  await assert.rejects(() => createXOAuthManager({
     collection: fakeCollection(), clientId: CLIENT_ID,
     redirectUri: 'http://shraddha.example/callback', encryptionKey: KEY
   }).start('owner'), /public HTTPS/);
