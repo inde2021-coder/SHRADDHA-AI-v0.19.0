@@ -111,13 +111,17 @@ object OfflineShraddhaVoiceRuntime {
     private fun copyDocument(context: Context, source: DocumentFile, target: File, maxBytes: Long) {
         if (source.isDirectory) {
             check(target.exists() || target.mkdirs()) { "Could not create voice data folder." }
-            source.listFiles().forEach { child ->
+            val children = source.listFiles()
+            check(children.size <= 2000) { "Voice pack folder contains too many entries." }
+            children.forEach { child ->
                 val name = child.name
-                require(!name.isNullOrBlank() && name != "." && name != "..") {
+                require(!name.isNullOrBlank() && name != "." && name != ".." && !name.contains('/')) {
                     "Voice pack contains an invalid file name."
                 }
                 copyDocument(context, child, File(target, name), maxBytes)
             }
+            val totalBytes = target.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+            check(totalBytes <= maxBytes) { "Voice pack folder exceeded its aggregate size limit." }
             return
         }
         require(source.isFile) { "Voice pack contains an unsupported document." }
@@ -194,9 +198,12 @@ object OfflineShraddhaVoiceRuntime {
                 val pcm = ShortArray(generated.samples.size) { index ->
                     (generated.samples[index].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
                 }
-                playPcm(pcm, generated.sampleRate)
-                pcm.fill(0)
-                generated.samples.fill(0f)
+                try {
+                    playPcm(pcm, generated.sampleRate)
+                } finally {
+                    pcm.fill(0)
+                    generated.samples.fill(0f)
+                }
             } finally {
                 tts.release()
             }
