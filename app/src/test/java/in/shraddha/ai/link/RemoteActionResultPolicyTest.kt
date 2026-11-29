@@ -36,6 +36,14 @@ class RemoteActionResultPolicyTest {
         assertFalse(missingEvidence.automaticRetry)
     }
 
+    @Test fun timeoutIsUncertainAndNeverRequestsAutomaticRetry() {
+        val decision = RemoteActionResultPolicy.uncertainTimeout()
+        assertFalse(decision.success)
+        assertEquals("UNCERTAIN_TIMEOUT", decision.outcome)
+        assertFalse(decision.automaticRetry)
+        assertTrue(decision.result.contains("Inspect the target application"))
+    }
+
     @Test fun remoteResultsNeverRequestAutomaticRetry() {
         val decision = RemoteActionResultPolicy.decide(
             reportedSuccess = true,
