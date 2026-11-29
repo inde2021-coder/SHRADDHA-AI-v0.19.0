@@ -15,6 +15,8 @@ class PersonMemoryStoreInstrumentedTest {
         val store = PersonMemoryStore(context)
         try {
             assertTrue(store.save("Asha", "Friend", "Met at the workshop", explicitConsent = false).isFailure)
+            assertTrue(store.save("Bad\nName", explicitConsent = true).isFailure)
+            assertTrue(store.save("Asha", notes = "hidden\u0000control", explicitConsent = true).isFailure)
             val saved = store.save(
                 name = "Asha",
                 relationship = "Friend",
