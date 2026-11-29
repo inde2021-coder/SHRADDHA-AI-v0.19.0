@@ -26,14 +26,17 @@ object SecureBackupCodec {
         var ciphertext: ByteArray? = null
         try {
             require(bytes.isNotEmpty() && bytes.size <= MAX_PLAINTEXT_BYTES) { "Backup payload is empty or exceeds 1.5 MB" }
-            salt = ByteArray(16).also(SecureRandom()::nextBytes)
-            iv = ByteArray(12).also(SecureRandom()::nextBytes)
+            val saltBytes = ByteArray(16).also(SecureRandom()::nextBytes)
+            salt = saltBytes
+            val ivBytes = ByteArray(12).also(SecureRandom()::nextBytes)
+            iv = ivBytes
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, derive(passphrase, salt), GCMParameterSpec(128, iv))
+            cipher.init(Cipher.ENCRYPT_MODE, derive(passphrase, saltBytes), GCMParameterSpec(128, ivBytes))
             cipher.updateAAD(aad)
-            ciphertext = cipher.doFinal(bytes)
+            val encryptedBytes = cipher.doFinal(bytes)
+            ciphertext = encryptedBytes
             val encoder = Base64.getUrlEncoder().withoutPadding()
-            listOf(VERSION, encoder.encodeToString(salt), encoder.encodeToString(iv), encoder.encodeToString(ciphertext)).joinToString(".")
+            listOf(VERSION, encoder.encodeToString(saltBytes), encoder.encodeToString(ivBytes), encoder.encodeToString(encryptedBytes)).joinToString(".")
         } finally {
             bytes.fill(0)
             salt?.fill(0)
@@ -54,17 +57,21 @@ object SecureBackupCodec {
         var iv: ByteArray? = null
         var ciphertext: ByteArray? = null
         try {
-            salt = decoder.decode(parts[1])
-            iv = decoder.decode(parts[2])
-            ciphertext = decoder.decode(parts[3])
-            require(salt.size == 16 && iv.size == 12 && ciphertext.size in 17..(MAX_PLAINTEXT_BYTES + 16)) {
+            val saltBytes = decoder.decode(parts[1])
+            salt = saltBytes
+            val ivBytes = decoder.decode(parts[2])
+            iv = ivBytes
+            val ciphertextBytes = decoder.decode(parts[3])
+            ciphertext = ciphertextBytes
+            require(saltBytes.size == 16 && ivBytes.size == 12 &&
+                ciphertextBytes.size in 17..(MAX_PLAINTEXT_BYTES + 16)) {
                 "Encrypted backup fields are invalid"
             }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, derive(passphrase, salt), GCMParameterSpec(128, iv))
+            cipher.init(Cipher.DECRYPT_MODE, derive(passphrase, saltBytes), GCMParameterSpec(128, ivBytes))
             cipher.updateAAD(aad)
             val clear = try {
-                cipher.doFinal(ciphertext)
+                cipher.doFinal(ciphertextBytes)
             } catch (_: AEADBadTagException) {
                 throw IllegalArgumentException("Wrong passphrase or backup integrity check failed")
             }
