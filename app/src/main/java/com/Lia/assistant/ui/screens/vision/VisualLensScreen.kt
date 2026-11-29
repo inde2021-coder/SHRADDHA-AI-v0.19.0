@@ -88,6 +88,10 @@ fun VisualLensScreen(navController: NavController) {
         mutableStateOf(context.getSharedPreferences(LiveEyesCameraService.AMBIENT_PREFS, android.content.Context.MODE_PRIVATE)
             .getBoolean(LiveEyesCameraService.PREF_CLOUD_ANALYSIS_ENABLED, false))
     }
+    var liveTranslationConsent by remember {
+        mutableStateOf(context.getSharedPreferences(LiveEyesCameraService.AMBIENT_PREFS, android.content.Context.MODE_PRIVATE)
+            .getBoolean(LiveEyesCameraService.PREF_LIVE_TRANSLATION_ENABLED, false))
+    }
 
     val controller = remember(context) {
         LifecycleCameraController(context).apply {
@@ -335,6 +339,54 @@ fun VisualLensScreen(navController: NavController) {
                         context.getSharedPreferences(LiveEyesCameraService.AMBIENT_PREFS, android.content.Context.MODE_PRIVATE)
                             .edit().putBoolean(LiveEyesCameraService.PREF_CLOUD_ANALYSIS_ENABLED, false).apply()
                         answer = "Cloud analysis बंद है। Live Eyes केवल on-device OCR और object tracking करेंगी।"
+                    }
+                }
+            )
+        }
+
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                .background(Color(0x661B2030)).padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Live translation overlay • Hindi", color = colors.textPrimary)
+                Text(
+                    if (liveTranslationConsent) "Live Eyes के कैमरा frames सुरक्षित HTTPS AI backend पर भेजकर हिंदी में अनुवाद करेगा। Source auto-detect है; बंद करने पर अगली frames नहीं भेजी जाएँगी।"
+                    else "Off: background camera frames का translation backend पर नहीं भेजा जाएगा।",
+                    color = colors.textSecondary
+                )
+            }
+            Switch(
+                checked = liveTranslationConsent,
+                onCheckedChange = { enabled ->
+                    if (enabled) {
+                        val config = VoiceGatewaySettings.get(context)
+                        if (config.readError != null || !config.baseUrl.startsWith("https://") || config.gatewayToken.isBlank()) {
+                            answer = "Live translation चालू करने से पहले सुरक्षित HTTPS AI backend सेट करें।"
+                        } else {
+                            liveTranslationConsent = true
+                            context.getSharedPreferences(LiveEyesCameraService.AMBIENT_PREFS, android.content.Context.MODE_PRIVATE)
+                                .edit().putBoolean(LiveEyesCameraService.PREF_LIVE_TRANSLATION_ENABLED, true).apply()
+                            answer = "Live Hindi translation की अनुमति चालू है। इसे कभी भी बंद कर सकते हैं।"
+                            if (backgroundEyes) {
+                                runCatching {
+                                    startForegroundService(context, Intent(context, LiveEyesCameraService::class.java)
+                                        .setAction(LiveEyesCameraService.ACTION_START))
+                                }.onFailure { answer = "अनुमति सेव हुई, लेकिन Live Eyes restart नहीं हो पाईं: " + (it.message ?: "अनजान त्रुटि") }
+                            }
+                        }
+                    } else {
+                        liveTranslationConsent = false
+                        context.getSharedPreferences(LiveEyesCameraService.AMBIENT_PREFS, android.content.Context.MODE_PRIVATE)
+                            .edit().putBoolean(LiveEyesCameraService.PREF_LIVE_TRANSLATION_ENABLED, false).apply()
+                        answer = "Live translation बंद कर दिया गया है।"
+                        if (backgroundEyes) {
+                            runCatching {
+                                startForegroundService(context, Intent(context, LiveEyesCameraService::class.java)
+                                    .setAction(LiveEyesCameraService.ACTION_START))
+                            }.onFailure { answer = "Live translation बंद हुआ, लेकिन service refresh नहीं हुई: " + (it.message ?: "अनजान त्रुटि") }
+                        }
                     }
                 }
             )
