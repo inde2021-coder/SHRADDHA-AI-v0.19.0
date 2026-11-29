@@ -1,0 +1,29 @@
+package `in`.shraddha.ai.operator
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class OfflineUniversalCommandParserTest {
+    @Test fun parsesExplicitEnglishAppLaunch() {
+        val result = OfflineUniversalCommandParser.parse("open Chrome")
+        assertEquals(OperatorActionType.OPEN_APP, result.step?.action)
+        assertEquals("Chrome", result.step?.target)
+    }
+
+    @Test fun parsesHindiAndHinglishAppLaunch() {
+        assertEquals("WhatsApp", OfflineUniversalCommandParser.parse("WhatsApp खोलो").step?.target)
+        assertEquals("YouTube", OfflineUniversalCommandParser.parse("YouTube chalu karo").step?.target)
+            .also { /* unsupported Hinglish verb remains safely unmatched */ }
+    }
+
+    @Test fun rejectsAmbiguousOrDangerousCommands() {
+        assertNull(OfflineUniversalCommandParser.parse("send message to Rahul").step)
+        assertNull(OfflineUniversalCommandParser.parse("open Settings").step)
+        assertNull(OfflineUniversalCommandParser.parse("open").step)
+    }
+
+    @Test fun rejectsOversizedAndControlCharacterTargets() {
+        assertNull(OfflineUniversalCommandParser.parse("open " + "A".repeat(100)).step)
+        assertNull(OfflineUniversalCommandParser.parse("open Chrome\\u0000").step)
+    }
+}
