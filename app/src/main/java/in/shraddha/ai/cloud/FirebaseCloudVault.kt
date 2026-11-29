@@ -18,6 +18,9 @@ import com.google.firebase.storage.StorageMetadata
 import com.google.firebase.messaging.FirebaseMessaging
 import `in`.shraddha.ai.brain.EncryptedFeatureStore
 import java.security.MessageDigest
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
@@ -561,7 +564,10 @@ class FirebaseCloudVault(private val context: Context) {
             cipher.init(Cipher.DECRYPT_MODE, derive(password, salt), GCMParameterSpec(128, iv))
             val clear = cipher.doFinal(encrypted)
             try {
-                String(clear, Charsets.UTF_8)
+                StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(clear)).toString()
             } finally {
                 clear.fill(0)
             }
