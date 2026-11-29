@@ -26,10 +26,10 @@ export function validatePublishIntent(body) {
     return { platform, text, mediaKind, mediaUrl: validateInstagramMediaUrl(body.mediaUrl) };
   }
   if (body.mediaBase64 !== undefined) {
-    if (!['telegram', 'mastodon'].includes(platform)) throw new Error('Binary media uploads are supported only for Telegram and Mastodon');
+    if (!['telegram', 'mastodon', 'x'].includes(platform)) throw new Error('Binary media uploads are supported only for Telegram, Mastodon and X image posts');
     if (body.mediaUrl !== undefined) throw new Error('Binary media uploads cannot include a public media URL');
     const mediaKind = String(body.mediaKind || '').toLowerCase();
-    if (!['image', 'video'].includes(mediaKind)) throw new Error('Choose an image or video attachment');
+    if (!['image', 'video'].includes(mediaKind) || (platform === 'x' && mediaKind !== 'image')) throw new Error('X supports image attachments only in this upload flow; choose an image');
     return { platform, text, mediaKind };
   }
   if (body.mediaUrl !== undefined || body.mediaKind !== undefined) throw new Error('Public media URLs are only supported for Facebook and Instagram');
@@ -88,13 +88,13 @@ export function mastodonVisibility(value) {
 
 export function validateMediaAttachment(body, platform) {
   if (!body || typeof body !== 'object') throw new Error('Media request is invalid');
-  if (!['telegram', 'mastodon'].includes(platform)) throw new Error('Media publishing is not enabled for this platform');
+  if (!['telegram', 'mastodon', 'x'].includes(platform)) throw new Error('Media publishing is not enabled for this platform');
   const mimeType = String(body.mimeType || '').toLowerCase();
   const kind = String(body.mediaKind || '').toLowerCase();
   const allowed = kind === 'image'
-    ? (platform === 'telegram' ? new Set(['image/jpeg', 'image/png']) : new Set(['image/jpeg', 'image/png', 'image/webp']))
+    ? (platform === 'telegram' || platform === 'x' ? new Set(['image/jpeg', 'image/png']) : new Set(['image/jpeg', 'image/png', 'image/webp']))
     : kind === 'video'
-      ? (platform === 'telegram' ? new Set(['video/mp4']) : new Set(['video/mp4', 'video/quicktime']))
+      ? (platform === 'telegram' ? new Set(['video/mp4']) : platform === 'mastodon' ? new Set(['video/mp4', 'video/quicktime']) : new Set())
       : new Set();
   if (!allowed.has(mimeType)) throw new Error('Media type and MIME type are not supported');
   if (typeof body.mediaBase64 !== 'string' || body.mediaBase64.length < 8 || body.mediaBase64.length > 11_200_000 ||
