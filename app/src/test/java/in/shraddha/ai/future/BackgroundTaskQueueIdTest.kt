@@ -6,6 +6,18 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BackgroundTaskQueueIdTest {
+    @Test fun outputLanguageIsNormalizedAndRestrictedToSupportedOptions() {
+        assertEquals("AUTO", BackgroundTaskQueue.normalizeOutputLanguage(" auto "))
+        assertEquals("HI", BackgroundTaskQueue.normalizeOutputLanguage("hi"))
+        assertEquals("EN", BackgroundTaskQueue.normalizeOutputLanguage("En"))
+        assertEquals("MR", BackgroundTaskQueue.normalizeOutputLanguage("mr"))
+        assertEquals("SA", BackgroundTaskQueue.normalizeOutputLanguage("sa"))
+    }
+
+    @Test fun unsupportedOutputLanguageIsRejectedBeforeQueueing() {
+        val result = runCatching { BackgroundTaskQueue.normalizeOutputLanguage("PAWARI") }
+        assertEquals(true, result.isFailure)
+    }
     @Test fun schedulerTaskIdRoundTripsToStablePublicHandoffIdentity() {
         val original = UUID.fromString("a17d8e2b-3f4c-4a5b-9c6d-7e8f9012abcd")
         val schedulerId = BackgroundTaskQueue.schedulerTaskId(original)
