@@ -10,7 +10,8 @@ class AkkpsPerimeterTrack(
     private val maxAccuracyMeters: Float = 8f,
     private val minPointSpacingMeters: Double = 2.0,
     private val maxPlausibleSpeedMetersPerSecond: Double = 4.5,
-    private val maxClosureGapMeters: Double = 20.0
+    private val maxClosureGapMeters: Double = 20.0,
+    private val maxResumeGapMeters: Double = 25.0
 ) {
     private val accepted = mutableListOf<AkkpsGeoPoint>()
     private var lastTimestampMillis: Long = Long.MIN_VALUE
@@ -43,6 +44,8 @@ class AkkpsPerimeterTrack(
             val elapsed = (timestampMillis - lastTimestampMillis) / 1000.0
             val distance = distanceMeters(previous, point)
             if (distance < minPointSpacingMeters) return AddResult.TOO_CLOSE
+            if (skipNextSpeedCheck && distance > maxResumeGapMeters)
+                return AddResult.IMPLAUSIBLE_JUMP
             if (!skipNextSpeedCheck &&
                 (elapsed <= 0.0 || distance / elapsed > maxPlausibleSpeedMetersPerSecond))
                 return AddResult.IMPLAUSIBLE_JUMP
