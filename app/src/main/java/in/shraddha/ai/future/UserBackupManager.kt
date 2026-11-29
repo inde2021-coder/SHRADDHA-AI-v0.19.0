@@ -256,6 +256,7 @@ class UserBackupManager(context: Context) {
         val hasAuditTrail = backup.has("auditTrail")
         val auditExport = backup.optString("auditTrail", "")
         require(auditExport.length <= 80_000) { "Audit history is too large" }
+        if (hasAuditTrail) LocalAuditTrail(app).validateExportText(auditExport).getOrThrow()
         val hasKnowledgeDocuments = backup.has("personalKnowledgeDocuments")
         val restoredKnowledgeDocuments = if (hasKnowledgeDocuments) {
             val array = backup.optJSONArray("personalKnowledgeDocuments")
