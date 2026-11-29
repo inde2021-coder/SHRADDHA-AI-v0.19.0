@@ -46,6 +46,7 @@ class DeviceRecoveryBundleInstrumentedTest {
                 .put("totalSteps", 1)
                 .put("state", "READY").toString()).getOrThrow()
             memory.save("private recovery note").getOrThrow()
+            check(graphStore.clear())
             projectPrefs.edit().putString("active_project", "{\"title\":\"Test project\"}").commit()
             twinPrefs.edit().putString("name", "Shraddha").putString("language", "Hindi").putString("style", "step-by-step").commit()
             graphPrefs.edit().putString("nodes", "[{\"id\":\"node-1\",\"label\":\"Test node\",\"kind\":\"Note\",\"note\":\"\",\"updated\":1700000000000}]").commit()
