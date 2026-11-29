@@ -161,3 +161,14 @@ test('Telegram media validation rejects WebP while Mastodon accepts it', () => {
     mediaBase64: base64, mediaKind: 'image', mimeType: 'image/webp', fileName: 'photo.webp'
   }, 'mastodon').mimeType, 'image/webp');
 });
+
+test('X image attachments enforce the documented 5 MiB image cap', () => {
+  const accepted = Buffer.alloc(5 * 1024 * 1024).toString('base64');
+  const rejected = Buffer.alloc(5 * 1024 * 1024 + 1).toString('base64');
+  assert.equal(validateMediaAttachment({
+    mediaBase64: accepted, mediaKind: 'image', mimeType: 'image/jpeg'
+  }, 'x').bytes.length, 5 * 1024 * 1024);
+  assert.throws(() => validateMediaAttachment({
+    mediaBase64: rejected, mediaKind: 'image', mimeType: 'image/jpeg'
+  }, 'x'), /5 MiB/);
+});
