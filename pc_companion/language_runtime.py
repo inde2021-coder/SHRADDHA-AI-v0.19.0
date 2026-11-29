@@ -44,12 +44,17 @@ def _read_pcm16_mono(path: Path) -> tuple[list[float], int]:
     samples.frombytes(frames)
     if __import__("sys").byteorder != "little":
         samples.byteswap()
-    if channels == 2:
-        mono = [(samples[i] + samples[i + 1]) / 65536.0 for i in range(0, len(samples), 2)]
-    else:
-        mono = [sample / 32768.0 for sample in samples]
     if rate != 16000:
         raise LanguageRuntimeError(f"ASR input must be 16 kHz mono after downmix/resampling; file is {rate} Hz.")
+    # Keep decoded audio in a packed float32 buffer. A Python list of millions
+    # of boxed float objects can consume hundreds of MB for a permitted
+    # 10-minute recording, before NumPy makes its own inference array.
+    mono = array.array(
+        "f",
+        ((samples[i] + samples[i + 1]) / 65536.0 for i in range(0, len(samples), 2))
+        if channels == 2
+        else (sample / 32768.0 for sample in samples),
+    )
     return mono, rate
 
 
