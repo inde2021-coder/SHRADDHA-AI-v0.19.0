@@ -1,9 +1,6 @@
 package `in`.shraddha.ai.future
 
-import android.app.AlarmManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import `in`.shraddha.ai.brain.PersistentChatMemory
@@ -568,15 +565,9 @@ class UserBackupManager(context: Context) {
     }
 
     private fun cancelTaskAlarms(tasks: JSONArray) {
-        val alarm = app.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         for (index in 0 until tasks.length()) {
             val id = tasks.optJSONObject(index)?.optLong("id") ?: continue
-            val pending = PendingIntent.getBroadcast(
-                app, id.hashCode(), Intent(app, ReminderReceiver::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            alarm.cancel(pending)
-            pending.cancel()
+            ReminderAlarmScheduler.cancel(app, id)
         }
     }
 
