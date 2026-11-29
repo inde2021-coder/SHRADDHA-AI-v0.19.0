@@ -98,3 +98,43 @@ These five feature areas remain open until implementation, UI integration, permi
 - YouTube still needs durable encrypted upload-session persistence and UI recovery wiring around the existing status/resume primitive; no real account upload was performed.
 - X still needs OAuth 2.0 PKCE account connection/token refresh/revocation and resumable video/GIF media upload, plus entitlement validation with the user's X developer app.
 - These are partial coding increments, not completion claims. Keep PR #323 draft and unmerged until code audit and CI are successful.
+
+## Corrected implementation update (2026-11-30; verification still pending)
+
+This section supersedes earlier "remaining work" bullets where they conflict with the current branch state.
+
+### App Builder
+- AppBuilderStudioScreen is registered as the app_builder route and can be opened from Project Lab.
+- The visual studio supports TEXT, BUTTON, TEXT_FIELD, SPACER and DIVIDER components, label editing, reordering, removal, live preview, encrypted local project save/load, JSON export and Compose source export.
+- Generated screens now accept an onAction callback so generated button handlers have a declared target.
+- Still not a complete native-app factory: generated actions need application-specific implementation; isolated Gradle build/test, APK packaging/signing, install preview, dependency allowlisting, artifact lifecycle and approval gates remain outstanding.
+
+### CAD Authoring
+- The cad_export route exposes parametric Box/Cylinder/Sphere creation, Move/Scale/Rotate, Undo, wireframe preview, bounds, OBJ import and OBJ/STL/PLY export.
+- Snapping, geometric constraints, dimension tools, materials, scene hierarchy, camera interaction, durable project storage, STEP/IGES and binary/streaming exports remain outstanding.
+
+### Matter
+- The Smart Home screen exposes native Google Play services CommissioningClient commissioning to the Google fabric.
+- A separate matter_commissioning route supports an empty-payload Google QR scanner flow or a manually entered MT: payload / 11- or 21-digit pairing code. Pairing payloads are not persisted.
+- Home Assistant Matter registry discovery remains a separate post-commissioning integration. A custom Shraddha Matter fabric, direct Matter control and physical-device commissioning verification are not claimed.
+
+### YouTube
+- YouTubeUploadRecovery encrypts the resumable upload URL and metadata in Android Keystore-backed storage; the original source video remains in app-private storage.
+- YouTubePublishScreen saves the session as soon as YouTube returns its upload URL and exposes a Resume action. Resume first queries YouTube's acknowledged offset; it does not blindly resend bytes. OAuth access tokens are not persisted.
+- Real Google OAuth consent and upload have not been tested with the user's Google account; Google Cloud OAuth client/package/signing SHA-1 configuration is still required.
+
+### X
+- Added OAuth 2.0 Authorization Code + PKCE with one-time, expiring state, tweet.read, tweet.write, users.read, media.write and offline.access scopes.
+- Backend stores access/refresh tokens AES-256-GCM encrypted in the owner's Firestore connection record and refreshes access tokens server-side. Android has Connect, Check Connection and Disconnect controls; no X token is embedded in the APK.
+- Added X MP4/GIF INIT/APPEND/FINALIZE/STATUS media flow and composer selection for JPEG/PNG, MP4 and GIF. The bounded media path currently caps uploads at 8 MiB.
+- Configure these backend environment variables before use:
+  - X_OAUTH_CLIENT_ID: the X developer app's OAuth 2.0 client ID (public client / PKCE enabled).
+  - X_OAUTH_REDIRECT_URI: exact HTTPS callback, https://YOUR_GATEWAY_HOST/api/social/x/oauth/callback, also registered in the X developer console.
+  - X_OAUTH_ENCRYPTION_KEY: randomly generated 32-byte key, encoded as base64 or 64 hex characters. Keep it only in the backend secret store and back it up securely; losing it makes saved OAuth records unreadable.
+  - FIREBASE_SERVICE_ACCOUNT_JSON, SOCIAL_PUBLISHER_OWNER_UID, and the existing secure gateway settings must also be configured.
+- Real X developer-app consent, account connection, token refresh against X, and media publishing remain unverified. API plan/entitlement and media restrictions must be checked with the user's X developer account.
+
+### Verification boundary
+- Code changes above are committed to the draft integration branch only.
+- Backend tests and Android unit/build tests have not yet been executed in this environment. Physical device commissioning and real Google/X account actions have not been run.
+- Do not merge or deploy until CI/build and test results are reviewed.
