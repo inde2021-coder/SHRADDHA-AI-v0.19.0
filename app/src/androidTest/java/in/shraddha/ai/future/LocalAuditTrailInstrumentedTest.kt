@@ -30,6 +30,13 @@ class LocalAuditTrailInstrumentedTest {
         assertTrue(trail.restoreExportText(exported).isSuccess)
     }
 
+    @Test fun auditBackupRoundTripsRecordsWithEmptyDetails() = withIsolatedAuditState { _, trail, _, _ ->
+        assertTrue(trail.append("permission_check", "granted").isSuccess)
+        val exported = trail.exportText().getOrThrow()
+        assertTrue(trail.restoreExportText(exported).isSuccess)
+        assertTrue(trail.exportText().getOrThrow().contains("permission_check"))
+    }
+
     @Test fun auditRestoreRejectsExtraDelimitersWithoutReplacingExistingHistory() = withIsolatedAuditState { _, trail, _, _ ->
         assertTrue(trail.append("keep_me", "completed", "preserve").isSuccess)
         val malformed = "${System.currentTimeMillis()} | event | outcome | detail | injected"
