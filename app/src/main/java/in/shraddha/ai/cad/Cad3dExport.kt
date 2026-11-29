@@ -56,9 +56,10 @@ object Cad3dExport {
         require(directory.isDirectory) { "CAD export destination is not a directory." }
         val safeName = mesh.name.lowercase(Locale.ROOT)
             .replace(Regex("[^a-z0-9_-]+"), "_").trim('_').take(48).ifBlank { "model" }
-        val target = File(directory, "$safeName.${format.extension}").canonicalFile
+        val uniqueName = "$safeName-${System.currentTimeMillis()}-${System.nanoTime()}"
+        val target = File(directory, "$uniqueName.${format.extension}").canonicalFile
         require(target.parentFile == directory.canonicalFile) { "Invalid CAD export destination." }
-        val temporary = File(directory, ".$safeName.${format.extension}.tmp")
+        val temporary = File(directory, ".$uniqueName.${format.extension}.tmp")
         try {
             val content = when (format) {
                 CadExportFormat.OBJ -> toObj(mesh)
@@ -68,7 +69,6 @@ object Cad3dExport {
             val bytes = content.toByteArray(StandardCharsets.UTF_8)
             require(bytes.size.toLong() <= MAX_OUTPUT_BYTES) { "CAD export exceeds the 64 MiB safety limit." }
             temporary.writeBytes(bytes)
-            if (target.exists() && !target.delete()) throw IOException("Could not replace the previous CAD export.")
             if (!temporary.renameTo(target)) throw IOException("Could not finalize the CAD export file.")
             CadExportResult(target, format, mesh.vertices.size, mesh.triangles.size)
         } finally {
