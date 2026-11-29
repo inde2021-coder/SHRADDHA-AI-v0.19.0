@@ -17,13 +17,18 @@ class LanguageModelCapabilityCatalogTest {
             assertEquals(LanguageModelCapabilityCatalog.State.CANDIDATE_NOT_INTEGRATED, item.translationState)
         }
     }
-    @Test fun localTtsProfilesRequireAnImportedVerifiedPack() {
-        listOf("hi", "en", "sa", "mr").forEach { code ->
+    @Test fun integratedLocalTtsProfilesRequireAnImportedVerifiedPack() {
+        listOf("hi", "en", "sa").forEach { code ->
             assertEquals(
                 LanguageModelCapabilityCatalog.State.USER_IMPORT_REQUIRED,
                 requireNotNull(LanguageModelCapabilityCatalog.get(code)).ttsState
             )
         }
+        // Marathi IndicF5 remains a candidate, not an integrated runtime.
+        assertEquals(
+            LanguageModelCapabilityCatalog.State.CANDIDATE_NOT_INTEGRATED,
+            requireNotNull(LanguageModelCapabilityCatalog.get("mr")).ttsState
+        )
     }
     @Test fun marathiAsrIsDownloadableBecauseBothArtifactDigestsArePinned() {
         assertEquals(LanguageModelCapabilityCatalog.State.READY_TO_DOWNLOAD, requireNotNull(LanguageModelCapabilityCatalog.get("mr")).asrState)
