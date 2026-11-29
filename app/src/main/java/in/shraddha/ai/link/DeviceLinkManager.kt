@@ -46,6 +46,8 @@ object DeviceLinkManager {
     @Volatile var onPeerMessage: ((JSONObject) -> Unit)? = null
     @Volatile var onFileTransferMessage: ((JSONObject) -> Unit)? = null
     @Volatile var onRemoteActionResult: ((String, String, String) -> Unit)? = null
+    /** Correlated result callback for command workflows; actionId is mandatory for matching. */
+    @Volatile var onRemoteActionResultWithId: ((String, String, String, Boolean, String) -> Unit)? = null
 
     @Volatile var onE2EVerification: ((String, String) -> Unit)? = null
     private val e2eCrypto by lazy { DeviceE2ECrypto.create() }
@@ -205,7 +207,11 @@ object DeviceLinkManager {
                                     }
                                 }
                                 "remote_action_result" -> {
-                                    onRemoteActionResult?.invoke(peerId, msg.optString("actionKind"), payload.optString("result"))
+                                    val resultText = payload.optString("result")
+                                    val actionKind = msg.optString("actionKind")
+                                    val succeeded = payload.optBoolean("ok", false)
+                                    onRemoteActionResult?.invoke(peerId, actionKind, resultText)
+                                    onRemoteActionResultWithId?.invoke(peerId, actionId, actionKind, succeeded, resultText)
                                     onPeerMessage?.invoke(JSONObject().put("type", "remote_action_result").put("fromDeviceId", peerId)
                                         .put("actionId", actionId).put("actionKind", msg.optString("actionKind")).put("ok", payload.optBoolean("ok")).put("result", payload.optString("result")))
                                 }
@@ -651,7 +657,16 @@ object DeviceLinkManager {
     fun respondRemoteControl(requesterDeviceId: String, approved: Boolean, minutes: Int = 5): Boolean = socket?.send(JSONObject().put("type", "control_response").put("requesterDeviceId", requesterDeviceId).put("approved", approved).put("minutes", minutes.coerceIn(1, 5)).toString()) == true
     fun sendAction(targetDeviceId: String, action: JSONObject): Boolean {
         val actionId = java.util.UUID.randomUUID().toString().replace("-", "")
-        return sendEncryptedPeerMessage(targetDeviceId, "remote_action", action, actionId, -1)
+        return sendActionWithId(targetDeviceId, actionId, action)
+    }
+
+    /** Send a restricted remote action with a caller-owned correlation ID. Register the
+     * matching result listener before calling this method to avoid a fast-response race. */
+    fun sendActionWithId(targetDeviceId: String, actionId: String, action: JSONObject): Boolean {
+        if (targetDeviceId.isBlank() || !actionId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
+        val kind = action.optString("kind").trim()
+        if (kind.isBlank() || kind.length > 64) return false
+        return sendEncryptedPeerMessage(targetDeviceId, "remote_action", action, actionId, -1, kind)
     }
     fun sendRemoteActionResult(targetDeviceId: String, actionId: String, actionKind: String, result: String): Boolean {
         if (!actionId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
