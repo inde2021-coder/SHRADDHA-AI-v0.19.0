@@ -46,6 +46,8 @@ import com.Lia.assistant.ui.components.NovaTextField
 import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
+import `in`.shraddha.ai.cloud.FirebaseCloudVault
+import `in`.shraddha.ai.cloud.CloudStorageBackupRevision
 import `in`.shraddha.ai.future.SecureBackupCodec
 import `in`.shraddha.ai.future.UserBackupManager
 import `in`.shraddha.ai.brain.EncryptedFeatureStore
@@ -82,6 +84,11 @@ fun DataVaultScreen(navController: NavController) {
     var isBusy by remember { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<String?>(null) }
     var pendingImport by remember { mutableStateOf<String?>(null) }
+    var cloudBackupConsent by remember { mutableStateOf(false) }
+    var cloudBackupEmail by remember { mutableStateOf("") }
+    var cloudBackupPassword by remember { mutableStateOf("") }
+    var cloudBackupRevisions by remember { mutableStateOf(emptyList<CloudStorageBackupRevision>()) }
+    var selectedCloudBackupRevision by remember { mutableStateOf("") }
     var showRestoreConfirmation by remember { mutableStateOf(false) }
     var memoryRecords by remember { mutableStateOf(emptyList<String>()) }
     var selectedMemoryKey by remember { mutableStateOf("") }
@@ -516,6 +523,160 @@ fun DataVaultScreen(navController: NavController) {
                 "Excluded: API keys, gateway tokens, passwords, biometrics, guardian PINs, device-pairing secrets, Firebase cloud-vault records, local AI model/voice-pack files, and pending/in-flight device or network actions. Restoring a backup never replays queued actions.",
                 color = colors.textSecondary, fontSize = 11.sp
             )
+        }
+
+        NovaGlassCard {
+            Text("ENCRYPTED FIREBASE BACKUP", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(
+                "Optional off-device copy. The backup is first encrypted with your backup passphrase, then encrypted again before Firebase Storage upload. Firebase credentials and backup passphrase are never included in the backup.",
+                color = colors.textSecondary, fontSize = 11.sp
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = cloudBackupConsent,
+                    onCheckedChange = {
+                        cloudBackupConsent = it
+                        if (!it) {
+                            cloudBackupPassword = ""
+                            cloudBackupRevisions = emptyList()
+                            selectedCloudBackupRevision = ""
+                        }
+                    }
+                )
+                Text("I explicitly approve encrypted backup upload/download using my Firebase account", color = colors.textSecondary, fontSize = 10.sp)
+            }
+            if (cloudBackupConsent) {
+                NovaTextField(
+                    value = cloudBackupEmail,
+                    onValueChange = { cloudBackupEmail = it.take(254) },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = "Firebase account email"
+                )
+                NovaTextField(
+                    value = cloudBackupPassword,
+                    onValueChange = { cloudBackupPassword = it.take(128) },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = "Firebase account password",
+                    secret = true
+                )
+                NovaButton(
+                    text = if (isBusy) "Uploading encrypted backup…" else "UPLOAD NEW CLOUD BACKUP",
+                    onClick = {
+                        if (cloudBackupEmail.isBlank() || cloudBackupPassword.length < 8) {
+                            status = "Enter valid Firebase account credentials first."
+                        } else if (passphrase.length < SecureBackupCodec.MIN_PASSPHRASE_LENGTH || passphrase != confirmation) {
+                            status = "Enter and confirm the 12–128 character backup passphrase first."
+                        } else {
+                            val backupSecret = passphrase.toCharArray()
+                            val account = cloudBackupEmail
+                            val accountSecret = cloudBackupPassword
+                            passphrase = ""
+                            confirmation = ""
+                            isBusy = true
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    try {
+                                        val encryptedEnvelope = UserBackupManager(context).export(backupSecret)
+                                        FirebaseCloudVault(context.applicationContext)
+                                            .signInAndUploadStorageBundle(account, accountSecret, encryptedEnvelope)
+                                    } finally {
+                                        backupSecret.fill('\u0000')
+                                    }
+                                }
+                                status = result.fold(
+                                    onSuccess = { "Encrypted cloud backup saved as revision $it." },
+                                    onFailure = { "Cloud backup failed: ${it.localizedMessage ?: "unknown error"}" }
+                                )
+                                isBusy = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isBusy,
+                    type = NovaButtonType.SECONDARY
+                )
+                NovaButton(
+                    text = if (isBusy) "Loading cloud revisions…" else "REFRESH CLOUD BACKUP HISTORY",
+                    onClick = {
+                        if (cloudBackupEmail.isBlank() || cloudBackupPassword.length < 8) {
+                            status = "Enter Firebase account credentials first."
+                        } else {
+                            isBusy = true
+                            val account = cloudBackupEmail
+                            val accountSecret = cloudBackupPassword
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    FirebaseCloudVault(context.applicationContext)
+                                        .signInAndListStorageRevisions(account, accountSecret)
+                                }
+                                result.onSuccess {
+                                    cloudBackupRevisions = it
+                                    if (selectedCloudBackupRevision !in it.map { revision -> revision.id }) {
+                                        selectedCloudBackupRevision = it.firstOrNull()?.id.orEmpty()
+                                    }
+                                    status = "Loaded ${it.size} encrypted cloud backup revision(s)."
+                                }.onFailure {
+                                    status = "Could not load cloud backup history: ${it.localizedMessage ?: "unknown error"}"
+                                }
+                                isBusy = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isBusy,
+                    type = NovaButtonType.SECONDARY
+                )
+                cloudBackupRevisions.forEach { revision ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RadioButton(
+                            selected = selectedCloudBackupRevision == revision.id,
+                            onClick = { selectedCloudBackupRevision = revision.id }
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(revision.id, color = colors.textPrimary, fontSize = 10.sp)
+                            Text("${revision.sizeBytes} bytes • ${revision.updatedAt}", color = colors.textTertiary, fontSize = 9.sp)
+                        }
+                    }
+                }
+                NovaButton(
+                    text = if (isBusy) "Downloading encrypted backup…" else "RESTORE SELECTED CLOUD REVISION",
+                    onClick = {
+                        if (cloudBackupEmail.isBlank() || cloudBackupPassword.length < 8) {
+                            status = "Enter Firebase account credentials first."
+                        } else if (selectedCloudBackupRevision.isBlank()) {
+                            status = "Select a cloud backup revision first."
+                        } else if (passphrase.length < SecureBackupCodec.MIN_PASSPHRASE_LENGTH) {
+                            status = "Enter the original backup passphrase before downloading a revision."
+                        } else {
+                            val account = cloudBackupEmail
+                            val accountSecret = cloudBackupPassword
+                            val revisionId = selectedCloudBackupRevision
+                            isBusy = true
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    FirebaseCloudVault(context.applicationContext)
+                                        .signInAndLoadStorageRevision(account, accountSecret, revisionId)
+                                }
+                                result.onSuccess { envelope ->
+                                    if (envelope.isNullOrBlank()) {
+                                        status = "The selected cloud backup revision no longer exists."
+                                    } else {
+                                        pendingImport = envelope
+                                        showRestoreConfirmation = true
+                                        status = "Cloud backup downloaded and decrypted. Confirm only after checking the restore contents."
+                                    }
+                                }.onFailure {
+                                    status = "Cloud backup download failed: ${it.localizedMessage ?: "unknown error"}"
+                                }
+                                isBusy = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isBusy && selectedCloudBackupRevision.isNotBlank(),
+                    type = NovaButtonType.SECONDARY
+                )
+            }
         }
 
         NovaGlassCard {
