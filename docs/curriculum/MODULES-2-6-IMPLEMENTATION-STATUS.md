@@ -14,8 +14,7 @@ Implemented in source:
 - Added regression test source for local failure/no-cloud fallback, opt-in gating, authorized free API routing and private document knowledge priority.
 
 Pending:
-- Connect the encrypted local knowledge/document retrieval path to the general conversational coordinator.
-- Validate the model import, LiteRT-LM backend selection and real-device memory/latency on target phones.
+- Validate encrypted document retrieval, citations, model import, LiteRT-LM backend selection and real-device memory/latency on target phones.
 
 ## Module 3 — Offline TTS
 
@@ -39,11 +38,13 @@ Implemented in source:
 - IndicTrans2 routes each request to a direction-specific local checkpoint: `en-indic`, `indic-en` or `indic-indic`.
 - Checkpoints load from local-only paths; remote model code and implicit downloads are not used.
 - Individual environment paths or a root folder with all three checkpoints are supported.
-- Missing direction-specific checkpoints fail closed with an actionable error.
+- Each direction now fails closed unless its folder contains `config.json` and at least one `.safetensors` weight file; symlinked checkpoint files are rejected.
+- Model loading uses `use_safetensors=True`, `local_files_only=True`, `eval()` and a lock around direction switching/inference.
+- Input length/NUL checks, language-code normalization, output-size cap and same-language identity handling are implemented.
 
 Pending:
 - Install the three licensed local IndicTrans2 checkpoints and verify all requested directions on the user's Windows hardware.
-- Android-native offline translation UI/runtime integration is not yet complete.
+- Android-native offline translation UI/runtime integration is not yet complete; the current Android catalog deliberately reports this capability as not integrated. A real Android tokenizer + model + preprocessing/postprocessing pipeline and model artifacts are still required.
 - Sanskrit/Marathi translation quality must be measured on held-out reviewed sentences.
 
 ## Module 5 — Marathi offline ASR
