@@ -4,6 +4,8 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.os.Handler
+import android.os.Looper
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import java.io.FileOutputStream
@@ -245,7 +247,7 @@ object OfflineShraddhaVoiceRuntime {
             track.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
                 override fun onMarkerReached(audioTrack: AudioTrack) { completed.countDown() }
                 override fun onPeriodicNotification(audioTrack: AudioTrack) = Unit
-            })
+            }, Handler(Looper.getMainLooper()))
             track.play()
             var offset = 0
             while (offset < samples.size) {
