@@ -1,6 +1,7 @@
 package `in`.shraddha.ai.link
 
 import org.json.JSONObject
+import java.net.URI
 
 /**
  * Versioned evidence envelope shared by Android and the Windows companion.
@@ -58,8 +59,16 @@ internal object RemoteActionEvidenceContract {
             recordId = raw.optString("record_id"),
             parentRecordId = raw.optString("parent_record_id")
         )
+        val approvedTarget = runCatching {
+            val uri = URI(evidence.targetApplication)
+            uri.scheme.equals("https", ignoreCase = true) &&
+                uri.host?.lowercase() in setOf("akkps.ngo", "www.akkps.ngo") &&
+                uri.userInfo == null && uri.port in setOf(-1, 443) &&
+                (uri.path == "/runner" || uri.path.startsWith("/runner/"))
+        }.getOrDefault(false)
         return evidence.takeIf {
-            it.actionId == expectedActionId && actionIdPattern.matches(it.actionId) &&
+            approvedTarget && it.source == "windows_browser_dom" &&
+                it.actionId == expectedActionId && actionIdPattern.matches(it.actionId) &&
                 it.actionKind == expectedActionKind && it.actionKind.length in 1..32 &&
                 it.targetApplication.length in 1..200 && it.targetWindow.length in 1..240 &&
                 it.source in allowedSources && it.kind in allowedKinds &&
