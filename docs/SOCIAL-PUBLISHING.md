@@ -28,11 +28,21 @@ The authenticated Social Publisher supports:
 - Mastodon API: text and bounded image/video status posts; visibility defaults to `unlisted`.
 - Bluesky AT Protocol: text posts using a dedicated app password.
 - X API v2: text posts up to 280 Unicode code points and bounded JPEG/PNG image posts using an OAuth 2.0 user access token with `tweet.write` and `media.write` permissions.
+- YouTube Data API v3: direct resumable video uploads from the dedicated YouTube Video Publisher screen. This is a separate user-initiated flow, not part of generic social scheduling.
 - LinkedIn Posts API: text posts using the configured member/organization author URN.
 - Facebook Pages: text, image and video posts.
 - Instagram professional accounts: Feed image, Reel, Story image and Story video publishing.
 
 Every publish request requires `confirmed: true` and `preview` exactly equal to `text`. The Android Social Publisher and voice tool require a final exact-preview confirmation before publishing. Voice publishing also requires an authenticated Firebase owner session and reuses a locally persisted request ID after uncertain outcomes. Platform credentials stay in backend environment secrets; never place them in the APK.
+
+## YouTube video uploads (direct Android flow)
+
+- Open Social Publisher and choose **Open YouTube Video Publisher**. The screen is wired to the dedicated `YouTubeVideoPublisher` client.
+- Select MP4, WebM or QuickTime video (maximum 20 GiB), enter the title/description/tags, choose `private`, `unlisted` or `public`, then provide a short-lived Google OAuth access token issued by a user-authorized OAuth flow with `https://www.googleapis.com/auth/youtube.upload` scope.
+- The token is held only in screen memory and cleared after the upload attempt; it is not saved to Android preferences or the backend. Never paste a Google API key or account password.
+- Upload uses YouTube's resumable API with 8 MiB chunks and validates the returned upload destination and acknowledged byte ranges. The initial privacy default is `private`.
+- A successful upload response means YouTube accepted the video; processing and final visibility must still be checked in YouTube Studio. If the network outcome is uncertain, inspect YouTube Studio before retrying. Do not blindly repeat the upload.
+- This flow is immediate/manual only. YouTube scheduling, OAuth login/refresh-token management, and YouTube analytics/comment management are not included.
 
 ## Backend environment
 
@@ -94,6 +104,6 @@ A due job is claimed before the provider call. Failed or ambiguous outcomes are 
 - LinkedIn text is limited to 3000 characters by this connector.
 - Telegram and Mastodon media uploads are bounded to 8 MiB by the backend.
 - Android Firebase Storage media selection allows up to 100 MiB for Meta media URLs; Meta's own format, duration, aspect-ratio, account and API limits still apply.
-- YouTube video upload, X video upload, comment/analytics management, editing/deleting published posts, and automatic browser login are not provided.
+- X video upload, comment/analytics management, editing/deleting published posts, and automatic browser login are not provided. YouTube video upload is available only through the separate direct resumable-upload screen described above; it is not available through generic scheduled publishing.
 - Android image/video shares are copied into the app-private inbox and can be explicitly attached from the Social Publisher. The user still chooses the destination platform, reviews the exact post/media and confirms publishing; the share receiver never publishes automatically.
 - Never automate social website logins or store a user's social account password. Use official APIs and dedicated tokens/app passwords only.
