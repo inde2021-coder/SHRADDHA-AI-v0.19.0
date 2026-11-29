@@ -49,7 +49,7 @@ def _visible_state_evidence_observation(page, before_state, after_state, summary
         "before_fingerprint": before_fingerprint,
         "after_fingerprint": after_fingerprint,
         "kind": str(kind or "VISIBLE_STATE_CHANGED"),
-        "target_application": urlparse(page.url).netloc,
+        "target_application": f"{urlparse(page.url).scheme}://{urlparse(page.url).netloc}{urlparse(page.url).path}",
         "target_window": str(page.title() or "")[:240],
         "state_summary": str(summary or "Visible target form state changed.")[:1000]
     }
@@ -1506,7 +1506,7 @@ class AkkpsBrowserOperator:
             # They bind this observation to the exact same Plot route but do not prove server persistence.
             "before_fingerprint": before_signature or "",
             "after_fingerprint": after_signature or "",
-            "target_application": urlparse(self.page.url).netloc,
+            "target_application": f"{urlparse(self.page.url).scheme}://{urlparse(self.page.url).netloc}{urlparse(self.page.url).path}",
             "target_window": str(self.page.title() or "")[:240],
             "polygon_persistence_verified": False,
             "outcome": "rendered_geometry_matches_before_and_after_reload" if fingerprint_matches else ("reopened_but_rendered_geometry_did_not_match" if before_signature else "reopened_but_no_comparable_polygon_fingerprint"),
