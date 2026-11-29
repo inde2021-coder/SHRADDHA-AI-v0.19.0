@@ -279,7 +279,7 @@ fun SocialPublishingScreen(navController: NavController) {
                         busy = true
                         scope.launch {
                             runCatching { SocialPublishingClient.disconnectXOAuth(context) }
-                                .onSuccess { xConnected = false; status = "X OAuth connection revoked and encrypted tokens deleted from the gateway." }
+                                .onSuccess { xConnected = false; status = "X disconnected; encrypted tokens deleted from the gateway. For provider-side revocation, remove Shraddha AI from your X account's connected apps." }
                                 .onFailure { status = "Could not disconnect X: " + (it.message ?: "unknown error") }
                             busy = false
                         }
