@@ -87,7 +87,12 @@ function socialScheduler() {
   const { db } = getSocialAdmin();
   return createSocialScheduler({
     collection: db.collection('socialScheduledPosts'),
-    publish: async body => publishSocialPost(body, validatePublishIntent(body))
+    publish: async (body, uid) => {
+      const publishEnv = body.platform === 'x'
+        ? { ...process.env, X_USER_ACCESS_TOKEN: await xOAuthManager().accessToken(uid) }
+        : process.env;
+      return publishSocialPost(body, validatePublishIntent(body), publishEnv);
+    }
   });
 }
 
