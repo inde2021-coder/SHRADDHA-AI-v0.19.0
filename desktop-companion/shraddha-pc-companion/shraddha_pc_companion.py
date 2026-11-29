@@ -106,8 +106,10 @@ async def send_e2e_message(ws, peer_keys: dict, session_id: str, sender_id: str,
                 "ciphertext": base64.b64encode(ciphertext).decode("ascii")}
     if kind == "file_transfer_chunk":
         envelope.update({"transferId": correlation, "index": index})
-    elif kind == "clipboard_payload":
+    elif kind in {"clipboard_payload", "task_handoff", "task_handoff_response", "translation_request", "translation_response"}:
         envelope.update({"requestId": correlation})
+        if kind == "data_share_payload":
+            envelope["category"] = category
     elif kind == "data_share_payload":
         envelope.update({"requestId": correlation, "category": category})
     else:
@@ -128,7 +130,7 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
     index = int(message.get("index", -1))
     if kind == "file_transfer_chunk":
         correlation = f"{transfer_id}:{index}"
-    elif kind in {"clipboard_payload", "data_share_payload"}:
+    elif kind in {"clipboard_payload", "data_share_payload", "task_handoff", "task_handoff_response", "translation_request", "translation_response"}:
         correlation = str(message.get("requestId", ""))
         if kind == "data_share_payload":
             correlation += "|" + str(message.get("category", ""))
@@ -157,6 +159,8 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
     elif kind == "data_share_payload":
         normalized.update({"type": "data_share_payload", "category": str(message.get("category", "")),
                            "requestId": str(message.get("requestId", ""))})
+    elif kind in {"task_handoff", "task_handoff_response"}:
+        normalized.update({"type": kind, "requestId": str(message.get("requestId", ""))})
     else:
         raise ValueError("Unsupported encrypted message kind")
     return normalized
@@ -1448,6 +1452,42 @@ async def run_once(args) -> None:
                     if phone_action_sent and message.get("fromDeviceId") == args.control_phone:
                         print("Android action result:", str(message.get("result", "no result"))[:1000])
                         break
+                elif kind == "task_handoff":
+                    if not encrypted_transport:
+                        print("Blocked plaintext task handoff; E2E encryption is mandatory.")
+                        continue
+                    sender_id = str(message.get("fromDeviceId", ""))
+                    task_id = str(message.get("requestId", ""))
+                    task = message.get("task")
+                    expires_at = task.get("expiresAt") if isinstance(task, dict) else None
+                    if (not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", task_id) or
+                        not isinstance(task, dict) or not isinstance(expires_at, (int, float)) or
+                        isinstance(expires_at, bool) or not time.time() * 1000 < expires_at <= time.time() * 1000 + 15 * 60_000 or
+                        not isinstance(task.get("title"), str) or not task["title"].strip() or
+                        not isinstance(task.get("description"), str) or not task["description"].strip()):
+                        print("Rejected expired or malformed task handoff.")
+                        continue
+                    steps = task.get("steps", [])
+                    if not isinstance(steps, list) or len(steps) > 12 or any(not isinstance(step, str) or len(step) > 300 for step in steps):
+                        print("Rejected malformed task steps.")
+                        continue
+                    summary = (f"Task from paired Android device {sender_id}:\\n"
+                               f"{task['title'][:120]}\\n{task['description'][:3000]}\\n" +
+                               "\\n".join(f"{i + 1}. {step}" for i, step in enumerate(steps)))
+                    accepted = await asyncio.to_thread(confirm, summary + "\\n\\nAccept this task handoff? No task will execute automatically.")
+                    await send_e2e_message(
+                        ws, peer_keys, session_id, device_id, sender_id,
+                        "task_handoff_response", task_id,
+                        {"accepted": bool(accepted), "note": "Reviewed and accepted" if accepted else "Declined by PC user"}
+                    )
+                    print("Task handoff", "accepted" if accepted else "declined", "by local PC user.")
+                elif kind == "task_handoff_response":
+                    if not encrypted_transport:
+                        print("Blocked plaintext task handoff response; E2E encryption is mandatory.")
+                        continue
+                    accepted = message.get("accepted") is True
+                    print("Android task handoff response:", "accepted" if accepted else "declined",
+                          str(message.get("note", ""))[:300])
                 elif kind == "data_share_request":
                     requester_id = str(message.get("fromDeviceId", ""))
                     category = str(message.get("category", ""))
