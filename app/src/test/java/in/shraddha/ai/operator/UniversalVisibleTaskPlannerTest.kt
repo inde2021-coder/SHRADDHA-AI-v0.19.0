@@ -60,6 +60,7 @@ class UniversalVisibleTaskPlannerTest {
         )
         assertNull(result.error)
         assertTrue(result.steps.last().explicitlyAuthorizedByUser)
+        assertEquals("Rahul", result.steps.last().requiredContextText)
     }
 
     @Test fun rejectsSendWithoutExplicitRecipientOrExactMessage() {
