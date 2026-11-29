@@ -53,7 +53,7 @@ py -3.12 -m venv .venv-language
 py -m pip install -r pc_companion/requirements-language.txt
 ```
 
-Configure local model paths before use. The ASR adapter currently allows Hindi, Marathi and English only. Translation allows Hindi, English and Marathi. IndicF5 synthesis allows Hindi and Marathi only and requires explicit permission from the reference-voice owner plus the exact reference transcript. Sanskrit and Pawari remain disabled in these PC adapters until the model artifacts, licenses and real-device quality are independently validated. The runtime never downloads or executes remote model code and never falls back to a cloud provider.
+Configure local model paths before use. The ASR adapter currently allows Hindi, Marathi and English only. Translation allows Hindi, English, Marathi and Sanskrit using three separate local IndicTrans2 checkpoints (English→Indic, Indic→English, Indic→Indic). IndicF5 synthesis allows Hindi and Marathi only and requires explicit permission from the reference-voice owner plus the exact reference transcript. Sanskrit and Pawari remain disabled in these PC adapters until the model artifacts, licenses and real-device quality are independently validated. The runtime never downloads or executes remote model code and never falls back to a cloud provider.
 
 Set model paths locally before starting the companion (never paste private model paths into a public issue):
 
