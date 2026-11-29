@@ -12,6 +12,16 @@ test('rejects empty and oversized speech text', () => {
   assert.throws(() => normalizeVoiceRequest({ text: 'x'.repeat(6001) }));
 });
 
+test('does not silently map unsupported Indic languages to English', () => {
+  for (const language of ['mr', 'sa', 'fr', '']) {
+    assert.throws(
+      () => normalizeVoiceRequest({ text: 'नमस्ते', language }),
+      /language must be hi or en/
+    );
+  }
+  assert.deepEqual(normalizeVoiceRequest({ text: 'Hello' }), { text: 'Hello', language: 'en' });
+});
+
 test('does not silently use a provider when custom voice is missing', async () => {
   await assert.rejects(() => synthesizeShraddhaPcm({ text: 'hello' }, {}, async () => {
     throw new Error('must not call upstream');
