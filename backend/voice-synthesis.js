@@ -3,7 +3,12 @@ export function normalizeVoiceRequest(body) {
   if (!body || typeof body.text !== 'string') throw new Error('text is required');
   const text = body.text.trim();
   if (!text || text.length > 6000) throw new Error('text must be 1-6000 characters');
-  const language = body.language === 'hi' ? 'hi' : 'en';
+  const language = body.language == null ? 'en' : body.language;
+  if (language !== 'hi' && language !== 'en') {
+    const error = new Error('language must be hi or en; unsupported languages are not silently mapped to English');
+    error.statusCode = 400;
+    throw error;
+  }
   return { text, language };
 }
 
