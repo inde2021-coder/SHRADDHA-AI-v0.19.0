@@ -4,6 +4,8 @@ import android.content.Context
 import `in`.shraddha.ai.brain.EncryptedFeatureStore
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
+import java.security.MessageDigest
 
 /**
  * Device-local recovery record for a YouTube resumable upload.
@@ -15,6 +17,7 @@ data class YouTubePendingUpload(
     val fileName: String,
     val mimeType: String,
     val totalBytes: Long,
+    val sha256: String,
     val title: String,
     val description: String,
     val privacyStatus: String,
@@ -31,6 +34,7 @@ class YouTubeUploadRecovery(context: Context) {
         require(record.fileName.matches(Regex("shraddha_youtube_[A-Za-z0-9_-]{1,80}\\.video"))) { "Invalid pending video filename." }
         require(record.mimeType in setOf("video/mp4", "video/webm", "video/quicktime")) { "Unsupported video type." }
         require(record.totalBytes in 1L..(20L * 1024L * 1024L * 1024L)) { "Invalid pending video size." }
+        require(record.sha256.matches(Regex("[a-f0-9]{64}"))) { "Invalid pending video fingerprint." }
         require(record.title.isNotBlank() && record.title.length <= 100) { "Invalid video title." }
         require(record.description.length <= 5000 && record.tags.size <= 30) { "Pending metadata exceeds limits." }
         val json = JSONObject().apply {
@@ -39,6 +43,7 @@ class YouTubeUploadRecovery(context: Context) {
             put("fileName", record.fileName)
             put("mimeType", record.mimeType)
             put("totalBytes", record.totalBytes)
+            put("sha256", record.sha256)
             put("title", record.title)
             put("description", record.description)
             put("privacyStatus", record.privacyStatus)
@@ -59,6 +64,7 @@ class YouTubeUploadRecovery(context: Context) {
             fileName = json.getString("fileName"),
             mimeType = json.getString("mimeType"),
             totalBytes = json.getLong("totalBytes"),
+            sha256 = json.getString("sha256"),
             title = json.getString("title"),
             description = json.getString("description"),
             privacyStatus = json.getString("privacyStatus"),
@@ -68,12 +74,39 @@ class YouTubeUploadRecovery(context: Context) {
             require(record.fileName.matches(Regex("shraddha_youtube_[A-Za-z0-9_-]{1,80}\\.video")))
             require(record.mimeType in setOf("video/mp4", "video/webm", "video/quicktime"))
             require(record.totalBytes > 0L)
+            require(record.sha256.matches(Regex("[a-f0-9]{64}")))
         }
     }
 
     fun pendingFile(record: YouTubePendingUpload): File? {
         val file = File(appContext.filesDir, record.fileName)
         return file.takeIf { it.isFile && it.canRead() && it.length() == record.totalBytes }
+    }
+
+    companion object {
+        /** Stream the source file into SHA-256 without loading the video into memory. */
+        fun fingerprint(file: File): String {
+            require(file.isFile && file.canRead() && file.length() > 0L) { "Original video is missing or unreadable." }
+            val digest = MessageDigest.getInstance("SHA-256")
+            FileInputStream(file).use { input ->
+                val buffer = ByteArray(256 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+
+        fun verifyFile(file: File, record: YouTubePendingUpload): Result<Unit> = runCatching {
+            require(file.isFile && file.canRead() && file.length() == record.totalBytes) {
+                "Original video is missing or its size has changed."
+            }
+            require(fingerprint(file) == record.sha256) {
+                "Original video content changed after the upload was started. Resume was blocked to avoid corrupting the YouTube upload."
+            }
+        }
     }
 
     fun clear(deleteVideo: Boolean = true): Boolean {
