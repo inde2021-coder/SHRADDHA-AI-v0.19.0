@@ -99,13 +99,13 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 
 - Manifest version 9 explicitly excludes Command Execution, Operator Action and Voice Tool action journals. Their in-flight/uncertain state is tied to the original device and current external app state; copying it to another device could misrepresent whether a call, message, form submission or other side effect already occurred.
 - These journals are not replayed by backup restore. Portable workflow checkpoints remain a separate section and restore their interrupted steps as failed/review-required.
-- Versions 1–8 remain accepted with the exact historical coverage lists.
+- Versions 1–9 remain accepted with the exact historical coverage lists.
 
 ## Module 7 — Backup & Restore (AKKPS verified common defaults)
 
 - Added the local AKKPS administrative defaults (district, block and tehsil) to the portable AKKPS backup section.
 - The adapter only accepts the three approved administrative labels and bounded plain-text values. Farmer identity, phone numbers, plot IDs, survey numbers and measurements are not part of this common-default record.
-- AKKPS portable section version 2 carries these defaults; version 1 remains restorable without them. The user-level coverage manifest is version 8.
+- AKKPS portable section version 2 carries these defaults; version 1 remains restorable without them. The user-level coverage manifest is version 10.
 - Added an Android instrumentation round-trip test through the encrypted user backup envelope. It has not been run.
 
 ## Module 7 — Backup & Restore (external media portability boundary)
@@ -130,14 +130,14 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 ## Module 7 — Backup & Restore (coverage manifest update)
 
 - The current coverage manifest is version 10 and includes assistant/user preferences, knowledge and memory stores, Personal Knowledge timeline/skills/routines, AKKPS plot data, the offline Main Brain task queue, device people/care/task records, the AKKPS Runner capability inventory and verified common defaults, and the previously documented project/operator/curriculum sections.
-- Manifest versions 1, 2 and 3 remain accepted with their original included-section lists; old backups without a manifest remain readable.
+- Manifest versions 1–9 remain accepted with their original included/excluded lists; old backups without a manifest remain readable.
 - Secrets, biometrics, Android Keystore keys, live capture/permission state, downloaded models/voice packs, external app data and paired-device secrets remain excluded.
 
 ## Module 7 — Backup & Restore (offline Main Brain queue coverage)
 
 - Added portable export/restore for the encrypted Main Brain dependency task queue. Queue contents are decrypted only in memory for the outer passphrase-encrypted backup; the Android Keystore key itself is never exported.
 - Restore validates task IDs, titles, priorities, payload limits, dependency uniqueness/graph constraints and queue bounds before mutating the local queue.
-- PENDING, RUNNING and FAILED tasks are converted to CANCELLED with an explicit restore-review reason; this prevents BackgroundTaskQueue from automatically re-enqueueing even previously failed provider-only council jobs after cross-device restore. Failed dependencies propagate to dependent pending tasks through the scheduler's restore policy.
+- PENDING, RUNNING and FAILED tasks are converted to CANCELLED with an explicit restore-review reason; this prevents BackgroundTaskQueue from automatically re-enqueueing even previously failed provider-only council jobs after cross-device restore.
 - Empty task-queue restore is now supported and covered by a JVM regression test.
 - The backup manager snapshots the previous queue for rollback. Android instrumentation coverage was added for a pending task round-trip and pending, running and failed task non-replay safety; tests have not been run.
 
