@@ -90,6 +90,11 @@ Blocked by required external inputs:
 Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physical microphone tests and model quality evaluation remain deferred until coding scope is complete. No test-pass, build-pass, merge or deployment claim is made here.
 
 
+## Module 7 — Backup & Restore (external media portability boundary)
+
+- Manifest version 7 explicitly excludes assistant avatar media, external source files, and Android content-URI permission grants. Personal Knowledge exports include the extracted text and source reference metadata, not the original external PDF/image file or its permission grant.
+- Versions 1–6 remain readable with their original exclusion list. The new manifest does not claim to transfer external media, model files, Android permissions, or a full device image.
+
 ## Module 7 — Backup & Restore (AKKPS Runner inventory)
 
 - Added the second encrypted AKKPS Runner inventory family, which records the inspected module/capability checklist separately from the observed-route inventory.
@@ -106,7 +111,7 @@ Per the agreed workflow, Android build, JVM/Python tests, emulator tests, physic
 
 ## Module 7 — Backup & Restore (coverage manifest update)
 
-- The current coverage manifest is version 6 and includes assistant/user preferences, knowledge and memory stores, Personal Knowledge timeline/skills/routines, AKKPS plot data, the offline Main Brain task queue, device people/care/task records, the AKKPS Runner capability inventory, and the previously documented project/operator/curriculum sections.
+- The current coverage manifest is version 7 and includes assistant/user preferences, knowledge and memory stores, Personal Knowledge timeline/skills/routines, AKKPS plot data, the offline Main Brain task queue, device people/care/task records, the AKKPS Runner capability inventory, and the previously documented project/operator/curriculum sections.
 - Manifest versions 1, 2 and 3 remain accepted with their original included-section lists; old backups without a manifest remain readable.
 - Secrets, biometrics, Android Keystore keys, live capture/permission state, downloaded models/voice packs, external app data and paired-device secrets remain excluded.
 
