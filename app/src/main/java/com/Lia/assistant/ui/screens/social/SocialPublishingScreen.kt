@@ -49,7 +49,7 @@ fun SocialPublishingScreen(navController: NavController) {
     val context = LocalContext.current
     val colors = LocalNovaColors.current
     val scope = rememberCoroutineScope()
-    val platforms = listOf("telegram", "mastodon", "bluesky", "linkedin", "facebook", "instagram")
+    val platforms = listOf("telegram", "mastodon", "bluesky", "linkedin", "facebook", "instagram", "x")
     var platform by remember { mutableStateOf("telegram") }
     var text by remember { mutableStateOf("") }
     var scheduledAt by remember { mutableStateOf(Instant.now().plusSeconds(3600).toString()) }
