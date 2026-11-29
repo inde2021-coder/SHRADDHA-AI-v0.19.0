@@ -115,8 +115,12 @@ def validate_csv(csv_path: Path, audio_dir: Path | None = None) -> dict:
 
             if audio_dir is not None and filename and Path(filename).name == filename:
                 audio_path = audio_dir / filename
-                if not audio_path.is_file():
+                if audio_path.is_symlink():
+                    issue(row_no, "AUDIO_SYMLINK", "Audio source must be a regular file, not a symbolic link.")
+                elif not audio_path.is_file():
                     issue(row_no, "AUDIO_MISSING", f"Audio file not found: {filename}")
+                elif audio_path.resolve().parent != audio_dir.resolve():
+                    issue(row_no, "AUDIO_PATH_ESCAPE", "Audio file resolves outside the approved source audio directory.")
                 else:
                     try:
                         with wave.open(str(audio_path), "rb") as wav:
