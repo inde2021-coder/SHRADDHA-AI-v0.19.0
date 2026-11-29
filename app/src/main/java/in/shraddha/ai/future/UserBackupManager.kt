@@ -152,7 +152,7 @@ class UserBackupManager(context: Context) {
         val schema = backup.optString("schema")
         require(schema in setOf("shraddha-backup-v2", "shraddha-backup-v3")) { "Unsupported backup schema" }
         val settings = backup.optJSONObject("settings") ?: JSONObject()
-        val assistantName = backup.optString("assistantName", "Shraddha AI").trim().take(60).ifBlank { "Shraddha AI" }
+        val assistantName = backup.optString("assistantName", "Shraddha AI").filterNot { it.isISOControl() }.trim().take(60).ifBlank { "Shraddha AI" }
         val userName = settings.optString("userName", "Friend").filterNot { it.isISOControl() }.trim().take(60).ifBlank { "Friend" }
         val themeMode = settings.optString("themeMode", "DARK").uppercase().takeIf { it in setOf("DARK", "LIGHT", "SYSTEM") } ?: "DARK"
         val orbStyle = settings.optString("orbStyle", "SATURN").uppercase().takeIf { it in setOf("SATURN", "CLASSIC", "ENERGY", "NEON", "AURA") } ?: "SATURN"
@@ -218,6 +218,9 @@ class UserBackupManager(context: Context) {
         require(project.length <= 50_000)
         if (project.isNotBlank()) JSONObject(project)
         val twin = backup.optJSONObject("digitalTwin") ?: JSONObject()
+        val twinName = twin.optString("name").filterNot { it.isISOControl() }.trim().take(80)
+        val twinLanguage = twin.optString("language", "Hindi").filterNot { it.isISOControl() }.trim().take(40).ifBlank { "Hindi" }
+        val twinStyle = twin.optString("style", "step-by-step").filterNot { it.isISOControl() }.trim().take(80).ifBlank { "step-by-step" }
         val taskRaw = backup.optString("tasks", "[]")
         require(taskRaw.length <= 100_000)
         val sourceTasks = JSONArray(taskRaw)
@@ -380,9 +383,9 @@ class UserBackupManager(context: Context) {
         if (project.isBlank()) projectEditor.remove("active_project") else projectEditor.putString("active_project", project)
         check(projectEditor.commit()) { "Could not restore project data" }
         check(app.getSharedPreferences("shraddha_digital_twin", Context.MODE_PRIVATE).edit()
-            .putString("name", twin.optString("name").take(80))
-            .putString("language", twin.optString("language", "Hindi").take(40))
-            .putString("style", twin.optString("style", "step-by-step").take(80)).commit()) { "Could not restore digital twin settings" }
+            .putString("name", twinName)
+            .putString("language", twinLanguage)
+            .putString("style", twinStyle).commit()) { "Could not restore digital twin settings" }
         check(app.getSharedPreferences("nova_prefs", Context.MODE_PRIVATE).edit()
             .putString(NovaPreferences.Keys.ASSISTANT_NAME, assistantName)
             .putString(NovaPreferences.Keys.USER_NAME, userName)
