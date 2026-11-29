@@ -64,6 +64,9 @@ class UserBackupManager(context: Context) {
                     .put("importedAt", document.importedAt))
             }
         }
+        require(documentsJson.toString().toByteArray(Charsets.UTF_8).size <= 900_000) {
+            "Imported Personal Knowledge documents exceed the backup size budget. Remove older or larger documents and retry."
+        }
         val payload = JSONObject()
             .put("schema", "shraddha-backup-v3")
             .put("settings", settings)
