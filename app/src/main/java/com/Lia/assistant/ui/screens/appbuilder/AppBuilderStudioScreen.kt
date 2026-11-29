@@ -25,22 +25,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
     var showCode by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val store = remember(context) { EncryptedFeatureStore(context.applicationContext) }
-    val jsonExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        val payload = encoded.getOrNull()
-        if (uri != null && payload != null) {
-            runCatching { context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(payload) } ?: error("Cannot write project file.") }
-                .onSuccess { status = "Project JSON exported." }
-                .onFailure { status = "Project export failed: ${it.message}" }
-        }
-    }
-    val sourceExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-kotlin")) { uri ->
-        val payload = generated.getOrNull()
-        if (uri != null && payload != null) {
-            runCatching { context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(payload) } ?: error("Cannot write Kotlin source.") }
-                .onSuccess { status = "Compose Kotlin source exported. Button actions still require app-specific implementation." }
-                .onFailure { status = "Source export failed: ${it.message}" }
-        }
-    }
+
 
     fun addComponent() {
         var next = components.size + 1
@@ -71,6 +56,22 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
     )
     val encoded = if (components.isNotEmpty()) AppBuilderProjectCodec.encode(project) else Result.failure(IllegalStateException("Add at least one component."))
     val generated = if (components.isNotEmpty()) AppBuilderProjectCodec.generateCompose(project) else Result.failure(IllegalStateException("Add at least one component."))
+    val jsonExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val payload = encoded.getOrNull()
+        if (uri != null && payload != null) {
+            runCatching { context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(payload) } ?: error("Cannot write project file.") }
+                .onSuccess { status = "Project JSON exported." }
+                .onFailure { status = "Project export failed: ${it.message}" }
+        }
+    }
+    val sourceExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-kotlin")) { uri ->
+        val payload = generated.getOrNull()
+        if (uri != null && payload != null) {
+            runCatching { context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(payload) } ?: error("Cannot write Kotlin source.") }
+                .onSuccess { status = "Compose Kotlin source exported. Button actions still require app-specific implementation." }
+                .onFailure { status = "Source export failed: ${it.message}" }
+        }
+    }
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Visual App Builder", style = MaterialTheme.typography.headlineSmall)
