@@ -407,7 +407,7 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
             self.assertFalse(preview["submitted"])
             with self.assertRaises(RuntimeError):
                 operator.preview({"Unknown Field": "x"})
-            with self.assertRaises(RuntimeError):
+            with self.assertRaises(ValueError):
                 operator.preview({"Password": "not-allowed"})
             with self.assertRaises(RuntimeError):
                 operator.preview({"Farmer Gender": "Unknown Option"})
