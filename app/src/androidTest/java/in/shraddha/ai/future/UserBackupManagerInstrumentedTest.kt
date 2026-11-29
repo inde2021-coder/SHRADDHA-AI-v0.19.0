@@ -9,6 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.Lia.assistant.data.NovaPreferences
 import `in`.shraddha.ai.brain.UnifiedMemoryRepository
+import `in`.shraddha.ai.operator.learning.WorkflowCheckpoint
+import `in`.shraddha.ai.operator.learning.WorkflowCheckpointStore
 
 class UserBackupManagerInstrumentedTest {
     @Test
@@ -21,6 +23,8 @@ class UserBackupManagerInstrumentedTest {
         val memory = UnifiedMemoryRepository(context)
         val oldMemoryValue = memory.listLocalRecords().getOrThrow()
             .firstOrNull { it.key == "backup_roundtrip_test" }?.value
+        val checkpointStore = WorkflowCheckpointStore(context)
+        val oldCheckpoint = checkpointStore.getResult("com.example.backup", "roundtrip").getOrThrow()
         try {
             nova.edit().putString(
                 NovaPreferences.Keys.USER_NAME,
@@ -28,6 +32,17 @@ class UserBackupManagerInstrumentedTest {
             ).commit()
             planner.edit().putString("tasks", planner.getString("tasks", "[]") ?: "[]").commit()
             memory.save("backup_roundtrip_test", "saved local timeline value").getOrThrow()
+            check(checkpointStore.save(WorkflowCheckpoint(
+                packageName = "com.example.backup",
+                workflowName = "roundtrip",
+                workflowHash = "a".repeat(64),
+                nextStep = 0,
+                totalSteps = 1,
+                state = "EXECUTING",
+                expectedText = "Saved successfully",
+                beforeScreenFingerprint = "before-screen",
+                expectedTextAbsentBefore = true
+            )))
             val envelope = UserBackupManager(context).export("correct horse battery".toCharArray())
             nova.edit()
                 .putBoolean(NovaPreferences.Keys.VOICE_SESSION_ENABLED, true)
@@ -36,6 +51,7 @@ class UserBackupManagerInstrumentedTest {
                 .commit()
             planner.edit().putString("tasks", "[]").commit()
             memory.save("backup_roundtrip_test", "temporary local value").getOrThrow()
+            checkpointStore.clear("com.example.backup", "roundtrip")
 
             val restored = UserBackupManager(context).restore(
                 envelope,
@@ -51,9 +67,17 @@ class UserBackupManagerInstrumentedTest {
                 "saved local timeline value",
                 memory.load("backup_roundtrip_test").getOrThrow().value
             )
+            val restoredCheckpoint = checkpointStore.getResult("com.example.backup", "roundtrip").getOrThrow()
+                ?: error("Backed-up workflow checkpoint was not restored")
+            assertEquals("FAILED", restoredCheckpoint.state)
+            assertEquals("", restoredCheckpoint.expectedText)
+            assertEquals("", restoredCheckpoint.beforeScreenFingerprint)
+            assertEquals(false, restoredCheckpoint.expectedTextAbsentBefore)
         } finally {
             if (oldMemoryValue == null) memory.delete("backup_roundtrip_test").getOrThrow()
             else memory.save("backup_roundtrip_test", oldMemoryValue).getOrThrow()
+            if (oldCheckpoint == null) checkpointStore.clear("com.example.backup", "roundtrip")
+            else check(checkpointStore.save(oldCheckpoint))
             restorePreferences(nova, oldNova)
             restorePreferences(planner, oldPlanner)
             runCatching { ReminderBootReceiver.restore(context) }
