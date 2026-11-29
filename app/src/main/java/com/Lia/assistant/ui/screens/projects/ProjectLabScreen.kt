@@ -181,12 +181,6 @@ fun ProjectLabScreen(navController: NavController) {
         )
 
         NovaButton(
-            text = "Open Visual App Builder",
-            onClick = { navController.navigate("app_builder") },
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        NovaButton(
             text = "OPEN VISUAL APP BUILDER",
             onClick = { navController.navigate("app_builder") },
             modifier = Modifier.fillMaxWidth(),
