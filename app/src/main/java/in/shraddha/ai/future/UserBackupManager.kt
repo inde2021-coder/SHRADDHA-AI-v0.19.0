@@ -117,15 +117,9 @@ class UserBackupManager(context: Context) {
                 put(JSONObject().put("key", key).put("value", value))
             }
         }
-        require(personalMemoryJson.toString().toByteArray(Charsets.UTF_8).size <= 300_000) {
-            "Personal memory records exceed the backup size budget."
-        }
-        require(appProfilesJson.toString().toByteArray(Charsets.UTF_8).size <= 350_000) {
-            "Learned app profiles exceed the backup size budget. Remove unused profiles and retry."
-        }
-        require(documentsJson.toString().toByteArray(Charsets.UTF_8).size <= 900_000) {
-            "Imported Personal Knowledge documents exceed the backup size budget. Remove older or larger documents and retry."
-        }
+        requireJsonSize(personalMemoryJson.toString(), 300_000, "Personal memory records exceed the backup size budget.")
+        requireJsonSize(appProfilesJson.toString(), 350_000, "Learned app profiles exceed the backup size budget. Remove unused profiles and retry.")
+        requireJsonSize(documentsJson.toString(), 900_000, "Imported Personal Knowledge documents exceed the backup size budget. Remove older or larger documents and retry.")
         val payload = JSONObject()
             .put("schema", "shraddha-backup-v3")
             .put("settings", settings)
@@ -521,6 +515,15 @@ class UserBackupManager(context: Context) {
             )
         }
     }
+    private fun requireJsonSize(value: String, maxBytes: Int, message: String) {
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        try {
+            require(bytes.size <= maxBytes) { message }
+        } finally {
+            bytes.fill(0)
+        }
+    }
+
     /** Keeps complete, newest audit rows; never truncates a row into an unrestorable backup. */
     private fun boundAuditExport(raw: String, maxChars: Int = 80_000): String {
         if (raw.length <= maxChars) return raw
