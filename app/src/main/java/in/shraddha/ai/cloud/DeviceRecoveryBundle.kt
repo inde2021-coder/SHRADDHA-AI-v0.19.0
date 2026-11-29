@@ -1,6 +1,7 @@
 package `in`.shraddha.ai.cloud
 
 import android.content.Context
+import com.Lia.assistant.voice.VoiceSessionManager
 import `in`.shraddha.ai.brain.EncryptedFeatureStore
 import `in`.shraddha.ai.brain.SecureMemoryVault
 import `in`.shraddha.ai.operator.learning.AppTrainingProfile
@@ -134,6 +135,8 @@ object DeviceRecoveryBundle {
         val oldGraphPrefs = graphPrefs.all.toMap()
 
         try {
+            // Recovery must not leave an old live microphone session running against replaced state.
+            VoiceSessionManager.stop()
             store.replaceAllWithPrefixes(parsed.records, prefixes).getOrThrow()
             check(writeProject(projectPrefs, parsed.activeProject)) { "Could not restore active project preferences" }
             check(writeTwin(twinPrefs, parsed.digitalTwin)) { "Could not restore digital twin preferences" }
