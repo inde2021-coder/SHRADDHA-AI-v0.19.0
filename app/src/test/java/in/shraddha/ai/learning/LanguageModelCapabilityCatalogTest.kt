@@ -17,8 +17,8 @@ class LanguageModelCapabilityCatalogTest {
             assertEquals(LanguageModelCapabilityCatalog.State.CANDIDATE_NOT_INTEGRATED, item.translationState)
         }
     }
-    @Test fun marathiRemainsBlockedUntilModelChecksumIsPinned() {
-        assertEquals(LanguageModelCapabilityCatalog.State.CHECKSUM_BLOCKED, requireNotNull(LanguageModelCapabilityCatalog.get("mr")).asrState)
+    @Test fun marathiAsrIsDownloadableBecauseBothArtifactDigestsArePinned() {
+        assertEquals(LanguageModelCapabilityCatalog.State.READY_TO_DOWNLOAD, requireNotNull(LanguageModelCapabilityCatalog.get("mr")).asrState)
     }
     @Test fun pawariNeverClaimsSupportWithoutCommunityDatasetAndReview() {
         val item = requireNotNull(LanguageModelCapabilityCatalog.get("pav"))
