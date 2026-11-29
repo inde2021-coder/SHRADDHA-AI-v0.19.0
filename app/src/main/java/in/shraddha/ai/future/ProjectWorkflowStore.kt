@@ -33,6 +33,57 @@ class ProjectWorkflowStore(context: Context) {
         }
     }
 
+    /** Exports every durable workflow checkpoint without replaying interrupted work. */
+    @Synchronized
+    fun exportForBackup(): Result<List<ProjectWorkflowSnapshot>> = runCatching {
+        store.getAllWithPrefixes(setOf("project_workflow_")).getOrThrow()
+            .toSortedMap()
+            .values
+            .filter { it.isNotBlank() }
+            .map { decode(it) }
+            .map { snapshot ->
+                if (snapshot.state == ProjectWorkflowState.RUNNING) snapshot.copy(
+                    state = ProjectWorkflowState.PAUSED,
+                    updatedAt = System.currentTimeMillis(),
+                    message = "Recovered from backup. Review the last checkpoint before resuming; no action was replayed.",
+                    revision = snapshot.revision + 1
+                ) else snapshot
+            }
+    }
+
+    /** Replaces the workflow journal atomically; RUNNING records are always restored as PAUSED. */
+    @Synchronized
+    fun restoreFromBackup(snapshots: List<ProjectWorkflowSnapshot>): Result<Unit> = runCatching {
+        require(snapshots.size <= 20) { "Backup contains too many Project Lab workflow checkpoints." }
+        require(snapshots.map { it.projectId }.distinct().size == snapshots.size) {
+            "Backup contains duplicate Project Lab workflow IDs."
+        }
+        val safeSnapshots = snapshots.map { snapshot ->
+            validateId(snapshot.projectId)
+            require(snapshot.updatedAt > 0L && snapshot.revision >= 1L)
+            require(snapshot.completedMilestoneIds.distinct().size == snapshot.completedMilestoneIds.size &&
+                snapshot.completedMilestoneIds.all { it.matches(MILESTONE_ID) })
+            require(snapshot.currentMilestoneId == null || snapshot.currentMilestoneId.matches(MILESTONE_ID))
+            if (snapshot.state == ProjectWorkflowState.RUNNING) snapshot.copy(
+                state = ProjectWorkflowState.PAUSED,
+                message = "Restored from backup. Review the last checkpoint before resuming; no action was replayed."
+            ) else snapshot
+        }
+        val values = linkedMapOf<String, String>()
+        safeSnapshots.forEach { snapshot ->
+            values[key(snapshot.projectId)] = JSONObject()
+                .put("schema", 1).put("projectId", snapshot.projectId)
+                .put("state", snapshot.state.name)
+                .put("currentMilestoneId", snapshot.currentMilestoneId ?: JSONObject.NULL)
+                .put("completed", JSONArray(snapshot.completedMilestoneIds))
+                .put("updatedAt", snapshot.updatedAt)
+                .put("message", snapshot.message.take(1000))
+                .put("revision", snapshot.revision).toString()
+        }
+        val oldKeys = store.getAllWithPrefixes(setOf("project_workflow_")).getOrThrow().keys
+        store.putAllAndRemove(values, oldKeys - values.keys).getOrThrow()
+    }
+
     @Synchronized fun start(plan: ProjectPlan): Result<ProjectWorkflowSnapshot> = runCatching {
         validatePlan(plan)
         val previous = load(plan.id).getOrThrow()
