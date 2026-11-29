@@ -7,6 +7,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/**
+ * Process-wide bootstrap for Shraddha AI.
+ * The historical class/package name remains for manifest compatibility.
+ */
 class LiaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
@@ -26,9 +30,10 @@ class LiaApplication : Application() {
             try {
                 val sdf = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US)
                 val timestamp = sdf.format(Date())
-                val crashFile = File(getExternalFilesDir(null), "crash_$timestamp.txt")
+                val crashDirectory = getExternalFilesDir(null) ?: filesDir
+                val crashFile = File(crashDirectory, "crash_$timestamp.txt")
                 crashFile.writeText(buildString {
-                    appendLine("=== Lia AI Crash Report ===")
+                    appendLine("=== Shraddha AI Crash Report ===")
                     appendLine("Thread: ${thread.name}")
                     appendLine("Exception: ${throwable::class.qualifiedName}")
                     appendLine("Message: ${throwable.message}")
