@@ -92,9 +92,9 @@ internal object BackupCoverageManifest {
         }
         val expectedIncluded = when (version) {
             LEGACY_VERSION -> versionOneIncluded
-            PREVIOUS_VERSION -> versionSevenIncluded
-            VERSION_NINE -> versionSevenIncluded
-            VERSION_EIGHT -> versionSevenIncluded
+            PREVIOUS_VERSION -> included
+            VERSION_NINE -> included
+            VERSION_EIGHT -> included
             VERSION_SEVEN -> versionSevenIncluded
             VERSION_SIX -> versionSevenIncluded
             VERSION_FIVE -> versionFiveIncluded
