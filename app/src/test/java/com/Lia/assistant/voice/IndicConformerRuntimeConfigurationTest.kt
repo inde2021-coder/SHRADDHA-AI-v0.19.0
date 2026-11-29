@@ -1,6 +1,5 @@
 package com.Lia.assistant.voice
 
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -10,7 +9,7 @@ class IndicConformerRuntimeConfigurationTest {
         assertTrue(IndicConformerRuntime.canDownload(IndicConformerRuntime.Language.SANSKRIT))
     }
 
-    @Test fun unverifiedMarathiArtifactRemainsBlocked() {
-        assertFalse(IndicConformerRuntime.canDownload(IndicConformerRuntime.Language.MARATHI))
+    @Test fun MarathiModelAndTokenizerHavePinnedDigests() {
+        assertTrue(IndicConformerRuntime.canDownload(IndicConformerRuntime.Language.MARATHI))
     }
 }
