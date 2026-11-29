@@ -567,6 +567,17 @@ object DeviceLinkManager {
         }
     }
 
+    fun hasPendingVoiceSocialRequest(context: Context, platform: String, exactText: String): Boolean {
+        if (platform.isBlank() || exactText.isBlank()) return false
+        val fingerprint = MessageDigest.getInstance("SHA-256")
+            .digest((platform.trim().lowercase() + "\u0000" + exactText).toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
+        val preferences = context.applicationContext.getSharedPreferences(
+            "social_publish_replay_guard", android.content.Context.MODE_PRIVATE
+        )
+        return !preferences.getString("voice_request_$fingerprint", null).isNullOrBlank()
+    }
+
     /** Explicit user-reviewed recovery for a voice post whose provider outcome was uncertain. */
     fun clearUncertainVoiceSocialRequest(
         context: Context, platform: String, exactText: String, userConfirmedAccountInspection: Boolean
