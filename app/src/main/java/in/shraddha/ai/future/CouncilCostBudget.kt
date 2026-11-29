@@ -88,7 +88,9 @@ object CouncilCostBudget {
         if (limit <= 0.0) return
         val month = YearMonth.now(ZoneOffset.UTC).toString()
         if (p.getString(KEY_MONTH, null) != month) {
-            p.edit().putString(KEY_MONTH, month).putString(KEY_SPEND, "0.0").putBoolean(KEY_UNKNOWN, false).commit()
+            check(p.edit().putString(KEY_MONTH, month).putString(KEY_SPEND, "0.0").putBoolean(KEY_UNKNOWN, false).commit()) {
+                "Could not initialize monthly API budget state."
+            }
         }
         val prices = JSONArray(p.getString(KEY_PRICES, "[]") ?: "[]")
         val price = (0 until prices.length()).map { prices.getJSONObject(it) }.firstOrNull {
