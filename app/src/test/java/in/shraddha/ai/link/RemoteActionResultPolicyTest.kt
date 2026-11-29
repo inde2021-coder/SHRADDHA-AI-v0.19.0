@@ -30,7 +30,6 @@ class RemoteActionResultPolicyTest {
             evidenceAccepted = false,
             companionResult = "Action completed.",
             reportedOutcome = "SUCCESS",
-            requestedAutomaticRetry = true
         )
         assertFalse(missingEvidence.success)
         assertEquals("REVIEW_REQUIRED", missingEvidence.outcome)
