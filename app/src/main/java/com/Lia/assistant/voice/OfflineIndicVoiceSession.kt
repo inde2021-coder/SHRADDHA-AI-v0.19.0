@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import `in`.shraddha.ai.brain.LocalOfflineLlm
 import `in`.shraddha.ai.brain.PersistentChatMemory
+import `in`.shraddha.ai.brain.OfflineCommandEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -99,6 +100,17 @@ class OfflineIndicVoiceSession(
                 }
                 onTranscript(transcript)
                 PersistentChatMemory.record(context, "User", transcript)
+                // Resolve deterministic Hindi/Sanskrit/English intents before invoking the
+                // local LLM. This produces a proposal only; privileged actions still require
+                // the existing confirmation/operator flow and are never executed here.
+                val commandProposal = OfflineCommandEngine.recognize(transcript)
+                if (commandProposal != null) {
+                    val proposalText = "ऑफलाइन कमांड पहचानी गई: ${commandProposal.summary}. इसे चलाने से पहले स्पष्ट अनुमति और पुष्टि आवश्यक है।"
+                    PersistentChatMemory.record(context, "Assistant", proposalText)
+                    onBrainResponse(proposalText)
+                    onStatus("Offline command recognized • confirmation required")
+                    return@launch
+                }
                 val modelPath = context.getSharedPreferences(MODEL_PREFS, Context.MODE_PRIVATE)
                     .getString(MODEL_PATH_KEY, "").orEmpty()
                 if (modelPath.isBlank() || !File(modelPath).isFile) {
