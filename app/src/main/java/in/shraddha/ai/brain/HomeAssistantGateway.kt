@@ -139,13 +139,19 @@ class HomeAssistantGateway(context: Context) {
             }
         })
         socketRef.set(socket)
-        if (!done.await(18, WaitTimeUnit.SECONDS)) {
+        try {
+            if (!done.await(18, WaitTimeUnit.SECONDS)) {
+                error("Matter device discovery timed out. Check Home Assistant WebSocket access.")
+            }
+            failure.get()?.let { throw it }
+            found.get()
+        } finally {
+            // Always release the WebSocket and its dedicated executor, including timeout/error paths.
             socketRef.get()?.cancel()
-            error("Matter device discovery timed out. Check Home Assistant WebSocket access.")
+            clientForSocket.dispatcher.cancelAll()
+            clientForSocket.connectionPool.evictAll()
+            clientForSocket.dispatcher.executorService.shutdown()
         }
-        clientForSocket.dispatcher.executorService.shutdown()
-        failure.get()?.let { throw it }
-        found.get()
     }
 
     /** Every call is a specific allowlisted service and requires a fresh explicit confirmation. */
