@@ -32,7 +32,7 @@ export function createDurableMessageReplayGuard({ collection, now = () => Date.n
         state: ['pending', 'sent', 'failed', 'unknown'].includes(data.state) ? data.state : 'unknown',
         providerStatus: typeof data.providerStatus === 'string' ? data.providerStatus : '',
         providerErrorCode: typeof data.providerErrorCode === 'string' ? data.providerErrorCode : '',
-        updatedAt: safeDate(data.updatedAt)
+        updatedAt: safeDate(data.providerStatusUpdatedAt) || safeDate(data.updatedAt)
       };
     },
 
