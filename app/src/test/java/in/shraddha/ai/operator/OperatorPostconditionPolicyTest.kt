@@ -145,13 +145,14 @@ class OperatorPostconditionPolicyTest {
             OperatorActionType.CLICK_TEXT,
             target = "Send",
             expectedVisibleText = "Hello Rahul",
-            explicitlyAuthorizedByUser = true
+            explicitlyAuthorizedByUser = true,
+            requiredContextText = "Rahul"
         )
         assertFalse(OperatorPostconditionPolicy.verify(step, before, after))
     }
 
     @Test fun duplicateVisibleCopiesCannotVerifyMessageDelivery() {
-        val before = snapshot(element("Send", Rect(0, 0, 80, 40), clickable = true))
+        val before = snapshot(element("Rahul", Rect(10, 10, 160, 50)), element("Send", Rect(0, 0, 80, 40), clickable = true))
         val after = snapshot(
             element("Rahul", Rect(10, 10, 160, 50)),
             element("Hello Rahul", Rect(0, 200, 300, 250)),
