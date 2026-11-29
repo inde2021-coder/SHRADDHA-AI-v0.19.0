@@ -3,7 +3,6 @@ package `in`.shraddha.ai.future
 import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class BackgroundTaskQueueIdTest {
@@ -23,8 +22,8 @@ class BackgroundTaskQueueIdTest {
     }
 
     @Test fun differentTaskIdsProduceDifferentWorkManagerIds() {
-        val first = UUID.randomUUID()
-        val second = UUID.randomUUID()
+        val first = UUID.fromString("11111111-2222-4333-8444-555555555555")
+        val second = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
 
         val firstWorkId = BackgroundTaskQueue.workIdFromSchedulerTaskId(
             BackgroundTaskQueue.schedulerTaskId(first)
@@ -35,6 +34,6 @@ class BackgroundTaskQueueIdTest {
 
         assertEquals(first, firstWorkId)
         assertEquals(second, secondWorkId)
-        assertNotEquals(firstWorkId, secondWorkId)
+        assertEquals(false, firstWorkId == secondWorkId)
     }
 }
