@@ -113,7 +113,7 @@ object Cad3dExport {
     }
 
     fun importObj(file: File, modelName: String = file.nameWithoutExtension): Result<CadMesh> = runCatching {
-        require(file.isFile && file.length() in 1..MAX_OUTPUT_BYTES) { "OBJ file is missing, empty or too large." }
+        require(file.isFile && file.length() in 1L..MAX_OUTPUT_BYTES) { "OBJ file is missing, empty or too large." }
         parseObj(file.readText(StandardCharsets.UTF_8), modelName).getOrThrow()
     }
 
