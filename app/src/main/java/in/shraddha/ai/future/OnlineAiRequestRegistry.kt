@@ -29,6 +29,19 @@ object OnlineAiRequestRegistry {
         }
     }
 
+    /**
+     * Consent persistence and request registration share one lock. This prevents a new
+     * request from registering after revocation has committed but before cancellation.
+     */
+    fun updateConsent(context: Context, allowed: Boolean): Boolean = synchronized(lock) {
+        val saved = OnlineAiConsent.persistAllowed(context.applicationContext, allowed)
+        if (saved && !allowed) {
+            active.toList().forEach { runCatching { it.cancel() } }
+            active.clear()
+        }
+        saved
+    }
+
     fun cancelAll() {
         synchronized(lock) {
             active.toList().forEach { runCatching { it.cancel() } }
