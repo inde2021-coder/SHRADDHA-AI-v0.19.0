@@ -86,7 +86,7 @@ fun CommunicationHubScreen(navController: NavController) {
                 }
                 NovaButton(
                     text = "OPEN FINAL MESSAGE REVIEW",
-                    enabled = confirmed && recipient.trim().matches(Regex("^\\\\+[1-9][0-9]{7,14}$")) && message.isNotBlank(),
+                    enabled = confirmed && recipient.trim().matches(Regex("^\\+[1-9][0-9]{7,14}$")) && message.isNotBlank(),
                     onClick = {
                         if (!confirmed) return@NovaButton
                         val review = Intent(context, MessageReviewActivity::class.java).apply {
@@ -105,7 +105,7 @@ fun CommunicationHubScreen(navController: NavController) {
                 )
                 Text(status, color = colors.textSecondary)
                 Text(
-                    "Final review uses the one-time approval and Firebase-authenticated provider gateway. Delivery may depend on Twilio credentials, WhatsApp templates and recipient messaging window. WhatsApp delivery may also depend on approved templates and the recipient's messaging window.",
+                    "Final review uses one-time approval and the Firebase-authenticated provider gateway. Delivery depends on configured Twilio credentials and, for WhatsApp, approved templates and the recipient messaging window.",
                     color = colors.textSecondary
                 )
             }
