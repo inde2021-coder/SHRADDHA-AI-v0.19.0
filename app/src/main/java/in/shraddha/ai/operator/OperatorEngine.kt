@@ -203,7 +203,9 @@ class OperatorEngine(
             OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD ->
                 step.expectedVisibleText.isNotBlank() &&
                     OperatorPostconditionPolicy.verify(step, before, after)
-            OperatorActionType.BACK, OperatorActionType.HOME -> screenChanged
+            OperatorActionType.BACK, OperatorActionType.HOME ->
+                step.expectedVisibleText.isNotBlank() &&
+                    OperatorPostconditionPolicy.verify(step, before, after)
         }
         if (!actionVerified) {
             emit(OperatorEvent(OperatorTaskState.FAILED,
