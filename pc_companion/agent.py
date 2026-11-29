@@ -836,9 +836,11 @@ class PcCompanionApp:
             aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|remote_action_result|{action_id}".encode("utf-8")
             plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
             result = json.loads(plain.decode("utf-8"))
-            if not remote_action_result_kind_matches(result, action_kind):
-                raise ValueError("Encrypted action result kind does not match its authenticated envelope.")
-            self.status_var.set(f"Android {action_kind}: {str(result.get('result', 'No result'))[:220]}")
+            from protocol import valid_phone_remote_action_result
+            if not valid_phone_remote_action_result(result, action_kind):
+                raise ValueError("Encrypted Android action result failed its authenticated payload contract.")
+            outcome = "reported success" if result["ok"] else "reported failure"
+            self.status_var.set(f"Android {action_kind}: {outcome} — {result['result'][:220]}")
         except Exception as exc:
             self.status_var.set(f"Could not verify Android action result: {str(exc)[:120]}")
 
