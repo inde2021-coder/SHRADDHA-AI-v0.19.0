@@ -74,6 +74,12 @@ async function authorizedSocialPublisherUid(req) {
   return assertSocialPublisherOwner(uid, process.env.SOCIAL_PUBLISHER_OWNER_UID || '');
 }
 
+async function authorizedMessageSenderUid(req) {
+  const uid = await authenticatedFirebaseUid(req);
+  const configuredOwner = process.env.MESSAGE_SENDER_OWNER_UID || process.env.SOCIAL_PUBLISHER_OWNER_UID || '';
+  return assertSocialPublisherOwner(uid, configuredOwner);
+}
+
 
 
 function socialScheduler() {
@@ -350,6 +356,9 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, revoked: targetId });
     }
     if (req.method === 'POST' && req.url === '/api/messages/send') {
+      if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+      try { await authorizedMessageSenderUid(req); }
+      catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Message sender authorization failed').slice(0, 240) }); }
       const body = await readBody(req, 16 * 1024);
       let intent;
       try { intent = validateMessageSendIntent(body); }
