@@ -521,7 +521,7 @@ class WorkAgentActivity : AppCompatActivity() {
         persistTrackedBackgroundTasks()
     }
 
-    /** Queues multiple durable jobs; each remains independently observable and cancellable. */
+    /** Queues multiple durable jobs; each is independently observed and the latest can be stopped. */
     private fun queueBackgroundTask() {
         val task = input.text.toString().trim().ifBlank { history.lastOrNull { it.isUser }?.text.orEmpty() }
         if (task.isBlank()) {
