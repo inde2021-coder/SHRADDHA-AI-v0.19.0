@@ -13,6 +13,7 @@ import { validatePublishIntent, assertSocialPublisherOwner } from './social-publ
 import { validateMessageSendIntent } from './message-send-policy.js';
 import { createDurableMessageReplayGuard } from './message-send-store.js';
 import { publishSocialPost } from './social-publisher.js';
+import { isValidSocialPublishRequestId, socialPublishFingerprint } from './social-publish-replay.js';
 import { createSocialScheduler } from './social-scheduler.js';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
@@ -451,14 +452,10 @@ const server = http.createServer(async (req, res) => {
       try { intent = validatePublishIntent(body); }
       catch (error) { return json(res, 400, { error: error.message }); }
       const requestId = typeof body.requestId === 'string' ? body.requestId : '';
-      if (!/^[A-Za-z0-9_-]{16,80}$/.test(requestId)) {
+      if (!isValidSocialPublishRequestId(requestId)) {
         return json(res, 400, { error: 'A unique requestId is required for duplicate-safe social publishing.' });
       }
-      const fingerprint = createHash('sha256').update(JSON.stringify({
-        platform: intent.platform, text: intent.text, mediaKind: intent.mediaKind || null,
-        mediaUrl: intent.mediaUrl || null, mediaBase64: body.mediaBase64 || null,
-        mimeType: body.mimeType || null, fileName: body.fileName || null
-      })).digest('hex');
+      const fingerprint = socialPublishFingerprint(intent, body);
       let replayGuard;
       try {
         const { db } = getSocialAdmin();
