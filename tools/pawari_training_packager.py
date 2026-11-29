@@ -80,13 +80,25 @@ def package_training_data(csv_path: Path, audio_dir: Path, output_dir: Path) -> 
                 }
                 manifest.write(json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n")
         checksum_path.write_text("\n".join(checksums) + ("\n" if checksums else ""), encoding="utf-8")
+        eligible_speakers_by_split = {
+            split: len({row["speaker_id"].strip() for row in selected if row["dataset_split"].strip().lower() == split})
+            for split in ("train", "dev", "test")
+        }
+        training_blockers = []
+        if not report["collection_minimum_met"]:
+            training_blockers.append("At least 100 dual-reviewed, consented eligible utterances are required in each district profile.")
+        missing_splits = [split for split, count in eligible_speakers_by_split.items() if count == 0]
+        if missing_splits:
+            training_blockers.append("Eligible speaker-disjoint records are missing from splits: " + ", ".join(missing_splits))
         package_summary = {
             "records_packaged": len(selected),
             "eligible_profile_counts": report["eligible_profile_counts"],
             "split_speaker_counts": report["split_speaker_counts"],
             "collection_minimum_met": report["collection_minimum_met"],
             "speaker_split_coverage": report["speaker_split_coverage"],
-            "model_training_allowed": bool(selected),
+            "eligible_speaker_counts_by_split": eligible_speakers_by_split,
+            "model_training_allowed": bool(selected) and not training_blockers,
+            "training_blockers": training_blockers,
             "model_release_allowed": False,
             "release_blocker": "Community sign-off, dataset licence review and held-out native-speaker evaluation are still mandatory.",
             "source_validation": {"ok": report["ok"], "rows": report["rows"], "warnings": report["warnings"]},
