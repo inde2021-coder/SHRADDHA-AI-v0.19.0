@@ -115,10 +115,14 @@ class OfflineIndicVoiceSession(
                 onBrainResponse(answer)
                 // Offline recognition and reasoning remain local. Speak only with an explicitly
                 // installed local Shraddha/Piper voice pack; never fall back to Android or cloud TTS.
-                val voiceLanguage = when (language) {
-                    IndicConformerRuntime.Language.HINDI -> OfflineShraddhaVoiceRuntime.Language.HINDI
-                    IndicConformerRuntime.Language.MARATHI,
-                    IndicConformerRuntime.Language.SANSKRIT -> null
+                val latinLetters = answer.count { it in 'A'..'Z' || it in 'a'..'z' }
+                val devanagariLetters = answer.count { it in '\u0900'..'\u097F' }
+                val voiceLanguage = when {
+                    latinLetters > devanagariLetters ->
+                        OfflineShraddhaVoiceRuntime.Language.ENGLISH
+                    language == IndicConformerRuntime.Language.HINDI ->
+                        OfflineShraddhaVoiceRuntime.Language.HINDI
+                    else -> null
                 }
                 if (voiceLanguage == null) {
                     onStatus("Offline " + language.label + " • text response ready; local branded voice pack is not available for this language")
