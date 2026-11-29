@@ -271,6 +271,7 @@ object DeviceRecoveryBundle {
             val kind = item.optString("kind", "Note")
             val note = item.optString("note")
             val updatedAt = item.optLong("updatedAt", item.optLong("updated", System.currentTimeMillis()))
+                .takeIf { it > 0L } ?: System.currentTimeMillis()
             require(id == id.trim() && ids.add(id)) { "Legacy knowledge graph contains a duplicate or malformed note ID" }
             require(label.isNotBlank() && label.length <= 160 && kind.length <= 40 && note.length <= 1_000) {
                 "Legacy knowledge graph contains an invalid note"
