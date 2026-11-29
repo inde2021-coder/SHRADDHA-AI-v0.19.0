@@ -3,23 +3,28 @@ package `in`.shraddha.ai.operator
 import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
 import `in`.shraddha.ai.operator.security.OperatorSafetyPolicy
 
-/** Local, permission-gated observe -> act -> re-observe engine. It never bypasses Android security surfaces. */
+/** Local, permission-gated observe -> resolve -> act -> verify engine. */
 class OperatorEngine(
     private val emit: (OperatorEvent) -> Unit,
     private val audit: (event: String, outcome: String, detail: String) -> Unit = { _, _, _ -> }
 ) {
     private fun record(event: String, outcome: String, step: OperatorStep, snapshot: ScreenSnapshot? = null) {
-        // Never audit typed text, screen contents or secrets. Record action metadata only.
+        // Never audit typed text, screen contents or secrets.
         runCatching { audit(event, outcome, "action=${step.action}; target=${step.target.take(80)}; package=${snapshot?.packageName.orEmpty().take(120)}") }
     }
     @Volatile private var cancelled = false
 
-    fun cancel() { cancelled = true; emit(OperatorEvent(OperatorTaskState.CANCELLED, "काम उपयोगकर्ता ने रोक दिया।")) }
+    fun cancel() {
+        cancelled = true
+        emit(OperatorEvent(OperatorTaskState.CANCELLED, "काम उपयोगकर्ता ने रोक दिया।"))
+    }
 
     fun observe(): ScreenSnapshot? {
+        if (cancelled) return null
         emit(OperatorEvent(OperatorTaskState.OBSERVING, "स्क्रीन की वर्तमान स्थिति देखी जा रही है…"))
         val snapshot = ShraddhaAccessibilityService.captureVisibleScreen() ?: run {
-            emit(OperatorEvent(OperatorTaskState.FAILED, "Accessibility सेवा उपलब्ध नहीं है या स्क्रीन पढ़ने योग्य नहीं है।")); return null
+            emit(OperatorEvent(OperatorTaskState.FAILED, "Accessibility सेवा उपलब्ध नहीं है या स्क्रीन पढ़ने योग्य नहीं है।"))
+            return null
         }
         emit(OperatorEvent(OperatorTaskState.OBSERVING, "स्क्रीन पढ़ ली गई: ${snapshot.elements.size} दृश्य तत्व।", snapshot))
         return snapshot
@@ -30,72 +35,225 @@ class OperatorEngine(
             append(snapshot.packageName).append('|').append(snapshot.activityName)
             snapshot.elements.forEach { element ->
                 append('|').append(element.id).append(':').append(element.text).append(':')
-                    .append(element.description).append(':').append(element.bounds.flattenToString())
+                    .append(element.description).append(':').append(element.hintText).append(':')
+                    .append(element.className).append(':').append(element.packageName).append(':')
+                    .append(element.bounds.flattenToString()).append(':').append(element.clickable)
+                    .append(':').append(element.editable).append(':').append(element.password)
+                    .append(':').append(element.scrollable)
             }
         }
 
-    /** Execute one explicitly supplied step at a time. Sensitive actions are deliberately excluded. */
+    private fun resolveEditableField(step: OperatorStep, snapshot: ScreenSnapshot): ScreenElement? {
+        val wanted = step.target.trim()
+        if (wanted.isBlank()) return null
+        val matches = snapshot.elements.filter { element ->
+            element.editable && !element.password &&
+                listOf(element.id, element.text, element.description, element.hintText)
+                    .any { it.isNotBlank() && it.trim().equals(wanted, ignoreCase = true) }
+        }
+        return matches.singleOrNull()
+    }
+
+    private fun verifyTypedField(
+        step: OperatorStep,
+        beforeField: ScreenElement?,
+        after: ScreenSnapshot
+    ): Boolean {
+        val original = beforeField ?: return false
+        val candidates = after.elements.filter { current ->
+            current.editable && !current.password && current.text == step.value &&
+                sameFieldIdentity(original, current)
+        }
+        return candidates.size == 1
+    }
+
+    /** A field is the same target only when its stable resource ID matches, or its fallback
+     * class/bounds/package identity remains unchanged. A matching value alone is insufficient. */
+    private fun sameFieldIdentity(original: ScreenElement, current: ScreenElement): Boolean {
+        if (original.packageName != current.packageName) return false
+        if (original.id.isNotBlank() && !original.id.startsWith("node_")) {
+            return current.id == original.id
+        }
+        return current.className == original.className &&
+            current.bounds == original.bounds &&
+            (original.hintText.isBlank() || current.hintText.equals(original.hintText, ignoreCase = true))
+    }
+
+    /** Each invocation handles one planner step; every action starts from a new live snapshot. */
     fun execute(step: OperatorStep, confirmed: Boolean = false): Boolean {
-        if (cancelled) { record("operator_action", "cancelled", step); return false }
-        val safety = OperatorSafetyPolicy.assess(step.action.name, step.target, step.value, step.expectedVisibleText)
+        if (cancelled) {
+            record("operator_action", "cancelled", step)
+            return false
+        }
+        val safety = OperatorSafetyPolicy.assess(
+            step.action.name, step.target, step.value, step.expectedVisibleText,
+            step.explicitlyAuthorizedByUser
+        )
         if (safety.risk == OperatorSafetyPolicy.Risk.BLOCK) {
-            emit(OperatorEvent(OperatorTaskState.FAILED, safety.reason)); record("operator_action", "blocked", step); return false
+            emit(OperatorEvent(OperatorTaskState.FAILED, safety.reason))
+            record("operator_action", "blocked", step)
+            return false
         }
         if ((step.requiresConfirmation || safety.risk == OperatorSafetyPolicy.Risk.CONFIRM) && !confirmed) {
-            emit(OperatorEvent(OperatorTaskState.WAITING_CONFIRMATION, safety.reason)); record("operator_action", "awaiting_confirmation", step); return false
+            emit(OperatorEvent(OperatorTaskState.WAITING_CONFIRMATION, safety.reason))
+            record("operator_action", "awaiting_confirmation", step)
+            return false
         }
-        val before = observe() ?: run { record("operator_action", "observe_failed", step); return false }
+
+        // Freshly observe and resolve the target immediately before dispatch.
+        val before = observe() ?: run {
+            record("operator_action", "observe_failed", step)
+            return false
+        }
+        if (step.action == OperatorActionType.CLICK_TEXT &&
+            step.target.trim().lowercase(java.util.Locale.ROOT).let { label -> label in setOf("send", "send message", "भेजें", "भेजो", "सेंड") || label.contains("send") || label.contains("भेज") || label.contains("सेंड") }) {
+            if (!step.explicitlyAuthorizedByUser ||
+                !OperatorPostconditionPolicy.hasUniqueVisibleContext(before, step.requiredContextText)) {
+                emit(OperatorEvent(OperatorTaskState.FAILED,
+                    "Send रोक दिया गया: live screen पर exact recipient की unique पुष्टि नहीं हुई। कोई message नहीं भेजा गया।", before))
+                record("operator_action", "send_recipient_context_unverified", step, before)
+                return false
+            }
+        }
+        val beforeField = if (step.action == OperatorActionType.TYPE_TEXT) {
+            resolveEditableField(step, before)
+        } else null
+        if (step.action == OperatorActionType.TYPE_TEXT && beforeField == null) {
+            emit(OperatorEvent(OperatorTaskState.FAILED, "लक्षित editable field गायब या ambiguous है; कोई text नहीं लिखा गया।", before))
+            record("operator_action", "target_missing_or_ambiguous", step, before)
+            return false
+        }
+        if (step.action in setOf(
+                OperatorActionType.CLICK_TEXT,
+                OperatorActionType.BACK,
+                OperatorActionType.HOME,
+                OperatorActionType.SCROLL_FORWARD,
+                OperatorActionType.SCROLL_BACKWARD
+            ) && step.expectedVisibleText.isNotBlank() && !step.explicitlyAuthorizedByUser) {
+            val postconditionAlreadyVisible = before.elements.any { element ->
+                !element.password &&
+                    (element.text.contains(step.expectedVisibleText, true) ||
+                        element.description.contains(step.expectedVisibleText, true) ||
+                        element.hintText.contains(step.expectedVisibleText, true))
+            }
+            if (postconditionAlreadyVisible) {
+                emit(OperatorEvent(OperatorTaskState.FAILED,
+                    "अपेक्षित postcondition पहले से स्क्रीन पर है; नई कार्रवाई का परिणाम प्रमाणित नहीं होगा।", before))
+                record("operator_action", "postcondition_preexisting", step, before)
+                return false
+            }
+        }
+        val clickTarget = if (step.action == OperatorActionType.CLICK_TEXT) {
+            OperatorTargetResolutionPolicy.selectUnique(
+                step.target, before.elements.filter { it.clickable && !it.password }
+            ) { element -> listOf(element.text, element.description) }
+        } else null
+        if (step.action == OperatorActionType.CLICK_TEXT && clickTarget == null) {
+            emit(OperatorEvent(OperatorTaskState.FAILED, "लक्षित control गायब या ambiguous है; कार्रवाई रोक दी गई।", before))
+            record("operator_action", "target_missing_or_ambiguous", step, before)
+            return false
+        }
+        val scrollTarget = if (step.action in setOf(
+                OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD
+            )) before.elements.filter { it.scrollable }.singleOrNull() else null
+        if (step.action in setOf(OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD) &&
+            scrollTarget == null) {
+            emit(OperatorEvent(OperatorTaskState.FAILED,
+                "Scrollable target गायब या ambiguous है; अनुमान से scroll नहीं किया गया।", before))
+            record("operator_action", "scroll_target_missing_or_ambiguous", step, before)
+            return false
+        }
+
         emit(OperatorEvent(OperatorTaskState.EXECUTING, "कार्रवाई: ${step.action}", before))
         val ok = when (step.action) {
             OperatorActionType.OPEN_APP -> ShraddhaAccessibilityService.openApp(step.target)
-            OperatorActionType.CLICK_TEXT -> {
-                val match = OperatorTargetResolutionPolicy.selectUnique(
-                    step.target,
-                    before.elements.filter { it.clickable && !it.password }
-                ) { element -> listOf(element.text, element.description) }
-                // The accessibility service independently rechecks visibility, sensitivity and uniqueness.
-                match != null && ShraddhaAccessibilityService.clickVisibleText(step.target)
-            }
-            OperatorActionType.TYPE_TEXT -> {
-                // Never type into whichever field happens to have focus. The caller
-                // must identify one visible, non-sensitive field by its exact label,
-                // hint or resource ID; the service independently checks uniqueness.
-                val wanted = step.target.trim()
-                val matches = before.elements.filter { element ->
-                    element.editable && !element.password && wanted.isNotBlank() &&
-                        listOf(element.id, element.text, element.description, element.hintText)
-                            .any { it.isNotBlank() && it.trim().equals(wanted, ignoreCase = true) }
+            OperatorActionType.CLICK_TEXT -> ShraddhaAccessibilityService.clickVisibleText(
+                step.target, clickTarget?.id, clickTarget?.className, clickTarget?.bounds,
+                clickTarget?.packageName
+            )
+            OperatorActionType.SELECT_FILE -> ShraddhaAccessibilityService.selectFileInPicker(step.target) { fresh ->
+                if (cancelled || fresh == null) false else {
+                    // Picker search-open, query entry and file selection are separate
+                    // UI transitions. Each must produce a fresh observation.
+                    emit(OperatorEvent(OperatorTaskState.OBSERVING,
+                        "File picker transition के बाद नई स्क्रीन पढ़ी गई।", fresh))
+                    true
                 }
-                matches.size == 1 && ShraddhaAccessibilityService.fillEditableField(
-                    wanted, step.value.take(2000)
-                )
             }
+            OperatorActionType.TYPE_TEXT -> ShraddhaAccessibilityService.fillEditableField(
+                step.target, step.value.take(2000),
+                beforeField?.id, beforeField?.className, beforeField?.bounds, beforeField?.packageName
+            )
             OperatorActionType.BACK -> ShraddhaAccessibilityService.goBack()
             OperatorActionType.HOME -> ShraddhaAccessibilityService.goHome()
-            OperatorActionType.SCROLL_FORWARD -> ShraddhaAccessibilityService.scrollForward()
+            OperatorActionType.SCROLL_FORWARD -> ShraddhaAccessibilityService.scrollForward(
+                scrollTarget?.id, scrollTarget?.className, scrollTarget?.bounds, scrollTarget?.packageName
+            )
+            OperatorActionType.SCROLL_BACKWARD -> ShraddhaAccessibilityService.scrollBackward(
+                scrollTarget?.id, scrollTarget?.className, scrollTarget?.bounds, scrollTarget?.packageName
+            )
         }
         if (!ok) {
-            emit(OperatorEvent(OperatorTaskState.FAILED, "कार्रवाई नहीं हो सकी। स्क्रीन/ऐप की अनुमति या UI स्थिति जाँचें।")); record("operator_action", "dispatch_failed", step, before); return false
+            emit(OperatorEvent(OperatorTaskState.FAILED, "कार्रवाई नहीं हुई या बीच का UI target बदल गया। अनुमान से आगे नहीं बढ़ा।", before))
+            record("operator_action", "dispatch_failed", step, before)
+            return false
         }
-        emit(OperatorEvent(OperatorTaskState.VERIFYING, "कार्रवाई के बाद स्क्रीन दोबारा जाँची जा रही है…"))
-        Thread.sleep(450)
-        val after = observe() ?: run { record("operator_action", "verification_unavailable", step, before); return false }
-        val expectedVisible = step.expectedVisibleText.isNotBlank() && after.elements.any {
-            it.text.contains(step.expectedVisibleText, true) || it.description.contains(step.expectedVisibleText, true)
+
+        emit(OperatorEvent(OperatorTaskState.VERIFYING, "कार्रवाई के बाद नई स्क्रीन पढ़ी जा रही है…"))
+        try {
+            Thread.sleep(450)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            record("operator_action", "verification_interrupted", step, before)
+            return false
+        }
+        if (cancelled) {
+            record("operator_action", "cancelled_before_verification", step, before)
+            return false
+        }
+        val after = observe() ?: run {
+            record("operator_action", "verification_unavailable", step, before)
+            return false
         }
         val screenChanged = screenFingerprint(before) != screenFingerprint(after)
-        val actionVerified = if (step.expectedVisibleText.isNotBlank()) expectedVisible else when (step.action) {
-            OperatorActionType.TYPE_TEXT -> step.value.isNotBlank() && after.elements.any {
-                !it.password && (it.text.contains(step.value, true) || it.description.contains(step.value, true))
+        val actionVerified = when (step.action) {
+            OperatorActionType.TYPE_TEXT -> verifyTypedField(step, beforeField, after)
+            OperatorActionType.SELECT_FILE -> screenChanged &&
+                step.expectedVisibleText.isNotBlank() &&
+                OperatorPostconditionPolicy.verify(step, before, after)
+            OperatorActionType.OPEN_APP ->
+                ShraddhaAccessibilityService.isRequestedAppForeground(step.target)
+            OperatorActionType.CLICK_TEXT -> {
+                val sendAction = step.target.trim().lowercase(java.util.Locale.ROOT).let { label ->
+                    label in setOf("send", "send message", "भेजें", "भेजो", "सेंड") ||
+                        label.contains("send") || label.contains("भेज") || label.contains("सेंड")
+                }
+                if (sendAction) {
+                    ExternalActionEvidencePolicy.verifyMessageDelivery(
+                        before, after, step.expectedMessageText, step.requiredContextText
+                    )
+                } else {
+                    step.expectedVisibleText.isNotBlank() &&
+                        OperatorPostconditionPolicy.verify(step, before, after)
+                }
             }
-            OperatorActionType.OPEN_APP -> screenChanged ||
-                after.packageName.contains(step.target, true) || after.activityName.contains(step.target, true)
-            OperatorActionType.CLICK_TEXT, OperatorActionType.BACK, OperatorActionType.HOME, OperatorActionType.SCROLL_FORWARD -> screenChanged
+            OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD ->
+                step.expectedVisibleText.isNotBlank() && OperatorPostconditionPolicy.verify(step, before, after)
+            OperatorActionType.BACK, OperatorActionType.HOME ->
+                step.expectedVisibleText.isNotBlank() &&
+                    OperatorPostconditionPolicy.verify(step, before, after)
         }
         if (!actionVerified) {
-            emit(OperatorEvent(OperatorTaskState.FAILED, "कार्रवाई हुई, लेकिन अपेक्षित UI बदलाव/परिणाम सत्यापित नहीं हुआ।", after)); record("operator_action", "verification_failed", step, after); return false
+            val sendAction = step.action == OperatorActionType.CLICK_TEXT &&
+                step.target.trim().lowercase(java.util.Locale.ROOT).let { it.contains("send") || it.contains("भेज") || it.contains("सेंड") }
+            emit(OperatorEvent(OperatorTaskState.FAILED,
+                if (sendAction) "भेजने का परिणाम target app के नए message/Sent view से independently verify नहीं हुआ। परिणाम अनिश्चित है; duplicate रोकने के लिए स्वतः दोबारा नहीं भेजा जाएगा।"
+                else "Postcondition सत्यापित नहीं हुआ। स्क्रीन बदलना अकेले सफलता का प्रमाण नहीं है।", after))
+            record("operator_action", if (sendAction) "external_action_uncertain_no_retry" else "verification_failed", step, after)
+            return false
         }
-        emit(OperatorEvent(OperatorTaskState.COMPLETED, "चरण पूरा हुआ और स्क्रीन दोबारा जाँची गई।", after))
+        emit(OperatorEvent(OperatorTaskState.COMPLETED,
+            "चरण पूरा हुआ; fresh screen evidence से postcondition जाँचा गया।", after))
         record("operator_action", "verified", step, after)
         return true
     }
