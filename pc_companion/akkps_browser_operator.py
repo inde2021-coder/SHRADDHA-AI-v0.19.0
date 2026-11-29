@@ -37,7 +37,7 @@ def _repeater_row_shape_unchanged(actual_count: int, expected_count: int) -> boo
 
 
 
-def _visible_state_evidence_observation(page, before_state, after_state, summary):
+def _visible_state_evidence_observation(page, before_state, after_state, summary, kind="VISIBLE_STATE_CHANGED"):
     """Hash only bounded action-local visible state; never return raw field values."""
     before_bytes = json.dumps(before_state, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     after_bytes = json.dumps(after_state, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -48,6 +48,7 @@ def _visible_state_evidence_observation(page, before_state, after_state, summary
     return {
         "before_fingerprint": before_fingerprint,
         "after_fingerprint": after_fingerprint,
+        "kind": str(kind or "VISIBLE_STATE_CHANGED"),
         "target_application": urlparse(page.url).netloc,
         "target_window": str(page.title() or "")[:240],
         "state_summary": str(summary or "Visible target form state changed.")[:1000]
@@ -1210,11 +1211,21 @@ class AkkpsBrowserOperator:
             explicit_success = False
             document_id = ""
         verified = 200 <= response.status < 300 and explicit_success and bool(document_id)
+        observation = _visible_state_evidence_observation(
+            self.page,
+            {"upload_request": "pending", "page": urlparse(self.page.url).path},
+            {"http_status": int(response.status), "explicit_success": bool(explicit_success),
+             "document_id": document_id if verified else ""},
+            "AKKPS upload endpoint returned an explicit successful response with a document ID." if verified
+            else "AKKPS upload response did not provide a verifiable document ID.",
+            kind="UPLOAD_RESPONSE_CONFIRMED"
+        ) if verified else None
         return {"clicked": True, "http_status": response.status,
                 "document_id": document_id or None,
                 "upload_verified": verified, "outcome": "verified" if verified else "uncertain",
                 "automatic_retry": False, "record_submitted": False,
-                "verification_requires_document_id": True}
+                "verification_requires_document_id": True,
+                "evidence_observation": observation}
 
     def attach_boundary_kml(self, field_label: str, file_path: str | Path):
         """Attach a reviewed KML to the exact visible Plot boundary input; never saves the record."""
@@ -1425,6 +1436,15 @@ class AkkpsBrowserOperator:
             {"record_id": record_id, "plot_id": route_plot_id, "page_url": self.page.url, "created_at": time.monotonic()}
             if verified else None
         )
+        observation = _visible_state_evidence_observation(
+            self.page,
+            {"boundary_upload": "pending", "plot_id": route_plot_id},
+            {"http_status": int(response.status), "record_id": record_id if verified else "",
+             "plot_match": bool(plot_match)},
+            "AKKPS returned a distinct boundary record ID explicitly related to the active Plot." if verified
+            else "Boundary upload response could not be independently correlated to the active Plot.",
+            kind="RECORD_ID_CONFIRMED"
+        ) if verified else None
         return {
             "clicked": True, "http_status": response.status,
             "boundary_upload_verified": verified, "record_id": record_id,
@@ -1434,7 +1454,8 @@ class AkkpsBrowserOperator:
             "outcome": "verified" if verified else "uncertain",
             "automatic_retry": False, "record_submitted": False,
             "selected_file": selected_kml[0],
-            "pre_save_polygon_path_count": pre_save_path_count
+            "pre_save_polygon_path_count": pre_save_path_count,
+            "evidence_observation": observation
         }
 
     def reopen_plot_map_after_upload(self, record_id: str):
