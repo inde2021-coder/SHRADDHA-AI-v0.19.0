@@ -44,6 +44,20 @@ class PersonMemoryStoreInstrumentedTest {
             assertTrue(store.delete("person-test-0002").getOrThrow())
             assertTrue(store.list().getOrThrow().isEmpty())
             assertFalse(store.delete(saved.id).getOrThrow())
+
+            val backupRecord = store.save("Meera", "Neighbor", "Garden contact",
+                explicitConsent = true, id = "person-test-0003",
+                now = 1_800_000_200_000L).getOrThrow()
+            val backup = store.exportForBackup().getOrThrow()
+            store.setOnlineAiContextConsent(true).getOrThrow()
+            store.restoreFromBackup(backup).getOrThrow()
+            assertFalse(store.isOnlineAiContextAllowed().getOrThrow())
+            assertEquals(backupRecord.name, store.list().getOrThrow().single().name)
+
+            store.setOnlineAiContextConsent(true).getOrThrow()
+            store.clear().getOrThrow()
+            assertFalse(store.isOnlineAiContextAllowed().getOrThrow())
+            assertTrue(store.list().getOrThrow().isEmpty())
         } finally {
             val editor = preferences.edit().clear()
             before.forEach { (key, value) ->
