@@ -148,7 +148,8 @@ fun DeviceCenterScreen(navController: NavController) {
                         val taskId = task?.optString("id").orEmpty()
                         val expiresAt = message.optLong("expiresAt", 0L)
                         val now = System.currentTimeMillis()
-                        if (task != null && taskId.matches(Regex("[A-Za-z0-9_-]{12,64}")) &&
+                        if (task != null && message.optString("fromDeviceId").isNotBlank() &&
+                            taskId.matches(Regex("[A-Za-z0-9_-]{12,64}")) &&
                             expiresAt in (now + 1)..(now + 15 * 60_000L) &&
                             task.optString("title").isNotBlank() && task.optString("description").isNotBlank()) {
                             val rawSteps = task.optJSONArray("steps")
