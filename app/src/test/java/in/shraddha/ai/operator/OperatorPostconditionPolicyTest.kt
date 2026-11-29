@@ -162,7 +162,8 @@ class OperatorPostconditionPolicyTest {
             OperatorActionType.CLICK_TEXT,
             target = "Send",
             expectedVisibleText = "Hello Rahul",
-            explicitlyAuthorizedByUser = true
+            explicitlyAuthorizedByUser = true,
+            requiredContextText = "Rahul"
         )
         assertFalse(OperatorPostconditionPolicy.verify(step, before, after))
     }
@@ -175,7 +176,8 @@ class OperatorPostconditionPolicyTest {
             OperatorActionType.CLICK_TEXT,
             target = "Send",
             expectedVisibleText = "Hello Rahul",
-            explicitlyAuthorizedByUser = true
+            explicitlyAuthorizedByUser = true,
+            requiredContextText = "Rahul"
         )
         assertFalse(OperatorPostconditionPolicy.verify(step, before, after))
     }
