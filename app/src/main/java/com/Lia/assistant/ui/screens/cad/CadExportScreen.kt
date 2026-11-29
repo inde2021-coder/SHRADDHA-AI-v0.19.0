@@ -36,6 +36,7 @@ fun CadExportScreen(navController: NavController) {
     var c by remember { mutableStateOf("100") }
     var snapEnabled by remember { mutableStateOf(false) }
     var snapStep by remember { mutableStateOf("1") }
+    var cameraYaw by remember { mutableStateOf(45f) }
     var status by remember { mutableStateOf("Create a primitive or import an OBJ model. Geometry stays on this device.") }
 
     fun applyEdit(result: Result<CadMesh>) {
@@ -222,7 +223,9 @@ fun CadExportScreen(navController: NavController) {
                 val current = mesh
                 if (current == null) Text("No model loaded.")
                 else {
-                    CadMeshPreview(current)
+                    Text("Camera orbit / view rotation")
+                    Slider(value = cameraYaw, onValueChange = { cameraYaw = it }, valueRange = 0f..360f)
+                    CadMeshPreview(current, cameraYaw)
                     Text("Name: ${current.name}")
                     Text("Vertices: ${current.vertices.size}")
                     Text("Triangles: ${current.triangles.size}")
@@ -254,11 +257,16 @@ fun CadExportScreen(navController: NavController) {
 }
 
 @Composable
-private fun CadMeshPreview(mesh: CadMesh) {
+private fun CadMeshPreview(mesh: CadMesh, yawDegrees: Float) {
     Canvas(Modifier.fillMaxWidth().height(240.dp)) {
         if (mesh.vertices.isEmpty()) return@Canvas
+        val yaw = Math.toRadians(yawDegrees.toDouble())
+        val cosYaw = kotlin.math.cos(yaw)
+        val sinYaw = kotlin.math.sin(yaw)
         val projected = mesh.vertices.map { vertex ->
-            Offset((vertex.x - vertex.z).toFloat() * 0.7071f, (vertex.x + vertex.z).toFloat() * 0.3535f - vertex.y.toFloat() * 0.866f)
+            val rotatedX = vertex.x * cosYaw + vertex.z * sinYaw
+            val rotatedZ = -vertex.x * sinYaw + vertex.z * cosYaw
+            Offset((rotatedX - rotatedZ).toFloat() * 0.7071f, (rotatedX + rotatedZ).toFloat() * 0.3535f - vertex.y.toFloat() * 0.866f)
         }
         val minX = projected.minOf { it.x }
         val maxX = projected.maxOf { it.x }
