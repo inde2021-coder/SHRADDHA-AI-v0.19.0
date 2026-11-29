@@ -47,7 +47,7 @@ class LocalAuditTrail(context: Context) {
     @Synchronized
     fun restoreExportText(text: String): Result<Unit> = runCatching {
         require(text.length <= 80_000) { "Audit backup is too large" }
-        val rows = if (text.isBlank()) emptyList() else text.split('\\n')
+        val rows = if (text.isBlank()) emptyList() else text.split('\n')
         require(rows.size <= 300) { "Audit backup contains too many records" }
         val parsed = JSONArray()
         rows.forEach { row ->
