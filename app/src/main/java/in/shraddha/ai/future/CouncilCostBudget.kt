@@ -46,7 +46,7 @@ object CouncilCostBudget {
 
     /** Fail closed before dispatch when the configured monthly ceiling is already reached. */
     @Synchronized
-    fun ensureBudgetAllowsCall(context: Context, provider: String) {
+    fun ensureBudgetAllowsCall(context: Context, provider: String, model: String? = null) {
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val limit = readLimit(p)
         if (limit <= 0.0) return
@@ -63,11 +63,15 @@ object CouncilCostBudget {
             "Monthly API budget reached: estimated spend USD $spent is at or above configured limit USD $limit."
         }
         val prices = JSONArray(p.getString(KEY_PRICES, "[]") ?: "[]")
-        val hasProviderPrice = (0 until prices.length()).any { index ->
-            prices.getJSONObject(index).optString("provider").equals(provider, true)
-        }
-        check(hasProviderPrice) {
+        val providerPrices = (0 until prices.length()).map { prices.getJSONObject(it) }
+            .filter { it.optString("provider").equals(provider, true) }
+        check(providerPrices.isNotEmpty()) {
             "Monthly API budget is enabled, but no model price is configured for $provider. Add the provider's exact model rates in Settings before sending a request."
+        }
+        if (!model.isNullOrBlank()) {
+            check(providerPrices.any { it.optString("model").equals(model, true) }) {
+                "Monthly API budget is enabled, but no exact price is configured for $provider/$model. The request was blocked before provider dispatch."
+            }
         }
     }
 
