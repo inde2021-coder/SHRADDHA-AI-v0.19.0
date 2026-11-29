@@ -87,7 +87,7 @@ class OperatorEngine(
         }
         val safety = OperatorSafetyPolicy.assess(
             step.action.name, step.target, step.value, step.expectedVisibleText,
-            step.explicitlyAuthorizedByUser
+            step.explicitlyAuthorizedByUser, step.requiredContextText
         )
         if (safety.risk == OperatorSafetyPolicy.Risk.BLOCK) {
             emit(OperatorEvent(OperatorTaskState.FAILED, safety.reason))
