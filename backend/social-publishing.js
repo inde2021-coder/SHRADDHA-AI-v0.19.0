@@ -39,8 +39,8 @@ export function validatePublishIntent(body) {
     if (!['telegram', 'mastodon', 'x'].includes(platform)) throw new Error('Binary media uploads are supported only for Telegram, Mastodon and X image posts');
     if (body.mediaUrl !== undefined) throw new Error('Binary media uploads cannot include a public media URL');
     const mediaKind = String(body.mediaKind || '').toLowerCase();
-    if (!['image', 'video'].includes(mediaKind)) throw new Error('Choose an image or video attachment');
-    if (platform === 'x' && mediaKind !== 'image') throw new Error('X supports image attachments only in this upload flow; choose an image');
+    if (!['image', 'video', 'gif'].includes(mediaKind)) throw new Error('Choose an image, video or GIF attachment');
+    if (platform === 'x' && mediaKind === 'gif' && String(body.mimeType || '').toLowerCase() !== 'image/gif') throw new Error('X GIF posts require an image/gif attachment');
     return { platform, text, mediaKind };
   }
   if (body.mediaUrl !== undefined || body.mediaKind !== undefined) throw new Error('Public media URLs are only supported for Facebook and Instagram');
