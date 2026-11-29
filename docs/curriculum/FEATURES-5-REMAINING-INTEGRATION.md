@@ -151,7 +151,7 @@ This section supersedes earlier "remaining work" bullets where they conflict wit
 
 
 ### Additional hardening after the previous update
-- Matter commissioning now includes Google Play services Home SDK and Home module delivery metadata; code-only UI wiring without the SDK dependency is no longer the intended state.
+- Matter commissioning now includes Google Home Mobile SDK (`play-services-home:16.0.0`) and Home module delivery metadata; code-only UI wiring without the SDK dependency is no longer the intended state.
 - App Builder imports external JSON projects, escapes Kotlin keyword package segments (for example `in`), and rejects reserved Kotlin identifiers before source generation.
 - CAD adds a parametric cone primitive alongside Box, Cylinder and Sphere.
 - YouTube resumable records now include a SHA-256 fingerprint of the original private video. Resume verifies the complete file content before asking YouTube for the acknowledged offset; same-size file replacement is blocked.
