@@ -2,14 +2,18 @@ package com.Lia.assistant.ui.screens.cad
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.navigation.NavController
 import `in`.shraddha.ai.cad.Cad3dExport
 import `in`.shraddha.ai.cad.CadExportFormat
@@ -150,6 +154,7 @@ fun CadExportScreen(navController: NavController) {
                 val current = mesh
                 if (current == null) Text("No model loaded.")
                 else {
+                    CadMeshPreview(current)
                     Text("Name: ${current.name}")
                     Text("Vertices: ${current.vertices.size}")
                     Text("Triangles: ${current.triangles.size}")
@@ -177,5 +182,33 @@ fun CadExportScreen(navController: NavController) {
         if (busy) CircularProgressIndicator()
         Text(status)
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun CadMeshPreview(mesh: CadMesh) {
+    Canvas(Modifier.fillMaxWidth().height(240.dp)) {
+        if (mesh.vertices.isEmpty()) return@Canvas
+        val projected = mesh.vertices.map { vertex ->
+            Offset((vertex.x - vertex.z).toFloat() * 0.7071f, (vertex.x + vertex.z).toFloat() * 0.3535f - vertex.y.toFloat() * 0.866f)
+        }
+        val minX = projected.minOf { it.x }
+        val maxX = projected.maxOf { it.x }
+        val minY = projected.minOf { it.y }
+        val maxY = projected.maxOf { it.y }
+        val spanX = (maxX - minX).coerceAtLeast(0.001f)
+        val spanY = (maxY - minY).coerceAtLeast(0.001f)
+        val scale = minOf((size.width - 32f) / spanX, (size.height - 32f) / spanY)
+        val offsetX = (size.width - spanX * scale) / 2f - minX * scale
+        val offsetY = (size.height - spanY * scale) / 2f - minY * scale
+        val points = projected.map { Offset(offsetX + it.x * scale, offsetY + it.y * scale) }
+        mesh.triangles.forEach { face ->
+            val p1 = points[face.a]
+            val p2 = points[face.b]
+            val p3 = points[face.c]
+            drawLine(Color(0xFF75C9FF), p1, p2, strokeWidth = 1.6f)
+            drawLine(Color(0xFF75C9FF), p2, p3, strokeWidth = 1.6f)
+            drawLine(Color(0xFF75C9FF), p3, p1, strokeWidth = 1.6f)
+        }
     }
 }
