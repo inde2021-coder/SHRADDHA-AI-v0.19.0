@@ -20,15 +20,16 @@ Pending:
 ## Module 3 — Offline TTS
 
 Implemented in source:
-- Android local Piper/VITS runtime now accepts Hindi (`hi`), Marathi (`mr`), Sanskrit (`sa`) and English (`en`) voice-pack profiles.
-- The Voice screen derives import controls from the language enum.
-- The offline microphone response path selects the matching Marathi/Sanskrit voice pack and speaks only when that local pack is installed and verified.
-- No Android/Google TTS or cloud fallback is added to this path.
+- Windows companion has a local IndicF5 adapter for Hindi and Marathi, loading only user-installed local checkpoints.
+- Reference-voice synthesis requires explicit consent from the voice owner, a local reference clip and its exact transcript.
+- Android's current `ShraddhaSpeechClient` is a consent-gated HTTPS gateway client; it is not an offline TTS engine and has no Google/Android TTS fallback.
+- The capability catalog correctly marks Hindi, Marathi, Sanskrit and English Android TTS as not integrated until actual local voice runtimes and model packs are delivered.
 
 Pending:
-- Actual licensed Marathi and Sanskrit voice-pack files must be supplied/imported and evaluated. The app does not bundle or invent voice weights.
-- Native-speaker pronunciation and intelligibility checks are required before claiming language quality.
-- PC IndicF5 adapter remains Hindi/Marathi only; it is not a substitute for the Android local voice packs.
+- Android-native offline TTS runtime and signed/checksummed voice-pack import are not implemented yet.
+- Licensed Hindi/Marathi/Sanskrit/English voice model files must be supplied and integrated; IndicF5 reference voice cloning is not a substitute for a general multi-language offline TTS model.
+- Native-speaker pronunciation, intelligibility and latency checks are required before claiming language quality.
+- The Windows IndicF5 adapter is currently Hindi/Marathi only; it does not provide English, Sanskrit or Pawari TTS.
 
 ## Module 4 — Offline Translation
 
