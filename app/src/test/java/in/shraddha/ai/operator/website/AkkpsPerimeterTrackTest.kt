@@ -63,6 +63,19 @@ class AkkpsPerimeterTrackTest {
         assertEquals(3, track.points.size)
     }
 
+    @Test fun refusesAdditionalGpsPointsAfterGeometryLimit() {
+        val track = AkkpsPerimeterTrack()
+        val points = (0 until AkkpsBoundaryGeometry.MAX_POINTS).map { index ->
+            AkkpsGeoPoint(20.0 + index * 0.000001, 79.0)
+        }
+        track.seed(points)
+        assertEquals(
+            AkkpsPerimeterTrack.AddResult.POINT_LIMIT_REACHED,
+            track.add(AkkpsGeoPoint(20.001, 79.0), 3f, 10_000L)
+        )
+        assertEquals(AkkpsBoundaryGeometry.MAX_POINTS, track.points.size)
+    }
+
     @Test fun refusesToSeedAnAlreadyStartedTrack() {
         val track = AkkpsPerimeterTrack()
         track.add(AkkpsGeoPoint(21.0, 79.0), 3f, 1_000L)
