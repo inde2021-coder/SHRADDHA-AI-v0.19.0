@@ -56,14 +56,14 @@ object OfflineShraddhaVoiceRuntime {
         val importedDigest = context.getSharedPreferences("shraddha_local_voice_pack", Context.MODE_PRIVATE)
             .getString("${language.folder}_pack_sha256", null)
         if (importedDigest.isNullOrBlank()) {
-            return Status(false, "Local voice model fingerprint is missing. Import the voice pack again.")
+            return Status(false, "Local voice pack fingerprint is missing. Import the voice pack again.")
         }
-        return Status(true, "Local ${language.name.lowercase()} voice pack is installed. Its model fingerprint is checked before synthesis; voice identity/license still depends on the supplied model.")
+        return Status(true, "Local ${language.name.lowercase()} voice pack is installed. Its complete pack fingerprint is checked before synthesis; voice identity/license still depends on the supplied model.")
     }
 
     /**
      * Imports a user-selected Piper model folder into app-private storage.
-     * Expected root entries: model.onnx, model.onnx.json, tokens.txt, espeak-ng-data/.
+     * Expected root entries: model.onnx, model.onnx.json, tokens.txt, espeak-ng-data/, voice-pack.json and LICENSE.
      * This checks file structure and records a digest; it does not verify publisher identity or licensing.
      */
     fun installFromTree(context: Context, treeUri: Uri, language: Language): Result<Status> = runCatching {
@@ -109,6 +109,9 @@ object OfflineShraddhaVoiceRuntime {
                 manifest.optString("license").isNotBlank()) {
                 "Voice pack manifest must identify Shraddha, match the selected language, name its license and confirm authorized use."
             }
+            check(staging.walkTopDown().filter { it.isFile }.sumOf { it.length() } <= 475L * 1024L * 1024L) {
+                "Complete voice pack exceeded the 475 MB total storage limit."
+            }
             val digest = packSha256(staging)
             destination.parentFile?.let { check(it.exists() || it.mkdirs()) }
             if (backup.exists()) check(backup.deleteRecursively()) { "Could not clear old voice backup." }
@@ -135,7 +138,14 @@ object OfflineShraddhaVoiceRuntime {
         }
     }
 
-    private fun copyDocument(context: Context, source: DocumentFile, target: File, maxBytes: Long) {
+    private fun copyDocument(
+        context: Context,
+        source: DocumentFile,
+        target: File,
+        maxBytes: Long,
+        depth: Int = 0
+    ) {
+        require(depth <= 8) { "Voice pack folder nesting is too deep." }
         if (source.isDirectory) {
             check(target.exists() || target.mkdirs()) { "Could not create voice data folder." }
             val children = source.listFiles()
@@ -145,7 +155,7 @@ object OfflineShraddhaVoiceRuntime {
                 require(!name.isNullOrBlank() && name != "." && name != ".." && !name.contains('/')) {
                     "Voice pack contains an invalid file name."
                 }
-                copyDocument(context, child, File(target, name), maxBytes)
+                copyDocument(context, child, File(target, name), maxBytes, depth + 1)
             }
             val totalBytes = target.walkTopDown().filter { it.isFile }.sumOf { it.length() }
             check(totalBytes <= maxBytes) { "Voice pack folder exceeded its aggregate size limit." }
