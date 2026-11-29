@@ -476,7 +476,7 @@ const server = http.createServer(async (req, res) => {
         }
         return json(res, 502, { error: String(response.message || 'Messaging provider rejected the message').slice(0, 240), reason: upstream.status >= 500 || upstream.ok ? 'provider_outcome_unknown' : 'provider_rejected', duplicate: upstream.status >= 500 || upstream.ok });
       }
-      await messageReplayGuard.markSent(intent.requestId, intent.fingerprint);
+      await messageReplayGuard.markSent(intent.requestId, intent.fingerprint, response.sid);
       return json(res, 200, {
         ok: true, channel: intent.channel, provider: 'twilio', messageId: response.sid,
         providerStatus: response.status || 'accepted', recipient: intent.to,
