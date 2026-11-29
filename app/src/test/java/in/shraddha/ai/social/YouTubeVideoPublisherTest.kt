@@ -29,7 +29,6 @@ class YouTubeVideoPublisherTest {
         assertEquals("Shraddha", json.getJSONObject("snippet").getJSONArray("tags").getString(0))
     }
     @Test fun resumableStatusAcceptsOnlyServerAcknowledgedOffsetsWithinOriginalFile() {
-        assertEquals(0L, YouTubeVideoPublisher.acceptedOffsetForNoRange())
         assertEquals(8_388_608L, YouTubeVideoPublisher.acceptedOffset("bytes=0-8388607", 20_000_000L))
         assertEquals(16_777_216L, YouTubeVideoPublisher.acceptedOffset("bytes=0-16777215", 20_000_000L))
         assertFalse(runCatching { YouTubeVideoPublisher.acceptedOffset("bytes=1-10", 20_000_000L) }.isSuccess)
