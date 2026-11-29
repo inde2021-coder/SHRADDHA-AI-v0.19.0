@@ -346,7 +346,30 @@ class LocalKnowledgeDocumentStore(context: Context) {
      * Built-in curriculum records are retained and cannot be overwritten by a backup.
      */
     @Synchronized
+    fun validatePersonalDocuments(documents: List<Document>): Result<Unit> = runCatching {
+        require(documents.size <= MAX_DOCUMENTS) { "Backup contains too many knowledge documents." }
+        val ids = documents.map { it.id }
+        require(ids.distinct().size == ids.size) { "Backup contains duplicate knowledge document IDs." }
+        documents.forEach { document ->
+            require(document.id.matches(ID_PATTERN) && !document.id.startsWith("curriculum_")) {
+                "Backup contains a reserved or invalid knowledge document ID."
+            }
+            require(document.title.isNotBlank() && document.title.length <= 160)
+            require(document.sourceLabel.isNotBlank() && document.sourceLabel.length <= 200)
+            require(document.sourceUri == null || (document.sourceUri.length <= 2_048 && isAllowedSourceUri(document.sourceUri)))
+            require(document.content.isNotBlank() && document.content.length <= MAX_DOCUMENT_CHARS)
+            require(document.importedAt > 0L)
+            chunk(document.content)
+        }
+        val bundledIds = readIndex().filter { it.startsWith("curriculum_") }.toSet()
+        require(bundledIds.size + documents.size <= MAX_DOCUMENTS) {
+            "Built-in curriculum and personal documents exceed the local knowledge limit."
+        }
+    }
+
+    @Synchronized
     fun restorePersonalDocuments(documents: List<Document>): Result<Unit> = runCatching {
+        validatePersonalDocuments(documents).getOrThrow()
         require(documents.size <= MAX_DOCUMENTS) { "Backup contains too many knowledge documents." }
         val ids = documents.map { it.id }
         require(ids.distinct().size == ids.size) { "Backup contains duplicate knowledge document IDs." }
