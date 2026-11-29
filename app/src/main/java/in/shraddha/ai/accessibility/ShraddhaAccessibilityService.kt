@@ -234,14 +234,10 @@ class ShraddhaAccessibilityService : AccessibilityService() {
             for (i in 0 until node.childCount) node.getChild(i)?.let(queue::addLast)
         }
         if (queue.isNotEmpty()) return false
-        val unique = candidates.distinctBy { node ->
-            val bounds = Rect().also { node.getBoundsInScreen(it) }
-            listOf(node.viewIdResourceName.orEmpty(), node.className?.toString().orEmpty(),
-                bounds.left, bounds.top, bounds.right, bounds.bottom).joinToString(":")
-        }
-        // Multiple visible scroll containers are ambiguous; do not scroll the root or guess one.
-        if (unique.size != 1) return false
-        val selected = unique.single()
+        // Do not collapse distinct Accessibility nodes merely because their geometry matches.
+        // Two visible scrollable nodes remain ambiguous even when their bounds/class are identical.
+        if (candidates.size != 1) return false
+        val selected = candidates.single()
         if (!expectedId.isNullOrBlank() && !expectedId.startsWith("node_")) {
             if (selected.viewIdResourceName != expectedId) return false
         } else if (expectedClassName != null && expectedBounds != null) {
