@@ -41,9 +41,9 @@ class LanguageRuntimeTests(unittest.TestCase):
                 (root / name / "config.json").write_text("{}", encoding="utf-8")
                 (root / name / "model.safetensors").write_bytes(b"safe-weights")
             runtime = __import__("pc_companion.language_runtime", fromlist=["IndicTrans2Runtime"]).IndicTrans2Runtime(root)
-            self.assertEqual(runtime._checkpoint_dir("en-indic"), root / "en-indic")
-            self.assertEqual(runtime._checkpoint_dir("indic-en"), root / "indic-en")
-            self.assertEqual(runtime._checkpoint_dir("indic-indic"), root / "indic-indic")
+            self.assertEqual(runtime._checkpoint_dir("en-indic"), (root / "en-indic").resolve())
+            self.assertEqual(runtime._checkpoint_dir("indic-en"), (root / "indic-en").resolve())
+            self.assertEqual(runtime._checkpoint_dir("indic-indic"), (root / "indic-indic").resolve())
 
     def test_indictrans2_loads_only_local_safe_weights_and_switches_model_to_eval(self):
         import sys
