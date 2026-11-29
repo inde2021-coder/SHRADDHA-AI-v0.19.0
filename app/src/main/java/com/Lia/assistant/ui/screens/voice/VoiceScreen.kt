@@ -263,36 +263,39 @@ fun VoiceScreen(
                                 enabled = !isActive && !isPreviewingShraddhaVoice,
                                 type = NovaButtonType.SECONDARY
                             )
-                            NovaButton(
-                                text = if (isPreviewingShraddhaVoice) "PLAYING SHRADDHA VOICE SAMPLE…" else "LISTEN TO ${voiceLanguage.name} VOICE SAMPLE",
-                                onClick = {
-                                    val sample = when (voiceLanguage) {
-                                        OfflineShraddhaVoiceRuntime.Language.HINDI ->
-                                            "नमस्ते! मैं श्रद्धा हूँ। आप बताइए, आज मैं आपकी क्या मदद करूँ? मुझे आपसे बात करके बहुत अच्छा लगता है।"
-                                        OfflineShraddhaVoiceRuntime.Language.MARATHI ->
-                                            "नमस्कार! मी श्रद्धा आहे. आज मी तुमची कशी मदत करू शकते?"
-                                        OfflineShraddhaVoiceRuntime.Language.SANSKRIT ->
-                                            "नमस्ते! अहं श्रद्धा अस्मि। अद्य अहं भवतः कथं साहाय्यं कर्तुं शक्नोमि?"
-                                        OfflineShraddhaVoiceRuntime.Language.ENGLISH ->
-                                            "Hello! I am Shraddha. It is lovely to talk with you. How may I help you today?"
-                                    }
-                                    isPreviewingShraddhaVoice = true
-                                    shraddhaVoicePreviewStatus = "Playing a short local voice sample…"
-                                    scope.launch {
-                                        val result = withContext(Dispatchers.IO) {
-                                            OfflineShraddhaVoiceRuntime.speak(context, sample, voiceLanguage)
+                            if (voiceLanguage == OfflineShraddhaVoiceRuntime.Language.HINDI) {
+                                NovaButton(
+                                    text = if (isPreviewingShraddhaVoice) "PLAYING SHRADDHA VOICE SAMPLE…" else "LISTEN TO ${voiceLanguage.name} VOICE SAMPLE",
+                                    onClick = {
+                                        val sample = when (voiceLanguage) {
+                                            OfflineShraddhaVoiceRuntime.Language.HINDI ->
+                                                "नमस्ते! मैं श्रद्धा हूँ। आप बताइए, आज मैं आपकी क्या मदद करूँ? मुझे आपसे बात करके बहुत अच्छा लगता है।"
+                                            OfflineShraddhaVoiceRuntime.Language.MARATHI ->
+                                                "नमस्कार! मी श्रद्धा आहे. आज मी तुमची कशी मदत करू शकते?"
+                                            OfflineShraddhaVoiceRuntime.Language.SANSKRIT ->
+                                                "नमस्ते! अहं श्रद्धा अस्मि। अद्य अहं भवतः कथं साहाय्यं कर्तुं शक्नोमि?"
+                                            OfflineShraddhaVoiceRuntime.Language.ENGLISH ->
+                                                "Hello! I am Shraddha. It is lovely to talk with you. How may I help you today?"
                                         }
-                                        isPreviewingShraddhaVoice = false
-                                        shraddhaVoicePreviewStatus = result.fold(
-                                            { "${voiceLanguage.name.lowercase().replaceFirstChar { it.uppercase() }} Shraddha voice sample finished." },
-                                            { it.localizedMessage ?: "Voice sample could not be played." }
-                                        )
-                                    }
-                                },
-                                enabled = localVoiceStatus.ready && !isActive && !isPreviewingShraddhaVoice,
-                                type = NovaButtonType.SECONDARY
-                            )
-                        }
+                                        isPreviewingShraddhaVoice = true
+                                        shraddhaVoicePreviewStatus = "Playing a short local voice sample…"
+                                        scope.launch {
+                                            val result = withContext(Dispatchers.IO) {
+                                                OfflineShraddhaVoiceRuntime.speak(context, sample, voiceLanguage)
+                                            }
+                                            isPreviewingShraddhaVoice = false
+                                            shraddhaVoicePreviewStatus = result.fold(
+                                                { "${voiceLanguage.name.lowercase().replaceFirstChar { it.uppercase() }} Shraddha voice sample finished." },
+                                                { it.localizedMessage ?: "Voice sample could not be played." }
+                                            )
+                                        }
+                                    },
+                                    enabled = localVoiceStatus.ready && !isActive && !isPreviewingShraddhaVoice,
+                                    type = NovaButtonType.SECONDARY
+                                )
+    
+                            }
+                        }                        }
                     }
                     if (shraddhaVoicePreviewStatus.isNotBlank()) {
                         Text(shraddhaVoicePreviewStatus, color = colors.textSecondary, fontSize = 11.sp)
