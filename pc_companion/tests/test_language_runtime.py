@@ -208,5 +208,56 @@ class LanguageRuntimeTests(unittest.TestCase):
                 with self.assertRaisesRegex(LanguageRuntimeError, "missing or empty"):
                     IndicF5Runtime()
 
+
+    def test_asr_model_file_rejects_symbolic_link_before_resolving(self):
+        import os
+        from pc_companion.language_runtime import _required_file
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            actual = root / "actual-model.onnx"
+            actual.write_bytes(b"model")
+            link = root / "linked-model.onnx"
+            try:
+                os.symlink(actual, link)
+            except (OSError, NotImplementedError):
+                self.skipTest("File symlinks are unavailable on this platform.")
+            with patch.dict("os.environ", {"SHRADDHA_ASR_MODEL_HI": str(link)}):
+                with self.assertRaisesRegex(LanguageRuntimeError, "symbolic link"):
+                    _required_file("SHRADDHA_ASR_MODEL_HI")
+
+    def test_indicf5_rejects_symlinked_model_directory(self):
+        import os
+        from pc_companion.language_runtime import IndicF5Runtime
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            actual = root / "actual-model"
+            actual.mkdir()
+            (actual / "config.json").write_text("{}", encoding="utf-8")
+            link = root / "linked-model"
+            try:
+                os.symlink(actual, link, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("Directory symlinks are unavailable on this platform.")
+            with patch.dict("os.environ", {"SHRADDHA_INDICF5_MODEL_DIR": str(link)}):
+                with self.assertRaisesRegex(LanguageRuntimeError, "symbolic link"):
+                    IndicF5Runtime()
+
+    def test_indicf5_rejects_nested_model_asset_symlinks(self):
+        import os
+        from pc_companion.language_runtime import IndicF5Runtime
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            model = root / "model"
+            model.mkdir()
+            external = root / "external-config.json"
+            external.write_text("{}", encoding="utf-8")
+            try:
+                os.symlink(external, model / "config.json")
+            except (OSError, NotImplementedError):
+                self.skipTest("File symlinks are unavailable on this platform.")
+            with patch.dict("os.environ", {"SHRADDHA_INDICF5_MODEL_DIR": str(model)}):
+                with self.assertRaisesRegex(LanguageRuntimeError, "symbolic links"):
+                    IndicF5Runtime()
+
 if __name__ == "__main__":
     unittest.main()
