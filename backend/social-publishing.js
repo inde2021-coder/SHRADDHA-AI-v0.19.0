@@ -120,6 +120,7 @@ export function validateMediaAttachment(body, platform) {
 
 export function validateScheduleIntent(body, now = Date.now()) {
   const intent = validatePublishIntent(body);
+  if (intent.platform === 'youtube') throw new Error('YouTube scheduling is not enabled; publish the video directly with the resumable YouTube uploader.');
   if (body.mediaBase64 !== undefined) throw new Error('Binary media uploads cannot be stored in the schedule queue. Use a public HTTPS media URL for Facebook/Instagram or schedule a text-only post.');
   if (['instagram', 'facebook', 'youtube'].includes(intent.platform) && (!intent.mediaKind || !intent.mediaUrl)) throw new Error(intent.platform + ' scheduled media posts require a media type and public HTTPS media URL.');
   if (!['instagram', 'facebook', 'youtube'].includes(intent.platform) && (body.mediaUrl !== undefined || body.mediaKind !== undefined)) throw new Error('Media URL scheduling is currently supported only for Facebook and Instagram.');
