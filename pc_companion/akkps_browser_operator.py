@@ -1643,6 +1643,12 @@ class AkkpsBrowserOperator:
             (re.search(r"(active|selected|is-active|is-selected)", after.get("className", ""), re.I)
              and after.get("className") != before.get("className"))
         )
+        observation = _visible_state_evidence_observation(
+            self.page, before, after,
+            "The exact AKKPS map Draw/Edit control exposed an active state." if active
+            else "The Draw/Edit control did not expose a verified active state.",
+            kind="VISIBLE_STATE_CHANGED"
+        ) if active else None
         return {
             "tool": tool_key, "button": label, "button_clicked": True,
             "tool_active_verified": bool(active),
@@ -1650,6 +1656,7 @@ class AkkpsBrowserOperator:
             "vertex_coordinates_read": False, "geometry_changed_by_automation": False,
             "record_submitted": False,
             "outcome": "armed" if active else "uncertain",
+            "evidence_observation": observation,
             "next_step": (
                 "The map tool appears active. Place or move vertices manually on the visible AKKPS map, then inspect the polygon."
                 if active else
