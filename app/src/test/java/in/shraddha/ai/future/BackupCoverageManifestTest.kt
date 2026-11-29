@@ -43,10 +43,20 @@ class BackupCoverageManifestTest {
         val previous = BackupCoverageManifest.create()
         val included = previous.getJSONArray("included")
         val currentNames = (0 until included.length()).map { included.getString(it) }
-            .filterNot { it == "personal_knowledge_timeline_skills_and_routines" }
+            .filterNot { it in setOf("personal_knowledge_timeline_skills_and_routines", "akkps_plot_boundaries_and_gps_drafts") }
         previous.put("version", 1)
             .put("included", JSONArray(currentNames))
 
+        BackupCoverageManifest.validate(previous)
+    }
+
+    @Test
+    fun versionTwoManifestRemainsRestorable() {
+        val previous = BackupCoverageManifest.create()
+        val included = previous.getJSONArray("included")
+        val names = (0 until included.length()).map { included.getString(it) }
+            .filterNot { it == "akkps_plot_boundaries_and_gps_drafts" }
+        previous.put("version", 2).put("included", JSONArray(names))
         BackupCoverageManifest.validate(previous)
     }
 
