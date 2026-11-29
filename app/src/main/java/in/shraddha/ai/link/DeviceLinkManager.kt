@@ -253,7 +253,7 @@ object DeviceLinkManager {
                                 "file_transfer_chunk" -> "$transferId:$index"
                                 "clipboard_payload" -> msg.optString("requestId")
                                 "data_share_payload" -> msg.optString("requestId") + "|" + msg.optString("category")
-                                "task_handoff", "task_handoff_response" -> msg.optString("requestId")
+                                "task_handoff", "task_handoff_response", "translation_request", "translation_response" -> msg.optString("requestId")
                                 else -> ""
                             }
                             val aad = "$sessionId|$peerId|$deviceId|$kind|$correlation".toByteArray(Charsets.UTF_8)
@@ -361,6 +361,12 @@ object DeviceLinkManager {
                                     payload.put("type", "task_handoff_response").put("fromDeviceId", peerId)
                                         .put("fromDeviceName", msg.optString("fromDeviceName"))
                                         .put("taskId", msg.optString("requestId"))
+                                    onPeerMessage?.invoke(payload)
+                                }
+                                "translation_response" -> {
+                                    payload.put("type", "translation_response").put("fromDeviceId", peerId)
+                                        .put("fromDeviceName", msg.optString("fromDeviceName"))
+                                        .put("requestId", msg.optString("requestId"))
                                     onPeerMessage?.invoke(payload)
                                 }
                                 else -> onStatus?.invoke("Unsupported encrypted peer message blocked.")
@@ -994,6 +1000,20 @@ object DeviceLinkManager {
         return sendEncryptedPeerMessage(fromDeviceId, "task_handoff_response",
             JSONObject().put("accepted", accepted).put("note", note.take(300)), taskId)
     }
+    fun requestPcTranslation(targetDeviceId: String, text: String, sourceLanguage: String, targetLanguage: String): String? {
+        val cleanText = text.trim()
+        val source = sourceLanguage.trim().lowercase()
+        val target = targetLanguage.trim().lowercase()
+        val allowed = setOf("hi", "mr", "sa", "en")
+        if (targetDeviceId.isBlank() || cleanText.isBlank() || cleanText.length > 5000 ||
+            source !in allowed || target !in allowed || source == target ||
+            cleanText.contains(0.toChar())) return null
+        val requestId = UUID.randomUUID().toString().replace("-", "")
+        val payload = JSONObject().put("text", cleanText).put("sourceLanguage", source)
+            .put("targetLanguage", target).put("requestedAt", System.currentTimeMillis())
+        return if (sendEncryptedPeerMessage(targetDeviceId, "translation_request", payload, requestId)) requestId else null
+    }
+
     fun setControlMode(masterOnly: Boolean): Boolean = socket?.send(JSONObject().put("type", "set_control_mode").put("mode", if (masterOnly) "master" else "mutual").toString()) == true
     fun sendFrame(jpeg: ByteArray, frameType: Int = 1, targetDeviceId: String? = null): Boolean {
         if (jpeg.size !in 1..2_500_000 || !DeviceFrameValidation.isValidJpeg(jpeg) || frameType !in 1..2) return false
