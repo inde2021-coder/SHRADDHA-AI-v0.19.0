@@ -128,9 +128,13 @@ test('Telegram and Mastodon binary publishing intents accept only explicit image
     assert.throws(() => validatePublishIntent({ ...base, mediaUrl: 'https://cdn.example.com/x.jpg' }), /cannot include a public media URL/);
   }
   assert.throws(() => validatePublishIntent({
+    platform: 'x', text: 'caption', preview: 'caption', confirmed: true,
+    mediaBase64: Buffer.from('fake-media-bytes').toString('base64'), mimeType: 'video/mp4', mediaKind: 'video'
+  }), /X supports image attachments only/);
+  assert.throws(() => validatePublishIntent({
     platform: 'bluesky', text: 'caption', preview: 'caption', confirmed: true,
     mediaBase64: Buffer.from('fake-media-bytes').toString('base64'), mimeType: 'image/jpeg', mediaKind: 'image'
-  }), /only for Telegram and Mastodon/);
+  }), /only for Telegram, Mastodon and X/);
   assert.throws(() => validatePublishIntent({
     platform: 'telegram', text: 'caption', preview: 'caption', confirmed: true, mediaKind: 'image'
   }), /Public media URLs/);
