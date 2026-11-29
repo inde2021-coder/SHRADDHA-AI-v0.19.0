@@ -24,13 +24,23 @@ class ProjectPlanStore(context: Context) {
     fun exportForBackup(): Result<List<ProjectPlan>> = loadAll()
 
     @Synchronized
-    fun restoreJsonFromBackup(raw: String): Result<Unit> = runCatching {
+    fun validateJsonBackup(raw: String): Result<Unit> = runCatching {
         require(raw.isNotBlank() && raw.length <= MAX_BACKUP_CHARS) { "Project backup is empty or too large." }
         val root = JSONObject(raw)
         require(root.optString("format") == "shraddha-project-backup" &&
             root.optInt("version") == BACKUP_VERSION) { "Unsupported Project Lab backup format." }
         val array = root.optJSONArray("plans") ?: error("Project Lab backup is missing its plans.")
         require(array.length() <= MAX_PLANS) { "Backup contains too many Project Lab plans." }
+        val plans = (0 until array.length()).map { decode(array.getJSONObject(it).toString()) }
+        require(plans.map { it.id }.distinct().size == plans.size) { "Backup contains duplicate Project Lab plan IDs." }
+        plans.forEach(::validate)
+    }
+
+    @Synchronized
+    fun restoreJsonFromBackup(raw: String): Result<Unit> = runCatching {
+        validateJsonBackup(raw).getOrThrow()
+        val root = JSONObject(raw)
+        val array = root.getJSONArray("plans")
         val plans = (0 until array.length()).map { decode(array.getJSONObject(it).toString()) }
         restoreFromBackup(plans).getOrThrow()
     }
