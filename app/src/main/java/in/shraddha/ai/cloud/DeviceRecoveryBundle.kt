@@ -170,18 +170,43 @@ object DeviceRecoveryBundle {
                 memoryVault.save(parsed.memory).getOrThrow()
                 check(localMemoryPrefs.edit().putString("notes", parsed.memory).commit()) { "Could not update local memory mirror" }
             }
-        } catch (error: Exception) {
-            runCatching { store.replaceAllWithPrefixes(oldRecords, prefixes).getOrThrow() }
-            runCatching { writeProject(projectPrefs, oldProject) }
-            runCatching { writeTwin(twinPrefs, oldTwin) }
-            runCatching { graphStore.save(oldGraphModel).getOrThrow() }
-            runCatching { restorePreferences(graphPrefs, oldGraphPrefs) }
-            runCatching {
-                if (oldMemory.isBlank()) memoryVault.clear() else memoryVault.save(oldMemory).getOrThrow()
-                if (oldMirrorMemory.isBlank()) localMemoryPrefs.edit().remove("notes").commit()
-                else localMemoryPrefs.edit().putString("notes", oldMirrorMemory).commit()
+        } catch (restoreFailure: Exception) {
+            // Try every rollback independently. A failed store must not prevent the remaining
+            // snapshots from being restored, and the caller must see any incomplete recovery.
+            val rollbackFailures = mutableListOf<String>()
+            fun rollbackStep(label: String, action: () -> Unit) {
+                try {
+                    action()
+                } catch (rollbackError: Exception) {
+                    rollbackFailures += "$label: ${rollbackError.message ?: rollbackError::class.java.simpleName}"
+                }
             }
-            throw error
+
+            rollbackStep("recovery records") { store.replaceAllWithPrefixes(oldRecords, prefixes).getOrThrow() }
+            rollbackStep("active project") {
+                check(writeProject(projectPrefs, oldProject)) { "Could not restore active project preferences" }
+            }
+            rollbackStep("digital twin") {
+                check(writeTwin(twinPrefs, oldTwin)) { "Could not restore digital twin preferences" }
+            }
+            rollbackStep("knowledge graph") { graphStore.save(oldGraphModel).getOrThrow() }
+            rollbackStep("legacy graph preferences") { restorePreferences(graphPrefs, oldGraphPrefs) }
+            rollbackStep("local memory") {
+                if (oldMemory.isBlank()) check(memoryVault.clear()) { "Could not restore the previous empty encrypted memory" }
+                else memoryVault.save(oldMemory).getOrThrow()
+                val mirrorRestored = if (oldMirrorMemory.isBlank()) {
+                    localMemoryPrefs.edit().remove("notes").commit()
+                } else {
+                    localMemoryPrefs.edit().putString("notes", oldMirrorMemory).commit()
+                }
+                check(mirrorRestored) { "Could not restore the local memory mirror" }
+            }
+            val rollbackSummary = if (rollbackFailures.isEmpty()) {
+                "Previous device data was restored successfully."
+            } else {
+                "Rollback was incomplete: " + rollbackFailures.joinToString("; ")
+            }
+            throw IllegalStateException("Device recovery restore failed. $rollbackSummary", restoreFailure)
         }
         Preview(
             version = parsed.version,
