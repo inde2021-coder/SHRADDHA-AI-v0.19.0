@@ -28,6 +28,22 @@ class LocalAuditTrailInstrumentedTest {
         }
     }
 
+    @Test fun auditExportRemovesLineBreaksFromFieldsSoBackupRowsStayValid() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val trail = LocalAuditTrail(context)
+        try {
+            assertTrue(trail.append("event\\nforged", "completed\\nstatus", "detail\\nforged row").isSuccess)
+            val exported = trail.exportText().getOrThrow()
+            assertEquals(1, exported.lines().size)
+            assertTrue(exported.contains("eventforged"))
+            assertTrue(exported.contains("completedstatus"))
+            assertTrue(exported.contains("detailforged row"))
+            assertTrue(trail.restoreExportText(exported).isSuccess)
+        } finally {
+            trail.clear()
+        }
+    }
+
     @Test fun auditClearRemovesEncryptedAndLegacyRecords() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val trail = LocalAuditTrail(context)
