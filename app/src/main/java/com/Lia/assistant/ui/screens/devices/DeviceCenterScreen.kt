@@ -120,12 +120,16 @@ fun DeviceCenterScreen(navController: NavController) {
                     "peer_status" -> status = message.optString("name", "Device") + ": " +
                         if (message.optBoolean("online")) "online" else "offline"
                     "remote_action_result" -> {
-                        val evidenceVerified = message.optJSONObject("evidence") != null
+                        val companionEvidenceReceived = message.optJSONObject("evidence") != null
                         val outcome = message.optString("outcome").take(80)
                         val retry = message.optBoolean("automatic_retry", false)
                         val state = when {
-                            evidenceVerified -> "Target application evidence verified"
+                            companionEvidenceReceived && outcome == "REVIEW_REQUIRED" ->
+                                "Companion evidence received • REVIEW REQUIRED • not independently verified"
+                            companionEvidenceReceived ->
+                                "Companion evidence received • not independently verified"
                             message.optBoolean("ok") -> "Action result accepted"
+                            outcome == "UNCERTAIN_TIMEOUT" -> "Outcome unknown • inspect target app • do not resend"
                             else -> "Failed / unverified; do not assume completion"
                         }
                         status = "$state • outcome: $outcome • automatic retry: $retry • " +
