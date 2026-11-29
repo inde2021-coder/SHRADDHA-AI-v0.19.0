@@ -6,6 +6,10 @@ import `in`.shraddha.ai.brain.SecureMemoryVault
 import `in`.shraddha.ai.operator.learning.AppTrainingProfile
 import `in`.shraddha.ai.operator.learning.AppProfileStore
 import `in`.shraddha.ai.future.ExpertProjectLibrary
+import `in`.shraddha.ai.future.KnowledgeGraph
+import `in`.shraddha.ai.future.KnowledgeGraphCodec
+import `in`.shraddha.ai.future.KnowledgeNode
+import `in`.shraddha.ai.future.PersistentKnowledgeGraph
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -57,8 +61,8 @@ object DeviceRecoveryBundle {
         val memory = SecureMemoryVault(app).load().getOrThrow()
         val project = app.getSharedPreferences("shraddha_projects", Context.MODE_PRIVATE)
             .getString("active_project", "").orEmpty()
-        val graph = app.getSharedPreferences("shraddha_knowledge_graph", Context.MODE_PRIVATE).getString("nodes", "[]").orEmpty()
-        JSONArray(graph)
+        // Export the current encrypted graph, migrating any legacy SharedPreferences data first.
+        val graph = KnowledgeGraphCodec.encode(PersistentKnowledgeGraph(app).load().getOrThrow())
         val twinPrefs = app.getSharedPreferences("shraddha_digital_twin", Context.MODE_PRIVATE)
         val twin = JSONObject()
             .put("name", twinPrefs.getString("name", "").orEmpty())
@@ -67,8 +71,8 @@ object DeviceRecoveryBundle {
         val items = JSONObject()
         records.toSortedMap().forEach { (key, value) -> items.put(key, value) }
         val bundle = JSONObject()
-            .put("version", 2)
-            .put("schema", "shraddha-device-recovery-v2")
+            .put("version", 3)
+            .put("schema", "shraddha-device-recovery-v3")
             .put("createdAt", System.currentTimeMillis())
             .put("items", items)
             .put("memory", memory)
@@ -95,13 +99,16 @@ object DeviceRecoveryBundle {
             expertProjectCount = parsed.records["expert_project_library"]?.let { JSONArray(it).length() } ?: 0,
             hasMemory = parsed.memory.isNotBlank(),
             hasActiveProject = parsed.activeProject.isNotBlank(),
-            hasKnowledgeGraph = parsed.knowledgeGraph != "[]"
+            hasKnowledgeGraph = decodeKnowledgeGraph(parsed.version, parsed.knowledgeGraph).let {
+                it.allNodes().isNotEmpty() || it.allEdges().isNotEmpty()
+            }
         )
     }
 
     fun restore(context: Context, raw: String): Result<Preview> = runCatching {
         val app = context.applicationContext
         val parsed = parse(raw)
+        val restoredGraph = decodeKnowledgeGraph(parsed.version, parsed.knowledgeGraph)
         val store = EncryptedFeatureStore(app)
         val memoryVault = SecureMemoryVault(app)
         // Migrate legacy profiles first so a restore replaces, rather than merges with, them.
@@ -115,6 +122,8 @@ object DeviceRecoveryBundle {
         val projectPrefs = app.getSharedPreferences("shraddha_projects", Context.MODE_PRIVATE)
         val twinPrefs = app.getSharedPreferences("shraddha_digital_twin", Context.MODE_PRIVATE)
         val graphPrefs = app.getSharedPreferences("shraddha_knowledge_graph", Context.MODE_PRIVATE)
+        val graphStore = PersistentKnowledgeGraph(app)
+        val oldGraphModel = graphStore.load().getOrThrow()
         val localMemoryPrefs = app.getSharedPreferences("shraddha_local_memory", Context.MODE_PRIVATE)
         val oldProject = projectPrefs.getString("active_project", "").orEmpty()
         val oldTwin = JSONObject()
@@ -122,13 +131,14 @@ object DeviceRecoveryBundle {
             .put("language", twinPrefs.getString("language", "Hindi").orEmpty())
             .put("style", twinPrefs.getString("style", "step-by-step").orEmpty())
         val oldMirrorMemory = localMemoryPrefs.getString("notes", "").orEmpty()
-        val oldGraph = graphPrefs.getString("nodes", "[]").orEmpty()
+        val oldGraphPrefs = graphPrefs.all.toMap()
 
         try {
             store.replaceAllWithPrefixes(parsed.records, prefixes).getOrThrow()
             check(writeProject(projectPrefs, parsed.activeProject)) { "Could not restore active project preferences" }
             check(writeTwin(twinPrefs, parsed.digitalTwin)) { "Could not restore digital twin preferences" }
-            check(graphPrefs.edit().putString("nodes", parsed.knowledgeGraph).commit()) { "Could not restore knowledge graph" }
+            graphStore.save(restoredGraph).getOrThrow()
+            check(graphPrefs.edit().remove("nodes").commit()) { "Could not clear migrated legacy knowledge graph" }
             if (parsed.memory.isBlank()) {
                 check(memoryVault.clear()) { "Could not clear local encrypted memory" }
                 check(localMemoryPrefs.edit().remove("notes").commit()) { "Could not clear local memory mirror" }
@@ -140,7 +150,8 @@ object DeviceRecoveryBundle {
             runCatching { store.replaceAllWithPrefixes(oldRecords, prefixes).getOrThrow() }
             runCatching { writeProject(projectPrefs, oldProject) }
             runCatching { writeTwin(twinPrefs, oldTwin) }
-            runCatching { graphPrefs.edit().putString("nodes", oldGraph).commit() }
+            runCatching { graphStore.save(oldGraphModel).getOrThrow() }
+            runCatching { restorePreferences(graphPrefs, oldGraphPrefs) }
             runCatching {
                 if (oldMemory.isBlank()) memoryVault.clear() else memoryVault.save(oldMemory).getOrThrow()
                 if (oldMirrorMemory.isBlank()) localMemoryPrefs.edit().remove("notes").commit()
@@ -170,7 +181,7 @@ object DeviceRecoveryBundle {
         }
         val root = JSONObject(raw)
         val version = root.optInt("version", -1)
-        require(version == 1 || version == 2) { "Unsupported recovery bundle version" }
+        require(version in 1..3) { "Unsupported recovery bundle version" }
         val sourceItems = root.optJSONObject("items") ?: error("Recovery bundle is missing its records")
         require(sourceItems.length() <= 1000) { "Recovery bundle contains too many records" }
         val records = linkedMapOf<String, String>()
@@ -192,13 +203,13 @@ object DeviceRecoveryBundle {
         var project = ""
         var twin = JSONObject().put("name", "").put("language", "Hindi").put("style", "step-by-step")
         var graph = "[]"
-        if (version == 2) {
-            require(root.optString("schema") == "shraddha-device-recovery-v2") { "Recovery bundle schema mismatch" }
+        if (version in 2..3) {
+            val expectedSchema = if (version == 3) "shraddha-device-recovery-v3" else "shraddha-device-recovery-v2"
+            require(root.optString("schema") == expectedSchema) { "Recovery bundle schema mismatch" }
             val preferences = root.optJSONObject("preferences") ?: error("Recovery preferences are missing")
             project = preferences.optString("activeProject", "")
             twin = preferences.optJSONObject("digitalTwin") ?: error("Digital twin preferences are malformed")
-            graph = preferences.optString("knowledgeGraph", "[]")
-            JSONArray(graph)
+            graph = preferences.optString("knowledgeGraph", if (version == 3) "" else "[]")
             require(graph.length <= 80_000) { "Knowledge graph is too large" }
             require(project.length <= 100_000) { "Active project is too large" }
         } else {
@@ -206,11 +217,53 @@ object DeviceRecoveryBundle {
             val oldTwin = sourceItems.optString("digital_twin", "")
             if (oldTwin.isNotBlank()) twin = JSONObject(oldTwin)
         }
+        if (project.isNotBlank()) JSONObject(project)
+        decodeKnowledgeGraph(version, graph)
         require(memory.length <= 16_000) { "Recovered memory exceeds the supported limit" }
         require(twin.optString("name").length <= 100 && twin.optString("language").length <= 40 && twin.optString("style").length <= 80) {
             "Digital twin preferences are invalid"
         }
         return Parsed(version, records, memory, project, twin, graph)
+    }
+
+    private fun decodeKnowledgeGraph(version: Int, raw: String): KnowledgeGraph {
+        if (version >= 3) return KnowledgeGraphCodec.decode(raw)
+        val legacy = JSONArray(raw)
+        require(legacy.length() <= KnowledgeGraph.MAX_NODES) { "Knowledge graph contains too many notes" }
+        val graph = KnowledgeGraph()
+        for (index in 0 until legacy.length()) {
+            val item = legacy.getJSONObject(index)
+            val updatedAt = item.optLong("updatedAt", item.optLong("updated", System.currentTimeMillis()))
+            graph.upsert(
+                KnowledgeNode(
+                    item.optString("id").ifBlank { "legacy-$index" },
+                    item.optString("label"),
+                    item.optString("kind", "Note"),
+                    item.optString("note"),
+                    updatedAt
+                )
+            )
+        }
+        return graph
+    }
+
+    private fun restorePreferences(
+        preferences: android.content.SharedPreferences,
+        snapshot: Map<String, *>
+    ) {
+        val editor = preferences.edit().clear()
+        snapshot.forEach { (key, value) ->
+            when (value) {
+                is String -> editor.putString(key, value)
+                is Boolean -> editor.putBoolean(key, value)
+                is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
+                is Float -> editor.putFloat(key, value)
+                is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+                else -> error("Unsupported preference value while restoring recovery bundle")
+            }
+        }
+        check(editor.commit()) { "Could not restore previous recovery preferences" }
     }
 
     private fun validateRecord(key: String, value: String) {
