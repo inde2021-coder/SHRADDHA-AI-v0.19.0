@@ -473,7 +473,11 @@ class MainBrain(
                 value = visibleStep.value,
                 expectedVisibleText = visibleStep.expectedVisibleText,
                 explicitlyAuthorizedByUser = visibleStep.explicitlyAuthorizedByUser,
-                requiredContextText = visibleStep.requiredContextText
+                requiredContextText = visibleStep.requiredContextText,
+                expectedMessageText = if (visibleStep.action == OperatorActionType.CLICK_TEXT &&
+                    visibleStep.target.trim().lowercase(java.util.Locale.ROOT).let { it in setOf("send", "send message", "भेजें", "भेजो", "सेंड") || it.contains("send") || it.contains("भेज") || it.contains("सेंड") }) {
+                    parsed.steps.take(index).lastOrNull { it.action == OperatorActionType.TYPE_TEXT }?.value.orEmpty()
+                } else ""
             )
             val safety = OperatorSafetyPolicy.assess(
                 typed.action.name, typed.target, typed.value,
