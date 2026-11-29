@@ -127,7 +127,7 @@ test("Firebase Storage accepts only owner-scoped encrypted backup objects", asyn
   const path = "users/alice/backups/backup_1770000000000_deadbeef.enc";
   const metadata = {
     contentType: "application/octet-stream",
-    customMetadata: { format, updatedAt: String(Date.now()) }
+    customMetadata: { format: storageBackupFormat, updatedAt: String(Date.now()), sha256: checksum }
   };
   const bytes = new Uint8Array([1, 2, 3, 4]);
   const uploaded = await assertSucceeds(uploadBytes(ref(alice, path), bytes, metadata));
@@ -140,7 +140,12 @@ test("Firebase Storage accepts only owner-scoped encrypted backup objects", asyn
     contentType: "text/plain", customMetadata: { format: "plaintext", updatedAt: String(Date.now()) }
   }));
   await assertFails(uploadBytes(ref(alice, "users/alice/backups/backup_1770000000001_deadbeef.enc"), bytes, {
-    contentType: "application/octet-stream", customMetadata: { format: "plaintext", updatedAt: String(Date.now()) }
+    contentType: "application/octet-stream",
+    customMetadata: { format: "plaintext", updatedAt: String(Date.now()), sha256: checksum }
+  }));
+  await assertFails(uploadBytes(ref(alice, "users/alice/backups/backup_1770000000002_deadbeef.enc"), bytes, {
+    contentType: "application/octet-stream",
+    customMetadata: { format: storageBackupFormat, updatedAt: String(Date.now()), sha256: "invalid" }
   }));
   await assertFails(uploadBytes(ref(alice, "users/alice/documents/private.pdf"), bytes, {
     contentType: "application/pdf"
