@@ -225,7 +225,7 @@ This section describes the current `integration/shraddha-complete-coding-v2` bra
 - Learned workflow steps require explicit observable postconditions. Missing/blank postconditions and screen changes alone remain review-required.
 
 ### Remaining implementation gaps (not to be represented as shipped)
-- YouTube and X official publishing connectors.
+- YouTube official video publishing and X media upload; X text publishing is now integrated through the official API v2.
 - Full native smart-home MQTT/Matter device discovery/control; only configured Home Assistant REST and selected transport foundations are present.
 - Complete app-builder pipeline, rendered AI video export, CAD/3D geometry authoring/export, dedicated business ERP, device-farm orchestration and signed plugin sandbox.
 - Full generic browser/app automation across arbitrary sites and controls. Login, CAPTCHA, payment, account-security changes and unsupported canvas/protected controls remain manual or blocked.
