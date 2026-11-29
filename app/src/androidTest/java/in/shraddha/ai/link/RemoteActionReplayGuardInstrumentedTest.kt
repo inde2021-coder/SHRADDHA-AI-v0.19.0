@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 
 class RemoteActionReplayGuardInstrumentedTest {
     @Test
@@ -20,6 +22,37 @@ class RemoteActionReplayGuardInstrumentedTest {
             val afterRestart = RemoteActionReplayGuard()
             assertFalse(afterRestart.claimPersisted(context, "peer-instrumented", "action_1234567890"))
             assertTrue(afterRestart.claimPersisted(context, "other-peer", "action_1234567890"))
+        } finally {
+            if (old == null) prefs.edit().remove("claims_v1").commit()
+            else prefs.edit().putString("claims_v1", old).commit()
+        }
+    }
+
+    @Test
+    fun concurrentGuardInstancesCannotClaimTheSameDurableAction() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("shraddha_remote_action_replay", Context.MODE_PRIVATE)
+        val old = prefs.getString("claims_v1", null)
+        try {
+            prefs.edit().putString("claims_v1", "[]").commit()
+            val ready = CountDownLatch(2)
+            val start = CountDownLatch(1)
+            val accepted = AtomicInteger(0)
+            val guards = listOf(RemoteActionReplayGuard(), RemoteActionReplayGuard())
+            val workers = guards.map { guard ->
+                Thread {
+                    ready.countDown()
+                    start.await()
+                    if (guard.claimPersisted(context, "peer-race", "action_concurrent_1234")) {
+                        accepted.incrementAndGet()
+                    }
+                }.apply { start() }
+            }
+            assertTrue(ready.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            start.countDown()
+            workers.forEach { it.join(5_000) }
+            assertTrue(workers.none { it.isAlive })
+            assertTrue("Exactly one guard may claim a given peer/action pair", accepted.get() == 1)
         } finally {
             if (old == null) prefs.edit().remove("claims_v1").commit()
             else prefs.edit().putString("claims_v1", old).commit()
