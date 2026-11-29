@@ -30,15 +30,13 @@ test('X MP4 publisher initializes, appends chunks, finalizes and publishes a vid
 
 test('X GIF publisher selects tweet_gif media category', async () => {
   const previous = globalThis.fetch;
-  let initUrl = '';
+  let gifCategory = '';
   globalThis.fetch = async (url, options) => {
     const target = String(url);
-    if (target.includes('command=INIT')) {
-      initUrl = target;
+    if (target === 'https://api.x.com/2/media/upload') {
+      gifCategory = options.body.get('media_category');
       return new Response(JSON.stringify({ data: { id: '19000000000000011' } }), { status: 202 });
     }
-    if (target.includes('command=APPEND')) return new Response('', { status: 204 });
-    if (target.includes('command=FINALIZE')) return new Response(JSON.stringify({ data: { id: '19000000000000011' } }), { status: 200 });
     if (target.endsWith('/2/tweets')) return new Response(JSON.stringify({ data: { id: '19000000000000012' } }), { status: 201 });
     throw new Error('Unexpected X endpoint: ' + target);
   };
