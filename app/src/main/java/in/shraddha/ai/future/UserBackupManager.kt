@@ -1,5 +1,7 @@
 package `in`.shraddha.ai.future
 
+import java.math.BigDecimal
+
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -626,12 +628,13 @@ private fun JSONObject.strictOptionalLong(key: String, default: Long): Long {
     if (!has(key) || isNull(key)) return default
     val value = opt(key)
     require(value is Number) { "Backup field '$key' must be numeric." }
-    val number = value.toDouble()
-    require(number.isFinite() && number >= Long.MIN_VALUE.toDouble() &&
-        number <= Long.MAX_VALUE.toDouble() && number % 1.0 == 0.0) {
-        "Backup field '$key' must be a whole number."
+    return try {
+        BigDecimal(value.toString()).longValueExact()
+    } catch (_: ArithmeticException) {
+        throw IllegalArgumentException("Backup field '$key' must be a whole number within the supported range.")
+    } catch (_: NumberFormatException) {
+        throw IllegalArgumentException("Backup field '$key' must be a whole number.")
     }
-    return number.toLong()
 }
 
 private fun JSONObject.strictOptionalDouble(key: String, default: Double): Double {
