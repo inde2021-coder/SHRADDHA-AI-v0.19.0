@@ -3,7 +3,6 @@ package in.shraddha.ai.social
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.File
@@ -103,8 +102,7 @@ class YouTubeVideoPublisher(
                     .build()
                 client.newCall(request).execute().use { response ->
                     if (response.code == 308) {
-                        offset += length
-                        onProgress(offset, total)
+                        onProgress(offset + length, total)
                     } else if (response.code == 200 || response.code == 201) {
                         val payload = response.body?.string().orEmpty()
                         val id = JSONObject(payload).optString("id")
