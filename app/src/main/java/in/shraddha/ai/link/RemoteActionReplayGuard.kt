@@ -51,7 +51,10 @@ class RemoteActionReplayGuard(
         if (!peerId.matches(Regex("[A-Za-z0-9_-]{1,80}")) ||
             !actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) || ttlMs <= 0L
         ) return false
-        synchronized(lock) {
+        // Shared across guard instances: multiple managers in the same Android
+        // process must serialize the read-check-commit transaction. An instance-local
+        // lock allowed two independently-created guards to accept the same action ID.
+        synchronized(persistedClaimsLock) {
             val prefs = context.applicationContext.getSharedPreferences(
                 "shraddha_remote_action_replay", Context.MODE_PRIVATE
             )
@@ -96,4 +99,9 @@ class RemoteActionReplayGuard(
     }
 
     fun size(): Int = synchronized(lock) { seen.size }
+
+    private companion object {
+        /** Process-wide lock for the durable SharedPreferences replay transaction. */
+        val persistedClaimsLock = Any()
+    }
 }
