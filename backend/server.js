@@ -102,6 +102,7 @@ function xOAuthManager() {
   const { db } = getSocialAdmin();
   xOAuthManagerInstance = createXOAuthManager({
     collection: db.collection('socialOAuthConnections'),
+    stateCollection: db.collection('socialOAuthStates'),
     clientId: process.env.X_OAUTH_CLIENT_ID || '',
     redirectUri: process.env.X_OAUTH_REDIRECT_URI || '',
     encryptionKey: process.env.X_OAUTH_ENCRYPTION_KEY || ''
@@ -552,7 +553,7 @@ const server = http.createServer(async (req, res) => {
       let uid;
       try { uid = await authorizedSocialPublisherUid(req); }
       catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Social publisher authorization failed').slice(0, 240) }); }
-      try { return json(res, 200, xOAuthManager().start(uid)); }
+      try { return json(res, 200, await xOAuthManager().start(uid)); }
       catch (error) { return json(res, error.statusCode || 503, { error: String(error.message || 'X OAuth could not start').slice(0, 240) }); }
     }
     if (req.method === 'POST' && req.url === '/api/social/x/oauth/status') {
