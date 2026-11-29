@@ -1,4 +1,4 @@
-package \`in\`.shraddha.ai.link
+package `in`.shraddha.ai.link
 
 /**
  * Strict Android-side allowlist for actions received from a paired Windows device.
