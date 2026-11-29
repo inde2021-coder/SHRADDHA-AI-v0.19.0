@@ -494,7 +494,7 @@ fun DataVaultScreen(navController: NavController) {
                 color = colors.textSecondary, fontSize = 11.sp
             )
             Text(
-                "Excluded: API keys, gateway tokens, passwords, biometrics, guardian PINs, device-pairing secrets, Personal Timeline/Skill/Routine records.",
+                "Excluded: API keys, gateway tokens, passwords, biometrics, guardian PINs, device-pairing secrets, Personal Timeline/Skill/Routine records, local AI model/voice-pack files, and pending/in-flight device or network actions. Restoring a backup never replays queued actions.",
                 color = colors.textSecondary, fontSize = 11.sp
             )
         }
@@ -683,7 +683,7 @@ fun DataVaultScreen(navController: NavController) {
             onDismissRequest = { showRestoreConfirmation = false; pendingImport = null; passphrase = ""; confirmation = "" },
             title = { Text("Restore this backup?") },
             text = {
-                Text("This can replace assistant preferences, tasks, knowledge graph, active project, digital-twin settings, conversation memory, imported Personal Knowledge documents, Expert Studio results, Project Lab plans/workflow checkpoints and multi-agent evidence. In-flight workflows are restored paused/failed and are never replayed. API keys, gateway tokens, guardian PINs, biometrics and device-pairing secrets are not restored. Continue only if you trust the file. If a storage write fails, the app attempts to restore the previous local data and reminders.")
+                Text("This can replace assistant preferences, tasks, knowledge graph, active project, digital-twin settings, conversation memory, imported Personal Knowledge documents, Expert Studio results, Project Lab plans/workflow checkpoints and multi-agent evidence and curriculum lesson completion. In-flight workflows are restored paused/failed and are never replayed; pending device/network actions are excluded. API keys, gateway tokens, guardian PINs, biometrics and device-pairing secrets are not restored. Continue only if you trust the file. If a storage write fails, the app attempts to restore the previous local data and reminders.")
             },
             confirmButton = {
                 TextButton(onClick = {
