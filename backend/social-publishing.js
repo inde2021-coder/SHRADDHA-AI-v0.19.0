@@ -115,7 +115,12 @@ export function validateMediaAttachment(body, platform) {
     throw new Error('Media must be valid Base64 and no larger than 8 MiB');
   }
   const bytes = Buffer.from(body.mediaBase64, 'base64');
-  if (bytes.length < 1 || bytes.length > 8 * 1024 * 1024) throw new Error('Media must be between 1 byte and 8 MiB');
+  const maxBytes = platform === 'x' && kind === 'image' ? 5 * 1024 * 1024 : 8 * 1024 * 1024;
+  if (bytes.length < 1 || bytes.length > maxBytes) {
+    throw new Error(platform === 'x' && kind === 'image'
+      ? 'X image attachments must be no larger than 5 MiB'
+      : 'Media must be between 1 byte and 8 MiB in this app flow');
+  }
   const fileName = typeof body.fileName === 'string' ? body.fileName.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 100) : '';
   return { kind, mimeType, bytes, fileName: fileName || (kind === 'video' ? 'upload.mp4' : 'upload.jpg') };
 }
