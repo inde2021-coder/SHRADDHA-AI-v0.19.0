@@ -42,6 +42,7 @@ class OfflineIndicVoiceSession(
     private val segmentLock = Any()
     private val pendingSegments = ArrayDeque<FloatArray>()
     private val segmenter = OfflineSpeechSegmenter()
+    private val commandRepeatGate = OfflineCommandRepeatGate()
     private var selectedLanguage = IndicConformerRuntime.Language.HINDI
     private var appContext: Context? = null
     private var audio: LiveAudioIO? = null
@@ -125,6 +126,10 @@ class OfflineIndicVoiceSession(
                 val commandProposal = OfflineCommandEngine.recognize(transcript)
                 val operatorCommand = OfflineUniversalCommandParser.parse(transcript)
                 if (commandProposal != null || operatorCommand.step != null) {
+                    if (commandRepeatGate.shouldSuppress(transcript)) {
+                        onStatus("यह command अभी-अभी पहचानी गई थी; duplicate review रोका गया है। Microphone चालू है।")
+                        return@launch
+                    }
                     val recognizedSummary = commandProposal?.summary ?: operatorCommand.message
                     val proposalText = "ऑफलाइन कमांड पहचानी गई: $recognizedSummary. इसे चलाने से पहले स्पष्ट अनुमति और पुष्टि आवश्यक है।"
                     PersistentChatMemory.record(context, "Assistant", proposalText)
@@ -146,10 +151,8 @@ class OfflineIndicVoiceSession(
                     } else {
                         onStatus("Offline command recognized • this action needs its dedicated safe confirmation flow")
                     }
-                    // Stop after every recognized command, including intents without a
-                    // deterministic local action. This prevents duplicate proposals and
-                    // avoids silently leaving the microphone hot while awaiting consent.
-                    runCatching { VoiceForegroundService.stop(context) }
+                    // Keep the offline microphone session active. A short exact-transcript
+                    // cooldown above prevents repeated segment proposals without restarting audio.
                     return@launch
                 }
                 val modelPath = context.getSharedPreferences(MODEL_PREFS, Context.MODE_PRIVATE)
