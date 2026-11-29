@@ -74,7 +74,8 @@ internal object BackupCoverageManifest {
 
     private val versionNineExcluded = versionEightExcluded + "external_action_journals_and_pending_side_effects"
     private val versionTenExcluded = versionNineExcluded + "remote_firebase_vault_records_and_account_credentials"
-    private val excluded = versionTenExcluded + "device_specific_privacy_and_notification_consents"
+    private val versionElevenExcluded = versionTenExcluded + "device_specific_privacy_and_notification_consents"
+    private val excluded = versionElevenExcluded + "guardian_controls_and_learning_usage_state"
 
     fun create(): JSONObject = JSONObject()
         .put("version", VERSION)
@@ -111,7 +112,8 @@ internal object BackupCoverageManifest {
             "Backup coverage manifest does not match the supported included data sections."
         }
         val expectedExcluded = when {
-            version >= 11 -> excluded
+            version >= 12 -> excluded
+            version == 11 -> versionElevenExcluded
             version == 10 -> versionTenExcluded
             version == 9 -> versionNineExcluded
             version >= 7 -> versionEightExcluded
