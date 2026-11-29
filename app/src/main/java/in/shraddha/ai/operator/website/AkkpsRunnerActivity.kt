@@ -99,6 +99,11 @@ class AkkpsRunnerActivity : Activity() {
                     status.text = "GPS jump मिला। संदिग्ध point छोड़ दिया; Walk जारी है।"
                     return
                 }
+                AkkpsPerimeterTrack.AddResult.POINT_LIMIT_REACHED -> {
+                    status.text = "GPS Boundary में अधिकतम ${AkkpsBoundaryGeometry.MAX_POINTS} points हो गए। Walk रोककर boundary review करें।"
+                    stopGpsWalk()
+                    return
+                }
                 AkkpsPerimeterTrack.AddResult.ACCEPTED -> Unit
             }
             if (boundaryPoints.size >= AkkpsBoundaryGeometry.MAX_POINTS) {
