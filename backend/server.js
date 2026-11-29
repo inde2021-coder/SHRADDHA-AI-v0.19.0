@@ -478,8 +478,14 @@ const server = http.createServer(async (req, res) => {
       });
       try {
         const published = await publishSocialPost(body, intent);
-        try { await replayGuard.markSent(requestId, fingerprint); }
-        catch {
+        try {
+          const receiptSaved = await replayGuard.markSent(requestId, fingerprint);
+          if (!receiptSaved) {
+            // Provider accepted the post; retain the pending claim and local request
+            // key when the durable sent receipt cannot be confirmed.
+            return json(res, 200, { ...published, replayState: 'accepted_receipt_pending' });
+          }
+        } catch {
           // Provider accepted the post; keep the existing pending claim so a retry
           // remains blocked even if the durable receipt could not be updated.
           return json(res, 200, { ...published, replayState: 'accepted_receipt_pending' });
