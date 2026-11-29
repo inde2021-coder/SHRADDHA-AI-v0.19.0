@@ -326,7 +326,7 @@ object VoiceSessionManager {
         _currentLanguage.value = language
 
         val recap = runCatching {
-            PersistentChatMemory.promptRecap(currentContext, ConversationMemory.recap())
+            PersistentChatMemory.recap(currentContext)
         }.onFailure {
             _statusText.value = "Encrypted conversation memory is unavailable; saved context was not loaded."
         }.getOrNull()
