@@ -30,3 +30,20 @@ No model weights are bundled in the APK. Model downloads are user-initiated and 
 Sherpa-ONNX runtime:
 https://github.com/k2-fsa/sherpa-onnx
 Refer to the sherpa-onnx distribution for its own license and third-party notices.
+
+Marathi offline speech-recognition artifacts are downloaded on demand from:
+https://github.com/saeedtechshop/transly-speech-packs/releases/tag/indic-v1
+
+Artifact source: AI4Bharat IndicConformer CTC, exported to ONNX and int8-quantized for sherpa-onnx.
+Source model attribution: AI4Bhārat (IIT Madras), MIT License.
+The release repository documents the ONNX export, quantization changes, model sizes and per-file SHA-256 values; its LICENSE and NOTICE files are included in the source repository.
+
+Marathi model artifact:
+indicconformer-mr-int8-matmul.onnx
+SHA-256: 2f175ac95ba94df5e70fb24a59619c4f0c892f62ac6dca353268f3d596a89289
+
+Marathi tokenizer artifact:
+indicconformer-mr-tokens.txt
+SHA-256: 1fa2b1c57360011169a4c47d987b41662ab1187c11fcbfa2af2bd827560b2f65
+
+The app downloads these release artifacts only after a user request and verifies each pinned SHA-256 digest before installation or loading. Model weights are not bundled in the APK.
