@@ -374,9 +374,10 @@ class UserBackupManager(context: Context) {
         cancelTaskAlarms(oldTasks)
         val researchTopics = backup.optString("dailyResearchTopics").trim().replace(Regex("\\s+"), " ").take(1000)
         val researchEnabled = backup.optBoolean("dailyResearchEnabled", false) && researchTopics.isNotBlank()
-        val plannerEditor = planner.edit()
-            .putString("tasks", cleanTasks.toString())
-            .putBoolean("daily_briefing_enabled", backup.optBoolean("dailyBriefingEnabled"))
+        val plannerEditor = planner.edit().putString("tasks", cleanTasks.toString())
+        if (backup.has("dailyBriefingEnabled")) {
+            plannerEditor.putBoolean("daily_briefing_enabled", backup.optBoolean("dailyBriefingEnabled"))
+        }
         if (backup.has("dailyResearchEnabled") || backup.has("dailyResearchTopics")) {
             plannerEditor.putBoolean(DailyBriefingResearchWorker.KEY_ENABLED, researchEnabled)
                 .putString(DailyBriefingResearchWorker.KEY_SAVED_TOPICS, researchTopics)
