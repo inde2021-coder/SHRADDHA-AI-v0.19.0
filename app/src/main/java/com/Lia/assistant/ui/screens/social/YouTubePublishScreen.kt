@@ -121,6 +121,8 @@ fun YouTubePublishScreen(navController: NavController) {
                     }
                 }
                 result.onSuccess {
+                    recovery.clear(deleteVideo = true)
+                    pendingUpload = null
                     videoFile?.delete()
                     videoFile = it.first
                     mimeType = it.second
