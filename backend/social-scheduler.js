@@ -108,7 +108,7 @@ export function createSocialScheduler({ collection, publish, now = () => Date.no
       try {
         const body = { platform: claimed.platform, text: claimed.text, preview: claimed.preview, confirmed: true };
         if (claimed.mediaKind && claimed.mediaUrl) { body.mediaKind = claimed.mediaKind; body.mediaUrl = claimed.mediaUrl; }
-        const result = await publish(body);
+        const result = await publish(body, claimed.uid);
         await collection.firestore.runTransaction(async tx => {
           const current = await tx.get(ref);
           if (!current.exists || current.data().claimToken !== claimToken || current.data().status !== 'dispatching') return;
