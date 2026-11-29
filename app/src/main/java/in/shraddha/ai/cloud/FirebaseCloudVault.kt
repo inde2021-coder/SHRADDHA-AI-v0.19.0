@@ -421,7 +421,10 @@ class FirebaseCloudVault(private val context: Context) {
             val bytes = storageRef.getBytes(MAX_CLOUD_STORAGE_CIPHERTEXT_BYTES).await()
             try {
                 require(bytes.size.toLong() == size) { "Downloaded backup size does not match metadata" }
-                decrypt(String(bytes, Charsets.UTF_8), password, MAX_CLOUD_STORAGE_ENVELOPE_CHARS)
+                require(bytes.all { (it.toInt() and 0xff) in 0x21..0x7e }) {
+                    "Downloaded encrypted backup contains invalid envelope characters."
+                }
+                decrypt(String(bytes, StandardCharsets.US_ASCII), password, MAX_CLOUD_STORAGE_ENCRYPTED_CHARS)
             } finally {
                 bytes.fill(0)
             }
@@ -550,9 +553,10 @@ class FirebaseCloudVault(private val context: Context) {
     }
 
     private fun decrypt(payload: String, password: String, maxChars: Int = 190_000): String {
-        require(maxChars in 1..MAX_CLOUD_STORAGE_ENVELOPE_CHARS && payload.length <= maxChars) {
+        require(maxChars in 1..MAX_CLOUD_STORAGE_ENCRYPTED_CHARS && payload.length <= maxChars) {
             "Encrypted backup is too large."
         }
+        require(payload.all { it.code in 0x21..0x7e }) { "Encrypted backup envelope must contain only ASCII data." }
         val parts = payload.split('.')
         require(parts.size == 3) { "Encrypted backup format is invalid" }
         val salt = Base64.decode(parts[0], Base64.NO_WRAP or Base64.URL_SAFE)
