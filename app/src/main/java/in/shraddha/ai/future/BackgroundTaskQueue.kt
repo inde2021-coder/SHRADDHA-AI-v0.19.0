@@ -161,7 +161,7 @@ object BackgroundTaskQueue {
             .addTag(TAG)
             .build()
 
-    private fun schedulerTaskId(workId: UUID): String =
+    internal fun schedulerTaskId(workId: UUID): String =
         "bg_" + workId.toString().replace("-", "")
 
     fun uniqueWorkName(id: UUID): String = UNIQUE_WORK_PREFIX + id.toString()
@@ -172,7 +172,7 @@ object BackgroundTaskQueue {
 
     private fun isValidSchedulerTaskId(taskId: String): Boolean = workIdFromSchedulerTaskId(taskId) != null
 
-    private fun workIdFromSchedulerTaskId(taskId: String): UUID? {
+    internal fun workIdFromSchedulerTaskId(taskId: String): UUID? {
         if (!taskId.startsWith("bg_")) return null
         val compact = taskId.removePrefix("bg_")
         if (!compact.matches(Regex("[0-9a-fA-F]{32}"))) return null
