@@ -325,9 +325,15 @@ class UserBackupManager(context: Context) {
         if (hasExpertResults) expertLibrary.restoreFromBackup(restoredExpertEntries).getOrThrow()
         if (hasProjectLabPlans) projectPlans.restoreJsonFromBackup(restoredProjectPlansJson).getOrThrow()
         if (hasProjectWorkflows) {
-            val restoredPlanIds = projectPlans.loadAll().getOrThrow().map { it.id }.toSet()
-            require(restoredProjectWorkflows.all { it.projectId in restoredPlanIds }) {
-                "Project Lab workflow backup references a project that is not present in the restored plan library."
+            val restoredPlans = projectPlans.loadAll().getOrThrow().associateBy { it.id }
+            restoredProjectWorkflows.forEach { checkpoint ->
+                val plan = restoredPlans[checkpoint.projectId]
+                    ?: error("Project Lab workflow backup references a project that is not present in the restored plan library.")
+                val milestoneIds = plan.milestones.map { it.id }.toSet()
+                require(checkpoint.completedMilestoneIds.all { it in milestoneIds } &&
+                    (checkpoint.currentMilestoneId == null || checkpoint.currentMilestoneId in milestoneIds)) {
+                    "Project Lab workflow checkpoint references a milestone that is not present in its plan."
+                }
             }
             workflowStore.restoreFromBackup(restoredProjectWorkflows).getOrThrow()
         }
