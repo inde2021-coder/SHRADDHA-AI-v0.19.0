@@ -81,6 +81,12 @@ class UserBackupManager(context: Context) {
                     .put("revision", snapshot.revision))
             }
         }
+        val councilEvidence = CouncilEvidenceStore(app).exportForBackup().getOrThrow()
+        val councilJson = JSONArray().apply {
+            councilEvidence.toSortedMap().forEach { (key, value) ->
+                put(JSONObject().put("key", key).put("value", value))
+            }
+        }
         require(documentsJson.toString().toByteArray(Charsets.UTF_8).size <= 900_000) {
             "Imported Personal Knowledge documents exceed the backup size budget. Remove older or larger documents and retry."
         }
@@ -103,6 +109,7 @@ class UserBackupManager(context: Context) {
             .put("expertStudioResults", expertJson)
             .put("projectLabPlans", projectPlansJson)
             .put("projectWorkflowCheckpoints", workflowJson)
+            .put("multiAgentEvidence", councilJson)
         return SecureBackupCodec.encrypt(payload.toString(), passphrase)
     }
 
@@ -211,6 +218,20 @@ class UserBackupManager(context: Context) {
                 )
             }
         } else emptyList()
+        val hasCouncilEvidence = backup.has("multiAgentEvidence")
+        val restoredCouncilEvidence = if (hasCouncilEvidence) {
+            val array = backup.optJSONArray("multiAgentEvidence")
+                ?: error("Multi-agent evidence backup section is malformed.")
+            require(array.length() <= 1_000) { "Backup contains too many multi-agent evidence records." }
+            buildMap {
+                for (index in 0 until array.length()) {
+                    val item = array.getJSONObject(index)
+                    val key = item.getString("key")
+                    val value = item.getString("value")
+                    require(put(key, value) == null) { "Backup contains duplicate multi-agent evidence keys." }
+                }
+            }
+        } else emptyMap()
 
         // Snapshot every affected store before the first mutation so a failed restore can roll back.
         val oldGraph = PersistentKnowledgeGraph(app).load().getOrThrow()
@@ -234,6 +255,8 @@ class UserBackupManager(context: Context) {
         val oldProjectPlansJson = if (hasProjectLabPlans) projectPlans.exportJson().getOrThrow() else ""
         val workflowStore = ProjectWorkflowStore(app)
         val oldProjectWorkflows = if (hasProjectWorkflows) workflowStore.exportForBackup().getOrThrow() else emptyList()
+        val councilStore = CouncilEvidenceStore(app)
+        val oldCouncilEvidence = if (hasCouncilEvidence) councilStore.exportForBackup().getOrThrow() else emptyMap()
 
         try {
         PersistentKnowledgeGraph(app).save(graph).getOrThrow()
@@ -288,6 +311,7 @@ class UserBackupManager(context: Context) {
         if (hasExpertResults) expertLibrary.restoreFromBackup(restoredExpertEntries).getOrThrow()
         if (hasProjectLabPlans) projectPlans.restoreJsonFromBackup(restoredProjectPlansJson).getOrThrow()
         if (hasProjectWorkflows) workflowStore.restoreFromBackup(restoredProjectWorkflows).getOrThrow()
+        if (hasCouncilEvidence) councilStore.restoreFromBackup(restoredCouncilEvidence).getOrThrow()
         ReminderBootReceiver.restore(app)
         LocalAuditTrail(app).append("backup_restore", "completed", "encrypted user-selected backup")
         } catch (restoreFailure: Exception) {
@@ -319,6 +343,7 @@ class UserBackupManager(context: Context) {
             if (hasExpertResults) runCatching { expertLibrary.restoreFromBackup(oldExpertEntries).getOrThrow() }
             if (hasProjectLabPlans) runCatching { projectPlans.restoreJsonFromBackup(oldProjectPlansJson).getOrThrow() }
             if (hasProjectWorkflows) runCatching { workflowStore.restoreFromBackup(oldProjectWorkflows).getOrThrow() }
+            if (hasCouncilEvidence) runCatching { councilStore.restoreFromBackup(oldCouncilEvidence).getOrThrow() }
             runCatching { ReminderBootReceiver.restore(app) }
             throw IllegalStateException(
                 "Backup restore failed. The app attempted to roll back all changed data; verify the current backup and local state.",
