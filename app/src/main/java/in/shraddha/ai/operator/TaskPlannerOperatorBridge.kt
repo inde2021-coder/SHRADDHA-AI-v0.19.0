@@ -78,6 +78,13 @@ class TaskPlannerOperatorBridge(
         require(step.target.length <= 160) { "Operator target is longer than 160 characters" }
         require(step.value.length <= 1_000) { "Operator input is longer than 1,000 characters" }
         require(step.expectedVisibleText.length <= 300) { "Expected verification text is too long" }
+        require(step.requiredContextText.length <= 160) { "Required live context text is too long" }
+        if (step.action == OperatorActionType.CLICK_TEXT &&
+            step.target.trim().lowercase(java.util.Locale.ROOT) in setOf("send", "send message", "भेजें", "भेजो", "सेंड")) {
+            require(step.explicitlyAuthorizedByUser && step.requiredContextText.isNotBlank()) {
+                "Send requires explicit user intent and a named recipient context"
+            }
+        }
         when (step.action) {
             OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT ->
                 require(step.target.isNotBlank()) { "Action requires an explicit target" }
