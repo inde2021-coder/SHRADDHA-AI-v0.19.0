@@ -62,6 +62,7 @@ class AkkpsRunnerActivity : Activity() {
     private var pendingGeolocationOrigin: String? = null
     private lateinit var plotIdInput: EditText
     private val boundaryPoints = mutableListOf<AkkpsGeoPoint>()
+    private val perimeterTrack = AkkpsPerimeterTrack()
     private var boundaryProvenance: AkkpsBoundary? = null
     private var locationManager: LocationManager? = null
     private var gpsWalkActive = false
@@ -81,31 +82,24 @@ class AkkpsRunnerActivity : Activity() {
     private val gpsListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             if (!gpsWalkActive || !location.hasAccuracy()) return
-            val previous = boundaryPoints.lastOrNull()
             val point = AkkpsGeoPoint(location.latitude, location.longitude)
-            val distance = previous?.let {
-                val results = FloatArray(1)
-                Location.distanceBetween(it.latitude, it.longitude, point.latitude, point.longitude, results)
-                results[0].toDouble()
-            }
-            val elapsed = if (previous != null && lastGpsElapsedRealtimeNanos > 0L) {
-                (location.elapsedRealtimeNanos - lastGpsElapsedRealtimeNanos) / 1_000_000_000.0
-            } else null
-            when (AkkpsGpsFixPolicy.evaluate(location.accuracy, distance, elapsed)) {
-                AkkpsGpsFixPolicy.Decision.INACCURATE -> {
+            when (perimeterTrack.add(
+                point, location.accuracy, location.elapsedRealtimeNanos / 1_000_000L
+            )) {
+                AkkpsPerimeterTrack.AddResult.POOR_ACCURACY -> {
                     status.text = "GPS signal कमजोर (±${location.accuracy.toInt()} m)। Point नहीं लिया; बेहतर signal की प्रतीक्षा करें।"
                     return
                 }
-                AkkpsGpsFixPolicy.Decision.TOO_CLOSE -> return
-                AkkpsGpsFixPolicy.Decision.IMPLAUSIBLE_JUMP -> {
-                    status.text = "GPS jump मिला। संदिग्ध point छोड़ दिया; Walk जारी है।"
-                    return
-                }
-                AkkpsGpsFixPolicy.Decision.INVALID_TIME -> {
+                AkkpsPerimeterTrack.AddResult.TOO_CLOSE -> return
+                AkkpsPerimeterTrack.AddResult.OUT_OF_ORDER -> {
                     status.text = "GPS timestamp असंगत है। Point छोड़ दिया; अगला fix लिया जाएगा।"
                     return
                 }
-                AkkpsGpsFixPolicy.Decision.ACCEPT -> Unit
+                AkkpsPerimeterTrack.AddResult.IMPLAUSIBLE_JUMP -> {
+                    status.text = "GPS jump मिला। संदिग्ध point छोड़ दिया; Walk जारी है।"
+                    return
+                }
+                AkkpsPerimeterTrack.AddResult.ACCEPTED -> Unit
             }
             if (boundaryPoints.size >= AkkpsBoundaryGeometry.MAX_POINTS) {
                 stopGpsWalk()
@@ -239,7 +233,7 @@ class AkkpsRunnerActivity : Activity() {
         val exportActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         exportActions.addView(action("KML Import") { importBoundaryKml() }, LinearLayout.LayoutParams(0, dp(40), 1f))
         exportActions.addView(action("KML Export") { exportBoundaryKml() }, LinearLayout.LayoutParams(0, dp(40), 1f))
-        exportActions.addView(action("नई Walk") { boundaryPoints.clear(); boundaryProvenance = null; gpsWalkSessionInitialized = false; gpsWalkPlotId?.let { AkkpsBoundaryDraftStore(this).delete(it) }; gpsWalkPlotId = null; status.text = "नई boundary walk के लिए तैयार।" }, LinearLayout.LayoutParams(0, dp(40), 1f))
+        exportActions.addView(action("नई Walk") { boundaryPoints.clear(); perimeterTrack.clear(); boundaryProvenance = null; gpsWalkSessionInitialized = false; gpsWalkPlotId?.let { AkkpsBoundaryDraftStore(this).delete(it) }; gpsWalkPlotId = null; status.text = "नई boundary walk के लिए तैयार।" }, LinearLayout.LayoutParams(0, dp(40), 1f))
         root.addView(exportActions)
         val candidateActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         candidateActions.addView(action("Satellite Candidate Import") { importSatelliteCandidate() },
@@ -524,12 +518,20 @@ class AkkpsRunnerActivity : Activity() {
         if (gpsWalkActive) return
         if (clearExisting) {
             boundaryPoints.clear()
+            perimeterTrack.clear()
             boundaryProvenance = null
             gpsWalkPlotId?.let { AkkpsBoundaryDraftStore(this).delete(it) }
             gpsWalkPlotId = plotIdInput.text.toString().trim()
             bestGpsAccuracyMeters = Float.MAX_VALUE
         } else if (gpsWalkPlotId.isNullOrBlank()) {
             gpsWalkPlotId = plotIdInput.text.toString().trim()
+        }
+        if (perimeterTrack.points.isEmpty() && boundaryPoints.isNotEmpty()) {
+            runCatching { perimeterTrack.seed(boundaryPoints.toList()) }
+                .onFailure {
+                    status.text = "पुराने GPS points सुरक्षित तरीके से resume नहीं हुए: ${it.localizedMessage}"
+                    return
+                }
         }
         gpsWalkSessionInitialized = true
         lastGpsAccuracyMeters = Float.MAX_VALUE
@@ -1569,9 +1571,15 @@ class AkkpsRunnerActivity : Activity() {
         if (plotId.isBlank()) { status.text = "पहले AKKPS Plot ID भरें।"; return }
         if (gpsWalkActive) { status.text = "पहले GPS Walk रोकें, फिर Save करें।"; return }
         if (boundaryPoints.size < 3) { status.text = "Save करने के लिए पहले कम-से-कम 3 GPS points रिकॉर्ड करें या KML Import करें।"; return }
+        val gpsValidatedPoints = if (gpsWalkSessionInitialized) {
+            runCatching { perimeterTrack.finish() }.getOrElse {
+                status.text = "GPS Boundary अधूरी है: ${it.localizedMessage}"
+                return
+            }
+        } else boundaryPoints.toList()
         val metadata = boundaryProvenance
         val boundary = AkkpsBoundary(
-            points = boundaryPoints.toList(),
+            points = gpsValidatedPoints,
             source = metadata?.source,
             datasetYear = metadata?.datasetYear,
             confidence = metadata?.confidence,
@@ -1592,6 +1600,7 @@ class AkkpsRunnerActivity : Activity() {
                         AkkpsBoundaryDraftStore(this).delete(plotId)
                         gpsWalkSessionInitialized = false
                         gpsWalkPlotId = null
+                        perimeterTrack.clear()
                         status.text = "Boundary locally save हुई। ${boundary.points.size} points • ${"%.3f".format(java.util.Locale.US, boundary.areaAcres)} acres"
                     }
                     .onFailure { status.text = "Save failed: ${it.localizedMessage}" }
@@ -1608,6 +1617,7 @@ class AkkpsRunnerActivity : Activity() {
                 else {
                     boundaryPoints.clear()
                     boundaryPoints.addAll(saved.points)
+                    perimeterTrack.clear()
                     boundaryProvenance = saved
                     gpsWalkSessionInitialized = false
                     gpsWalkPlotId = null
@@ -1993,7 +2003,6 @@ class AkkpsRunnerActivity : Activity() {
             if (currentObservedRoute != null) {
                 runCatching { AkkpsObservedModuleInventoryStore(this).record(currentObservedRoute, capabilities) }
             }
-            val observedChecklist = runCatching { AkkpsObservedModuleInventoryStore(this).load() }.getOrDefault(emptyMap())
             val available = capabilities.filter { it.state == CapabilityState.AVAILABLE }
                 .map { it.operation.name.lowercase().replace('_', ' ') }
             val unknown = capabilities.count { it.state == CapabilityState.UNKNOWN }
@@ -2002,6 +2011,7 @@ class AkkpsRunnerActivity : Activity() {
                     if (module in AkkpsRunnerModule.entries.map { it.name }) record(module, capabilities)
                 }.load().size
             }.getOrDefault(0)
+            val observedChecklist = runCatching { AkkpsObservedModuleInventoryStore(this).load() }.getOrDefault(emptyMap())
             status.text = "Module: $module • ${obj.optString("title")} • Inventory: $inspectedCount/6 • Observed modules: ${observedChecklist.size}\nForms: $forms • Tables: $tables • Navigation: ${navigationLabels.size}\n" +
                 "Observed: " + available.joinToString(" • ") + " • Unknown: $unknown\nActions: " +
                 actionLabels.take(8).joinToString(" • ") + "\nFields: " + labels.take(12).joinToString(" • ")
@@ -2889,6 +2899,7 @@ Return exact JSON only. Do not include prose or markdown."""
                     .setPositiveButton("जाँचकर Editor में लाएँ") { _, _ ->
                         val replaceCandidate = {
                             boundaryPoints.clear()
+                            perimeterTrack.clear()
                             boundaryPoints.addAll(candidate.boundary.points)
                             boundaryProvenance = candidate.boundary
                             gpsWalkSessionInitialized = false
@@ -2943,6 +2954,7 @@ Return exact JSON only. Do not include prose or markdown."""
                 } finally { bytes.fill(0) }
             }.onSuccess { boundary ->
                 boundaryPoints.clear()
+                perimeterTrack.clear()
                 boundaryPoints.addAll(boundary.points)
                 boundaryProvenance = null
                 gpsWalkSessionInitialized = false
