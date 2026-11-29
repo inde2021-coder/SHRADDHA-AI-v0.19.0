@@ -136,7 +136,7 @@ fun SmartHomeScreen(navController: NavController) {
                         busy = false
                         status = "Could not start Matter commissioning: " + (error.localizedMessage ?: "Google Play services or Home API unavailable")
                     }
-            }, enabled = !busy, type = NovaButtonType.PRIMARY, modifier = Modifier.fillMaxWidth())
+            }, enabled = !busy, modifier = Modifier.fillMaxWidth())
             Text("Uses Google Play services commissioning. A compatible Google Home/Matter hub, Google account consent and a commissionable Matter device are required.", color = colors.textSecondary)
             NovaButton(text = "FORGET CONNECTION", onClick = {
                 scope.launch {
