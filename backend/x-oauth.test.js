@@ -6,7 +6,10 @@ function fakeCollection() {
   const documents = new Map();
   const collection = { documents };
   collection.doc = id => ({
-    async get() { return { exists: documents.has(id), data: () => documents.get(id) }; },
+    async get() {
+      const value = documents.get(id);
+      return { exists: value !== undefined, data: () => value };
+    },
     async set(value) { documents.set(id, { ...(documents.get(id) || {}), ...value }); },
     async delete() { documents.delete(id); }
   });
