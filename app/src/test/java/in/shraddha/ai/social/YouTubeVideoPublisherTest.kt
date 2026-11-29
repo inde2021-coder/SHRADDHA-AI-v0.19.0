@@ -28,6 +28,15 @@ class YouTubeVideoPublisherTest {
         assertEquals("unlisted", json.getJSONObject("status").getString("privacyStatus"))
         assertEquals("Shraddha", json.getJSONObject("snippet").getJSONArray("tags").getString(0))
     }
+    @Test fun resumableStatusAcceptsOnlyServerAcknowledgedOffsetsWithinOriginalFile() {
+        assertEquals(0L, YouTubeVideoPublisher.acceptedOffsetForNoRange())
+        assertEquals(8_388_608L, YouTubeVideoPublisher.acceptedOffset("bytes=0-8388607", 20_000_000L))
+        assertEquals(16_777_216L, YouTubeVideoPublisher.acceptedOffset("bytes=0-16777215", 20_000_000L))
+        assertFalse(runCatching { YouTubeVideoPublisher.acceptedOffset("bytes=1-10", 20_000_000L) }.isSuccess)
+        assertFalse(runCatching { YouTubeVideoPublisher.acceptedOffset("bytes=0-20000000", 20_000_000L) }.isSuccess)
+        assertFalse(runCatching { YouTubeVideoPublisher.acceptedOffset("bytes=0-999", 0L) }.isSuccess)
+    }
+
     @Test fun resumableUploadRequiresAndBoundsServerAcknowledgedRange() {
         assertEquals(8_388_608L, YouTubeVideoPublisher.nextOffsetFromRange("bytes=0-8388607", 0L, 8 * 1024 * 1024))
         assertEquals(4_194_304L, YouTubeVideoPublisher.nextOffsetFromRange("bytes=0-4194303", 0L, 8 * 1024 * 1024))
