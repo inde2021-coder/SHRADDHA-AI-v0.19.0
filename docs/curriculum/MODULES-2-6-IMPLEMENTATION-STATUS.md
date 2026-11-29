@@ -52,6 +52,7 @@ Pending:
 - Added an Android-to-Windows translation request path over the existing mutually fingerprint-verified E2E peer channel. Requests are bounded to 5,000 characters and supported language codes; responses are bound to a pending request ID and originating peer, with unsolicited/expired replies rejected.
 - Windows requires a local user approval dialog before passing text to the local IndicTrans2 runtime; it sends only an encrypted response. Duplicate request IDs are blocked for the active companion session.
 - Android UI exposes paired-PC translation and result copy. This is a PC-assisted offline path, not an Android-native offline model. Actual local checkpoint files, runtime compatibility, and end-to-end device validation remain prerequisites.
+- Hardened Android response correlation: each pending request now records peer, creation time, source language and target language. A response is accepted only when all four match, its ID is valid, its age is within ten minutes, and its success/error payload is bounded. The pending entry is atomically consumed only after validation; a mismatched peer cannot consume another request. Added JVM policy tests for peer/language mismatch, expiry, malformed IDs and payload bounds.
 
 ## Module 5 — Marathi offline ASR
 
