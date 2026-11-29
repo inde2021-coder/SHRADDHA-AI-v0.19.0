@@ -25,7 +25,11 @@ def _required_file(env_name: str) -> Path:
     raw = os.environ.get(env_name, "").strip()
     if not raw:
         raise LanguageRuntimeError(f"{env_name} is not configured. Install the licensed model locally first.")
-    path = Path(raw).expanduser().resolve()
+    candidate = Path(raw).expanduser()
+    # Check before resolve(): resolving first would conceal a symlinked model file.
+    if candidate.is_symlink():
+        raise LanguageRuntimeError(f"{env_name} must point to a regular local file, not a symbolic link.")
+    path = candidate.resolve()
     if not path.is_file():
         raise LanguageRuntimeError(f"Configured model file does not exist: {path}")
     return path
@@ -243,9 +247,18 @@ class IndicF5Runtime:
             raise LanguageRuntimeError(
                 "SHRADDHA_INDICF5_MODEL_DIR is not configured. Select a locally installed, licensed IndicF5 checkpoint."
             )
-        self.model_dir = Path(configured).expanduser().resolve()
+        candidate = Path(configured).expanduser()
+        if candidate.is_symlink():
+            raise LanguageRuntimeError("IndicF5 model directory must not be a symbolic link.")
+        self.model_dir = candidate.resolve()
         if not self.model_dir.is_dir() or not any(self.model_dir.iterdir()):
             raise LanguageRuntimeError("Configured IndicF5 model directory is missing or empty.")
+        # Transformers reads nested configuration/tokenizer assets as well as weights.
+        # Reject links throughout the model tree so an asset cannot escape the approved folder.
+        for current_root, directory_names, file_names in os.walk(self.model_dir, followlinks=False):
+            current = Path(current_root)
+            if any((current / name).is_symlink() for name in directory_names + file_names):
+                raise LanguageRuntimeError("IndicF5 model files and directories must not contain symbolic links.")
         try:
             import torch
             from transformers import AutoModel
