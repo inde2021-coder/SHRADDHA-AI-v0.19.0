@@ -54,9 +54,10 @@ object EngineeringExports {
                 }
             }
         }
-        listOf(
-            "0", "SECTION", "2", "HEADER", "9", "\$INSUNITS", "70", "4", "0", "ENDSEC",
-            "0", "SECTION", "2", "ENTITIES"
+            "0", "SECTION", "2", "HEADER",
+            "9", "\$ACADVER", "1", "AC1015",
+            "9", "\$INSUNITS", "70", "4",
+            "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES"
         ).joinToString("\n") + "\n" + entities.joinToString("\n") + "\n0\nENDSEC\n0\nEOF\n"
     }
 
