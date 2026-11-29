@@ -407,7 +407,7 @@ class LocalKnowledgeDocumentStore(context: Context) {
         val oldPersonalKeys = store.getAllWithPrefixes(setOf(DOC_PREFIX)).getOrThrow().keys.filterNot { key ->
             key.removePrefix(DOC_PREFIX).startsWith("curriculum_")
         }
-        store.putAllAndRemove(values, oldPersonalKeys - values.keys).getOrThrow()
+        store.putAllAndRemove(values, (oldPersonalKeys - values.keys).toSet()).getOrThrow()
     }
 
     @Synchronized
