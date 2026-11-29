@@ -46,6 +46,7 @@ class BackupCoverageManifestTest {
             .filterNot { it in setOf("personal_knowledge_timeline_skills_and_routines", "akkps_plot_boundaries_and_gps_drafts", "main_brain_offline_task_queue", "device_people_care_and_task_records", "akkps_runner_module_inventory") }
         previous.put("version", 1)
             .put("included", JSONArray(currentNames))
+            .put("excluded", legacyExcluded())
 
         BackupCoverageManifest.validate(previous)
     }
@@ -56,7 +57,7 @@ class BackupCoverageManifestTest {
         val included = previous.getJSONArray("included")
         val names = (0 until included.length()).map { included.getString(it) }
             .filterNot { it in setOf("akkps_plot_boundaries_and_gps_drafts", "main_brain_offline_task_queue", "device_people_care_and_task_records", "akkps_runner_module_inventory") }
-        previous.put("version", 2).put("included", JSONArray(names))
+        previous.put("version", 2).put("included", JSONArray(names)).put("excluded", legacyExcluded())
         BackupCoverageManifest.validate(previous)
     }
 
@@ -66,7 +67,7 @@ class BackupCoverageManifestTest {
         val included = previous.getJSONArray("included")
         val names = (0 until included.length()).map { included.getString(it) }
             .filterNot { it in setOf("main_brain_offline_task_queue", "device_people_care_and_task_records", "akkps_runner_module_inventory") }
-        previous.put("version", 3).put("included", JSONArray(names))
+        previous.put("version", 3).put("included", JSONArray(names)).put("excluded", legacyExcluded())
         BackupCoverageManifest.validate(previous)
     }
 
@@ -76,7 +77,7 @@ class BackupCoverageManifestTest {
         val included = previous.getJSONArray("included")
         val names = (0 until included.length()).map { included.getString(it) }
             .filterNot { it in setOf("device_people_care_and_task_records", "akkps_runner_module_inventory") }
-        previous.put("version", 4).put("included", JSONArray(names))
+        previous.put("version", 4).put("included", JSONArray(names)).put("excluded", legacyExcluded())
         BackupCoverageManifest.validate(previous)
     }
 
@@ -86,8 +87,26 @@ class BackupCoverageManifestTest {
         val included = previous.getJSONArray("included")
         val names = (0 until included.length()).map { included.getString(it) }
             .filterNot { it == "akkps_runner_module_inventory" }
-        previous.put("version", 5).put("included", JSONArray(names))
+        previous.put("version", 5).put("included", JSONArray(names)).put("excluded", legacyExcluded())
         BackupCoverageManifest.validate(previous)
+    }
+
+    @Test
+    fun versionSixManifestRemainsRestorable() {
+        val previous = BackupCoverageManifest.create()
+            .put("version", 6)
+            .put("excluded", legacyExcluded())
+        BackupCoverageManifest.validate(previous)
+    }
+
+    private fun legacyExcluded() = JSONArray().apply {
+        put("api_keys_and_authentication_secrets")
+        put("biometric_templates_and_device_keystore_keys")
+        put("microphone_camera_and_accessibility_runtime_state")
+        put("downloaded_model_weights_and_voice_pack_files")
+        put("temporary_caches_and_runtime_databases")
+        put("android_permissions_and_external_app_data")
+        put("paired_device_private_keys_and_live_sessions")
     }
 
     @Test
