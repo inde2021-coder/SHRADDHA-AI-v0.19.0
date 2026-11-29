@@ -140,6 +140,7 @@ class UserBackupManager(context: Context) {
         requireJsonSize(documentsJson.toString(), 900_000, "Imported Personal Knowledge documents exceed the backup size budget. Remove older or larger documents and retry.")
         val payload = JSONObject()
             .put("schema", "shraddha-backup-v3")
+            .put("coverageManifest", BackupCoverageManifest.create())
             .put("settings", settings)
             .put("createdAt", System.currentTimeMillis())
             .put("assistantName", app.getSharedPreferences("nova_prefs", Context.MODE_PRIVATE).getString("assistant_name", "Shraddha AI").orEmpty().take(60))
@@ -183,6 +184,12 @@ class UserBackupManager(context: Context) {
         val backup = JSONObject(SecureBackupCodec.decrypt(envelope, passphrase))
         val schema = backup.strictOptionalString("schema", "")
         require(schema in setOf("shraddha-backup-v2", "shraddha-backup-v3")) { "Unsupported backup schema" }
+        // Older v2/v3 exports remain readable; new exports carry an explicit statement
+        // of what is and is not portable so users are not misled about device migration.
+        if (backup.has("coverageManifest")) {
+            BackupCoverageManifest.validate(backup.optJSONObject("coverageManifest")
+                ?: error("Backup coverage manifest is malformed."))
+        }
         // Reject malformed provenance metadata before any store is inspected or mutated.
         if (backup.has("createdAt") && !backup.isNull("createdAt")) {
             val createdAt = backup.strictOptionalLong("createdAt", 0L)
