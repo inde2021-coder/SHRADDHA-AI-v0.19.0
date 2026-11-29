@@ -211,6 +211,7 @@ fun YouTubePublishScreen(navController: NavController) {
                     progress = 0f
                     scope.launch {
                         val result = withContext(Dispatchers.IO) {
+                            YouTubeUploadRecovery.verifyFile(selected, record).getOrThrow()
                             YouTubeVideoPublisher().resume(record.uploadUrl, selected, record.mimeType, accessToken) { sent, total ->
                                 mainHandler.post {
                                     progress = if (total > 0) sent.toFloat() / total.toFloat() else 0f
@@ -268,6 +269,7 @@ fun YouTubePublishScreen(navController: NavController) {
                                     fileName = selected.name,
                                     mimeType = mimeType,
                                     totalBytes = selected.length(),
+                                    sha256 = YouTubeUploadRecovery.fingerprint(selected),
                                     title = title.trim(),
                                     description = description,
                                     privacyStatus = privacy,
