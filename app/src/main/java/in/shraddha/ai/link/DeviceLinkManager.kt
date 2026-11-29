@@ -125,7 +125,7 @@ object DeviceLinkManager {
         @Volatile var result: RemoteActionResult? = null
     }
     private val pendingRemoteActions = ConcurrentHashMap<String, PendingRemoteAction>()
-    private val pendingTranslations = ConcurrentHashMap<String, String>()
+    private val pendingTranslations = ConcurrentHashMap<String, Pair<String, Long>>()
 
     data class PairedDeviceSnapshot(val id: String, val name: String, val online: Boolean, val platform: String)
     private val pairedDeviceSnapshots = ConcurrentHashMap<String, PairedDeviceSnapshot>()
@@ -369,7 +369,7 @@ object DeviceLinkManager {
                                     val expectedPeer = pendingTranslations[requestId]
                                     val ok = payload.optBoolean("ok", false)
                                     val validPayload = requestId.matches(Regex("[A-Za-z0-9_-]{12,64}")) &&
-                                        expectedPeer == peerId &&
+                                        expectedPeer?.first == peerId && expectedPeer.second > System.currentTimeMillis() &&
                                         if (ok) payload.optString("translation").isNotBlank() &&
                                             payload.optString("translation").length <= 20000
                                         else payload.optString("error").isNotBlank() &&
@@ -1023,6 +1023,8 @@ object DeviceLinkManager {
         if (targetDeviceId.isBlank() || cleanText.isBlank() || cleanText.length > 5000 ||
             source !in allowed || target !in allowed || source == target ||
             cleanText.contains(0.toChar())) return null
+        val now = System.currentTimeMillis()
+        pendingTranslations.entries.removeIf { now - it.value.second > 10 * 60_000L }
         if (pendingTranslations.size >= 20) {
             onStatus?.invoke("Too many offline translation requests are pending. Wait for a response first.")
             return null
@@ -1030,7 +1032,7 @@ object DeviceLinkManager {
         val requestId = UUID.randomUUID().toString().replace("-", "")
         val payload = JSONObject().put("text", cleanText).put("sourceLanguage", source)
             .put("targetLanguage", target).put("requestedAt", System.currentTimeMillis())
-        pendingTranslations[requestId] = targetDeviceId
+        pendingTranslations[requestId] = targetDeviceId to now
         return if (sendEncryptedPeerMessage(targetDeviceId, "translation_request", payload, requestId)) requestId
         else { pendingTranslations.remove(requestId); null }
     }
