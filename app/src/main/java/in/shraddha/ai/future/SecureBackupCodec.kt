@@ -13,13 +13,14 @@ import javax.crypto.spec.SecretKeySpec
 /** Password-protected, portable backup envelope. Never stores the passphrase or device Keystore key. */
 object SecureBackupCodec {
     const val MIN_PASSPHRASE_LENGTH = 12
+    const val MAX_PASSPHRASE_LENGTH = 128
     private const val ITERATIONS = 210_000
     private const val MAX_PLAINTEXT_BYTES = 1_500_000
     private const val VERSION = "SBA1"
     private val aad = "ShraddhaAI:$VERSION".toByteArray(StandardCharsets.UTF_8)
 
     fun encrypt(plaintext: String, passphrase: CharArray): String = try {
-        require(passphrase.size >= MIN_PASSPHRASE_LENGTH) { "Backup passphrase must contain at least 12 characters" }
+        require(passphrase.size in MIN_PASSPHRASE_LENGTH..MAX_PASSPHRASE_LENGTH) { "Backup passphrase must contain 12-128 characters" }
         val bytes = plaintext.toByteArray(StandardCharsets.UTF_8)
         var salt: ByteArray? = null
         var iv: ByteArray? = null
