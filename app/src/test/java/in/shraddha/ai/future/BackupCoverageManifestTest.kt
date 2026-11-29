@@ -139,6 +139,14 @@ class BackupCoverageManifestTest {
         BackupCoverageManifest.validate(previous)
     }
 
+    @Test
+    fun versionElevenManifestRemainsRestorable() {
+        val current = BackupCoverageManifest.create()
+        BackupCoverageManifest.validate(current)
+        assertEquals(11, current.getInt("version"))
+        assertTrue(current.getJSONArray("excluded").toString().contains("device_specific_privacy_and_notification_consents"))
+    }
+
     private fun versionTenExcluded() = versionNineExcluded().put(
         "remote_firebase_vault_records_and_account_credentials"
     )
