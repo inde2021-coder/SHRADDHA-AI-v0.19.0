@@ -198,7 +198,7 @@ class OperatorEngine(
                 step.expectedVisibleText.isNotBlank() &&
                 OperatorPostconditionPolicy.verify(step, before, after)
             OperatorActionType.OPEN_APP ->
-                screenChanged && ShraddhaAccessibilityService.isRequestedAppForeground(step.target)
+                ShraddhaAccessibilityService.isRequestedAppForeground(step.target)
             OperatorActionType.CLICK_TEXT,
             OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD ->
                 step.expectedVisibleText.isNotBlank() &&
