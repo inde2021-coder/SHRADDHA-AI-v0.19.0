@@ -587,15 +587,19 @@ class FirebaseCloudVault(private val context: Context) {
         var iv: ByteArray? = null
         var encrypted: ByteArray? = null
         try {
-            salt = Base64.decode(parts[0], Base64.NO_WRAP or Base64.URL_SAFE)
-            iv = Base64.decode(parts[1], Base64.NO_WRAP or Base64.URL_SAFE)
-            encrypted = Base64.decode(parts[2], Base64.NO_WRAP or Base64.URL_SAFE)
-            require(salt.size == 16 && iv.size == 12 && encrypted.size in 16..(MAX_CLOUD_STORAGE_CIPHERTEXT_BYTES.toInt())) {
+            val saltBytes = Base64.decode(parts[0], Base64.NO_WRAP or Base64.URL_SAFE)
+            salt = saltBytes
+            val ivBytes = Base64.decode(parts[1], Base64.NO_WRAP or Base64.URL_SAFE)
+            iv = ivBytes
+            val encryptedBytes = Base64.decode(parts[2], Base64.NO_WRAP or Base64.URL_SAFE)
+            encrypted = encryptedBytes
+            require(saltBytes.size == 16 && ivBytes.size == 12 &&
+                encryptedBytes.size in 16..MAX_CLOUD_STORAGE_CIPHERTEXT_BYTES.toInt()) {
                 "Encrypted backup parameters are invalid."
             }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, derive(password, salt), GCMParameterSpec(128, iv))
-            val clear = cipher.doFinal(encrypted)
+            cipher.init(Cipher.DECRYPT_MODE, derive(password, saltBytes), GCMParameterSpec(128, ivBytes))
+            val clear = cipher.doFinal(encryptedBytes)
             try {
                 StandardCharsets.UTF_8.newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
