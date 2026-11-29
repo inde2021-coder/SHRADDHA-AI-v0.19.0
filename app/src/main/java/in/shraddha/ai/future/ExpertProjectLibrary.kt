@@ -78,7 +78,16 @@ class ExpertProjectLibrary(context: Context) {
     fun exportForBackup(): Result<List<Entry>> = load()
 
     @Synchronized
+    fun validateBackupEntries(entries: List<Entry>): Result<Unit> = runCatching {
+        require(entries.size <= MAX_ITEMS) { "Backup contains too many Expert Studio results." }
+        require(entries.map { it.id }.distinct().size == entries.size) { "Backup contains duplicate Expert Studio result IDs." }
+        val validated = entries.map { Entry.fromJson(it.toJson()) }.sortedByDescending { it.savedAt }
+        require(encode(validated).length <= MAX_JSON_CHARS) { "Expert Studio backup exceeds the supported size." }
+    }
+
+    @Synchronized
     fun restoreFromBackup(entries: List<Entry>): Result<Unit> = runCatching {
+        validateBackupEntries(entries).getOrThrow()
         require(entries.size <= MAX_ITEMS) { "Backup contains too many Expert Studio results." }
         require(entries.map { it.id }.distinct().size == entries.size) { "Backup contains duplicate Expert Studio result IDs." }
         val validated = entries.map { Entry.fromJson(it.toJson()) }.sortedByDescending { it.savedAt }
