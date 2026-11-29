@@ -174,10 +174,16 @@ object OfflineShraddhaVoiceRuntime {
     }
 
     /** Synthesize and play locally. Call from a background dispatcher. */
-    fun speak(context: Context, text: String, language: Language): Result<Unit> = runCatching {
+    fun speak(
+        context: Context,
+        text: String,
+        language: Language,
+        shouldContinue: () -> Boolean = { true }
+    ): Result<Unit> = runCatching {
         require(speaking.compareAndSet(false, true)) { "Local voice is already speaking." }
         val expectedEpoch = playbackEpoch.get()
         try {
+            check(shouldContinue()) { "Local voice playback was cancelled." }
             val clean = text.trim().take(2000)
             require(clean.isNotBlank()) { "Speech text is empty." }
             val status = status(context, language)
@@ -206,7 +212,7 @@ object OfflineShraddhaVoiceRuntime {
             val tts = OfflineTts(config = config)
             try {
                 val generated = tts.generate(clean, sid = 0, speed = 1.0f)
-                check(playbackEpoch.get() == expectedEpoch) { "Local voice playback was cancelled." }
+                check(playbackEpoch.get() == expectedEpoch && shouldContinue()) { "Local voice playback was cancelled." }
                 require(generated.sampleRate in 8000..96000 && generated.samples.isNotEmpty() &&
                     generated.samples.size <= generated.sampleRate * 90) {
                     "Local voice output is empty or exceeds the 90-second safety limit."
@@ -215,7 +221,7 @@ object OfflineShraddhaVoiceRuntime {
                     (generated.samples[index].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
                 }
                 try {
-                    playPcm(pcm, generated.sampleRate, expectedEpoch)
+                    playPcm(pcm, generated.sampleRate, expectedEpoch, shouldContinue)
                 } finally {
                     pcm.fill(0)
                     generated.samples.fill(0f)
@@ -228,7 +234,12 @@ object OfflineShraddhaVoiceRuntime {
         }
     }
 
-    private fun playPcm(samples: ShortArray, sampleRate: Int, expectedEpoch: Long) {
+    private fun playPcm(
+        samples: ShortArray,
+        sampleRate: Int,
+        expectedEpoch: Long,
+        shouldContinue: () -> Boolean
+    ) {
         val minBuffer = AudioTrack.getMinBufferSize(
             sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
@@ -269,14 +280,14 @@ object OfflineShraddhaVoiceRuntime {
             track.play()
             var offset = 0
             while (offset < samples.size) {
-                check(playbackEpoch.get() == expectedEpoch) { "Local voice playback was cancelled." }
+                check(playbackEpoch.get() == expectedEpoch && shouldContinue()) { "Local voice playback was cancelled." }
                 val count = minOf(4096, samples.size - offset)
                 val written = track.write(samples, offset, count, AudioTrack.WRITE_BLOCKING)
                 check(written > 0) { "Local voice playback was interrupted." }
                 offset += written
             }
             val maxWaitSeconds = samples.size.toLong() / sampleRate + 6L
-            check(completed.await(maxWaitSeconds, TimeUnit.SECONDS)) {
+            check(completed.await(maxWaitSeconds, TimeUnit.SECONDS) && shouldContinue()) {
                 "Local voice playback did not finish before its timeout."
             }
             track.stop()
