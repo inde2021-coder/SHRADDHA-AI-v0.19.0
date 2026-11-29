@@ -133,5 +133,38 @@ class PawariDatasetValidatorTests(unittest.TestCase):
             result = validate_csv(path)
             self.assertTrue(any(e["code"] == "DUPLICATE_RECORD_ID" for e in result["errors"]))
 
+    def test_audio_metadata_must_match_wav_header(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            audio = root / "audio"
+            audio.mkdir()
+            wav_path = audio / "sample.wav"
+            with wave.open(str(wav_path), "wb") as output:
+                output.setnchannels(1)
+                output.setsampwidth(2)
+                output.setframerate(16000)
+                output.writeframes(b"\\x00\\x00" * 320)
+            path = root / "data.csv"
+            self.write_csv(path, [sample(sample_rate_hz="22050")])
+            result = validate_csv(path, audio)
+            self.assertFalse(result["ok"])
+            self.assertTrue(any(e["code"] == "AUDIO_METADATA_MISMATCH" for e in result["errors"]))
+
+    def test_stereo_pcm_wav_is_accepted_when_metadata_matches(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            audio = root / "audio"
+            audio.mkdir()
+            wav_path = audio / "sample.wav"
+            with wave.open(str(wav_path), "wb") as output:
+                output.setnchannels(2)
+                output.setsampwidth(2)
+                output.setframerate(16000)
+                output.writeframes(b"\\x00\\x00\\x00\\x00" * 320)
+            path = root / "data.csv"
+            self.write_csv(path, [sample()])
+            result = validate_csv(path, audio)
+            self.assertTrue(result["ok"], result["errors"])
+
 if __name__ == "__main__":
     unittest.main()
