@@ -194,7 +194,9 @@ class ShraddhaAccessibilityService : AccessibilityService() {
             while (node != null && !node.isClickable && !isSensitiveNode(node)) node = node.parent
             // A safe-looking text child must never authorize clicking a sensitive ancestor.
             if (node == null || !node.isClickable || isSensitiveNode(node)) null else node
-        }
+        }.distinct()
+        // AccessibilityNodeInfo equality removes repeated wrappers for the same source node,
+        // while preserving distinct controls even when their labels/bounds are identical.
         // Never collapse distinct Accessibility nodes by matching labels or geometry.
         // Identical-looking controls remain ambiguous and must stop rather than guess.
         if (candidates.size != 1) return false
