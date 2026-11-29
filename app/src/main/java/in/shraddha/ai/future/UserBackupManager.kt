@@ -64,6 +64,8 @@ class UserBackupManager(context: Context) {
                     .put("importedAt", document.importedAt))
             }
         }
+        val expertEntries = ExpertProjectLibrary(app).exportForBackup().getOrThrow()
+        val expertJson = JSONArray().apply { expertEntries.forEach { put(it.toJson()) } }
         require(documentsJson.toString().toByteArray(Charsets.UTF_8).size <= 900_000) {
             "Imported Personal Knowledge documents exceed the backup size budget. Remove older or larger documents and retry."
         }
@@ -83,6 +85,7 @@ class UserBackupManager(context: Context) {
             .put("conversationRecap", if (memoryEnabled) PersistentChatMemory.recap(app).orEmpty() else "")
             .put("auditTrail", LocalAuditTrail(app).exportText().getOrThrow().let { auditText -> auditText.substring(0, minOf(80_000, auditText.length)) })
             .put("personalKnowledgeDocuments", documentsJson)
+            .put("expertStudioResults", expertJson)
         return SecureBackupCodec.encrypt(payload.toString(), passphrase)
     }
 
@@ -161,6 +164,15 @@ class UserBackupManager(context: Context) {
                 )
             }
         } else emptyList()
+        val hasExpertResults = backup.has("expertStudioResults")
+        val restoredExpertEntries = if (hasExpertResults) {
+            val array = backup.optJSONArray("expertStudioResults")
+                ?: error("Expert Studio backup section is malformed.")
+            require(array.length() <= 20) { "Backup contains too many Expert Studio results." }
+            (0 until array.length()).map { index ->
+                ExpertProjectLibrary.Entry.fromJson(array.getJSONObject(index))
+            }
+        } else emptyList()
 
         // Snapshot every affected store before the first mutation so a failed restore can roll back.
         val oldGraph = PersistentKnowledgeGraph(app).load().getOrThrow()
@@ -178,6 +190,8 @@ class UserBackupManager(context: Context) {
         val oldAudit = LocalAuditTrail(app).exportText().getOrThrow()
         val knowledgeStore = LocalKnowledgeDocumentStore(app)
         val oldKnowledgeDocuments = if (hasKnowledgeDocuments) knowledgeStore.exportPersonalDocuments().getOrThrow() else emptyList()
+        val expertLibrary = ExpertProjectLibrary(app)
+        val oldExpertEntries = if (hasExpertResults) expertLibrary.exportForBackup().getOrThrow() else emptyList()
 
         try {
         PersistentKnowledgeGraph(app).save(graph).getOrThrow()
@@ -229,6 +243,7 @@ class UserBackupManager(context: Context) {
         }
         LocalAuditTrail(app).restoreExportText(auditExport).getOrThrow()
         if (hasKnowledgeDocuments) knowledgeStore.restorePersonalDocuments(restoredKnowledgeDocuments).getOrThrow()
+        if (hasExpertResults) expertLibrary.restoreFromBackup(restoredExpertEntries).getOrThrow()
         ReminderBootReceiver.restore(app)
         LocalAuditTrail(app).append("backup_restore", "completed", "encrypted user-selected backup")
         } catch (restoreFailure: Exception) {
@@ -257,6 +272,7 @@ class UserBackupManager(context: Context) {
             }
             runCatching { LocalAuditTrail(app).restoreExportText(oldAudit).getOrThrow() }
             if (hasKnowledgeDocuments) runCatching { knowledgeStore.restorePersonalDocuments(oldKnowledgeDocuments).getOrThrow() }
+            if (hasExpertResults) runCatching { expertLibrary.restoreFromBackup(oldExpertEntries).getOrThrow() }
             runCatching { ReminderBootReceiver.restore(app) }
             throw IllegalStateException(
                 "Backup restore failed. The app attempted to roll back all changed data; verify the current backup and local state.",
