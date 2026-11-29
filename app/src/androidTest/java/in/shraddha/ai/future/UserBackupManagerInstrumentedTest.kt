@@ -11,6 +11,11 @@ import com.Lia.assistant.data.NovaPreferences
 import `in`.shraddha.ai.brain.UnifiedMemoryRepository
 import `in`.shraddha.ai.brain.PersonMemoryStore
 import `in`.shraddha.ai.brain.PersonalKnowledgeStore
+import `in`.shraddha.ai.operator.website.AkkpsBoundary
+import `in`.shraddha.ai.operator.website.AkkpsBoundaryStore
+import `in`.shraddha.ai.operator.website.AkkpsBoundaryDraftStore
+import `in`.shraddha.ai.operator.website.AkkpsPortableBackupStore
+import `in`.shraddha.ai.operator.website.AkkpsGeoPoint
 import `in`.shraddha.ai.operator.learning.WorkflowCheckpoint
 import `in`.shraddha.ai.operator.learning.WorkflowCheckpointStore
 
@@ -198,6 +203,38 @@ class UserBackupManagerInstrumentedTest {
             assertTrue(store.routines().getOrThrow().any { it.id == routineId && it.enabled })
         } finally {
             store.restoreFromBackup(original).getOrThrow()
+        }
+    }
+
+    @Test
+    fun encryptedBackupRoundTripsAkkpsBoundariesAndGpsDrafts() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val portable = AkkpsPortableBackupStore(context)
+        val original = portable.exportForBackup().getOrThrow()
+        val boundaries = AkkpsBoundaryStore(context)
+        val drafts = AkkpsBoundaryDraftStore(context)
+        val plotId = "backup-plot-001"
+        val points = listOf(
+            AkkpsGeoPoint(23.0000, 79.0000),
+            AkkpsGeoPoint(23.0000, 79.0010),
+            AkkpsGeoPoint(23.0010, 79.0010),
+            AkkpsGeoPoint(23.0010, 79.0000)
+        )
+        try {
+            boundaries.save(plotId, AkkpsBoundary(points, source = "user-drawn"))
+            drafts.save(plotId, points, 4.5f)
+            val envelope = UserBackupManager(context).export("akkps backup passphrase".toCharArray())
+            portable.restoreFromBackup(JSONObject().put("version", 1).put("records", JSONObject())).getOrThrow()
+
+            val restored = UserBackupManager(context).restore(
+                envelope, "akkps backup passphrase".toCharArray()
+            )
+            assertTrue("AKKPS local records should restore", restored.isSuccess)
+            assertEquals(points, boundaries.load(plotId)?.points)
+            assertEquals(points, drafts.load(plotId)?.points)
+            assertEquals(4.5f, drafts.load(plotId)?.bestAccuracyMeters)
+        } finally {
+            portable.restoreFromBackup(original).getOrThrow()
         }
     }
 
