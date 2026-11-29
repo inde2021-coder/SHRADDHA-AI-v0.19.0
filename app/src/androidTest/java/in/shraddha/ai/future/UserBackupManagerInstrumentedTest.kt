@@ -459,6 +459,29 @@ class UserBackupManagerInstrumentedTest {
     }
 
     @Test
+    fun optedInVoiceHistoryCanBeRestoredAndReencryptedOnDestinationKeystore() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val original = ConversationMemory.exportForBackup(context)
+        val sample = JSONObject()
+            .put("version", 1)
+            .put("enabled", true)
+            .put("turns", JSONArray().put(
+                JSONObject().put("role", "USER").put("text", "A harmless backup round-trip phrase")
+            ))
+        try {
+            ConversationMemory.restoreFromBackup(context, sample).getOrThrow()
+            val exported = ConversationMemory.exportForBackup(context)
+            assertTrue(exported.getBoolean("enabled"))
+            assertEquals(
+                "A harmless backup round-trip phrase",
+                exported.getJSONArray("turns").getJSONObject(0).getString("text")
+            )
+        } finally {
+            ConversationMemory.restoreFromBackup(context, original).getOrThrow()
+        }
+    }
+
+    @Test
     fun voiceConversationBackupRequiresExplicitOptInAndRejectsSensitiveTurns() {
         val disabledWithHistory = JSONObject()
             .put("version", 1)
