@@ -10,6 +10,9 @@ import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService as DeviceAcce
 import `in`.shraddha.ai.operator.security.OperatorSafetyPolicy
 import `in`.shraddha.ai.operator.learning.AppProfileStore
 import `in`.shraddha.ai.operator.learning.WorkflowCheckpointStore
+import `in`.shraddha.ai.operator.CommandReferenceType
+import `in`.shraddha.ai.operator.CommandReferenceResolution
+import `in`.shraddha.ai.operator.CommandFollowUpContextRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -183,14 +186,19 @@ object ActionExecutor {
                         action.put("operation", operation)
                     }
                     "open_app" -> {
-                        val name = safePairedPcAppName(args.optString("name"))
-                            ?: return result.put("status", "error").put("message", "PC app का नाम 1-80 सुरक्षित characters का होना चाहिए; path या shell fragment नहीं।")
-                        action.put("appName", name)
+                        val name = args.optString("name").trim()
+                        if (name.isBlank() || name.length > 100) return result.put("status", "error").put("message", "PC app का नाम 1-100 characters होना चाहिए।")
+                        action.put("name", name)
                     }
                     "scroll" -> {
                         val amount = args.optInt("amount", 0)
                         if (amount !in -10..10 || amount == 0) return result.put("status", "error").put("message", "Scroll amount -10 से 10 के बीच non-zero होना चाहिए।")
                         action.put("amount", amount)
+                    }
+                    "web_search" -> {
+                        val query = args.optString("query").trim()
+                        if (query.length !in 2..160) return result.put("status", "error").put("message", "PC web search query 2-160 characters की होनी चाहिए।")
+                        action.put("query", query)
                     }
                     else -> return result.put("status", "error").put("message", "Unsupported PC control kind.")
                 }
@@ -364,41 +372,54 @@ object ActionExecutor {
             }
             "open_app" -> {
                 val appName = args.optString("app_name", "").trim()
-                if (appName.isEmpty()) {
-                    result.put("status", "error")
-                    result.put("message", "App name cannot be empty")
-                    return result
+                val apps = InstalledAppLabelCache.get(context)
+                val resolution = CommandFollowUpContextRuntime.resolve(appName, CommandReferenceType.APP)
+                val priorAppReference = (resolution as? CommandReferenceResolution.Resolved)?.reference
+                val packageName = when (resolution) {
+                    is CommandReferenceResolution.Resolved -> {
+                        val remembered = resolution.reference
+                        // Revalidate the remembered app against the currently installed app list.
+                        AppLauncher.findApp(remembered.displayLabel, apps)
+                            ?.takeIf { it == remembered.stableId }
+                    }
+                    CommandReferenceResolution.NoReferenceRequested ->
+                        if (appName.isNotBlank()) AppLauncher.findApp(appName, apps) else null
+                    CommandReferenceResolution.MissingOrExpired,
+                    CommandReferenceResolution.TypeMismatch -> null
                 }
 
-                val apps = InstalledAppLabelCache.get(context)
-                val packageName = AppLauncher.findApp(appName, apps)
-
-                if (packageName != null) {
-                    val launched = AppLauncher.launch(context, packageName)
-                    if (launched) {
-                        result.put("status", "success")
-                        result.put("action", "app_opened")
-                        result.put("package", packageName)
-                    } else {
-                        result.put("status", "error")
-                        result.put("action", "launch_failed")
-                    }
+                if (packageName == null) {
+                    result.put("status", "needs_clarification")
+                    result.put("action", "app_reference_missing_or_unavailable")
+                    result.put("message", "कौन-सा app खोलना है? पिछले चयन की अवधि समाप्त हो गई है या वह app अब उपलब्ध नहीं है।")
+                    return result
+                }
+                val launched = AppLauncher.launch(context, packageName)
+                if (launched) {
+                    CommandFollowUpContextRuntime.remember(
+                        CommandReferenceType.APP, packageName,
+                        priorAppReference?.displayLabel ?: appName.ifBlank { packageName }
+                    )
+                    result.put("status", "success")
+                    result.put("action", "app_opened")
+                    result.put("package", packageName)
                 } else {
                     result.put("status", "error")
-                    result.put("action", "app_not_found")
-                    result.put("query", appName)
+                    result.put("action", "launch_failed")
                 }
             }
 
             "call_contact" -> {
                 val query = args.optString("contact_name", "").trim()
-                if (query.isEmpty()) {
-                    result.put("status", "error")
-                    result.put("message", "Contact query is empty")
+                val contactLookup = lookupContactWithFollowUp(context, query)
+                if (contactLookup == null) {
+                    result.put("status", "needs_clarification")
+                    result.put("action", "contact_reference_missing_or_expired")
+                    result.put("message", "किस व्यक्ति को कॉल करना है? पिछले contact का चयन उपलब्ध नहीं है; नाम दोबारा बताइए।")
                     return result
                 }
 
-                when (val lookup = ContactResolver.lookup(context, query)) {
+                when (val lookup = contactLookup) {
                     is ContactLookupResult.Found -> {
                         val callStatus = CommIntents.placeCall(context, lookup.phoneNumber)
                         result.put("status", when (callStatus) { "call_started" -> "success"; "dialer_opened_no_permission" -> "needs_user_action"; else -> "error" })
@@ -440,13 +461,19 @@ object ActionExecutor {
                     result.put("message", "Only SMS and WhatsApp are supported.")
                     return result
                 }
-                if (contactName.isEmpty() || messageText.isEmpty() || messageText.length > 4000) {
+                if (messageText.isEmpty() || messageText.length > 4000) {
                     result.put("status", "error")
-                    result.put("message", "Recipient and message body are required")
+                    result.put("message", "Message body is required")
                     return result
                 }
 
-                val lookup = ContactResolver.lookup(context, contactName)
+                val lookup = lookupContactWithFollowUp(context, contactName)
+                if (lookup == null) {
+                    result.put("status", "needs_clarification")
+                    result.put("action", "contact_reference_missing_or_expired")
+                    result.put("message", "किसे संदेश भेजना है? पिछला contact चयन उपलब्ध नहीं है; नाम दोबारा बताइए।")
+                    return result
+                }
                 val phoneNumber = when (lookup) {
                     is ContactLookupResult.Found -> lookup.phoneNumber
                     is ContactLookupResult.Ambiguous -> {
@@ -885,4 +912,30 @@ object ActionExecutor {
             }
         }
 
+
+    private fun lookupContactWithFollowUp(context: Context, query: String): ContactLookupResult? {
+        return when (val resolution = CommandFollowUpContextRuntime.resolve(query, CommandReferenceType.CONTACT)) {
+            is CommandReferenceResolution.Resolved -> {
+                val reference = resolution.reference
+                when (val current = ContactResolver.lookup(context, reference.displayLabel)) {
+                    is ContactLookupResult.Found ->
+                        current.takeIf { it.phoneNumber == reference.stableId }
+                            ?: ContactLookupResult.NotFound
+                    else -> current
+                }
+            }
+            CommandReferenceResolution.NoReferenceRequested -> {
+                if (query.isBlank()) return ContactLookupResult.NotFound
+                ContactResolver.lookup(context, query).also { found ->
+                    if (found is ContactLookupResult.Found) {
+                        CommandFollowUpContextRuntime.remember(
+                            CommandReferenceType.CONTACT, found.phoneNumber, found.displayName
+                        )
+                    }
+                }
+            }
+            CommandReferenceResolution.MissingOrExpired,
+            CommandReferenceResolution.TypeMismatch -> null
+        }
+    }
 }
