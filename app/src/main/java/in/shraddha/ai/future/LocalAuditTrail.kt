@@ -44,8 +44,19 @@ class LocalAuditTrail(context: Context) {
      * Replaces the local audit history from a decrypted user backup.
      * Input is bounded and every row is normalized before the encrypted slot changes.
      */
+    fun validateExportText(text: String): Result<Unit> = runCatching {
+        parseExportText(text)
+        Unit
+    }
+
     @Synchronized
     fun restoreExportText(text: String): Result<Unit> = runCatching {
+        val parsed = parseExportText(text)
+        check(legacyPrefs.edit().remove("events").commit()) { "Could not purge legacy plaintext audit history" }
+        store.put(key, parsed.toString()).getOrThrow()
+    }
+
+    private fun parseExportText(text: String): JSONArray {
         require(text.length <= 80_000) { "Audit backup is too large" }
         val inputBytes = text.toByteArray(Charsets.UTF_8)
         try {
@@ -53,7 +64,7 @@ class LocalAuditTrail(context: Context) {
         } finally {
             inputBytes.fill(0)
         }
-        val rows = if (text.isBlank()) emptyList() else text.split('\n')
+        val rows = if (text.isBlank()) emptyList() else text.split('\\n')
         require(rows.size <= 300) { "Audit backup contains too many records" }
         val parsed = JSONArray()
         rows.forEach { row ->
@@ -61,19 +72,18 @@ class LocalAuditTrail(context: Context) {
             val delimiterCount = row.windowed(delimiter.length).count { it == delimiter }
             require(delimiterCount == 3) { "Audit backup contains a malformed record" }
             val parts = row.split(delimiter, limit = 4)
-            require(parts.size == 4) {
-                "Audit backup contains a malformed record"
-            }
+            require(parts.size == 4) { "Audit backup contains a malformed record" }
             val at = parts[0].toLongOrNull() ?: error("Audit timestamp is invalid")
-            require(at in 1L..(System.currentTimeMillis() + 86_400_000L)) { "Audit timestamp is outside the allowed range" }
+            require(at in 1L..(System.currentTimeMillis() + 86_400_000L)) {
+                "Audit timestamp is outside the allowed range"
+            }
             val event = parts[1].filterNot { it.isISOControl() }.replace("|", "/").take(80)
             val outcome = parts[2].filterNot { it.isISOControl() }.replace("|", "/").take(40)
             val detail = parts[3].filterNot { it.isISOControl() }.replace("|", "/").take(240)
             require(event.isNotBlank() && outcome.isNotBlank()) { "Audit event and outcome are required" }
             parsed.put(JSONObject().put("at", at).put("event", event).put("outcome", outcome).put("detail", detail))
         }
-        check(legacyPrefs.edit().remove("events").commit()) { "Could not purge legacy plaintext audit history" }
-        store.put(key, parsed.toString()).getOrThrow()
+        return parsed
     }
 
     @Synchronized
