@@ -14,6 +14,15 @@ object OperatorPostconditionPolicy {
         if (expected.isBlank()) return false
 
         val visible = after.elements.filter { !it.password }
+        if (step.action == OperatorActionType.SELECT_FILE) {
+            // A picker result is proven only when control returns to the calling app
+            // and the exact requested filename is now attached to a visible field/label.
+            val exactAttachment = visible.any { element ->
+                listOf(element.text, element.description, element.hintText)
+                    .any { it.trim().equals(expected, ignoreCase = true) }
+            }
+            return before.packageName != after.packageName && exactAttachment
+        }
         if (step.explicitlyAuthorizedByUser) {
             // For a send, the exact dictated body must appear as a new non-editable item
             // and must no longer remain in any editable composer. An old matching message
