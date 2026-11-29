@@ -163,14 +163,37 @@ class UserBackupManager(context: Context) {
         val edges = graphJson.getJSONArray("edges")
         require(nodes.length() <= KnowledgeGraph.MAX_NODES) { "Too many knowledge nodes" }
         require(edges.length() <= KnowledgeGraph.MAX_EDGES) { "Too many knowledge relationships" }
+        val graphNodeIds = hashSetOf<String>()
         for (i in 0 until nodes.length()) {
             val node = nodes.getJSONObject(i)
-            graph.upsert(KnowledgeNode(node.getString("id"), node.getString("label"), node.optString("kind", "Note"),
-                node.optString("note"), node.optLong("updatedAt", System.currentTimeMillis())))
+            val id = node.getString("id")
+            val label = node.getString("label")
+            val kind = node.optString("kind", "Note")
+            val note = node.optString("note")
+            val updatedAt = node.optLong("updatedAt", 0L)
+            require(id.isNotBlank() && id.length <= 120 && id == id.trim() && graphNodeIds.add(id)) {
+                "Backup contains an invalid or duplicate knowledge node ID."
+            }
+            require(label.isNotBlank() && label.length <= 160 && kind.length <= 40 &&
+                note.length <= 1_000 && updatedAt > 0L) {
+                "Backup contains an invalid knowledge node."
+            }
+            graph.upsert(KnowledgeNode(id, label, kind, note, updatedAt))
         }
+        val graphEdges = hashSetOf<KnowledgeEdge>()
         for (i in 0 until edges.length()) {
             val edge = edges.getJSONObject(i)
-            graph.connect(edge.getString("fromId"), edge.getString("relation"), edge.getString("toId"))
+            val fromId = edge.getString("fromId")
+            val relation = edge.getString("relation")
+            val toId = edge.getString("toId")
+            require(fromId in graphNodeIds && toId in graphNodeIds && fromId != toId &&
+                relation.isNotBlank() && relation.length <= 60) {
+                "Backup contains an invalid knowledge relationship."
+            }
+            require(graphEdges.add(KnowledgeEdge(fromId, relation.trim(), toId))) {
+                "Backup contains duplicate knowledge relationships."
+            }
+            graph.connect(fromId, relation, toId)
         }
 
         val project = backup.optString("activeProject", "")
