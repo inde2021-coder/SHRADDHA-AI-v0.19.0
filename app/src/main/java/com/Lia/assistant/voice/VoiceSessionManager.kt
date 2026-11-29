@@ -94,6 +94,7 @@ object VoiceSessionManager {
     @Synchronized
     fun start(context: Context) {
         if (_isActive.value) return
+        latestUserTranscript = null
         val application = context.applicationContext
         if (ContextCompat.checkSelfPermission(application, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             appContext = application
@@ -679,6 +680,7 @@ object VoiceSessionManager {
         val previousError = _lastError.value
         val previousStatus = _statusText.value
         _isActive.value = false
+        latestUserTranscript = null
         sessionEpoch.incrementAndGet()
         audioEpoch.incrementAndGet()
         cancelToolJobs()
