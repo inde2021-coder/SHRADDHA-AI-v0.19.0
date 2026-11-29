@@ -444,9 +444,14 @@ const server = http.createServer(async (req, res) => {
         await messageReplayGuard.markFailed(intent.requestId, intent.fingerprint);
         return json(res, 503, { error: intent.channel === 'whatsapp' ? 'TWILIO_WHATSAPP_FROM is not configured' : 'TWILIO_SMS_FROM is not configured' });
       }
+      const publicOrigin = String(process.env.PUBLIC_ORIGIN || '').replace(/\/$/, '');
+      if (!publicOrigin.startsWith('https://')) {
+        await messageReplayGuard.markFailed(intent.requestId, intent.fingerprint);
+        return json(res, 503, { error: 'PUBLIC_ORIGIN must be an HTTPS origin to enable signed delivery status callbacks.' });
+      }
       const destination = intent.channel === 'whatsapp' ? `whatsapp:${intent.to}` : intent.to;
       const source = intent.channel === 'whatsapp' ? (from.startsWith('whatsapp:') ? from : `whatsapp:${from}`) : from;
-      const form = new URLSearchParams({ To: destination, From: source, Body: intent.text, StatusCallback: String(process.env.PUBLIC_ORIGIN || '').replace(/\/$/, '') + '/api/webhooks/twilio/status' });
+      const form = new URLSearchParams({ To: destination, From: source, Body: intent.text, StatusCallback: publicOrigin + '/api/webhooks/twilio/status' });
       let upstream;
       try {
         upstream = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(process.env.TWILIO_ACCOUNT_SID)}/Messages.json`, {
