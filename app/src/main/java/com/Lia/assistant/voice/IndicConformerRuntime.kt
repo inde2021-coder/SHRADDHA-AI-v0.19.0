@@ -119,8 +119,15 @@ object IndicConformerRuntime {
                 check(response.isSuccessful) { "Model download failed (HTTP ${response.code})." }
                 val body = requireNotNull(response.body) { "Model download returned an empty response." }
                 val declaredLength = body.contentLength()
-                check(declaredLength < 0L || declaredLength <= 350L * 1024L * 1024L) {
+                val maxArtifactBytes = 350L * 1024L * 1024L
+                val minimumFreeBytes = 100L * 1024L * 1024L
+                check(declaredLength < 0L || declaredLength <= maxArtifactBytes) {
                     "Model artifact exceeded the 350 MB safety limit."
+                }
+                if (declaredLength >= 0L) {
+                    check(destination.parentFile.usableSpace >= declaredLength + minimumFreeBytes) {
+                        "Not enough free storage for the model and 100 MB safety reserve."
+                    }
                 }
                 FileOutputStream(partial).use { output ->
                     body.byteStream().use { input ->
@@ -131,7 +138,10 @@ object IndicConformerRuntime {
                                 val read = input.read(buffer)
                                 if (read < 0) break
                                 total += read
-                                check(total <= 350L * 1024L * 1024L) { "Model artifact exceeded the 350 MB safety limit." }
+                                check(total <= maxArtifactBytes) { "Model artifact exceeded the 350 MB safety limit." }
+                                check(destination.parentFile.usableSpace >= read + minimumFreeBytes) {
+                                    "Model download stopped before exhausting device storage."
+                                }
                                 output.write(buffer, 0, read)
                                 onProgress("Downloaded ${total / (1024 * 1024)} MB")
                             }
