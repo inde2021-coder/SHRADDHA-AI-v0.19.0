@@ -75,7 +75,7 @@ fun YouTubePublishScreen(navController: NavController) {
                             }
                         require(type in setOf("video/mp4", "video/webm", "video/quicktime")) { "Select MP4, WebM or MOV video." }
                         val source = context.contentResolver.openInputStream(uri) ?: error("Cannot read selected video.")
-                        val target = File.createTempFile("shraddha_youtube_", ".video", context.cacheDir)
+                        val target = File.createTempFile("shraddha_youtube_", ".video", context.filesDir)
                         try {
                             source.use { input ->
                                 target.outputStream().buffered().use { output ->
@@ -205,7 +205,7 @@ fun YouTubePublishScreen(navController: NavController) {
                         status = "Upload stopped: ${it.localizedMessage ?: "Unknown error"}. If connection failed, check YouTube Studio before retrying."
                         accessToken = ""
                     }
-                    selected.delete()
+                    if (result.isSuccess) selected.delete()
                     if (videoFile == selected) videoFile = null
                     busy = false
                 }
