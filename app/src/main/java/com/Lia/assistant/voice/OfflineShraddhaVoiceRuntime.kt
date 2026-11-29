@@ -26,6 +26,7 @@ object OfflineShraddhaVoiceRuntime {
     data class Status(val ready: Boolean, val detail: String)
 
     @Volatile private var activeTrack: AudioTrack? = null
+    @Volatile private var activeCompletion: CountDownLatch? = null
     private val playbackLock = Any()
     private val speaking = AtomicBoolean(false)
 
@@ -45,7 +46,12 @@ object OfflineShraddhaVoiceRuntime {
             !espeak.isDirectory || !metadata.isFile) {
             return Status(false, "Voice pack is incomplete. Required: model.onnx, model.onnx.json, tokens.txt and espeak-ng-data/.")
         }
-        return Status(true, "Verified file layout found for local ${language.name.lowercase()} voice. Voice identity/license still depends on the supplied model.")
+        val importedDigest = context.getSharedPreferences("shraddha_local_voice_pack", Context.MODE_PRIVATE)
+            .getString("${language.folder}_model_sha256", null)
+        if (importedDigest.isNullOrBlank() || !sha256(model).equals(importedDigest, true)) {
+            return Status(false, "Local voice model fingerprint is missing or changed. Import the voice pack again.")
+        }
+        return Status(true, "Local ${language.name.lowercase()} voice pack imported and its model fingerprint matches. Voice identity/license still depends on the supplied model.")
     }
 
     /**
@@ -222,6 +228,7 @@ object OfflineShraddhaVoiceRuntime {
         }
         try {
             val completed = CountDownLatch(1)
+            activeCompletion = completed
             track.setNotificationMarkerPosition(samples.size)
             track.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
                 override fun onMarkerReached(audioTrack: AudioTrack) { completed.countDown() }
@@ -243,6 +250,7 @@ object OfflineShraddhaVoiceRuntime {
         } finally {
             synchronized(playbackLock) {
                 if (activeTrack === track) activeTrack = null
+                if (activeCompletion != null) activeCompletion = null
             }
             runCatching { track.release() }
         }
@@ -250,6 +258,8 @@ object OfflineShraddhaVoiceRuntime {
 
     fun stop() {
         synchronized(playbackLock) {
+            activeCompletion?.countDown()
+            activeCompletion = null
             activeTrack?.let { track ->
                 activeTrack = null
                 runCatching { track.pause(); track.flush(); track.stop(); track.release() }
