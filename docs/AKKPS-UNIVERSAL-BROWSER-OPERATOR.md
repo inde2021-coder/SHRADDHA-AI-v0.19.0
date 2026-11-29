@@ -107,3 +107,10 @@ KML attachment is bound to the active Plot ID and exact visible field. The KML f
 - A GPS-origin boundary cannot be locally finalized until at least four accepted points form a valid polygon and the last recorded point returns within the configured closure distance of the first point. The workflow never invents a straight closing edge. The capture stops at the shared 500-point geometry limit rather than allowing an oversized in-memory draft.
 - Imported KML and reviewed satellite/GeoJSON candidates remain separate input paths; replacing the boundary source clears the GPS tracker so GPS closure rules are not accidentally applied to imported geometry.
 - This is local capture/geometry validation only. It does not infer a field boundary from satellite imagery or prove AKKPS server persistence. The farmer/owner must inspect the perimeter and separately authorize any portal upload.
+
+## Remote Windows result verification boundary
+
+- A paired Windows device's authenticated, action-ID-bound browser/accessibility evidence is still companion-originated evidence; it is not independent proof from Android or the AKKPS server.
+- Android therefore keeps evidence-required AKKPS mutations in `REVIEW_REQUIRED` even when the evidence envelope is valid. It never upgrades the companion report to independently verified success.
+- Android ignores the companion's automatic-retry request for every remote action result. Interrupted or uncertain remote side effects must be reconciled against the target application before a user explicitly starts a new attempt.
+- This is intentionally fail-closed until an Android-side verifier or independently authenticated target-service read-back is implemented.
