@@ -17,6 +17,13 @@ class OfflineUniversalCommandParserTest {
         assertEquals("Chrome", OfflineUniversalCommandParser.parse("Chrome खोल दो").step?.target)
     }
 
+    @Test fun parsesHindiAndSanskritNavigationCommands() {
+        assertEquals(OperatorActionType.HOME, OfflineUniversalCommandParser.parse("होम स्क्रीन पर जाओ").step?.action)
+        assertEquals(OperatorActionType.HOME, OfflineUniversalCommandParser.parse("गृहं गच्छ").step?.action)
+        assertEquals(OperatorActionType.BACK, OfflineUniversalCommandParser.parse("वापस जाओ").step?.action)
+        assertEquals(OperatorActionType.BACK, OfflineUniversalCommandParser.parse("प्रतिगच्छ").step?.action)
+    }
+
     @Test fun rejectsAmbiguousOrDangerousCommands() {
         assertNull(OfflineUniversalCommandParser.parse("send message to Rahul").step)
         assertNull(OfflineUniversalCommandParser.parse("open Settings").step)
