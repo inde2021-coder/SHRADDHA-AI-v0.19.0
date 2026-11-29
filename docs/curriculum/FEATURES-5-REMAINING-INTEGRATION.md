@@ -81,3 +81,5 @@ These five feature areas remain open until implementation, UI integration, permi
 - Added source-level regression cases for complete, partial, missing/malformed, and out-of-window byte-range acknowledgements. Tests were added but not run.
 - Existing Home Assistant Matter-registry discovery now always cancels/closes its WebSocket and shuts down its dedicated executor in a `finally` block, including timeout and failure paths.
 - No second uploader, Matter adapter, CAD exporter, App Builder, or task queue was created. Existing components were extended only.
+
+- OBJ import now rejects source files with more than 1,000,000 lines, individual lines over 1 MiB, and faces containing more than 4,096 vertices. These bounds stop pathological single-line and polygon inputs before large parser allocations; regression tests were added but not run.
