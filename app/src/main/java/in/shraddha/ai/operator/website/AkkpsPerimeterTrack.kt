@@ -44,7 +44,7 @@ class AkkpsPerimeterTrack(
         require(closure <= maxClosureGapMeters) {
             "सीमा का शुरुआती सिरा अभी ${closure.roundToInt()} मीटर दूर है। बाहर से लौटें; फसल के अंदर न जाएँ।"
         }
-        val ring = accepted.dropLast(1)
+        val ring = accepted.toList()
         AkkpsBoundaryGeometry.validate(ring)?.let { error(it) }
         return ring
     }
