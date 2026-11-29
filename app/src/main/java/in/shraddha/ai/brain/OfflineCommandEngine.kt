@@ -25,7 +25,7 @@ object OfflineCommandEngine {
     fun recognize(text: String): Proposal? {
         val q = Normalizer.normalize(text.trim(), Normalizer.Form.NFKC)
             .lowercase(Locale.ROOT)
-            .replace(Regex("[\\p{Punct}\\s]+"), " ")
+            .replace(Regex("[\\p{Punct}\\s\\u0964\\u0965\\u200B-\\u200F\\uFEFF]+"), " ")
             .trim()
         if (q.isBlank() || q.length > 300) return null
         return rules.firstOrNull { (phrases, _) ->
