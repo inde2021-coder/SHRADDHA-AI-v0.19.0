@@ -9,11 +9,21 @@ export function validatePublishIntent(body) {
     throw new Error('Post text must be 1-5000 characters');
   }
   const platform = String(body.platform || '').toLowerCase();
-  if (!['telegram', 'mastodon', 'bluesky', 'linkedin', 'facebook', 'instagram', 'x'].includes(platform)) throw new Error('Unsupported social platform');
+  if (!['telegram', 'mastodon', 'bluesky', 'linkedin', 'facebook', 'instagram', 'x', 'youtube'].includes(platform)) throw new Error('Unsupported social platform');
   const text = body.text;
   if (platform === 'bluesky' && [...text].length > 300) throw new Error('Bluesky posts must be at most 300 characters');
   if (platform === 'x' && [...text].length > 280) throw new Error('X posts must be at most 280 Unicode code points');
   if (platform === 'linkedin' && text.length > 3000) throw new Error('LinkedIn posts must be at most 3000 characters');
+  if (platform === 'youtube') {
+    if ([...text].length > 100) throw new Error('YouTube video titles must be at most 100 characters');
+    if (String(body.mediaKind || '').toLowerCase() !== 'video') throw new Error('YouTube publishing requires an MP4 video attachment');
+    const privacyStatus = String(body.privacyStatus || 'private').toLowerCase();
+    if (!['private', 'unlisted', 'public'].includes(privacyStatus)) throw new Error('YouTube privacy must be private, unlisted or public');
+    return {
+      platform, text, title: text.trim(), mediaKind: 'video',
+      mediaUrl: validateInstagramMediaUrl(body.mediaUrl), privacyStatus
+    };
+  }
   if (platform === 'instagram') {
     if (text.length > 2200) throw new Error('Instagram captions must be at most 2200 characters');
     const mediaKind = String(body.mediaKind || '').toLowerCase();
@@ -111,8 +121,8 @@ export function validateMediaAttachment(body, platform) {
 export function validateScheduleIntent(body, now = Date.now()) {
   const intent = validatePublishIntent(body);
   if (body.mediaBase64 !== undefined) throw new Error('Binary media uploads cannot be stored in the schedule queue. Use a public HTTPS media URL for Facebook/Instagram or schedule a text-only post.');
-  if (['instagram', 'facebook'].includes(intent.platform) && (!intent.mediaKind || !intent.mediaUrl)) throw new Error(intent.platform + ' scheduled media posts require a media type and public HTTPS media URL.');
-  if (!['instagram', 'facebook'].includes(intent.platform) && (body.mediaUrl !== undefined || body.mediaKind !== undefined)) throw new Error('Media URL scheduling is currently supported only for Facebook and Instagram.');
+  if (['instagram', 'facebook', 'youtube'].includes(intent.platform) && (!intent.mediaKind || !intent.mediaUrl)) throw new Error(intent.platform + ' scheduled media posts require a media type and public HTTPS media URL.');
+  if (!['instagram', 'facebook', 'youtube'].includes(intent.platform) && (body.mediaUrl !== undefined || body.mediaKind !== undefined)) throw new Error('Media URL scheduling is currently supported only for Facebook and Instagram.');
   const idempotencyKey = String(body.idempotencyKey || '');
   if (!/^[A-Za-z0-9_-]{16,80}$/.test(idempotencyKey)) throw new Error('idempotencyKey must contain 16-80 safe characters');
   const scheduledAt = String(body.scheduledAt || '');
