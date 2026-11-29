@@ -262,9 +262,9 @@ class PersonalKnowledgeStore(context: Context) {
     @Synchronized
     fun validateBackup(value: JSONObject): Result<Unit> = runCatching {
         require(value.optInt("version", -1) == 1) { "Unsupported personal knowledge backup version." }
-        fun array(key: String, maximum: Int) = value.optJSONArray(key)
-            ?: error("Personal knowledge backup section '$key' is malformed.").also { }
-        val events = array("timeline", MAX_EVENTS)
+        fun array(key: String) = value.optJSONArray(key)
+            ?: error("Personal knowledge backup section '$key' is malformed.")
+        val events = array("timeline")
         require(events.length() <= MAX_EVENTS)
         val eventIds = hashSetOf<String>()
         for (i in 0 until events.length()) {
@@ -273,7 +273,7 @@ class PersonalKnowledgeStore(context: Context) {
                 o.getLong("timestamp"), o.optString("note"))
             validateEvent(item); require(eventIds.add(item.id)) { "Duplicate personal timeline ID." }
         }
-        val skills = array("approvedSkills", MAX_SKILL_EXAMPLES)
+        val skills = array("approvedSkills")
         require(skills.length() <= MAX_SKILL_EXAMPLES)
         val skillIds = hashSetOf<String>()
         for (i in 0 until skills.length()) {
@@ -282,7 +282,7 @@ class PersonalKnowledgeStore(context: Context) {
                 o.getString("approvedOutput"), o.getLong("approvedAt"))
             validateSkill(item); require(skillIds.add(item.id)) { "Duplicate approved skill example ID." }
         }
-        val routines = array("routines", MAX_ROUTINES)
+        val routines = array("routines")
         require(routines.length() <= MAX_ROUTINES)
         val routineIds = hashSetOf<String>()
         for (i in 0 until routines.length()) {
