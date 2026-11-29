@@ -1,4 +1,4 @@
-package \`in\`.shraddha.ai.brain
+package `in`.shraddha.ai.brain
 
 import android.content.Context
 
@@ -86,7 +86,7 @@ object PersistentChatMemory {
 
     internal fun mergeRecap(existing: String, role: String, text: String): String {
         val turns = existing.lineSequence().filter { it.isNotBlank() }.toMutableList()
-        turns.add("\${role}: \${text.trim().take(MAX_TURN_CHARS)}")
+        turns.add(role + ": " + text.trim().take(MAX_TURN_CHARS))
         return turns.takeLast(MAX_TURNS).joinToString("\n").takeLast(12_000)
     }
 
