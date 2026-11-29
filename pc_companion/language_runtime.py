@@ -133,8 +133,17 @@ class IndicTrans2Runtime:
             raise LanguageRuntimeError(
                 f"Local IndicTrans2 {direction} checkpoint must contain config.json and at least one .safetensors weight file: {path}"
             )
-        if config.is_symlink() or any(candidate.is_symlink() for candidate in safe_weights):
-            raise LanguageRuntimeError("IndicTrans2 checkpoint files must not be symbolic links.")
+        # Reject symlinks anywhere in the checkpoint tree, not only the top-level
+        # config/weights. Tokenizer assets and nested shard indexes are also opened
+        # by Transformers and must not be able to escape the approved local folder.
+        for current_root, directory_names, file_names in os.walk(path, followlinks=False):
+            current = Path(current_root)
+            for name in directory_names:
+                if (current / name).is_symlink():
+                    raise LanguageRuntimeError("IndicTrans2 checkpoint directories must not contain symbolic links.")
+            for name in file_names:
+                if (current / name).is_symlink():
+                    raise LanguageRuntimeError("IndicTrans2 checkpoint files must not contain symbolic links.")
         return path
 
     def _load_direction(self, direction: str) -> None:
@@ -195,9 +204,18 @@ class IndicTrans2Runtime:
         self._load_direction(direction)
         try:
             batch = self._processor.preprocess_batch([text.strip()], src_lang=source_code, tgt_lang=target_code)
-            inputs = self._tokenizer(batch, truncation=True, padding="longest", return_tensors="pt").to(self._device)
+            # Never silently truncate a long sentence: truncation can reverse or
+            # omit meaning in legal, agricultural and form-entry text. Fail closed
+            # with a clear limit before allocating the generation tensors.
+            encoded = self._tokenizer(batch, truncation=False, padding="longest", return_tensors="pt")
+            token_count = int(encoded["input_ids"].shape[-1])
+            if token_count > 1024:
+                raise LanguageRuntimeError(
+                    f"Translation input is too long for this local checkpoint ({token_count} tokens; limit 1024). Split it into smaller passages."
+                )
+            inputs = encoded.to(self._device)
             with self._torch.inference_mode():
-                generated = self._model.generate(**inputs, num_beams=5, num_return_sequences=1, max_length=512)
+                generated = self._model.generate(**inputs, num_beams=5, num_return_sequences=1, max_new_tokens=512)
             decoded = self._tokenizer.batch_decode(generated, skip_special_tokens=True, clean_up_tokenization_spaces=True)
             output = self._processor.postprocess_batch(decoded, lang=target_code)
             result = output[0].strip() if output else ""
