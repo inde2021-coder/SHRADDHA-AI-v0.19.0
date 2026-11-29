@@ -59,13 +59,21 @@ class OperatorEngine(
         val original = beforeField ?: return false
         val candidates = after.elements.filter { current ->
             current.editable && !current.password && current.text == step.value &&
-                (
-                    (original.id.isNotBlank() && !original.id.startsWith("node_") && current.id == original.id) ||
-                    (current.className == original.className && current.bounds == original.bounds) ||
-                    current.hintText.trim().equals(step.target.trim(), ignoreCase = true)
-                )
+                sameFieldIdentity(original, current)
         }
         return candidates.size == 1
+    }
+
+    /** A field is the same target only when its stable resource ID matches, or its fallback
+     * class/bounds/package identity remains unchanged. A matching value alone is insufficient. */
+    private fun sameFieldIdentity(original: ScreenElement, current: ScreenElement): Boolean {
+        if (original.packageName != current.packageName) return false
+        if (original.id.isNotBlank() && !original.id.startsWith("node_")) {
+            return current.id == original.id
+        }
+        return current.className == original.className &&
+            current.bounds == original.bounds &&
+            (original.hintText.isBlank() || current.hintText.equals(original.hintText, ignoreCase = true))
     }
 
     /** Each invocation handles one planner step; every action starts from a new live snapshot. */
@@ -120,15 +128,15 @@ class OperatorEngine(
                 return false
             }
         }
-        if (step.action == OperatorActionType.CLICK_TEXT) {
-            val matches = OperatorTargetResolutionPolicy.selectUnique(
+        val clickTarget = if (step.action == OperatorActionType.CLICK_TEXT) {
+            OperatorTargetResolutionPolicy.selectUnique(
                 step.target, before.elements.filter { it.clickable && !it.password }
             ) { element -> listOf(element.text, element.description) }
-            if (matches == null) {
-                emit(OperatorEvent(OperatorTaskState.FAILED, "लक्षित control गायब या ambiguous है; कार्रवाई रोक दी गई।", before))
-                record("operator_action", "target_missing_or_ambiguous", step, before)
-                return false
-            }
+        } else null
+        if (step.action == OperatorActionType.CLICK_TEXT && clickTarget == null) {
+            emit(OperatorEvent(OperatorTaskState.FAILED, "लक्षित control गायब या ambiguous है; कार्रवाई रोक दी गई।", before))
+            record("operator_action", "target_missing_or_ambiguous", step, before)
+            return false
         }
         if (step.action in setOf(OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD) &&
             before.elements.none { it.scrollable }) {
@@ -140,7 +148,9 @@ class OperatorEngine(
         emit(OperatorEvent(OperatorTaskState.EXECUTING, "कार्रवाई: ${step.action}", before))
         val ok = when (step.action) {
             OperatorActionType.OPEN_APP -> ShraddhaAccessibilityService.openApp(step.target)
-            OperatorActionType.CLICK_TEXT -> ShraddhaAccessibilityService.clickVisibleText(step.target)
+            OperatorActionType.CLICK_TEXT -> ShraddhaAccessibilityService.clickVisibleText(
+                step.target, clickTarget?.id, clickTarget?.className, clickTarget?.bounds
+            )
             OperatorActionType.SELECT_FILE -> ShraddhaAccessibilityService.selectFileInPicker(step.target) { fresh ->
                 if (cancelled || fresh == null) false else {
                     // Picker search-open, query entry and file selection are separate
@@ -150,7 +160,10 @@ class OperatorEngine(
                     true
                 }
             }
-            OperatorActionType.TYPE_TEXT -> ShraddhaAccessibilityService.fillEditableField(step.target, step.value.take(2000))
+            OperatorActionType.TYPE_TEXT -> ShraddhaAccessibilityService.fillEditableField(
+                step.target, step.value.take(2000),
+                beforeField?.id, beforeField?.className, beforeField?.bounds
+            )
             OperatorActionType.BACK -> ShraddhaAccessibilityService.goBack()
             OperatorActionType.HOME -> ShraddhaAccessibilityService.goHome()
             OperatorActionType.SCROLL_FORWARD -> ShraddhaAccessibilityService.scrollForward()
@@ -184,9 +197,8 @@ class OperatorEngine(
             OperatorActionType.SELECT_FILE -> screenChanged &&
                 step.expectedVisibleText.isNotBlank() &&
                 OperatorPostconditionPolicy.verify(step, before, after)
-            OperatorActionType.OPEN_APP -> screenChanged ||
-                after.packageName.contains(step.target, true) ||
-                after.activityName.contains(step.target, true)
+            OperatorActionType.OPEN_APP ->
+                screenChanged && ShraddhaAccessibilityService.isRequestedAppForeground(step.target)
             OperatorActionType.CLICK_TEXT,
             OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD ->
                 step.expectedVisibleText.isNotBlank() &&
