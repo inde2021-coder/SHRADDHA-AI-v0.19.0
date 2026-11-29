@@ -349,6 +349,12 @@ class LiveEyesCameraService : Service() {
             return prefs.getString(PREF_STATE, STATE_OFF) ?: STATE_OFF
         }
 
+        fun getLatestTranslation(context: Context): String {
+            if (getState(context) != STATE_ACTIVE) return ""
+            return EncryptedFeatureStore(context.applicationContext)
+                .get(PREF_TRANSLATION).getOrDefault("").take(1_200)
+        }
+
         const val ACTION_START = "in.shraddha.ai.action.LIVE_EYES_START"
         const val ACTION_STOP = "in.shraddha.ai.action.LIVE_EYES_STOP"
         private const val NOTIFICATION_ID = 73
