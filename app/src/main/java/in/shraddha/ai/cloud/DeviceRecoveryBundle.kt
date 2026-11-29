@@ -221,7 +221,9 @@ object DeviceRecoveryBundle {
             else if (key !in setOf("workflow_checkpoint", "active_project", "digital_twin")) records[key] = value
         }
 
-        val memory = root.optString("memory", "")
+        val memoryValue = root.opt("memory")
+        require(memoryValue == null || memoryValue is String) { "Recovery memory section must be text" }
+        val memory = memoryValue as? String ?: ""
         var project = ""
         var twin = JSONObject().put("name", "").put("language", "Hindi").put("style", "step-by-step")
         var graph = "[]"
@@ -229,14 +231,22 @@ object DeviceRecoveryBundle {
             val expectedSchema = if (version == 3) "shraddha-device-recovery-v3" else "shraddha-device-recovery-v2"
             require(root.optString("schema") == expectedSchema) { "Recovery bundle schema mismatch" }
             val preferences = root.optJSONObject("preferences") ?: error("Recovery preferences are missing")
-            project = preferences.optString("activeProject", "")
+            val projectValue = preferences.opt("activeProject")
+            require(projectValue == null || projectValue is String) { "Active project backup must be text" }
+            project = projectValue as? String ?: ""
             twin = preferences.optJSONObject("digitalTwin") ?: error("Digital twin preferences are malformed")
-            graph = preferences.optString("knowledgeGraph", if (version == 3) "" else "[]")
+            val graphValue = preferences.opt("knowledgeGraph")
+            require(graphValue == null || graphValue is String) { "Knowledge graph backup must be text" }
+            graph = graphValue as? String ?: if (version == 3) "" else "[]"
             require(graph.length <= 80_000) { "Knowledge graph is too large" }
             require(project.length <= 100_000) { "Active project is too large" }
         } else {
-            project = sourceItems.optString("active_project", "")
-            val oldTwin = sourceItems.optString("digital_twin", "")
+            val projectValue = sourceItems.opt("active_project")
+            require(projectValue == null || projectValue is String) { "Legacy active project backup must be text" }
+            project = projectValue as? String ?: ""
+            val oldTwinValue = sourceItems.opt("digital_twin")
+            require(oldTwinValue == null || oldTwinValue is String) { "Legacy digital twin backup must be text" }
+            val oldTwin = oldTwinValue as? String ?: ""
             if (oldTwin.isNotBlank()) twin = JSONObject(oldTwin)
         }
         if (project.isNotBlank()) JSONObject(project)
