@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.OpenInBrowser
@@ -52,6 +53,7 @@ fun ResultToolbar(
     onEdit: () -> Unit,
     onRebuild: () -> Unit,
     onDelete: () -> Unit,
+    onExport: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalNovaColors.current
@@ -108,6 +110,16 @@ fun ResultToolbar(
                         contentDescription = "Rebuild",
                         tint = colors.textPrimary
                     )
+                }
+
+                if (onExport != null) {
+                    IconButton(onClick = onExport) {
+                        Icon(
+                            imageVector = Icons.Default.Download,
+                            contentDescription = "Export website project ZIP",
+                            tint = colors.accent
+                        )
+                    }
                 }
 
                 IconButton(onClick = {
