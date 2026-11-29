@@ -114,3 +114,11 @@ KML attachment is bound to the active Plot ID and exact visible field. The KML f
 - Android therefore keeps evidence-required AKKPS mutations in `REVIEW_REQUIRED` even when the evidence envelope is valid. It never upgrades the companion report to independently verified success.
 - Android ignores the companion's automatic-retry request for every remote action result. Interrupted or uncertain remote side effects must be reconciled against the target application before a user explicitly starts a new attempt.
 - This is intentionally fail-closed until an Android-side verifier or independently authenticated target-service read-back is implemented.
+
+## Durable Android remote-action replay barrier (2026-11-29)
+
+- Authenticated inbound E2E remote actions now claim the `(peer ID, action ID)` pair in local persistent replay state before the Android callback is allowed to dispatch the action.
+- The claim is committed synchronously before execution. A newly created guard after process recreation still rejects the same action ID for the configured replay TTL.
+- Entries are bounded; when capacity is full, new actions fail closed instead of evicting still-live IDs and reopening a replay window.
+- Malformed/corrupt replay state and wall-clock rollback fail closed. Expired claims are pruned only when their age is non-negative and exceeds the TTL.
+- This protects the Android receive boundary against replayed authenticated ciphertext across app process restarts. It does not make a Windows companion result independent proof of the target application's state; evidence-required remote mutations remain review-required until an independent verifier exists.
