@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import android.net.Uri
+import android.content.Intent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.material3.AlertDialog
@@ -72,6 +73,16 @@ fun SocialPublishingScreen(navController: NavController) {
     var attachedSharedPath by remember { mutableStateOf("") }
     var needsManualReview by remember { mutableStateOf(false) }
     var showManualRetryConfirm by remember { mutableStateOf(false) }
+    var xConnected by remember { mutableStateOf(false) }
+
+    LaunchedEffect(platform) {
+        if (platform == "x") {
+            runCatching { SocialPublishingClient.xOAuthStatus(context) }
+                .onSuccess { xConnected = it }
+        } else {
+            xConnected = false
+        }
+    }
     LaunchedEffect(SocialShareHandoff.pendingPaths) {
         if (SocialShareHandoff.pendingPaths.isNotEmpty()) {
             sharedFiles = SocialShareHandoff.consumeFiles()
@@ -240,6 +251,41 @@ fun SocialPublishingScreen(navController: NavController) {
             OutlinedTextField(value = text, onValueChange = { text = if (platform == "x") it.takeCodePoints(280) else it.take(5000) }, label = { Text("Post text") }, modifier = Modifier.fillMaxWidth(), minLines = 6)
             Text(if (platform == "x") "${text.codePointCount(0, text.length)}/280 characters • X weighted-length rules may be stricter" else "${text.length}/5000 characters", color = colors.textSecondary)
             if (platform == "x") Text("X supports text, JPEG/PNG images, MP4 video and GIF attachments in this flow. Publishing uses the configured X user access token on the backend.", color = colors.textSecondary)
+            if (platform == "x") {
+                Text(if (xConnected) "X account is connected with OAuth 2.0." else "Connect your X account with OAuth 2.0 PKCE. Shraddha never asks you to paste an X password or access token.", color = colors.textSecondary)
+                NovaButton(text = if (xConnected) "RECONNECT X ACCOUNT" else "CONNECT X ACCOUNT", onClick = {
+                    busy = true
+                    scope.launch {
+                        val result = runCatching { SocialPublishingClient.startXOAuth(context) }
+                        result.onSuccess { authUrl ->
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authUrl))) }
+                                .onSuccess { status = "Complete X authorization in the browser, then return and tap CHECK CONNECTION." }
+                                .onFailure { status = "Could not open the X authorization page: " + (it.message ?: "unknown error") }
+                        }.onFailure { status = "X OAuth could not start: " + (it.message ?: "check gateway OAuth configuration") }
+                        busy = false
+                    }
+                }, enabled = !busy, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NovaButton(text = "CHECK CONNECTION", onClick = {
+                        busy = true
+                        scope.launch {
+                            runCatching { SocialPublishingClient.xOAuthStatus(context) }
+                                .onSuccess { xConnected = it; status = if (it) "X account connection verified. Publishing uses your encrypted server-side OAuth session." else "X account is not connected yet. Complete the browser consent flow first." }
+                                .onFailure { status = "Could not check X connection: " + (it.message ?: "unknown error") }
+                            busy = false
+                        }
+                    }, enabled = !busy, modifier = Modifier.weight(1f), type = NovaButtonType.SECONDARY)
+                    NovaButton(text = "DISCONNECT", onClick = {
+                        busy = true
+                        scope.launch {
+                            runCatching { SocialPublishingClient.disconnectXOAuth(context) }
+                                .onSuccess { xConnected = false; status = "X OAuth connection revoked and encrypted tokens deleted from the gateway." }
+                                .onFailure { status = "Could not disconnect X: " + (it.message ?: "unknown error") }
+                            busy = false
+                        }
+                    }, enabled = !busy && xConnected, modifier = Modifier.weight(1f), type = NovaButtonType.TEXT)
+                }
+            }
             if (platform == "instagram" || platform == "facebook") {
                 Text(if (platform == "instagram") "Instagram media type" else "Facebook Page media type", color = colors.accent)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
