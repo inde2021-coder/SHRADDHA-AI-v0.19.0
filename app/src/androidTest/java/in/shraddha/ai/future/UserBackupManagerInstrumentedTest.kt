@@ -232,7 +232,7 @@ class UserBackupManagerInstrumentedTest {
             assertTrue("AKKPS local records should restore", restored.isSuccess)
             assertEquals(points, boundaries.load(plotId)?.points)
             assertEquals(points, drafts.load(plotId)?.points)
-            assertEquals(4.5f, drafts.load(plotId)?.bestAccuracyMeters)
+            assertEquals(4.5f, drafts.load(plotId)?.bestAccuracyMeters ?: -1f, 0.001f)
         } finally {
             portable.restoreFromBackup(original).getOrThrow()
         }
