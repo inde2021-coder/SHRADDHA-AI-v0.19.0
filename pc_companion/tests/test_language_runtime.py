@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 import wave
+from unittest.mock import patch
 from pathlib import Path
 
 from pc_companion.language_runtime import (
@@ -57,6 +58,17 @@ class LanguageRuntimeTests(unittest.TestCase):
             with self.assertRaisesRegex(LanguageRuntimeError, "16 kHz"):
                 _read_pcm16_mono(path)
 
+
+    def test_indicf5_requires_an_explicit_local_checkpoint_directory(self):
+        with patch.dict("os.environ", {}, clear=True):
+            with self.assertRaisesRegex(LanguageRuntimeError, "SHRADDHA_INDICF5_MODEL_DIR"):
+                from pc_companion.language_runtime import IndicF5Runtime
+                IndicF5Runtime()
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict("os.environ", {"SHRADDHA_INDICF5_MODEL_DIR": directory}):
+                from pc_companion.language_runtime import IndicF5Runtime
+                with self.assertRaisesRegex(LanguageRuntimeError, "missing or empty"):
+                    IndicF5Runtime()
 
 if __name__ == "__main__":
     unittest.main()
