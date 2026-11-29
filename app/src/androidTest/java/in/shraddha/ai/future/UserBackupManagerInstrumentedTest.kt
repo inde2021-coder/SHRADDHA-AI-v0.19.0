@@ -504,6 +504,17 @@ class UserBackupManagerInstrumentedTest {
             .put("enabled", false)
             .put("turns", JSONArray())
         assertTrue(ConversationMemory.validateBackup(validDisabled).isSuccess)
+
+        val unexpectedEnvelopeField = JSONObject(validDisabled.toString()).put("deviceKey", "must-not-transfer")
+        assertTrue(ConversationMemory.validateBackup(unexpectedEnvelopeField).isFailure)
+
+        val controlCharacter = JSONObject()
+            .put("version", 1)
+            .put("enabled", true)
+            .put("turns", JSONArray().put(
+                JSONObject().put("role", "USER").put("text", "hidden\u0000control")
+            ))
+        assertTrue(ConversationMemory.validateBackup(controlCharacter).isFailure)
     }
 
     @Test
