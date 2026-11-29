@@ -116,7 +116,7 @@ fun SmartHomeScreen(navController: NavController) {
             NovaButton(text = "FORGET CONNECTION", onClick = {
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { gateway.clearConfig() }
-                    result.onSuccess { entities = emptyList(); selected = null; status = "Encrypted smart-home credentials cleared." }
+                    result.onSuccess { entities = emptyList(); matterEntities = emptyList(); matterDiscoveryAvailable = false; selected = null; status = "Encrypted smart-home credentials cleared." }
                         .onFailure { status = it.localizedMessage ?: "Could not clear credentials." }
                 }
             }, type = NovaButtonType.TEXT)
