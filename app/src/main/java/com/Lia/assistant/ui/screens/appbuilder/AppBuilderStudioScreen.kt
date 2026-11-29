@@ -1,6 +1,8 @@
 package com.Lia.assistant.ui.screens.appbuilder
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -73,7 +75,7 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Visual App Builder", style = MaterialTheme.typography.headlineSmall)
         Text("Compose a screen from reusable Android UI components.")
         OutlinedTextField(projectName, { projectName = it.take(80) }, label = { Text("App / project name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
