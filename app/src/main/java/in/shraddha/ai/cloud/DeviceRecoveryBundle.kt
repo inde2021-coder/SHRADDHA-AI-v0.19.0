@@ -211,9 +211,11 @@ object DeviceRecoveryBundle {
         require(version in 1..3) { "Unsupported recovery bundle version" }
         if (root.has("createdAt") && !root.isNull("createdAt")) {
             val createdAt = root.opt("createdAt")
-            require(createdAt is Number && createdAt.toDouble().isFinite() &&
-                createdAt.toDouble() > 0.0 && createdAt.toDouble() % 1.0 == 0.0) {
-                "Recovery bundle creation timestamp is invalid."
+            val timestamp = (createdAt as? Number)?.toDouble()
+            require(timestamp != null && timestamp.isFinite() && timestamp > 0.0 &&
+                timestamp % 1.0 == 0.0 &&
+                timestamp <= System.currentTimeMillis().toDouble() + 86_400_000.0) {
+                "Recovery bundle creation timestamp is invalid or more than 24 hours in the future."
             }
         }
         val itemsValue = root.opt("items")
