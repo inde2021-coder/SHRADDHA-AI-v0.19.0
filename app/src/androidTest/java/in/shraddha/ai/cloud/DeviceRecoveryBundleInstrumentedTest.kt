@@ -212,6 +212,32 @@ class DeviceRecoveryBundleInstrumentedTest {
         }
     }
 
+    @Test fun recoveryRejectsCoercedVersionAndMalformedLegacyGraphTypes() {
+        val coercedVersion = JSONObject()
+            .put("version", "3")
+            .put("schema", "shraddha-device-recovery-v3")
+            .put("items", JSONObject())
+            .put("memory", "")
+            .put("preferences", JSONObject()
+                .put("activeProject", "")
+                .put("digitalTwin", JSONObject())
+                .put("knowledgeGraph", "KG1"))
+        assertTrue(DeviceRecoveryBundle.preview(coercedVersion.toString()).isFailure)
+
+        val malformedLegacyGraph = JSONObject()
+            .put("version", 2)
+            .put("schema", "shraddha-device-recovery-v2")
+            .put("items", JSONObject())
+            .put("memory", "")
+            .put("preferences", JSONObject()
+                .put("activeProject", "")
+                .put("digitalTwin", JSONObject())
+                .put("knowledgeGraph", org.json.JSONArray().put(
+                    JSONObject().put("id", "legacy-id").put("label", 123)
+                ).toString()))
+        assertTrue(DeviceRecoveryBundle.preview(malformedLegacyGraph.toString()).isFailure)
+    }
+
     @Test fun recoveryRejectsNonTextMemoryAndPreferenceFields() {
         val nonTextMemory = JSONObject()
             .put("version", 3)
