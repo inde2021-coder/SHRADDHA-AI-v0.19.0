@@ -67,6 +67,17 @@ class SecureBackupCodecTest {
         }
     }
 
+    @Test fun enforcesPlaintextLimitInUtf8BytesAndClearsPassphrase() {
+        val passphrase = "correct horse battery".toCharArray()
+        val multibytePayload = "😀".repeat(400_000)
+        try {
+            SecureBackupCodec.encrypt(multibytePayload, passphrase)
+            throw AssertionError("Oversized UTF-8 backup must be rejected")
+        } catch (_: IllegalArgumentException) {
+            assertTrue(passphrase.all { it == '\u0000' })
+        }
+    }
+
     @Test fun rejectsAndClearsPassphrasesLongerThanTheUiLimit() {
         val tooLong = "x".repeat(SecureBackupCodec.MAX_PASSPHRASE_LENGTH + 1).toCharArray()
         try {
