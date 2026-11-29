@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import `in`.shraddha.ai.future.BackgroundTaskQueue
 import `in`.shraddha.ai.future.CouncilExecutionBudget
+import `in`.shraddha.ai.future.CouncilEvidenceStore
 import `in`.shraddha.ai.future.MainBrainSchedulerRuntime
 import `in`.shraddha.ai.future.SharedTaskScheduler
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +27,7 @@ fun OfflineTaskHandoffScreen(navController: NavController) {
     var language by remember { mutableStateOf("AUTO") }
     var specialists by remember { mutableIntStateOf(3) }
     var tasks by remember { mutableStateOf(emptyList<SharedTaskScheduler.Snapshot>()) }
+    var reports by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Queue long-running AI work for background execution. Internet is required for cloud providers.") }
 
@@ -91,6 +93,23 @@ fun OfflineTaskHandoffScreen(navController: NavController) {
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     })
                     item.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    val savedReport = reports[item.task.id].orEmpty()
+                    if (savedReport.isNotBlank()) {
+                        Text(savedReport, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                    OutlinedButton(onClick = {
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                CouncilEvidenceStore(context.applicationContext).readTask(item.task.id)
+                            }
+                            result.onSuccess { records ->
+                                val answer = records.lastOrNull { it.optString("status") == "COMPLETED" }
+                                    ?.optString("finalAnswer").orEmpty()
+                                reports = reports + (item.task.id to answer)
+                                if (answer.isBlank()) status = "No verified final answer is saved for this task yet."
+                            }.onFailure { status = it.localizedMessage ?: "Could not read encrypted task result." }
+                        }
+                    }) { Text(if (savedReport.isBlank()) "View saved result" else "Refresh saved result") }
                     if (item.state == SharedTaskScheduler.State.PENDING || item.state == SharedTaskScheduler.State.RUNNING) {
                         OutlinedButton(onClick = {
                             val id = BackgroundTaskQueue.workIdFromSchedulerTaskId(item.task.id)
