@@ -215,6 +215,13 @@ class SharedTaskScheduler(
     fun restore(saved: List<Snapshot>) {
         require(saved.size <= MAX_BATCH) { "Persisted scheduler snapshot exceeds the batch limit" }
         require(saved.map { it.task.id }.distinct().size == saved.size) { "Persisted scheduler has duplicate task IDs" }
+        require(saved.all { it.submittedOrder > 0L } &&
+            saved.map { it.submittedOrder }.distinct().size == saved.size) {
+            "Persisted scheduler has invalid or duplicate submission order values"
+        }
+        require(saved.all { it.error == null || it.error.length <= 500 }) {
+            "Persisted scheduler error text exceeds its limit"
+        }
         val validator = SharedTaskScheduler(maxParallel)
         if (saved.isNotEmpty()) validator.submitAll(saved.sortedBy { it.submittedOrder }.map { it.task })
         entries.clear()
