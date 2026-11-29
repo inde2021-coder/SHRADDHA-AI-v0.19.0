@@ -173,6 +173,8 @@ class OfflineIndicVoiceSession(
         }
         runCatching { audio?.release() }
         audio = null
+        // Stopping the microphone/session must also stop any in-progress local TTS playback.
+        OfflineShraddhaVoiceRuntime.stop()
         segmenter.reset()
         onStatus("Offline microphone stopped")
     }
