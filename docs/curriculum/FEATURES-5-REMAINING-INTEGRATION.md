@@ -156,3 +156,9 @@ This section supersedes earlier "remaining work" bullets where they conflict wit
 - CAD adds a parametric cone primitive alongside Box, Cylinder and Sphere.
 - YouTube resumable records now include a SHA-256 fingerprint of the original private video. Resume verifies the complete file content before asking YouTube for the acknowledged offset; same-size file replacement is blocked.
 - X OAuth refuses authorization tokens that do not grant both `tweet.write` and `media.write`. X video and GIF uploads wait for provider processing before creating the post.
+
+
+### App Builder export update
+- Added Android Studio starter-project ZIP export with Gradle Kotlin DSL files, manifest, generated Compose screen, launcher Activity and README build steps.
+- Generated button actions currently show their action key in a Toast; app-specific business logic must still be wired before production. The ZIP is not a signed APK and does not include signing keys or a self-contained Gradle wrapper.
+- Export generation has unit coverage for expected project files and callback-name collision validation.
