@@ -10,6 +10,7 @@ import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import org.json.JSONObject
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
@@ -43,12 +44,14 @@ object OfflineShraddhaVoiceRuntime {
         val tokens = File(dir, "tokens.txt")
         val espeak = File(dir, "espeak-ng-data")
         val metadata = File(dir, "model.onnx.json")
+        val packManifest = File(dir, "voice-pack.json")
+        val license = File(dir, "LICENSE")
         if (!model.isFile || model.length() !in 1..350L * 1024L * 1024L) {
             return Status(false, "Local ${language.name.lowercase()} Shraddha voice model is not installed.")
         }
         if (!tokens.isFile || tokens.length() !in 1..20L * 1024L * 1024L ||
-            !espeak.isDirectory || !metadata.isFile) {
-            return Status(false, "Voice pack is incomplete. Required: model.onnx, model.onnx.json, tokens.txt and espeak-ng-data/.")
+            !espeak.isDirectory || !metadata.isFile || !packManifest.isFile || !license.isFile) {
+            return Status(false, "Voice pack is incomplete. Required: model.onnx, model.onnx.json, tokens.txt, espeak-ng-data/, voice-pack.json and LICENSE.")
         }
         val importedDigest = context.getSharedPreferences("shraddha_local_voice_pack", Context.MODE_PRIVATE)
             .getString("${language.folder}_pack_sha256", null)
@@ -74,10 +77,14 @@ object OfflineShraddhaVoiceRuntime {
         staging.deleteRecursively()
         check(staging.mkdirs()) { "Could not create private voice model storage." }
         try {
-            listOf("model.onnx", "model.onnx.json", "tokens.txt", "espeak-ng-data").forEach { name ->
+            listOf("model.onnx", "model.onnx.json", "tokens.txt", "espeak-ng-data", "voice-pack.json", "LICENSE").forEach { name ->
                 val source = root.findFile(name) ?: error("Voice pack is missing $name.")
-                copyDocument(context, source, File(staging, name),
-                    if (name == "espeak-ng-data") 100L * 1024L * 1024L else 350L * 1024L * 1024L)
+                copyDocument(context, source, File(staging, name), when (name) {
+                    "espeak-ng-data" -> 100L * 1024L * 1024L
+                    "LICENSE" -> 1L * 1024L * 1024L
+                    "voice-pack.json" -> 64L * 1024L
+                    else -> 350L * 1024L * 1024L
+                })
             }
             check(File(staging, "model.onnx").length() in 1..350L * 1024L * 1024L) {
                 "Voice model must be between 1 byte and 350 MB."
@@ -91,6 +98,16 @@ object OfflineShraddhaVoiceRuntime {
             check(File(staging, "espeak-ng-data").isDirectory &&
                 (File(staging, "espeak-ng-data").listFiles()?.isNotEmpty() == true)) {
                 "Piper espeak-ng-data folder is empty."
+            }
+            check(File(staging, "LICENSE").length() in 1..1L * 1024L * 1024L) {
+                "Voice pack LICENSE file is missing or empty."
+            }
+            val manifest = JSONObject(File(staging, "voice-pack.json").readText(Charsets.UTF_8))
+            check(manifest.optString("voice_name").equals("Shraddha", true) &&
+                manifest.optString("language") == language.folder &&
+                manifest.optBoolean("authorized_use") &&
+                manifest.optString("license").isNotBlank()) {
+                "Voice pack manifest must identify Shraddha, match the selected language, name its license and confirm authorized use."
             }
             val digest = packSha256(staging)
             destination.parentFile?.let { check(it.exists() || it.mkdirs()) }
