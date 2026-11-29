@@ -18,7 +18,6 @@ import `in`.shraddha.ai.cad.Cad3dExport
 import `in`.shraddha.ai.cad.CadProjectCodec
 import `in`.shraddha.ai.cad.CadExportFormat
 import `in`.shraddha.ai.cad.CadMesh
-import `in`.shraddha.ai.cad.CadProjectCodec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -143,56 +142,6 @@ fun CadExportScreen(navController: NavController) {
         }
     }
 
-    val saveProject = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        val selected = mesh
-        if (uri != null && selected != null) {
-            busy = true
-            scope.launch {
-                val result = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val json = CadProjectCodec.encode(selected).getOrThrow()
-                        context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(json) }
-                            ?: error("Could not write the CAD project file.")
-                    }
-                }
-                result.onSuccess { status = "CAD project saved. You can reopen it later." }
-                    .onFailure { status = "Project save failed: " + (it.localizedMessage ?: "unknown error") }
-                busy = false
-            }
-        }
-    }
-
-    val openProject = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            busy = true
-            scope.launch {
-                val result = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
-                            val output = StringBuilder()
-                            val buffer = CharArray(16 * 1024)
-                            while (true) {
-                                val count = reader.read(buffer)
-                                if (count < 0) break
-                                require(output.length + count <= 16 * 1024 * 1024) { "CAD project exceeds the 16 MiB limit." }
-                                output.append(buffer, 0, count)
-                            }
-                            output.toString()
-                        } ?: error("Could not open the CAD project file.")
-                        CadProjectCodec.decode(raw).getOrThrow()
-                    }
-                }
-                result.onSuccess {
-                    undo.clear()
-                    mesh = it
-                    modelName = it.name
-                    status = "CAD project reopened successfully."
-                }.onFailure { status = "Project open failed: " + (it.localizedMessage ?: "invalid project") }
-                busy = false
-            }
-        }
-    }
-
     val saveExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) {
             val selected = mesh
@@ -295,14 +244,6 @@ fun CadExportScreen(navController: NavController) {
                 }
                 Button(onClick = { saveExport.launch("${modelName.ifBlank { "shraddha_model" }}.${pendingFormat.extension}") }, enabled = mesh != null && !busy, modifier = Modifier.fillMaxWidth()) {
                     Text("Export ${pendingFormat.extension.uppercase()}")
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { saveProject.launch(modelName.ifBlank { "shraddha_model" } + ".shraddha-cad.json") }, enabled = mesh != null && !busy, modifier = Modifier.weight(1f)) {
-                        Text("Save project")
-                    }
-                    OutlinedButton(onClick = { openProject.launch(arrayOf("application/json", "text/*")) }, enabled = !busy, modifier = Modifier.weight(1f)) {
-                        Text("Open project")
-                    }
                 }
             }
         }
