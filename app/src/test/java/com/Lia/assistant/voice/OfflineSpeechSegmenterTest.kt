@@ -20,17 +20,17 @@ class OfflineSpeechSegmenterTest {
     @Test fun naturalPausesDoNotCloseSentenceTooEarly() {
         val segmenter = OfflineSpeechSegmenter()
         assertNull(segmenter.accept(pcm(4_000), 0.1f))
-        repeat(24) { assertNull(segmenter.accept(pcm(320, 0), 0.0f)) }
-        assertEquals(4_000 + (24 * 320), segmenter.bufferedSampleCount())
+        repeat(49) { assertNull(segmenter.accept(pcm(320, 0), 0.0f)) }
+        assertEquals(4_000 + (49 * 320), segmenter.bufferedSampleCount())
         val completed = segmenter.accept(pcm(320, 0), 0.0f)
         assertNotNull(completed)
-        assertEquals(12_000, completed!!.size)
+        assertEquals(4_000 + (50 * 320), completed!!.size)
     }
 
     @Test fun recognizesQuietSpeechAboveTheLoweredNoiseThreshold() {
         val segmenter = OfflineSpeechSegmenter()
         assertNull(segmenter.accept(pcm(4_000, 400), 0.0122f))
-        repeat(24) { assertNull(segmenter.accept(pcm(320, 0), 0.0f)) }
+        repeat(49) { assertNull(segmenter.accept(pcm(320, 0), 0.0f)) }
         val completed = segmenter.accept(pcm(320, 0), 0.0f)
         assertNotNull(completed)
         assertEquals(4_000 + (25 * 320), completed!!.size)
@@ -44,7 +44,7 @@ class OfflineSpeechSegmenterTest {
     }
 
     @Test fun shortNoiseSegmentIsDiscardedAfterSilence() {
-        val segmenter = OfflineSpeechSegmenter(minSpeechSamples = 1_000)
+        val segmenter = OfflineSpeechSegmenter(silenceChunksToEnd = 25, minSpeechSamples = 1_000)
         assertNull(segmenter.accept(pcm(100), 0.1f))
         repeat(25) { assertNull(segmenter.accept(pcm(20, 0), 0.0f)) }
         assertEquals(0, segmenter.bufferedSampleCount())
