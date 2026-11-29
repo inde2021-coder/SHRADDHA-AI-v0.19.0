@@ -16,13 +16,24 @@ class AkkpsPortableBackupStore(context: Context) {
 
     fun exportForBackup(): Result<JSONObject> = runCatching {
         val records = encrypted.getAllWithPrefixes(prefixes).getOrThrow()
-        JSONObject().put("version", 1).put("records", JSONObject().apply {
-            records.toSortedMap().forEach { (key, value) -> put(key, value) }
-        })
+        JSONObject()
+            .put("version", 2)
+            .put("records", JSONObject().apply {
+                records.toSortedMap().forEach { (key, value) -> put(key, value) }
+            })
+            .put("commonFields", AkkpsLocalCommonFieldMemory.snapshot(context).also {
+                AkkpsLocalCommonFieldMemory.validateBackup(it).getOrThrow()
+            })
     }
 
     fun validateBackup(value: JSONObject): Result<Unit> = runCatching {
-        require(value.optInt("version", -1) == 1) { "Unsupported AKKPS backup version." }
+        val version = value.optInt("version", -1)
+        require(version in setOf(1, 2)) { "Unsupported AKKPS backup version." }
+        if (version >= 2) {
+            AkkpsLocalCommonFieldMemory.validateBackup(
+                value.optJSONObject("commonFields") ?: error("AKKPS common-field backup is malformed.")
+            ).getOrThrow()
+        }
         val records = value.optJSONObject("records")
             ?: error("AKKPS backup records are malformed.")
         require(records.length() <= 250) { "AKKPS backup contains too many local records." }
@@ -53,5 +64,8 @@ class AkkpsPortableBackupStore(context: Context) {
             values[key] = records.getString(key)
         }
         encrypted.replaceAllWithPrefixes(values, prefixes).getOrThrow()
+        if (value.optInt("version", -1) >= 2) {
+            AkkpsLocalCommonFieldMemory.restoreSnapshot(context, value.getJSONObject("commonFields")).getOrThrow()
+        }
     }
 }
