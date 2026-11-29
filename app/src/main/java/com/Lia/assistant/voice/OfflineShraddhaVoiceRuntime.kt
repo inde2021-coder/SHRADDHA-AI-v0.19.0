@@ -262,7 +262,7 @@ object OfflineShraddhaVoiceRuntime {
             "Local voice audio output could not be initialized."
         }
         synchronized(playbackLock) {
-            check(playbackEpoch.get() == expectedEpoch) {
+            check(playbackEpoch.get() == expectedEpoch && shouldContinue()) {
                 track.release()
                 "Local voice playback was cancelled."
             }
