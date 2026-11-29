@@ -68,6 +68,19 @@ class UserBackupManager(context: Context) {
         val expertJson = JSONArray().apply { expertEntries.forEach { put(it.toJson()) } }
         val projectPlanStore = ProjectPlanStore(app)
         val projectPlansJson = projectPlanStore.exportJson().getOrThrow()
+        val projectWorkflows = ProjectWorkflowStore(app).exportForBackup().getOrThrow()
+        val workflowJson = JSONArray().apply {
+            projectWorkflows.forEach { snapshot ->
+                put(JSONObject()
+                    .put("projectId", snapshot.projectId)
+                    .put("state", snapshot.state.name)
+                    .put("currentMilestoneId", snapshot.currentMilestoneId)
+                    .put("completedMilestoneIds", JSONArray(snapshot.completedMilestoneIds))
+                    .put("updatedAt", snapshot.updatedAt)
+                    .put("message", snapshot.message)
+                    .put("revision", snapshot.revision))
+            }
+        }
         require(documentsJson.toString().toByteArray(Charsets.UTF_8).size <= 900_000) {
             "Imported Personal Knowledge documents exceed the backup size budget. Remove older or larger documents and retry."
         }
@@ -89,6 +102,7 @@ class UserBackupManager(context: Context) {
             .put("personalKnowledgeDocuments", documentsJson)
             .put("expertStudioResults", expertJson)
             .put("projectLabPlans", projectPlansJson)
+            .put("projectWorkflowCheckpoints", workflowJson)
         return SecureBackupCodec.encrypt(payload.toString(), passphrase)
     }
 
@@ -178,6 +192,25 @@ class UserBackupManager(context: Context) {
         } else emptyList()
         val hasProjectLabPlans = backup.has("projectLabPlans")
         val restoredProjectPlansJson = if (hasProjectLabPlans) backup.optString("projectLabPlans") else ""
+        val hasProjectWorkflows = backup.has("projectWorkflowCheckpoints")
+        val restoredProjectWorkflows = if (hasProjectWorkflows) {
+            val array = backup.optJSONArray("projectWorkflowCheckpoints")
+                ?: error("Project Lab workflow backup section is malformed.")
+            require(array.length() <= 20) { "Backup contains too many Project Lab workflow checkpoints." }
+            (0 until array.length()).map { index ->
+                val item = array.getJSONObject(index)
+                val completed = item.optJSONArray("completedMilestoneIds") ?: JSONArray()
+                ProjectWorkflowSnapshot(
+                    projectId = item.getString("projectId"),
+                    state = ProjectWorkflowState.valueOf(item.getString("state")),
+                    currentMilestoneId = item.optString("currentMilestoneId").takeIf { it.isNotBlank() && it != "null" },
+                    completedMilestoneIds = (0 until completed.length()).map { completed.getString(it) },
+                    updatedAt = item.getLong("updatedAt"),
+                    message = item.optString("message").take(1000),
+                    revision = item.getLong("revision")
+                )
+            }
+        } else emptyList()
 
         // Snapshot every affected store before the first mutation so a failed restore can roll back.
         val oldGraph = PersistentKnowledgeGraph(app).load().getOrThrow()
@@ -199,6 +232,8 @@ class UserBackupManager(context: Context) {
         val oldExpertEntries = if (hasExpertResults) expertLibrary.exportForBackup().getOrThrow() else emptyList()
         val projectPlans = ProjectPlanStore(app)
         val oldProjectPlansJson = if (hasProjectLabPlans) projectPlans.exportJson().getOrThrow() else ""
+        val workflowStore = ProjectWorkflowStore(app)
+        val oldProjectWorkflows = if (hasProjectWorkflows) workflowStore.exportForBackup().getOrThrow() else emptyList()
 
         try {
         PersistentKnowledgeGraph(app).save(graph).getOrThrow()
@@ -252,6 +287,7 @@ class UserBackupManager(context: Context) {
         if (hasKnowledgeDocuments) knowledgeStore.restorePersonalDocuments(restoredKnowledgeDocuments).getOrThrow()
         if (hasExpertResults) expertLibrary.restoreFromBackup(restoredExpertEntries).getOrThrow()
         if (hasProjectLabPlans) projectPlans.restoreJsonFromBackup(restoredProjectPlansJson).getOrThrow()
+        if (hasProjectWorkflows) workflowStore.restoreFromBackup(restoredProjectWorkflows).getOrThrow()
         ReminderBootReceiver.restore(app)
         LocalAuditTrail(app).append("backup_restore", "completed", "encrypted user-selected backup")
         } catch (restoreFailure: Exception) {
@@ -282,6 +318,7 @@ class UserBackupManager(context: Context) {
             if (hasKnowledgeDocuments) runCatching { knowledgeStore.restorePersonalDocuments(oldKnowledgeDocuments).getOrThrow() }
             if (hasExpertResults) runCatching { expertLibrary.restoreFromBackup(oldExpertEntries).getOrThrow() }
             if (hasProjectLabPlans) runCatching { projectPlans.restoreJsonFromBackup(oldProjectPlansJson).getOrThrow() }
+            if (hasProjectWorkflows) runCatching { workflowStore.restoreFromBackup(oldProjectWorkflows).getOrThrow() }
             runCatching { ReminderBootReceiver.restore(app) }
             throw IllegalStateException(
                 "Backup restore failed. The app attempted to roll back all changed data; verify the current backup and local state.",
