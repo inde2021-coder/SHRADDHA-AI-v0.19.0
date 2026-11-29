@@ -33,11 +33,13 @@ class LocalAuditTrail(context: Context) {
     fun exportText(): Result<String> = runCatching {
         check(legacyPrefs.edit().remove("events").commit()) { "Could not purge legacy plaintext audit history" }
         val arr = JSONArray(store.get(key).getOrThrow().ifBlank { "[]" })
-        (0 until arr.length()).mapNotNull { i ->
+        val text = (0 until arr.length()).mapNotNull { i ->
             arr.optJSONObject(i)?.let {
                 "${it.optLong("at")} | ${it.optString("event").filterNot { ch -> ch.isISOControl() }.replace("|", "/").take(80)} | ${it.optString("outcome").filterNot { ch -> ch.isISOControl() }.replace("|", "/").take(40)} | ${it.optString("detail").filterNot { ch -> ch.isISOControl() }.replace("|", "/").take(240)}"
             }
         }.joinToString("\n")
+        validateExportText(text).getOrThrow()
+        text
     }
 
     /** Exact local audit snapshot used only for best-effort restore rollback. */
