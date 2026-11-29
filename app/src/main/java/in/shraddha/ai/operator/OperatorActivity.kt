@@ -678,6 +678,12 @@ Rules:
                 val reply = VoiceGatewaySettings.executeAgent(
                     this, provider, "Universal Command Planner", system, prompt
                 ) ?: error("Secure AI gateway/provider configured नहीं है।")
+                // Screen-planning consent is independent of global online-AI consent.
+                // A response arriving after the user revokes this feature must be discarded.
+                if (!getSharedPreferences("universal_command_planner", MODE_PRIVATE)
+                        .getBoolean("cloud_screen_planning_consent", false)) {
+                    error("Cloud screen-planning अनुमति request के दौरान बंद कर दी गई; AI response discard किया गया और कोई action execute नहीं हुआ।")
+                }
                 val plannerJson = reply.text.trim()
                 if (!plannerJson.startsWith("{") || !plannerJson.endsWith("}")) {
                     error("AI ने केवल JSON task plan नहीं दिया; अतिरिक्त prose या अधूरा JSON मिला।")
@@ -694,6 +700,9 @@ Rules:
                 if (plannerJson == null) {
                     log.text = "Task plan रोका गया: " + (result.exceptionOrNull()?.localizedMessage ?: "अज्ञात त्रुटि") +
                         "\nकोई action execute नहीं हुआ।"
+                } else if (!getSharedPreferences("universal_command_planner", MODE_PRIVATE)
+                        .getBoolean("cloud_screen_planning_consent", false)) {
+                    log.text = "Cloud screen-planning अनुमति बंद हो चुकी है। तैयार plan discard किया गया; कोई action execute नहीं हुआ।"
                 } else {
                     log.text = "AI plan तैयार है। Main Brain fresh screen लेकर दोबारा validation करेगा…"
                     startUniversalWorkflow(command, plannerJson)
