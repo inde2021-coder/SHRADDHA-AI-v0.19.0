@@ -163,10 +163,13 @@ class UserBackupManager(context: Context) {
 
     fun restore(envelope: String, passphrase: CharArray): Result<Unit> = runCatching {
         val backup = JSONObject(SecureBackupCodec.decrypt(envelope, passphrase))
-        val schema = backup.optString("schema")
+        val schema = backup.strictOptionalString("schema", "")
         require(schema in setOf("shraddha-backup-v2", "shraddha-backup-v3")) { "Unsupported backup schema" }
-        val settings = backup.optJSONObject("settings") ?: JSONObject()
-        val assistantName = backup.optString("assistantName", "Shraddha AI").filterNot { it.isISOControl() }.trim().take(60).ifBlank { "Shraddha AI" }
+        val settingsValue = backup.opt("settings")
+        require(settingsValue == null || settingsValue is JSONObject) { "Backup settings section is malformed." }
+        val settings = settingsValue as? JSONObject ?: JSONObject()
+        val assistantName = backup.strictOptionalString("assistantName", "Shraddha AI")
+            .filterNot { it.isISOControl() }.trim().take(60).ifBlank { "Shraddha AI" }
         val userName = settings.optString("userName", "Friend").filterNot { it.isISOControl() }.trim().take(60).ifBlank { "Friend" }
         val themeMode = settings.optString("themeMode", "DARK").uppercase().takeIf { it in setOf("DARK", "LIGHT", "SYSTEM") } ?: "DARK"
         val orbStyle = settings.optString("orbStyle", "SATURN").uppercase().takeIf { it in setOf("SATURN", "CLASSIC", "ENERGY", "NEON", "AURA") } ?: "SATURN"
@@ -189,7 +192,9 @@ class UserBackupManager(context: Context) {
         val repositoryVoiceName = settings.optString("repositoryVoiceName", voiceName)
             .filterNot { it.isISOControl() }.trim().take(80).ifBlank { voiceName }
 
-        val graphJson = backup.getJSONObject("knowledgeGraph")
+        val graphValue = backup.opt("knowledgeGraph")
+        require(graphValue is JSONObject) { "Backup knowledge graph section is malformed." }
+        val graphJson = graphValue
         val graph = KnowledgeGraph()
         val nodes = graphJson.getJSONArray("nodes")
         val edges = graphJson.getJSONArray("edges")
@@ -198,11 +203,11 @@ class UserBackupManager(context: Context) {
         val graphNodeIds = hashSetOf<String>()
         for (i in 0 until nodes.length()) {
             val node = nodes.getJSONObject(i)
-            val id = node.getString("id")
-            val label = node.getString("label")
-            val kind = node.optString("kind", "Note")
-            val note = node.optString("note")
-            val updatedAt = node.optLong("updatedAt", 0L)
+            val id = node.strictOptionalString("id", "")
+            val label = node.strictOptionalString("label", "")
+            val kind = node.strictOptionalString("kind", "Note")
+            val note = node.strictOptionalString("note", "")
+            val updatedAt = node.strictOptionalLong("updatedAt", 0L)
             require(id.isNotBlank() && id.length <= 120 && id == id.trim() && graphNodeIds.add(id)) {
                 "Backup contains an invalid or duplicate knowledge node ID."
             }
@@ -215,9 +220,9 @@ class UserBackupManager(context: Context) {
         val graphEdges = hashSetOf<KnowledgeEdge>()
         for (i in 0 until edges.length()) {
             val edge = edges.getJSONObject(i)
-            val fromId = edge.getString("fromId")
-            val relation = edge.getString("relation")
-            val toId = edge.getString("toId")
+            val fromId = edge.strictOptionalString("fromId", "")
+            val relation = edge.strictOptionalString("relation", "")
+            val toId = edge.strictOptionalString("toId", "")
             require(fromId in graphNodeIds && toId in graphNodeIds && fromId != toId &&
                 relation.isNotBlank() && relation.length <= 60) {
                 "Backup contains an invalid knowledge relationship."
@@ -228,14 +233,16 @@ class UserBackupManager(context: Context) {
             graph.connect(fromId, relation, toId)
         }
 
-        val project = backup.optString("activeProject", "")
+        val project = backup.strictOptionalString("activeProject", "")
         require(project.length <= 50_000)
         if (project.isNotBlank()) JSONObject(project)
-        val twin = backup.optJSONObject("digitalTwin") ?: JSONObject()
+        val twinValue = backup.opt("digitalTwin")
+        require(twinValue == null || twinValue is JSONObject) { "Backup digital twin section is malformed." }
+        val twin = twinValue as? JSONObject ?: JSONObject()
         val twinName = twin.optString("name").filterNot { it.isISOControl() }.trim().take(80)
         val twinLanguage = twin.optString("language", "Hindi").filterNot { it.isISOControl() }.trim().take(40).ifBlank { "Hindi" }
         val twinStyle = twin.optString("style", "step-by-step").filterNot { it.isISOControl() }.trim().take(80).ifBlank { "step-by-step" }
-        val taskRaw = backup.optString("tasks", "[]")
+        val taskRaw = backup.strictOptionalString("tasks", "[]")
         require(taskRaw.length <= 100_000)
         val sourceTasks = JSONArray(taskRaw)
         require(sourceTasks.length() <= 500) { "Backup contains too many tasks" }
@@ -243,12 +250,15 @@ class UserBackupManager(context: Context) {
         val ids = hashSetOf<Long>()
         for (i in 0 until sourceTasks.length()) {
             val task = sourceTasks.getJSONObject(i)
-            val id = task.optLong("id", 0L)
-            val title = task.optString("title").trim()
-            val dueAt = task.optLong("dueAt", 0L)
+            val id = task.strictOptionalLong("id", 0L)
+            val title = task.strictOptionalString("title", "").trim()
+            val dueAt = task.strictOptionalLong("dueAt", 0L)
+            val note = task.strictOptionalString("note", "")
+            val done = task.strictOptionalBoolean("done", false)
             require(id > 0L && ids.add(id) && title.isNotBlank() && title.length <= 160 && dueAt > 0L) { "Invalid task record" }
-            cleanTasks.put(JSONObject().put("id", id).put("title", title).put("note", task.optString("note").take(500))
-                .put("dueAt", dueAt).put("done", task.optBoolean("done")))
+            require(note.length <= 500) { "Task note is too long" }
+            cleanTasks.put(JSONObject().put("id", id).put("title", title).put("note", note)
+                .put("dueAt", dueAt).put("done", done))
         }
         val recap = backup.optString("conversationRecap", "")
         require(recap.length <= 12_000) { "Conversation recap is too large" }
@@ -605,3 +615,30 @@ class UserBackupManager(context: Context) {
     }
 
 }
+
+private fun JSONObject.strictOptionalString(key: String, default: String): String {
+    if (!has(key) || isNull(key)) return default
+    val value = opt(key)
+    require(value is String) { "Backup field '$key' must be text." }
+    return value
+}
+
+private fun JSONObject.strictOptionalLong(key: String, default: Long): Long {
+    if (!has(key) || isNull(key)) return default
+    val value = opt(key)
+    require(value is Number) { "Backup field '$key' must be numeric." }
+    val number = value.toDouble()
+    require(number.isFinite() && number >= Long.MIN_VALUE.toDouble() &&
+        number <= Long.MAX_VALUE.toDouble() && number % 1.0 == 0.0) {
+        "Backup field '$key' must be a whole number."
+    }
+    return number.toLong()
+}
+
+private fun JSONObject.strictOptionalBoolean(key: String, default: Boolean): Boolean {
+    if (!has(key) || isNull(key)) return default
+    val value = opt(key)
+    require(value is Boolean) { "Backup field '$key' must be boolean." }
+    return value
+}
+
