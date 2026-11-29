@@ -115,7 +115,7 @@ fun SmartHomeScreen(navController: NavController) {
             NovaButton(text = "OPEN NATIVE MATTER QR / CODE SETUP", onClick = {
                 navController.navigate("matter_commissioning")
             }, enabled = !busy, type = NovaButtonType.SECONDARY, modifier = Modifier.fillMaxWidth())
-            Text("Google Play services opens the native Matter QR scanner or accepts a manual setup code, then commissions to the Google fabric. Refresh Home Assistant discovery afterward to list supported devices here.", color = colors.textSecondary)
+            Text("Google Play services opens the native Matter QR scanner or accepts a manual setup code, then commissions the device to this phone's Android fabric. Share it to another ecosystem through Android Settings when supported, then refresh Home Assistant discovery.", color = colors.textSecondary)
             NovaButton(text = "FORGET CONNECTION", onClick = {
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { gateway.clearConfig() }
@@ -143,7 +143,7 @@ fun SmartHomeScreen(navController: NavController) {
         }
         NovaGlassCard {
             Text("SUPPORTED DEVICES", color = colors.accent)
-            Text("Matter devices को ऊपर दिए native Google Play services QR/code flow से commission करें। Home Assistant integration में add होने के बाद यहाँ supported light, switch, fan, climate, cover और read-only sensor entities दिखाई देंगी।", color = colors.textSecondary)
+            Text("Matter devices को ऊपर दिए native Google Play services QR/code flow से इस phone के Android fabric में commission करें। Android Settings से supported ecosystems के साथ share करने के बाद Home Assistant integration में add करें; फिर यहाँ supported light, switch, fan, climate, cover और read-only sensor entities दिखाई देंगी।", color = colors.textSecondary)
             if (entities.isEmpty()) Text("No devices loaded. Connect and refresh.", color = colors.textSecondary)
             entities.forEach { entity ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -212,7 +212,7 @@ fun SmartHomeScreen(navController: NavController) {
             }, type = NovaButtonType.TEXT)
         }
         NovaGlassCard { Text(status, color = colors.textSecondary) }
-        Text("Matter QR commissioning uses Google Play services and the Google Home fabric. Home Assistant discovery is a separate integration. All device-control actions still require explicit confirmation and an allowlisted service.", color = colors.textSecondary)
+        Text("Matter QR commissioning uses Google Play services and the phone's Android fabric. Sharing to Google Home or Home Assistant is a separate multi-admin/integration step. All device-control actions still require explicit confirmation and an allowlisted service.", color = colors.textSecondary)
     }
     if (mqttConfirm) {
         AlertDialog(onDismissRequest = { mqttConfirm = false }, title = { Text("Confirm MQTT command") },
