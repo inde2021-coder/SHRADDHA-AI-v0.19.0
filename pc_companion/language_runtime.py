@@ -119,8 +119,17 @@ class IndicTrans2Runtime:
             raise LanguageRuntimeError(
                 f"{self.MODEL_ENV[direction]} is not configured. Install the matching local IndicTrans2 checkpoint first."
             )
-        if not path.is_dir() or not any(path.iterdir()):
-            raise LanguageRuntimeError(f"Local IndicTrans2 {direction} checkpoint directory is missing or empty: {path}")
+        if not path.is_dir():
+            raise LanguageRuntimeError(f"Local IndicTrans2 {direction} checkpoint directory is missing: {path}")
+        # Require safe tensor weights up front; never let Transformers fall back to pickle .bin files.
+        config = path / "config.json"
+        safe_weights = tuple(path.glob("*.safetensors"))
+        if not config.is_file() or not safe_weights:
+            raise LanguageRuntimeError(
+                f"Local IndicTrans2 {direction} checkpoint must contain config.json and at least one .safetensors weight file: {path}"
+            )
+        if config.is_symlink() or any(candidate.is_symlink() for candidate in safe_weights):
+            raise LanguageRuntimeError("IndicTrans2 checkpoint files must not be symbolic links.")
         return path
 
     def _load_direction(self, direction: str) -> None:
