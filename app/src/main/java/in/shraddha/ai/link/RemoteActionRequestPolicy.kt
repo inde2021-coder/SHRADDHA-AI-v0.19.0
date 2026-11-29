@@ -41,7 +41,7 @@ object RemoteActionRequestPolicy {
             "open_app" -> {
                 val name = action["appName"] as? String
                 name != null && name.isNotBlank() && name.length <= 80 &&
-                    name.none { it == '/' || it == '\\\\' || it == ':' || it.code == 0 } &&
+                    name.none { it == '/' || it == '\\' || it == ':' || it.code == 0 } &&
                     !name.contains("..")
             }
             "home", "back", "scroll" -> true
