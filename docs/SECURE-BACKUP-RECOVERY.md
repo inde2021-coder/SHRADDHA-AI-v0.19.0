@@ -1,0 +1,40 @@
+# Shraddha AI — Secure Backup and Recovery
+
+## Portable backup format
+
+- User starts export explicitly and chooses a passphrase of at least 12 characters.
+- The portable envelope uses AES-256-GCM with a random 96-bit nonce, random 128-bit salt, PBKDF2-HMAC-SHA256 (210,000 iterations), and authenticated format metadata.
+- The passphrase is never written to the backup. Caller buffers are cleared after success or failure.
+- The encrypted payload is capped at 1.5 MB before encryption. The backup UI must keep the exported file in user-controlled storage.
+- Restore accepts the supported `shraddha-backup-v2` and `shraddha-backup-v3` payload schemas.
+
+## User data included in the current v3 backup
+
+- Assistant preferences and the separate DataStore identity/personality/language/voice values.
+- User task planner records, daily briefing opt-in, and daily web-research opt-in/topics.
+- Knowledge graph, active project, digital-twin preferences, and enabled conversation recap.
+- Local audit history.
+- Imported Personal Knowledge documents (content and source metadata); built-in signed curriculum documents remain app-owned.
+- Expert Studio saved results.
+- Project Lab plans and workflow checkpoints.
+- Multi-agent evidence and curriculum lesson completion.
+- Learned app profiles, semantic anchors, and saved workflow definitions.
+
+Saved app workflows are restored as data only. Restore does not execute them. Interrupted Project Lab workflows are restored paused; queued/running multi-agent operations are marked failed for review rather than replayed. Daily research is rescheduled in the standard 08:00 slot when the restored opt-in and topics are present.
+
+## Deliberately excluded
+
+- API keys, provider credentials, gateway tokens, Firebase credentials, pairing secrets, and other device-bound authentication material.
+- Android Keystore keys, biometrics, guardian PINs, PIN lockout state, and device-specific permissions.
+- Pending Android alarms and WorkManager job identifiers; supported reminder and opted-in daily research schedules are rebuilt from restored preferences.
+- Live phone calls, messages, WhatsApp actions, website submissions, and other pending external side effects.
+
+Credentials and permissions must be configured again on a replacement device. Restored task/workflow records are not proof that an external action occurred.
+
+## Restore safety
+
+The encrypted payload is parsed and bounded before user state is mutated. Each supported section is validated before writes begin. The restore process snapshots the affected local stores and preferences, replaces supported sections, then rebuilds reminders and daily research scheduling. If a write fails, the app attempts to restore the previous snapshots and schedules.
+
+This is a best-effort multi-store rollback, not a single filesystem transaction: Android storage providers, Keystore failures, or a second storage failure during rollback can prevent perfect recovery. Keep the original encrypted backup and do not uninstall the old device until the restored device has been reviewed.
+
+Older v2/v3 backups that do not contain newer optional sections remain readable; absent sections are left unchanged on the target device rather than guessed or silently cleared.
