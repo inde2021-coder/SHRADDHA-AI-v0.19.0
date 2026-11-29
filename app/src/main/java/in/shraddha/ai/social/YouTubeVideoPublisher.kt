@@ -100,9 +100,20 @@ class YouTubeVideoPublisher(
                     .header("Content-Range", "bytes $offset-$end/$total")
                     .put(body)
                     .build()
+                var nextOffset = offset + length
                 client.newCall(request).execute().use { response ->
                     if (response.code == 308) {
-                        onProgress(offset + length, total)
+                        val acceptedRange = response.header("Range")
+                        if (acceptedRange != null) {
+                            require(acceptedRange.startsWith("bytes=0-")) { "YouTube returned an invalid resumable upload range." }
+                            val acceptedEnd = acceptedRange.substringAfterLast('-').toLongOrNull()
+                                ?: error("YouTube returned an invalid resumable upload offset.")
+                            nextOffset = acceptedEnd + 1L
+                            require(nextOffset in (offset + 1L)..(offset + length.toLong())) {
+                                "YouTube acknowledged an unexpected upload range."
+                            }
+                        }
+                        onProgress(nextOffset, total)
                     } else if (response.code == 200 || response.code == 201) {
                         val payload = response.body?.string().orEmpty()
                         val id = JSONObject(payload).optString("id")
@@ -113,7 +124,7 @@ class YouTubeVideoPublisher(
                         throw IllegalStateException("YouTube upload failed at byte $offset (HTTP ${response.code}). Do not blindly retry; check the YouTube Studio upload status first.")
                     }
                 }
-                offset += length
+                offset = nextOffset
             }
         }
         throw IllegalStateException("YouTube upload ended without a final video ID. Check YouTube Studio before retrying.")
