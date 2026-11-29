@@ -22,7 +22,7 @@ import org.json.JSONObject
 class UserBackupManager(context: Context) {
     private val app = context.applicationContext
 
-    fun export(passphrase: CharArray): String {
+    fun export(passphrase: CharArray): String = try {
         val graph = PersistentKnowledgeGraph(app).load().getOrThrow()
         val graphJson = JSONObject()
             .put("nodes", JSONArray().apply {
@@ -116,6 +116,8 @@ class UserBackupManager(context: Context) {
             "Complete backup exceeds the portable backup size limit. Remove older knowledge documents or evidence and retry."
         }
         return SecureBackupCodec.encrypt(serialized, passphrase)
+    } finally {
+        passphrase.fill('\u0000')
     }
 
     fun restore(envelope: String, passphrase: CharArray): Result<Unit> = runCatching {
