@@ -194,4 +194,18 @@ class UniversalVisibleTaskPlannerTest {
             result.steps[1].requiresRuntimeTargetResolution)
     }
 
+
+    @Test fun rejectsVisibleButUnrequestedTargetsOutsideCommandScope() {
+        val withAds = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "ads", "Ads", "", "Button", Rect(0,100,100,140), true, false, false, false
+        ))
+        val plan = """{"steps":[
+            {"action":"TYPE_TEXT","target":"Search or type URL","value":"weather"},
+            {"action":"CLICK_TEXT","target":"Ads"}
+        ]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(plan, "type weather and search", withAds).error
+        )
+    }
+
 }
