@@ -620,7 +620,10 @@ class UserBackupManager(context: Context) {
         if (hasLearnedAppProfiles) appProfileStore.restoreFromBackup(restoredAppProfiles).getOrThrow()
         if (hasPersonalMemoryRecords) localMemoryRepository.restoreLocalRecordsFromBackup(restoredPersonalMemoryRecords).getOrThrow()
         if (hasDeviceUserRecords) deviceUserRecordsStore.restoreFromBackup(restoredDeviceUserRecords).getOrThrow()
-        if (hasMainBrainOfflineTasks) mainBrainSchedulerStore.restoreFromBackup(restoredMainBrainOfflineTasks).getOrThrow()
+        if (hasMainBrainOfflineTasks) {
+            mainBrainSchedulerStore.restoreFromBackup(restoredMainBrainOfflineTasks).getOrThrow()
+            MainBrainSchedulerRuntime.reloadFromStore(app)
+        }
         if (hasAkkpsLocalRecords) akkpsBackupStore.restoreFromBackup(restoredAkkpsLocalRecords).getOrThrow()
         if (hasPersonalKnowledgeRecords) personalKnowledgeStore.restoreFromBackup(restoredPersonalKnowledge).getOrThrow()
         if (hasPeopleMemoryRecords) peopleMemoryStore.restoreFromBackup(restoredPeopleMemoryRecords).getOrThrow()
@@ -674,7 +677,10 @@ class UserBackupManager(context: Context) {
             if (hasLearnedAppProfiles) rollbackStep("learned app profiles") { appProfileStore.restoreFromBackup(oldAppProfiles).getOrThrow() }
             if (hasPersonalMemoryRecords) rollbackStep("personal memory records") { localMemoryRepository.restoreLocalRecordsFromBackup(oldPersonalMemoryRecords).getOrThrow() }
             if (hasDeviceUserRecords) rollbackStep("device people/care/task records") { deviceUserRecordsStore.restoreFromBackup(oldDeviceUserRecords).getOrThrow() }
-            if (hasMainBrainOfflineTasks) rollbackStep("offline Main Brain task queue") { mainBrainSchedulerStore.restoreSnapshotForRollback(oldMainBrainOfflineTasks).getOrThrow() }
+            if (hasMainBrainOfflineTasks) rollbackStep("offline Main Brain task queue") {
+                mainBrainSchedulerStore.restoreSnapshotForRollback(oldMainBrainOfflineTasks).getOrThrow()
+                MainBrainSchedulerRuntime.reloadFromStore(app, resumeSafeCouncil = true)
+            }
             if (hasAkkpsLocalRecords) rollbackStep("AKKPS local plot records") { akkpsBackupStore.restoreFromBackup(oldAkkpsLocalRecords).getOrThrow() }
             if (hasPersonalKnowledgeRecords) rollbackStep("personal knowledge records") { personalKnowledgeStore.restoreFromBackup(oldPersonalKnowledge).getOrThrow() }
             if (hasPeopleMemoryRecords) rollbackStep("People Memory records") { peopleMemoryStore.restoreFromBackup(oldPeopleMemoryRecords).getOrThrow() }
