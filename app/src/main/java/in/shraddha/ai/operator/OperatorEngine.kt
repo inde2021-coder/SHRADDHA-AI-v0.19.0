@@ -102,6 +102,23 @@ class OperatorEngine(
             record("operator_action", "target_missing_or_ambiguous", step, before)
             return false
         }
+        if (step.action in setOf(
+                OperatorActionType.CLICK_TEXT,
+                OperatorActionType.SCROLL_FORWARD,
+                OperatorActionType.SCROLL_BACKWARD
+            ) && step.expectedVisibleText.isNotBlank() && !step.explicitlyAuthorizedByUser) {
+            val postconditionAlreadyVisible = before.elements.any { element ->
+                !element.password && !element.editable &&
+                    (element.text.contains(step.expectedVisibleText, true) ||
+                        element.description.contains(step.expectedVisibleText, true))
+            }
+            if (postconditionAlreadyVisible) {
+                emit(OperatorEvent(OperatorTaskState.FAILED,
+                    "अपेक्षित postcondition पहले से स्क्रीन पर है; नई कार्रवाई का परिणाम प्रमाणित नहीं होगा।", before))
+                record("operator_action", "postcondition_preexisting", step, before)
+                return false
+            }
+        }
         if (step.action == OperatorActionType.CLICK_TEXT) {
             val matches = OperatorTargetResolutionPolicy.selectUnique(
                 step.target, before.elements.filter { it.clickable && !it.password }
