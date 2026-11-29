@@ -267,18 +267,70 @@ object SocialPublishingClient {
         }
     }
 
+    private fun stableScheduleIdempotencyKey(
+        context: Context, platform: String, text: String, scheduledAt: String,
+        mediaKind: String?, mediaUrl: String?
+    ): String {
+        val canonical = listOf(platform, text, scheduledAt, mediaKind.orEmpty(), mediaUrl.orEmpty())
+            .joinToString("\\u0000")
+        val fingerprint = MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
+        val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
+        val key = "schedule_$fingerprint"
+        synchronized(SocialPublishingClient) {
+            preferences.getString(key, null)?.let { return it }
+            val created = UUID.randomUUID().toString().replace("-", "")
+            check(preferences.edit().putString(key, created).commit()) {
+                "Could not save the scheduled-post request ID safely; no post was scheduled."
+            }
+            return created
+        }
+    }
+
     suspend fun schedule(
         context: Context, platform: String, text: String, scheduledAt: String,
-        idempotencyKey: String = UUID.randomUUID().toString().replace("-", ""),
+        idempotencyKey: String? = null,
         mediaKind: String? = null, mediaUrl: String? = null
     ): JSONObject {
+        require(platform in setOf("telegram", "mastodon", "bluesky", "linkedin", "facebook", "instagram", "x")) {
+            "Unsupported social platform."
+        }
+        require(text.isNotBlank() && text.length <= 5000) { "Post text must contain 1-5000 characters." }
+        require(runCatching { java.time.OffsetDateTime.parse(scheduledAt) }.isSuccess) {
+            "Choose a valid schedule time with timezone."
+        }
+        if (platform == "instagram") {
+            require(mediaKind in setOf("image", "reel", "story_image", "story_video") && !mediaUrl.isNullOrBlank()) {
+                "Instagram scheduled posts require an uploaded image, Reel or Story."
+            }
+        }
+        if (platform == "facebook" && (!mediaKind.isNullOrBlank() || !mediaUrl.isNullOrBlank())) {
+            require(mediaKind in setOf("image", "video") && !mediaUrl.isNullOrBlank()) {
+                "Facebook scheduled media posts require an uploaded image or video."
+            }
+        }
         val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase before scheduling posts.")
         val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
         return withContext(Dispatchers.IO) {
-            request(context, "/api/social/schedule", JSONObject()
+            val stableId = idempotencyKey?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{16,80}")) }
+                ?: stableScheduleIdempotencyKey(context, platform, text, scheduledAt, mediaKind, mediaUrl)
+            val result = request(context, "/api/social/schedule", JSONObject()
                 .put("platform", platform).put("text", text).put("preview", text).put("confirmed", true)
-                .put("scheduledAt", scheduledAt).put("idempotencyKey", idempotencyKey)
+                .put("scheduledAt", scheduledAt).put("idempotencyKey", stableId)
                 .apply { if (platform == "instagram" || platform == "facebook") { put("mediaKind", mediaKind); put("mediaUrl", mediaUrl) } }, idToken)
+            // The backend has durably accepted the idempotent schedule request.
+            // Clear only this local replay key after that acknowledgement.
+            val fingerprint = listOf(platform, text, scheduledAt, mediaKind.orEmpty(), mediaUrl.orEmpty())
+                .joinToString("\\u0000")
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(fingerprint.toByteArray(Charsets.UTF_8))
+                .joinToString("") { byte -> "%02x".format(byte) }
+            check(context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
+                .edit().remove("schedule_$digest").commit()) {
+                "Scheduled post was accepted, but the local replay record could not be cleared."
+            }
+            result
         }
     }
 
