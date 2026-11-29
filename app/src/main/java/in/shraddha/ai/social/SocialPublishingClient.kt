@@ -20,6 +20,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.util.UUID
+import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -125,6 +126,71 @@ object SocialPublishingClient {
             .put("mediaBase64", encoded)
             .put("mimeType", mime)
             .put("fileName", "shraddha-upload.$extension")
+    }
+
+    private fun mimeTypeForSharedFile(file: File): String = when (file.extension.lowercase()) {
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "webp" -> "image/webp"
+        "gif" -> "image/gif"
+        "mp4" -> "video/mp4"
+        "mov" -> "video/quicktime"
+        else -> error("This shared file format is not supported by the selected social platform.")
+    }
+
+    /** Upload a file already copied into the private share inbox to the owner's Firebase Storage. */
+    suspend fun uploadSharedMediaFile(context: Context, file: File, platform: String, mediaKind: String): String = withContext(Dispatchers.IO) {
+        val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase before uploading social media.")
+        require(platform == "instagram" || platform == "facebook") { "Public media URL upload is supported only for Instagram and Facebook Pages." }
+        require(file.isFile && file.length() in 1L..MAX_SOCIAL_MEDIA_BYTES) { "Shared media must be between 1 byte and 100 MiB." }
+        val mime = mimeTypeForSharedFile(file)
+        val video = mediaKind in setOf("video", "reel", "story_video")
+        val allowed = if (video) setOf("video/mp4") else setOf("image/jpeg", "image/png", "image/webp")
+        require(mime in allowed) { "The shared file type does not match the selected post media type." }
+        val mediaId = UUID.randomUUID().toString().replace("-", "")
+        val metadata = StorageMetadata.Builder().setContentType(mime)
+            .setCustomMetadata("ownerUid", user.uid).setCustomMetadata("purpose", "social-publishing").build()
+        val ref = FirebaseStorage.getInstance().reference.child("social-media/${user.uid}/$mediaId")
+        ref.putFile(Uri.fromFile(file), metadata).await()
+        ref.downloadUrl.await().toString()
+    }
+
+    /** Prepare a bounded shared inbox file for Telegram/Mastodon binary publishing. */
+    suspend fun encodeSharedBinaryMediaFile(file: File, platform: String, mediaKind: String): JSONObject = withContext(Dispatchers.IO) {
+        require(platform == "telegram" || platform == "mastodon") { "Binary media is supported only for Telegram and Mastodon." }
+        require(file.isFile && file.length() in 1L..(8L * 1024L * 1024L)) { "Telegram and Mastodon media uploads are limited to 8 MiB." }
+        val mime = mimeTypeForSharedFile(file)
+        val allowed = when (platform) {
+            "telegram" -> if (mediaKind == "image") setOf("image/jpeg", "image/png") else if (mediaKind == "video") setOf("video/mp4") else emptySet()
+            else -> if (mediaKind == "image") setOf("image/jpeg", "image/png", "image/webp") else if (mediaKind == "video") setOf("video/mp4", "video/quicktime") else emptySet()
+        }
+        require(mime in allowed) { "The shared file type is not supported for this platform and media type." }
+        val bytes = file.inputStream().use { input ->
+            val output = WipingByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            try {
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    require(output.size() + count <= 8 * 1024 * 1024) { "Telegram and Mastodon media uploads are limited to 8 MiB." }
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            } finally {
+                buffer.fill(0)
+                output.wipe()
+            }
+        }
+        val extension = when (mime) {
+            "image/jpeg" -> "jpg"
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            "video/mp4" -> "mp4"
+            "video/quicktime" -> "mov"
+            else -> error("Unsupported shared media type.")
+        }
+        val encoded = try { Base64.encodeToString(bytes, Base64.NO_WRAP) } finally { bytes.fill(0) }
+        JSONObject().put("mediaBase64", encoded).put("mimeType", mime).put("fileName", file.name.take(100).ifBlank { "shraddha-upload.$extension" })
     }
 
     private fun stablePublishRequestId(
