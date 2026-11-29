@@ -66,7 +66,7 @@ class ProtocolTests(unittest.TestCase):
             "verification code 654321",
             "secret key abcdef",
             "यह कैप्चा 123456 है",
-            "o\\u200btp 123456",
+            "o\u200btp 123456",
             "o t p 123456",
             "p a s s w o r d example",
             "U P I PIN 1234"
