@@ -73,6 +73,23 @@ test('X OAuth state is single-use and callback replay is rejected', async () => 
   await assert.rejects(() => manager.complete('authorization-code-12345', state), /expired or was already used/);
 });
 
+test('X OAuth refuses tokens without required media.write and tweet.write scopes', async () => {
+  const manager = createXOAuthManager({
+    collection: fakeCollection(), clientId: CLIENT_ID,
+    redirectUri: 'https://shraddha.example/api/social/x/oauth/callback',
+    encryptionKey: KEY,
+    fetchImpl: async () => new Response(JSON.stringify({
+      access_token: 'x-access-token-valid-abcdefghijklmnopqrstuvwxyz',
+      refresh_token: 'x-refresh-token-valid-abcdefghijklmnopqrstuvwxyz',
+      expires_in: 3600,
+      scope: 'tweet.read users.read'
+    }), { status: 200 })
+  });
+  const start = manager.start('owner-uid-123');
+  const state = new URL(start.authorizationUrl).searchParams.get('state');
+  await assert.rejects(() => manager.complete('authorization-code-12345', state), /media.write/);
+});
+
 test('X OAuth rejects insecure callback URLs and invalid encryption keys', () => {
   assert.throws(() => createXOAuthManager({
     collection: fakeCollection(), clientId: CLIENT_ID,
