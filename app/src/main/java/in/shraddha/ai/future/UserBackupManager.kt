@@ -382,6 +382,7 @@ class UserBackupManager(context: Context) {
         if (backup.has("dailyResearchEnabled") || backup.has("dailyResearchTopics")) {
             plannerEditor.putBoolean(DailyBriefingResearchWorker.KEY_ENABLED, researchEnabled)
                 .putString(DailyBriefingResearchWorker.KEY_SAVED_TOPICS, researchTopics)
+            if (researchEnabled) plannerEditor.putBoolean("daily_briefing_enabled", true)
         }
         check(plannerEditor.commit()) { "Could not restore task planner data" }
         val projectEditor = projectPrefs.edit()
@@ -445,7 +446,6 @@ class UserBackupManager(context: Context) {
         if (hasCurriculumProgress) curriculumStore.restoreProgressFromBackup(restoredCurriculumProgress).getOrThrow()
         if (hasLearnedAppProfiles) appProfileStore.restoreFromBackup(restoredAppProfiles).getOrThrow()
         ReminderBootReceiver.restoreOrThrow(app)
-        restoreDailyResearchSchedule()
         LocalAuditTrail(app).append("backup_restore", "completed", "encrypted user-selected backup")
         } catch (restoreFailure: Exception) {
             // Restore preferences and domain stores; then re-arm the original reminders.
@@ -518,18 +518,6 @@ class UserBackupManager(context: Context) {
         }
     }
 
-
-    private fun restoreDailyResearchSchedule() {
-        val preferences = app.getSharedPreferences("shraddha_task_planner", Context.MODE_PRIVATE)
-        val enabled = preferences.getBoolean(DailyBriefingResearchWorker.KEY_ENABLED, false)
-        val topics = preferences.getString(DailyBriefingResearchWorker.KEY_SAVED_TOPICS, "").orEmpty().trim()
-        if (enabled && topics.isNotBlank()) {
-            // The current UI uses the standard 08:00 daily slot; credentials remain device-local.
-            DailyBriefingScheduler.schedule(app, topics, 8, 0).getOrThrow()
-        } else {
-            DailyBriefingScheduler.cancel(app).getOrThrow()
-        }
-    }
 
     private fun restorePreferences(
         preferences: android.content.SharedPreferences,
