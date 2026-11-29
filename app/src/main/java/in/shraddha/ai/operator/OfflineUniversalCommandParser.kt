@@ -26,7 +26,7 @@ internal object OfflineUniversalCommandParser {
     fun parse(command: String): Result {
         val raw = Normalizer.normalize(command.trim(), Normalizer.Form.NFKC)
         if (raw.isBlank() || raw.length > 240) return Result(message = "कमांड खाली या बहुत लंबी है।")
-        val normalizedCommand = raw.lowercase(Locale.ROOT).replace(Regex("[\\p{Punct}\\s]+"), " ").trim()
+        val normalizedCommand = raw.lowercase(Locale.ROOT).replace(Regex("[\\p{Punct}\\s\\u0964\\u0965\\u200B-\\u200F\\uFEFF]+"), " ").trim()
         val navigation = when (normalizedCommand) {
             "go home", "home", "go to home screen", "home screen par jao", "होम", "होम स्क्रीन", "होम स्क्रीन पर जाओ", "घर चलो", "गृहपृष्ठं गच्छ", "गृहं गच्छ" ->
                 OperatorStep(OperatorActionType.HOME)
