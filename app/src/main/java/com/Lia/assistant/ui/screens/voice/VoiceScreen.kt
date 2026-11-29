@@ -232,7 +232,7 @@ fun VoiceScreen(
                                 text = language.label,
                                 color = if (offlineLanguage == language) colors.accent else colors.textPrimary,
                                 modifier = Modifier.clip(RoundedCornerShape(12.dp))
-                                    .background(colors.surfaceGlass).clickable {
+                                    .background(colors.surfaceGlass).clickable(enabled = !isActive) {
                                         offlineLanguage = language
                                         offlineModelStatus = "जाँचा जा रहा है…"
                                     }.padding(horizontal = 10.dp, vertical = 8.dp),
