@@ -11,6 +11,7 @@ import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.data.Personality
 import com.Lia.assistant.data.PersonalityRepository
 import com.Lia.assistant.data.assistantDataStore
+import com.Lia.assistant.voice.VoiceSessionManager
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -337,6 +338,7 @@ class UserBackupManager(context: Context) {
                         preferences.clear()
                         preferences.putAll(*oldAssistantSettings.asMap().toList().toTypedArray())
                     }
+                    VoiceSessionManager.refreshInstructions(app)
                 }
             }
             runCatching {
