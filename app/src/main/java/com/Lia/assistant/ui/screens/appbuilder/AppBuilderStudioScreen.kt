@@ -110,6 +110,24 @@ fun AppBuilderStudioScreen(onExport: (projectJson: String, composeSource: String
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
+                    if (item.type == AppComponent.Type.TEXT_FIELD) {
+                        OutlinedTextField(
+                            value = item.value,
+                            onValueChange = { value -> components[index] = item.copy(value = value.take(500)) },
+                            label = { Text("Initial field value") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                    }
+                    if (item.type == AppComponent.Type.BUTTON) {
+                        OutlinedTextField(
+                            value = item.action,
+                            onValueChange = { value -> components[index] = item.copy(action = value.take(80)) },
+                            label = { Text("Button action key") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("#${index + 1} ${item.type.name}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = {
