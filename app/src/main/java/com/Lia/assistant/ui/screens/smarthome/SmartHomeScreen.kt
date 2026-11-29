@@ -106,6 +106,7 @@ fun SmartHomeScreen(navController: NavController) {
         }
         NovaGlassCard {
             Text("SUPPORTED DEVICES", color = colors.accent)
+            Text("Matter devices पहले Home Assistant के Matter integration में commission करें। यहाँ supported light, switch, fan, climate, cover और read-only sensor entities दिखाई देंगी। Native Matter commissioning इस screen में नहीं होती।", color = colors.textSecondary)
             if (entities.isEmpty()) Text("No devices loaded. Connect and refresh.", color = colors.textSecondary)
             entities.forEach { entity ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
