@@ -81,7 +81,7 @@ This is a read-only browser assistant, not a general website automation or accou
 
 The companion now has a **Windows File Workflows** window for bounded, multi-step work inside the current user's Documents, Downloads and Desktop folders:
 
-- Search filenames and read bounded UTF-8 text documents (TXT, MD, CSV, JSON, LOG, XML and YAML).
+- Search filenames and read bounded UTF-8 text documents (TXT, MD, CSV, JSON, LOG, XML, YAML and DOCX).
 - Preview ordered copy, move, rename, create-folder and new-text-file steps as one plan.
 - Require a separate local Windows Yes/No approval before execution; approvals are short-lived, one-use and bound to the exact preview.
 - Re-check paths immediately before each step; refuse path traversal, symlink/junction escapes, network/absolute paths and existing destinations. No delete or overwrite operation is exposed.
@@ -100,6 +100,19 @@ Example file plan JSON:
 ```
 
 The file workflow engine is implemented as a local Windows companion capability. It is not yet an Android voice-command integration; that requires a separately reviewed command contract and physical PC approval path. Tests/builds remain deferred until the coding phase is complete.
+
+## GitHub and Vercel operator
+
+The **GitHub / Vercel Operator** window adds bounded provider API access:
+
+- Save user-owned GitHub and Vercel tokens through Python keyring into Windows Credential Manager; token fields clear after save. Create least-privilege provider tokens yourself and never paste them into chat.
+- Read GitHub repository metadata, issues, pull requests, workflows, deployments and releases (bounded list sizes), plus individual issue/PR records.
+- Read Vercel teams, projects, deployments and an individual project.
+- Preview GitHub issue creation, pull-request creation and issue/PR comments. The full payload and target are shown before a local Yes/No confirmation.
+- Preview Vercel Preview or Production deployment from a GitHub repo ID and ref. Production is never selected implicitly.
+- Mutation approvals are one-use, short-lived and bound to the exact target/payload. Provider API errors are surfaced; after an uncertain response, reopen the provider page before retrying to avoid duplicates.
+
+The general Browser Reader remains read-only. These API operations do not bypass provider permissions, branch protections, required reviews, Vercel project access or deployment protections. The current UI does not implement GitHub merge/delete, repository settings, Vercel project settings, rollback or arbitrary website form automation. GitHub/Vercel tokens remain local to Windows; do not sync them to Firebase or Android. No tests/builds have been run in this coding phase.
 
 ## PC hardware agent
 

@@ -71,6 +71,38 @@ class MainBrain(
         }
 
         /**
+         * Canonical natural-language planning entry point for the app UI and future voice clients.
+         * It routes the proposed plan through Main Brain into the encrypted Integration Hub.
+         * Planning is deliberately non-executing; platform adapters must later request approval,
+         * dispatch one step, and independently verify its result.
+         */
+        fun createUniversalTaskPlan(
+            context: Context,
+            instruction: String,
+            nowMillis: Long = System.currentTimeMillis()
+        ): Pair<`in`.shraddha.ai.brain.AutonomousTaskPlanner.Plan, ShraddhaIntegrationHub.Session> {
+            val plan = `in`.shraddha.ai.brain.AutonomousTaskPlanner.createPlan(instruction, nowMillis)
+            val actions = plan.steps.map { step ->
+                ShraddhaIntegrationHub.Action(
+                    id = step.id,
+                    title = step.instruction.take(120),
+                    dependsOn = step.dependsOn.toSet(),
+                    priority = if (step.requiresApproval) 1 else 2,
+                    estimatedMinutes = 10,
+                    risk = if (step.requiresApproval) Risk.SENSITIVE else Risk.READ_ONLY,
+                    requiresApproval = step.requiresApproval
+                )
+            }
+            val session = ShraddhaIntegrationHub(context = context.applicationContext).createPlan(
+                workflowId = plan.id,
+                title = plan.originalInstruction.take(120),
+                actions = actions,
+                now = nowMillis
+            )
+            return plan to session
+        }
+
+        /**
          * Voice device/app tools are serialized through the durable scheduler and a write-ahead
          * command journal. Startup converts interrupted RUNNING actions to UNCERTAIN; they are
          * never blindly replayed, and corrupted journal state blocks new tool execution.
