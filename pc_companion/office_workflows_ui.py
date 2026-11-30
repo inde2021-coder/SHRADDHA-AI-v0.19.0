@@ -9,7 +9,9 @@ except ImportError:
     from office_workflows import OfficeWorkflow
 
 class OfficeWorkflowWindow:
-    def __init__(self, parent, initial_plan=None):
+    def __init__(self, parent, initial_plan=None, on_result=None):
+        self.on_result = on_result
+        self.result_sent = False
         self.window = tk.Toplevel(parent)
         self.window.title("Shraddha AI • Office Documents")
         self.window.geometry("980x760")
@@ -49,6 +51,16 @@ class OfficeWorkflowWindow:
     def show(self, value):
         self.output.configure(state="normal"); self.output.delete("1.0","end")
         self.output.insert("end", json.dumps(value, ensure_ascii=False, indent=2)[:50000]); self.output.configure(state="disabled")
+
+    def _notify_result(self, payload):
+        if self.result_sent:
+            return
+        self.result_sent = True
+        if callable(self.on_result):
+            try:
+                self.on_result(payload)
+            except Exception as exc:
+                self.status.set("Android result callback failed: " + str(exc)[:160])
     def search(self):
         try:
             result=self.engine.search(self.folder.get(),self.query.get()); self.show(result)
@@ -124,13 +136,31 @@ class OfficeWorkflowWindow:
         if not self.pending_id: return
         if not messagebox.askyesno("Shraddha AI • Office Approval","क्या ऊपर दिखाए गए सभी document operations execute करने हैं?\\n\\nहर output नई file होगी; source files सुरक्षित रहेंगी.",parent=self.window):
             self.engine.execute_approved(self.pending_id,approved=False); self.pending_id=None
-            self.execute_button.configure(state="disabled"); self.status.set("Workflow रद्द किया गया।"); return
+            self.execute_button.configure(state="disabled"); self.status.set("Workflow रद्द किया गया।")
+            self._notify_result({"status": "cancelled", "completed_steps": 0, "message": "Windows PC user cancelled before execution; no Office steps were run."})
+            return
         token,self.pending_id=self.pending_id,None; self.execute_button.configure(state="disabled")
         try:
             result=self.engine.execute_approved(token,approved=True); self.show(result)
             self.status.set(f"पूरा: {result['completed_steps']} steps; output files verify हुईं।")
+            self._notify_result({"status": "completed", "completed_steps": result["completed_steps"],
+                                 "recovery_id": result.get("recovery_id", ""), "results": result.get("results", []),
+                                 "message": "All Office workflow steps completed and output verification returned successfully."})
         except Exception as exc:
             self.status.set("Workflow बीच में रुक गया; पहले से पूरी हुई files सुरक्षित हैं।")
+            recoverable = next((item for item in self.engine.list_recoverable()
+                                if item.get("recovery_id") == self.engine.last_run_id), None)
+            self._notify_result({"status": "interrupted", "completed_steps": recoverable.get("completed_steps", 0) if recoverable else 0,
+                                 "recovery_id": self.engine.last_run_id or "", "error": str(exc)[:900],
+                                 "message": "Workflow stopped with an error. Completed steps are preserved; inspect and resume from the Windows recovery list."})
             messagebox.showerror("Office Workflow",str(exc),parent=self.window)
     def close(self):
-        self.pending_id=None; self.window.destroy()
+        if self.pending_id:
+            try:
+                self.engine.execute_approved(self.pending_id, approved=False)
+            except Exception:
+                pass
+            self.pending_id = None
+        self._notify_result({"status": "cancelled", "completed_steps": 0,
+                             "message": "Office workflow window closed before execution was completed; no completion is being claimed."})
+        self.window.destroy()
