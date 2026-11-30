@@ -131,6 +131,19 @@ class ActionTests(unittest.TestCase):
             self.assertIn("invoice.pdf", message)
             finder.assert_called_once_with("invoice")
 
+    def test_file_search_reports_ambiguous_candidates_without_selecting_one(self):
+        matches = [
+            "C:/Users/test/Downloads/invoice-old.pdf",
+            "C:/Users/test/Documents/invoice-final.pdf",
+        ]
+        with patch("pc_companion.actions.find_user_files", return_value=matches):
+            ok, message = execute_action({"kind": "find_file", "name": "invoice"}, self.gui, self.clipboard, lambda _name: False)
+        self.assertTrue(ok)
+        self.assertIn("Multiple matching files", message)
+        self.assertIn("Choose one exact path", message)
+        self.assertIn(matches[0], message)
+        self.assertIn(matches[1], message)
+
     def test_open_app_uses_only_resolver(self):
         ok, _ = execute_action({"kind": "open_app", "appName": "Notepad"}, self.gui, self.clipboard, lambda name: name == "Notepad")
         self.assertTrue(ok)
