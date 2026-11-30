@@ -242,7 +242,15 @@ object WindowsBrainPlanCompiler {
                     val header = field(text, "header") ?: ""
                     val footer = field(text, "footer") ?: ""
                     if (header.isBlank() && footer.isBlank()) return null
-                    val steps = mutableListOf(Draft("office.word.header_footer", "path=$path\nheader=$header\nfooter=$footer", "Word header/footer saved and document digest returned."))
+                    val steps = mutableListOf<Draft>()
+                    val createsDocument = lower.contains("write") || lower.contains("create") ||
+                        lower.contains("लिखो") || lower.contains("बनाओ")
+                    if (createsDocument) {
+                        val body = officeBlock(text, listOf("content:", "content=", "सामग्री:")) ?: return null
+                        val overwrite = if (field(text, "overwrite") == "yes") "\noverwrite=yes" else ""
+                        steps += Draft("office.word.write", "path=$path$overwrite\ncontent:\n$body", "Word document saved and SHA-256 returned.")
+                    }
+                    steps += Draft("office.word.header_footer", "path=$path\nheader=$header\nfooter=$footer", "Word header/footer saved and document digest returned.")
                     if (shouldReadAfter) steps += Draft("office.word.read", "path=$path", "Updated Word document text and digest returned.")
                     steps
                 }
@@ -267,7 +275,14 @@ object WindowsBrainPlanCompiler {
                     if (sheet == null || range == null) return null
                     val chartType = field(text, "chart_type") ?: "column"
                     val title = field(text, "title") ?: "Shraddha AI chart"
-                    val steps = mutableListOf(Draft("office.excel.create_chart", "path=$path\nsheet=$sheet\nrange=$range\nchart_type=$chartType\ntitle=$title", "Excel chart saved and workbook digest returned."))
+                    val steps = mutableListOf<Draft>()
+                    val writesValues = lower.contains("write") || lower.contains("update") ||
+                        lower.contains("formula") || lower.contains("लिखो")
+                    if (writesValues) {
+                        val values = officeBlock(text, listOf("values:", "values=", "मान:")) ?: return null
+                        steps += Draft("office.excel.write", "path=$path\nsheet=$sheet\nrange=$range\nvalues:\n$values", "Excel cell/formula update saved and workbook digest returned.")
+                    }
+                    steps += Draft("office.excel.create_chart", "path=$path\nsheet=$sheet\nrange=$range\nchart_type=$chartType\ntitle=$title", "Excel chart saved and workbook digest returned.")
                     if (shouldReadAfter) steps += Draft("office.excel.read", "path=$path\nsheet=$sheet\nrange=$range", "Excel values/formulas after chart creation returned.")
                     steps
                 }
