@@ -18,6 +18,7 @@ class OfficeWorkflowWindow:
         self.window.minsize(700, 540)
         self.engine = OfficeWorkflow()
         self.pending_id = None
+        self.pending_resume_info = None
         self._build()
         if isinstance(initial_plan, list):
             self.plan.delete("1.0", "end")
@@ -114,6 +115,7 @@ class OfficeWorkflowWindow:
                         return
                 try:
                     result = self.engine.prepare_resume(item["recovery_id"], retry_interrupted_step=retry)
+                    self.pending_resume_info = {"recovery_id": result["recovery_id"], "completed_steps": result["completed_steps"]}
                     self.pending_id = result["approval_id"]
                     self.show(result)
                     self.execute_button.configure(state="normal")
@@ -137,7 +139,10 @@ class OfficeWorkflowWindow:
         if not messagebox.askyesno("Shraddha AI • Office Approval","क्या ऊपर दिखाए गए सभी document operations execute करने हैं?\\n\\nहर output नई file होगी; source files सुरक्षित रहेंगी.",parent=self.window):
             self.engine.execute_approved(self.pending_id,approved=False); self.pending_id=None
             self.execute_button.configure(state="disabled"); self.status.set("Workflow रद्द किया गया।")
-            self._notify_result({"status": "cancelled", "completed_steps": 0, "message": "Windows PC user cancelled before execution; no Office steps were run."})
+            resume_info = self.pending_resume_info or {}
+            self._notify_result({"status": "cancelled", "completed_steps": resume_info.get("completed_steps", 0),
+                                 "recovery_id": resume_info.get("recovery_id", ""),
+                                 "message": "Windows PC user cancelled before continuing; no remaining Office steps were run."})
             return
         token,self.pending_id=self.pending_id,None; self.execute_button.configure(state="disabled")
         try:
@@ -161,6 +166,8 @@ class OfficeWorkflowWindow:
             except Exception:
                 pass
             self.pending_id = None
-        self._notify_result({"status": "cancelled", "completed_steps": 0,
+        resume_info = self.pending_resume_info or {}
+        self._notify_result({"status": "cancelled", "completed_steps": resume_info.get("completed_steps", 0),
+                             "recovery_id": resume_info.get("recovery_id", ""),
                              "message": "Office workflow window closed before execution was completed; no completion is being claimed."})
         self.window.destroy()
