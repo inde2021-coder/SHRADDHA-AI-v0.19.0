@@ -89,6 +89,13 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsNone(validate_remote_action({"kind": "open_app", "appName": "..\\evil.exe"}))
         self.assertIsNone(validate_remote_action({"kind": "open_app", "appName": "cmd /c"}))
 
+    def test_browser_address_bar_shortcut_is_allowlisted(self):
+        self.assertEqual(validate_remote_action({"kind": "key_press", "chord": "ctrl+l"}),
+                         {"kind": "key_press", "chord": "ctrl+l"})
+        self.assertEqual(validate_remote_action({"kind": "key_press", "chord": "enter"}),
+                         {"kind": "key_press", "chord": "enter"})
+        self.assertIsNone(validate_remote_action({"kind": "key_press", "chord": "ctrl+alt+delete"}))
+
     def test_scroll_is_bounded(self):
         self.assertEqual(validate_remote_action({"kind": "scroll", "amount": -5}), {"kind": "scroll", "amount": -5})
         self.assertIsNone(validate_remote_action({"kind": "scroll", "amount": 1000}))
