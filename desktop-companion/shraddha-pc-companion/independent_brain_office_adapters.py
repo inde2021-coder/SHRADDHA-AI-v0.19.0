@@ -87,10 +87,9 @@ def _start_com(progid: str):
     app = None
     try:
         app = win32com.client.DispatchEx(progid)
+        if hasattr(app, "Visible"):
         if hasattr(app, "DisplayAlerts"):
-            app.DisplayAlerts = 0
         if hasattr(app, "AutomationSecurity"):
-            app.AutomationSecurity = 3
         return pythoncom, app
     except Exception:
         if app is not None:
@@ -143,9 +142,6 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
         fields = _fields(str(step.get("instruction", "")))
         path = _path(root, fields.get("path", ""), ".docx", True)
         pythoncom, app = _start_com("Word.Application")
-        app.Visible = False
-        app.DisplayAlerts = 0
-        app.AutomationSecurity = 3
         doc = None
         try:
             doc = app.Documents.Open(str(path), ReadOnly=True, AddToRecentFiles=False, ConfirmConversions=False)
@@ -167,9 +163,6 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
         if path.exists():
             _backup(path)
         pythoncom, app = _start_com("Word.Application")
-        app.Visible = False
-        app.DisplayAlerts = 0
-        app.AutomationSecurity = 3
         doc = None
         try:
             doc = app.Documents.Add()
@@ -191,9 +184,6 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
         if not re.fullmatch(r"[A-Za-z0-9_ ]{1,31}", sheet) or not re.fullmatch(r"[A-Za-z]{1,3}[1-9][0-9]{0,6}:[A-Za-z]{1,3}[1-9][0-9]{0,6}", address):
             raise ValueError("Excel read requires sheet= and a bounded range=A1:Z50")
         pythoncom, app = _start_com("Excel.Application")
-        app.Visible = False
-        app.DisplayAlerts = False
-        app.AutomationSecurity = 3
         book = None
         try:
             book = app.Workbooks.Open(str(path), UpdateLinks=0, ReadOnly=True, IgnoreReadOnlyRecommended=True)
@@ -228,9 +218,6 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
             raise FileNotFoundError("Create an .xlsx workbook in the approved folder before writing cells")
         _backup(path)
         pythoncom, app = _start_com("Excel.Application")
-        app.Visible = False
-        app.DisplayAlerts = False
-        app.AutomationSecurity = 3
         book = None
         try:
             book = app.Workbooks.Open(str(path), UpdateLinks=0, ReadOnly=False, IgnoreReadOnlyRecommended=True)
@@ -256,7 +243,6 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
         fields = _fields(str(step.get("instruction", "")))
         path = _path(root, fields.get("path", ""), ".pptx", True)
         pythoncom, app = _start_com("PowerPoint.Application")
-        app.Visible = False
         presentation = None
         try:
             presentation = app.Presentations.Open(str(path), ReadOnly=True, Untitled=False, WithWindow=False)
@@ -284,7 +270,6 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
             raise ValueError("PowerPoint slide requires title= and body: (max 8 KB)")
         _backup(path)
         pythoncom, app = _start_com("PowerPoint.Application")
-        app.Visible = False
         presentation = None
         try:
             presentation = app.Presentations.Open(str(path), ReadOnly=False, Untitled=False, WithWindow=False)
@@ -310,9 +295,6 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
             raise ValueError("Provide header: and/or footer: text, each up to 2,000 characters")
         _backup(path)
         pythoncom, app = _start_com("Word.Application")
-        app.Visible = False
-        app.DisplayAlerts = 0
-        app.AutomationSecurity = 3
         doc = None
         try:
             doc = app.Documents.Open(str(path), ReadOnly=False, AddToRecentFiles=False, ConfirmConversions=False)
@@ -344,9 +326,6 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
             raise ValueError("chart_type must be column, line, bar or pie; title max 160 characters")
         _backup(path)
         pythoncom, app = _start_com("Excel.Application")
-        app.Visible = False
-        app.DisplayAlerts = False
-        app.AutomationSecurity = 3
         book = None
         try:
             book = app.Workbooks.Open(str(path), UpdateLinks=0, ReadOnly=False, IgnoreReadOnlyRecommended=True)
@@ -382,7 +361,6 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
             raise ValueError("PowerPoint slide requires layout=1..11, title= and body: (max 8 KB)")
         _backup(path)
         pythoncom, app = _start_com("PowerPoint.Application")
-        app.Visible = False
         presentation = None
         try:
             presentation = app.Presentations.Open(str(path), ReadOnly=False, Untitled=False, WithWindow=False)
