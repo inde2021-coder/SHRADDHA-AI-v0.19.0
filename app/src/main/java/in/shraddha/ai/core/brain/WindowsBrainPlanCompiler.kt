@@ -270,33 +270,40 @@ object WindowsBrainPlanCompiler {
             }
         }
         if (extension == "xlsx") {
-            return when {
-                lower.contains("chart") || lower.contains("graph") || lower.contains("चार्ट") -> {
+            val createsWorkbook = listOf(
+                "create workbook", "new workbook", "नया workbook", "नई workbook", "workbook बनाओ"
+            ).any(lower::contains)
+            val createsChart = lower.contains("chart") || lower.contains("graph") || lower.contains("चार्ट")
+            val writesValues = lower.contains("write") || lower.contains("update") ||
+                lower.contains("formula") || lower.contains("लिखो")
+            if (createsWorkbook || createsChart || writesValues) {
+                val steps = mutableListOf<Draft>()
+                if (createsWorkbook) {
+                    val sheetName = sheet ?: "Sheet1"
+                    steps += Draft("office.excel.create_workbook", "path=$path\\nsheet=$sheetName", "New Excel workbook saved and SHA-256 returned.")
+                }
+                if (writesValues) {
                     if (sheet == null || range == null) return null
+                    val values = officeBlock(text, listOf("values:", "values=", "मान:")) ?: return null
+                    steps += Draft("office.excel.write", "path=$path\\nsheet=$sheet\\nrange=$range\\nvalues:\\n$values", "Excel cell/formula update saved and workbook digest returned.")
+                }
+                if (createsChart) {
+                    if (sheet == null || range == null || (createsWorkbook && !writesValues)) return null
                     val chartType = field(text, "chart_type") ?: "column"
                     val title = field(text, "title") ?: "Shraddha AI chart"
-                    val steps = mutableListOf<Draft>()
-                    val writesValues = lower.contains("write") || lower.contains("update") ||
-                        lower.contains("formula") || lower.contains("लिखो")
-                    if (writesValues) {
-                        val values = officeBlock(text, listOf("values:", "values=", "मान:")) ?: return null
-                        steps += Draft("office.excel.write", "path=$path\nsheet=$sheet\nrange=$range\nvalues:\n$values", "Excel cell/formula update saved and workbook digest returned.")
-                    }
-                    steps += Draft("office.excel.create_chart", "path=$path\nsheet=$sheet\nrange=$range\nchart_type=$chartType\ntitle=$title", "Excel chart saved and workbook digest returned.")
-                    if (shouldReadAfter) steps += Draft("office.excel.read", "path=$path\nsheet=$sheet\nrange=$range", "Excel values/formulas after chart creation returned.")
-                    steps
+                    steps += Draft("office.excel.create_chart", "path=$path\\nsheet=$sheet\\nrange=$range\\nchart_type=$chartType\\ntitle=$title", "Excel chart saved and workbook digest returned.")
                 }
+                if (shouldReadAfter) {
+                    if (sheet == null && !createsWorkbook) return null
+                    steps += Draft("office.excel.read", "path=$path\\nsheet=${sheet ?: "Sheet1"}\\nrange=${range ?: "A1:Z50"}", "Excel values/formulas after workflow updates returned.")
+                }
+                return steps
+            }
+            return when {
                 !shouldReadAfter && (lower.contains("read") || lower.contains("पढ़") ||
                     ((lower.contains("open") || lower.contains("खोल")) &&
                         !lower.contains("write") && !lower.contains("update") && !lower.contains("formula") && !lower.contains("chart"))) ->
-                    if (sheet == null) null else listOf(Draft("office.excel.read", "path=$path\nsheet=$sheet\nrange=${range ?: "A1:Z50"}", "Excel values/formulas and workbook digest returned."))
-                lower.contains("write") || lower.contains("update") || lower.contains("formula") || lower.contains("लिखो") -> {
-                    if (sheet == null || range == null) return null
-                    val values = officeBlock(text, listOf("values:", "values=", "मान:")) ?: return null
-                    val steps = mutableListOf(Draft("office.excel.write", "path=$path\nsheet=$sheet\nrange=$range\nvalues:\n$values", "Excel cell/formula update saved and workbook digest returned."))
-                    if (shouldReadAfter) steps += Draft("office.excel.read", "path=$path\nsheet=$sheet\nrange=$range", "Written Excel values/formulas and digest returned.")
-                    steps
-                }
+                    if (sheet == null) null else listOf(Draft("office.excel.read", "path=$path\\nsheet=$sheet\\nrange=${range ?: "A1:Z50"}", "Excel values/formulas and workbook digest returned."))
                 else -> null
             }
         }
