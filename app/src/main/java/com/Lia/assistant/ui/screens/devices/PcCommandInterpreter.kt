@@ -1,6 +1,6 @@
 package com.Lia.assistant.ui.screens.devices
 
-import org.json.JSONObject
+import org.json.JSONObject\nimport org.json.JSONArray
 
 /** Small, allow-listed Hindi/English command parser for the paired Windows companion. */
 object PcCommandInterpreter {
@@ -18,6 +18,25 @@ object PcCommandInterpreter {
                 "Credential, OTP, PIN या CAPTCHA सामग्री remote AKKPS command में नहीं भेजी जा सकती।"
             }
             return text
+        }
+
+        val officePlanMatch = Regex("^office workflow (\\\\[.*\\\\])$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).find(rawCommand)
+        val websiteRequestMatch = Regex("^website request (\\\\{.*\\\\})$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).find(rawCommand)
+        if (officePlanMatch != null) {
+            val json = officePlanMatch.groupValues[1]
+            val plan = JSONArray(json)
+            require(plan.length() in 1..12) { "Office workflow में 1–12 steps होने चाहिए।" }
+            require(!secretPattern.containsMatchIn(json)) { "Credential या secret सामग्री PC workflow में नहीं भेजी जा सकती।" }
+            return@runCatching JSONObject().put("kind", "office_workflow").put("plan_json", json)
+        }
+        if (websiteRequestMatch != null) {
+            val json = websiteRequestMatch.groupValues[1]
+            val request = JSONObject(json)
+            require(request.optString("provider") in setOf("github", "vercel")) { "Provider github या vercel होना चाहिए।" }
+            require(!secretPattern.containsMatchIn(json) && !Regex("(?i)token|authorization|api[_-]?key").containsMatchIn(json)) {
+                "Token, credential या secret request में शामिल नहीं हो सकता।"
+            }
+            return@runCatching JSONObject().put("kind", "website_operator").put("request_json", json)
         }
 
         val akkpsModules = mapOf(
