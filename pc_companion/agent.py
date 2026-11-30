@@ -128,6 +128,8 @@ class PcCompanionApp:
         self.config = self._load_config()
         saved_workflow_receipts = self.config.get("workflowSyncReceipts", {})
         self.workflow_sync_receipts = dict(saved_workflow_receipts) if isinstance(saved_workflow_receipts, dict) else {}
+        saved_workflow_outbox = self.config.get("workflowSyncOutbox", [])
+        self.workflow_sync_outbox = [item for item in saved_workflow_outbox if isinstance(item, dict)][-256:] if isinstance(saved_workflow_outbox, list) else []
         now_epoch = time.time()
         for item in self.config.get("remoteActionReceipts", []):
             try:
@@ -849,6 +851,24 @@ class PcCompanionApp:
                                         "Office result acknowledgement received; no matching pending result remained.")
                 except Exception as exc:
                     self.status_var.set("Office result acknowledgement rejected: " + str(exc)[:120])
+                return
+            if message_kind == "workflow_sync_ack":
+                request_id = str(msg.get("requestId", ""))
+                if not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", request_id):
+                    return
+                with self.e2e_lock:
+                    state = self.peer_keys.get(peer_id)
+                    key = bytes(state["key"]) if state and state["local_confirmed"] and state["remote_confirmed"] else None
+                if key is None:
+                    return
+                try:
+                    aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|workflow_sync_ack|{request_id}".encode("utf-8")
+                    plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
+                    acknowledgement = json.loads(plain.decode("utf-8"))
+                    if self._ack_workflow_sync(peer_id, request_id, acknowledgement):
+                        self.status_var.set("Android acknowledged and persisted a live workflow checkpoint.")
+                except Exception as exc:
+                    self.status_var.set("Workflow checkpoint acknowledgement rejected: " + str(exc)[:120])
                 return
             if message_kind == "workflow_sync":
                 request_id = str(msg.get("requestId", ""))
@@ -1589,6 +1609,7 @@ class PcCompanionApp:
         if self.stop_event.is_set():
             return
         self._flush_office_result_outbox()
+        self._flush_workflow_sync_outbox()
         self.root.after(30000, self._retry_office_result_outbox)
 
     def _office_result_outbox_path(self):
@@ -1629,6 +1650,67 @@ class PcCompanionApp:
         except Exception as exc:
             self.events.put(("status", "Office result could not be queued safely: " + str(exc)[:120]))
             return False
+
+    def _queue_workflow_sync(self, peer_id, envelope):
+        item = {
+            "peer_id": peer_id, "message_id": envelope.message_id,
+            "run_id": envelope.run_id, "workflow_id": envelope.workflow_id,
+            "revision": envelope.revision, "envelope": envelope.to_dict(),
+            "last_attempt_epoch": 0, "attempt_count": 0,
+        }
+        self.workflow_sync_outbox = [
+            row for row in self.workflow_sync_outbox
+            if not (row.get("peer_id") == peer_id and row.get("workflow_id") == envelope.workflow_id
+                    and row.get("run_id") == envelope.run_id and row.get("revision") == envelope.revision)
+        ][-255:]
+        self.workflow_sync_outbox.append(item)
+        self.config["workflowSyncOutbox"] = self.workflow_sync_outbox[-256:]
+        self._save_config()
+        self._flush_workflow_sync_outbox(peer_id)
+        return True
+
+    def _flush_workflow_sync_outbox(self, peer_id=None):
+        remaining = []
+        now = time.time()
+        for item in self.workflow_sync_outbox:
+            if not isinstance(item, dict):
+                continue
+            target, message_id, envelope = item.get("peer_id"), item.get("message_id"), item.get("envelope")
+            if (not isinstance(target, str) or not isinstance(message_id, str)
+                    or not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", message_id)
+                    or not isinstance(envelope, dict)):
+                continue
+            if peer_id and target != peer_id:
+                remaining.append(item)
+                continue
+            last = item.get("last_attempt_epoch", 0)
+            if isinstance(last, (int, float)) and now - last < 20:
+                remaining.append(item)
+                continue
+            if self._send_e2e_message(target, "workflow_sync", envelope, message_id):
+                item["last_attempt_epoch"] = now
+                item["attempt_count"] = min(1000, int(item.get("attempt_count", 0)) + 1)
+            remaining.append(item)
+        self.workflow_sync_outbox = remaining[-256:]
+        self.config["workflowSyncOutbox"] = self.workflow_sync_outbox
+        self._save_config()
+
+    def _ack_workflow_sync(self, peer_id, message_id, acknowledgement):
+        if not isinstance(acknowledgement, dict) or acknowledgement.get("received") is not True:
+            return False
+        before = len(self.workflow_sync_outbox)
+        self.workflow_sync_outbox = [
+            item for item in self.workflow_sync_outbox
+            if not (item.get("peer_id") == peer_id and item.get("message_id") == message_id
+                    and item.get("run_id") == acknowledgement.get("runId")
+                    and item.get("workflow_id") == acknowledgement.get("workflowId")
+                    and item.get("revision") == acknowledgement.get("revision"))
+        ]
+        if len(self.workflow_sync_outbox) != before:
+            self.config["workflowSyncOutbox"] = self.workflow_sync_outbox
+            self._save_config()
+            return True
+        return False
 
     def _send_or_queue_office_result(self, peer_id, action_id, payload, action_kind="office_workflow"):
         queued = self._queue_office_result(peer_id, action_id, payload, action_kind)
@@ -1789,9 +1871,7 @@ class PcCompanionApp:
                             revision=int(progress.get("revision", 0)), event=sync_event,
                             payload=payload, now_millis=int(time.time() * 1000),
                         )
-                        sent = self._send_e2e_message(
-                            peer_id, "workflow_sync", envelope.to_dict(), envelope.message_id
-                        )
+                        sent = self._queue_workflow_sync(peer_id, envelope)
                         if not sent:
                             self.root.after(0, lambda: self.status_var.set(
                                 "Live progress is saved locally; Android sync will retry after reconnection."
