@@ -11,7 +11,8 @@ class ChildLearningPolicyTest {
             ChildLearningPolicy.Learner(7, true).ageBand())
         assertEquals(ChildLearningPolicy.AgeBand.PRIMARY_9_TO_10,
             ChildLearningPolicy.Learner(10, true).ageBand())
-        assertNull(ChildLearningPolicy.Learner(2, true).ageBand())
+        assertEquals(ChildLearningPolicy.AgeBand.TODDLER_2_TO_4,
+            ChildLearningPolicy.Learner(2, true).ageBand())
         assertNull(ChildLearningPolicy.Learner(11, true).ageBand())
     }
 
