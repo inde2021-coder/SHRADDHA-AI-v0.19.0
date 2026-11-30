@@ -89,6 +89,16 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsNone(validate_remote_action({"kind": "open_app", "appName": "..\\evil.exe"}))
         self.assertIsNone(validate_remote_action({"kind": "open_app", "appName": "cmd /c"}))
 
+    def test_browser_workspace_requires_public_https_url(self):
+        self.assertEqual(
+            validate_remote_action({"kind": "browser_workspace", "url": "https://github.com"}),
+            {"kind": "browser_workspace", "url": "https://github.com"}
+        )
+        for url in ("http://github.com", "https://user:pass@example.com",
+                    "https://127.0.0.1", "https://localhost", "https://example.local"):
+            self.assertIsNone(validate_remote_action({"kind": "browser_workspace", "url": url}))
+        self.assertIsNone(validate_remote_action({"kind": "browser_workspace", "url": "https://github.com", "script": "evil"}))
+
     def test_browser_address_bar_shortcut_is_allowlisted(self):
         self.assertEqual(validate_remote_action({"kind": "key_press", "chord": "ctrl+l"}),
                          {"kind": "key_press", "chord": "ctrl+l"})
