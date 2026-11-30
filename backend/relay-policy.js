@@ -61,7 +61,7 @@ export const ALLOWED_REMOTE_ACTION_KINDS = new Set([
   'media_control','system_control','screenshot','clipboard_transform','web_search',
   // Cross-device workflows are encrypted, validated again on Android and Windows,
   // and require a local Windows approval before opening the workflow UI.
-  'office_workflow','website_operator',
+  'office_workflow','office_workflow_resume','website_operator',
   // AKKPS Runner actions are still E2E-encrypted and independently allow-listed
   // by the Android sender and Windows receiver before any browser operation.
   'akkps_open','akkps_runner','akkps_inspect','akkps_module','akkps_workflow'
