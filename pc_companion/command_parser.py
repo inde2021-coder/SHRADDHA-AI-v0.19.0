@@ -118,9 +118,14 @@ def _website_navigation_steps(command):
 def _browser_fill_step(command):
     """Parse explicit exact-label browser field entry without submitting a form."""
     match = re.match(
-        r"^(?:fill|enter|type|write|फील्ड भरो|फील्ड में लिखो)\s+(?:the\s+)?field\s+(.+?)\s+(?:with|as|में)\s+(.+)$",
+        r"^(?:fill|enter|type|write)\s+(?:the\s+)?field\s+(.+?)\s+(?:with|as)\s+(.+)$",
         command, re.I
     )
+    if not match:
+        match = re.match(
+            r"^(?:फ़ील्ड|फील्ड)\s+(.+?)\s+में\s+(.+?)\s+(?:लिखो|भरो)$",
+            command, re.I
+        )
     if not match:
         return None
 
