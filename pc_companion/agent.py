@@ -235,16 +235,24 @@ class PcCompanionApp:
         except Exception as exc:
             return "Workspace operation failed: " + str(exc)[:300]
 
-    def _open_general_browser_for_url(self, url):
+    def _handle_browser_action(self, action):
         try:
-            from .general_browser_ui import GeneralBrowserWindow
-        except ImportError:
-            from general_browser_ui import GeneralBrowserWindow
-        window = GeneralBrowserWindow(self.root, url)
-        if not hasattr(self, "general_browser_windows"):
-            self.general_browser_windows = []
-        self.general_browser_windows.append(window)
-        return "General Website Workspace opened and the HTTPS page reached DOM-ready: " + str(url)[:1000]
+            kind = action.get("kind")
+            if kind == "browser_workspace":
+                try:
+                    from .general_browser_ui import GeneralBrowserWindow
+                except ImportError:
+                    from general_browser_ui import GeneralBrowserWindow
+                self._general_browser_window = GeneralBrowserWindow(self.root, action.get("url", "https://github.com"))
+                return "General Website Workspace opened. Sign in manually if needed, then request page reading."
+            if kind == "browser_read":
+                window = getattr(self, "_general_browser_window", None)
+                if window is None or not window.window.winfo_exists():
+                    return "No active General Website Workspace. Open a website first."
+                return window.read_current_page()
+            return "Unsupported browser operation."
+        except Exception as exc:
+            return "Browser operation failed: " + str(exc)[:300]
 
     def _open_general_browser(self):
         try:
@@ -1719,7 +1727,7 @@ class PcCompanionApp:
                         evidence = candidate_evidence
                 message = json.dumps(result, ensure_ascii=False)[:12000]
             else:
-                ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds(), akkps_handler=self._run_akkps_action, browser_handler=self._open_general_browser_for_url, workspace_handler=self._run_workspace_action)
+                ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds(), akkps_handler=self._run_akkps_action, browser_handler=self._handle_browser_action, workspace_handler=self._run_workspace_action)
             self.status_var.set(message)
             if peer_id and action_id:
                 result_payload = {"ok": bool(ok), "result": str(message)[:12000]}
