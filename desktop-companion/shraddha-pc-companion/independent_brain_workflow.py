@@ -203,6 +203,57 @@ class WindowsBrainWorkflow:
             "whatsapp_message_ids": whatsapp_message_ids[-10:],
             "stop_requested": entry["stop_requested"]}
 
+    def preview_resume(self, workflow_id: str) -> dict[str, Any]:
+        """Return a read-only recovery preview; never changes workflow state or runs a step."""
+        with self.lock:
+            entry = self._get(self.store.read(), workflow_id)
+            snapshot = self.snapshot(entry)
+            status = entry["status"]
+            safe = False
+            message = "This workflow is not in a resumable state."
+            pending_approval: list[str] = []
+            next_step: str | None = None
+
+            if entry["stop_requested"] or status in {"CANCELLED", "COMPLETED"}:
+                message = "Stopped or completed workflows cannot be resumed."
+            elif status == "PAUSED":
+                safe = True
+                message = "Paused workflow can be resumed after local confirmation."
+                ready = snapshot.get("ready_step")
+                next_step = ready.get("id") if ready else None
+                pending_approval = list(snapshot.get("pending_approval", []))
+            elif status == "NEEDS_REVIEW":
+                receipts = [step["receipt"] for step in entry["steps"] if step["receipt"] is not None]
+                safe = all(receipt["status"] in {"COMPLETED", "NOT_EXECUTED"} for receipt in receipts)
+                if safe:
+                    message = "All interrupted actions are reconciled. Resume will require fresh approval for every pending step."
+                    completed = {
+                        step["id"] for step in entry["steps"]
+                        if step["receipt"] is not None and step["receipt"]["status"] == "COMPLETED"
+                    }
+                    for step in entry["steps"]:
+                        receipt = step["receipt"]
+                        will_be_unexecuted = receipt is None or receipt["status"] == "NOT_EXECUTED"
+                        if will_be_unexecuted and step["approval"] not in {"AUTO", "BLOCK"}:
+                            pending_approval.append(step["id"])
+                        if next_step is None and will_be_unexecuted and step["approval"] == "AUTO" and all(
+                            dependency in completed for dependency in step["depends_on"]
+                        ):
+                            next_step = step["id"]
+                else:
+                    message = "At least one interrupted action still needs target-side reconciliation."
+            return {
+                "workflow_id": workflow_id,
+                "status": status,
+                "safe_to_resume": safe,
+                "review_steps": snapshot["review_steps"],
+                "not_executed_steps": snapshot["not_executed_steps"],
+                "pending_approval": pending_approval,
+                "blocked_steps": snapshot["blocked_steps"],
+                "next_step": next_step,
+                "message": message,
+            }
+
     def reconcile_interrupted(self, workflow_id: str, step_id: str, observed_completed: bool,
                               evidence: str, explicit: bool) -> dict[str, Any]:
         if not explicit or not evidence.strip() or len(evidence) > 2000:
