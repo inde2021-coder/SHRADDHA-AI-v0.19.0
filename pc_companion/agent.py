@@ -885,7 +885,7 @@ class PcCompanionApp:
                                        {"ok": False, "result": "Local approval summary validation failed."},
                                        action_id, action_kind)
                 return
-            if action.get("kind") in {"akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow", "office_workflow", "website_operator"}:
+            if action.get("kind") in {"akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow", "office_workflow", "office_workflow_resume", "website_operator"}:
                 try:
                     self._invoke_on_ui_thread(
                         lambda: self._approve_and_execute_akkps_remote(action, peer_id, action_id, action_kind, approval_summary)
@@ -1592,14 +1592,15 @@ class PcCompanionApp:
         if not approved:
             self.status_var.set("Android workflow request rejected locally.")
             rejection = {"ok": False, "result": "Rejected by local Windows user."}
-            if action_kind == "office_workflow":
+            if action_kind in {"office_workflow", "office_workflow_resume"}:
                 self._send_or_queue_office_result(peer_id, action_id, rejection)
             else:
                 self._send_e2e_message(peer_id, "remote_action_result", rejection, action_id, action_kind)
             return
         try:
-            if action_kind == "office_workflow":
-                plan = json.loads(action["plan_json"])
+            if action_kind in {"office_workflow", "office_workflow_resume"}:
+                plan = json.loads(action["plan_json"]) if action_kind == "office_workflow" else None
+                recovery_id = action.get("recovery_id") if action_kind == "office_workflow_resume" else None
                 try:
                     from .office_workflows_ui import OfficeWorkflowWindow
                 except ImportError:
@@ -1630,8 +1631,12 @@ class PcCompanionApp:
                         "Final Office result queued for Android receipt confirmation." if sent else
                         "Office workflow finished, but its final result could not be saved for delivery."
                     ))
-                OfficeWorkflowWindow(self.root, initial_plan=plan, on_result=report_office_result)
-                self.status_var.set("Office workflow loaded. Android result will be sent only after completion, cancellation or interruption.")
+                OfficeWorkflowWindow(self.root, initial_plan=plan, initial_recovery_id=recovery_id, on_result=report_office_result)
+                self.status_var.set(
+                    "Office recovery loaded. Android result will be sent after continuation, cancellation or interruption."
+                    if recovery_id else
+                    "Office workflow loaded. Android result will be sent only after completion, cancellation or interruption."
+                )
                 return
             elif action_kind == "website_operator":
                 request = json.loads(action["request_json"])
@@ -1651,7 +1656,7 @@ class PcCompanionApp:
             result = "Could not load approved workflow: " + str(exc)[:240]
             self.status_var.set(result)
             failure = {"ok": False, "result": result}
-            if action_kind == "office_workflow":
+            if action_kind in {"office_workflow", "office_workflow_resume"}:
                 self._send_or_queue_office_result(peer_id, action_id, failure)
             else:
                 self._send_e2e_message(peer_id, "remote_action_result", failure, action_id, action_kind)
