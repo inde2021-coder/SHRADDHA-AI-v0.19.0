@@ -48,6 +48,16 @@ object PcCommandInterpreter {
         val naturalClick = Regex("^(.+?)\\s+(?:button\\s+dabao|par\\s+click\\s+karo|दबाओ|पर\\s+क्लिक\\s+करो)$", RegexOption.IGNORE_CASE).find(command)
         val naturalVolume = Regex("^(?:volume|आवाज़|आवाज)\\s+(\\d{1,3})\\s+(?:kar\\s+do|कर\\s+दो)$", RegexOption.IGNORE_CASE).find(command)
         val naturalBrightness = Regex("^(?:brightness|चमक)\\s+(\\d{1,3})\\s+(?:kar\\s+do|कर\\s+दो)$", RegexOption.IGNORE_CASE).find(command)
+        val websiteWorkflowCommand = when {
+            Regex("^(?:website|browser)\\\\s+(?:start|open browser|read|inspect)$", RegexOption.IGNORE_CASE).matches(command) -> command
+            Regex("^(?:website|browser)\\\\s+(?:open|go to)\\\\s+(.+)$", RegexOption.IGNORE_CASE).matches(command) -> command
+            Regex("^(?:website|page)\\\\s+click\\\\s+(.+)$", RegexOption.IGNORE_CASE).matches(command) -> command
+            Regex("^वेबसाइट खोलो\\\\s+(.+)$", RegexOption.IGNORE_CASE).matches(command) -> "website open " + command.substringAfter("वेबसाइट खोलो").trim()
+            Regex("^(?:ब्राउज़र खोलो|वेबसाइट शुरू करो)$", RegexOption.IGNORE_CASE).matches(command) -> "website start"
+            Regex("^(?:पेज पढ़ो|वेबसाइट पढ़ो|वेबसाइट जांचो)$", RegexOption.IGNORE_CASE).matches(command) -> "website read"
+            Regex("^वेबसाइट बटन दबाओ\\\\s+(.+)$", RegexOption.IGNORE_CASE).matches(command) -> "website click " + command.substringAfter("वेबसाइट बटन दबाओ").trim()
+            else -> null
+        }
         val windowsFileWorkflow = Regex("^(?:windows file workflow|file workflow|फाइल का काम|फ़ाइल का काम)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)
         val directWindowsFileCommand = Regex(
             "^(?:read file|read document|inspect document|create file|write file|create folder|make folder|copy file|move file|rename file|फाइल पढ़ो|फ़ाइल पढ़ो|दस्तावेज पढ़ो|दस्तावेज़ पढ़ो|फाइल बनाओ|फ़ाइल बनाओ|फोल्डर बनाओ|फ़ोल्डर बनाओ|कॉपी करो|कॉपी|फाइल का नाम बदलो|फ़ाइल का नाम बदलो)\\s+(.+)$",
@@ -57,6 +67,13 @@ object PcCommandInterpreter {
             RegexOption.IGNORE_CASE
         ).find(command)
         when {
+            websiteWorkflowCommand != null -> {
+                require(websiteWorkflowCommand.length in 1..1200 && !secretPattern.containsMatchIn(websiteWorkflowCommand)) {
+                    "Website command में credential/OTP/PIN नहीं होना चाहिए और command 1200 अक्षरों तक रखें।"
+                }
+                JSONObject().put("kind", "website_workflow").put("command", websiteWorkflowCommand)
+            }
+
             windowsFileWorkflow != null || directWindowsFileCommand != null -> {
                 val instruction = (windowsFileWorkflow?.groupValues?.get(1) ?: command).trim()
                 require(instruction.length in 1..1200 && !secretPattern.containsMatchIn(instruction)) {
