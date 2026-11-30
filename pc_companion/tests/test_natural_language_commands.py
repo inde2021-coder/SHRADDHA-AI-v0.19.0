@@ -18,6 +18,36 @@ class NaturalLanguageCommandRegressionTests(unittest.TestCase):
         self.assertEqual(parse_android_command("लिखो bread and butter"),
                          {"kind": "type", "text": "bread and butter"})
 
+
+    def test_natural_website_navigation_expands_to_allowlisted_steps(self):
+        self.assertEqual(
+            parse_android_command_plan("इस वेबसाइट पर जाओ https://example.com/help"),
+            [
+                {"kind": "key_press", "chord": "ctrl+l"},
+                {"kind": "type", "text": "https://example.com/help"},
+                {"kind": "key_press", "chord": "enter"},
+            ]
+        )
+        self.assertEqual(
+            parse_android_command_plan("visit example.com"),
+            [
+                {"kind": "key_press", "chord": "ctrl+l"},
+                {"kind": "type", "text": "https://example.com"},
+                {"kind": "key_press", "chord": "enter"},
+            ]
+        )
+
+    def test_website_navigation_rejects_insecure_and_private_destinations(self):
+        for command in (
+            "visit http://example.com",
+            "visit https://127.0.0.1",
+            "visit https://user:secret@example.com",
+            "visit https://192.168.1.1",
+        ):
+            with self.subTest(command=command):
+                with self.assertRaises(ValueError):
+                    parse_android_command_plan(command)
+
     def test_ambiguous_empty_steps_are_rejected(self):
         with self.assertRaises(ValueError):
             parse_android_command_plan("home फिर फिर back")
