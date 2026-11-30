@@ -207,7 +207,7 @@ def register_windows_file_adapters(dispatcher: WindowsCapabilityDispatcher, file
         if destination.suffix.lower() not in _COPYABLE_EXTENSIONS:
             raise ValueError("Destination extension is not enabled")
         destination.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(source, destination)
+        os.rename(source, destination)
         digest = hashlib.sha256(destination.read_bytes()).hexdigest()
         return AdapterResult("Moved approved text file",
                              f"source={source.relative_to(root)}; destination={destination.relative_to(root)}; sha256={digest}", True)
