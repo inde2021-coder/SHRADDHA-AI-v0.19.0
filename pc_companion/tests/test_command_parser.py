@@ -17,6 +17,8 @@ class AndroidCommandParserTests(unittest.TestCase):
         self.assertEqual(parse_android_command("open\u202e Settings"), {"kind": "open_app", "appName": "Settings"})
         self.assertEqual(parse_android_command("click text Save"), {"kind": "click_text", "text": "Save"})
         self.assertEqual(parse_android_command("बटन दबाओ Submit"), {"kind": "click_text", "text": "Submit"})
+        self.assertEqual(parse_android_command("press ctrl+l"), {"kind": "key_press", "chord": "ctrl+l"})
+        self.assertEqual(parse_android_command("दबाओ Enter"), {"kind": "key_press", "chord": "enter"})
 
     def test_rejects_sensitive_and_unknown(self):
         for command in (
