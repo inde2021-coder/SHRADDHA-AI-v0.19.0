@@ -901,7 +901,10 @@ def confirm(prompt: str) -> bool:
     return answer in {"y", "yes"}
 
 
-async def dispatch_ready_brain_steps(workflow_id: str, workflow, dispatcher, max_steps: int = 100) -> dict:
+async def dispatch_ready_brain_steps(workflow_id: str, workflow, dispatcher, *,
+                                     ws=None, peer_keys=None, session_id: str = "",
+                                     device_id: str = "", peer_id: str = "",
+                                     max_steps: int = 100) -> dict:
     """Advance only ordered, currently-ready steps; every external effect gets its own local consent."""
     snapshot = workflow.snapshot(workflow._get(workflow.store.read(), workflow_id))
     for _ in range(max_steps):
@@ -925,6 +928,14 @@ async def dispatch_ready_brain_steps(workflow_id: str, workflow, dispatcher, max
             dispatcher.dispatch_one, workflow_id, str(ready.get("id", "")), True
         )
         snapshot = result.get("snapshot") if isinstance(result.get("snapshot"), dict) else snapshot
+        if ws is not None and peer_keys is not None and peer_id:
+            await send_e2e_message(
+                ws, peer_keys, session_id, device_id, peer_id,
+                "brain_workflow_control_response", workflow_id,
+                {"workflowId": workflow_id, "action": "STEP_PROGRESS",
+                 "status": str(result.get("status", snapshot.get("status", "UNKNOWN"))),
+                 "result": snapshot}
+            )
         if result.get("status") != "RUNNING" and result.get("status") != "COMPLETED":
             break
         if result.get("status") == "COMPLETED":
@@ -1597,7 +1608,9 @@ async def run_once(args) -> None:
                                     and workflow_snapshot.get("ready_step") and
                                     workflow_note.startswith("One typed step was dispatched")):
                                 workflow_snapshot = await dispatch_ready_brain_steps(
-                                    envelope.request_id, workflow, get_brain_dispatcher(args.file_root)
+                                    envelope.request_id, workflow, get_brain_dispatcher(args.file_root),
+                                    ws=ws, peer_keys=peer_keys, session_id=session_id,
+                                    device_id=device_id, peer_id=sender_id
                                 )
                                 workflow_status = str(workflow_snapshot.get("status", workflow_status))
                         except Exception as exc:
@@ -1667,7 +1680,9 @@ async def run_once(args) -> None:
                                 control_result = workflow.snapshot(workflow._get(data, workflow_id))
                             if action in {"START", "APPROVE", "RESUME", "RESUME_AFTER_REVIEW"} and control_result.get("status") == "RUNNING":
                                 control_result = await dispatch_ready_brain_steps(
-                                    workflow_id, workflow, get_brain_dispatcher(args.file_root)
+                                    workflow_id, workflow, get_brain_dispatcher(args.file_root),
+                                    ws=ws, peer_keys=peer_keys, session_id=session_id,
+                                    device_id=device_id, peer_id=str(message.get("fromDeviceId", ""))
                                 )
                         if isinstance(control_result, dict):
                             control_status = str(control_result.get("status", "UPDATED"))
