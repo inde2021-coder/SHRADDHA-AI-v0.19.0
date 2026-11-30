@@ -11,8 +11,8 @@ except ImportError as exc:
 OPTIONS = {
     "1": ("ShraddhaAI-WhatsApp", ("phone_number_id", "access_token")),
     "2": ("ShraddhaAI-Instagram", ("ig_user_id", "access_token")),
-    "3": ("ShraddhaAI-MicrosoftGraph", ("access_token",)),
-    "4": ("ShraddhaAI-Gmail", ("access_token",)),
+    "3": ("ShraddhaAI-MicrosoftGraph", ("access_token", "client_id", "client_secret", "refresh_token")),
+    "4": ("ShraddhaAI-Gmail", ("access_token", "client_id", "client_secret", "refresh_token")),
 }
 
 
@@ -21,7 +21,8 @@ def main() -> int:
     print("1. WhatsApp Cloud API")
     print("2. Instagram Graph API")
     print("3. Microsoft Graph Mail")
-    print("4. Gmail API")
+    print("4. Gmail API (OAuth refresh supported)")
+    print("For Microsoft Graph/Gmail, enter client_id + refresh_token for automatic token renewal; client_secret is optional for public clients.")
     choice = input("Choose provider (1-4): ").strip()
     selected = OPTIONS.get(choice)
     if selected is None:
