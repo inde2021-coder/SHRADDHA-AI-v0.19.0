@@ -177,7 +177,7 @@ class WindowsBrainWorkflow:
             if receipt is None:
                 continue
             evidence = str(receipt.get("evidence", ""))
-            wamid_match = re.search(r"wamid=([^;\\s]+)", evidence)
+            wamid_match = re.search(r"wamid=([^;\s]+)", evidence)
             if wamid_match:
                 whatsapp_message_ids.append(wamid_match.group(1)[:220])
             results.append({
