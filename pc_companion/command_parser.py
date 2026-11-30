@@ -46,8 +46,17 @@ def _contains_sensitive_input(value):
 
 
 def _normalise_command(raw):
-    # NFKC makes visually equivalent full-width/compatibility characters consistent.
-    return " ".join(unicodedata.normalize("NFKC", str(raw)).strip().split())
+    # Remove invisible formatting controls (including bidi overrides and zero-width
+    # separators) before token matching so they cannot split allow-listed commands.
+    visible = "".join(
+        char for char in str(raw)
+        if unicodedata.category(char) != "Cf"
+    )
+    normalized = unicodedata.normalize("NFKC", visible)
+    # Reject non-whitespace control characters instead of passing them to UI actions.
+    if any(unicodedata.category(char) == "Cc" and not char.isspace() for char in normalized):
+        raise ValueError("Command contains unsupported control characters.")
+    return " ".join(normalized.strip().split())
 
 
 def parse_android_command(raw):
