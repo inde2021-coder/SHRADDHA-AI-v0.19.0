@@ -145,6 +145,7 @@ fun DeviceCenterScreen(navController: NavController) {
     var workflowWhatsAppMessageId by remember { mutableStateOf("") }
     var whatsappDeliveryStatus by remember { mutableStateOf("") }
     var whatsappStatusBusy by remember { mutableStateOf(false) }
+    var whatsappStatusRefreshVersion by remember { mutableStateOf(0) }
     var workflowPendingApprovalIds by remember { mutableStateOf(emptyList<String>()) }
     var workflowReviewStepIds by remember { mutableStateOf(emptyList<String>()) }
     var workflowNotExecutedStepIds by remember { mutableStateOf(emptyList<String>()) }
@@ -263,6 +264,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
                 } ?: emptyList()
                             workflowWhatsAppMessageId = extractWhatsAppCloudMessageId(snapshot)
+                            whatsappStatusRefreshVersion += 1
                             val results = snapshot.optJSONArray("step_results")
                             val last = results?.optJSONObject((results.length() - 1).coerceAtLeast(0))
                             workflowLastResult = last?.let {
@@ -305,6 +307,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
                 } ?: emptyList()
                             workflowWhatsAppMessageId = extractWhatsAppCloudMessageId(snapshot)
+                            whatsappStatusRefreshVersion += 1
                             val results = snapshot.optJSONArray("step_results")
                             val last = results?.optJSONObject((results.length() - 1).coerceAtLeast(0))
                             workflowLastResult = last?.let {
@@ -377,7 +380,7 @@ fun DeviceCenterScreen(navController: NavController) {
         }
     }
 
-    LaunchedEffect(workflowWhatsAppMessageId) {
+    LaunchedEffect(workflowWhatsAppMessageId, whatsappStatusRefreshVersion) {
         val messageId = workflowWhatsAppMessageId.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         whatsappDeliveryStatus = "WhatsApp: Checking Meta delivery receipt…"
         whatsappStatusBusy = true
