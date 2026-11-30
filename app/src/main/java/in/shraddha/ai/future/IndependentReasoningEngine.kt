@@ -30,7 +30,8 @@ data class IndependentBrainAnalysis(
     val clarification: String?,
     val plan: List<IndependentPlanStep>,
     val acceptanceCriteria: List<String>,
-    val memoryContext: String
+    val memoryContext: String,
+    val detectedIntents: List<IndependentIntent> = listOf(intent)
 ) {
     fun promptContext(): String = buildString {
         appendLine("INDEPENDENT LOCAL ANALYSIS (deterministic; not external evidence):")
@@ -73,10 +74,13 @@ object IndependentReasoningEngine {
         val memory = if (sensitive.containsMatchIn(memoryContext)) "" else normalize(memoryContext).take(2_000)
         val target = quotedTarget.find(normalized)?.groupValues?.getOrNull(1)?.trim()
             ?: targetAfterTo.find(normalized)?.groupValues?.getOrNull(1)?.trim()
-        val intent = classify(lower)
-        val risk = classifyRisk(lower, intent)
-        val needsTarget = intent in setOf(IndependentIntent.COMMUNICATION, IndependentIntent.FINANCE,
-            IndependentIntent.DESTRUCTIVE_CHANGE, IndependentIntent.DEVICE_CONTROL) && target.isNullOrBlank()
+        val detectedIntents = detectIntents(lower)
+        val intent = detectedIntents.first()
+        val risk = classifyRisk(lower, detectedIntents)
+        val needsTarget = detectedIntents.any { it in setOf(
+            IndependentIntent.COMMUNICATION, IndependentIntent.FINANCE,
+            IndependentIntent.DESTRUCTIVE_CHANGE, IndependentIntent.DEVICE_CONTROL
+        ) } && target.isNullOrBlank()
         val vague = lower.length < 5 || lower in setOf("do it", "कर दो", "वही करो", "continue", "आगे करो")
         val clarification = when {
             vague -> "कृपया बताएं कि कौन-सा परिणाम या काम चाहिए।"
@@ -101,31 +105,41 @@ object IndependentReasoningEngine {
         }
         return IndependentBrainAnalysis(
             normalized, intent, decision, risk, confidence(normalized, intent, target, clarification),
-            target, constraints, assumptions, clarification, buildPlan(intent, decision),
-            acceptanceCriteria(intent), memory
+            target, constraints, assumptions, clarification, buildPlan(detectedIntents, decision),
+            acceptanceCriteria(detectedIntents), memory, detectedIntents
         )
     }
 
-    private fun classify(text: String): IndependentIntent = when {
-        destructive.containsMatchIn(text) -> IndependentIntent.DESTRUCTIVE_CHANGE
-        finance.containsMatchIn(text) -> IndependentIntent.FINANCE
-        communication.containsMatchIn(text) -> IndependentIntent.COMMUNICATION
-        listOf("code", "coding", "program", "bug", "repository", "github", "कोड", "प्रोग्राम").any(text::contains) -> IndependentIntent.CODING
-        listOf("browser", "website", "web page", "search online", "ब्राउज़र", "वेबसाइट").any(text::contains) -> IndependentIntent.BROWSER
-        listOf("file", "folder", "document", "pdf", "xlsx", "फाइल", "फ़ाइल", "फोल्डर", "दस्तावेज").any(text::contains) -> IndependentIntent.FILES
-        listOf("research", "find out", "compare", "latest", "खोज", "रिसर्च", "तुलना", "जानकारी").any(text::contains) -> IndependentIntent.RESEARCH
-        listOf("learn", "teach", "lesson", "study", "गीता", "श्लोक", "सीख", "पढ़").any(text::contains) -> IndependentIntent.LEARNING
-        listOf("call", "open app", "click", "scroll", "device", "फोन", "ऐप खोल", "क्लिक").any(text::contains) -> IndependentIntent.DEVICE_CONTROL
-        listOf("write", "draft", "rewrite", "लिख", "ड्राफ्ट").any(text::contains) -> IndependentIntent.WRITING
-        else -> IndependentIntent.GENERAL
+    /** Detect every supported intent so compound commands do not lose secondary work. */
+    private fun detectIntents(text: String): List<IndependentIntent> {
+        val found = mutableListOf<IndependentIntent>()
+        fun addWhen(match: Boolean, intent: IndependentIntent) { if (match && intent !in found) found += intent }
+        addWhen(destructive.containsMatchIn(text), IndependentIntent.DESTRUCTIVE_CHANGE)
+        addWhen(finance.containsMatchIn(text), IndependentIntent.FINANCE)
+        addWhen(communication.containsMatchIn(text), IndependentIntent.COMMUNICATION)
+        addWhen(listOf("call", "open app", "click", "scroll", "device", "फोन", "ऐप खोल", "क्लिक").any(text::contains), IndependentIntent.DEVICE_CONTROL)
+        addWhen(listOf("code", "coding", "program", "bug", "repository", "github", "build", "develop", "implement", "कोड", "प्रोग्राम").any(text::contains), IndependentIntent.CODING)
+        addWhen(listOf("browser", "website", "web page", "search online", "ब्राउज़र", "वेबसाइट").any(text::contains), IndependentIntent.BROWSER)
+        addWhen(listOf("file", "folder", "document", "pdf", "xlsx", "फाइल", "फ़ाइल", "फोल्डर", "दस्तावेज").any(text::contains), IndependentIntent.FILES)
+        addWhen(listOf("research", "find out", "compare", "latest", "खोज", "रिसर्च", "तुलना", "जानकारी").any(text::contains), IndependentIntent.RESEARCH)
+        addWhen(listOf("learn", "teach", "lesson", "study", "गीता", "श्लोक", "सीख", "पढ़").any(text::contains), IndependentIntent.LEARNING)
+        addWhen(listOf("write", "draft", "rewrite", "लिख", "ड्राफ्ट").any(text::contains), IndependentIntent.WRITING)
+        if (found.isEmpty()) found += IndependentIntent.GENERAL
+        return found
     }
 
-    private fun classifyRisk(text: String, intent: IndependentIntent): IndependentRisk = when {
-        intent == IndependentIntent.DESTRUCTIVE_CHANGE || intent == IndependentIntent.FINANCE -> IndependentRisk.CRITICAL
-        intent == IndependentIntent.COMMUNICATION || intent == IndependentIntent.DEVICE_CONTROL -> IndependentRisk.HIGH
-        listOf("publish", "public", "production", "deploy", "प्रकाशित", "डिप्लॉय").any(text::contains) -> IndependentRisk.HIGH
-        intent == IndependentIntent.FILES -> IndependentRisk.MODERATE
-        else -> IndependentRisk.LOW
+    private fun classifyRisk(text: String, intents: List<IndependentIntent>): IndependentRisk {
+        val risks = intents.map { intent ->
+            when (intent) {
+                IndependentIntent.DESTRUCTIVE_CHANGE, IndependentIntent.FINANCE -> IndependentRisk.CRITICAL
+                IndependentIntent.COMMUNICATION, IndependentIntent.DEVICE_CONTROL -> IndependentRisk.HIGH
+                IndependentIntent.FILES -> IndependentRisk.MODERATE
+                else -> IndependentRisk.LOW
+            }
+        }.toMutableList()
+        if (listOf("publish", "public", "production", "deploy", "प्रकाशित", "डिप्लॉय").any(text::contains))
+            risks += IndependentRisk.HIGH
+        return risks.maxByOrNull { it.ordinal } ?: IndependentRisk.LOW
     }
 
     private fun extractConstraints(text: String): List<String> = buildList {
@@ -143,38 +157,50 @@ object IndependentReasoningEngine {
             add("Deliver cohesive end-to-end coding and integration; avoid unnecessary micro-task fragmentation.")
     }
 
-    private fun buildPlan(intent: IndependentIntent, decision: IndependentDecision): List<IndependentPlanStep> {
+    private fun buildPlan(intents: List<IndependentIntent>, decision: IndependentDecision): List<IndependentPlanStep> {
         if (decision == IndependentDecision.CLARIFY || decision == IndependentDecision.REFUSE) return emptyList()
         val common = listOf(
             IndependentPlanStep("understand", "Understand the request", "Preserve the exact goal, language and constraints."),
             IndependentPlanStep("inspect", "Inspect available context", "Check existing state, permissions, sources and relevant memory.", setOf("understand")),
             IndependentPlanStep("plan", "Form a dependency-aware plan", "Define ordered work, risks and measurable acceptance criteria.", setOf("inspect"))
         )
-        val work = when (intent) {
-            IndependentIntent.CODING -> listOf(
-                IndependentPlanStep("implement", "Implement and integrate", "Reuse existing code and connect the complete capability to real entry points.", setOf("plan")),
-                IndependentPlanStep("review", "Review implementation", "Inspect edge cases, security, persistence, recovery and compatibility without running tests.", setOf("implement"))
-            )
-            IndependentIntent.RESEARCH, IndependentIntent.BROWSER -> listOf(
-                IndependentPlanStep("gather", "Gather evidence", "Use current trustworthy sources and preserve provenance.", setOf("plan")),
-                IndependentPlanStep("synthesize", "Analyze evidence", "Compare evidence, resolve contradictions and label unknowns.", setOf("gather"))
-            )
-            IndependentIntent.COMMUNICATION, IndependentIntent.FINANCE, IndependentIntent.DESTRUCTIVE_CHANGE, IndependentIntent.DEVICE_CONTROL -> listOf(
-                IndependentPlanStep("prepare", "Prepare reviewed action", "Resolve exact target, preview side effects and check authorization.", setOf("plan")),
-                IndependentPlanStep("authorize", "Obtain explicit approval", "Require separate user confirmation before consequential dispatch.", setOf("prepare")),
-                IndependentPlanStep("execute", "Execute through verified adapter", "Use typed allow-listed adapters and durable idempotency journal.", setOf("authorize")),
-                IndependentPlanStep("verify", "Verify the outcome", "Require fresh target-side evidence; never blindly replay uncertain actions.", setOf("execute"))
-            )
-            IndependentIntent.LEARNING -> listOf(
-                IndependentPlanStep("structure", "Structure learning content", "Adapt explanation and practice to language and learner level.", setOf("plan")),
-                IndependentPlanStep("review", "Review learning quality", "Separate sourced facts, interpretation and specialist-review requirements.", setOf("structure"))
-            )
-            else -> listOf(
-                IndependentPlanStep("produce", "Produce the requested result", "Create the requested artifact or answer within constraints.", setOf("plan")),
-                IndependentPlanStep("review", "Review the result", "Check completeness, clarity and unsupported claims.", setOf("produce"))
-            )
+        val completePlan = common.toMutableList()
+        var previousStep = "plan"
+        intents.forEach { intent ->
+            val stages = when (intent) {
+                IndependentIntent.CODING -> listOf(
+                    "implement" to ("Implement and integrate" to "Reuse existing code and connect the complete capability to real entry points."),
+                    "review" to ("Review implementation" to "Inspect edge cases, security, persistence, recovery and compatibility without running tests.")
+                )
+                IndependentIntent.RESEARCH, IndependentIntent.BROWSER -> listOf(
+                    "gather" to ("Gather evidence" to "Use current trustworthy sources and preserve provenance."),
+                    "synthesize" to ("Analyze evidence" to "Compare evidence, resolve contradictions and label unknowns.")
+                )
+                IndependentIntent.COMMUNICATION, IndependentIntent.FINANCE, IndependentIntent.DESTRUCTIVE_CHANGE, IndependentIntent.DEVICE_CONTROL -> listOf(
+                    "prepare" to ("Prepare reviewed action" to "Resolve exact target, preview side effects and check authorization."),
+                    "authorize" to ("Obtain explicit approval" to "Require separate user confirmation before consequential dispatch."),
+                    "execute" to ("Execute through verified adapter" to "Use typed allow-listed adapters and durable idempotency journal."),
+                    "verify" to ("Verify the outcome" to "Require fresh target-side evidence; never blindly replay uncertain actions.")
+                )
+                IndependentIntent.LEARNING -> listOf(
+                    "structure" to ("Structure learning content" to "Adapt explanation and practice to language and learner level."),
+                    "review" to ("Review learning quality" to "Separate sourced facts, interpretation and specialist-review requirements.")
+                )
+                else -> listOf(
+                    "produce" to ("Produce the requested result" to "Create the requested artifact or answer within constraints."),
+                    "review" to ("Review the result" to "Check completeness, clarity and unsupported claims.")
+                )
+            }
+            val prefix = intent.name.lowercase(Locale.ROOT)
+            var previousLocalId: String? = null
+            stages.forEach { stage ->
+                val id = prefix + "_" + stage.first
+                val dependency = previousLocalId?.let { setOf(it) } ?: setOf(previousStep)
+                completePlan += IndependentPlanStep(id, stage.second.first, stage.second.second, dependency)
+                previousLocalId = id
+            }
+            previousStep = previousLocalId ?: previousStep
         }
-        val completePlan = common + work
         validatePlan(completePlan)
         return completePlan
     }
@@ -199,24 +225,25 @@ object IndependentReasoningEngine {
         plan.forEach { visit(it.id) }
     }
 
-    private fun acceptanceCriteria(intent: IndependentIntent): List<String> = buildList {
+    private fun acceptanceCriteria(intents: List<IndependentIntent>): List<String> = buildList {
         add("Preserve the original request and every explicit constraint.")
         add("Never claim unsupported completion, external action or verification.")
-        when (intent) {
-            IndependentIntent.CODING -> {
-                add("Connect implementation to active application entry points; no unused scaffold.")
-                add("Preserve existing behavior, security gates and data formats or migrate deliberately.")
-                add("Finish coding before the separately requested final test phase.")
-            }
-            IndependentIntent.RESEARCH, IndependentIntent.BROWSER -> add("Time-sensitive claims have current source evidence and uncertainty is explicit.")
-            IndependentIntent.COMMUNICATION, IndependentIntent.FINANCE, IndependentIntent.DESTRUCTIVE_CHANGE, IndependentIntent.DEVICE_CONTROL -> {
-                add("Validate exact target and authorization before dispatch.")
-                add("Report side effects complete only with fresh target-side evidence.")
-            }
-            IndependentIntent.LEARNING -> add("Clearly distinguish facts, interpretations and unreviewed material.")
-            else -> add("The output directly satisfies the requested deliverable.")
+        if (IndependentIntent.CODING in intents) {
+            add("Connect implementation to active application entry points; no unused scaffold.")
+            add("Preserve existing behavior, security gates and data formats or migrate deliberately.")
+            add("Finish coding before the separately requested final test phase.")
         }
-    }
+        if (IndependentIntent.RESEARCH in intents || IndependentIntent.BROWSER in intents)
+            add("Time-sensitive claims have current source evidence and uncertainty is explicit.")
+        if (intents.any { it in setOf(IndependentIntent.COMMUNICATION, IndependentIntent.FINANCE, IndependentIntent.DESTRUCTIVE_CHANGE, IndependentIntent.DEVICE_CONTROL) }) {
+            add("Validate exact target and authorization before dispatch.")
+            add("Report side effects complete only with fresh target-side evidence.")
+        }
+        if (IndependentIntent.LEARNING in intents)
+            add("Clearly distinguish facts, interpretations and unreviewed material.")
+        if (intents.any { it in setOf(IndependentIntent.WRITING, IndependentIntent.FILES, IndependentIntent.GENERAL) })
+            add("The output directly satisfies the requested deliverable.")
+    }.distinct()
 
     private fun confidence(goal: String, intent: IndependentIntent, target: String?, clarification: String?): Double {
         var score = 0.52
