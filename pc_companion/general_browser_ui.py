@@ -15,7 +15,7 @@ _SENSITIVE = re.compile(
     r"invite|revoke|archive|refund|cancel|subscribe|unsubscribe|order|save|create|add|edit|update|"
     r"login|log in|sign in|place order|continue|next|ok|yes|done|finish|apply|complete|activate|enable|disable)\b|पासवर्ड|ओटीपी|कैप्चा|भुगतान|हटाएं|हटाओ|डिलीट|प्रकाशित|"
     r"डिप्लॉय|मर्ज|भेजो|भेजें|सबमिट|खरीद|अनुमति दें|स्वीकार|अस्वीकार|पुष्टि|शेयर|साझा|फॉलो|"
-    r"अनफॉलो|कमेंट|टिप्पणी|लाइक|बनाएं|जोड़ें|संपादित|अपडेट"
+    r"अनफॉलो|कमेंट|टिप्पणी|लाइक|बनाएं|जोड़ें|संपादित|अपडेट|जारी रखें|अगला|ठीक है|हाँ|पूरा करें|लागू करें|सक्रिय|बंद करें"
 )
 
 
