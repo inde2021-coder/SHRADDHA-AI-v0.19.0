@@ -17,6 +17,7 @@ class VercelManagementActivity : Activity() {
     private lateinit var projectName: EditText
     private lateinit var repositoryId: EditText
     private lateinit var gitBranch: EditText
+    private lateinit var deploymentId: EditText
     private lateinit var output: TextView
     private val api by lazy { VercelProjectOperator() }
 
@@ -44,9 +45,12 @@ class VercelManagementActivity : Activity() {
         projectName = field("Vercel project name")
         repositoryId = field("Connected GitHub repository numeric ID")
         gitBranch = field("Git branch")
+        deploymentId = field("Deployment ID (विस्तृत status देखने के लिए)")
         root.addView(token); root.addView(projectId)
         root.addView(button("Projects सूची देखें", ::loadProjects))
         root.addView(button("इस Project के Deployments देखें", ::loadDeployments))
+        root.addView(deploymentId)
+        root.addView(button("Deployment का पूरा विवरण देखें", ::inspectDeployment))
         root.addView(projectName); root.addView(repositoryId); root.addView(gitBranch)
         root.addView(button("Preview Deployment बनाएँ", ::confirmPreview))
         root.addView(button("Production Deployment बनाएँ", ::confirmProduction))
@@ -122,6 +126,12 @@ class VercelManagementActivity : Activity() {
         val id = projectId.text.toString().trim()
         if (id.isBlank()) { output.text = "Project ID आवश्यक है।"; return }
         runApi("Deployments") { credential -> api.listDeployments(credential, id) }
+    }
+
+    private fun inspectDeployment() {
+        val id = deploymentId.text.toString().trim()
+        if (id.isBlank()) { output.text = "Deployment ID आवश्यक है।"; return }
+        runApi("Deployment details") { credential -> api.inspectDeployment(credential, id) }
     }
 
     private fun confirmPreview() = confirmDeployment("preview", false)
