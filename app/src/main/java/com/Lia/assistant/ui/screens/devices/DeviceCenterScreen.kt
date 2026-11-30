@@ -53,6 +53,8 @@ import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import `in`.shraddha.ai.link.DeviceLinkManager
+import `in`.shraddha.ai.link.WorkflowProgressSnapshot
+import `in`.shraddha.ai.link.WorkflowSyncEnvelope
 import kotlinx.coroutines.launch
 
 private data class LinkedPeer(
@@ -99,6 +101,11 @@ fun DeviceCenterScreen(navController: NavController) {
     var taskDescription by remember { mutableStateOf("") }
     var taskSteps by remember { mutableStateOf("") }
     var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
+    var workflowProgress by remember { mutableStateOf(WorkflowProgressSnapshot.load(context)) }
+    val recoveryPrefs = remember(context) { context.getSharedPreferences("office_recovery_picker_v1", Context.MODE_PRIVATE) }
+    var recoveryPickerStatus by remember { mutableStateOf(recoveryPrefs.getString("status", "Recovery list अभी request नहीं की गई है।") ?: "Recovery list अभी request नहीं की गई है।") }
+    var pendingRecoveryActionId by remember { mutableStateOf(recoveryPrefs.getString("action_id", "").orEmpty()) }
+    var pendingRecoveryPeerId by remember { mutableStateOf(recoveryPrefs.getString("peer_id", "").orEmpty()) }
 
     DisposableEffect(context) {
         DeviceLinkManager.initialize(context)
@@ -107,9 +114,15 @@ fun DeviceCenterScreen(navController: NavController) {
                 status = message
                 if (message.contains("Secure relay connected", ignoreCase = true) ||
                     message.startsWith("Connected •")) connected = true
-                if (message.startsWith("Disconnected") ||
-                    message.startsWith("Relay error") ||
-                    message.contains("User disconnected", ignoreCase = true)) connected = false
+                if (message.startsWith("Disconnected") || message.startsWith("Relay error") || message.contains("User disconnected", ignoreCase = true)) {
+                    connected = false
+                    if (pendingRecoveryActionId.isNotBlank()) {
+                        recoveryPickerStatus = "Connection टूटने के कारण acknowledgement नहीं मिला। परिणाम अनिश्चित है; Windows PC पर recovery list जाँचें और बिना जाँच request दोबारा न भेजें।"
+                        recoveryPrefs.edit().remove("action_id").remove("peer_id").putString("status", recoveryPickerStatus).apply()
+                        pendingRecoveryActionId = ""
+                        pendingRecoveryPeerId = ""
+                    }
+                }
             }
         }
         DeviceLinkManager.onPeerMessage = { message ->
@@ -174,21 +187,118 @@ fun DeviceCenterScreen(navController: NavController) {
                             "Paired device ने task handoff अस्वीकार किया: " + message.optString("note").take(300)
                         }
                     }
-                    "remote_action_result" -> {
-                        val companionEvidenceReceived = message.optJSONObject("evidence") != null
-                        val outcome = message.optString("outcome").take(80)
-                        val retry = message.optBoolean("automatic_retry", false)
-                        val state = when {
-                            companionEvidenceReceived && outcome == "REVIEW_REQUIRED" ->
-                                "Companion evidence received • REVIEW REQUIRED • not independently verified"
-                            companionEvidenceReceived ->
-                                "Companion evidence received • not independently verified"
-                            message.optBoolean("ok") -> "Action result accepted"
-                            outcome == "UNCERTAIN_TIMEOUT" -> "Outcome unknown • inspect target app • do not resend"
-                            else -> "Failed / unverified; do not assume completion"
+                    "workflow_sync" -> {
+                        val sender = message.optString("fromDeviceId")
+                        val envelope = runCatching { WorkflowSyncEnvelope.parse(message.toString()) }.getOrNull()
+                        if (sender.isBlank() || !DeviceLinkManager.isE2ETrusted(sender) || envelope == null ||
+                            envelope.messageId != message.optString("requestId")) {
+                            status = "Untrusted or malformed workflow progress update ignored."
+                        } else {
+                            val next = runCatching { WorkflowProgressSnapshot.fromEnvelope(envelope) }.getOrNull()
+                            if (next != null && next.supersedes(workflowProgress)) {
+                                workflowProgress = next
+                                status = "Windows workflow update saved • ${next.completedSteps}/${next.totalSteps} steps • ${next.status}"
+                            }
                         }
-                        status = "$state • outcome: $outcome • automatic retry: $retry • " +
-                            message.optString("result").take(4000)
+                    }
+                    "remote_action_result" -> {
+                        val actionKind = message.optString("actionKind")
+                        val resultActionId = message.optString("actionId")
+                        val resultPeerId = message.optString("fromDeviceId")
+                        if (actionKind == "office_workflow_recoveries") {
+                            if (`in`.shraddha.ai.link.RecoveryPickerAckPolicy.matches(
+                                    pendingRecoveryActionId, pendingRecoveryPeerId, resultActionId, resultPeerId
+                                )) {
+                                val detail = message.optString("result").take(1200)
+                                if (message.optBoolean("ok", false) && RecoveryPickerPreviewPolicy.isFinalResponse(detail)) {
+                                    recoveryPickerStatus = RecoveryPickerPreviewPolicy.summarize(detail)
+                                    pendingRecoveryActionId = ""
+                                    pendingRecoveryPeerId = ""
+                                    recoveryPrefs.edit().remove("action_id").remove("peer_id")
+                                        .putString("status", recoveryPickerStatus).apply()
+                                } else if (message.optBoolean("ok", false)) {
+                                    recoveryPickerStatus = "Windows पर Recovery list खुल गई है। वहाँ workflow चुनें; चयनित preview आने तक प्रतीक्षा करें।"
+                                    recoveryPrefs.edit().putString("status", recoveryPickerStatus).apply()
+                                } else {
+                                    recoveryPickerStatus = "Windows recovery list नहीं खुली: $detail"
+                                    pendingRecoveryActionId = ""
+                                    pendingRecoveryPeerId = ""
+                                    recoveryPrefs.edit().remove("action_id").remove("peer_id")
+                                        .putString("status", recoveryPickerStatus).apply()
+                                }
+                                status = recoveryPickerStatus
+                            }
+                            return@post
+                        }
+                        val rawResult = message.optString("result")
+                        val browserResult = if (actionKind == "browser_workflow" && rawResult.startsWith("BROWSER_WORKFLOW:")) {
+                            runCatching { org.json.JSONObject(rawResult.removePrefix("BROWSER_WORKFLOW:")) }.getOrNull()
+                        } else null
+                        val officeResult = if (actionKind in setOf("office_workflow", "office_workflow_resume")) {
+                            runCatching { org.json.JSONObject(rawResult) }.getOrNull()
+                        } else null
+                        if (browserResult != null) {
+                            val browserStatus = browserResult.optString("status", "unknown")
+                            val completed = browserResult.optInt("completed_steps", browserResult.optInt("next_step", 0)).coerceIn(0, 30)
+                            val total = browserResult.optInt("total_steps", completed).coerceIn(completed, 30)
+                            val remaining = browserResult.optInt("remaining_steps", total - completed).coerceIn(0, 30)
+                            val outputs = browserResult.optJSONObject("outputs")
+                            val outputSummary = outputs?.let { values ->
+                                values.keys().asSequence().take(5).map { key ->
+                                    "$key: " + values.optString(key).take(100)
+                                }.joinToString(" • ")
+                            }.orEmpty()
+                            status = when (browserStatus) {
+                                "completed" -> "Windows browser workflow पूरा हुआ • $completed/$total steps complete"
+                                "paused" -> "Windows browser workflow review पर रुका • $completed/$total steps • $remaining बाकी • वही plan दोबारा भेजकर resume करें"
+                                "failed" -> "Windows browser workflow असफल हुआ • $completed/$total steps • $remaining बाकी • वही plan review करके resume करें"
+                                "cancelled" -> "Windows browser workflow cancel हुआ • $completed/$total steps"
+                                else -> "Windows browser workflow status: $browserStatus • $completed/$total steps"
+                            } + (if (outputSummary.isNotBlank()) " • Results: $outputSummary" else "") +
+                                (if (!message.optBoolean("ok", false)) " • Action completed नहीं माना गया" else "")
+                        } else if (officeResult != null) {
+                            val officeStatus = officeResult.optString("status", "unknown")
+                            val completed = officeResult.optInt("completed_steps", 0).coerceIn(0, 30)
+                            val total = officeResult.optInt("total_steps", completed).coerceIn(completed, 30)
+                            val remaining = officeResult.optInt("remaining_steps", (total - completed)).coerceIn(0, 30)
+                            val recoveryId = officeResult.optString("recovery_id").take(64)
+                            val nextStep = officeResult.optString("next_step").take(64)
+                            val recoverable = officeResult.optBoolean("recoverable", officeStatus == "interrupted")
+                            val outputs = officeResult.optJSONArray("outputs")
+                            val outputNames = buildList {
+                                if (outputs != null) {
+                                    for (index in 0 until minOf(outputs.length(), 8)) {
+                                        val item = outputs.optJSONObject(index) ?: continue
+                                        val name = item.optString("file_name").take(100)
+                                        if (name.isNotBlank()) add(name + if (item.optBoolean("verified")) " ✓" else " • verify pending")
+                                    }
+                                }
+                            }
+                            val detail = officeResult.optString("message", "").take(700)
+                            status = when (officeStatus) {
+                                "completed" -> "Windows Office workflow पूरा हुआ • $completed/$total steps complete • outputs verified"
+                                "interrupted" -> "Windows Office workflow रुका • $completed/$total steps पूरे • $remaining बाकी • Windows Recovery से resume करें"
+                                "cancelled" -> "Windows Office workflow cancel हुआ • $completed/$total steps पूरे • कोई completion claim नहीं"
+                                else -> "Windows Office workflow result received • status: $officeStatus • $completed/$total steps"
+                            } + (if (nextStep.isNotBlank()) " • अगला: $nextStep" else "") +
+                                (if (recoverable && recoveryId.isNotBlank()) " • Recovery ID: $recoveryId" else "") +
+                                (if (outputNames.isNotEmpty()) " • Outputs: " + outputNames.joinToString(", ") else "") +
+                                (if (detail.isNotBlank()) " • $detail" else "")
+                        } else {
+                            val companionEvidenceReceived = message.optJSONObject("evidence") != null
+                            val outcome = message.optString("outcome").take(80)
+                            val retry = message.optBoolean("automatic_retry", false)
+                            val state = when {
+                                companionEvidenceReceived && outcome == "REVIEW_REQUIRED" ->
+                                    "Companion evidence received • REVIEW REQUIRED • not independently verified"
+                                companionEvidenceReceived ->
+                                    "Companion evidence received • not independently verified"
+                                message.optBoolean("ok") -> "Action result accepted"
+                                outcome == "UNCERTAIN_TIMEOUT" -> "Outcome unknown • inspect target app • do not resend"
+                                else -> "Failed / unverified; do not assume completion"
+                            }
+                            status = "$state • outcome: $outcome • automatic retry: $retry • " + rawResult.take(4000)
+                        }
                     }
                     "control_mode" -> {
                         val granted = message.optBoolean("enabled",
@@ -357,6 +467,27 @@ fun DeviceCenterScreen(navController: NavController) {
         }
 
         NovaGlassCard {
+            Text("OFFICE RECOVERY PICKER", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(recoveryPickerStatus, color = colors.textSecondary, fontSize = 12.sp)
+            Text("फोन पर केवल सीमित recovery summary आती है। विस्तृत preview, document paths/content और retry/execute approval Windows PC पर ही रहते हैं।", color = colors.textTertiary, fontSize = 10.sp)
+        }
+
+        WorkflowProgressCard(
+            workflowProgress,
+            connected,
+            onResume = {
+                workflowProgress?.takeIf { it.recoverable }?.let { snapshot ->
+                    commandText = "office workflow resume ${snapshot.runId}"
+                    status = "Exact recovery ID command तैयार है। Send command दबाने पर Windows recovery preview खुलेगा; Windows local approval आवश्यक रहेगा।"
+                }
+            },
+            onOpenRecoveryList = {
+                commandText = "office workflow recoveries"
+                status = "Recovery list command तैयार है। Send command दबाने पर Windows पर local recovery list खुलेगी।"
+            }
+        )
+
+        NovaGlassCard {
             Text("PAIRED DEVICES", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             if (peers.isEmpty()) {
                 Text("No paired peer has been reported by the relay yet. Keep the companion open and refresh/reconnect.", color = colors.textSecondary, fontSize = 12.sp)
@@ -418,9 +549,25 @@ fun DeviceCenterScreen(navController: NavController) {
                         onClick = {
                             PcCommandInterpreter.parse(commandText).onSuccess { action ->
                                 busy = true
-                                val sent = DeviceLinkManager.sendAction(peer.id, action)
-                                status = if (sent) "Command सुरक्षित रूप से भेजा गया। PC पर approval/परिणाम देखें।"
-                                    else "Command नहीं भेजा गया। PC online और remote approval जाँचें।"
+                                val actionId = java.util.UUID.randomUUID().toString().replace("-", "")
+                                val isRecoveryList = action.optString("kind") == "office_workflow_recoveries"
+                                if (isRecoveryList) {
+                                    pendingRecoveryActionId = actionId
+                                    pendingRecoveryPeerId = peer.id
+                                    recoveryPickerStatus = "Windows PC को सुरक्षित request भेजी जा रही है…"
+                                    recoveryPrefs.edit().putString("action_id", actionId).putString("peer_id", peer.id).putString("status", recoveryPickerStatus).commit()
+                                }
+                                val sent = DeviceLinkManager.sendActionWithId(peer.id, actionId, action)
+                                if (!sent && isRecoveryList) {
+                                    pendingRecoveryActionId = ""
+                                    pendingRecoveryPeerId = ""
+                                    recoveryPickerStatus = "Request भेजने में विफल। Connection और trusted pairing जाँचें।"
+                                    recoveryPrefs.edit().remove("action_id").remove("peer_id").putString("status", recoveryPickerStatus).apply()
+                                }
+                                status = if (sent) {
+                                    if (isRecoveryList) "Recovery list request भेजी गई। Windows acknowledgement की प्रतीक्षा है।"
+                                    else "Command सुरक्षित रूप से भेजा गया। PC पर approval/परिणाम देखें।"
+                                } else "Command नहीं भेजा गया। PC online और remote approval जाँचें।"
                                 busy = false
                             }.onFailure { status = it.message ?: "यह command समझ नहीं आया।" }
                         },

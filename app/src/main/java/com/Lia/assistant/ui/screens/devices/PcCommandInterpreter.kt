@@ -1,16 +1,26 @@
 package com.Lia.assistant.ui.screens.devices
 
 import org.json.JSONObject
+import org.json.JSONArray
 
 /** Small, allow-listed Hindi/English command parser for the paired Windows companion. */
 object PcCommandInterpreter {
     private val secretPattern = Regex("(?i)\\b(password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|security code|verification code|captcha|secret key|recovery phrase)\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी")
 
+    private fun containsCredentialField(value: Any?): Boolean = when (value) {
+        is JSONObject -> value.keys().asSequence().any { key ->
+            key.lowercase() in setOf("token", "password", "passcode", "otp", "pin", "cvv", "cvc", "authorization", "secret", "secret_key", "api_key", "apikey", "recovery_phrase") ||
+                containsCredentialField(value.opt(key))
+        }
+        is JSONArray -> (0 until value.length()).any { containsCredentialField(value.opt(it)) }
+        else -> false
+    }
+
     fun parse(input: String): Result<JSONObject> = runCatching {
         val rawCommand = input.trim()
         val command = rawCommand.replace(Regex("\\s+"), " ")
         require(command.isNotBlank()) { "पहले command लिखें या बोलें।" }
-        require(rawCommand.length <= 8500) { "Command बहुत लंबा है।" }
+        require(rawCommand.length <= if (rawCommand.startsWith("browser workflow ", ignoreCase = true)) 40000 else 8500) { "Command बहुत लंबा है।" }
         val lower = command.lowercase()
         fun safeWorkflowText(value: String): String {
             val text = value.trim()
@@ -18,6 +28,138 @@ object PcCommandInterpreter {
                 "Credential, OTP, PIN या CAPTCHA सामग्री remote AKKPS command में नहीं भेजी जा सकती।"
             }
             return text
+        }
+
+        if (lower in setOf(
+                "office workflow recoveries", "office workflow recovery list",
+                "show recoverable office workflows", "list office recoveries",
+                "office recovery list", "ऑफिस रिकवरी सूची खोलो", "ऑफिस के रुके हुए workflow दिखाओ",
+                "रुके हुए ऑफिस workflow दिखाओ", "ऑफिस workflow रिकवरी खोलो"
+            )) {
+            return@runCatching JSONObject().put("kind", "office_workflow_recoveries")
+        }
+        val officeResumePrefix = "office workflow resume "
+        val officePrefix = "office workflow "
+        val websitePrefix = "website request "
+        if (rawCommand.startsWith(officeResumePrefix, ignoreCase = true)) {
+            val recoveryId = rawCommand.substring(officeResumePrefix.length).trim()
+            require(recoveryId.matches(Regex("[a-f0-9]{64}"))) { "Exact 64-character Office recovery ID आवश्यक है।" }
+            return@runCatching JSONObject().put("kind", "office_workflow_resume").put("recovery_id", recoveryId)
+        }
+        if (rawCommand.startsWith(officePrefix, ignoreCase = true)) {
+            val json = rawCommand.substring(officePrefix.length).trim()
+            val plan = JSONArray(json)
+            require(plan.length() in 1..30) { "Office workflow में 1–30 steps होने चाहिए।" }
+            val allowedOps = setOf("copy", "move", "rename", "pdf_to_text", "pdf_merge", "pdf_rotate_pages", "pdf_extract_pages", "docx_append", "docx_replace_text", "docx_create", "docx_format_paragraph", "docx_add_table", "docx_set_page_layout", "docx_set_header_footer", "xlsx_set_cell", "xlsx_append_row", "xlsx_create", "xlsx_set_formula", "xlsx_add_sheet", "xlsx_rename_sheet", "xlsx_format_range", "xlsx_configure_sheet", "xlsx_add_chart", "pptx_add_slide", "pptx_add_layout_slide", "pptx_replace_text", "pptx_create", "pptx_add_text_box", "pptx_add_table", "pptx_set_notes", "pptx_set_slide_background", "pptx_format_text", "pptx_add_image")
+            for (index in 0 until plan.length()) {
+                val step = plan.optJSONObject(index) ?: error("हर Office step JSON object होना चाहिए।")
+                require(step.optString("op") in allowedOps) { "Office operation अनुमति-प्राप्त नहीं है।" }
+            }
+            require(!containsCredentialField(plan)) { "Credential fields PC workflow में नहीं भेजे जा सकते।" }
+            return@runCatching JSONObject().put("kind", "office_workflow").put("plan_json", json)
+        }
+        val browserPrefix = "browser workflow "
+        if (rawCommand.startsWith(browserPrefix, ignoreCase = true)) {
+            val json = rawCommand.substring(browserPrefix.length).trim()
+            require(json.length in 2..40000) { "Browser workflow JSON 2–40,000 characters होना चाहिए।" }
+            val plan = JSONObject(json)
+            val keys = mutableSetOf<String>()
+            val iterator = plan.keys()
+            while (iterator.hasNext()) keys.add(iterator.next())
+            require(keys == setOf("hosts", "steps")) { "Browser plan में केवल hosts और steps होने चाहिए।" }
+            val hostsJson = plan.optJSONArray("hosts") ?: error("Approved website hosts की सूची आवश्यक है।")
+            require(hostsJson.length() in 1..12) { "1–12 website hosts approve करें।" }
+            val hosts = mutableSetOf<String>()
+            for (index in 0 until hostsJson.length()) {
+                val host = hostsJson.optString(index).lowercase().trimEnd('.')
+                require(host.matches(Regex("(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}")) && hosts.add(host)) {
+                    "Website host invalid या duplicate है।"
+                }
+            }
+            val steps = plan.optJSONArray("steps") ?: error("Ordered browser steps आवश्यक हैं।")
+            require(steps.length() in 1..30) { "Browser workflow में 1–30 steps होने चाहिए।" }
+            val backwardReference = Regex("^@step:([1-9][0-9]?)$")
+            for (index in 0 until steps.length()) {
+                val step = steps.optJSONObject(index) ?: error("हर browser step JSON object होना चाहिए।")
+                val op = step.optString("op")
+                val expected = when (op) {
+                    "navigate" -> setOf("op", "url")
+                    "inspect" -> setOf("op")
+                    "click" -> setOf("op", "text")
+                    "fill" -> setOf("op", "label", "value")
+                    "extract" -> setOf("op", "label")
+                    "extract_link" -> setOf("op", "text")
+                    "select" -> setOf("op", "label", "option")
+                    "wait_for" -> setOf("op", "text", "timeout_ms")
+                    else -> error("Browser operation allow-list में नहीं है।")
+                }
+                val actual = mutableSetOf<String>()
+                val stepKeys = step.keys()
+                while (stepKeys.hasNext()) actual.add(stepKeys.next())
+                require(actual == expected) { "Browser step में missing या अतिरिक्त fields हैं।" }
+                when (op) {
+                    "navigate" -> {
+                        val url = step.optString("url")
+                        val ref = backwardReference.matchEntire(url)
+                        if (ref != null) {
+                            require(ref.groupValues[1].toInt() <= index) { "केवल पिछले step का URL output उपयोग किया जा सकता है।" }
+                        } else {
+                            val uri = java.net.URI(url)
+                            val host = uri.host?.lowercase()?.trimEnd('.')
+                            require(uri.scheme == "https" && uri.userInfo == null && uri.port in setOf(-1, 443) &&
+                                host != null && host in hosts && url.length <= 2048) {
+                                "Navigation केवल approved host के credential-free HTTPS URL पर हो सकती है।"
+                            }
+                        }
+                    }
+                    "click", "extract", "extract_link", "wait_for" -> {
+                        val label = step.optString(if (op == "click" || op == "extract_link" || op == "wait_for") "text" else "label")
+                        require(label.isNotBlank() && label.length <= 160 && !secretPattern.containsMatchIn(label)) {
+                            "Empty, oversized या sensitive browser label रोका गया।"
+                        }
+                        if (op == "wait_for") require(step.optInt("timeout_ms", -1) in 250..15000) {
+                            "wait_for timeout 250–15,000 ms होना चाहिए।"
+                        }
+                    }
+                    "select" -> {
+                        val label = step.optString("label")
+                        val option = step.optString("option")
+                        require(label.isNotBlank() && option.isNotBlank() && label.length <= 160 &&
+                            option.length <= 160 && !secretPattern.containsMatchIn(label) &&
+                            !secretPattern.containsMatchIn(option)) {
+                            "Sensitive या invalid dropdown selection रोका गया।"
+                        }
+                    }
+                    "fill" -> {
+                        val label = step.optString("label")
+                        val value = step.optString("value")
+                        require(label.isNotBlank() && label.length <= 160 && !secretPattern.containsMatchIn(label) &&
+                            !secretPattern.containsMatchIn(value) &&
+                            !Regex("(?<![0-9])(?:[0-9][ -]?){5,}(?![0-9])").containsMatchIn(value) &&
+                            value.length <= 2000 && value.none { it.code < 32 && it.code != 9 && it.code != 10 }) {
+                            "Sensitive label या invalid browser field value रोकी गई।"
+                        }
+                        val ref = backwardReference.matchEntire(value)
+                        require(ref == null || ref.groupValues[1].toInt() <= index) {
+                            "केवल पिछले step का output fill में उपयोग किया जा सकता है।"
+                        }
+                    }
+                }
+                require(!containsCredentialField(step)) { "Credential field वाला browser step रोका गया।" }
+            }
+            require(steps.optJSONObject(0)?.optString("op") == "navigate") { "पहला browser step approved HTTPS navigation होना चाहिए।" }
+            require(!containsCredentialField(plan)) { "Browser plan में credential fields स्वीकार नहीं हैं।" }
+            return@runCatching JSONObject().put("kind", "browser_workflow").put("request_json", plan.toString())
+        }
+
+        if (rawCommand.startsWith(websitePrefix, ignoreCase = true)) {
+            val json = rawCommand.substring(websitePrefix.length).trim()
+            val request = JSONObject(json)
+            require(request.optString("provider") in setOf("github", "vercel")) { "Provider github या vercel होना चाहिए।" }
+            require(!secretPattern.containsMatchIn(json) && !Regex("(?i)token|authorization|api[_-]?key").containsMatchIn(json)) {
+                "Token, credential या secret request में शामिल नहीं हो सकता।"
+            }
+            return@runCatching JSONObject().put("kind", "website_operator").put("request_json", json)
         }
 
         val akkpsModules = mapOf(
