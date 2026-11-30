@@ -393,7 +393,27 @@ fun CadExportScreen(navController: NavController) {
                                         .onFailure { status = it.message ?: "Lock update failed." }
                                 }) { Text(if (item.locked) "Unlock" else "Lock") }
                             }
+                            var parentMenuOpen by remember(item.id) { mutableStateOf(false) }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box {
+                                    OutlinedButton(onClick = { parentMenuOpen = true }, enabled = !item.locked) { Text("Set parent") }
+                                    DropdownMenu(expanded = parentMenuOpen, onDismissRequest = { parentMenuOpen = false }) {
+                                        DropdownMenuItem(text = { Text("No parent (root)") }, onClick = {
+                                            CadSceneEditor.reparent(CadScene("Scene", sceneObjects.toList(), selectedObjectId), item.id, null)
+                                                .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects) }
+                                                .onFailure { status = it.message ?: "Reparent failed." }
+                                            parentMenuOpen = false
+                                        })
+                                        sceneObjects.filter { it.id != item.id }.forEach { candidate ->
+                                            DropdownMenuItem(text = { Text(candidate.name) }, onClick = {
+                                                CadSceneEditor.reparent(CadScene("Scene", sceneObjects.toList(), selectedObjectId), item.id, candidate.id)
+                                                    .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects) }
+                                                    .onFailure { status = it.message ?: "Reparent failed." }
+                                                parentMenuOpen = false
+                                            })
+                                        }
+                                    }
+                                }
                                 OutlinedButton(onClick = { removeObject(item.id) }) { Text("Delete") }
                             }
                         }
