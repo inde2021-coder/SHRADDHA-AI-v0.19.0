@@ -8,8 +8,10 @@ from tkinter import filedialog, messagebox, ttk
 
 try:
     from .approved_file_workflows import ApprovedWindowsFileWorkflow
+    from .workflow_command_planner import plan_workflow_commands
 except ImportError:
     from approved_file_workflows import ApprovedWindowsFileWorkflow
+    from workflow_command_planner import plan_workflow_commands
 
 
 EXAMPLE = [
@@ -46,7 +48,12 @@ class ApprovedFileWorkflowWindow:
         folder_row.pack(fill="x")
         ttk.Entry(folder_row, textvariable=self.folder).pack(side="left", fill="x", expand=True)
         ttk.Button(folder_row, text="Root Folder चुनें", command=self.choose_folder).pack(side="left", padx=5)
-        ttk.Label(outer, text="Workflow JSON (अधिकतम 12 steps):").pack(anchor="w", pady=(10, 4))
+        ttk.Label(outer, text="सामान्य हिंदी / English निर्देश (हर लाइन में एक काम, अधिकतम 12):").pack(anchor="w", pady=(10, 4))
+        self.natural = tk.Text(outer, height=4, wrap="word")
+        self.natural.pack(fill="x")
+        self.natural.insert("1.0", "फाइल पढ़ो Notes/todo.md\\ncopy file Reports/monthly.csv to Archive/monthly-copy.csv\\nफोल्डर बनाओ Reports/Reviewed")
+        ttk.Button(outer, text="निर्देश से योजना बनाएँ", command=self.plan_natural).pack(anchor="w", pady=(5, 8))
+        ttk.Label(outer, text="Advanced Workflow JSON (अधिकतम 12 steps):").pack(anchor="w", pady=(4, 4))
         self.plan = tk.Text(outer, height=13, wrap="word")
         self.plan.pack(fill="x")
         self.plan.insert("1.0", json.dumps(EXAMPLE, ensure_ascii=False, indent=2))
@@ -60,6 +67,18 @@ class ApprovedFileWorkflowWindow:
         self.output.insert("end", "Supported: read_text, read_document, create_text, create_document, copy_file, move_file, rename_file, make_directory\n")
         self.output.insert("end", "Paths must be relative to the selected root. Existing files are never overwritten. PDF/DOCX/XLSX read and create are supported.\n")
         self.root.protocol("WM_DELETE_WINDOW", self.root.destroy)
+
+    def plan_natural(self):
+        try:
+            result = plan_workflow_commands(self.natural.get("1.0", "end"))
+            self.plan.delete("1.0", "end")
+            self.plan.insert("1.0", json.dumps(result["steps"], ensure_ascii=False, indent=2))
+            self.status.set(f"{result['count']} निर्देशों की योजना बनी। अब Preview Workflow दबाएँ; अभी कोई काम नहीं हुआ।")
+            self._show(result)
+        except Exception as exc:
+            self.approval_token = None
+            self.workflow = None
+            messagebox.showerror("निर्देश स्पष्ट नहीं हैं", str(exc), parent=self.root)
 
     def choose_folder(self):
         selected = filedialog.askdirectory(parent=self.root, title="Select one approved workflow folder")
