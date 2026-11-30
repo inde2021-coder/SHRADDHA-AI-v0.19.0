@@ -206,6 +206,18 @@ def parse_android_command(raw):
         return {"kind": "type", "text": text}
     if lower in {"read page", "read current page", "read website", "extract page text", "वेबपेज पढ़ो", "वेबसाइट पढ़ो", "पेज का टेक्स्ट निकालो", "इस पेज को पढ़ो"}:
         return {"kind": "browser_read"}
+    topic_aliases = {
+        "price": ("price", "prices", "cost", "amount", "कीमत", "दाम", "मूल्य", "रेट"),
+        "date": ("date", "dates", "deadline", "तारीख", "दिनांक", "अंतिम तिथि"),
+        "contact": ("contact", "email", "phone", "mobile", "संपर्क", "ईमेल", "फोन", "मोबाइल"),
+        "links": ("links", "link", "लिंक", "कड़ियां"),
+        "headings": ("headings", "titles", "शीर्षक", "हेडिंग"),
+    }
+    if re.search(r"(?:extract|find|get|निकालो|बताओ|ढूंढो|खोजो)", lower):
+        requested = [topic for topic, aliases in topic_aliases.items()
+                     if any(alias in lower for alias in aliases)]
+        if requested:
+            return {"kind": "browser_extract", "topics": requested}
     if lower in {
         "read screen", "read this screen", "screen ocr", "ocr",
         "स्क्रीन पढ़ो", "स्क्रीन का टेक्स्ट पढ़ो", "स्क्रीन से टेक्स्ट निकालो",
