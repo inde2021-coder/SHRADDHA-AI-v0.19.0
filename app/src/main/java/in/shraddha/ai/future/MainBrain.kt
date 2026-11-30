@@ -84,8 +84,23 @@ class MainBrain(
                 ).trim()
                 require(answer.isNotBlank()) { "The local model returned an empty response." }
                 val review = IndependentSelfCorrectionEngine.review(analysis, answer)
-                if (review.status == IndependentReviewStatus.CLEAR) answer
-                else answer + "\\n\\nIndependent local self-correction: " + review.correctionInstruction
+                if (review.status == IndependentReviewStatus.CLEAR) {
+                    answer
+                } else {
+                    val correctionPrompt = buildString {
+                        appendLine("REVISE THE PREVIOUS ANSWER ONCE. Do not perform actions or invent evidence.")
+                        appendLine("USER GOAL: " + goal.take(2_500))
+                        appendLine("PREVIOUS ANSWER: " + answer.take(3_000))
+                        appendLine("INDEPENDENT REVIEW: " + review.correctionInstruction)
+                        appendLine("Return a corrected answer and clearly mark anything still unverified.")
+                    }.take(6_000)
+                    val revised = `in`.shraddha.ai.brain.LocalOfflineLlm.generate(
+                        context.applicationContext, model.absolutePath, correctionPrompt, backendPreference
+                    ).trim().ifBlank { answer }
+                    val finalReview = IndependentSelfCorrectionEngine.review(analysis, revised)
+                    if (finalReview.status == IndependentReviewStatus.CLEAR) revised
+                    else revised + "\\n\\nIndependent local self-correction remains unresolved: " + finalReview.correctionInstruction
+                }
             }
         }
 
