@@ -288,6 +288,26 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
                 title = page.title()[:200]
                 if sensitive.search(title) or sensitive.search(page.url):
                     raise PermissionError("Browser automation is blocked on sign-in, payment or credential pages")
+                if operation == "instagram_share_story":
+                    parsed = urlparse(page.url)
+                    if parsed.hostname not in {"instagram.com", "www.instagram.com"} or not re.fullmatch(r"/(?:p|reel)/[A-Za-z0-9_-]+/?", parsed.path):
+                        raise PermissionError("Story sharing is limited to one explicit Instagram post/reel URL")
+                    share_button = page.get_by_role("button", name="Share", exact=True)
+                    if share_button.count() != 1:
+                        raise RuntimeError("Could not identify one unambiguous Share control")
+                    share_button.click(timeout=10000)
+                    add_story = page.get_by_text(re.compile(r"^Add to (your )?story$", re.I), exact=True)
+                    if add_story.count() != 1:
+                        raise RuntimeError("Instagram did not show one unambiguous Add to story option")
+                    add_story.click(timeout=10000)
+                    final_share = page.get_by_role("button", name=re.compile(r"^Share$", re.I), exact=True)
+                    if final_share.count() != 1:
+                        raise RuntimeError("Instagram story composer did not show one unambiguous Share button")
+                    final_share.click(timeout=10000)
+                    confirmation = page.get_by_text(re.compile(r"(added to your story|shared to your story)", re.I))
+                    confirmation.first.wait_for(state="visible", timeout=15000)
+                    return AdapterResult("Shared the explicit Instagram post to the connected account's story",
+                                         f"url={page.url[:500]}; confirmation=story_share_visible", True)
                 if operation == "instagram_like":
                     parsed = urlparse(page.url)
                     if parsed.hostname not in {"instagram.com", "www.instagram.com"} or not re.fullmatch(r"/(?:p|reel)/[A-Za-z0-9_-]+/?", parsed.path):
@@ -423,6 +443,7 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
 
     dispatcher.register("browser.open_url", open_url)
     dispatcher.register("instagram.like_post", lambda step: browser_action(step, "instagram_like"))
+    dispatcher.register("instagram.share_to_story", lambda step: browser_action(step, "instagram_share_story"))
     dispatcher.register("browser.login_setup", browser_login_setup)
     dispatcher.register("browser.read_page", lambda step: browser_action(step, "read"))
     dispatcher.register("browser.click_text", lambda step: browser_action(step, "click"))
