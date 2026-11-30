@@ -97,6 +97,7 @@ jobs:
       - name: Python companion tests
         if: hashFiles('pc_companion/tests') != '' || hashFiles('desktop-companion/shraddha-pc-companion') != ''
         run: |
+          python -m pip install --disable-pip-version-check 'cryptography>=44,<47'
           if [ -d pc_companion/tests ]; then
             python -m unittest discover -s pc_companion/tests -p 'test_*.py' -v
           fi
