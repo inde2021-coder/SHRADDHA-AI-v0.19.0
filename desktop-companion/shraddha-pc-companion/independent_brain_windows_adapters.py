@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Mapping
 from urllib.parse import urlparse
 
-from independent_brain_dispatch import AdapterResult, WindowsCapabilityDispatcher
+from independent_brain_dispatch import AdapterResult, CapabilityNotConfigured, WindowsCapabilityDispatcher
 
 
 _ALLOWED_EXTENSIONS = {
@@ -194,7 +194,7 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher) -> None:
         try:
             from playwright.sync_api import sync_playwright
         except ImportError as exc:
-            raise RuntimeError("Install browser automation pack: py -m pip install -r requirements-browser.txt") from exc
+            raise CapabilityNotConfigured("Install browser automation pack: py -m pip install -r requirements-browser.txt") from exc
         local_root = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
         profile = local_root / "ShraddhaAI" / "BrowserProfile"
         profile.mkdir(parents=True, exist_ok=True)
