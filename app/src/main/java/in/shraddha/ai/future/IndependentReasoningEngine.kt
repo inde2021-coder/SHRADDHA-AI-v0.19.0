@@ -265,9 +265,12 @@ object IndependentReasoningEngine {
         val lower = text.lowercase(Locale.ROOT)
         if (listOf("अस्ति", "भवति", "कुरु", "प्रेषय", "अध्यापय", "अन्वेषय", "नमः", "तत्", "एव").any(lower::contains))
             return IndependentLanguage.SANSKRIT
-        if (listOf("आहे", "आहात", "माझे", "तुम्ही", "पाठवा", "सांगा", "काढा", "कृपया", "मला").any(lower::contains))
+        if (listOf("आहे", "आहात", "माझे", "तुम्ही", "पाठवा", "सांगा", "काढा", "मला").any(lower::contains))
             return IndependentLanguage.MARATHI
-        return IndependentLanguage.HINDI
+        if (listOf("है", "हैं", "करो", "मुझे", "आप", "क्या", "कृपया", "करना", "कहाँ", "कब", "चाहिए", "नहीं", "मेरे", "मेरा", "होगा", "बताओ").any(lower::contains))
+            return IndependentLanguage.HINDI
+        // Do not label ambiguous Devanagari or Pawari as Hindi without verified language evidence.
+        return IndependentLanguage.UNKNOWN
     }
 
     private fun confidence(goal: String, intent: IndependentIntent, target: String?, clarification: String?): Double {
