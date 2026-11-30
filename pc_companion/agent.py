@@ -37,6 +37,10 @@ except ImportError:  # Running agent.py directly from the companion folder.
     from control_session import control_grant_is_valid
 from command_parser import parse_android_command, parse_android_command_plan
 try:
+    from .workflow_journal import RemoteWorkflowJournal
+except ImportError:
+    from workflow_journal import RemoteWorkflowJournal
+try:
     from .language_lab import LanguageLabDialog
 except ImportError:  # Running agent.py directly from the companion folder.
     from language_lab import LanguageLabDialog
@@ -108,6 +112,8 @@ class PcCompanionApp:
         self.seen_remote_actions = {}
         self.pending_remote_plans = {}
         self.active_remote_plan_peers = {}
+        self.remote_workflow_journal = RemoteWorkflowJournal(CONFIG_PATH.parent / "remote-workflows.json")
+        self.recovered_remote_workflows = self.remote_workflow_journal.recover()
         self.seen_translation_requests = {}
         self.translation_runtime = None
         self.translation_runtime_lock = threading.Lock()
@@ -903,7 +909,14 @@ class PcCompanionApp:
         if peer_id in self.active_remote_plan_peers:
             self.status_var.set("A workflow is already active for this Android device. Wait for it to finish before starting another.")
             return
-        plan_state = {"actions": actions, "next_index": 0, "total": len(actions), "peer_id": peer_id}
+        workflow_id = __import__("secrets").token_urlsafe(18).replace("-", "_")
+        plan_state = {"actions": actions, "next_index": 0, "total": len(actions), "peer_id": peer_id,
+                      "workflow_id": workflow_id}
+        try:
+            self.remote_workflow_journal.checkpoint(workflow_id, peer_id, "running", 0, len(actions), False)
+        except Exception as exc:
+            self.status_var.set(f"Workflow not started: recovery journal could not be saved ({str(exc)[:100]}).")
+            return
         self.active_remote_plan_peers[peer_id] = plan_state
         self._send_next_remote_plan_step(plan_state)
 
@@ -955,6 +968,15 @@ class PcCompanionApp:
         action = plan_state["actions"][index]
         action_id = secrets.token_urlsafe(18).replace("-", "_")
         plan_state["in_flight_action_id"] = action_id
+        try:
+            self.remote_workflow_journal.checkpoint(
+                plan_state["workflow_id"], peer_id, "running", index, plan_state["total"], True
+            )
+        except Exception as exc:
+            plan_state["in_flight_action_id"] = None
+            self.active_remote_plan_peers.pop(peer_id, None)
+            self.status_var.set(f"Workflow stopped: could not persist step checkpoint ({str(exc)[:100]}).")
+            return
         self.pending_remote_plans[action_id] = plan_state
         sent = self._send_e2e_message(peer_id, "remote_action", action, action_id, action["kind"])
         if not sent:
