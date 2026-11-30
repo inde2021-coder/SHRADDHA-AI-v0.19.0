@@ -64,6 +64,19 @@ Set model paths locally before starting the companion (never paste private model
 
 The optional lab's Python unit tests are included in the PC test suite. A successful unit test does not prove that a user's GPU, model files, microphone or speaker produce acceptable inference; validate each installed model locally before relying on it.
 
+## General browser reader
+
+The Windows companion includes an optional **Browser Reader** for user-directed, read-only browsing:
+
+- Open a public HTTPS URL or search the web in a visible Microsoft Edge window.
+- Extract the page title, headings, visible text and public links for review.
+- Use a separate persistent local browser profile; the user can sign in manually in Edge if needed.
+- Do not read form values, fill forms, click controls, upload files or submit records.
+- Block non-HTTPS destinations, private/local network hosts, non-standard ports and visible login/security input pages.
+- Redact credential-labelled lines and long number sequences from extracted page text.
+
+This is a read-only browser assistant, not a general website automation or account-action tool. GitHub/Vercel changes, publishing and other state-changing operations still require their own explicitly reviewed workflows.
+
 ## PC hardware agent
 
 The Windows companion includes a separate, allowlisted hardware adapter:
