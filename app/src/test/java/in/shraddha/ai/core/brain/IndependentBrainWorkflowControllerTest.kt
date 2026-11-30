@@ -87,6 +87,40 @@ class IndependentBrainWorkflowControllerTest {
         assertEquals("write-document", approvedAgain.readyStep!!.id)
     }
 
+    @Test fun neverStartedDependentStepCannotBeManuallyMarkedComplete() {
+        val (controller, journal, plan) = fixture()
+        val later = plan.steps.single().copy(
+            id = "later-step",
+            capability = "office.word.read",
+            approval = ApprovalPolicy.AUTO,
+            dependsOn = setOf("write-document"),
+            idempotencyKey = "c".repeat(64)
+        )
+        journal.save(TaskJournalEntry(
+            plan.copy(steps = plan.steps + later),
+            TaskStatus.WAITING_APPROVAL,
+            emptyMap(),
+            1_700_000_000_000L
+        ))
+        controller.approve(plan.id, setOf("write-document"), explicitlyConfirmed = true)
+        controller.recordResult(plan.id, "write-document", "uncertain adapter result",
+            object : OutcomeVerifier {
+                override fun verify(step: TaskStep, rawResult: String) =
+                    Verification(false, "Outcome uncertain", null)
+            })
+
+        try {
+            controller.reconcileInterrupted(
+                plan.id, "later-step", observedCompleted = true,
+                evidence = "This dependent step was never dispatched.",
+                explicitlyConfirmed = true
+            )
+            throw AssertionError("An unstarted step must not be reconciled as completed")
+        } catch (_: IllegalArgumentException) {
+            // Expected: only a step carrying a NEEDS_REVIEW receipt can be reconciled.
+        }
+    }
+
     @Test fun uncertainReceiptCannotBeResumedWithoutTargetSideReconciliation() {
         val (controller, _, plan) = fixture()
         controller.approve(plan.id, setOf("write-document"), explicitlyConfirmed = true)
