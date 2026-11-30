@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, list_safe_files, read_safe_text_file, write_safe_text_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame
+from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, list_safe_files, read_safe_text_file, write_safe_text_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, PcActionJournal
 
 
 class RemoteInputWindowSafetyTests(unittest.TestCase):
@@ -160,6 +160,43 @@ class DeviceE2ECryptoTests(unittest.TestCase):
             alice.derive_peer_key("%%%invalid%%%", "session-1", "a", "b")
         with self.assertRaises(ValueError):
             DeviceE2ECrypto.encrypt(b"x" * 31, b"hello", b"aad")
+
+
+class PcActionJournalTests(unittest.TestCase):
+    def test_action_id_claim_survives_process_restart_and_completed_action_cannot_replay(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "pc-actions.sqlite3"
+            first_process = PcActionJournal(path)
+            self.assertTrue(first_process.claim("android-device-1", "action_1234567890", "click_text"))
+            self.assertEqual(
+                first_process.get("android-device-1", "action_1234567890")["state"],
+                "running"
+            )
+
+            restarted_process = PcActionJournal(path)
+            self.assertFalse(restarted_process.claim("android-device-1", "action_1234567890", "click_text"))
+            self.assertTrue(restarted_process.finish(
+                "android-device-1", "action_1234567890", "verified_click"
+            ))
+            self.assertFalse(restarted_process.claim("android-device-1", "action_1234567890", "click_text"))
+            self.assertEqual(
+                restarted_process.get("android-device-1", "action_1234567890")["outcome_code"],
+                "verified_click"
+            )
+
+    def test_action_id_is_scoped_to_sender_and_invalid_ids_are_rejected(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            journal = PcActionJournal(Path(folder) / "pc-actions.sqlite3")
+            self.assertTrue(journal.claim("android-device-1", "action_1234567890", "open_app"))
+            self.assertTrue(journal.claim("android-device-2", "action_1234567890", "open_app"))
+            self.assertFalse(journal.claim("android-device-1", "bad-id", "open_app"))
+            self.assertFalse(journal.claim("android-device-1", "action_1234567891", ""))
+            self.assertFalse(journal.finish("android-device-1", "missing_action_123456", "done"))
+            self.assertFalse(journal.finish("android-device-1", "action_1234567890", "x" * 161))
 
 
 class PcCompanionPolicyTests(unittest.TestCase):
