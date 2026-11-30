@@ -29,7 +29,8 @@ object PcCommandInterpreter {
         val sensitiveKeys = setOf("token", "access_token", "refresh_token", "id_token", "api_key",
             "apikey", "client_secret", "secret", "password", "passcode", "otp", "code",
             "auth", "authorization", "session", "sessionid", "signature", "sig")
-        val queryKeys = uri.rawQuery.orEmpty().split("&").filter { it.isNotBlank() }
+        val queryKeys = (uri.rawQuery.orEmpty() + "&" + uri.rawFragment.orEmpty())
+            .split("&").filter { it.isNotBlank() }
             .map { URLDecoder.decode(it.substringBefore("="), StandardCharsets.UTF_8.name()).lowercase() }
         require(queryKeys.none { it in sensitiveKeys }) {
             "URL में credential/session parameter है। Website को बिना token के खोलकर manually sign in करें।"
