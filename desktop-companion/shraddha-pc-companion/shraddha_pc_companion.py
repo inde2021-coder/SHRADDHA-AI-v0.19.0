@@ -37,11 +37,14 @@ def get_brain_workflow():
         _BRAIN_WORKFLOW = WindowsBrainWorkflow(DpapiStore(journal_path))
     return _BRAIN_WORKFLOW
 
-def get_brain_dispatcher():
-    """Create a typed adapter registry; no capability is executable until explicitly registered."""
+def get_brain_dispatcher(file_root: str = ""):
+    """Create the typed registry with bounded built-in browser and approved-folder adapters."""
     global _BRAIN_DISPATCHER
     if _BRAIN_DISPATCHER is None:
-        _BRAIN_DISPATCHER = WindowsCapabilityDispatcher(get_brain_workflow())
+        from independent_brain_windows_adapters import register_builtin_windows_adapters
+        dispatcher = WindowsCapabilityDispatcher(get_brain_workflow())
+        register_builtin_windows_adapters(dispatcher, file_root)
+        _BRAIN_DISPATCHER = dispatcher
     return _BRAIN_DISPATCHER
 
 SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure", re.I)
@@ -1528,7 +1531,7 @@ async def run_once(args) -> None:
                                         workflow_status = str(snapshot.get("status", "RUNNING"))
                             ready = snapshot.get("ready_step")
                             if ready:
-                                dispatcher = get_brain_dispatcher()
+                                dispatcher = get_brain_dispatcher(args.file_root)
                                 capability = str(ready.get("capability", ""))
                                 if capability not in dispatcher.available_capabilities():
                                     workflow_note = (
