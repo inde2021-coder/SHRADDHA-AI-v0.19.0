@@ -3,8 +3,9 @@ package `in`.shraddha.ai.operator.website
 /** Prevents authentication and verification controls from entering AI-visible Runner inventory. */
 internal object AkkpsSensitiveFieldPolicy {
     private val sensitiveLabel = Regex(
-        "(?i)\\b(password|passcode|otp|one.?time|pin|cvv|cvc|captcha|verification|security.?code|secret.?key|recovery.?phrase)\\b|" +
-            "पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|गुप्त कुंजी|सत्यापन कोड"
+        "(?i)\\b(password|passcode|otp|one.?time|pin|cvv|cvc|captcha|verification|security.?code|secret.?key|recovery.?phrase|bank|payment|upi|account|card|wallet)\\b|" +
+            "पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|गुप्त कुंजी|सत्यापन कोड|" +
+            "बैंक|बँक|भुगतान|पेमेंट|भरणा|यूपीआई|खाता|खाते|कार्ड|वॉलेट"
     )
     private val sensitiveTypes = setOf("password", "hidden", "file")
 
