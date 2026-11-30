@@ -203,3 +203,12 @@ When the paired PC has explicitly enabled remote control, the Android Device Uni
 - **Code assistant:** uses only the configured local GGUF model (--offline-model); it does not silently switch to a cloud provider.
 
 These are bounded desktop actions, not unrestricted remote administration. App launch success is reported as a launch request, not proof that the app finished loading. Screenshot capture and OCR operate on the active window only. Display brightness depends on compatible hardware and the optional screen_brightness_control package. Web search depends on the external search service being reachable. The Android UI exposes the supported actions, but a real paired Windows PC test is still required before describing end-to-end operation as production verified.
+
+
+## Independent Brain workflow handoff (Android → Windows)
+
+The Device Center can send a versioned Shraddha Independent Brain plan over the already paired, mutually fingerprint-verified E2E channel. The Windows companion validates the plan, stores its workflow journal using Windows DPAPI under the current user's Local AppData, and enforces dependency order, exact-step approval, pause/resume/stop and interrupted-run recovery.
+
+The companion asks the PC owner to accept the handoff and separately confirm any non-AUTO steps. Approval only makes the next typed step eligible; this handoff handler does not execute shell commands or arbitrary plan text. A Windows Operator adapter must map an allow-listed capability to a typed local action, perform its own per-action confirmation, and report evidence before the workflow can advance. Interrupted RUNNING workflows become NEEDS_REVIEW and are never replayed automatically.
+
+The Android and Windows protocol schema is version 1. Keep independent_brain_protocol.py synchronized with app/src/main/java/in/shraddha/ai/core/brain/BrainInteropProtocol.kt. DPAPI is required; the Windows workflow store refuses plaintext fallback.
