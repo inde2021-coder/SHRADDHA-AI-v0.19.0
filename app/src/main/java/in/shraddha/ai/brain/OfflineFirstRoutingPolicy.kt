@@ -32,8 +32,10 @@ object OfflineFirstRoutingPolicy {
     )
 
     fun choose(task: TaskKind, state: Availability): Decision {
+        // External actions may be handled by an already-trained local skill or
+        // an on-device app adapter. Only tasks that intrinsically require fresh
+        // network data or a cloud-only specialist bypass local deterministic skills.
         val specialOnlineTask = task == TaskKind.LIVE_INFORMATION ||
-            task == TaskKind.EXTERNAL_SERVICE_ACTION ||
             task == TaskKind.CLOUD_ONLY_SPECIALIST
 
         if (!specialOnlineTask && state.deterministicSkillAvailable) {
