@@ -19,6 +19,10 @@ class CapabilityNotConfigured(RuntimeError):
     """An adapter exists but its optional local provider/configuration is unavailable."""
 
 
+class StepDeclined(RuntimeError):
+    """The local operator explicitly declined an action before it was performed."""
+
+
 CapabilityHandler = Callable[[Mapping[str, object]], AdapterResult]
 
 class WindowsCapabilityDispatcher:
@@ -73,6 +77,9 @@ class WindowsCapabilityDispatcher:
                     "verified": bool(result.verified), "snapshot": snapshot}
         except CapabilityNotConfigured as exc:
             return {"status": "CAPABILITY_UNAVAILABLE", "step_id": exact_step_id,
+                    "message": str(exc)[:300], "automatic_retry": False}
+        except StepDeclined as exc:
+            return {"status": "STEP_DECLINED", "step_id": exact_step_id,
                     "message": str(exc)[:300], "automatic_retry": False}
         except Exception as exc:
             # Handler outcome may be uncertain after an exception. Never auto-replay it.
