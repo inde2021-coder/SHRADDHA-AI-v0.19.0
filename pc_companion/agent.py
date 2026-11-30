@@ -1659,10 +1659,36 @@ class PcCompanionApp:
                     completed = outcome.get("completed_steps", 0)
                     if type(completed) is not int or not 0 <= completed <= 30:
                         completed = 0
+                    total_steps = outcome.get("total_steps", completed)
+                    if type(total_steps) is not int or not completed <= total_steps <= 30:
+                        total_steps = completed
+                    remaining = outcome.get("remaining_steps", max(0, total_steps - completed))
+                    if type(remaining) is not int or not 0 <= remaining <= 30:
+                        remaining = max(0, total_steps - completed)
+                    recovery_id_value = str(outcome.get("recovery_id", ""))[:64]
                     summary = {
+                        "schema_version": 2,
                         "status": status,
+                        "run_id": str(outcome.get("run_id", recovery_id_value))[:64],
                         "completed_steps": completed,
-                        "recovery_id": str(outcome.get("recovery_id", ""))[:64],
+                        "total_steps": total_steps,
+                        "remaining_steps": remaining,
+                        "next_step": str(outcome.get("next_step", ""))[:64] or None,
+                        "active_step": outcome.get("active_step") if type(outcome.get("active_step")) is int else None,
+                        "recovery_id": recovery_id_value,
+                        "recoverable": bool(outcome.get("recoverable", status == "interrupted")),
+                        "outputs": [
+                            {
+                                "step": item.get("step"),
+                                "operation": str(item.get("operation", ""))[:48],
+                                "file_name": Path(str(item.get("output", ""))).name[:180],
+                                "verified": item.get("verified") is True,
+                                "format": str(item.get("verification", {}).get("format", ""))[:16]
+                                if isinstance(item.get("verification"), dict) else "",
+                            }
+                            for item in outcome.get("results", [])[:30]
+                            if isinstance(item, dict)
+                        ],
                         "message": str(outcome.get("message", ""))[:900],
                     }
                     if status == "interrupted":
