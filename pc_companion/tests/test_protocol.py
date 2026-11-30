@@ -80,7 +80,11 @@ class ProtocolTests(unittest.TestCase):
             "o\u200btp 123456",
             "o t p 123456",
             "p a s s w o r d example",
-            "U P I PIN 1234"
+            "U P I PIN 1234",
+            "बँक खाते 123456",
+            "पेमेंट PIN 1234",
+            "कार्ड नंबर 4111111111111111",
+            "वॉलेट सत्यापन कोड"
         ):
             self.assertIsNone(validate_remote_action({"kind": "type", "text": text}))
 
