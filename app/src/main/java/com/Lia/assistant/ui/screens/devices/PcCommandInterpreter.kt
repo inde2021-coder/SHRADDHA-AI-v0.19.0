@@ -27,7 +27,7 @@ object PcCommandInterpreter {
             val json = rawCommand.substring(officePrefix.length).trim()
             val plan = JSONArray(json)
             require(plan.length() in 1..12) { "Office workflow में 1–12 steps होने चाहिए।" }
-            val allowedOps = setOf("copy", "move", "rename", "pdf_to_text", "pdf_merge", "pdf_rotate_pages", "docx_append", "docx_replace_text", "xlsx_set_cell", "xlsx_append_row", "pptx_add_slide", "pptx_replace_text")
+            val allowedOps = setOf("copy", "move", "rename", "pdf_to_text", "pdf_merge", "pdf_rotate_pages", "pdf_extract_pages", "docx_append", "docx_replace_text", "docx_create", "xlsx_set_cell", "xlsx_append_row", "xlsx_create", "pptx_add_slide", "pptx_replace_text", "pptx_create")
             for (index in 0 until plan.length()) {
                 val step = plan.optJSONObject(index) ?: error("हर Office step JSON object होना चाहिए।")
                 require(step.optString("op") in allowedOps) { "Office operation अनुमति-प्राप्त नहीं है।" }
