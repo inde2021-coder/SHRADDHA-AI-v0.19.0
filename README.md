@@ -39,7 +39,7 @@ The Windows Companion now includes an **Office Documents** window for local file
 ## Android voice-to-Windows workflows
 
 From the paired-device PC Control Center, speak or type one of these explicit structured requests:
-- `office workflow [{"op":"pdf_to_text","source":"Documents/scan.pdf","destination":"Documents/scan-text.txt"}]`
+- `office workflow [{"op":"pdf_extract_pages","source":"Documents/report.pdf","destination":"Documents/report-pages.pdf","pages":[1,2]},{"op":"pdf_to_text","source":"@step:1","destination":"Documents/report-pages.txt"}]`
 - `website request {"provider":"github","action":"create_issue","repo":"owner/repo","payload":{"title":"Issue title","body":"Details"}}`
 - Vercel deployment request: `{"provider":"vercel","action":"deploy","project_id":"…","repo_id":"…","ref":"main","target":"preview"}`
 
