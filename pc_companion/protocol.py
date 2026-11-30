@@ -19,7 +19,7 @@ _SECRET_COMPACT = {
     "password", "passcode", "onetimepassword", "onetimecode", "otp",
     "verificationcode", "securitycode", "secretkey", "recoveryphrase",
     "recoverycode", "captcha", "cvv", "cvc", "upipin", "bankpin",
-    "bank", "payment", "upi", "account", "card", "wallet"
+    "bank", "payment", "upi", "account", "card", "wallet", "pin"
 }
 
 
