@@ -254,7 +254,8 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
         fields = _fields(str(step.get("instruction", "")))
         recipient, subject = fields.get("to", ""), fields.get("subject", "")
         body = _tail_field(str(step.get("instruction", "")), "body") or fields.get("body", "")
-        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", recipient) or not subject or len(subject) > 255 or not body or len(body) > 100_000:
+        if (not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", recipient) or not subject or
+                len(subject) > 255 or "\\r" in subject or "\\n" in subject or not body or len(body) > 100_000):
             raise ValueError("Email instruction requires to=, subject= and body= fields")
         tenant = os.environ.get("SHRADDHA_GRAPH_TENANT", "common")
         if not re.fullmatch(r"[A-Za-z0-9.-]{1,80}", tenant):
@@ -274,7 +275,8 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
         fields = _fields(str(step.get("instruction", "")))
         recipient, subject = fields.get("to", ""), fields.get("subject", "")
         body = _tail_field(str(step.get("instruction", "")), "body") or fields.get("body", "")
-        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", recipient) or not subject or len(subject) > 255 or not body or len(body) > 100_000:
+        if (not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", recipient) or not subject or
+                len(subject) > 255 or "\\r" in subject or "\\n" in subject or not body or len(body) > 100_000):
             raise ValueError("Gmail instruction requires to=, subject= and body= fields")
         token = _oauth_access_token("ShraddhaAI-Gmail", "https://oauth2.googleapis.com/token")
         mail = EmailMessage()
