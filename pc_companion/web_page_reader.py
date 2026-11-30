@@ -12,6 +12,7 @@ _SECRET = re.compile(
     r"captcha|recovery phrase|secret key|पासवर्ड|ओटीपी|सत्यापन|गुप्त कुंजी"
 )
 _MAX_TEXT = 14000
+_TOKEN = re.compile(r"(?i)\\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{16,})\\b")
 _ALLOWED_SCHEMES = {"https"}
 
 
@@ -41,7 +42,7 @@ def _clean_text(value, limit=4000):
             lines.append("[sensitive page text omitted]")
         else:
             lines.append(line[:1000])
-    return "\\n".join(lines)[:limit]
+    return _TOKEN.sub("[sensitive token omitted]", "\\n".join(lines))[:limit]
 
 
 def inspect_page(page):
@@ -77,7 +78,7 @@ def inspect_page(page):
             parsed = validate_page_url(link.get("href", ""))
             safe_links.append({
                 "text": _clean_text(link.get("text", ""), 180),
-                "url": parsed.geturl()[:1000],
+                "url": parsed._replace(query="", fragment="").geturl()[:1000],
             })
         except ValueError:
             continue
@@ -88,7 +89,7 @@ def inspect_page(page):
             continue
         safe_controls.append({"type": str(item.get("type", ""))[:20], "label": label})
     return {
-        "url": str(page.url)[:1500],
+        "url": urlsplit(str(page.url))._replace(query="", fragment="").geturl()[:1500],
         "title": _clean_text(data.get("title", ""), 300),
         "headings": [_clean_text(x, 200) for x in data.get("headings", [])[:30]],
         "text": _clean_text(data.get("text", ""), _MAX_TEXT),
