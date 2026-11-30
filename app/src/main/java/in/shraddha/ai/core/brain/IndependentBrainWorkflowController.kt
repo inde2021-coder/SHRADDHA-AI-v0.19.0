@@ -103,6 +103,10 @@ class IndependentBrainWorkflowController(
 
     fun stop(planId: String): WorkflowGateSnapshot = synchronized(lock) {
         val current = requireEntry(planId)
+        require(current.status in setOf(
+            TaskStatus.PLANNED, TaskStatus.WAITING_APPROVAL, TaskStatus.RUNNING,
+            TaskStatus.PAUSED, TaskStatus.NEEDS_REVIEW
+        )) { "A terminal workflow cannot be stopped or rewritten." }
         approvals.revokePlan(planId)
         val next = current.copy(
             status = TaskStatus.CANCELLED,
