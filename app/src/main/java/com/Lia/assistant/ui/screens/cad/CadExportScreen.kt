@@ -69,6 +69,11 @@ fun CadExportScreen(navController: NavController) {
         CadSceneComposer.compose(CadScene(modelName.ifBlank { "Scene" }, sceneObjects.toList(), selectedObjectId)).getOrNull()
     }
 
+    fun nextObjectId(): String {
+        while (sceneObjects.any { it.id == "object$objectCounter" }) objectCounter++
+        return "object${objectCounter++}"
+    }
+
     fun syncObjectTransform(item: CadSceneObject) {
         val t = item.transform
         objectPosX = t.positionX.toString(); objectPosY = t.positionY.toString(); objectPosZ = t.positionZ.toString()
@@ -83,15 +88,15 @@ fun CadExportScreen(navController: NavController) {
                 status = "This object is locked. Unlock it before editing."
                 return@onSuccess
             }
+            if ((selected == null || createNextAsNewObject) && sceneObjects.size >= 256) {
+                status = "A CAD scene can contain at most 256 objects."
+                return@onSuccess
+            }
             mesh?.let { undo.add(it) }
             if (undo.size > 30) undo.removeAt(0)
             mesh = next
             if (selected == null || createNextAsNewObject) {
-                if (sceneObjects.size >= 256) {
-                    status = "A CAD scene can contain at most 256 objects."
-                    return@onSuccess
-                }
-                val id = "object${objectCounter++}"
+                val id = nextObjectId()
                 val item = CadSceneObject(id, next.name.ifBlank { "Object" }, next,
                     parentId = if (createNextAsNewObject) selectedObjectId else null)
                 sceneObjects.add(item)
@@ -123,7 +128,7 @@ fun CadExportScreen(navController: NavController) {
     fun duplicateAsChild() {
         val current = mesh ?: run { status = "Create or import a model first."; return }
         val parent = selectedObjectId
-        val id = "object${objectCounter++}"
+        val id = nextObjectId()
         val item = CadSceneObject(id, "${current.name} Copy", current.copy(name = "${current.name} Copy"), parentId = parent)
         CadSceneEditor.addObject(CadScene("Scene", sceneObjects.toList(), selectedObjectId), item)
             .onSuccess { scene ->
