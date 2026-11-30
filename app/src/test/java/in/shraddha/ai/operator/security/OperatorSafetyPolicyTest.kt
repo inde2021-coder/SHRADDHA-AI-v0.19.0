@@ -102,6 +102,16 @@ class OperatorSafetyPolicyTest {
                 "CLICK_TEXT", "Send", "", "Hello",
                 explicitlyAuthorizedByUser = true, requiredContextText = "Everyone"
             ).risk)
+        assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
+            OperatorSafetyPolicy.assess(
+                "CLICK_TEXT", "Send", "", "Hello",
+                explicitlyAuthorizedByUser = true, requiredContextText = "Alice and Bob"
+            ).risk)
+        assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
+            OperatorSafetyPolicy.assess(
+                "CLICK_TEXT", "Send", "", "Hello",
+                explicitlyAuthorizedByUser = true, requiredContextText = "राधा और मोहन"
+            ).risk)
     }
 
     @Test fun requiresApprovalForPublicShareFollowAndCommentActions() {
