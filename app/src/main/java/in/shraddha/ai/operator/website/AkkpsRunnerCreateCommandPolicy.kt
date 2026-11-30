@@ -14,18 +14,18 @@ internal object AkkpsRunnerCreateCommandPolicy {
     fun resolve(raw: String): AkkpsRunnerModule? {
         if (raw.isBlank() || raw.length > 3000 || raw.contains('\n')) return null
         val withoutSubmit = raw.replace(
-            Regex("(?i)(?:^|[\\s,;:])(?:submit(?:\\s+now)?|save(?:\\s+record)?|जमा(?:\\s+करें|\\s+करो)?|सबमिट(?:\\s+करें)?|भेजो|भेजें)$"),
+            Regex("(?i)(?:^|[\\s,;:])(?:submit(?:\\s+now|\\s+karo)?|save(?:\\s+record|\\s+karo)?|jama\\s+karo|bhej\\s+do|जमा(?:\\s+करें|\\s+करो)?|सबमिट(?:\\s+करें)?|भेजो|भेजें)$"),
             ""
         ).trim()
         val normalized = Normalizer.normalize(withoutSubmit, Normalizer.Form.NFKC)
             .lowercase(Locale.ROOT).replace(Regex("[\\p{Punct}]+"), " ")
             .replace(Regex("\\s+"), " ").trim()
-        if (Regex("(?:^|\\s)(?:delete|payment|भुगतान|हटाएं|मिटाएं)(?:\\s|$)").containsMatchIn(normalized)) return null
+        if (Regex("(?:^|\\s)(?:delete|payment|bhugtan|paise|भुगतान|हटाएं|हटाओ|मिटाएं|मिटाओ|hatao|mitao)(?:\\s|$)").containsMatchIn(normalized)) return null
 
         val prefixCommand = createPrefixes.any { prefix ->
             normalized.startsWith("$prefix ") && normalized.removePrefix("$prefix ").isNotBlank()
         }
-        val suffixCommand = Regex("(?:^|\\s)(?:बनाओ|बनाएं|जोड़ो|जोड़ें|पंजीकरण)$").containsMatchIn(normalized)
+        val suffixCommand = Regex("(?:^|\\s)(?:बनाओ|बनाएं|जोड़ो|जोड़ें|पंजीकरण|banao|bana\\s+do|jodo|jod\\s+do|add\\s+karo|create\\s+karo|register\\s+karo)$").containsMatchIn(normalized)
         if (!prefixCommand && !suffixCommand) return null
 
         val matches = moduleAliases.filterValues { aliases ->
