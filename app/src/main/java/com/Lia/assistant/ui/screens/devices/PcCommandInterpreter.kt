@@ -134,7 +134,7 @@ object PcCommandInterpreter {
                 }
                 JSONObject().put("kind", "open_folder").put("path", path)
             }
-            naturalOpenApp != null && naturalOpenApp.groupValues[1].trim().lowercase() !in setOf("akkps", "terramark", "akkps runner", "runner") -> {
+            naturalOpenApp != null && naturalOpenFile == null && naturalOpenFolder == null && naturalOpenApp.groupValues[1].trim().lowercase() !in setOf("akkps", "terramark", "akkps runner", "runner") -> {
                 val app = naturalOpenApp.groupValues[1].trim().removeSuffix(" app").trim()
                 require(app.length <= 80 && !app.contains(Regex("[\\\\/:]")) && !app.contains("..")) { "App name मान्य नहीं है।" }
                 JSONObject().put("kind", "open_app").put("appName", app)
