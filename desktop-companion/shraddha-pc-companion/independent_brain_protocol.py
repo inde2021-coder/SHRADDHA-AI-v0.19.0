@@ -47,8 +47,6 @@ class BrainEnvelope:
         for step in raw_steps:
             if not isinstance(step.get("dependsOn", []), list):
                 raise ValueError("Invalid dependency list")
-            if not isinstance(step.get("clarification"), (str, type(None))):
-                raise ValueError("Invalid clarification field")
         clarification = raw.get("clarification")
         if clarification is not None and not isinstance(clarification, str):
             raise ValueError("Clarification must be a string or null")
