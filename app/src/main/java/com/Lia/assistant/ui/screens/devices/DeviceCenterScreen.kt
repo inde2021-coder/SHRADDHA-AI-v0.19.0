@@ -609,13 +609,23 @@ fun DeviceCenterScreen(navController: NavController) {
                     NovaButton(
                         text = if (busy) "Sending…" else "Send command",
                         onClick = {
-                            PcCommandInterpreter.parse(commandText).onSuccess { action ->
+                            if (isRecoverableWorkflowListCommand(commandText)) {
                                 busy = true
-                                val sent = DeviceLinkManager.sendAction(peer.id, action)
-                                status = if (sent) "Command सुरक्षित रूप से भेजा गया। PC पर approval/परिणाम देखें।"
-                                    else "Command नहीं भेजा गया। PC online और remote approval जाँचें।"
+                                val sent = DeviceLinkManager.sendIndependentBrainControl(
+                                    peer.id, "list", "LIST_RECOVERABLE"
+                                )
+                                status = if (sent) "Windows की recoverable workflow list माँगी गई।"
+                                    else "Workflow list request नहीं भेजी गई।"
                                 busy = false
-                            }.onFailure { status = it.message ?: "यह command समझ नहीं आया।" }
+                            } else {
+                                PcCommandInterpreter.parse(commandText).onSuccess { action ->
+                                    busy = true
+                                    val sent = DeviceLinkManager.sendAction(peer.id, action)
+                                    status = if (sent) "Command सुरक्षित रूप से भेजा गया। PC पर approval/परिणाम देखें।"
+                                        else "Command नहीं भेजा गया। PC online और remote approval जाँचें।"
+                                    busy = false
+                                }.onFailure { status = it.message ?: "यह command समझ नहीं आया।" }
+                            }
                         },
                         modifier = Modifier.weight(1f),
                         enabled = connected && peer.online && peerTrusted && !busy && commandText.isNotBlank()
