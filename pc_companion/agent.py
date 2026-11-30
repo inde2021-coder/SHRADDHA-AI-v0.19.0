@@ -1706,8 +1706,12 @@ class PcCompanionApp:
                         summary["error"] = str(outcome.get("error", ""))[:900]
                     payload_text = json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
                     if len(payload_text) > 12500:
-                        summary.pop("results", None)
-                        summary["message"] = "Workflow completed; detailed per-step output is available in the Windows Office window."
+                        summary.pop("outputs", None)
+                        payload_text = json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
+                    if len(payload_text) > 12500:
+                        summary["message"] = "Workflow finished; detailed per-step output is available in the Windows Office window."
+                        summary.pop("error", None)
+                        payload_text = json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
                         payload_text = json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
                     sent = self._send_or_queue_office_result(
                         peer_id, action_id,
