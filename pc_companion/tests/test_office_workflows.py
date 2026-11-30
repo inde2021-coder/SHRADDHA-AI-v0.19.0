@@ -178,5 +178,60 @@ class OfficeWorkflowTests(unittest.TestCase):
         self.assertIn("All work is local", visible)
 
 
+    def test_word_workflow_chains_create_append_and_replace(self):
+        self.approve([
+            {
+                "op": "docx_create",
+                "destination": "Documents/draft.docx",
+                "title": "Draft",
+                "paragraphs": ["Initial content"],
+            },
+            {
+                "op": "docx_append",
+                "source": "@step:1",
+                "destination": "Documents/appended.docx",
+                "text": "Second stage content",
+            },
+            {
+                "op": "docx_replace_text",
+                "source": "@step:2",
+                "destination": "Documents/final.docx",
+                "find": "Draft",
+                "replace": "Final report",
+            },
+        ])
+        result = read_document(self.home / "Documents/final.docx")
+        self.assertIn("Final report", result["text"])
+        self.assertIn("Initial content", result["text"])
+        self.assertIn("Second stage content", result["text"])
+
+    def test_powerpoint_workflow_chains_create_and_add_slide(self):
+        self.approve([
+            {
+                "op": "pptx_create",
+                "destination": "Documents/first.pptx",
+                "title": "Project overview",
+                "slides": [{"title": "Plan", "body": "Stage one"}],
+            },
+            {
+                "op": "pptx_add_slide",
+                "source": "@step:1",
+                "destination": "Documents/complete.pptx",
+                "title": "Delivery",
+                "body": "Stage two",
+            },
+        ])
+        deck = Presentation(self.home / "Documents/complete.pptx")
+        self.assertEqual(len(deck.slides), 3)
+        visible = " ".join(
+            shape.text for slide in deck.slides for shape in slide.shapes
+            if getattr(shape, "has_text_frame", False)
+        )
+        self.assertIn("Project overview", visible)
+        self.assertIn("Plan", visible)
+        self.assertIn("Delivery", visible)
+        self.assertIn("Stage two", visible)
+
+
 if __name__ == "__main__":
     unittest.main()
