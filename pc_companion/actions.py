@@ -23,7 +23,7 @@ _CLICKABLE_TYPES = {"Button", "Hyperlink", "TabItem", "MenuItem", "CheckBox", "R
 def _has_sensitive_ocr_label(value):
     if _SENSITIVE_LINE.search(value):
         return True
-    compact_hindi = re.sub(r"[^\\u0900-\\u097F]", "", value)
+    compact_hindi = re.sub(r"[^\u0900-\u097F]", "", value)
     return bool(re.search(r"(?:पासवर्ड|पासकोड|ओटीपी|यूपीआईपिन|बैंकपिन|पिन|कैप्चा|सत्यापनकोड|सुरक्षाकोड|गुप्तकुंजी|रिकवरीकोड)", compact_hindi))
 
 
