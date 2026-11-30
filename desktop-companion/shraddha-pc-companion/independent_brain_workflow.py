@@ -142,6 +142,8 @@ class WindowsBrainWorkflow:
     def stop(self, workflow_id: str) -> dict[str, Any]:
         with self.lock:
             data = self.store.read(); entry = self._get(data, workflow_id)
+            if entry["status"] not in {"PLANNED", "WAITING_APPROVAL", "RUNNING", "PAUSED", "NEEDS_REVIEW"}:
+                raise RuntimeError("A terminal workflow cannot be stopped or rewritten")
             entry["status"], entry["stop_requested"] = "CANCELLED", True
             for step in entry["steps"]: step["approved"] = False
             self.store.write(data); return self.snapshot(entry)
