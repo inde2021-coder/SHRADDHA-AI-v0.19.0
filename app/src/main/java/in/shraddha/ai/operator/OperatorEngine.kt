@@ -13,10 +13,46 @@ class OperatorEngine(
         runCatching { audit(event, outcome, "action=${step.action}; target=${step.target.take(80)}; package=${snapshot?.packageName.orEmpty().take(120)}") }
     }
     @Volatile private var cancelled = false
+    @Volatile private var paused = false
+    private val pauseMonitor = Object()
+
+    /** Pause is cooperative: the current UI action is allowed to finish, then no next step starts. */
+    fun pause() {
+        if (cancelled) return
+        paused = true
+        emit(OperatorEvent(OperatorTaskState.OBSERVING, "काम रोका गया है। Resume करने तक अगला action शुरू नहीं होगा।"))
+    }
+
+    /** Resume a cooperatively paused task without replaying the current or completed step. */
+    fun resume() {
+        synchronized(pauseMonitor) {
+            paused = false
+            pauseMonitor.notifyAll()
+        }
+        if (!cancelled) emit(OperatorEvent(OperatorTaskState.OBSERVING, "काम फिर से शुरू किया जा रहा है।"))
+    }
+
+    fun isPaused(): Boolean = paused
 
     fun cancel() {
         cancelled = true
+        synchronized(pauseMonitor) {
+            paused = false
+            pauseMonitor.notifyAll()
+        }
         emit(OperatorEvent(OperatorTaskState.CANCELLED, "काम उपयोगकर्ता ने रोक दिया।"))
+    }
+
+    private fun awaitResumeOrCancel(): Boolean = synchronized(pauseMonitor) {
+        while (paused && !cancelled) {
+            try {
+                pauseMonitor.wait()
+            } catch (interrupted: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return@synchronized false
+            }
+        }
+        !cancelled
     }
 
     fun observe(): ScreenSnapshot? {
@@ -81,6 +117,10 @@ class OperatorEngine(
 
     /** Each invocation handles one planner step; every action starts from a new live snapshot. */
     fun execute(step: OperatorStep, confirmed: Boolean = false): Boolean {
+        if (!awaitResumeOrCancel()) {
+            record("operator_action", if (cancelled) "cancelled" else "interrupted_while_paused", step)
+            return false
+        }
         if (cancelled) {
             record("operator_action", "cancelled", step)
             return false
