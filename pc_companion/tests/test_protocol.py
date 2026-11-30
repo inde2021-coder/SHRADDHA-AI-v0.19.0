@@ -341,3 +341,42 @@ class AkkpsProtocolTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GenericBrowserWorkflowProtocolTests(unittest.TestCase):
+    def test_browser_workflow_requires_typed_approved_host_plan(self):
+        from pc_companion.protocol import validate_remote_action
+        plan = {
+            "hosts": ["example.com", "docs.example.org"],
+            "steps": [
+                {"op": "navigate", "url": "https://example.com/start"},
+                {"op": "inspect"},
+                {"op": "navigate", "url": "https://docs.example.org/help"},
+                {"op": "extract", "label": "Reference"},
+                {"op": "fill", "label": "Search query", "value": "reviewed text"},
+                {"op": "click", "text": "Search"},
+            ],
+        }
+        action = {"kind": "browser_workflow", "request_json": json.dumps(plan)}
+        validated = validate_remote_action(action)
+        self.assertIsNotNone(validated)
+        self.assertEqual(json.loads(validated["request_json"]), plan)
+
+    def test_browser_workflow_rejects_script_secret_and_unapproved_host(self):
+        from pc_companion.protocol import validate_remote_action
+        invalid_plans = [
+            {"hosts": ["example.com"], "steps": [{"op": "script", "code": "alert(1)"}]},
+            {"hosts": ["example.com"], "steps": [{"op": "navigate", "url": "https://evil.example"}]},
+            {"hosts": ["example.com"], "steps": [{"op": "fill", "label": "Password", "value": "secret"}]},
+        ]
+        for plan in invalid_plans:
+            with self.subTest(plan=plan):
+                self.assertIsNone(validate_remote_action({
+                    "kind": "browser_workflow",
+                    "request_json": json.dumps(plan),
+                }))
+        self.assertIsNone(validate_remote_action({
+            "kind": "browser_workflow",
+            "request_json": json.dumps({"hosts": ["example.com"], "steps": [{"op": "inspect"}]}),
+            "command": "powershell",
+        }))
