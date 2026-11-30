@@ -833,7 +833,7 @@ class PcCompanionApp:
                 self._handle_incoming_file_chunk(msg, peer_id)
                 return
             if message_kind == "remote_action_result_ack":
-                if (action_kind not in {"office_workflow", "office_workflow_resume"} or not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id)):
+                if (action_kind not in {"office_workflow", "office_workflow_resume", "browser_workflow"} or not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id)):
                     self.status_var.set("Blocked malformed Office result acknowledgement.")
                     return
                 with self.e2e_lock:
@@ -1812,7 +1812,7 @@ class PcCompanionApp:
                 "ok": bool(payload.get("ok")),
                 "result": str(payload.get("result", ""))[:12500],
             }
-            if action_kind not in {"office_workflow", "office_workflow_resume"}:
+            if action_kind not in {"office_workflow", "office_workflow_resume", "browser_workflow"}:
                 return False
             item = {"peer_id": peer_id, "action_id": action_id, "action_kind": action_kind, "payload": clean_payload}
             key = (peer_id, action_id)
@@ -1867,7 +1867,7 @@ class PcCompanionApp:
                 payload = item.get("payload")
                 if (not isinstance(target, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", target) or
                         not isinstance(action_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) or
-                        kind not in {"office_workflow", "office_workflow_resume"} or not isinstance(payload, dict) or
+                        kind not in {"office_workflow", "office_workflow_resume", "browser_workflow"} or not isinstance(payload, dict) or
                         not isinstance(payload.get("result"), str) or len(payload["result"]) > 12500 or
                         not isinstance(payload.get("ok"), bool)):
                     continue
@@ -1937,7 +1937,7 @@ class PcCompanionApp:
         if not approved:
             self.status_var.set("Android workflow request rejected locally.")
             rejection = {"ok": False, "result": "Rejected by local Windows user."}
-            if action_kind in {"office_workflow", "office_workflow_resume"}:
+            if action_kind in {"office_workflow", "office_workflow_resume", "browser_workflow"}:
                 self._send_or_queue_office_result(peer_id, action_id, rejection, action_kind)
             else:
                 self._send_e2e_message(peer_id, "remote_action_result", rejection, action_id, action_kind)
@@ -1983,7 +1983,7 @@ class PcCompanionApp:
                     action_id, action_kind
                 )
                 return
-            if action_kind in {"office_workflow", "office_workflow_resume"}:
+            if action_kind in {"office_workflow", "office_workflow_resume", "browser_workflow"}:
                 plan = json.loads(action["plan_json"]) if action_kind == "office_workflow" else None
                 recovery_id = action.get("recovery_id") if action_kind == "office_workflow_resume" else None
                 try:
@@ -2081,10 +2081,10 @@ class PcCompanionApp:
                     else:
                         payload = {"status": "failed", "error": str(outcome.get("error", "Browser workflow failed."))[:400]}
                     result_text = "BROWSER_WORKFLOW:" + json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-                    sent = self._send_e2e_message(
-                        peer_id, "remote_action_result",
+                    sent = self._send_or_queue_office_result(
+                        peer_id, action_id,
                         {"ok": payload.get("status") == "completed", "result": result_text},
-                        action_id, action_kind
+                        action_kind
                     )
                     self.root.after(0, lambda: self.status_var.set(
                         "Browser workflow result sent to Android." if sent else
@@ -2112,7 +2112,7 @@ class PcCompanionApp:
             result = "Could not load approved workflow: " + str(exc)[:240]
             self.status_var.set(result)
             failure = {"ok": False, "result": result}
-            if action_kind in {"office_workflow", "office_workflow_resume"}:
+            if action_kind in {"office_workflow", "office_workflow_resume", "browser_workflow"}:
                 self._send_or_queue_office_result(peer_id, action_id, failure, action_kind)
             else:
                 self._send_e2e_message(peer_id, "remote_action_result", failure, action_id, action_kind)
