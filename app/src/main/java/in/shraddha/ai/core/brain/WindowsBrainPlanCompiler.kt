@@ -110,7 +110,7 @@ object WindowsBrainPlanCompiler {
             val media = field(text, "media_id") ?: Regex("(?:media[_ ]?id|मीडिया आईडी)[:= ]+([0-9]{5,40})", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)
             val comment = afterMarker(text, listOf("text:", "text=", "comment:", "comment=", "कमेंट:")) ?: field(text, "text")
             if (media == null || comment.isNullOrBlank()) return null
-            drafts += Draft("instagram.comment_on_media", "media_id=$media\\ntext=$comment", "Instagram comment ID returned by official Graph API.")
+            drafts += Draft("instagram.comment_on_media", "media_id=$media\ntext=$comment", "Instagram comment ID returned by official Graph API.")
         }
         val storyShare = lower.contains("share") && (lower.contains("story") || lower.contains("स्टोरी"))
         if ((storyShare || lower.contains("publish") || lower.contains("पोस्ट करो" ) || field(text, "image_url") != null) &&
@@ -118,7 +118,7 @@ object WindowsBrainPlanCompiler {
             val url = field(text, "image_url") ?: return null
             val caption = field(text, "caption") ?: ""
             val type = if (storyShare || lower.contains("story") || lower.contains("स्टोरी")) "STORIES" else "FEED"
-            drafts += Draft("instagram.publish_image", "image_url=$url\\ncaption=$caption\\nmedia_type=$type",
+            drafts += Draft("instagram.publish_image", "image_url=$url\ncaption=$caption\nmedia_type=$type",
                 "Instagram published media ID returned by official Graph API.")
         }
         return drafts.takeIf { it.isNotEmpty() }
