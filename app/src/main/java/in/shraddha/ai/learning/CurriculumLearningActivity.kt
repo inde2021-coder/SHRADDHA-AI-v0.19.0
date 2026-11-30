@@ -95,10 +95,20 @@ class CurriculumLearningActivity : Activity() {
         }
         root.addView(dashboard, matchWrap())
         root.addView(actionButton("अभिभावक नियंत्रण", "PIN, Guardian Mode और दैनिक समय सीमा") { openGuardianControls() })
+        fun capabilityStatus(state: LanguageModelCapabilityCatalog.State): String = when (state) {
+            LanguageModelCapabilityCatalog.State.READY_TO_DOWNLOAD -> "डाउनलोड व checksum सत्यापन आवश्यक"
+            LanguageModelCapabilityCatalog.State.USER_IMPORT_REQUIRED -> "लाइसेंसयुक्त voice pack स्वयं import करें"
+            LanguageModelCapabilityCatalog.State.CHECKSUM_BLOCKED -> "सुरक्षा जाँच ने model रोक दिया"
+            LanguageModelCapabilityCatalog.State.CANDIDATE_NOT_INTEGRATED -> "अभी इस runtime में उपलब्ध नहीं"
+            LanguageModelCapabilityCatalog.State.COMMUNITY_DATA_REQUIRED -> "स्थानीय समुदाय के सत्यापित data की जरूरत"
+        }
         root.addView(TextView(this).apply {
-            text = "भाषा मॉडल स्थिति\n" + LanguageModelCapabilityCatalog.languages.joinToString("\n") {
-                "${it.name}: ASR — ${it.asrCandidate}; TTS — ${it.ttsCandidate}; Translation — ${it.translationCandidate}"
-            } + "\nये candidate models अभी इस APK में install नहीं हैं।"
+            text = "भाषा मॉडल स्थिति\\n" + LanguageModelCapabilityCatalog.languages.joinToString("\\n\\n") {
+                "${it.name}\\nASR: ${it.asrCandidate} — ${capabilityStatus(it.asrState)}" +
+                    "\\nTTS: ${it.ttsCandidate} — ${capabilityStatus(it.ttsState)}" +
+                    "\\nअनुवाद: ${it.translationCandidate} — ${capabilityStatus(it.translationState)}" +
+                    "\\n${it.note}"
+            }
             textSize = 11f
             setTextColor(0xFFB8C9D8.toInt())
             setPadding(12, 12, 12, 12)
