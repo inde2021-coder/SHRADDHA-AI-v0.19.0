@@ -602,9 +602,9 @@ class MainBrain(
                     .append(action.step.target).append(' ')
                     .append(action.step.requiredContextText).append(' ')
             }
-        }.take(IndependentReasoningEngine.MAX_GOAL_LENGTH)
+        }.take(4_000)
         val independent = runCatching { IndependentReasoningEngine.analyze(localCommandSummary) }.getOrNull()
-        val independentApprovalRequired = independent?.detectedIntents?.any {
+        val independentApprovalRequired = independent == null || independent.detectedIntents.any {
             it in setOf(IndependentIntent.COMMUNICATION, IndependentIntent.FINANCE, IndependentIntent.DESTRUCTIVE_CHANGE)
         } == true
         val guardedRequest = if (independentApprovalRequired) {
