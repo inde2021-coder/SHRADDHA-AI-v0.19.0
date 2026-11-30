@@ -206,6 +206,48 @@ class UniversalVisibleTaskPlannerTest {
 
 
 
+    @Test fun explicitCommentCanSubmitOnlyTheTypedUserComment() {
+        val socialScreen = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "comment", "Comment", "", "Button", Rect(0,100,100,140), true, false, false, false
+        ))
+        val plan = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Comment","expectedVisibleText":"Write a comment"},
+            {"action":"TYPE_TEXT","target":"Comment field","value":"Great work"},
+            {"action":"CLICK_TEXT","target":"Post","expectedVisibleText":"Comment posted"}
+        ]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "Instagram पर इस photo पर Great work comment करो", socialScreen
+        )
+        assertNull(result.error)
+        assertEquals(3, result.steps.size)
+    }
+
+    @Test fun mentioningAFeedPostDoesNotAuthorizePostingOrNegatedCommentSubmission() {
+        val screen = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "post", "Post", "", "Button", Rect(0,100,100,140), true, false, false, false
+        ))
+        val plan = """{"steps":[{"action":"CLICK_TEXT","target":"Post","expectedVisibleText":"Published"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(plan, "Instagram पर इस post को देखो", screen).error
+        )
+
+        val commentPlan = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Comment","expectedVisibleText":"Write a comment"},
+            {"action":"TYPE_TEXT","target":"Comment field","value":"Great work"},
+            {"action":"CLICK_TEXT","target":"Post","expectedVisibleText":"Comment posted"}
+        ]}"""
+        val commentScreen = screen.copy(elements = screen.elements + ScreenElement(
+            "comment", "Comment", "", "Button", Rect(0,150,100,190), true, false, false, false
+        ))
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(
+                commentPlan,
+                "Instagram पर Great work comment करो लेकिन post मत करना",
+                commentScreen
+            ).error
+        )
+    }
+
     @Test fun typingForcesNextTargetToBeResolvedFromTheUpdatedLiveScreen() {
         val json = """{"steps":[
             {"action":"TYPE_TEXT","target":"Search or type URL","value":"Rahul"},
