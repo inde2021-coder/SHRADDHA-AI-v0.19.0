@@ -187,3 +187,20 @@ website click Sign in
 The Windows PC opens a separate visible browser profile under its local AppData. Sign in manually on that PC; Shraddha AI does not read passwords, OTPs, form values, cookies or browser storage. Only public HTTPS hosts are accepted; private/local addresses and unsafe redirects are blocked. Page text, headings, links and table content are bounded and redacted before being returned to Android.
 
 A click command must match exactly one visible button. Windows shows the exact website, page and button, then asks for local confirmation. Form/submit and high-impact buttons require an additional exact typed phrase. The one-time approval is consumed before click; no automatic retry is performed. A click dispatch or visible page change is not proof that GitHub/Vercel completed a PR, merge, deployment or other server-side operation. Always inspect the resulting website status manually. Downloads, file uploads, arbitrary scripts and form-value extraction are not supported by this voice workflow.
+
+
+### Main Brain tool routing
+
+The Main Brain tool catalog now exposes the same paired-PC workflows through `control_paired_pc`. When the user asks Shraddha AI to work on a paired PC, the assistant must first call `list_paired_devices`, identify the exact online Windows device (ask the user if more than one is available), then pass the explicit `command` with kind `windows_file_workflow` or `website_workflow`. Android opens Device Center and requests a fresh two-minute PC control grant; only after the PC owner approves does it send the E2E-encrypted command. The Windows-side root selection, page preview, local approvals and no-retry rules remain unchanged. The Main Brain must not invent a file path, website target or button label.
+
+
+### Pausing and resuming Windows file workflows
+
+If the PC user declines a step, that step is marked skipped and the workflow pauses. Shraddha AI returns a one-time resume token for only the later, unexecuted steps:
+
+```text
+resume file workflow TOKEN
+फाइल workflow जारी रखो TOKEN
+```
+
+The PC user must re-select the same root folder, review a fresh preview and approve each remaining step again. Completed and declined steps are excluded from the continuation; there is no automatic replay. Continuations stay only in Windows companion memory for 30 minutes (maximum 25 pending continuations) and are lost when the companion exits or restarts. If a step fails after execution may have started, the workflow does not issue a resume token; inspect the folder before creating a new plan.
