@@ -97,6 +97,7 @@ class WindowsBrainWorkflowTests(unittest.TestCase):
         blocked_preview = self.workflow.preview_resume("workflow-1")
         self.assertFalse(blocked_preview["safe_to_resume"])
         self.assertEqual(blocked_preview["review_steps"], ["step-1"])
+        self.assertEqual(self.store.read()["workflows"]["workflow-1"]["status"], "NEEDS_REVIEW")
 
         self.workflow.reconcile_interrupted(
             "workflow-1", "step-1", False,
@@ -106,6 +107,7 @@ class WindowsBrainWorkflowTests(unittest.TestCase):
         self.assertTrue(preview["safe_to_resume"])
         self.assertEqual(preview["not_executed_steps"], ["step-1"])
         self.assertEqual(preview["pending_approval"], ["step-1", "step-2"])
+        self.assertEqual(self.store.read()["workflows"]["workflow-1"]["status"], "NEEDS_REVIEW")
 
         snapshot = self.workflow.resume_after_review("workflow-1", explicit=True)
 
