@@ -36,6 +36,10 @@ class OfficeWorkflowWindow:
         self.window.protocol("WM_DELETE_WINDOW", self.close)
         if isinstance(initial_recovery_id, str) and initial_recovery_id:
             self.window.after(200, self.recover)
+        else:
+            # Reconnect/restart recovery is discoverable as soon as the Office
+            # window opens. This only offers a review; it never resumes by itself.
+            self.window.after(350, self._offer_recovery_on_reopen)
 
     def _build(self):
         root = ttk.Frame(self.window, padding=12); root.pack(fill="both", expand=True)
@@ -92,6 +96,31 @@ class OfficeWorkflowWindow:
         except Exception as exc:
             self.pending_id=None; self.execute_button.configure(state="disabled")
             messagebox.showerror("Office Workflow Preview",str(exc),parent=self.window)
+    def _offer_recovery_on_reopen(self):
+        if not self.window.winfo_exists() or self.initial_recovery_id:
+            return
+        try:
+            items = self.engine.list_recoverable()
+        except Exception as exc:
+            self.status.set("Recovery journal scan failed: " + str(exc)[:140])
+            return
+        if not items:
+            return
+        latest = items[0]
+        count = len(items)
+        message = (
+            f"{count} resumable Office workflow(s) मिले।\n\n"
+            f"Latest: {latest.get('recovery_id', '')[:12]}…\n"
+            f"Status: {latest.get('state', 'unknown')} • "
+            f"{latest.get('completed_steps', 0)}/{latest.get('total_steps', 0)} steps पूरे।\n\n"
+            "क्या आप recovery list खोलकर workflow inspect करना चाहते हैं? "
+            "कोई step अपने-आप execute नहीं होगा।"
+        )
+        if messagebox.askyesno("Shraddha AI • Workflow Recovery Available", message, parent=self.window):
+            self.recover()
+        else:
+            self.status.set(f"{count} recoverable workflow(s) उपलब्ध हैं। Recover / Resume से बाद में खोल सकते हैं।")
+
     def recover(self):
         try:
             items = self.engine.list_recoverable()
