@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from pc_companion.workspace_files import create_text_document, read_text_document
+from pc_companion.workspace_files import create_text_document, list_workspace, read_text_document
 
 
 class WorkspaceSensitivePathTests(unittest.TestCase):
@@ -45,6 +45,24 @@ class WorkspaceSensitivePathTests(unittest.TestCase):
             (secret_dir / "readme.txt").write_text("ordinary-looking note", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "sensitive paths"):
                 read_text_document(r"Downloads\recovery_phrase\readme.txt", home=home)
+
+    def test_listing_hides_sensitive_entries(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = self._home(directory)
+            documents = home / "Documents"
+            (documents / "passwords").mkdir()
+            (documents / "api_keys.txt").write_text("private", encoding="utf-8")
+            (documents / "meeting-notes.txt").write_text("ordinary", encoding="utf-8")
+            names = {item["name"] for item in list_workspace("Documents", home=home)}
+            self.assertEqual(names, {"meeting-notes.txt"})
+
+    def test_listing_rejects_sensitive_parent_folder(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = self._home(directory)
+            secret_dir = home / "Documents" / "bank-records"
+            secret_dir.mkdir()
+            with self.assertRaisesRegex(ValueError, "sensitive paths"):
+                list_workspace("Documents/bank-records", home=home)
 
     def test_normal_workspace_document_remains_available(self):
         with tempfile.TemporaryDirectory() as directory:
