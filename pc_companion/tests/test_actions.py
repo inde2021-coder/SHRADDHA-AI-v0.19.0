@@ -123,6 +123,10 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(select_ocr_languages(["osd"]), ([], ["eng", "hin"]))
         self.assertEqual(select_ocr_languages(["ENG", "hin"]), (["eng", "hin"], []))
 
+    def test_ocr_keeps_ordinary_shipping_labels(self):
+        self.assertEqual("Shipping update for today", redact_ocr_text("Shipping update for today"))
+        self.assertIsNone(_SENSITIVE_WINDOW.search("Shipping Dashboard"))
+
     def test_ocr_redacts_secret_lines_and_long_numbers(self):
         safe = redact_ocr_text("Invoice total 42\nOTP: 123456\n654321\nAmount 900")
         self.assertIn("Invoice total 42", safe)
