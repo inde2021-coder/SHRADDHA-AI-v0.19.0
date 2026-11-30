@@ -94,12 +94,15 @@ object WindowsBrainPlanCompiler {
         val drafts = mutableListOf(Draft("browser.open_url", "url=$url", "Windows default browser accepted the HTTPS navigation request."))
         val lower = text.lowercase(Locale.ROOT)
         when {
+            lower.contains("sign in") || lower.contains("login") || lower.contains("लॉगिन") ->
+                drafts += Draft("browser.login_setup", "url=$url", "User completed manual sign-in in the dedicated Edge profile.")
             lower.contains("read") || lower.contains("पढ़") || lower.contains("जानकारी निकाल") ->
                 drafts += Draft("browser.read_page", "url=$url", "Visible page text and page digest returned.")
-            lower.contains("click") || lower.contains("क्लिक") ->
-                (field(text, "target") ?: afterMarker(text, listOf("click:", "click=", "क्लिक:")))?.let {
-                    drafts += Draft("browser.click_text", "url=$url\ntarget=$it", "Expected visible post-click state.")
-                } ?: return null
+            lower.contains("click") || lower.contains("क्लिक") -> {
+                val target = field(text, "target") ?: afterMarker(text, listOf("click:", "click=", "क्लिक:")) ?: return null
+                val expected = field(text, "expected") ?: field(text, "expected_outcome") ?: return null
+                drafts += Draft("browser.click_text", "url=$url\ntarget=$target", expected)
+            }
             lower.contains("fill") || lower.contains("भर") ->
                 (field(text, "target") ?: field(text, "field"))?.let { target ->
                     val value = field(text, "value") ?: return null
@@ -107,6 +110,7 @@ object WindowsBrainPlanCompiler {
                 } ?: return null
             lower.contains("submit") || lower.contains("भेज") || lower.contains("जमा") -> {
                 val submit = field(text, "submit") ?: return null
+                val expected = field(text, "expected") ?: field(text, "expected_outcome") ?: return null
                 val fields = (1..10).mapNotNull { i ->
                     val label = field(text, "field$i")
                     val value = field(text, "value$i")
@@ -115,7 +119,7 @@ object WindowsBrainPlanCompiler {
                     else "field$i=$label\nvalue$i=$value"
                 }
                 if (fields.isEmpty()) return null
-                drafts += Draft("browser.submit_form", "url=$url\n" + fields.joinToString("\n") + "\nsubmit=$submit", "The requested expected_outcome is visible after form submission.")
+                drafts += Draft("browser.submit_form", "url=$url\n" + fields.joinToString("\n") + "\nsubmit=$submit", expected)
             }
         }
         return drafts
