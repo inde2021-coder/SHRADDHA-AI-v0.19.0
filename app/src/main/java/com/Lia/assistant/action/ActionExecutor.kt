@@ -180,8 +180,6 @@ object ActionExecutor {
                     "office_workflow" -> {
                         val rawPlan = args.optString("plan_json")
                         if (rawPlan.length !in 2..16000) return result.put("status", "error").put("message", "Office plan JSON 1–16,000 characters होना चाहिए।")
-                        val secret = Regex("(?i)(password|passcode|otp|one[- ]time|pin|cvv|cvc|captcha|authorization|secret|api[_-]?key|पासवर्ड|ओटीपी|पिन|कैप्चा)")
-                        if (secret.containsMatchIn(rawPlan)) return result.put("status", "error").put("message", "Office plan में credential/secret जैसे शब्द हैं; सुरक्षित रूप से भेजना रोका गया।")
                         val plan = runCatching { org.json.JSONArray(rawPlan) }.getOrNull()
                             ?: return result.put("status", "error").put("message", "Office plan valid JSON array होना चाहिए।")
                         if (plan.length() !in 1..12) return result.put("status", "error").put("message", "Office plan में 1–12 steps होने चाहिए।")
@@ -189,13 +187,25 @@ object ActionExecutor {
                         for (index in 0 until plan.length()) {
                             val step = plan.optJSONObject(index) ?: return result.put("status", "error").put("message", "हर Office step JSON object होना चाहिए।")
                             if (step.optString("op") !in allowedOps) return result.put("status", "error").put("message", "Office operation allow-list में नहीं है।")
-                            val keys = step.keys()
-                            while (keys.hasNext()) {
-                                val key = keys.next().lowercase()
-                                if (key in setOf("token", "password", "authorization", "secret", "api_key", "apikey")) {
-                                    return result.put("status", "error").put("message", "Credential field वाले Office step को रोका गया।")
+                            fun hasCredentialKey(value: Any?): Boolean {
+                                return when (value) {
+                                    is JSONObject -> {
+                                        val iterator = value.keys()
+                                        var found = false
+                                        while (iterator.hasNext()) {
+                                            val key = iterator.next().lowercase()
+                                            if (key in setOf("token", "password", "passcode", "otp", "pin", "cvv", "cvc", "authorization", "secret", "secret_key", "api_key", "apikey", "recovery_phrase") || hasCredentialKey(value.opt(key))) {
+                                                found = true
+                                                break
+                                            }
+                                        }
+                                        found
+                                    }
+                                    is org.json.JSONArray -> (0 until value.length()).any { hasCredentialKey(value.opt(it)) }
+                                    else -> false
                                 }
                             }
+                            if (hasCredentialKey(step)) return result.put("status", "error").put("message", "Credential field वाले Office step को रोका गया।")
                         }
                         action.put("plan_json", plan.toString())
                     }
