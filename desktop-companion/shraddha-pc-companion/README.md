@@ -223,3 +223,38 @@ The typed capability boundary is in `independent_brain_dispatch.py`. It intentio
 Workflow lifecycle and recovery are available in `independent_brain_workflow.py`: start, approve, pause, resume, stop, reconcile interrupted side effects with target-side evidence, and resume only after manual review. The encrypted Android/Windows transport also carries expiring pause, resume, stop, start, approval, inspect, and recovery-control requests. Every state change is shown to the local Windows user for confirmation. Remote reconciliation cannot assert that an external action completed: the Windows user must inspect the target and supply target-side evidence locally.
 
 **Important:** this is implementation work, not a claim of production completion. Android build, Python packaging, real paired-device E2E, DPAPI-on-Windows, and adapter-specific outcome verification have not been run in this coding phase. Keep real device/account testing for the final validation phase.
+
+
+## Independent Brain: concrete Windows and account adapters
+
+The Windows Independent Brain dispatcher now registers these typed adapters (they still require the exact ready step, the Windows operator's per-step confirmation, and a configured capability):
+
+| Capability | Instruction fields | Effect |
+|---|---|---|
+| `browser.open_url` | `url=https://...` | Opens an HTTPS page in the Windows default browser; it does not submit forms or bypass sign-in |
+| `windows.files.list` | `path=relative-folder` | Lists up to 100 entries under the explicitly configured `--file-root` |
+| `windows.files.read` | `path=relative-file` | Reads a bounded text/code file and returns a digest plus preview |
+| `windows.files.search` | `path=relative-folder`, `query=text` | Searches bounded text/code files under the approved root |
+| `windows.files.write` | `path=relative-file`, optional `overwrite=yes`, then a `content:` line and file body | Atomic bounded text/code write; existing files get a backup |
+| `whatsapp.send_text` | `to=E.164-number`, `text=message` | Sends via the official WhatsApp Cloud API |
+| `instagram.comment_on_media` | `media_id=...`, `text=comment` | Posts a comment through Instagram Graph API where the connected account has permission |
+| `instagram.publish_image` | `image_url=https://...`, `caption=...` | Publishes an image through Instagram Graph API |
+| `email.send_graph` | `to=...`, `subject=...`, `body=...` | Sends mail through Microsoft Graph `/me/sendMail` |
+
+For account APIs, install the optional Credential Manager integration if it is not already present:
+
+~~~powershell
+py -m pip install keyring
+~~~
+
+Store the API values in Windows Credential Manager using Python `keyring.set_password(service, account, secret)` (never put tokens in the task plan, source code, command-line arguments, or Android messages):
+
+- WhatsApp: service `ShraddhaAI-WhatsApp`, accounts `phone_number_id` and `access_token`
+- Instagram: service `ShraddhaAI-Instagram`, accounts `ig_user_id` and `access_token`
+- Microsoft Graph mail: service `ShraddhaAI-MicrosoftGraph`, account `access_token`
+
+The access tokens must be issued by the official provider and have the required app/account permissions. Microsoft Graph requires a delegated token with `Mail.Send`. WhatsApp requires a configured Cloud API phone number and messaging permissions. Instagram requires an eligible professional account and the relevant publishing/comment permissions. Tokens must be refreshed by the account owner before expiry; this adapter does not implement OAuth sign-in or refresh-token flows.
+
+**Important platform limits:** the official Instagram Graph API does not provide a general-purpose Like action for arbitrary posts. Shraddha does not simulate likes through scraped browser sessions. Commenting is subject to Meta's media ownership and permission rules. WhatsApp API acceptance is not a delivery receipt; delivery status webhooks are a separate integration. Microsoft Graph `sendMail` acceptance is not proof the recipient read the email.
+
+Browser navigation is implemented, but authenticated multi-page form workflows, arbitrary downloads/uploads, Office document editing and browser DOM automation are not yet implemented by these Brain adapters. Existing companion file-preview/write actions remain separate and still require the paired-device grant plus local confirmation. Do not describe these boundaries as full browser/Office automation until those adapters and end-to-end checks are complete.
