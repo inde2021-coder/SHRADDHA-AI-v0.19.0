@@ -63,7 +63,7 @@ object RemoteActionRequestPolicy {
             "browser_read" -> true
             "browser_extract" -> {
                 val topics = action["topics"] as? List<*> ?: return false
-                val allowed = setOf("price", "date", "contact", "links", "headings")
+                val allowed = setOf("price", "date", "contact", "links", "headings", "summary")
                 topics.size in 1..5 && topics.all { it is String && it in allowed } &&
                     topics.toSet().size == topics.size
             }
