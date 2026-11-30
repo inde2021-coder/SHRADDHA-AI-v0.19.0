@@ -189,6 +189,7 @@ class PcCompanionApp:
         ttk.Button(browser_row, text="GitHub / Vercel Operator", command=self._open_website_operator).pack(side="left", padx=8)
         ttk.Button(browser_row, text="Windows File Workflows", command=self._open_file_workflows).pack(side="left", padx=8)
         ttk.Button(browser_row, text="PDF / Word / Excel / PowerPoint", command=self._open_office_workflows).pack(side="left", padx=8)
+        ttk.Button(browser_row, text="Office Sync / Recovery Status", command=self._show_workflow_sync_status).pack(side="left", padx=8)
         ttk.Separator(frame).pack(fill="x", pady=8)
         ttk.Checkbutton(frame, text="Allow paired-device PC + AKKPS actions (approve each request on this PC)",
                         variable=self.remote_var, command=self._publish_permissions).pack(anchor="w", pady=4)
@@ -242,6 +243,78 @@ class PcCompanionApp:
             OfficeWorkflowWindow(self.root)
         except Exception as exc:
             messagebox.showerror("Office Document Workflows", str(exc), parent=self.root)
+
+
+    def _show_workflow_sync_status(self):
+        """Inspect persisted Android workflow checkpoints without exposing file contents."""
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Shraddha AI • Office Sync / Recovery Status")
+        dialog.geometry("820x480")
+        dialog.transient(self.root)
+        ttk.Label(dialog, text="Persisted Android → Windows workflow checkpoints",
+                  font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=12, pady=(12, 4))
+        columns = ("workflow", "revision", "event", "status", "steps", "recovery")
+        table = ttk.Treeview(dialog, columns=columns, show="headings", height=11)
+        headings = {
+            "workflow": ("Workflow", 150), "revision": ("Revision", 70),
+            "event": ("Last event", 115), "status": ("Status", 100),
+            "steps": ("Progress", 90), "recovery": ("Recoverable", 100),
+        }
+        for key, (label, width) in headings.items():
+            table.heading(key, text=label)
+            table.column(key, width=width, anchor="w")
+        table.pack(fill="both", expand=True, padx=12, pady=6)
+        details = tk.Text(dialog, height=6, wrap="word", state="disabled")
+        details.pack(fill="x", padx=12, pady=(0, 12))
+        rows = []
+        for receipt_key, receipt in self.workflow_sync_receipts.items():
+            if not isinstance(receipt, dict):
+                continue
+            snapshot = receipt.get("snapshot", {})
+            if not isinstance(snapshot, dict):
+                snapshot = {}
+            completed = snapshot.get("completed_steps", 0)
+            total = snapshot.get("total_steps", 0)
+            progress = f"{completed}/{total}" if type(completed) is int and type(total) is int else "—"
+            workflow_id = receipt_key.split("|", 1)[-1][:32]
+            run_id = str(receipt.get("runId", ""))
+            item_id = table.insert("", "end", values=(
+                workflow_id, receipt.get("revision", "—"), receipt.get("event", "—"),
+                snapshot.get("status", "—"), progress,
+                "Yes" if snapshot.get("recoverable") else "No",
+            ))
+            rows.append((item_id, run_id, snapshot, receipt))
+        def show_selected(_event=None):
+            selection = table.selection()
+            if not selection:
+                return
+            row = next((item for item in rows if item[0] == selection[0]), None)
+            if not row:
+                return
+            _item_id, run_id, snapshot, receipt = row
+            output_names = [str(item.get("file_name", "")) for item in snapshot.get("outputs", [])
+                            if isinstance(item, dict) and item.get("file_name")]
+            summary = [
+                f"Run ID: {run_id or '—'}",
+                f"Last update: {receipt.get('receivedAtMillis', '—')} ms",
+                f"Next step: {snapshot.get('next_step', '—')} | Active step: {snapshot.get('active_step', '—')}",
+                f"Message: {snapshot.get('message', 'No message in the safe checkpoint snapshot.')}",
+                "Output files: " + (", ".join(output_names) if output_names else "No output filenames recorded."),
+                "This view is a checkpoint receipt, not proof that a local file still exists or is independently valid.",
+            ]
+            details.configure(state="normal")
+            details.delete("1.0", "end")
+            details.insert("1.0", "\\n".join(summary))
+            details.configure(state="disabled")
+        table.bind("<<TreeviewSelect>>", show_selected)
+        if rows:
+            table.selection_set(rows[-1][0])
+            table.focus(rows[-1][0])
+            show_selected()
+        else:
+            details.configure(state="normal")
+            details.insert("1.0", "अभी कोई Android workflow checkpoint synchronize नहीं हुआ है।")
+            details.configure(state="disabled")
 
     def _open_browser_reader(self):
         try:
