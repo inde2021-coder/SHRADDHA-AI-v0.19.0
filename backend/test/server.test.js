@@ -71,6 +71,24 @@ function nextWsMessage(socket, predicate, timeoutMs = 5_000) {
 before(async () => {
   const port = await freePort();
   baseUrl = `http://127.0.0.1:${port}`;
+  // Give each device-session API request an isolated trusted test IP so the
+  // production per-IP rate limits do not leak state between integration tests.
+  const nativeFetch = globalThis.fetch.bind(globalThis);
+  let isolatedTestIp = 1;
+  globalThis.fetch = (input, init = {}) => {
+    const requestUrl = typeof input === 'string' ? input : input?.url;
+    if (typeof requestUrl === 'string' && requestUrl.startsWith(baseUrl) &&
+        /\/api\/device\/(?:session|join)$/.test(new URL(requestUrl).pathname)) {
+      const headers = new Headers(init.headers || {});
+      if (!headers.has('x-forwarded-for')) {
+        const octet = ((isolatedTestIp - 1) % 254) + 1;
+        isolatedTestIp += 1;
+        headers.set('x-forwarded-for', `203.0.113.${octet}`);
+      }
+      return nativeFetch(input, { ...init, headers });
+    }
+    return nativeFetch(input, init);
+  };
   child = spawn(process.execPath, ['server.js'], {
     cwd: new URL('..', import.meta.url),
     env: { ...process.env, TRUST_PROXY: 'true', PORT: String(port), GATEWAY_TOKEN: TOKEN, EDESY_STREAM_TOKEN: 'e'.repeat(40), OPENAI_API_KEY: 'sk-test-openai-key-1234567890', EDESY_API_KEY: '', EDESY_STREAM_URL: '', PUBLIC_ORIGIN: '', CALL_TRANSCRIPTS_ENABLED: 'false', SHRADDHA_CALL_AGENT_NAME: '', FIREBASE_SERVICE_ACCOUNT_JSON: '', FIREBASE_SERVICE_ACCOUNT_BASE64: '', CALL_HISTORY_ENCRYPTION_KEY: '', TWILIO_ACCOUNT_SID: '', TWILIO_AUTH_TOKEN: '', TWILIO_SMS_FROM: '', TWILIO_WHATSAPP_FROM: '' },
@@ -780,11 +798,13 @@ test('Office workflow results remain correlated until Android receipt acknowledg
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ deviceName: 'Office Workflow Phone' })
   });
+  assert.equal(ownerResponse.status, 201, 'Office workflow owner session must be created');
   const owner = await ownerResponse.json();
   const memberResponse = await fetch(`${baseUrl}/api/device/join`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ deviceName: 'Office Workflow PC', pairingCode: owner.pairingCode })
   });
+  assert.equal(memberResponse.status, 200, 'Office workflow PC must pair successfully');
   const member = await memberResponse.json();
   const wsBase = baseUrl.replace(/^http/, 'ws');
   const ownerSocket = new WebSocket(`${wsBase}/ws?sessionId=${owner.sessionId}&deviceId=${owner.deviceId}`, {
@@ -1517,11 +1537,13 @@ test('workflow sync relay requires one-time acknowledgement and blocks replay', 
     method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.221' },
     body: JSON.stringify({ deviceName: 'Workflow Sync Sender' })
   });
+  assert.equal(ownerResponse.status, 201, 'Workflow sync sender session must be created');
   const owner = await ownerResponse.json();
   const memberResponse = await fetch(`${baseUrl}/api/device/join`, {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.222' },
     body: JSON.stringify({ deviceName: 'Workflow Sync Receiver', pairingCode: owner.pairingCode })
   });
+  assert.equal(memberResponse.status, 200, 'Workflow sync receiver must pair successfully');
   const member = await memberResponse.json();
   const wsBase = baseUrl.replace(/^http/, 'ws');
   const connect = pair => new WebSocket(`${wsBase}/ws?sessionId=${encodeURIComponent(pair.sessionId)}&deviceId=${encodeURIComponent(pair.deviceId)}`, {
