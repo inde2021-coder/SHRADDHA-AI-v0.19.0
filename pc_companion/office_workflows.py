@@ -777,7 +777,7 @@ class OfficeWorkflow:
                         writer.add_page(page)
                     with destination.open("xb") as out:
                         writer.write(out)
-                elif op in {"docx_append", "docx_replace_text", "docx_format_paragraph", "docx_add_table", "docx_set_page_layout"}:
+                elif op in {"docx_append", "docx_replace_text", "docx_format_paragraph", "docx_add_table", "docx_set_page_layout", "docx_set_header_footer"}:
                     from docx import Document
                     doc = Document(str(source))
                     if op == "docx_set_header_footer":
@@ -876,8 +876,14 @@ class OfficeWorkflow:
                                     chart.x_axis.title = step["x_axis_title"]
                                 if step["y_axis_title"] and hasattr(chart, "y_axis"):
                                     chart.y_axis.title = step["y_axis_title"]
-                                chart.add_data(Reference(sheet, range_string=f"'{step['sheet']}'!{step['data_range']}"), titles_from_data=True)
-                                chart.set_categories(Reference(sheet, range_string=f"'{step['sheet']}'!{step['categories_range']}"))
+                                data_ref = Reference(sheet, range_string=f"'{step['sheet']}'!{step['data_range']}")
+                                categories_ref = Reference(sheet, range_string=f"'{step['sheet']}'!{step['categories_range']}")
+                                if step["chart_type"] == "scatter":
+                                    from openpyxl.chart import Series
+                                    chart.series.append(Series(data_ref, categories_ref, title_from_data=True))
+                                else:
+                                    chart.add_data(data_ref, titles_from_data=True)
+                                    chart.set_categories(categories_ref)
                                 sheet.add_chart(chart, step["anchor"])
                             elif op == "xlsx_configure_sheet":
                                 if step["freeze_panes"]:
