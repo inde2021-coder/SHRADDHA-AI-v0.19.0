@@ -982,24 +982,33 @@ class PcCompanionApp:
             outcome = "reported success" if result["ok"] else "reported failure"
             plan_state = self.pending_remote_plans.pop(action_id, None)
             if plan_state is not None:
-                if result["ok"]:
+                plan_state["in_flight_action_id"] = None
+                if plan_state.get("cancelled"):
+                    self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
+                    self.status_var.set("Workflow cancelled. The in-flight step finished; no later steps were sent.")
+                elif result["ok"]:
                     plan_state["next_index"] += 1
-                    if plan_state["next_index"] < plan_state["total"]:
+                    if plan_state["next_index"] >= plan_state["total"]:
+                        self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
+                        self.status_var.set(f"Workflow completed: {plan_state['total']} steps reported successful.")
+                    elif plan_state.get("pause_requested"):
+                        plan_state["paused"] = True
+                        plan_state["pause_requested"] = False
+                        self.status_var.set("Workflow paused at a verified safe boundary. Use Resume to continue.")
+                    else:
                         self.status_var.set(
                             f"Step {plan_state['next_index']}/{plan_state['total']} verified. Continuing after per-step approval."
                         )
                         self._send_next_remote_plan_step(plan_state)
-                    else:
-                        self.status_var.set(f"Workflow completed: {plan_state['total']} steps reported successful.")
-                        self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
                 else:
+                    self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
                     self.status_var.set(
                         f"Workflow stopped at step {plan_state['next_index'] + 1}/{plan_state['total']}: "
                         f"{result['result'][:180]}. No later steps were sent."
                     )
-                    self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
             else:
-                self.status_var.set(f"Android {action_kind}: {outcome} — {result['result'][:220]}")        except Exception as exc:
+                self.status_var.set(f"Android {action_kind}: {outcome} — {result['result'][:220]}")
+        except Exception as exc:
             self.status_var.set(f"Could not verify Android action result: {str(exc)[:120]}")
 
     def _pc_transfer_state_path(self):
