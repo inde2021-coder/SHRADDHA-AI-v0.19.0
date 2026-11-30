@@ -1099,6 +1099,13 @@ class PcCompanionApp:
         )
 
     def _handle_phone_remote_action_result(self, msg, peer_id, action_id, action_kind):
+        # WebSocket callbacks may deliver duplicate results concurrently.
+        # Serialize correlation, consume, and advancement so one authenticated
+        # result can never advance the same pending workflow step twice.
+        with self.e2e_lock:
+            return self._process_phone_remote_action_result(msg, peer_id, action_id, action_kind)
+
+    def _process_phone_remote_action_result(self, msg, peer_id, action_id, action_kind):
         if not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id):
             return
         # Correlate the response with the exact paired device before attempting
