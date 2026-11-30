@@ -436,13 +436,13 @@ class OfficeWorkflow:
                     raise ValueError("PowerPoint text alignment अमान्य है।")
                 step.update({k: raw[k] for k in ("slide", "shape_index", "font_size", "bold", "italic", "color", "alignment")})
             elif op == "pptx_add_image":
-                image_path = _path(raw["image_path"], self.home, exists=True, directory=False)
-                if image_path.suffix.casefold() not in {".png", ".jpg", ".jpeg", ".bmp"} or image_path.stat().st_size > MAX_BYTES:
+                image_path, image_ref = resolve_preview_source(raw["image_path"], index)
+                if image_path.suffix.casefold() not in {".png", ".jpg", ".jpeg", ".bmp"} or (image_path.exists() and image_path.stat().st_size > MAX_BYTES):
                     raise ValueError("PowerPoint image PNG/JPG/BMP और 20 MB से छोटी होनी चाहिए।")
                 values = [raw[k] for k in ("left", "top", "width", "height")]
                 if not isinstance(raw["slide"], int) or isinstance(raw["slide"], bool) or raw["slide"] < 1 or any(not isinstance(v, (int, float)) or v < 0 or v > 40 for v in values) or raw["width"] <= 0 or raw["height"] <= 0:
                     raise ValueError("PowerPoint image position/size अमान्य है।")
-                step.update(slide=raw["slide"], image_path=str(image_path), left=raw["left"], top=raw["top"], width=raw["width"], height=raw["height"])
+                step.update(slide=raw["slide"], image_path=f"@step:{image_ref}" if image_ref else str(image_path), left=raw["left"], top=raw["top"], width=raw["width"], height=raw["height"])
             if op in {"copy", "move", "rename"}:
                 descriptions.append(f"{index}. {op}: {source.name} → {destination.name}")
             elif op == "pdf_to_text":
@@ -705,7 +705,7 @@ class OfficeWorkflow:
                     elif op == "pptx_add_image":
                         if step["slide"] > len(deck.slides):
                             raise ValueError("PowerPoint slide index मौजूद नहीं है।")
-                        image_path = _path(Path(step["image_path"]).relative_to(self.home).as_posix(), self.home, exists=True, directory=False)
+                        image_path = resolve_execution_source(step["image_path"])
                         deck.slides[step["slide"] - 1].shapes.add_picture(str(image_path), Inches(step["left"]), Inches(step["top"]), Inches(step["width"]), Inches(step["height"]))
                     else:
                         for slide in deck.slides:
