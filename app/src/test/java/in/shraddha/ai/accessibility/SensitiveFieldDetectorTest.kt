@@ -12,6 +12,10 @@ class SensitiveFieldDetectorTest {
         assertTrue(SensitiveFieldDetector.isSensitive(false, listOf("सत्यापन कोड")))
         assertTrue(SensitiveFieldDetector.isSensitive(false, listOf("Card number")))
         assertTrue(SensitiveFieldDetector.isSensitive(false, listOf("verification code")))
+        assertTrue(SensitiveFieldDetector.isSensitive(false, listOf("बँक खाते")))
+        assertTrue(SensitiveFieldDetector.isSensitive(false, listOf("पेमेंट PIN")))
+        assertTrue(SensitiveFieldDetector.isSensitive(false, listOf("कार्ड नंबर")))
+        assertTrue(SensitiveFieldDetector.isSensitive(false, listOf("वॉलेट")))
     }
 
 
