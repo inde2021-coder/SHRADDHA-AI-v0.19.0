@@ -1,6 +1,8 @@
 """Small allow-listed text command parser for PC-to-Android control."""
 import re
 import unicodedata
+import ipaddress
+import urllib.parse
 
 
 # Remote typing must never be used to enter authentication or payment secrets.
@@ -59,9 +61,55 @@ def _normalise_command(raw):
     return " ".join(normalized.strip().split())
 
 
+def _website_navigation_steps(command):
+    """Expand an explicit website-navigation phrase into safe browser keystrokes."""
+    match = re.match(
+        r"^(?:go to|visit|open website|open url|website kholo|वेबसाइट खोलो|इस वेबसाइट पर जाओ)\\s+(.+)$",
+        command, re.I
+    )
+    if not match:
+        return None
+    candidate = match.group(1).strip().rstrip(".,;")
+    if len(candidate) > 500 or any(ch.isspace() for ch in candidate):
+        raise ValueError("Website address must be one complete URL.")
+    if "://" not in candidate:
+        candidate = "https://" + candidate
+    try:
+        parsed = urllib.parse.urlsplit(candidate)
+        host = parsed.hostname
+        if (parsed.scheme != "https" or not host or parsed.username or parsed.password or
+                parsed.port not in (None, 443) or parsed.fragment and len(parsed.fragment) > 200):
+            raise ValueError
+        # Block loopback, private, link-local, and reserved literal IP destinations.
+        try:
+            address = ipaddress.ip_address(host)
+            if not address.is_global:
+                raise ValueError
+        except ValueError as exc:
+            if str(exc):
+                raise
+        if not re.fullmatch(r"[A-Za-z0-9.-]+", host) or host.startswith(".") or host.endswith(".") or ".." in host:
+            raise ValueError
+    except ValueError:
+        raise ValueError("Only a valid public HTTPS website address can be opened.")
+    safe_url = urllib.parse.urlunsplit(parsed)
+    if _contains_sensitive_input(safe_url):
+        raise ValueError("Website address appears to contain sensitive credentials.")
+    return [
+        {"kind": "key_press", "chord": "ctrl+l"},
+        {"kind": "type", "text": safe_url},
+        {"kind": "key_press", "chord": "enter"},
+    ]
+
+
 def parse_android_command_plan(raw, max_steps=5):
     """Parse a bounded sequence of allow-listed Android actions."""
     command = _normalise_command(raw)
+    website_steps = _website_navigation_steps(command)
+    if website_steps is not None:
+        if len(website_steps) > max_steps:
+            raise ValueError(f"A workflow must contain 2-{max_steps} clear steps.")
+        return website_steps
     if not command:
         raise ValueError("Type a command first.")
     if len(command) > 1200:
