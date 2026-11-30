@@ -22,6 +22,7 @@ import `in`.shraddha.ai.cad.CadMaterial
 import `in`.shraddha.ai.cad.CadScene
 import `in`.shraddha.ai.cad.CadSceneObject
 import `in`.shraddha.ai.cad.CadSceneProjectCodec
+import `in`.shraddha.ai.cad.CadSceneComposer
 import `in`.shraddha.ai.cad.CadSceneEditor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -35,6 +36,10 @@ fun CadExportScreen(navController: NavController) {
     val sceneObjects = remember { mutableStateListOf<CadSceneObject>() }
     var selectedObjectId by remember { mutableStateOf<String?>(null) }
     var objectCounter by remember { mutableIntStateOf(1) }
+    var createNextAsNewObject by remember { mutableStateOf(false) }
+    val composedSceneMesh = remember(sceneObjects.toList(), modelName) {
+        CadSceneComposer.compose(CadScene(modelName.ifBlank { "Scene" }, sceneObjects.toList(), selectedObjectId)).getOrNull()
+    }
     val undo = remember { mutableStateListOf<CadMesh>() }
     var pendingFormat by remember { mutableStateOf(CadExportFormat.OBJ) }
     var busy by remember { mutableStateOf(false) }
@@ -64,11 +69,13 @@ fun CadExportScreen(navController: NavController) {
             mesh?.let { undo.add(it) }
             if (undo.size > 30) undo.removeAt(0)
             mesh = next
-            if (selected == null) {
+            if (selected == null || createNextAsNewObject) {
                 val id = "object${objectCounter++}"
-                val item = CadSceneObject(id, next.name.ifBlank { "Object" }, next)
+                val item = CadSceneObject(id, next.name.ifBlank { "Object" }, next,
+                    parentId = if (createNextAsNewObject) selectedObjectId else null)
                 sceneObjects.add(item)
                 selectedObjectId = id
+                createNextAsNewObject = false
             } else {
                 val updated = CadSceneEditor.replaceMesh(
                     CadScene("Scene", sceneObjects.toList(), selectedObjectId), selected.id, next
@@ -234,8 +241,8 @@ fun CadExportScreen(navController: NavController) {
 
     val saveProject = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
-            val selected = mesh
-            if (selected == null) status = "Create or import a model first."
+            val selected = if (sceneObjects.isNotEmpty()) composedSceneMesh else mesh
+            if (selected == null) status = if (sceneObjects.isNotEmpty()) "There are no visible objects to export." else "Create or import a model first."
             else {
                 busy = true
                 scope.launch {
@@ -338,6 +345,10 @@ fun CadExportScreen(navController: NavController) {
         }
         Text("1. Create primitive")
                 Text("Dimensions: width/radius • height • depth (model units)")
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Switch(checked = createNextAsNewObject, onCheckedChange = { createNextAsNewObject = it }, enabled = !busy)
+                    Text("Create next primitive as a new object")
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(a, { a = it.take(16) }, label = { Text("A") }, modifier = Modifier.weight(1f), singleLine = true)
                     OutlinedTextField(b, { b = it.take(16) }, label = { Text("B") }, modifier = Modifier.weight(1f), singleLine = true)
@@ -502,8 +513,8 @@ fun CadExportScreen(navController: NavController) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("4. Model inspection")
-                val current = mesh
-                if (current == null) Text("No model loaded.")
+                val current = if (sceneObjects.isNotEmpty()) composedSceneMesh else mesh
+                if (current == null) Text(if (sceneObjects.isNotEmpty()) "No visible objects in this scene." else "No model loaded.")
                 else {
                     Text("Camera orbit / view rotation")
                     Slider(value = cameraYaw, onValueChange = { cameraYaw = it }, valueRange = 0f..360f)
