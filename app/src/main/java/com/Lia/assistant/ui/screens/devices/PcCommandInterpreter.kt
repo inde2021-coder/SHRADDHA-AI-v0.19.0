@@ -58,6 +58,82 @@ object PcCommandInterpreter {
             require(!containsCredentialField(plan)) { "Credential fields PC workflow में नहीं भेजे जा सकते।" }
             return@runCatching JSONObject().put("kind", "office_workflow").put("plan_json", json)
         }
+        val browserPrefix = "browser workflow "
+        if (rawCommand.startsWith(browserPrefix, ignoreCase = true)) {
+            val json = rawCommand.substring(browserPrefix.length).trim()
+            require(json.length in 2..40000) { "Browser workflow JSON 2–40,000 characters होना चाहिए।" }
+            val plan = JSONObject(json)
+            val keys = mutableSetOf<String>()
+            val iterator = plan.keys()
+            while (iterator.hasNext()) keys.add(iterator.next())
+            require(keys == setOf("hosts", "steps")) { "Browser plan में केवल hosts और steps होने चाहिए।" }
+            val hostsJson = plan.optJSONArray("hosts") ?: error("Approved website hosts की सूची आवश्यक है।")
+            require(hostsJson.length() in 1..12) { "1–12 website hosts approve करें।" }
+            val hosts = mutableSetOf<String>()
+            for (index in 0 until hostsJson.length()) {
+                val host = hostsJson.optString(index).lowercase().trimEnd('.')
+                require(host.matches(Regex("(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}")) && hosts.add(host)) {
+                    "Website host invalid या duplicate है।"
+                }
+            }
+            val steps = plan.optJSONArray("steps") ?: error("Ordered browser steps आवश्यक हैं।")
+            require(steps.length() in 1..30) { "Browser workflow में 1–30 steps होने चाहिए।" }
+            val backwardReference = Regex("^@step:([1-9][0-9]?)$")
+            for (index in 0 until steps.length()) {
+                val step = steps.optJSONObject(index) ?: error("हर browser step JSON object होना चाहिए।")
+                val op = step.optString("op")
+                val expected = when (op) {
+                    "navigate" -> setOf("op", "url")
+                    "inspect" -> setOf("op")
+                    "click" -> setOf("op", "text")
+                    "fill" -> setOf("op", "label", "value")
+                    "extract" -> setOf("op", "label")
+                    else -> error("Browser operation allow-list में नहीं है।")
+                }
+                val actual = mutableSetOf<String>()
+                val stepKeys = step.keys()
+                while (stepKeys.hasNext()) actual.add(stepKeys.next())
+                require(actual == expected) { "Browser step में missing या अतिरिक्त fields हैं।" }
+                when (op) {
+                    "navigate" -> {
+                        val url = step.optString("url")
+                        val ref = backwardReference.matchEntire(url)
+                        if (ref != null) {
+                            require(ref.groupValues[1].toInt() <= index) { "केवल पिछले step का URL output उपयोग किया जा सकता है।" }
+                        } else {
+                            val uri = java.net.URI(url)
+                            require(uri.scheme == "https" && uri.userInfo == null && uri.port in setOf(-1, 443) &&
+                                uri.host?.lowercase()?.trimEnd('.') in hosts && url.length <= 2048) {
+                                "Navigation केवल approved host के credential-free HTTPS URL पर हो सकती है।"
+                            }
+                        }
+                    }
+                    "click", "extract" -> {
+                        val label = step.optString(if (op == "click") "text" else "label")
+                        require(label.isNotBlank() && label.length <= 160 && !secretPattern.containsMatchIn(label)) {
+                            "Empty, oversized या sensitive browser label रोका गया।"
+                        }
+                    }
+                    "fill" -> {
+                        val label = step.optString("label")
+                        val value = step.optString("value")
+                        require(label.isNotBlank() && label.length <= 160 && !secretPattern.containsMatchIn(label) &&
+                            value.length <= 2000 && value.none { it.code < 32 && it != '\\t' && it != '\\n' }) {
+                            "Sensitive label या invalid browser field value रोकी गई।"
+                        }
+                        val ref = backwardReference.matchEntire(value)
+                        require(ref == null || ref.groupValues[1].toInt() <= index) {
+                            "केवल पिछले step का output fill में उपयोग किया जा सकता है।"
+                        }
+                    }
+                }
+                require(!containsCredentialField(step)) { "Credential field वाला browser step रोका गया।" }
+            }
+            require(steps.optJSONObject(0)?.optString("op") == "navigate") { "पहला browser step approved HTTPS navigation होना चाहिए।" }
+            require(!containsCredentialField(plan)) { "Browser plan में credential fields स्वीकार नहीं हैं।" }
+            return@runCatching JSONObject().put("kind", "browser_workflow").put("request_json", plan.toString())
+        }
+
         if (rawCommand.startsWith(websitePrefix, ignoreCase = true)) {
             val json = rawCommand.substring(websitePrefix.length).trim()
             val request = JSONObject(json)
