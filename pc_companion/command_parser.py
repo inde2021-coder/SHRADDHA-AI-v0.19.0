@@ -166,7 +166,8 @@ def parse_android_command_plan(raw, max_steps=5):
     for part in parts:
         segment = part.strip()
         fill_step = _browser_fill_step(segment)
-        website_steps = _website_navigation_steps(segment)
+        desktop_aliases = {"go to desktop", "show desktop", "डेस्कटॉप दिखाओ", "डेस्कटॉप पर जाओ", "home", "होम", "home screen"}
+        website_steps = None if segment.casefold() in desktop_aliases else _website_navigation_steps(segment)
         if fill_step is not None:
             actions.append(fill_step)
         elif website_steps is not None:
@@ -228,7 +229,7 @@ def parse_android_command(raw):
         if not name or len(name) > 120 or _contains_sensitive_input(name):
             raise ValueError("File search name is invalid or sensitive.")
         return {"kind": "find_file", "name": name}
-    match = re.match(r"^(?:copy|copy file|फाइल कॉपी करो|फ़ाइल कॉपी करो)\s+(.+?)\s+(?:to|में|से)\s+(.+)$", command, re.I)
+    match = re.match(r"^(?:copy file|copy|फाइल कॉपी करो|फ़ाइल कॉपी करो)\s+(.+?)\s+(?:to|में|से)\s+(.+)$", command, re.I)
     if match:
         source, destination = _clean_file_path(match.group(1)), _clean_file_path(match.group(2))
         if not source or not destination:
@@ -258,7 +259,7 @@ def parse_android_command(raw):
     match = re.match(r"^(?:press|press key|दबाओ|कुंजी दबाओ)\s+(ctrl\+l|ctrl\+f|ctrl\+s|ctrl\+a|ctrl\+c|ctrl\+v|ctrl\+x|ctrl\+z|alt\+tab|alt\+left|alt\+right|shift\+tab|enter|escape|tab)$", command, re.I)
     if match:
         return {"kind": "key_press", "chord": match.group(1).lower()}
-    match = re.match(r"^(?:type|लिखो|लिखें|टाइप करो|लिख दो|टाइप|टाइप करें)\s+(.+)$", command, re.I)
+    match = re.match(r"^(?:type|लिखो|लिखें|टाइप करें|टाइप करो|लिख दो|टाइप)\s+(.+)$", command, re.I)
     if match:
         text = match.group(1)
         if _contains_sensitive_input(text):
