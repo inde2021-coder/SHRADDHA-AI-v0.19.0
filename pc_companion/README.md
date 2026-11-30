@@ -99,7 +99,7 @@ Example file plan JSON:
 ]
 ```
 
-The file workflow engine is implemented as a local Windows companion capability. It is not yet an Android voice-command integration; that requires a separately reviewed command contract and physical PC approval path. Tests/builds remain deferred until the coding phase is complete.
+The file workflow engine is implemented as a local Windows companion capability with an Android paired-device voice entry point. Recovery-list opening and a bounded metadata-only resume preview are wired through the encrypted peer channel; actual resume still requires a separate Windows approval. Physical paired-device end-to-end verification remains pending. Tests/builds remain deferred until the coding phase is complete.
 
 ## GitHub and Vercel operator
 
