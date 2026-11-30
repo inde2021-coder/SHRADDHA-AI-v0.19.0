@@ -88,6 +88,9 @@ object PcCommandInterpreter {
                     "click" -> setOf("op", "text")
                     "fill" -> setOf("op", "label", "value")
                     "extract" -> setOf("op", "label")
+                    "extract_link" -> setOf("op", "text")
+                    "select" -> setOf("op", "label", "option")
+                    "wait_for" -> setOf("op", "text", "timeout_ms")
                     else -> error("Browser operation allow-list में नहीं है।")
                 }
                 val actual = mutableSetOf<String>()
@@ -108,10 +111,22 @@ object PcCommandInterpreter {
                             }
                         }
                     }
-                    "click", "extract" -> {
-                        val label = step.optString(if (op == "click") "text" else "label")
+                    "click", "extract", "extract_link", "wait_for" -> {
+                        val label = step.optString(if (op == "click" || op == "extract_link" || op == "wait_for") "text" else "label")
                         require(label.isNotBlank() && label.length <= 160 && !secretPattern.containsMatchIn(label)) {
                             "Empty, oversized या sensitive browser label रोका गया।"
+                        }
+                        if (op == "wait_for") require(step.optInt("timeout_ms", -1) in 250..15000) {
+                            "wait_for timeout 250–15,000 ms होना चाहिए।"
+                        }
+                    }
+                    "select" -> {
+                        val label = step.optString("label")
+                        val option = step.optString("option")
+                        require(label.isNotBlank() && option.isNotBlank() && label.length <= 160 &&
+                            option.length <= 160 && !secretPattern.containsMatchIn(label) &&
+                            !secretPattern.containsMatchIn(option)) {
+                            "Sensitive या invalid dropdown selection रोका गया।"
                         }
                     }
                     "fill" -> {
