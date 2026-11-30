@@ -276,6 +276,22 @@ class OfficeWorkflowTests(unittest.TestCase):
         self.assertEqual(deck.slides[-1].slide_layout.name, deck.slide_layouts[5].name)
         self.assertEqual(deck.slides[-1].slide_layout.name, "Title Only")
 
+
+    def test_recovery_journal_is_atomically_written_and_flushes_file(self):
+        import json
+        journal = {
+            "state": "interrupted",
+            "run_id": "a" * 64,
+            "digest": "b" * 64,
+            "steps": [{"op": "docx_create"}],
+            "completed_steps": 0,
+            "active_step": 1,
+        }
+        target = self.workflow.recovery_dir / ("a" * 64 + ".json")
+        self.workflow._write_recovery(target, journal)
+        self.assertEqual(json.loads(target.read_text(encoding="utf-8")), journal)
+        self.assertFalse(target.with_suffix(".tmp").exists())
+
     def test_recovery_index_ignores_corrupt_or_identity_mismatched_journals(self):
         import json
         import hashlib
