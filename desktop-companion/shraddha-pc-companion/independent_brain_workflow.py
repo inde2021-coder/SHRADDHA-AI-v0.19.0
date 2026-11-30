@@ -180,7 +180,7 @@ class WindowsBrainWorkflow:
                 "capability": step["capability"],
                 "status": receipt.get("status", "UNKNOWN"),
                 "summary": str(receipt.get("summary", ""))[:1000],
-                "evidence": str(receipt.get("evidence", ""))[:2000],
+                "evidence": str(receipt.get("evidence", ""))[:800],
             })
         return {"request_id": entry["request_id"], "status": entry["status"],
             "ready_step": self.next_ready(entry),
@@ -189,7 +189,7 @@ class WindowsBrainWorkflow:
             "blocked_steps": [s["id"] for s in entry["steps"] if s["approval"] == "BLOCK"],
             "review_steps": [s["id"] for s in entry["steps"]
                 if s["receipt"] is not None and s["receipt"]["status"] == "NEEDS_REVIEW"],
-            "step_results": results[-50:],
+            "step_results": results[-10:],
             "stop_requested": entry["stop_requested"]}
 
     def reconcile_interrupted(self, workflow_id: str, step_id: str, observed_completed: bool,
