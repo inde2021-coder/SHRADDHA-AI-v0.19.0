@@ -115,6 +115,7 @@ private fun SettingsScreenContent(
     var memoryCloudEmail by remember { mutableStateOf("") }
     var memoryCloudPassword by remember { mutableStateOf("") }
     var memoryCloudStatus by remember { mutableStateOf<String?>(null) }
+    var showDeleteConversationCloudConfirm by remember { mutableStateOf(false) }
     var freeProviderSelection by remember {
         mutableStateOf(
             context.getSharedPreferences("shraddha_free_provider_routing", android.content.Context.MODE_PRIVATE)
@@ -458,21 +459,7 @@ private fun SettingsScreenContent(
                         type = NovaButtonType.TEXT,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                         enabled = memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
-                        onClick = {
-                            val account = memoryCloudEmail.trim()
-                            val secret = memoryCloudPassword
-                            memoryCloudStatus = "Deleting only the encrypted Firebase conversation copy…"
-                            settingsScope.launch {
-                                val result = withContext(Dispatchers.IO) {
-                                    PersistentChatMemory.deleteCloudCopy(context.applicationContext, true, account, secret)
-                                }
-                                memoryCloudStatus = result.fold(
-                                    { deleted -> if (deleted) "Firebase conversation copy deleted. Local encrypted memory was not changed." else "No Firebase conversation copy was found." },
-                                    { "Cloud deletion failed: ${it.localizedMessage ?: "unknown error"}" }
-                                )
-                                memoryCloudPassword = ""
-                            }
-                        }
+                        onClick = { showDeleteConversationCloudConfirm = true }
                     )
                     memoryCloudStatus?.let {
                         Text(it, color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
@@ -891,6 +878,39 @@ private fun SettingsScreenContent(
                 }
             },
             confirmButton = { NovaButton(text = "Done", onClick = { showHomeDesignDialog = false }) }
+        )
+    }
+
+    if (showDeleteConversationCloudConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConversationCloudConfirm = false },
+            title = { Text("Delete Firebase conversation copy?", color = colors.textPrimary) },
+            text = { Text("This permanently deletes only the encrypted conversation recap from Firebase. The local encrypted recap on this phone will not be changed.", color = colors.textSecondary) },
+            confirmButton = {
+                NovaButton(
+                    text = "Delete cloud copy",
+                    onClick = {
+                        showDeleteConversationCloudConfirm = false
+                        val account = memoryCloudEmail.trim()
+                        val secret = memoryCloudPassword
+                        memoryCloudStatus = "Deleting only the encrypted Firebase conversation copy…"
+                        settingsScope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                PersistentChatMemory.deleteCloudCopy(context.applicationContext, true, account, secret)
+                            }
+                            memoryCloudStatus = result.fold(
+                                { deleted -> if (deleted) "Firebase conversation copy deleted. Local encrypted memory was not changed." else "No Firebase conversation copy was found." },
+                                { "Cloud deletion failed: ${it.localizedMessage ?: "unknown error"}" }
+                            )
+                            memoryCloudPassword = ""
+                        }
+                    }
+                )
+            },
+            dismissButton = {
+                NovaButton(text = "Cancel", type = NovaButtonType.TEXT, onClick = { showDeleteConversationCloudConfirm = false })
+            },
+            containerColor = colors.surfaceRaised
         )
     }
 
