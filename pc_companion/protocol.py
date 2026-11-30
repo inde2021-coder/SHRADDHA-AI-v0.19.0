@@ -1,5 +1,6 @@
 """Strict validation for remote actions received by the Windows companion."""
 import json
+import ipaddress
 import math
 import re
 import time
