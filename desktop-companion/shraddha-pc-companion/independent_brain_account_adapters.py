@@ -6,8 +6,10 @@ No browser-cookie scraping, password collection, or unofficial endpoint is used.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
+from email.message import EmailMessage
 import re
 import urllib.error
 import urllib.parse
@@ -126,7 +128,26 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
         return AdapterResult("Microsoft Graph accepted the email send request",
                              "recipient=" + recipient + "; subject=" + subject[:120] + "; graph_sendMail=202-or-success", True)
 
+    def email_send_gmail(step: Mapping[str, object]) -> AdapterResult:
+        fields = _fields(str(step.get("instruction", "")))
+        recipient, subject, body = fields.get("to", ""), fields.get("subject", ""), fields.get("body", "")
+        if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", recipient) or not subject or len(subject) > 255 or not body or len(body) > 100_000:
+            raise ValueError("Gmail instruction requires to=, subject= and body= fields")
+        token = _secret("ShraddhaAI-Gmail", "access_token")
+        mail = EmailMessage()
+        mail["To"] = recipient
+        mail["Subject"] = subject
+        mail.set_content(body)
+        raw = base64.urlsafe_b64encode(mail.as_bytes()).decode("ascii").rstrip("=")
+        result = _request("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", token, {"raw": raw})
+        message_id = result.get("id")
+        if not message_id:
+            raise RuntimeError("Gmail API did not return a message ID")
+        return AdapterResult("Gmail API accepted the email send request",
+                             "recipient=" + recipient + "; message_id=" + str(message_id), True)
+
     dispatcher.register("whatsapp.send_text", whatsapp_send)
     dispatcher.register("instagram.comment_on_media", instagram_comment)
     dispatcher.register("instagram.publish_image", instagram_publish)
     dispatcher.register("email.send_graph", email_send)
+    dispatcher.register("email.send_gmail", email_send_gmail)
