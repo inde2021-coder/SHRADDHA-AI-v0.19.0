@@ -408,7 +408,7 @@ class OperatorActivity : Activity() {
             val independent = AndroidIndependentBrainRuntime.prepare(
                 this@OperatorActivity, independentGoal, "operator-manual-plan"
             )
-            require(independent.decision.plan != null) {
+            require(independent.decision.plan != null && independent.decision.blockedReason == null) {
                 independent.decision.response ?: "Independent Brain requires clarification before Operator planning."
             }
             val engine = OperatorEngine(
@@ -472,7 +472,7 @@ class OperatorActivity : Activity() {
             val independent = AndroidIndependentBrainRuntime.prepare(
                 this@OperatorActivity, independentGoal, "operator-manual-plan"
             )
-            require(independent.decision.plan != null) {
+            require(independent.decision.plan != null && independent.decision.blockedReason == null) {
                 independent.decision.response ?: "Independent Brain requires clarification before Operator planning."
             }
             val engine = OperatorEngine(
@@ -638,7 +638,7 @@ class OperatorActivity : Activity() {
                 if (brain == null) {
                     log.text = "Independent Brain सुरक्षित रूप से शुरू नहीं हुआ; कोई action नहीं चला। " +
                         (prepared.exceptionOrNull()?.localizedMessage ?: "Encrypted plan unavailable.")
-                } else if (brain.decision.plan == null) {
+                } else if (brain.decision.plan == null || brain.decision.blockedReason != null) {
                     log.text = brain.decision.response ?: "कृपया निर्देश स्पष्ट करें।"
                 } else {
                     routeNaturalCommandAfterBrain(command)
