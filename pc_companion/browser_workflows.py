@@ -86,11 +86,12 @@ def validate_browser_plan(plan: dict) -> dict:
         raise ValueError("Approve between 1 and 12 website hosts.")
     normalized_hosts = []
     for host in hosts:
-        if not isinstance(host, str) or len(host) > 253 or not re.fullmatch(r"[A-Za-z0-9.-]+", host):
+        if not isinstance(host, str) or len(host) > 253:
             raise ValueError("Website hosts must be plain DNS names.")
         host = host.casefold().rstrip(".")
-        if host in normalized_hosts or "." not in host:
-            raise ValueError("Website host list contains a duplicate or invalid host.")
+        if (not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}", host)
+                or host in normalized_hosts):
+            raise ValueError("Website host list contains a duplicate or invalid DNS name.")
         normalized_hosts.append(host)
     if not isinstance(steps, list) or not 1 <= len(steps) <= _MAX_STEPS:
         raise ValueError("A browser workflow must contain 1–30 steps.")
@@ -384,9 +385,9 @@ class MultiSiteBrowserWorkflow:
                     result = "Clicked exact visible text; downstream state must be inspected."
                 elif op == "wait_for":
                     matches = self._page.get_by_text(step["text"], exact=True)
+                    matches.wait_for(state="visible", timeout=step["timeout_ms"])
                     if matches.count() != 1:
                         raise RuntimeError("Exact text did not identify one unique visible element.")
-                    matches.wait_for(state="visible", timeout=step["timeout_ms"])
                     result = f"Exact text became visible: {step['text']}"
                 elif op == "select":
                     matches = self._page.get_by_label(step["label"], exact=True)
