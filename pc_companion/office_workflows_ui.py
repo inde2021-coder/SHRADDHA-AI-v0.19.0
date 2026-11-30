@@ -9,7 +9,7 @@ except ImportError:
     from office_workflows import OfficeWorkflow
 
 class OfficeWorkflowWindow:
-    def __init__(self, parent):
+    def __init__(self, parent, initial_plan=None):
         self.window = tk.Toplevel(parent)
         self.window.title("Shraddha AI • Office Documents")
         self.window.geometry("980x760")
@@ -34,7 +34,7 @@ class OfficeWorkflowWindow:
         ttk.Button(readrow, text="Read Document", command=self.read).pack(side="left", padx=6)
         ttk.Label(root, text="Workflow JSON • pdf_to_text / docx_append / xlsx_set_cell / pptx_add_slide / copy / move / rename").pack(anchor="w", pady=(8,3))
         self.plan = tk.Text(root, height=13, wrap="word"); self.plan.pack(fill="x")
-        self.plan.insert("1.0", json.dumps([{"op":"docx_append","source":"Documents/report.docx","destination":"Documents/report-revised.docx","text":"Additional paragraph"},{"op":"xlsx_set_cell","source":"Documents/budget.xlsx","destination":"Documents/budget-revised.xlsx","sheet":"Sheet1","cell":"B2","value":1250}], ensure_ascii=False, indent=2))
+        self.plan.insert("1.0", json.dumps(initial_plan if initial_plan is not None else [{"op":"docx_append","source":"Documents/report.docx","destination":"Documents/report-revised.docx","text":"Additional paragraph"},{"op":"xlsx_set_cell","source":"Documents/budget.xlsx","destination":"Documents/budget-revised.xlsx","sheet":"Sheet1","cell":"B2","value":1250}], ensure_ascii=False, indent=2))
         buttons = ttk.Frame(root); buttons.pack(fill="x", pady=7)
         ttk.Button(buttons, text="Preview Full Workflow", command=self.preview).pack(side="left")
         self.execute_button = ttk.Button(buttons, text="Execute After PC Approval", command=self.execute, state="disabled"); self.execute_button.pack(side="left", padx=6)
