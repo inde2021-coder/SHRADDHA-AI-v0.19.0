@@ -478,7 +478,7 @@ object VoiceSessionManager {
                         val independent = AndroidIndependentBrainRuntime.prepare(
                             currentContext, spokenCommand, "voice-main", _currentLanguage.value.name
                         )
-                        require(independent.decision.plan != null) {
+                        require(independent.decision.plan != null && independent.decision.blockedReason == null) {
                             independent.decision.response ?: "Independent Brain requires clarification before planning."
                         }
                         val launch = android.content.Intent(
@@ -508,7 +508,7 @@ object VoiceSessionManager {
                         val independent = AndroidIndependentBrainRuntime.prepare(
                             currentContext, goal, "voice-council", _currentLanguage.value.name
                         )
-                        require(independent.decision.plan != null) {
+                        require(independent.decision.plan != null && independent.decision.blockedReason == null) {
                             independent.decision.response ?: "Independent Brain requires clarification before planning."
                         }
                         val (council, session) = `in`.shraddha.ai.future.MainBrain.createCouncilPlan(
