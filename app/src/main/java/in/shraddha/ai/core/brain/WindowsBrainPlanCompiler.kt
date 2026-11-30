@@ -156,6 +156,18 @@ object WindowsBrainPlanCompiler {
                     val value = field(text, "value") ?: return null
                     drafts += Draft("browser.fill_field", "url=$url\ntarget=$target\nvalue=$value", "The uniquely labelled field contains the requested value; form not submitted.")
                 } ?: return null
+            lower.contains("download") || lower.contains("डाउनलोड") -> {
+                val target = field(text, "target") ?: return null
+                val destination = field(text, "destination") ?: return null
+                drafts += Draft("browser.download_file", "url=$url\ntarget=$target\ndestination=$destination", "File downloaded into the approved folder and SHA-256 recorded.")
+            }
+            lower.contains("upload") || lower.contains("अपलोड") -> {
+                val target = field(text, "target") ?: return null
+                val path = field(text, "path") ?: return null
+                val submit = field(text, "submit") ?: return null
+                val expected = field(text, "expected") ?: field(text, "expected_outcome") ?: return null
+                drafts += Draft("browser.upload_file", "url=$url\ntarget=$target\npath=$path\nsubmit=$submit", expected)
+            }
             lower.contains("submit") || lower.contains("भेज") || lower.contains("जमा") -> {
                 val submit = field(text, "submit") ?: return null
                 val expected = field(text, "expected") ?: field(text, "expected_outcome") ?: return null
