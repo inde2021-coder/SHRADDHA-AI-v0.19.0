@@ -262,6 +262,40 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
     return kind in {"back", "home", "ocr", "offline_chat", "key_press"}
 
 
+def remote_action_approval_summary(action: dict) -> str:
+    """Show the Windows user bounded, sanitized details before one-shot approval."""
+    if not isinstance(action, dict):
+        return "Invalid action payload — it will not be executed."
+    kind = str(action.get("kind", "unknown"))[:32]
+    details = {
+        "tap": lambda: f"Position: ({normalize_point(action.get('x')):.2f}, {normalize_point(action.get('y')):.2f})",
+        "swipe": lambda: f"From ({normalize_point(action.get('x1')):.2f}, {normalize_point(action.get('y1')):.2f}) to ({normalize_point(action.get('x2')):.2f}, {normalize_point(action.get('y2')):.2f})",
+        "scroll": lambda: f"Scroll amount: {action.get('amount', -3)}",
+        "key_press": lambda: "Keyboard shortcut: " + str(action.get("chord", ""))[:40],
+        "type": lambda: "Text to type: " + (redact_ocr_text(str(action.get("text", "")))[:180] or "[empty or sensitive text]"),
+        "click_text": lambda: "Visible control label: " + redact_ocr_text(str(action.get("label", action.get("text", ""))))[:120],
+        "open_app": lambda: "Application: " + str(action.get("name", ""))[:80],
+        "file_list": lambda: "List folder: " + str(action.get("path", "."))[:180],
+        "file_read": lambda: "Read text file: " + str(action.get("path", ""))[:180],
+        "file_search": lambda: "Search " + str(action.get("path", "."))[:120] + " for " + redact_ocr_text(str(action.get("query", "")))[:100],
+        "file_write": lambda: "Write file: " + str(action.get("path", ""))[:160] +
+            f" | {len(str(action.get('content', '')))} characters | overwrite={bool(action.get('overwrite', False))} | preview: " +
+            redact_ocr_text(str(action.get("content", "")))[:120],
+        "offline_chat": lambda: "Offline AI prompt: " + redact_ocr_text(str(action.get("prompt", "")))[:160],
+        "code_assistant": lambda: "Code assistant prompt: " + redact_ocr_text(str(action.get("prompt", "")))[:160],
+        "media_control": lambda: "Media command: " + str(action.get("command", ""))[:40],
+        "system_control": lambda: "System command: " + str(action.get("command", ""))[:40],
+        "screenshot": lambda: "Capture active non-sensitive window and save screenshot locally.",
+        "clipboard_transform": lambda: "Clipboard operation: " + str(action.get("operation", ""))[:40],
+        "web_search": lambda: "Search query: " + redact_ocr_text(str(action.get("query", "")))[:140],
+    }
+    try:
+        detail = details[kind]() if kind in details else "Unsupported action kind."
+    except Exception:
+        detail = "Action details could not be safely summarized."
+    return ("Action: " + kind + "\n" + detail).strip()[:700]
+
+
 def resolve_unique_text_target(candidates: list[dict], label: str) -> dict | None:
     """Resolve one exact, visible UIA label; ambiguity always fails closed."""
     wanted = " ".join(label.casefold().split())
@@ -1422,7 +1456,11 @@ async def run_once(args) -> None:
                         continue
                     action = message.get("action") or {}
                     action_kind = str(action.get("kind", "unknown"))[:32]
-                    if not await asyncio.to_thread(confirm, f"Allow this remote action ({action_kind}) from paired device {sender_id}?"):
+                    approval_summary = remote_action_approval_summary(action)
+                    if not await asyncio.to_thread(
+                        confirm,
+                        f"Review this exact remote action from paired device {sender_id}:\n\n{approval_summary}\n\nApprove only this one action?"
+                    ):
                         result = "denied_by_local_user"
                     else:
                         try:
