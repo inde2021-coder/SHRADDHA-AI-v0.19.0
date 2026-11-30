@@ -219,6 +219,7 @@ def parse_android_command(raw):
         "contact": ("contact", "email", "phone", "mobile", "संपर्क", "ईमेल", "फोन", "मोबाइल"),
         "links": ("links", "link", "लिंक", "कड़ियां"),
         "headings": ("headings", "titles", "शीर्षक", "हेडिंग"),
+        "summary": ("summary", "summarize", "सार", "संक्षेप", "सारांश"),
     }
     if re.search(r"(?:extract|find|get|निकालो|बताओ|ढूंढो|खोजो)", lower):
         requested = [topic for topic, aliases in topic_aliases.items()
