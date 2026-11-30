@@ -20,6 +20,7 @@ import `in`.shraddha.ai.cad.CadExportFormat
 import `in`.shraddha.ai.cad.CadMesh
 import `in`.shraddha.ai.cad.CadMaterial
 import `in`.shraddha.ai.cad.CadScene
+import `in`.shraddha.ai.cad.CadObjectTransform
 import `in`.shraddha.ai.cad.CadSceneObject
 import `in`.shraddha.ai.cad.CadSceneProjectCodec
 import `in`.shraddha.ai.cad.CadSceneComposer
@@ -37,6 +38,15 @@ fun CadExportScreen(navController: NavController) {
     var selectedObjectId by remember { mutableStateOf<String?>(null) }
     var objectCounter by remember { mutableIntStateOf(1) }
     var createNextAsNewObject by remember { mutableStateOf(false) }
+    var objectPosX by remember { mutableStateOf("0") }
+    var objectPosY by remember { mutableStateOf("0") }
+    var objectPosZ by remember { mutableStateOf("0") }
+    var objectRotX by remember { mutableStateOf("0") }
+    var objectRotY by remember { mutableStateOf("0") }
+    var objectRotZ by remember { mutableStateOf("0") }
+    var objectScaleX by remember { mutableStateOf("1") }
+    var objectScaleY by remember { mutableStateOf("1") }
+    var objectScaleZ by remember { mutableStateOf("1") }
     val composedSceneMesh = remember(sceneObjects.toList(), modelName) {
         CadSceneComposer.compose(CadScene(modelName.ifBlank { "Scene" }, sceneObjects.toList(), selectedObjectId)).getOrNull()
     }
@@ -88,11 +98,19 @@ fun CadExportScreen(navController: NavController) {
         }.onFailure { status = "CAD operation failed: ${it.localizedMessage ?: "Invalid dimensions"}" }
     }
 
+    fun syncObjectTransform(item: CadSceneObject) {
+        val t = item.transform
+        objectPosX = t.positionX.toString(); objectPosY = t.positionY.toString(); objectPosZ = t.positionZ.toString()
+        objectRotX = t.rotationX.toString(); objectRotY = t.rotationY.toString(); objectRotZ = t.rotationZ.toString()
+        objectScaleX = t.scaleX.toString(); objectScaleY = t.scaleY.toString(); objectScaleZ = t.scaleZ.toString()
+    }
+
     fun selectObject(id: String) {
         val item = sceneObjects.firstOrNull { it.id == id } ?: return
         selectedObjectId = id
         mesh = item.mesh
         modelName = item.name
+        syncObjectTransform(item)
         undo.clear()
         status = "Selected ${item.name}."
     }
@@ -192,6 +210,7 @@ fun CadExportScreen(navController: NavController) {
                     sceneObjects.clear(); sceneObjects.addAll(scene.objects)
                     selectedObjectId = scene.selectedObjectId ?: scene.objects.firstOrNull()?.id
                     mesh = selectedObjectId?.let { id -> scene.objects.firstOrNull { it.id == id }?.mesh }
+                    selectedObjectId?.let { id -> scene.objects.firstOrNull { it.id == id }?.let(::syncObjectTransform) }
                     modelName = scene.name
                     objectCounter = scene.objects.size + 1
                     undo.clear()
@@ -428,6 +447,43 @@ fun CadExportScreen(navController: NavController) {
                                 OutlinedButton(onClick = { removeObject(item.id) }) { Text("Delete") }
                             }
                         }
+                    }
+                }
+                sceneObjects.firstOrNull { it.id == selectedObjectId }?.let { active ->
+                    Divider()
+                    Text("Selected object transform", style = MaterialTheme.typography.titleSmall)
+                    Text("Position")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(objectPosX, { objectPosX = it.take(16) }, label = { Text("X") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
+                        OutlinedTextField(objectPosY, { objectPosY = it.take(16) }, label = { Text("Y") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
+                        OutlinedTextField(objectPosZ, { objectPosZ = it.take(16) }, label = { Text("Z") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
+                    }
+                    Text("Rotation (degrees)")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(objectRotX, { objectRotX = it.take(16) }, label = { Text("X°") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
+                        OutlinedTextField(objectRotY, { objectRotY = it.take(16) }, label = { Text("Y°") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
+                        OutlinedTextField(objectRotZ, { objectRotZ = it.take(16) }, label = { Text("Z°") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
+                    }
+                    Text("Scale")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(objectScaleX, { objectScaleX = it.take(16) }, label = { Text("X") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
+                        OutlinedTextField(objectScaleY, { objectScaleY = it.take(16) }, label = { Text("Y") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
+                        OutlinedTextField(objectScaleZ, { objectScaleZ = it.take(16) }, label = { Text("Z") }, modifier = Modifier.weight(1f), singleLine = true, enabled = !active.locked)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            val values = listOf(objectPosX, objectPosY, objectPosZ, objectRotX, objectRotY, objectRotZ, objectScaleX, objectScaleY, objectScaleZ).map { it.toDoubleOrNull() }
+                            if (values.any { it == null || !it.isFinite() }) {
+                                status = "Enter finite numeric transform values."
+                            } else {
+                                val v = values.map { it!! }
+                                val transform = CadObjectTransform(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8])
+                                CadSceneEditor.setTransform(CadScene("Scene", sceneObjects.toList(), selectedObjectId), active.id, transform)
+                                    .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects); status = "Object transform applied." }
+                                    .onFailure { status = it.message ?: "Transform update failed." }
+                            }
+                        }, enabled = !active.locked && !busy) { Text("Apply transform") }
+                        OutlinedButton(onClick = { syncObjectTransform(active) }, enabled = !busy) { Text("Reset fields") }
                     }
                 }
                 OutlinedButton(onClick = { duplicateAsChild() }, enabled = mesh != null && !busy && sceneObjects.size < 256) {
