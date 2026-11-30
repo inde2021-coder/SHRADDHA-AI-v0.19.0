@@ -184,6 +184,10 @@ fun DeviceCenterScreen(navController: NavController) {
                     (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
                 } ?: emptyList()
                 val ready = snapshot.optJSONObject("ready_step")?.optString("id").orEmpty()
+                val preview = snapshot.optJSONObject("resume_preview")
+                workflowResumePreviewSafe = preview?.optBoolean("safe_to_resume", false) == true
+                workflowResumePreview = preview?.optString("message").orEmpty() +
+                    (preview?.optString("next_step")?.takeIf(String::isNotBlank)?.let { " • अगला automatic step: $it" } ?: "")
                 workflowWhatsAppMessageId = extractWhatsAppCloudMessageId(snapshot)
                 val results = snapshot.optJSONArray("step_results")
                 val last = results?.optJSONObject((results.length() - 1).coerceAtLeast(0))
