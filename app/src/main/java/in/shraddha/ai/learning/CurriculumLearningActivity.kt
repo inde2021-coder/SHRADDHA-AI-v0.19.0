@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PointF
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -786,6 +787,18 @@ class CurriculumLearningActivity : Activity() {
             addView(prompt)
             addView(palette)
             addView(pad, LinearLayout.LayoutParams(-1, 340))
+            val recognition = TextView(this@CurriculumLearningActivity).apply {
+                text = "आकार पहचानने के लिए एक बंद आकृति को एक स्ट्रोक में बनाएँ।"
+                textSize = 12f
+                setTextColor(0xFF77DDE8.toInt())
+                setPadding(10, 8, 10, 8)
+            }
+            addView(Button(this@CurriculumLearningActivity).apply {
+                text = "बने हुए आकार पहचानें"
+                isAllCaps = false
+                setOnClickListener { recognition.text = pad.describeShapes() }
+            })
+            addView(recognition)
             addView(Button(this@CurriculumLearningActivity).apply {
                 text = "चित्र साफ़ करें"
                 setOnClickListener { pad.clearDrawing() }
@@ -797,6 +810,8 @@ class CurriculumLearningActivity : Activity() {
 
     private inner class LearningDrawingPad : View(this@CurriculumLearningActivity) {
         private val strokes = mutableListOf<Pair<Path, Int>>()
+        private val strokePoints = mutableListOf<List<PointF>>()
+        private val currentPoints = mutableListOf<PointF>()
         private var current = Path()
         private var currentColor = 0xFF38C8D4.toInt()
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -812,14 +827,117 @@ class CurriculumLearningActivity : Activity() {
         }
         override fun onTouchEvent(event: MotionEvent): Boolean {
             when (event.action) {
-                MotionEvent.ACTION_DOWN -> { current = Path().apply { moveTo(event.x, event.y) }; invalidate(); return true }
-                MotionEvent.ACTION_MOVE -> { current.lineTo(event.x, event.y); invalidate(); return true }
-                MotionEvent.ACTION_UP -> { current.lineTo(event.x, event.y); strokes.add(current to paint.color); current = Path(); invalidate(); return true }
+                MotionEvent.ACTION_DOWN -> {
+                    current = Path().apply { moveTo(event.x, event.y) }
+                    currentPoints.clear()
+                    currentPoints.add(PointF(event.x, event.y))
+                    invalidate()
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    current.lineTo(event.x, event.y)
+                    val last = currentPoints.lastOrNull()
+                    if (last == null || kotlin.math.hypot(
+                            (event.x - last.x).toDouble(), (event.y - last.y).toDouble()
+                        ) >= 4.0
+                    ) currentPoints.add(PointF(event.x, event.y))
+                    invalidate()
+                    return true
+                }
+                MotionEvent.ACTION_UP -> {
+                    current.lineTo(event.x, event.y)
+                    currentPoints.add(PointF(event.x, event.y))
+                    strokes.add(current to paint.color)
+                    strokePoints.add(currentPoints.map { PointF(it.x, it.y) })
+                    current = Path()
+                    currentPoints.clear()
+                    invalidate()
+                    return true
+                }
             }
             return true
         }
         fun setDrawingColor(color: Int) { currentColor = color; paint.color = color; invalidate() }
-        fun clearDrawing() { strokes.clear(); current.reset(); invalidate() }
+        fun clearDrawing() {
+            strokes.clear()
+            strokePoints.clear()
+            currentPoints.clear()
+            current.reset()
+            invalidate()
+        }
+
+        /** Geometry heuristic only; this is not an ML model or image-understanding claim. */
+        fun describeShapes(): String {
+            if (strokePoints.isEmpty()) return "पहले कैनवास पर कोई आकृति बनाएँ।"
+            val labels = strokePoints.mapNotNull { classifyClosedShape(it) }
+            if (labels.isEmpty()) {
+                return "अभी कोई स्पष्ट बंद आकृति नहीं मिली। एक वृत्त, त्रिकोण या आयत को एक ही स्ट्रोक में बनाकर देखें।"
+            }
+            val counts = labels.groupingBy { it }.eachCount()
+            return buildString {
+                append("ऑफलाइन ज्यामितीय अनुमान:\n")
+                append("वृत्त: ${counts["वृत्त"] ?: 0}  •  त्रिकोण: ${counts["त्रिकोण"] ?: 0}  •  आयत: ${counts["आयत"] ?: 0}")
+                append("\nयह सरल रेखा-ज्यामिति पर आधारित अनुमान है, AI/ML vision नहीं। हाथ से बने चित्र में गलती हो सकती है।")
+            }
+        }
+
+        private fun classifyClosedShape(points: List<PointF>): String? {
+            if (points.size < 12) return null
+            val first = points.first()
+            val last = points.last()
+            val minX = points.minOf { it.x }
+            val maxX = points.maxOf { it.x }
+            val minY = points.minOf { it.y }
+            val maxY = points.maxOf { it.y }
+            val width = maxX - minX
+            val height = maxY - minY
+            if (width < 24f || height < 24f) return null
+            val diagonal = kotlin.math.hypot(width.toDouble(), height.toDouble()).toFloat()
+            val endDistance = kotlin.math.hypot(
+                (last.x - first.x).toDouble(), (last.y - first.y).toDouble()
+            ).toFloat()
+            if (endDistance > diagonal * 0.24f) return null
+            val aspect = width / height
+            val centerX = (minX + maxX) / 2f
+            val centerY = (minY + maxY) / 2f
+            val radii = points.map {
+                kotlin.math.hypot((it.x - centerX).toDouble(), (it.y - centerY).toDouble()).toFloat()
+            }
+            val meanRadius = radii.average().toFloat().coerceAtLeast(1f)
+            val variance = radii.map { (it - meanRadius) * (it - meanRadius) }.average().toFloat()
+            val radialVariation = kotlin.math.sqrt(variance) / meanRadius
+            if (aspect in 0.65f..1.45f && radialVariation < 0.24f) return "वृत्त"
+
+            var anchor = points.first()
+            var previous = points[1]
+            var corners = 0
+            for (index in 2 until points.size) {
+                val currentPoint = points[index]
+                val ax = (anchor.x - previous.x).toDouble()
+                val ay = (anchor.y - previous.y).toDouble()
+                val bx = (currentPoint.x - previous.x).toDouble()
+                val by = (currentPoint.y - previous.y).toDouble()
+                val lengths = kotlin.math.hypot(ax, ay) * kotlin.math.hypot(bx, by)
+                if (lengths > 0.0) {
+                    val cosine = ((ax * bx + ay * by) / lengths).coerceIn(-1.0, 1.0)
+                    val angle = Math.toDegrees(kotlin.math.acos(cosine))
+                    val moved = kotlin.math.hypot(
+                        (currentPoint.x - anchor.x).toDouble(),
+                        (currentPoint.y - anchor.y).toDouble()
+                    )
+                    if (angle > 38.0 && moved > diagonal * 0.07) {
+                        corners++
+                        anchor = currentPoint
+                    }
+                }
+                previous = currentPoint
+            }
+            return when {
+                corners in 2..4 -> "त्रिकोण"
+                corners in 4..6 && aspect in 0.55f..1.8f -> "आयत"
+                else -> null
+            }
+        }
     }
 
     private fun openGuardianControls() {
