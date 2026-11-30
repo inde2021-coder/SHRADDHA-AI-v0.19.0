@@ -23,6 +23,7 @@ class BrowserWorkflowWindow:
         self.plan = validate_browser_plan(initial_plan)
         self.on_result = on_result
         self.operator = None
+        self._reported = False
         self._build()
         self.window.protocol("WM_DELETE_WINDOW", self.close)
 
@@ -104,11 +105,13 @@ class BrowserWorkflowWindow:
                 "outputs": checkpoint.outputs,
             }, ensure_ascii=False, indent=2))
             if self.on_result:
+                self._reported = True
                 self.on_result(checkpoint)
         except Exception as exc:
             self.status.set("Workflow failed; completed steps remain checkpointed.")
             self.output.insert("end", "\n" + str(exc)[:500])
             if self.on_result:
+                self._reported = True
                 self.on_result({"status": "failed", "error": str(exc)[:400]})
         finally:
             if self.operator:
@@ -116,6 +119,9 @@ class BrowserWorkflowWindow:
                 self.operator = None
 
     def close(self):
+        if self.on_result and not self._reported:
+            self._reported = True
+            self.on_result({"status": "cancelled"})
         if self.operator:
             self.operator.close()
             self.operator = None
