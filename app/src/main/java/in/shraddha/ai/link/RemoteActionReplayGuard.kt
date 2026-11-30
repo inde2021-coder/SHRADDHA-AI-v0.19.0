@@ -79,6 +79,28 @@ class RemoteActionReplayGuard(
                 return false
             }
 
+            // Keep legacy v1 receipts as a permanent duplicate barrier during upgrade.
+            // They lack a key fingerprint, so conservatively block their peer/action pair
+            // instead of silently reopening a replay window on the first v2 launch.
+            val legacyRaw = prefs.getString("claims_v1", "[]") ?: return false
+            if (legacyRaw.length > 1_000_000) return false
+            try {
+                val legacy = JSONArray(legacyRaw)
+                if (legacy.length() > capacity) return false
+                for (index in 0 until legacy.length()) {
+                    val item = legacy.optJSONObject(index) ?: return false
+                    val peer = item.optString("peer")
+                    val id = item.optString("action")
+                    val claimedAt = item.optLong("at", Long.MIN_VALUE)
+                    if (!peer.matches(Regex("[A-Za-z0-9_-]{1,80}")) ||
+                        !id.matches(Regex("[A-Za-z0-9_-]{12,64}")) || claimedAt <= 0L
+                    ) return false
+                    if (peer == peerId && id == actionId) return false
+                }
+            } catch (_: Exception) {
+                return false
+            }
+
             if (claims.any { it.first == peerId && it.second == keyFingerprint && it.third == actionId }) {
                 return false
             }
