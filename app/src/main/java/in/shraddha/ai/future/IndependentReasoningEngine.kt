@@ -175,7 +175,29 @@ object IndependentReasoningEngine {
                 IndependentPlanStep("review", "Review the result", "Check completeness, clarity and unsupported claims.", setOf("produce"))
             )
         }
-        return common + work
+        val completePlan = common + work
+        validatePlan(completePlan)
+        return completePlan
+    }
+
+    /** Reject duplicate IDs, dangling dependencies and dependency cycles before a plan is exposed. */
+    private fun validatePlan(plan: List<IndependentPlanStep>) {
+        require(plan.map { it.id }.distinct().size == plan.size) { "Independent plan contains duplicate step IDs." }
+        val byId = plan.associateBy { it.id }
+        plan.forEach { step ->
+            require(step.dependsOn.all { it in byId }) { "Independent plan contains an unknown dependency." }
+            require(step.id !in step.dependsOn) { "An independent plan step cannot depend on itself." }
+        }
+        val visiting = mutableSetOf<String>()
+        val visited = mutableSetOf<String>()
+        fun visit(id: String) {
+            if (id in visited) return
+            require(visiting.add(id)) { "Independent plan contains a dependency cycle." }
+            byId.getValue(id).dependsOn.forEach(::visit)
+            visiting.remove(id)
+            visited.add(id)
+        }
+        plan.forEach { visit(it.id) }
     }
 
     private fun acceptanceCriteria(intent: IndependentIntent): List<String> = buildList {
