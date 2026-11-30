@@ -132,6 +132,16 @@ class ActionTests(unittest.TestCase):
         self.assertIsNone(self.clipboard.value)
         self.assertEqual(self.gui.calls, [])
 
+    def test_key_press_is_blocked_in_sensitive_or_unverified_fields(self):
+        with patch("pc_companion.actions._active_window", return_value=(None, "Notepad", (0, 0, 1000, 500))):
+            ok, message = execute_action(
+                {"kind": "key_press", "chord": "ctrl+v"}, self.gui, self.clipboard,
+                lambda _name: False, focus_guard=lambda: True
+            )
+        self.assertFalse(ok)
+        self.assertIn("Keyboard input blocked", message)
+        self.assertEqual(self.gui.calls, [])
+
     def test_open_app_uses_only_resolver(self):
         ok, _ = execute_action({"kind": "open_app", "appName": "Notepad"}, self.gui, self.clipboard, lambda name: name == "Notepad")
         self.assertTrue(ok)
