@@ -118,11 +118,11 @@ Run the optional local file workflow window from the repository root:
 py -3.12 -m pc_companion.approved_file_workflows_ui
 ```
 
-Choose one folder as the workflow root, enter a JSON list of up to 12 steps, preview the exact source/destination paths and source fingerprints, then approve each step separately in a Windows confirmation dialog. Supported operations are `read_text`, `create_text`, `copy_file`, `move_file`, `rename_file` and `make_directory`. Text reading/creation is limited to UTF-8 text formats such as TXT, Markdown, CSV, JSON, YAML, XML, HTML and source files. Copy/move/rename is limited to regular files up to 20 MB.
+Choose one folder as the workflow root, enter a JSON list of up to 12 steps, preview the exact source/destination paths and source fingerprints, then approve each step separately in a Windows confirmation dialog. Supported operations are `read_text`, `read_document`, `create_text`, `create_document`, `copy_file`, `move_file`, `rename_file` and `make_directory`. Text reading/creation is limited to UTF-8 text formats such as TXT, Markdown, CSV, JSON, YAML, XML, HTML and source files. PDF/DOCX/XLSX reading and creation is supported with bounded local extraction/creation. Copy/move/rename is limited to regular files up to 20 MB.
 
 The workflow rejects absolute paths, traversal, symlinks, paths outside the selected root, unsupported text formats and existing destinations. It does not expose delete, overwrite, arbitrary shell execution, program execution, network paths or remote file access. A source fingerprint is rechecked before each approved step, and a one-time expiring preview token prevents replay. A workflow stops when a step is declined or a source/destination changes. A completed step is not automatically retried.
 
-This first file workflow UI handles text-based documents and ordinary files; it does not yet parse or edit PDF, DOCX or XLSX contents. Existing Windows companion read-only file preview remains separately restricted to its configured approved folder.
+PDF reading extracts embedded text only; scanned-image OCR is not included. Encrypted PDFs, legacy DOC/XLS and macro-enabled files are not supported. XLSX formulas are returned as formula text and are not recalculated. Document processing is local and does not upload files. PDF creation uses built-in ReportLab fonts; Hindi/Devanagari PDF font rendering is not guaranteed.
 
 
 ### Website action approval boundary
@@ -152,3 +152,19 @@ Example DOCX creation step:
 For XLSX creation, provide `document.sheets` as a list of objects with `name` and `rows` (a list of row arrays). For PDF/DOCX, provide `title`, `paragraphs` and optional `tables`. Existing destinations are rejected; the tool creates new files only.
 
 PDF reading extracts embedded text only; scanned-image OCR is not included. Encrypted PDFs are rejected. XLSX formulas are returned as formula text and are not recalculated. Legacy DOC/XLS and macro-enabled formats are not supported. Document inspection is bounded to 25 MB, 100 PDF pages, 5,000 DOCX paragraphs and a limited number of XLSX sheets/rows/cells. This workflow does not upload documents to a cloud service. The content is processed locally on the Windows PC.
+
+
+## Hindi / English natural-language file workflows
+
+The Windows File Workflows window accepts one explicit instruction per line (up to 12). Examples:
+
+```text
+फाइल पढ़ो Notes/todo.md
+copy file Reports/monthly.csv to Archive/monthly-copy.csv
+फोल्डर बनाओ Reports/Reviewed
+read document Reports/quarterly.pdf
+create file Notes/summary.md with content Reviewed by Shraddha AI
+rename file Notes/old.txt to Notes/new.txt
+```
+
+Choose the selected root folder first. The planner converts only clear, allow-listed instructions into the existing workflow JSON; ambiguous commands are rejected rather than guessed. Review the generated plan, press **Preview Workflow**, then approve every step separately. Delete, overwrite, shell execution, arbitrary program execution and paths outside the selected root remain blocked. This natural-language planner currently runs in the Windows companion UI; it is not yet connected to Android voice input or the relay.
