@@ -1,10 +1,13 @@
 """Regression tests for Office COM startup and security configuration."""
 import sys
+import tempfile
 import types
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import independent_brain_office_adapters as office
+from independent_brain_dispatch import WindowsCapabilityDispatcher
 
 
 class OfficeComStartupTests(unittest.TestCase):
@@ -34,6 +37,34 @@ class OfficeComStartupTests(unittest.TestCase):
         self.assertEqual(app.AutomationSecurity, 3)
         pythoncom.CoInitialize.assert_called_once_with()
         pythoncom.CoUninitialize.assert_not_called()
+
+    def test_excel_workbook_adapter_creates_and_names_a_new_workbook(self):
+        with tempfile.TemporaryDirectory() as directory:
+            worksheet = types.SimpleNamespace(Name="Sheet1")
+            book = Mock()
+            book.Worksheets = Mock(return_value=worksheet)
+            book.SaveAs.side_effect = lambda path, FileFormat: Path(path).write_bytes(b"test-xlsx")
+            app = types.SimpleNamespace(
+                Workbooks=types.SimpleNamespace(Add=Mock(return_value=book)),
+                Quit=Mock(),
+            )
+            pythoncom = types.SimpleNamespace(CoUninitialize=Mock())
+            dispatcher = WindowsCapabilityDispatcher(Mock())
+            office.register_office_adapters(dispatcher, directory)
+
+            with patch.object(office, "_start_com", return_value=(pythoncom, app)):
+                result = dispatcher._handlers["office.excel.create_workbook"]({
+                    "instruction": "path=annual.xlsx\\nsheet=Sales"
+                })
+
+            self.assertTrue((Path(directory) / "annual.xlsx").is_file())
+            self.assertEqual(worksheet.Name, "Sales")
+            book.SaveAs.assert_called_once_with(str(Path(directory) / "annual.xlsx"), FileFormat=51)
+            book.Close.assert_called_once_with(True)
+            app.Quit.assert_called_once_with()
+            pythoncom.CoUninitialize.assert_called_once_with()
+            self.assertTrue(result.verified)
+            self.assertIn("sha256=", result.evidence)
 
     def test_dispatch_failure_uninitializes_com(self):
         pythoncom, win32com, client = self._fake_modules(None)
