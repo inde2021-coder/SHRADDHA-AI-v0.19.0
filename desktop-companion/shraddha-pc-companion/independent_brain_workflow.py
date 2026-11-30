@@ -243,15 +243,21 @@ class WindowsBrainWorkflow:
                 else:
                     message = "At least one interrupted action still needs target-side reconciliation."
             return {
+                "request_id": workflow_id,
                 "workflow_id": workflow_id,
                 "status": status,
-                "safe_to_resume": safe,
+                "ready_step": snapshot["ready_step"],
+                "step_results": snapshot["step_results"],
+                "whatsapp_message_ids": snapshot["whatsapp_message_ids"],
                 "review_steps": snapshot["review_steps"],
                 "not_executed_steps": snapshot["not_executed_steps"],
                 "pending_approval": pending_approval,
                 "blocked_steps": snapshot["blocked_steps"],
-                "next_step": next_step,
-                "message": message,
+                "resume_preview": {
+                    "safe_to_resume": safe,
+                    "next_step": next_step,
+                    "message": message,
+                },
             }
 
     def reconcile_interrupted(self, workflow_id: str, step_id: str, observed_completed: bool,
