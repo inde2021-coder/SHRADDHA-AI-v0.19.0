@@ -30,9 +30,9 @@ The Android **AI Work Agent** is available from the Mobile Command Center. It co
 The Windows Companion now includes an **Office Documents** window for local files inside Documents, Downloads and Desktop:
 
 - Read and search PDF, DOCX, XLSX and PPTX documents (bounded extraction; scanned PDF OCR is not included in this stage).
-- Preview ordered workflows: copy/move/rename; PDF text extraction, merge, page rotation and page extraction; Word document creation, paragraph append, paragraph style/alignment/bold/italic formatting, table creation and run-format-preserving find/replace; Excel workbook/sheet creation, sheet rename, cell values/formulas, row append and range formatting; PowerPoint creation, slide append, text boxes, tables, speaker notes and run-format-preserving text replacement. Content edits and conversions create new output files; explicit move/rename operations relocate the original file.
+- Preview ordered workflows: copy/move/rename; PDF text extraction, merge, page rotation and page extraction; Word document creation, paragraph append, paragraph style/alignment/bold/italic formatting, table creation and run-format-preserving find/replace; Excel workbook/sheet creation, sheet rename, cell values, allow-listed formulas, row append and range formatting; PowerPoint creation, slide append, text boxes, tables, speaker notes, local image placement, text formatting and run-format-preserving text replacement. Content edits and conversions create new output files; explicit move/rename operations relocate the original file.
 - Chain steps by using an earlier output as a later source: use the exact source string `@step:N` (for example `"source":"@step:1"`); PDF merge accepts these references in its `sources` array. Only earlier steps may be referenced.
-- All outputs use new filenames. Existing source files are preserved and overwrite is not exposed.
+- Content edits create new files; explicit move/rename steps relocate the selected source. Existing destinations are never overwritten.
 - Workflows are capped at 12 steps, 20 MB source/output size and 3-minute one-use approvals. Every step revalidates paths; the workflow stops on first failure. Existing destinations are never overwritten.
 - Python dependencies: pypdf, python-docx, openpyxl and python-pptx.
 
