@@ -73,7 +73,7 @@ object PersistentChatMemory {
 
     fun record(context: Context, role: String, text: String): Result<Unit> = runCatching {
         require(role == "User" || role == "Assistant") { "Unsupported memory role" }
-        val safeText = text.trim().take(MAX_TURN_CHARS)
+        val safeText = text.trim().replace(Regex("\\s+"), " ").take(MAX_TURN_CHARS)
         if (safeText.isEmpty() || sensitiveContent.containsMatchIn(safeText) ||
             longNumber.containsMatchIn(safeText) || !isEnabled(context)) return@runCatching
         synchronized(lock) {
@@ -86,7 +86,7 @@ object PersistentChatMemory {
 
     internal fun mergeRecap(existing: String, role: String, text: String): String {
         val turns = existing.lineSequence().filter { it.isNotBlank() }.toMutableList()
-        val entry = role + ": " + text.trim().take(MAX_TURN_CHARS)
+        val entry = role + ": " + text.trim().replace(Regex("\\s+"), " ").take(MAX_TURN_CHARS)
         // Provider retries and activity recreation can replay the latest turn.
         // Avoid appending the exact same role/text twice.
         if (turns.lastOrNull() != entry) turns.add(entry)
