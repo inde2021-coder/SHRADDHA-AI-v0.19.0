@@ -664,7 +664,7 @@ private fun SettingsScreenContent(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
                 Text(
-                    "Fallback runs only when your current AI Provider is also selected and configured here, and Allow Online AI is ON.",
+                    "Select at least two configured providers. Your current AI Provider must also be selected; Allow Online AI must be ON.",
                     color = colors.textSecondary,
                     fontSize = 11.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
@@ -692,8 +692,12 @@ private fun SettingsScreenContent(
                         }.onSuccess {
                             freeProviderStatus = if (freeProviderSelection.isEmpty()) {
                                 "Free provider failover is off."
+                            } else if (freeProviderSelection.size == 1) {
+                                "Saved: ${freeProviderSelection.sorted().joinToString()}. Add another verified free provider to enable failover."
+                            } else if (appState.aiProvider !in freeProviderSelection) {
+                                "Saved, but current provider ${appState.aiProvider} is not selected. Choose it as well to activate failover."
                             } else {
-                                "Saved: ${freeProviderSelection.sorted().joinToString()}. Only configured selected providers can be used."
+                                "Saved: ${freeProviderSelection.sorted().joinToString()}. Only selected, configured providers can be used."
                             }
                         }.onFailure {
                             freeProviderStatus = "Could not save provider selection: ${it.localizedMessage}"
