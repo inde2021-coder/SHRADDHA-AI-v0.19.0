@@ -1,0 +1,132 @@
+"""Official account API adapters for WhatsApp Cloud, Instagram Graph and Microsoft Graph mail.
+
+Secrets are read only from Windows Credential Manager via keyring. The workflow step
+must be explicitly approved by the local Windows operator before this adapter runs.
+No browser-cookie scraping, password collection, or unofficial endpoint is used.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import Mapping
+
+from independent_brain_dispatch import AdapterResult, WindowsCapabilityDispatcher
+
+
+def _secret(service: str, account: str) -> str:
+    try:
+        import keyring
+    except ImportError as exc:
+        raise RuntimeError("Install keyring to use account integrations: pip install keyring") from exc
+    value = keyring.get_password(service, account)
+    if not value:
+        raise RuntimeError(f"Account integration is not configured in Windows Credential Manager: {service}/{account}")
+    return value
+
+
+def _fields(instruction: str) -> dict[str, str]:
+    result: dict[str, str] = {}
+    for line in instruction.splitlines():
+        match = re.fullmatch(r"([a-z_]{1,32})=(.*)", line.strip())
+        if match:
+            result[match.group(1)] = match.group(2).strip()
+    return result
+
+
+def _request(url: str, token: str, payload: dict) -> dict:
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    request = urllib.request.Request(
+        url, data=body,
+        headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+        method="POST"
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=25) as response:
+            raw = response.read(256_000).decode("utf-8", "replace")
+            return json.loads(raw) if raw else {"http_status": response.status}
+    except urllib.error.HTTPError as exc:
+        detail = exc.read(4000).decode("utf-8", "replace")
+        raise RuntimeError(f"Official account API returned HTTP {exc.code}: {detail}") from exc
+
+
+def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) -> None:
+    graph_version = os.environ.get("SHRADDHA_META_GRAPH_VERSION", "v23.0")
+    graph_root = "https://graph.facebook.com/" + graph_version
+
+    def whatsapp_send(step: Mapping[str, object]) -> AdapterResult:
+        fields = _fields(str(step.get("instruction", "")))
+        recipient, message = fields.get("to", ""), fields.get("text", "")
+        if not re.fullmatch(r"\+?[1-9][0-9]{7,14}", recipient) or not message or len(message) > 4096:
+            raise ValueError("WhatsApp instruction requires to=E.164-number and text=message")
+        phone_id = _secret("ShraddhaAI-WhatsApp", "phone_number_id")
+        token = _secret("ShraddhaAI-WhatsApp", "access_token")
+        result = _request(
+            f"{graph_root}/{urllib.parse.quote(phone_id, safe='')}/messages", token,
+            {"messaging_product": "whatsapp", "recipient_type": "individual",
+             "to": recipient.lstrip("+"), "type": "text", "text": {"preview_url": False, "body": message}}
+        )
+        messages = result.get("messages")
+        if not isinstance(messages, list) or not messages or not messages[0].get("id"):
+            raise RuntimeError("WhatsApp API did not return a message ID; delivery is not verified")
+        return AdapterResult("WhatsApp Cloud API accepted the message",
+                             "wamid=" + str(messages[0]["id"]), True)
+
+    def instagram_comment(step: Mapping[str, object]) -> AdapterResult:
+        fields = _fields(str(step.get("instruction", "")))
+        media_id, message = fields.get("media_id", ""), fields.get("text", "")
+        if not re.fullmatch(r"[0-9]{5,40}", media_id) or not message or len(message) > 2200:
+            raise ValueError("Instagram comment requires media_id=owned-media-id and text=comment")
+        user_id = _secret("ShraddhaAI-Instagram", "ig_user_id")
+        token = _secret("ShraddhaAI-Instagram", "access_token")
+        result = _request(f"{graph_root}/{urllib.parse.quote(media_id, safe='')}/comments", token,
+                          {"message": message})
+        comment_id = result.get("id")
+        if not comment_id:
+            raise RuntimeError("Instagram API did not return a comment ID")
+        return AdapterResult("Instagram Graph API created a comment",
+                             f"ig_user_id={user_id}; media_id={media_id}; comment_id={comment_id}", True)
+
+    def instagram_publish(step: Mapping[str, object]) -> AdapterResult:
+        fields = _fields(str(step.get("instruction", "")))
+        image_url, caption = fields.get("image_url", ""), fields.get("caption", "")
+        parsed = urllib.parse.urlparse(image_url)
+        if parsed.scheme != "https" or not parsed.hostname or len(caption) > 2200:
+            raise ValueError("Instagram publish requires a public HTTPS image_url and optional caption")
+        user_id = _secret("ShraddhaAI-Instagram", "ig_user_id")
+        token = _secret("ShraddhaAI-Instagram", "access_token")
+        created = _request(f"{graph_root}/{urllib.parse.quote(user_id, safe='')}/media", token,
+                           {"image_url": image_url, "caption": caption})
+        creation_id = created.get("id")
+        if not creation_id:
+            raise RuntimeError("Instagram media container creation failed")
+        published = _request(f"{graph_root}/{urllib.parse.quote(user_id, safe='')}/media_publish",
+                             token, {"creation_id": creation_id})
+        media_id = published.get("id")
+        if not media_id:
+            raise RuntimeError("Instagram publish call returned no media ID")
+        return AdapterResult("Instagram Graph API published media",
+                             f"ig_user_id={user_id}; media_id={media_id}", True)
+
+    def email_send(step: Mapping[str, object]) -> AdapterResult:
+        fields = _fields(str(step.get("instruction", "")))
+        recipient, subject, body = fields.get("to", ""), fields.get("subject", ""), fields.get("body", "")
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", recipient) or not subject or len(subject) > 255 or not body or len(body) > 100_000:
+            raise ValueError("Email instruction requires to=, subject= and body= fields")
+        token = _secret("ShraddhaAI-MicrosoftGraph", "access_token")
+        result = _request("https://graph.microsoft.com/v1.0/me/sendMail", token, {
+            "message": {"subject": subject, "body": {"contentType": "Text", "content": body},
+                        "toRecipients": [{"emailAddress": {"address": recipient}}]},
+            "saveToSentItems": True
+        })
+        # Graph sendMail normally returns 202 with an empty body. HTTP acceptance is the receipt.
+        return AdapterResult("Microsoft Graph accepted the email send request",
+                             "recipient=" + recipient + "; subject=" + subject[:120] + "; graph_sendMail=202-or-success", True)
+
+    dispatcher.register("whatsapp.send_text", whatsapp_send)
+    dispatcher.register("instagram.comment_on_media", instagram_comment)
+    dispatcher.register("instagram.publish_image", instagram_publish)
+    dispatcher.register("email.send_graph", email_send)
