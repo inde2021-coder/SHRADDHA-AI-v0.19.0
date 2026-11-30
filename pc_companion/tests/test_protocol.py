@@ -21,6 +21,26 @@ class ProtocolTests(unittest.TestCase):
         self.assertFalse(remote_action_result_kind_matches({"action_kind": "akkps_workflow"}, ""))
         self.assertFalse(remote_action_result_kind_matches([], "akkps_workflow"))
 
+    def test_remote_workflow_result_must_match_peer_and_exact_step(self):
+        from pc_companion.protocol import remote_workflow_result_matches
+        plan = {
+            "peer_id": "phone-1",
+            "next_index": 1,
+            "actions": [{"kind": "browser_read"}, {"kind": "copy_file"}],
+        }
+        result = {"ok": True, "result": "Copied", "action_kind": "copy_file"}
+        self.assertTrue(remote_workflow_result_matches(plan, "phone-1", "copy_file", result))
+        self.assertFalse(remote_workflow_result_matches(plan, "phone-2", "copy_file", result))
+        self.assertFalse(remote_workflow_result_matches(plan, "phone-1", "move_file", result))
+        self.assertFalse(remote_workflow_result_matches(plan, "phone-1", "copy_file", {
+            "ok": True, "result": "Copied", "action_kind": "browser_read"
+        }))
+        self.assertFalse(remote_workflow_result_matches(
+            {"peer_id": "phone-1", "next_index": 4, "actions": plan["actions"]},
+            "phone-1", "copy_file", result
+        ))
+        self.assertFalse(remote_workflow_result_matches(plan, "phone-1", "copy_file", []))
+
     def test_android_phone_result_requires_exact_typed_payload(self):
         from pc_companion.protocol import valid_phone_remote_action_result
         valid = {"ok": True, "result": "VISIBLE_UI_CHANGE_DETECTED", "action_kind": "tap"}
