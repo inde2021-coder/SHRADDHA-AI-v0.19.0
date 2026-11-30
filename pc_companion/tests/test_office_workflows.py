@@ -93,6 +93,39 @@ class OfficeWorkflowTests(unittest.TestCase):
                 for i in range(13)
             ])
 
+    def test_expired_approval_cannot_write_a_document(self):
+        from unittest.mock import patch
+
+        preview = self.workflow.preview([{
+            "op": "docx_create",
+            "destination": "Documents/expired.docx",
+            "title": "Expired",
+            "paragraphs": ["Must not be written"],
+        }])
+        with patch("pc_companion.office_workflows.time.monotonic", return_value=10**9):
+            with self.assertRaises(PermissionError):
+                self.workflow.execute_approved(preview["approval_id"], approved=True)
+        self.assertFalse((self.home / "Documents/expired.docx").exists())
+
+    def test_excel_formula_external_data_is_rejected_during_preview(self):
+        with self.assertRaises(ValueError):
+            self.workflow.preview([
+                {
+                    "op": "xlsx_create",
+                    "destination": "Documents/formula-source.xlsx",
+                    "sheet": "Sheet1",
+                    "rows": [["Value", 1]],
+                },
+                {
+                    "op": "xlsx_set_formula",
+                    "source": "@step:1",
+                    "destination": "Documents/formula-output.xlsx",
+                    "sheet": "Sheet1",
+                    "cell": "A2",
+                    "formula": '=WEBSERVICE("https://example.invalid")',
+                },
+            ])
+
     def test_word_create_and_readback(self):
         self.approve([{
             "op": "docx_create",
