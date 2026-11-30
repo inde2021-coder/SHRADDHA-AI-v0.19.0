@@ -226,7 +226,9 @@ object WindowsBrainPlanCompiler {
                     val title = field(text, "title") ?: "Shraddha AI chart"
                     listOf(Draft("office.excel.create_chart", "path=$path\nsheet=$sheet\nrange=$range\nchart_type=$chartType\ntitle=$title", "Excel chart saved and workbook digest returned."))
                 }
-                lower.contains("read") || lower.contains("पढ़") ->
+                lower.contains("read") || lower.contains("पढ़") ||
+                    ((lower.contains("open") || lower.contains("खोल")) &&
+                        !lower.contains("write") && !lower.contains("update") && !lower.contains("formula") && !lower.contains("chart")) ->
                     if (sheet == null) null else listOf(Draft("office.excel.read", "path=$path\nsheet=$sheet\nrange=${range ?: "A1:Z50"}", "Excel values/formulas and workbook digest returned."))
                 lower.contains("write") || lower.contains("update") || lower.contains("formula") || lower.contains("लिखो") -> {
                     if (sheet == null || range == null) return null
@@ -238,7 +240,9 @@ object WindowsBrainPlanCompiler {
         }
         if (extension == "pptx") {
             return when {
-                lower.contains("read") || lower.contains("पढ़") ->
+                lower.contains("read") || lower.contains("पढ़") ||
+                    ((lower.contains("open") || lower.contains("खोल")) &&
+                        !lower.contains("slide") && !lower.contains("add")) ->
                     listOf(Draft("office.powerpoint.read", "path=$path", "PowerPoint slide text and presentation digest returned."))
                 lower.contains("slide") || lower.contains("स्लाइड") || lower.contains("add") || lower.contains("जोड़") -> {
                     val title = field(text, "title") ?: return null
