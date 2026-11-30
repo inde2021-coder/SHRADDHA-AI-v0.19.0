@@ -158,6 +158,14 @@ class PcCommandInterpreterTest {
     }
 
 
+    @Test fun parsesOfficeRecoveryListVoiceCommandsWithoutRecoveryId() {
+        val english = PcCommandInterpreter.parse("show recoverable office workflows").getOrThrow()
+        assertEquals("office_workflow_recoveries", english.getString("kind"))
+        val hindi = PcCommandInterpreter.parse("ऑफिस रिकवरी सूची खोलो").getOrThrow()
+        assertEquals("office_workflow_recoveries", hindi.getString("kind"))
+        assertFalse(english.has("recovery_id"))
+    }
+
     @Test fun parsesOnlyExactOfficeRecoveryIds() {
         val id = "a".repeat(64)
         val action = PcCommandInterpreter.parse("office workflow resume $id").getOrThrow()
