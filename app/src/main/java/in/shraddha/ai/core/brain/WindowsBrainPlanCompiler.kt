@@ -195,7 +195,7 @@ object WindowsBrainPlanCompiler {
         val sheet = field(text, "sheet")
         val range = field(text, "range")
         if (extension == "pdf") {
-            return if (lower.contains("read") || lower.contains("पढ़") || lower.contains("extract") || lower.contains("निकाल")) {
+            return if (lower.contains("read") || lower.contains("open") || lower.contains("खोल") || lower.contains("पढ़") || lower.contains("extract") || lower.contains("निकाल")) {
                 listOf(Draft("office.pdf.read", "path=$path", "Bounded PDF page text and SHA-256 returned."))
             } else null
         }
@@ -207,7 +207,7 @@ object WindowsBrainPlanCompiler {
                     if (header.isBlank() && footer.isBlank()) return null
                     listOf(Draft("office.word.header_footer", "path=$path\nheader=$header\nfooter=$footer", "Word header/footer saved and document digest returned."))
                 }
-                lower.contains("read") || lower.contains("पढ़") ->
+                lower.contains("read") || lower.contains("open") || lower.contains("खोल") || lower.contains("पढ़") ->
                     listOf(Draft("office.word.read", "path=$path", "Word document text and SHA-256 returned."))
                 (lower.contains("write") || lower.contains("create") || lower.contains("लिखो") || lower.contains("बनाओ")) &&
                 !listOf("do not write", "don't write", "मत लिखो", "न लिखें").any(lower::contains) -> {
