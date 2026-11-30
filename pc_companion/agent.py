@@ -1591,9 +1591,11 @@ class PcCompanionApp:
         )
         if not approved:
             self.status_var.set("Android workflow request rejected locally.")
-            self._send_e2e_message(peer_id, "remote_action_result",
-                                   {"ok": False, "result": "Rejected by local Windows user."},
-                                   action_id, action_kind)
+            rejection = {"ok": False, "result": "Rejected by local Windows user."}
+            if action_kind == "office_workflow":
+                self._send_or_queue_office_result(peer_id, action_id, rejection)
+            else:
+                self._send_e2e_message(peer_id, "remote_action_result", rejection, action_id, action_kind)
             return
         try:
             if action_kind == "office_workflow":
@@ -1648,8 +1650,11 @@ class PcCompanionApp:
         except Exception as exc:
             result = "Could not load approved workflow: " + str(exc)[:240]
             self.status_var.set(result)
-            self._send_e2e_message(peer_id, "remote_action_result",
-                                   {"ok": False, "result": result}, action_id, action_kind)
+            failure = {"ok": False, "result": result}
+            if action_kind == "office_workflow":
+                self._send_or_queue_office_result(peer_id, action_id, failure)
+            else:
+                self._send_e2e_message(peer_id, "remote_action_result", failure, action_id, action_kind)
 
 
         """Show the per-action approval and run AKKPS browser work on the Playwright owner thread."""
