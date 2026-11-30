@@ -99,7 +99,7 @@ class WindowsBrainPlanCompilerTest {
 
     @Test fun newExcelWorkbookFeedsWriteChartAndReadStepsInOrder() {
         val result = WindowsBrainPlanCompiler.compile(
-            "path=annual.xlsx\\ncreate workbook\\nrange=A1:B3\\nwrite values:\\nMonth\\tRevenue\\nJan\\t100\\nFeb\\t120\\nchart_type=line\\ntitle=Annual revenue\\ncreate chart then read",
+            "path=annual.xlsx\\nsheet=Sales\\nrange=A1:B3\\nchart_type=line\\ntitle=Annual revenue\\ncreate workbook\\ncreate chart\\nwrite values:\\nMonth\\tRevenue\\nJan\\t100\\nFeb\\t120\\nthen read",
             sourcePlan()
         )
         val steps = result.plan!!.steps
