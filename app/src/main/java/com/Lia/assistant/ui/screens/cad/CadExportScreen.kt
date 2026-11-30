@@ -241,8 +241,8 @@ fun CadExportScreen(navController: NavController) {
 
     val saveProject = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
-            val selected = if (sceneObjects.isNotEmpty()) composedSceneMesh else mesh
-            if (selected == null) status = if (sceneObjects.isNotEmpty()) "There are no visible objects to export." else "Create or import a model first."
+            val selected = mesh
+            if (selected == null) status = "Create or import a model first."
             else {
                 busy = true
                 scope.launch {
@@ -297,8 +297,8 @@ fun CadExportScreen(navController: NavController) {
 
     val saveExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) {
-            val selected = mesh
-            if (selected == null) status = "Create or import a model first."
+            val selected = if (sceneObjects.isNotEmpty()) composedSceneMesh else mesh
+            if (selected == null) status = if (sceneObjects.isNotEmpty()) "There are no visible objects to export." else "Create or import a model first."
             else {
                 busy = true
                 scope.launch {
