@@ -271,7 +271,8 @@ def build_remote_action_result_payload(action_kind: str, result: str) -> dict:
         "unavailable", "invalid", "refused", "cancelled", "no_match", "ambiguous",
         "file_read_failed", "file_write_failed", "screenshot_capture_unavailable",
         "screenshot_save_failed", "clipboard_empty_or_not_text", "app_launch_failed",
-        "permission_denied", "not_found", "not_ready", "not_executed"
+        "permission_denied", "not_found", "not_ready", "not_executed",
+        "typing_rejected_by_pc_user", "user_cancelled"
     )
     failure_markers = ("_failed", "_unavailable", "_denied", "_blocked")
     return {
