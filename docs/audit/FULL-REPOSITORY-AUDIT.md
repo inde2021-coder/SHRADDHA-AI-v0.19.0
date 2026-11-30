@@ -1,7 +1,7 @@
 # Shraddha AI — Full Repository Audit Ledger
 
-**Audit branch:** `audit/full-repository-2026-11`  
-**Baseline:** `main` at the audit start; branch was advanced to the latest deep-fix work before continuing.  
+**Audit branch:** `audit/full-repository-2026-11`
+**Baseline:** `main` at the audit start; branch was advanced to the latest deep-fix work before continuing.
 **Audit policy:** inspect every tracked file by folder, repair confirmed defects, run the narrow tests and then the full regression suite. Do not delete legacy or upstream files until references, build inclusion, licensing and migration impact have been checked.
 
 ## Repository inventory
