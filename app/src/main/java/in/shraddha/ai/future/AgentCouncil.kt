@@ -154,6 +154,10 @@ object AgentCouncil {
     ): Result<CouncilExecutionReport> {
         require(specialistCount in 1..5) { "Run between one and five specialist agents" }
         require(maxConcurrentProviderCalls in 1..9) { "Provider concurrency must be between one and nine calls." }
+        val providers = providerNames.map { it.uppercase() }.distinct()
+        require(providers.isNotEmpty() && providers.size <= 5 && providers.all {
+            it in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
+        }) { "Configure between one and five supported providers" }
         val localAnalysis = try {
             IndependentReasoningEngine.analyze(goal)
         } catch (error: Exception) {
@@ -175,10 +179,6 @@ object AgentCouncil {
             return Result.failure(error)
         }
         val analysisContext = localAnalysis.promptContext()
-        val providers = providerNames.map { it.uppercase() }.distinct()
-        require(providers.isNotEmpty() && providers.size <= 5 && providers.all {
-            it in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
-        }) { "Configure between one and five supported providers" }
 
         val specialists = (1..specialistCount).map { index ->
             CouncilRole("Specialist " + index, "Independently solve the goal using shared plan and research evidence", "Independent solution " + index)
