@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 ROOTS = {"documents", "downloads", "desktop"}
-MAX_STEPS = 12
+MAX_STEPS = 30
 MAX_BYTES = 20 * 1024 * 1024
 MAX_TEXT = 250_000
 
