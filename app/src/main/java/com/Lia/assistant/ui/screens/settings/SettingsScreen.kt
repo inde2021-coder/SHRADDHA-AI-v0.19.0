@@ -357,7 +357,9 @@ private fun SettingsScreenContent(
                     switch = shareMemoryWithCloudAi,
                     onCheckedChange = { enabled ->
                         runCatching {
-                            PersistentChatMemory.setCloudPromptSharingEnabled(context, enabled)
+                            check(PersistentChatMemory.setCloudPromptSharingEnabled(context, enabled)) {
+                                "Could not save cloud-memory sharing consent."
+                            }
                         }.onSuccess {
                             shareMemoryWithCloudAi = enabled
                         }.onFailure {
