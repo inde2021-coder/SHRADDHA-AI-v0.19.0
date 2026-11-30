@@ -61,6 +61,24 @@ class AndroidCommandParserTests(unittest.TestCase):
         self.assertEqual(parse_android_command_plan("website kholo https://example.com"), [
             {"kind": "browser_workspace", "url": "https://example.com"},
         ])
+        self.assertEqual(
+            parse_android_command_plan('fill field "Email address" with "alex@example.com"'),
+            [{"kind": "browser_fill", "label": "Email address", "value": "alex@example.com"}],
+        )
+        self.assertEqual(
+            parse_android_command_plan('go to github.com then fill field "Search" with "booking software"'),
+            [
+                {"kind": "browser_workspace", "url": "https://github.com"},
+                {"kind": "browser_fill", "label": "Search", "value": "booking software"},
+            ],
+        )
+        for command in (
+            'fill field "Password" with "example"',
+            'fill field "Verification Code" with "123456"',
+            'fill field "Email" with "OTP 123456"',
+        ):
+            with self.subTest(command=command), self.assertRaises(ValueError):
+                parse_android_command_plan(command)
         for command in ("go to http://example.com", "go to https://127.0.0.1", "search for OTP 123456", "go to https://example.com/?access_token=secret", "go to https://example.com/?code=secret", "go to https://example.com/#session=secret"):
             with self.subTest(command=command), self.assertRaises(ValueError):
                 parse_android_command_plan(command)
