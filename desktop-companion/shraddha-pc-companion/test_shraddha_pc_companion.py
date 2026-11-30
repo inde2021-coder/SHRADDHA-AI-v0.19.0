@@ -256,6 +256,8 @@ class PcCompanionPolicyTests(unittest.TestCase):
     def test_clipboard_sensitive_text_is_blocked(self):
         self.assertEqual(sanitize_clipboard_text('hello'), 'hello')
         with self.assertRaises(ValueError): sanitize_clipboard_text('OTP: 123456')
+        with self.assertRaises(ValueError): sanitize_clipboard_text('बैंक खाता 123456')
+        with self.assertRaises(ValueError): sanitize_clipboard_text('बँक पेमेंट विवरण')
 
     def test_voice_command_parser_is_allowlisted(self):
         self.assertEqual(parse_voice_device_command('go back'), {'kind': 'back'})
