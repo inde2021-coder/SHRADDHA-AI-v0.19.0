@@ -265,7 +265,8 @@ class OfficeWorkflow:
         if not isinstance(steps, list) or not 1 <= len(steps) <= MAX_STEPS:
             raise ValueError("Recovery journal में workflow plan अमान्य है।")
         digest = hashlib.sha256(json.dumps(steps, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
-        if digest != journal.get("digest") or journal.get("run_id") != recovery_id:
+        stored_run_id = journal.get("run_id", digest)
+        if digest != journal.get("digest") or stored_run_id != recovery_id:
             raise PermissionError("Recovery plan/run ID mismatch; resume रोक दिया गया।")
         active = journal.get("active_step")
         completed = journal.get("completed_steps", 0)
@@ -400,7 +401,7 @@ class OfficeWorkflow:
                     "pdf_to_text": ".pdf", "pdf_rotate_pages": ".pdf", "pdf_extract_pages": ".pdf",
                     "docx_append": ".docx", "docx_replace_text": ".docx", "docx_format_paragraph": ".docx", "docx_add_table": ".docx", "docx_set_page_layout": ".docx", "docx_set_header_footer": ".docx",
                     "xlsx_set_cell": ".xlsx", "xlsx_append_row": ".xlsx", "xlsx_set_formula": ".xlsx", "xlsx_add_sheet": ".xlsx", "xlsx_rename_sheet": ".xlsx", "xlsx_format_range": ".xlsx", "xlsx_configure_sheet": ".xlsx", "xlsx_add_chart": ".xlsx",
-                    "pptx_add_slide": ".pptx", "pptx_add_layout_slide": ".pptx", "pptx_replace_text": ".pptx", "pptx_add_text_box": ".pptx", "pptx_add_table": ".pptx", "pptx_set_notes": ".pptx", "pptx_set_slide_background": ".pptx", "pptx_add_layout_slide": ".pptx", "pptx_format_text": ".pptx", "pptx_add_image": ".pptx",
+                    "pptx_add_slide": ".pptx", "pptx_add_layout_slide": ".pptx", "pptx_replace_text": ".pptx", "pptx_add_text_box": ".pptx", "pptx_add_table": ".pptx", "pptx_set_notes": ".pptx", "pptx_set_slide_background": ".pptx", "pptx_format_text": ".pptx", "pptx_add_image": ".pptx",
                 }.get(op)
                 if expected and source.suffix.casefold() != expected:
                     raise ValueError(f"{op} के लिए source {expected} होना चाहिए।")
