@@ -240,6 +240,8 @@ class WindowsBrainWorkflow:
             for step in entry["steps"]:
                 if step["receipt"] and step["receipt"]["status"] == "NOT_EXECUTED":
                     step["receipt"] = None
+                if step["receipt"] is None:
+                    # Every action that has not yet run must receive fresh approval.
                     step["approved"] = False
             entry["status"] = "COMPLETED" if all(
                 s["receipt"] and s["receipt"]["status"] == "COMPLETED" for s in entry["steps"]
