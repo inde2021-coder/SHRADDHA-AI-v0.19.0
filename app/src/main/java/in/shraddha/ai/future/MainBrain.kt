@@ -514,7 +514,7 @@ class MainBrain(
         }
         val journalPlan = runCatching {
             if (commandJournal.hasUnresolvedSideEffects()) null
-            else commandJournal.createPlan(
+            else commandJournal.createPlanIfNew(
                 userCommand,
                 actions.map { action ->
                     `in`.shraddha.ai.operator.CommandTaskStep(
