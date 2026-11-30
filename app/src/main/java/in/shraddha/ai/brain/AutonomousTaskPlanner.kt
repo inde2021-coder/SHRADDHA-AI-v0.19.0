@@ -36,7 +36,8 @@ object AutonomousTaskPlanner {
         require(instruction.length <= 8_000) { "Task instruction is too long." }
         val normalized = normalize(instruction)
         val parts = splitters.split(instruction.trim()).map { it.trim().trim(',', ';', '.', '।') }
-            .filter { it.isNotBlank() }.take(20).ifEmpty { listOf(instruction.trim()) }
+            .filter { it.isNotBlank() }
+        require(parts.size in 1..20) { "A workflow can contain at most 20 explicit steps; no steps were discarded." }
         val planId = digest("$normalized|$nowMillis").take(24)
         val steps = parts.mapIndexed { index, text ->
             val id = digest("$planId|$index|${normalize(text)}").take(20)
