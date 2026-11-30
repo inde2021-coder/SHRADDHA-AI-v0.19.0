@@ -234,6 +234,7 @@ class OfficeWorkflow:
             "pptx_add_text_box": {"source", "destination", "slide", "text", "left", "top", "width", "height", "font_size", "bold"},
             "pptx_add_table": {"source", "destination", "slide", "rows", "left", "top", "width", "height"},
             "pptx_set_notes": {"source", "destination", "slide", "notes"},
+            "pptx_set_slide_background": {"source", "destination", "slide", "color"},
             "pptx_format_text": {"source", "destination", "slide", "shape_index", "font_size", "bold", "italic", "color", "alignment"},
             "pptx_add_image": {"source", "destination", "slide", "image_path", "left", "top", "width", "height"},
         }
@@ -246,7 +247,7 @@ class OfficeWorkflow:
             step: dict[str, Any] = {"op": op}
             source = None
             source_ref = None
-            if op in {"copy", "move", "rename", "pdf_to_text", "pdf_rotate_pages", "pdf_extract_pages", "docx_append", "docx_replace_text", "docx_format_paragraph", "docx_add_table", "docx_set_page_layout", "xlsx_set_cell", "xlsx_append_row", "xlsx_set_formula", "xlsx_add_sheet", "xlsx_rename_sheet", "xlsx_format_range", "xlsx_configure_sheet", "pptx_add_slide", "pptx_replace_text", "pptx_add_text_box", "pptx_add_table", "pptx_set_notes", "pptx_format_text", "pptx_add_image"}:
+            if op in {"copy", "move", "rename", "pdf_to_text", "pdf_rotate_pages", "pdf_extract_pages", "docx_append", "docx_replace_text", "docx_format_paragraph", "docx_add_table", "docx_set_page_layout", "xlsx_set_cell", "xlsx_append_row", "xlsx_set_formula", "xlsx_add_sheet", "xlsx_rename_sheet", "xlsx_format_range", "xlsx_configure_sheet", "pptx_add_slide", "pptx_replace_text", "pptx_add_text_box", "pptx_add_table", "pptx_set_notes", "pptx_set_slide_background", "pptx_format_text", "pptx_add_image"}:
                 source, source_ref = resolve_preview_source(raw["source"], index)
                 expected = {
                     "pdf_to_text": ".pdf", "pdf_rotate_pages": ".pdf", "pdf_extract_pages": ".pdf",
@@ -442,6 +443,11 @@ class OfficeWorkflow:
                 if any(not isinstance(v, (int, float)) or v < 0 or v > 40 for v in values) or raw["width"] <= 0 or raw["height"] <= 0:
                     raise ValueError("PowerPoint table geometry अमान्य है।")
                 step.update({k: raw[k] for k in ("slide", "rows", "left", "top", "width", "height")})
+            elif op == "pptx_set_slide_background":
+                import re
+                if not isinstance(raw["slide"], int) or isinstance(raw["slide"], bool) or raw["slide"] < 1 or not isinstance(raw["color"], str) or not re.fullmatch(r"[0-9A-Fa-f]{6}", raw["color"]):
+                    raise ValueError("PowerPoint slide background slide/color अमान्य है।")
+                step.update(slide=raw["slide"], color=raw["color"].upper())
             elif op == "pptx_set_notes":
                 if not isinstance(raw["slide"], int) or isinstance(raw["slide"], bool) or raw["slide"] < 1 or not isinstance(raw["notes"], str) or len(raw["notes"]) > 10000:
                     raise ValueError("PowerPoint slide notes अमान्य हैं।")
@@ -723,6 +729,13 @@ class OfficeWorkflow:
                         for row_index, row in enumerate(rows):
                             for column_index, value in enumerate(row):
                                 table.cell(row_index, column_index).text = "" if value is None else str(value)
+                    elif op == "pptx_set_slide_background":
+                        if step["slide"] > len(deck.slides):
+                            raise ValueError("PowerPoint slide index मौजूद नहीं है।")
+                        from pptx.dml.color import RGBColor
+                        fill = deck.slides[step["slide"] - 1].background.fill
+                        fill.solid()
+                        fill.fore_color.rgb = RGBColor.from_string(step["color"])
                     elif op == "pptx_set_notes":
                         if step["slide"] > len(deck.slides):
                             raise ValueError("PowerPoint slide index मौजूद नहीं है।")
