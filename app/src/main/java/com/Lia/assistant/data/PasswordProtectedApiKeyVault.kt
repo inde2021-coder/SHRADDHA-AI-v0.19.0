@@ -66,6 +66,9 @@ object PasswordProtectedApiKeyVault {
 
     @Synchronized
     fun unlock(context: Context, password: CharArray): Boolean {
+        // A failed re-authentication must never leave an older unlocked session alive.
+        sessionKey?.fill(0)
+        sessionKey = null
         val store = prefs(context)
         val saltText = store.getString(SALT, null) ?: return false
         val checkText = store.getString(CHECK, null) ?: return false
