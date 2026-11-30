@@ -18,6 +18,7 @@ object RemoteActionRequestPolicy {
         "browser_workspace" to setOf("kind", "url"),
         "browser_read" to setOf("kind"),
         "browser_extract" to setOf("kind", "topics"),
+        "browser_fill" to setOf("kind", "label", "value"),
         "workspace_list" to setOf("kind", "path"),
         "workspace_read" to setOf("kind", "path"),
         "workspace_create" to setOf("kind", "path", "content"),
@@ -62,6 +63,12 @@ object RemoteActionRequestPolicy {
                 val allowed = setOf("price", "date", "contact", "links", "headings")
                 topics.size in 1..5 && topics.all { it is String && it in allowed } &&
                     topics.toSet().size == topics.size
+            }
+            "browser_fill" -> {
+                val label = action["label"] as? String ?: return false
+                val value = action["value"] as? String ?: return false
+                safeText(label, 100, rejectSensitive = true) &&
+                    safeText(value, 2000, rejectSensitive = true)
             }
             "browser_workspace" -> {
                 val url = action["url"] as? String ?: return false
