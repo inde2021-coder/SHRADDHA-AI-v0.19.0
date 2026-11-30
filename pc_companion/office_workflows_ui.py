@@ -9,8 +9,9 @@ except ImportError:
     from office_workflows import OfficeWorkflow
 
 class OfficeWorkflowWindow:
-    def __init__(self, parent, initial_plan=None, on_result=None):
+    def __init__(self, parent, initial_plan=None, on_result=None, initial_recovery_id=None):
         self.on_result = on_result
+        self.initial_recovery_id = initial_recovery_id
         self.result_sent = False
         self.window = tk.Toplevel(parent)
         self.window.title("Shraddha AI • Office Documents")
@@ -24,6 +25,8 @@ class OfficeWorkflowWindow:
             self.plan.delete("1.0", "end")
             self.plan.insert("1.0", json.dumps(initial_plan, ensure_ascii=False, indent=2))
         self.window.protocol("WM_DELETE_WINDOW", self.close)
+        if isinstance(initial_recovery_id, str) and initial_recovery_id:
+            self.window.after(200, self.recover)
 
     def _build(self):
         root = ttk.Frame(self.window, padding=12); root.pack(fill="both", expand=True)
@@ -83,6 +86,15 @@ class OfficeWorkflowWindow:
     def recover(self):
         try:
             items = self.engine.list_recoverable()
+            if self.initial_recovery_id:
+                items = [item for item in items if item.get("recovery_id") == self.initial_recovery_id]
+                if not items:
+                    missing_id = self.initial_recovery_id
+                    self.initial_recovery_id = None
+                    self._notify_result({"status": "unavailable", "completed_steps": 0, "recovery_id": missing_id,
+                                         "message": "The requested recovery ID is not present in the local Windows recovery journal."})
+                    messagebox.showerror("Office Recovery", "यह exact recovery ID इस PC पर उपलब्ध नहीं है।", parent=self.window)
+                    return
             if not items:
                 messagebox.showinfo("Office Recovery", "कोई interrupted workflow उपलब्ध नहीं है।", parent=self.window)
                 return
@@ -97,7 +109,7 @@ class OfficeWorkflowWindow:
             for item in items:
                 active = f", बीच में रुका step {item['active_step']}" if item.get("active_step") is not None else ""
                 listing.insert("end", f"{item['recovery_id'][:12]}… | {item['state']} | {item['completed_steps']}/{item['total_steps']} पूरे | अगला: {item['next_operation']}{active}")
-            listing.selection_set(len(items) - 1)
+            listing.selection_set(0 if self.initial_recovery_id else len(items) - 1)
             def select_workflow():
                 selection = listing.curselection()
                 if not selection:
