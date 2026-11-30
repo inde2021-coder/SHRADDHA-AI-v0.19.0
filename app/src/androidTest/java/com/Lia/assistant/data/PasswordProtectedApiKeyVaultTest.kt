@@ -101,4 +101,15 @@ class PasswordProtectedApiKeyVaultTest {
         assertFalse(PasswordProtectedApiKeyVault.isUnlocked())
     }
 
+    @Test
+    fun failedReauthenticationClearsPreviouslyUnlockedSession() {
+        PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
+        PasswordProtectedApiKeyVault.save(context, "GEMINI", "test-secret")
+        assertTrue(PasswordProtectedApiKeyVault.isUnlocked())
+
+        assertFalse(PasswordProtectedApiKeyVault.unlock(context, "WrongPassword123".toCharArray()))
+        assertFalse(PasswordProtectedApiKeyVault.isUnlocked())
+        assertTrue(runCatching { PasswordProtectedApiKeyVault.get(context, "GEMINI") }.isFailure)
+    }
+
 }
