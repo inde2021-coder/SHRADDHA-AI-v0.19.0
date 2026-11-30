@@ -34,10 +34,14 @@ object MainBrainProviderGateway {
         require(preferred in supportedProviders) { "Unsupported preferred AI provider: $preferred" }
         // Keep fallback order stable across devices and runtime implementations.
         // Cloud-only keys are valid routes; provider secrets remain on the HTTPS backend.
-        val cloudProviders = VoiceGatewaySettings.configuredProviders(context).orEmpty()
+        val cloudProviders = runCatching {
+            VoiceGatewaySettings.configuredProviders(context).orEmpty()
+        }.getOrDefault(emptyList())
         return (listOf(preferred) + providerOrder).distinct().filter { provider ->
-            val localConfigured = if (provider == "GEMINI") ApiKeyStore.getKey(context).isNotBlank()
+            val localConfigured = runCatching {
+                if (provider == "GEMINI") ApiKeyStore.getKey(context).isNotBlank()
                 else ProviderKeyStore.has(context, provider)
+            }.getOrDefault(false)
             localConfigured || provider in cloudProviders
         }.take(5)
     }
