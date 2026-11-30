@@ -155,7 +155,7 @@ class UniversalWebsiteReader:
         target = validate_public_https_url(url)
         self._page.goto(target, wait_until="domcontentloaded", timeout=30_000)
         self._page.wait_for_timeout(250)
-        return {"status": "opened", "url": self._page.url, "title": self._page.title()[:240]}
+        return {"status": "opened", "url": _redact_visible_text(self._page.url)[:2048], "title": _redact_visible_text(self._page.title())[:240]}
 
     def inspect(self) -> WebsitePageReport:
         if self._page is None:
@@ -187,7 +187,7 @@ class UniversalWebsiteReader:
         )
         body = _redact_visible_text(raw.get("body", ""))
         return WebsitePageReport(
-            url=current_url,
+            url=_redact_visible_text(current_url)[:2048],
             title=_redact_visible_text(raw.get("title", ""))[:240],
             headings=[_redact_visible_text(x)[:240] for x in raw.get("headings", [])[:80]],
             text=body,
