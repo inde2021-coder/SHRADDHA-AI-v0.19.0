@@ -65,6 +65,18 @@ class ActionTests(unittest.TestCase):
                 self.assertEqual(self.gui.calls, [])
                 self.assertIsNone(self.clipboard.value)
 
+    def test_copy_and_move_use_approved_file_helper(self):
+        with patch("pc_companion.actions.copy_or_move_user_file", return_value="Copied invoice.pdf") as copier:
+            ok, message = execute_action({"kind": "copy_file", "source": "Downloads/invoice.pdf", "destination": "Documents/invoice.pdf"}, self.gui, self.clipboard, lambda _name: False)
+            self.assertTrue(ok)
+            self.assertIn("Copied invoice.pdf", message)
+            copier.assert_called_once_with("Downloads/invoice.pdf", "Documents/invoice.pdf", move=False)
+        with patch("pc_companion.actions.copy_or_move_user_file", return_value="Moved invoice.pdf") as mover:
+            ok, message = execute_action({"kind": "move_file", "source": "Downloads/invoice.pdf", "destination": "Documents/invoice.pdf"}, self.gui, self.clipboard, lambda _name: False)
+            self.assertTrue(ok)
+            self.assertIn("Moved invoice.pdf", message)
+            mover.assert_called_once_with("Downloads/invoice.pdf", "Documents/invoice.pdf", move=True)
+
     def test_file_discovery_actions_use_approved_path_helpers(self):
         with patch("pc_companion.actions.list_user_folder", return_value=["FILE invoice.pdf"]) as listing:
             ok, message = execute_action({"kind": "list_folder", "folder": "Downloads"}, self.gui, self.clipboard, lambda _name: False)
