@@ -408,6 +408,15 @@ class PcCompanionPolicyTests(unittest.TestCase):
         self.assertIn("Public heading", safe)
         self.assertIn("Visible note", safe)
 
+    def test_ocr_redacts_hindi_and_marathi_payment_labels_and_adjacent_values(self):
+        raw = chr(10).join(["बैंक खाता", "987654321012", "बँक पेमेंट", "123456", "सामान्य नोट"])
+        safe = redact_ocr_text(raw)
+        self.assertNotIn("बैंक खाता", safe)
+        self.assertNotIn("987654321012", safe)
+        self.assertNotIn("बँक पेमेंट", safe)
+        self.assertNotIn("123456", safe)
+        self.assertIn("सामान्य नोट", safe)
+
     def test_ocr_output_is_bounded_and_non_string_safe(self):
         self.assertEqual(redact_ocr_text(None), "")
         self.assertLessEqual(len(redact_ocr_text("hello " * 10000)), 12000)
