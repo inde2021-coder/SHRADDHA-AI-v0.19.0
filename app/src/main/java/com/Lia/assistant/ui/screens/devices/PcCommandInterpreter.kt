@@ -121,11 +121,33 @@ object PcCommandInterpreter {
                 }
                 JSONObject().put("kind", "workspace_create").put("path", path).put("content", content)
             }
-            Regex("^(?:open|visit|go to|खोलो|खोल|जाओ)\\s+(?:website\\s+)?(github|github\\.com|vercel|vercel\\.com)$", RegexOption.IGNORE_CASE).find(command) != null -> {
-                val name = Regex("^(?:open|visit|go to|खोलो|खोल|जाओ)\\s+(?:website\\s+)?(github|github\\.com|vercel|vercel\\.com)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1].lowercase()
-                val url = if (name.startsWith("github")) "https://github.com" else "https://vercel.com"
+            Regex("^(?:open|visit|go to|खोलो|खोल|जाओ)\\s+(?:github\\s+)?(repository|repo|issues|pull requests|pulls|branches|actions)(?:\\s+(?:on|in|for)\\s+github)?$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val target = Regex("^(?:open|visit|go to|खोलो|खोल|जाओ)\\s+(?:github\\s+)?(repository|repo|issues|pull requests|pulls|branches|actions)(?:\\s+(?:on|in|for)\\s+github)?$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1].lowercase()
+                val base = "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0"
+                val url = when (target) {
+                    "issues" -> "$base/issues"
+                    "pull requests", "pulls" -> "$base/pulls"
+                    "branches" -> "$base/branches"
+                    "actions" -> "$base/actions"
+                    else -> base
+                }
                 JSONObject().put("kind", "browser_workspace").put("url", url)
             }
+            Regex("^(?:open|visit|go to|खोलो|खोल|जाओ)\\s+(?:website\\s+)?(github|github\\.com|vercel|vercel\\.com)$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val name = Regex("^(?:open|visit|go to|खोलो|खोल|जाओ)\\s+(?:website\\s+)?(github|github\\.com|vercel|vercel\\.com)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1].lowercase()
+                val url = if (name.startsWith("github")) "https://github.com" else "https://vercel.com/dashboard"
+                JSONObject().put("kind", "browser_workspace").put("url", url)
+            }
+            lower in setOf("github repo खोलो", "github repository खोलो", "repository खोलो", "repo खोलो", "open my github repo", "open shraddha ai repository") ->
+                JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0")
+            lower in setOf("github issues खोलो", "issues खोलो", "open github issues") ->
+                JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0/issues")
+            lower in setOf("github pull requests खोलो", "pull requests खोलो", "open github pull requests", "prs खोलो") ->
+                JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0/pulls")
+            lower in setOf("github branches खोलो", "branches खोलो", "open github branches") ->
+                JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0/branches")
+            lower in setOf("github actions खोलो", "actions खोलो", "open github actions", "workflow runs खोलो") ->
+                JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0/actions")
             lower in setOf("read page", "read current page", "inspect page", "पेज पढ़ो", "इस पेज को पढ़ो", "पेज की जानकारी निकालो", "वेबसाइट पढ़ो") ->
                 JSONObject().put("kind", "browser_read")
             lower in setOf("open website workspace", "open browser workspace", "website workspace खोलो", "browser workspace खोलो", "वेबसाइट वर्कस्पेस खोलो", "ब्राउज़र खोलो") ->
