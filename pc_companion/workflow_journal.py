@@ -4,6 +4,7 @@ Only execution metadata is persisted. Action payloads (which may contain user te
 are deliberately kept in memory and never written to this journal.
 """
 import json
+import math
 import os
 import re
 import tempfile
@@ -43,12 +44,17 @@ class RemoteWorkflowJournal:
                     type(index) is not int or type(total) is not int or
                     not 0 <= index <= total <= 5):
                 continue
+            in_flight = item.get("in_flight")
+            if type(in_flight) is not bool:
+                continue
             timestamp = item.get("updated_at", 0)
-            if isinstance(timestamp, bool) or not isinstance(timestamp, (int, float)):
+            if (isinstance(timestamp, bool) or
+                    not isinstance(timestamp, (int, float)) or
+                    not math.isfinite(timestamp) or timestamp < 0):
                 timestamp = 0
             clean[workflow_id] = {
                 "peer_id": peer, "state": state, "next_index": index,
-                "total": total, "in_flight": bool(item.get("in_flight")),
+                "total": total, "in_flight": in_flight,
                 "updated_at": float(timestamp),
             }
         return clean
@@ -61,11 +67,28 @@ class RemoteWorkflowJournal:
         )
         fd, temporary = tempfile.mkstemp(prefix=self.path.name + ".", dir=str(self.path.parent))
         try:
+            # Journal metadata can reveal workflow timing and paired-device IDs.
+            # Keep it owner-only where the platform supports POSIX permissions.
+            try:
+                os.fchmod(fd, 0o600)
+            except (AttributeError, OSError):
+                pass
             with os.fdopen(fd, "w", encoding="utf-8") as stream:
                 stream.write(payload)
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(temporary, self.path)
+            # Persist the directory entry update as well as the file contents.
+            if hasattr(os, "O_DIRECTORY"):
+                try:
+                    directory_fd = os.open(str(self.path.parent), os.O_RDONLY | os.O_DIRECTORY)
+                    try:
+                        os.fsync(directory_fd)
+                    finally:
+                        os.close(directory_fd)
+                except OSError:
+                    # Some filesystems do not support directory fsync.
+                    pass
         finally:
             try:
                 if os.path.exists(temporary):
@@ -79,14 +102,16 @@ class RemoteWorkflowJournal:
             raise ValueError("Invalid workflow journal ID.")
         if state not in {"running", "paused", "cancelled", "completed", "interrupted", "uncertain"}:
             raise ValueError("Invalid workflow journal state.")
-        if (not isinstance(peer_id, str) or not peer_id or len(peer_id) > 100 or
+        if (not isinstance(peer_id, str) or
+                re.fullmatch(r"[A-Za-z0-9_-]{1,100}", peer_id) is None or
+                type(in_flight) is not bool or
                 type(next_index) is not int or type(total) is not int or
                 not 0 <= next_index <= total <= 5):
             raise ValueError("Invalid workflow journal checkpoint.")
         records = self._read()
         records[workflow_id] = {
             "peer_id": peer_id, "state": state, "next_index": next_index,
-            "total": total, "in_flight": bool(in_flight), "updated_at": time.time()
+            "total": total, "in_flight": in_flight, "updated_at": time.time()
         }
         records = dict(sorted(records.items(), key=lambda pair: pair[1]["updated_at"], reverse=True)[:self.MAX_RECORDS])
         self._write(records)
