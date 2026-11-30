@@ -109,13 +109,18 @@ class ScreenShareService : Service() {
                     val frame = out.toByteArray()
                     try {
                         if (frame.isNotEmpty() && frame.size <= 2_500_000) {
-                            if (!DeviceLinkManager.sendFrame(frame, 1, targetDeviceId)) {
-                                // Do not keep capturing a private screen after its
-                                // explicitly selected sharing route has failed.
-                                stopSelf()
-                            } else {
-                                lastFrameAt = now
+                            val sendResult = runCatching {
+                                DeviceLinkManager.sendFrame(frame, 1, targetDeviceId)
                             }
+                            if (!ScreenShareFramePolicy.shouldContinueAfterFrame(sendResult)) {
+                                runCatching {
+                                    `in`.shraddha.ai.future.LocalAuditTrail(applicationContext)
+                                        .append("screen_share_frame", "failed", "screen_share_stopped_fail_closed")
+                                }
+                                stopSelf()
+                                return@setOnImageAvailableListener
+                            }
+                            lastFrameAt = now
                         }
                     } finally {
                         frame.fill(0)
