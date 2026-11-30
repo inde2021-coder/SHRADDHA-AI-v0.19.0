@@ -280,7 +280,7 @@ fun CadExportScreen(navController: NavController) {
                     sceneObjects.add(CadSceneObject(id, it.name.ifBlank { "Imported Model" }, it))
                     selectedObjectId = id
                     modelName = it.name
-                    status = "Imported as ${sceneObjects.size == 1 && id == "object1"}. Object: ${it.vertices.size} vertices and ${it.triangles.size} triangles."
+                    status = "Imported OBJ as object $id: ${it.vertices.size} vertices and ${it.triangles.size} triangles."
                 }
                     .onFailure { status = "Import failed: ${it.localizedMessage ?: "Invalid OBJ file"}" }
                 busy = false
@@ -368,10 +368,20 @@ fun CadExportScreen(navController: NavController) {
                         Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                 RadioButton(selected = item.id == selectedObjectId, onClick = { selectObject(item.id) })
-                                Column(Modifier.weight(1f)) {
-                                    Text(item.name, style = MaterialTheme.typography.bodyMedium)
-                                    Text(if (item.parentId == null) "Root object" else "Child of ${item.parentId}", style = MaterialTheme.typography.bodySmall)
-                                }
+                                OutlinedTextField(
+                                    value = item.name,
+                                    onValueChange = { newName ->
+                                        CadSceneEditor.rename(CadScene("Scene", sceneObjects.toList(), selectedObjectId), item.id, newName.take(80))
+                                            .onSuccess { scene ->
+                                                sceneObjects.clear(); sceneObjects.addAll(scene.objects)
+                                                if (selectedObjectId == item.id) modelName = newName.take(80)
+                                            }.onFailure { status = it.message ?: "Rename failed." }
+                                    },
+                                    enabled = !item.locked,
+                                    label = { Text(if (item.parentId == null) "Root object" else "Child of ${item.parentId}") },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true
+                                )
                                 TextButton(onClick = {
                                     CadSceneEditor.setVisible(CadScene("Scene", sceneObjects.toList(), selectedObjectId), item.id, !item.visible)
                                         .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects) }
@@ -384,11 +394,6 @@ fun CadExportScreen(navController: NavController) {
                                 }) { Text(if (item.locked) "Unlock" else "Lock") }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedButton(onClick = {
-                                    CadSceneEditor.rename(CadScene("Scene", sceneObjects.toList(), selectedObjectId), item.id, "${item.name}*")
-                                        .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects); if (selectedObjectId == item.id) modelName = "${item.name}*" }
-                                        .onFailure { status = it.message ?: "Rename failed." }
-                                }, enabled = !item.locked) { Text("Rename +") }
                                 OutlinedButton(onClick = { removeObject(item.id) }) { Text("Delete") }
                             }
                         }
