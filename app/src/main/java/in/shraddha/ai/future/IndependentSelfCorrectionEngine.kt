@@ -14,8 +14,8 @@ data class IndependentQualityReview(
  * then gives the specialist stage a concrete correction instruction.
  */
 object IndependentSelfCorrectionEngine {
-    private val testSuccessClaim = Regex("(?i)\\b(tests? (passed|pass)|tested successfully|build passed|all checks passed)\\b|टेस्ट पास|सभी टेस्ट पास")
-    private val sideEffectClaim = Regex("(?i)\\b(message sent|email sent|payment completed|money transferred|deleted successfully|published successfully|deployed successfully|action completed)\\b|संदेश भेज दिया|भुगतान हो गया|डिलीट कर दिया|प्रकाशित कर दिया")
+    private val testSuccessClaim = Regex("(?i)\\b(?:(?:unit |instrumentation )?tests?|checks?|ci|build|apk|aab)\\s+(?:passed|pass|succeeded|successful|green|built|generated)\\b|\\btested successfully\\b|टेस्ट पास|सभी टेस्ट पास")
+    private val sideEffectClaim = Regex("(?i)\\b(message sent|email sent|sms sent|whatsapp sent|payment completed|money transferred|deleted successfully|published successfully|deployed successfully|uploaded successfully|submitted successfully|booking confirmed|order placed|call connected|screen shared|file saved|document saved|action completed)\\b|संदेश भेज दिया|भुगतान हो गया|डिलीट कर दिया|प्रकाशित कर दिया|बुकिंग पक्की|फाइल सेव हो गई")
     private val uncertainty = Regex("(?i)\\b(not tested|not verified|unverified|could not verify|pending|uncertain|needs approval)\\b|टेस्ट नहीं|सत्यापित नहीं|अनिश्चित|अनुमति बाकी")
 
     fun review(
