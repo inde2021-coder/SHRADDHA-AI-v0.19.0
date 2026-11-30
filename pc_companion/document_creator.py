@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
+from io import BytesIO
 
 
 def create_document(path: str | Path, document: dict[str, Any]) -> dict[str, Any]:
@@ -13,18 +14,24 @@ def create_document(path: str | Path, document: dict[str, Any]) -> dict[str, Any
         raise ValueError("Document content must be a JSON object.")
     fmt = target.suffix.casefold()
     target.parent.mkdir(parents=True, exist_ok=True)
+    output = BytesIO()
     if fmt == ".docx":
-        _create_docx(target, document)
+        _create_docx(output, document)
     elif fmt == ".pdf":
-        _create_pdf(target, document)
+        _create_pdf(output, document)
     elif fmt == ".xlsx":
-        _create_xlsx(target, document)
+        _create_xlsx(output, document)
     else:
         raise ValueError("Document creation supports .pdf, .docx and .xlsx only.")
-    return {"created": True, "path": str(target), "format": fmt.lstrip(".").upper(), "size_bytes": target.stat().st_size}
+    payload = output.getvalue()
+    # Exclusive creation is the final authority: a file created after preview
+    # can never be silently replaced, even in a check/write race.
+    with target.open("xb") as stream:
+        stream.write(payload)
+    return {"created": True, "path": str(target), "format": fmt.lstrip(".").upper(), "size_bytes": len(payload)}
 
 
-def _create_docx(target: Path, data: dict[str, Any]) -> None:
+def _create_docx(output: BinaryIO, data: dict[str, Any]) -> None:
     try:
         from docx import Document
     except ImportError as exc:
@@ -51,10 +58,10 @@ def _create_docx(target: Path, data: dict[str, Any]) -> None:
                 cells = table.add_row().cells
                 for index, value in enumerate(row[:width]):
                     cells[index].text = str(value)[:2000]
-    doc.save(str(target))
+    doc.save(output)
 
 
-def _create_pdf(target: Path, data: dict[str, Any]) -> None:
+def _create_pdf(output: BinaryIO, data: dict[str, Any]) -> None:
     try:
         from reportlab.lib.pagesizes import A4
         from reportlab.lib.styles import getSampleStyleSheet
@@ -72,10 +79,10 @@ def _create_pdf(target: Path, data: dict[str, Any]) -> None:
         value = item.get("text", "") if isinstance(item, dict) else item
         story.append(Paragraph(escape(str(value)[:8000]).replace("\n", "<br/>"), styles["BodyText"]))
         story.append(Spacer(1, 6))
-    SimpleDocTemplate(str(target), pagesize=A4, title=title[:200]).build(story)
+    SimpleDocTemplate(output, pagesize=A4, title=title[:200]).build(story)
 
 
-def _create_xlsx(target: Path, data: dict[str, Any]) -> None:
+def _create_xlsx(output: BinaryIO, data: dict[str, Any]) -> None:
     try:
         from openpyxl import Workbook
     except ImportError as exc:
@@ -92,4 +99,4 @@ def _create_xlsx(target: Path, data: dict[str, Any]) -> None:
         for row in sheet_data.get("rows", [])[:1000]:
             if isinstance(row, list):
                 sheet.append([str(value)[:8000] if value is not None else None for value in row[:100]])
-    workbook.save(str(target))
+    workbook.save(output)
