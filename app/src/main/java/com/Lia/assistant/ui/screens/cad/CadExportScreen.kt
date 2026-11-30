@@ -47,9 +47,6 @@ fun CadExportScreen(navController: NavController) {
     var objectScaleX by remember { mutableStateOf("1") }
     var objectScaleY by remember { mutableStateOf("1") }
     var objectScaleZ by remember { mutableStateOf("1") }
-    val composedSceneMesh = remember(sceneObjects.toList(), modelName) {
-        CadSceneComposer.compose(CadScene(modelName.ifBlank { "Scene" }, sceneObjects.toList(), selectedObjectId)).getOrNull()
-    }
     val undo = remember { mutableStateListOf<CadMesh>() }
     var pendingFormat by remember { mutableStateOf(CadExportFormat.OBJ) }
     var busy by remember { mutableStateOf(false) }
@@ -68,6 +65,16 @@ fun CadExportScreen(navController: NavController) {
     var materialMetallic by remember { mutableStateOf("0.0") }
     var materialRoughness by remember { mutableStateOf("0.7") }
     var status by remember { mutableStateOf("Create Box, Cylinder, Sphere or Cone primitives, or import an OBJ model. Geometry stays on this device.") }
+    val composedSceneMesh = remember(sceneObjects.toList(), modelName) {
+        CadSceneComposer.compose(CadScene(modelName.ifBlank { "Scene" }, sceneObjects.toList(), selectedObjectId)).getOrNull()
+    }
+
+    fun syncObjectTransform(item: CadSceneObject) {
+        val t = item.transform
+        objectPosX = t.positionX.toString(); objectPosY = t.positionY.toString(); objectPosZ = t.positionZ.toString()
+        objectRotX = t.rotationX.toString(); objectRotY = t.rotationY.toString(); objectRotZ = t.rotationZ.toString()
+        objectScaleX = t.scaleX.toString(); objectScaleY = t.scaleY.toString(); objectScaleZ = t.scaleZ.toString()
+    }
 
     fun applyEdit(result: Result<CadMesh>) {
         result.onSuccess { next ->
@@ -101,13 +108,6 @@ fun CadExportScreen(navController: NavController) {
             }
             status = "Model updated: ${next.vertices.size} vertices • ${next.triangles.size} triangles."
         }.onFailure { status = "CAD operation failed: ${it.localizedMessage ?: "Invalid dimensions"}" }
-    }
-
-    fun syncObjectTransform(item: CadSceneObject) {
-        val t = item.transform
-        objectPosX = t.positionX.toString(); objectPosY = t.positionY.toString(); objectPosZ = t.positionZ.toString()
-        objectRotX = t.rotationX.toString(); objectRotY = t.rotationY.toString(); objectRotZ = t.rotationZ.toString()
-        objectScaleX = t.scaleX.toString(); objectScaleY = t.scaleY.toString(); objectScaleZ = t.scaleZ.toString()
     }
 
     fun selectObject(id: String) {
