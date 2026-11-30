@@ -22,7 +22,7 @@ class OfficeWorkflowWindow:
         self.window.title("Shraddha AI • Office Documents")
         self.window.geometry("980x760")
         self.window.minsize(700, 540)
-        self.engine = OfficeWorkflow()
+        self.engine = OfficeWorkflow(progress_callback=self._notify_progress)
         self.pending_id = None
         self.pending_resume_info = None
         if isinstance(initial_recovery_id, str):

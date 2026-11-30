@@ -71,6 +71,24 @@ function nextWsMessage(socket, predicate, timeoutMs = 5_000) {
 before(async () => {
   const port = await freePort();
   baseUrl = `http://127.0.0.1:${port}`;
+  // Give each device-session API request an isolated trusted test IP so the
+  // production per-IP rate limits do not leak state between integration tests.
+  const nativeFetch = globalThis.fetch.bind(globalThis);
+  let isolatedTestIp = 1;
+  globalThis.fetch = (input, init = {}) => {
+    const requestUrl = typeof input === 'string' ? input : input?.url;
+    if (typeof requestUrl === 'string' && requestUrl.startsWith(baseUrl) &&
+        /\/api\/device\/(?:session|join)$/.test(new URL(requestUrl).pathname)) {
+      const headers = new Headers(init.headers || {});
+      if (!headers.has('x-forwarded-for')) {
+        const octet = ((isolatedTestIp - 1) % 254) + 1;
+        isolatedTestIp += 1;
+        headers.set('x-forwarded-for', `203.0.113.${octet}`);
+      }
+      return nativeFetch(input, { ...init, headers });
+    }
+    return nativeFetch(input, init);
+  };
   child = spawn(process.execPath, ['server.js'], {
     cwd: new URL('..', import.meta.url),
     env: { ...process.env, TRUST_PROXY: 'true', PORT: String(port), GATEWAY_TOKEN: TOKEN, EDESY_STREAM_TOKEN: 'e'.repeat(40), OPENAI_API_KEY: 'sk-test-openai-key-1234567890', EDESY_API_KEY: '', EDESY_STREAM_URL: '', PUBLIC_ORIGIN: '', CALL_TRANSCRIPTS_ENABLED: 'false', SHRADDHA_CALL_AGENT_NAME: '', FIREBASE_SERVICE_ACCOUNT_JSON: '', FIREBASE_SERVICE_ACCOUNT_BASE64: '', CALL_HISTORY_ENCRYPTION_KEY: '', TWILIO_ACCOUNT_SID: '', TWILIO_AUTH_TOKEN: '', TWILIO_SMS_FROM: '', TWILIO_WHATSAPP_FROM: '' },
