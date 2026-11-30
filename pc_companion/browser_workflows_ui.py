@@ -15,13 +15,14 @@ except ImportError:
 
 
 class BrowserWorkflowWindow:
-    def __init__(self, parent, initial_plan, on_result=None):
+    def __init__(self, parent, initial_plan, on_result=None, on_progress=None):
         self.window = tk.Toplevel(parent)
         self.window.title("Shraddha AI • Multi-site Browser Workflow")
         self.window.geometry("900x700")
         self.window.minsize(680, 520)
         self.plan = validate_browser_plan(initial_plan)
         self.on_result = on_result
+        self.on_progress = on_progress
         self.operator = None
         self._reported = False
         self._build()
@@ -76,11 +77,11 @@ class BrowserWorkflowWindow:
         plan_key = hashlib.sha256(plan_bytes).hexdigest()[:20]
         journal = BrowserWorkflowJournal(profile.parent / f"browser-workflow-{plan_key}.json")
         resume = journal.load()
-        if resume and resume.status in {"paused", "failed"}:
+        if resume and resume.status in {"paused", "failed", "running"}:
             detail = (
                 "The previous action may have partially completed. Inspect the visible website state first; "
                 "the same step will only be retried after a fresh local approval."
-                if resume.status == "failed" else
+                if resume.status in {"failed", "running"} else
                 "Continue from the next uncompleted step?"
             )
             if not messagebox.askyesno("Resume browser workflow", detail, parent=self.window):
@@ -92,7 +93,7 @@ class BrowserWorkflowWindow:
         def approve(summary):
             return messagebox.askyesno("Approve exact browser action", summary + "\n\nAllow this one action?", parent=self.window)
 
-        self.operator = MultiSiteBrowserWorkflow(profile, journal, approve)
+        self.operator = MultiSiteBrowserWorkflow(profile, journal, approve, self.on_progress)
         try:
             self.status.set("Running in visible Microsoft Edge…")
             self.window.update_idletasks()
