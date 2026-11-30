@@ -34,7 +34,7 @@ def _contains_secret_text(value):
     if any(
         "".join(tokens[index:index + count]) in _SECRET_COMPACT
         for index in range(len(tokens))
-        for count in (1, 2, 3, 4)
+        for count in range(1, 13)
     ):
         return True
     compact_hindi = re.sub(r"[^\u0900-\u097F]", "", visible)
