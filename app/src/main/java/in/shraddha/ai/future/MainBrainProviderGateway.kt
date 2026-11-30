@@ -112,7 +112,27 @@ object MainBrainProviderGateway {
         } }
     }
 
+    /**
+     * Main request entry point. If the selected provider is in the user's explicit
+     * free-tier allow-list, transient failures may rotate through only that allow-list.
+     * Otherwise this remains a single-provider request.
+     */
     fun reply(
+        context: Context,
+        providerName: String,
+        systemInstruction: String,
+        history: List<ChatTurn>
+    ): ChatReplyResult {
+        val requested = providerName.trim().uppercase()
+        val eligible = freeFailoverProviders(context)
+        if (requested in eligible && eligible.size > 1) {
+            val ordered = listOf(requested) + eligible.filterNot { it == requested }
+            return replyWithFreeFailover(context, ordered, systemInstruction, history)
+        }
+        return replySingle(context, providerName, systemInstruction, history)
+    }
+
+    private fun replySingle(
         context: Context,
         providerName: String,
         systemInstruction: String,
@@ -219,7 +239,7 @@ object MainBrainProviderGateway {
             if (!OnlineAiConsent.isAllowed(context)) {
                 return ChatReplyResult.Error("Online AI consent was revoked. The response was discarded.")
             }
-            when (val result = reply(context, provider, systemInstruction, history)) {
+            when (val result = replySingle(context, provider, systemInstruction, history)) {
                 is ChatReplyResult.Success -> return result
                 is ChatReplyResult.Error -> {
                     lastFailure = result
