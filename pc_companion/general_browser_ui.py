@@ -235,7 +235,7 @@ class GeneralBrowserWindow:
         if not messagebox.askyesno(
             "Confirm field entry",
             f"Fill this exact field?\n\n{label}\n\n{value[:500]}\n\nThe form will NOT be submitted.",
-            parent=self.window
+            parent=getattr(self, "window", None)
         ):
             raise RuntimeError("Field entry cancelled by the PC user; no value was entered.")
         field.fill(value, timeout=10000)
