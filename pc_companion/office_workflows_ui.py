@@ -40,8 +40,9 @@ class OfficeWorkflowWindow:
         self.plan.insert("1.0", json.dumps([{"op":"pdf_extract_pages","source":"Documents/source.pdf","destination":"Documents/extracted.pdf","pages":[1]},{"op":"pdf_to_text","source":"@step:1","destination":"Documents/extracted-text.txt"}], ensure_ascii=False, indent=2))
         buttons = ttk.Frame(root); buttons.pack(fill="x", pady=7)
         ttk.Button(buttons, text="Preview Full Workflow", command=self.preview).pack(side="left")
+        ttk.Button(buttons, text="Recover / Resume", command=self.recover).pack(side="left", padx=6)
         self.execute_button = ttk.Button(buttons, text="Execute After PC Approval", command=self.execute, state="disabled"); self.execute_button.pack(side="left", padx=6)
-        self.status = tk.StringVar(value="Preview के बाद exact steps पढ़कर Windows PC पर approval दें।")
+        self.status = tk.StringVar(value="Preview/Resume के बाद exact steps पढ़कर Windows PC पर approval दें।")
         ttk.Label(root, textvariable=self.status, wraplength=900).pack(anchor="w", pady=4)
         self.output = tk.Text(root, wrap="word"); self.output.pack(fill="both", expand=True); self.output.configure(state="disabled")
 
@@ -66,6 +67,32 @@ class OfficeWorkflowWindow:
         except Exception as exc:
             self.pending_id=None; self.execute_button.configure(state="disabled")
             messagebox.showerror("Office Workflow Preview",str(exc),parent=self.window)
+    def recover(self):
+        try:
+            items = self.engine.list_recoverable()
+            if not items:
+                messagebox.showinfo("Office Recovery", "कोई interrupted workflow उपलब्ध नहीं है।", parent=self.window)
+                return
+            item = items[-1]
+            retry = False
+            if item.get("requires_inspection"):
+                retry = messagebox.askyesno(
+                    "Inspect interrupted step",
+                    f"Step {item.get('active_step')} बीच में रुका था। पहले output manually जाँचें और partial output हटाएँ।\n\nक्या आपने यह जाँच कर ली है और सुरक्षित retry करना चाहते हैं?",
+                    parent=self.window,
+                )
+                if not retry:
+                    return
+            result = self.engine.prepare_resume(item["recovery_id"], retry_interrupted_step=retry)
+            self.pending_id = result["approval_id"]
+            self.show(result)
+            self.execute_button.configure(state="normal")
+            self.status.set("Recovery preview तैयार है। केवल शेष steps चलेंगे; PC पर फिर से approval आवश्यक है।")
+        except Exception as exc:
+            self.pending_id = None
+            self.execute_button.configure(state="disabled")
+            messagebox.showerror("Office Recovery", str(exc), parent=self.window)
+
     def execute(self):
         if not self.pending_id: return
         if not messagebox.askyesno("Shraddha AI • Office Approval","क्या ऊपर दिखाए गए सभी document operations execute करने हैं?\\n\\nहर output नई file होगी; source files सुरक्षित रहेंगी.",parent=self.window):
