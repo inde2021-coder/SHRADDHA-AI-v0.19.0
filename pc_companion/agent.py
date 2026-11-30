@@ -990,7 +990,10 @@ class PcCompanionApp:
         if not sent:
             self.pending_remote_plans.pop(action_id, None)
             self.active_remote_plan_peers.pop(peer_id, None)
-            self.status_var.set("Could not send workflow step. Remaining steps were stopped.")
+            self.remote_workflow_journal.checkpoint(
+                plan_state["workflow_id"], peer_id, "uncertain", index, plan_state["total"], True
+            )
+            self.status_var.set("Could not confirm workflow-step delivery. Its outcome is uncertain; inspect the device before retrying.")
             return
         self.status_var.set(
             f"Encrypted workflow step {index + 1}/{plan_state['total']} sent. "
@@ -1008,6 +1011,10 @@ class PcCompanionApp:
             if plan_state is not None:
                 plan_state["in_flight_action_id"] = None
                 self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
+                self.remote_workflow_journal.checkpoint(
+                    plan_state["workflow_id"], plan_state["peer_id"],
+                    "uncertain", plan_state["next_index"], plan_state["total"], True
+                )
                 self.status_var.set(
                     "Workflow stopped: the paired-device trust state was unavailable, so the step result could not be verified. Inspect the device before starting a new command."
                 )
@@ -1045,6 +1052,10 @@ class PcCompanionApp:
                     elif plan_state.get("pause_requested"):
                         plan_state["paused"] = True
                         plan_state["pause_requested"] = False
+                        self.remote_workflow_journal.checkpoint(
+                            plan_state["workflow_id"], plan_state["peer_id"],
+                            "paused", plan_state["next_index"], plan_state["total"], False
+                        )
                         self.status_var.set("Workflow paused at a verified safe boundary. Use Resume to continue.")
                     else:
                         self.status_var.set(
@@ -1068,6 +1079,10 @@ class PcCompanionApp:
             if plan_state is not None:
                 plan_state["in_flight_action_id"] = None
                 self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
+                self.remote_workflow_journal.checkpoint(
+                    plan_state["workflow_id"], plan_state["peer_id"],
+                    "uncertain", plan_state["next_index"], plan_state["total"], True
+                )
                 self.status_var.set(
                     "Workflow stopped: the step result was not authenticated/verified. Its outcome is uncertain; inspect the device before issuing a new command."
                 )
