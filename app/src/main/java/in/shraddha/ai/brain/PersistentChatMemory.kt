@@ -99,6 +99,50 @@ object PersistentChatMemory {
         }
     }
 
+
+    /**
+     * User-triggered Firebase backup for the encrypted conversation recap.
+     * Cloud sync is deliberately never automatic: the caller must pass an explicit
+     * consent decision and provide Firebase credentials for this operation.
+     */
+    fun syncToCloud(
+        context: Context,
+        cloudConsent: Boolean,
+        email: String,
+        password: String
+    ): Result<UnifiedMemoryRepository.SaveResult> = runCatching {
+        require(cloudConsent) { "Enable cloud memory sync explicitly before uploading." }
+        require(isEnabled(context)) { "Turn on Encrypted Conversation Memory before syncing." }
+        val recap = recap(context)?.takeIf { it.isNotBlank() }
+            ?: error("There is no conversation recap to sync.")
+        UnifiedMemoryRepository(context.applicationContext).save(
+            key = "conversation_recap_v1",
+            value = recap,
+            cloudConsent = true,
+            email = email,
+            password = password
+        ).getOrThrow()
+    }
+
+    /** User-triggered restore; the local recap is replaced only after Firebase decrypts it. */
+    fun restoreFromCloud(
+        context: Context,
+        cloudConsent: Boolean,
+        email: String,
+        password: String
+    ): Result<Boolean> = runCatching {
+        require(cloudConsent) { "Enable cloud memory sync explicitly before restoring." }
+        require(isEnabled(context)) { "Turn on Encrypted Conversation Memory before restoring." }
+        val restored = UnifiedMemoryRepository(context.applicationContext).load(
+            key = "conversation_recap_v1",
+            cloudConsent = true,
+            email = email,
+            password = password
+        ).getOrThrow().value ?: return@runCatching false
+        restore(context.applicationContext, restored).getOrThrow()
+        true
+    }
+
     fun clear(context: Context): Boolean =
         SecureMemoryVault(context.applicationContext).clear()
 }
