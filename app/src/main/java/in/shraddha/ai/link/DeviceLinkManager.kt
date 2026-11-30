@@ -379,7 +379,8 @@ object DeviceLinkManager {
                                         envelope.messageId)
                                 }
                                 "workflow_sync_ack" -> {
-                                    if (!actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) || !payload.optBoolean("received", false) ||
+                                    val syncRequestId = msg.optString("requestId")
+                                    if (!syncRequestId.matches(Regex("[A-Za-z0-9_-]{12,64}")) || !payload.optBoolean("received", false) ||
                                         !payload.optString("runId").matches(Regex("[a-f0-9]{64}")) ||
                                         payload.optString("workflowId").isBlank() || payload.optLong("revision", -1L) < 0L) {
                                         onStatus?.invoke("Blocked malformed workflow synchronization acknowledgement.")
