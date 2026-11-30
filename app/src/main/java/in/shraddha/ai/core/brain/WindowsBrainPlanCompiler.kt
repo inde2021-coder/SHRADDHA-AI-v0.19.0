@@ -38,10 +38,15 @@ object WindowsBrainPlanCompiler {
                 lower.contains("docx") || lower.contains("xlsx") || lower.contains("pptx") ||
                 lower.contains("फाइल") || lower.contains("फोल्डर") || lower.contains("दस्तावेज") -> compileFiles(text)
             else -> null
-        } ?: return Result(null, if (isInstagram && (lower.contains("like") || lower.contains("लाइक"))) {
-            "Instagram के official Graph API से दूसरे लोगों की posts पर सामान्य Like action उपलब्ध नहीं है। कोई Like नहीं किया गया। अनुमत professional account पर comment या अपना post/story publish किया जा सकता है।"
-        } else {
-            "इस काम के लिए स्पष्ट target या structured details चाहिए। उदाहरण: WhatsApp to=+919876543210 और text: संदेश; Email में to/subject/body; Browser में url/target; Files में approved folder का relative path।"
+        } ?: return Result(null, when {
+            isInstagram && (lower.contains("like") || lower.contains("लाइक")) ->
+                "Instagram Graph API में arbitrary Like endpoint नहीं है। एक post/reel Like करने के लिए उसका पूरा URL दें; फिर visible authenticated Edge UI में Windows operator स्वयं click करके पुष्टि करेगा।"
+            isInstagram && lower.contains("share") ->
+                "दूसरे व्यक्ति की post को सीधे repost/share करने का Graph API action उपलब्ध नहीं है। अपने account पर story publish करने के लिए public HTTPS image_url और caption दें।"
+            isInstagram && (lower.contains("comment") || lower.contains("कमेंट")) ->
+                "Comment के लिए connected professional account का media_id या उसी account की post/reel URL और text दें। अन्य accounts की media पर Graph API comment की अनुमति नहीं हो सकती।"
+            else ->
+                "इस काम के लिए स्पष्ट target या structured details चाहिए। उदाहरण: WhatsApp to=+919876543210 और text: संदेश; Email में to/subject/body; Browser में url/target; Files में approved folder का relative path।"
         })
 
         if (drafts.isEmpty()) return Result(null, "निर्देश अधूरा है। कृपया प्राप्तकर्ता, URL, लक्ष्य या फाइल पथ स्पष्ट करें।")
