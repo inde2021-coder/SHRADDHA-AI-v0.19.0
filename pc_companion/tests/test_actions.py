@@ -97,6 +97,42 @@ class ActionTests(unittest.TestCase):
             self.assertFalse(source.exists())
             self.assertEqual((home / "Desktop" / "invoice.pdf").read_bytes(), b"invoice-content")
 
+    def test_copy_helper_normalizes_windows_paths_and_folder_case(self):
+        import tempfile
+        from pathlib import Path
+        from pc_companion.approved_paths import copy_or_move_user_file
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            for folder in ("Documents", "Downloads", "Desktop"):
+                (home / folder).mkdir()
+            (home / "Downloads" / "invoice.pdf").write_bytes(b"invoice")
+            result = copy_or_move_user_file(
+                "downloads\\\\invoice.pdf", "documents\\\\invoice-copy.pdf", home=home
+            )
+            self.assertIn("Documents/invoice-copy.pdf", result)
+            self.assertEqual((home / "Documents" / "invoice-copy.pdf").read_bytes(), b"invoice")
+
+    def test_copy_helper_rejects_nested_symlink_components(self):
+        import tempfile
+        from pathlib import Path
+        from pc_companion.approved_paths import copy_or_move_user_file
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            for folder in ("Documents", "Downloads", "Desktop"):
+                (home / folder).mkdir()
+            outside = home / "outside"
+            outside.mkdir()
+            (outside / "invoice.pdf").write_bytes(b"secret")
+            (home / "Downloads" / "invoice.pdf").write_bytes(b"normal")
+            try:
+                (home / "Documents" / "linked").symlink_to(outside, target_is_directory=True)
+            except OSError:
+                self.skipTest("Directory symlink creation is unavailable on this Windows test account.")
+            with self.assertRaises(ValueError):
+                copy_or_move_user_file(
+                    "Downloads/invoice.pdf", "Documents/linked/copied.pdf", home=home
+                )
+
     def test_copy_file_helper_rejects_root_escape_and_symlinked_roots(self):
         import tempfile
         from pathlib import Path
