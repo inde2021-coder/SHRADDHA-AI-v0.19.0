@@ -40,7 +40,7 @@ def _fields(instruction: str) -> dict[str, str]:
 
 
 def _tail_field(instruction: str, name: str) -> str:
-    match = re.search(r"(?im)^\\s*" + re.escape(name) + r"\\s*[:=]\\s*", instruction)
+    match = re.search(r"(?im)^\s*" + re.escape(name) + r"\s*[:=]\s*", instruction)
     return instruction[match.end():].strip() if match else ""
 
 
@@ -104,7 +104,7 @@ def _request(url: str, token: str, payload: dict) -> dict:
 
 def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) -> None:
     graph_version = os.environ.get("SHRADDHA_META_GRAPH_VERSION", "v23.0")
-    if not re.fullmatch(r"v[0-9]{1,2}\\.[0-9]{1,2}", graph_version):
+    if not re.fullmatch(r"v[0-9]{1,2}\.[0-9]{1,2}", graph_version):
         raise ValueError("SHRADDHA_META_GRAPH_VERSION must look like v23.0")
     graph_root = "https://graph.facebook.com/" + graph_version
 
