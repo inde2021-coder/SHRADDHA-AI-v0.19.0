@@ -118,9 +118,27 @@ class OfficeWorkflowWindow:
             listing = tk.Listbox(dialog, height=12, exportselection=False)
             listing.pack(fill="both", expand=True, padx=12, pady=6)
             for item in items:
-                active = f", बीच में रुका step {item['active_step']}" if item.get("active_step") is not None else ""
-                listing.insert("end", f"{item['recovery_id'][:12]}… | {item['state']} | {item['completed_steps']}/{item['total_steps']} पूरे | अगला: {item['next_operation']}{active}")
-            listing.selection_set(0 if self.initial_recovery_id else len(items) - 1)
+                active = f", बीच में रुका step {item.get('active_step')}" if item.get("active_step") is not None else ""
+                listing.insert("end", f"{item['recovery_id'][:12]}… | {item['state']} | {item['completed_steps']}/{item['total_steps']} पूरे | अगला: {item.get('next_operation') or '—'}{active}")
+            detail = tk.StringVar(value="")
+            ttk.Label(dialog, textvariable=detail, wraplength=680).pack(anchor="w", padx=12, pady=(0, 6))
+            def show_selected(_event=None):
+                selection = listing.curselection()
+                if not selection:
+                    detail.set("Workflow चुनें।")
+                    return
+                item = items[selection[0]]
+                detail.set(
+                    f"Recovery ID: {item['recovery_id']}\n"
+                    f"स्थिति: {item['state']} • बाकी: {item.get('remaining_steps', max(0, item['total_steps'] - item['completed_steps']))} steps\n"
+                    f"अगला operation: {item.get('next_operation') or '—'}"
+                    + (f"\nरुका हुआ step: {item['active_step']} — resume से पहले output manually inspect करना जरूरी है।"
+                       if item.get("requires_inspection") else "")
+                    + (f"\nपिछली त्रुटि: {item['error']}" if item.get("error") else "")
+                )
+            listing.selection_set(0)
+            listing.bind("<<ListboxSelect>>", show_selected)
+            show_selected()
             def select_workflow():
                 selection = listing.curselection()
                 if not selection:
