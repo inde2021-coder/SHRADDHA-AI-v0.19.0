@@ -914,6 +914,7 @@ async def dispatch_ready_brain_steps(workflow_id: str, workflow, dispatcher, *,
         capability = str(ready.get("capability", ""))
         if capability not in dispatcher.available_capabilities():
             print("Independent Brain capability unavailable:", capability)
+            snapshot = workflow.pause(workflow_id)
             break
         approved = await asyncio.to_thread(
             confirm,
@@ -922,7 +923,8 @@ async def dispatch_ready_brain_steps(workflow_id: str, workflow, dispatcher, *,
             "\\n\\nExecute this exact step on Windows? Each step is separately confirmed."
         )
         if not approved:
-            print("Independent Brain step declined locally; workflow remains paused/planned.")
+            print("Independent Brain step declined locally; pausing workflow.")
+            snapshot = workflow.pause(workflow_id)
             break
         result = await asyncio.to_thread(
             dispatcher.dispatch_one, workflow_id, str(ready.get("id", "")), True
@@ -1584,6 +1586,9 @@ async def run_once(args) -> None:
                                         "Plan journaled, but no typed Windows adapter is registered for "
                                         + capability + ". No action was executed."
                                     )
+                                    snapshot = workflow.pause(envelope.request_id)
+                                    workflow_snapshot = snapshot
+                                    workflow_status = str(snapshot.get("status", workflow_status))
                                     print("Shraddha Independent Brain adapter unavailable:", capability)
                                 else:
                                     dispatch_ok = await asyncio.to_thread(
