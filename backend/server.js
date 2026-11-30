@@ -1316,6 +1316,13 @@ wss.on('connection', (ws, ctx) => {
         if (!canUseRemoteControl(session, deviceId, targetId, Date.now()) ||
             !/^[A-Za-z0-9_-]{12,64}$/.test(actionId) ||
             !ALLOWED_REMOTE_ACTION_KINDS.has(actionKind)) return;
+        if (actionKind === 'office_workflow') {
+          device.pendingOfficeResultAcks ||= new Map();
+          for (const [id, receipt] of device.pendingOfficeResultAcks) {
+            if (receipt.expiresAt <= Date.now()) device.pendingOfficeResultAcks.delete(id);
+          }
+          if (device.pendingOfficeResultAcks.size >= 32) return;
+        }
         target.pendingRemoteActions ||= new Map();
         if (target.pendingRemoteActions.size >= 32 || target.pendingRemoteActions.has(actionId)) return;
         const lifetimeMs = actionKind === 'office_workflow' ? 24 * 60 * 60_000 : 60_000;
@@ -1335,7 +1342,7 @@ wss.on('connection', (ws, ctx) => {
           for (const [id, receipt] of target.pendingOfficeResultAcks) {
             if (receipt.expiresAt <= Date.now()) target.pendingOfficeResultAcks.delete(id);
           }
-          if (target.pendingOfficeResultAcks.size < 100) {
+          if (target.pendingOfficeResultAcks.size < 32) {
             target.pendingOfficeResultAcks.set(actionId, {
               fromDeviceId: deviceId, actionKind, expiresAt: Date.now() + 24 * 60 * 60_000
             });
