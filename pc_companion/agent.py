@@ -37,6 +37,10 @@ except ImportError:  # Running agent.py directly from the companion folder.
     from control_session import control_grant_is_valid
 from command_parser import parse_android_command
 try:
+    from .workflow_command_planner import plan_workflow_commands
+except ImportError:
+    from workflow_command_planner import plan_workflow_commands
+try:
     from .language_lab import LanguageLabDialog
 except ImportError:  # Running agent.py directly from the companion folder.
     from language_lab import LanguageLabDialog
@@ -1462,6 +1466,10 @@ class PcCompanionApp:
             elif action.get("kind") in {"akkps_open", "akkps_runner", "akkps_inspect", "akkps_module"}:
                 message = self._run_akkps_action(action.get("kind"), action.get("module"))
                 ok = True
+            elif action.get("kind") == "windows_file_workflow":
+                result = self._run_windows_file_workflow(action["command"])
+                ok = result.get("status") == "completed"
+                message = json.dumps(result, ensure_ascii=False)[:12000]
             elif action.get("kind") == "akkps_workflow":
                 result = self._run_akkps_workflow(action)
                 operation = action.get("operation")
@@ -1570,6 +1578,70 @@ class PcCompanionApp:
                     result_payload["operation"] = str(action.get("operation", ""))[:64]
                 self._send_e2e_message(peer_id, "remote_action_result",
                                        result_payload, action_id, action.get("kind", ""))
+
+    def _run_windows_file_workflow(self, command):
+        """Run one Android voice/text instruction through the local preview and approval workflow."""
+        from tkinter import filedialog, messagebox
+        from .approved_file_workflows import ApprovedWindowsFileWorkflow
+        from .protocol import _contains_secret_text
+
+        plan = plan_workflow_commands(command)
+        selected_root = filedialog.askdirectory(
+            parent=self.root,
+            title="Choose the approved Windows folder for this workflow"
+        )
+        if not selected_root:
+            raise RuntimeError("Windows user cancelled folder selection; no file was accessed.")
+        workflow = ApprovedWindowsFileWorkflow(selected_root)
+        preview = workflow.preview(plan["steps"])
+        visible_preview = {key: value for key, value in preview.items() if key != "approval_token"}
+        if not messagebox.askyesno(
+            "Shraddha AI • Review Windows file workflow",
+            "Android से आया निर्देश:\\n" + command[:1200] +
+            "\\n\\nExact local plan:\\n" +
+            json.dumps(visible_preview, ensure_ascii=False, indent=2)[:9000] +
+            "\\n\\nअभी कोई file नहीं बदली गई। क्या इस plan को step-by-step चलाने की अनुमति है?",
+            parent=self.root
+        ):
+            raise RuntimeError("Windows user rejected the workflow preview; no file step ran.")
+
+        def approve_step(step):
+            return messagebox.askyesno(
+                f"Windows file workflow • Step {step.get('step')}",
+                "यह exact step चलाया जाएगा:\\n\\n" +
+                json.dumps(step, ensure_ascii=False, indent=2)[:5000] +
+                "\\n\\nक्या अनुमति देते हैं?",
+                parent=self.root
+            )
+
+        result = workflow.execute(preview["approval_token"], approve_step)
+        safe_steps = []
+        for item in result.get("completed", []):
+            safe_item = dict(item)
+            for key in ("content", "document"):
+                value = safe_item.get(key)
+                if value is None:
+                    continue
+                serialized = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+                if _contains_secret_text(serialized):
+                    safe_item[key] = "[Output hidden because it contains possible credential/security text.]"
+                else:
+                    safe_item[key] = serialized[:8500]
+            safe_steps.append(safe_item)
+        state = "stopped" if result.get("stopped") else "completed"
+        report = {
+            "status": state,
+            "selected_folder_name": Path(selected_root).name,
+            "completed_steps": safe_steps,
+            "remaining_steps": result.get("remaining_steps", 0),
+            "automatic_retry": False,
+            "note": "हर step की PC पर अलग अनुमति ली गई। Completed step को अपने-आप दोबारा नहीं चलाया जाएगा।"
+        }
+        self.status_var.set(
+            "Windows file workflow " + ("रोक दिया गया; completed steps review करें।" if state == "stopped"
+                                        else "पूरा हुआ; परिणाम phone पर भेजा गया।")
+        )
+        return report
 
     def _run_akkps_workflow(self, action):
         """Run one allow-listed AKKPS page workflow after per-action Windows approval."""
