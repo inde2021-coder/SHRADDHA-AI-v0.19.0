@@ -307,6 +307,7 @@ def remote_action_approval_summary(action: dict) -> str:
         "media_control": lambda: "Media command: " + str(action.get("command", ""))[:40],
         "system_control": lambda: "System command: " + str(action.get("command", ""))[:40],
         "screenshot": lambda: "Capture active non-sensitive window and save screenshot locally.",
+        "ocr": lambda: "Read and redact text from the active non-sensitive window.",
         "clipboard_transform": lambda: "Clipboard operation: " + str(action.get("operation", ""))[:40],
         "web_search": lambda: "Search query: " + redact_ocr_text(str(action.get("query", "")))[:140],
     }
