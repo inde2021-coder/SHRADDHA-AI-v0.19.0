@@ -207,7 +207,8 @@ def register_windows_file_adapters(dispatcher: WindowsCapabilityDispatcher, file
     dispatcher.register("windows.files.move", move_file)
 
 
-def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher) -> None:
+def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root: str = "") -> None:
+    approved_root = Path(file_root).expanduser().resolve(strict=True) if file_root else None
     sensitive = re.compile(r"password|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential", re.I)
 
     def validated_url(fields: dict[str, str]) -> str:
@@ -262,6 +263,52 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher) -> None:
                     evidence = f"url={page.url[:500]}; target={target}; expected_outcome={expected[:300]}; observed={confirmed}"
                     return AdapterResult("Clicked one exact visible browser text target",
                                          evidence, confirmed)
+                if operation == "download":
+                    if approved_root is None:
+                        raise CapabilityNotConfigured("Set --file-root before using browser downloads")
+                    destination = _safe_path(approved_root, fields.get("destination", ""))
+                    if destination.exists() or not target or len(target) > 160:
+                        raise ValueError("Download requires a unique target= and a new destination= path")
+                    locator = page.get_by_text(target, exact=True)
+                    if locator.count() != 1:
+                        raise ValueError("Download target text must resolve to one unique element")
+                    with page.expect_download(timeout=30000) as download_info:
+                        locator.click(timeout=10000)
+                    download = download_info.value
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    download.save_as(str(destination))
+                    size = destination.stat().st_size
+                    if size > 100 * 1024 * 1024:
+                        destination.unlink(missing_ok=True)
+                        raise ValueError("Downloaded file exceeds the 100 MB limit and was removed")
+                    digest = hashlib.sha256(destination.read_bytes()).hexdigest()
+                    return AdapterResult("Downloaded file into the approved Windows folder",
+                                         f"path={destination.relative_to(approved_root)}; bytes={size}; sha256={digest}", True)
+                if operation == "upload":
+                    if approved_root is None:
+                        raise CapabilityNotConfigured("Set --file-root before using browser uploads")
+                    source = _safe_path(approved_root, fields.get("path", ""), must_exist=True)
+                    if not source.is_file() or source.stat().st_size > 100 * 1024 * 1024:
+                        raise ValueError("Upload source must be a regular file no larger than 100 MB")
+                    if not target or len(target) > 160:
+                        raise ValueError("Upload requires an exact labelled file input")
+                    file_input = page.get_by_label(target, exact=True)
+                    if file_input.count() != 1:
+                        raise ValueError("File input label must resolve to one unique control")
+                    file_input.set_input_files(str(source), timeout=10000)
+                    submit_text = fields.get("submit", "")
+                    if not submit_text or len(submit_text) > 120:
+                        raise ValueError("Upload requires a separate exact submit= button label")
+                    button = page.get_by_role("button", name=submit_text, exact=True)
+                    if button.count() != 1:
+                        raise ValueError("Upload submit button must resolve to one unique button")
+                    button.click(timeout=10000)
+                    page.wait_for_load_state("domcontentloaded", timeout=15000)
+                    expected = str(step.get("expected_outcome", "")).strip()
+                    confirmed = bool(expected) and page.get_by_text(expected, exact=False).count() > 0
+                    evidence = f"source={source.relative_to(approved_root)}; submit={submit_text}; expected_outcome={expected[:300]}; observed={confirmed}"
+                    return AdapterResult("Uploaded approved file and submitted the labelled form",
+                                         evidence, confirmed)
                 field_pairs = []
                 if operation == "submit":
                     for index in range(1, 11):
@@ -312,8 +359,11 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher) -> None:
     dispatcher.register("browser.read_page", lambda step: browser_action(step, "read"))
     dispatcher.register("browser.click_text", lambda step: browser_action(step, "click"))
     dispatcher.register("browser.submit_form", lambda step: browser_action(step, "submit"))
+    if approved_root is not None:
+        dispatcher.register("browser.download_file", lambda step: browser_action(step, "download"))
+        dispatcher.register("browser.upload_file", lambda step: browser_action(step, "upload"))
 
 
 def register_builtin_windows_adapters(dispatcher: WindowsCapabilityDispatcher, file_root: str) -> None:
-    register_browser_adapter(dispatcher)
+    register_browser_adapter(dispatcher, file_root)
     register_windows_file_adapters(dispatcher, file_root)
