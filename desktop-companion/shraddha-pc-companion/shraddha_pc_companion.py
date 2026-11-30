@@ -1953,7 +1953,7 @@ def main() -> int:
     parser.add_argument("--device-name", default="My Windows PC")
     parser.add_argument("--allow-typing", action="store_true", help="Enable text paste; each paste still asks PC user")
     parser.add_argument("--allow-ocr", action="store_true", help="Enable active-window OCR; each request asks PC user")
-    parser.add_argument("--file-root", default="", help="Optional approved folder for file listing and text previews; each request asks PC user")
+    parser.add_argument("--file-root", default="", help="Approved root for Independent Brain text/PDF/Office file operations and browser downloads/uploads; every step requires local PC confirmation")
     parser.add_argument("--offline-model", default="", help="Local GGUF model file for private offline inference on this PC")
     parser.add_argument("--share-screen", action="store_true", help="Offer optional live PC screen sharing; still requires a separate local confirmation")
     parser.add_argument("--view-phone-screen", action="store_true", help="Display targeted Android screen frames on this PC; install requirements-qr.txt")
