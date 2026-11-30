@@ -215,6 +215,31 @@ The companion asks the PC owner to accept the handoff and separately confirm any
 The Android and Windows protocol schema is version 1. Keep independent_brain_protocol.py synchronized with app/src/main/java/in/shraddha/ai/core/brain/BrainInteropProtocol.kt. DPAPI is required; the Windows workflow store refuses plaintext fallback.
 
 
+## Official account integration setup (Windows Credential Manager)
+
+Install the optional credential helper dependency:
+
+```powershell
+py -m pip install keyring
+```
+
+Run the local setup helper. Secrets are entered with hidden input and saved to the current Windows user's Credential Manager; they are not written to the workflow plan or repository:
+
+```powershell
+py configure_account_integrations.py
+```
+
+Configure only the providers you have enabled:
+
+- **WhatsApp Cloud API:** Meta app + WhatsApp Business Account, approved phone number, permanent/long-lived access token with the required WhatsApp messaging permission, and Phone Number ID.
+- **Instagram Graph API:** eligible professional Instagram account linked to a Facebook Page, Meta app/token with the required publishing and comment permissions, and Instagram User ID. Personal-account password login and cookie scraping are not supported.
+- **Microsoft Graph email:** Entra app registration with delegated Mail.Send permission and a refresh token granted by the account owner.
+- **Gmail:** Google OAuth client with Gmail send scope and an owner-authorized refresh token.
+
+The helper stores provider credentials under the service names used by the adapters. OAuth refresh tokens are sensitive; configure them only on the trusted Windows PC. Revoking the provider grant or deleting the matching Windows Credential Manager entry disables that integration. No account is connected automatically by installing Shraddha.
+
+Instagram likes are not exposed as a supported official Graph API action by these adapters; do not use browser automation to bypass platform restrictions. WhatsApp and email API acceptance is not proof that the recipient device displayed or read the message. Delivery/read receipts require the provider's corresponding webhook/status integration.
+
 ## Independent Brain Android ↔ Windows handoff
 
 The Windows companion now accepts the version-1 Independent Brain envelope only inside the authenticated end-to-end encrypted task-handoff message. It validates the shared schema, journals plans with Windows DPAPI, enforces ordered dependencies and exact-step approval, and recovers interrupted workflows to manual review rather than replaying an uncertain side effect.
