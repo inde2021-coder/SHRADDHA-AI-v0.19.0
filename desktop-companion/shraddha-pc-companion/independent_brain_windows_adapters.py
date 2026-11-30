@@ -288,6 +288,31 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
                 title = page.title()[:200]
                 if sensitive.search(title) or sensitive.search(page.url):
                     raise PermissionError("Browser automation is blocked on sign-in, payment or credential pages")
+                if operation == "instagram_comment_post":
+                    parsed = urlparse(page.url)
+                    if parsed.hostname not in {"instagram.com", "www.instagram.com"} or not re.fullmatch(r"/(?:p|reel)/[A-Za-z0-9_-]+/?", parsed.path):
+                        raise PermissionError("Commenting is limited to one explicit Instagram post/reel URL")
+                    comment = fields.get("text", "")
+                    if not comment or len(comment) > 2200:
+                        raise ValueError("Instagram comment must contain 1-2,200 characters")
+                    existing = page.get_by_text(comment, exact=True)
+                    if existing.count() > 0:
+                        return AdapterResult("The exact comment text is already visible; no duplicate was submitted",
+                                             f"url={page.url[:500]}; state=comment_already_visible", True)
+                    textbox = page.get_by_role("textbox", name=re.compile(r"add a comment", re.I))
+                    if textbox.count() != 1:
+                        textbox = page.get_by_placeholder(re.compile(r"add a comment", re.I))
+                    if textbox.count() != 1:
+                        raise RuntimeError("Could not identify one unambiguous Instagram comment field")
+                    textbox.fill(comment, timeout=10000)
+                    post_button = page.get_by_role("button", name="Post", exact=True)
+                    if post_button.count() != 1:
+                        raise RuntimeError("Could not identify one unambiguous Instagram Post button")
+                    post_button.click(timeout=10000)
+                    posted = page.get_by_text(comment, exact=True)
+                    posted.first.wait_for(state="visible", timeout=15000)
+                    return AdapterResult("Instagram comment submitted through the visible authenticated Edge UI",
+                                         f"url={page.url[:500]}; comment_visible=true", True)
                 if operation == "instagram_share_story":
                     parsed = urlparse(page.url)
                     if parsed.hostname not in {"instagram.com", "www.instagram.com"} or not re.fullmatch(r"/(?:p|reel)/[A-Za-z0-9_-]+/?", parsed.path):
@@ -443,6 +468,7 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
 
     dispatcher.register("browser.open_url", open_url)
     dispatcher.register("instagram.like_post", lambda step: browser_action(step, "instagram_like"))
+    dispatcher.register("instagram.comment_post", lambda step: browser_action(step, "instagram_comment_post"))
     dispatcher.register("instagram.share_to_story", lambda step: browser_action(step, "instagram_share_story"))
     dispatcher.register("browser.login_setup", browser_login_setup)
     dispatcher.register("browser.read_page", lambda step: browser_action(step, "read"))
