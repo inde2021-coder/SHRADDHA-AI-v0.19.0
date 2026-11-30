@@ -186,10 +186,24 @@ fun DeviceCenterScreen(navController: NavController) {
                         } else {
                             val next = runCatching { WorkflowProgressSnapshot.fromEnvelope(envelope) }.getOrNull()
                             val current = workflowProgress
-                            if (next != null && next.supersedes(current)) {
-                                workflowProgress = next
-                                WorkflowProgressSnapshot.save(context, next)
-                                status = "Windows workflow update received • ${next.completedSteps}/${next.totalSteps} steps • ${next.status}"
+                            val alreadyPersisted = next != null && current?.runId == next.runId &&
+                                current.revision >= next.revision
+                            if (next == null || (!next.supersedes(current) && !alreadyPersisted)) {
+                                status = "Stale or malformed workflow progress ignored; receipt withheld."
+                            } else {
+                                val shouldUpdate = next.supersedes(current)
+                                val persisted = !shouldUpdate || WorkflowProgressSnapshot.save(context, next)
+                                if (!persisted) {
+                                    status = "Workflow progress could not be saved locally; receipt withheld."
+                                } else {
+                                    if (shouldUpdate) {
+                                        workflowProgress = next
+                                        status = "Windows workflow update saved • ${next.completedSteps}/${next.totalSteps} steps • ${next.status}"
+                                    }
+                                    if (!DeviceLinkManager.acknowledgeWorkflowSyncEnvelope(sender, envelope)) {
+                                        status = "Progress saved on Android; delivery receipt is pending."
+                                    }
+                                }
                             }
                         }
                     }
