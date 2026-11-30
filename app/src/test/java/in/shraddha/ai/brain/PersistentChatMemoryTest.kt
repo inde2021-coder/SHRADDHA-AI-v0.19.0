@@ -28,6 +28,15 @@ class PersistentChatMemoryTest {
         val recap = PersistentChatMemory.mergeRecap("User: hello", "Assistant", "  answer  ")
         assertEquals("User: hello\nAssistant: answer", recap)
     }
+
+    @Test fun recapDoesNotAppendAnImmediatelyRepeatedTurn() {
+        val first = PersistentChatMemory.mergeRecap("", "User", "same request")
+        val retried = PersistentChatMemory.mergeRecap(first, "User", "same request")
+        assertEquals(first, retried)
+        val withAnswer = PersistentChatMemory.mergeRecap(retried, "Assistant", "answer")
+        val nextTurn = PersistentChatMemory.mergeRecap(withAnswer, "User", "same request")
+        assertEquals(3, nextTurn.lines().size)
+    }
 }
 
 class LocalKnowledgeBaseTest {
