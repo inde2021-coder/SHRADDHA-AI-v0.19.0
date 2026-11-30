@@ -190,7 +190,7 @@ def validate_remote_action(action):
         label, value = action.get("label"), action.get("value")
         if (not isinstance(label, str) or not label.strip() or len(label.strip()) > 100 or
                 _contains_secret_text(label) or
-                re.search(r"(?i)(password|passcode|otp|captcha|secret|token|authorization|payment|card|cvv|pin|पासवर्ड|ओटीपी|कैप्चा|भुगतान)", label)):
+                re.search(r"(?i)(password|passcode|otp|code|secret|token|authorization|payment|card|cvv|pin|captcha|security|verification|bank|पासवर्ड|ओटीपी|कैप्चा|भुगतान|पिन|सत्यापन|गुप्त)", label)):
             return None
         if (not isinstance(value, str) or not value.strip() or len(value) > 2000 or
                 _contains_secret_text(value)):
