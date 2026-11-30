@@ -46,7 +46,7 @@ fun ApiKeyVaultPanel(context: Context, onAccessChanged: (Boolean) -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text("Password-protected API key vault", color = colors.textPrimary)
             Text(
-                "Provider keys are encrypted with AES-256-GCM. A password-derived key stays in memory only while unlocked. The vault locks automatically when Shraddha leaves the foreground. Backend Mode remains separate.",
+                "Provider keys are encrypted with AES-256-GCM. A password-derived key stays in memory until you explicitly lock it or the app process ends. Backend Mode remains separate.",
                 color = colors.textSecondary
             )
             if (!configured) {
