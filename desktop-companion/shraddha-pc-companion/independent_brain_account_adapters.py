@@ -126,6 +126,37 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
         return AdapterResult("WhatsApp Cloud API accepted the message",
                              "wamid=" + str(messages[0]["id"]), True)
 
+    def whatsapp_template(step: Mapping[str, object]) -> AdapterResult:
+        fields = _fields(str(step.get("instruction", "")))
+        recipient, template = fields.get("to", ""), fields.get("template", "")
+        language = fields.get("language", "en_US")
+        if (not re.fullmatch(r"\\+?[1-9][0-9]{7,14}", recipient) or
+                not re.fullmatch(r"[a-zA-Z0-9_]{1,128}", template) or
+                not re.fullmatch(r"[a-z]{2}_[A-Z]{2}", language)):
+            raise ValueError("WhatsApp template requires to=E.164, template=approved_name and language=en_US")
+        raw_params = fields.get("params", "")
+        params = [item.strip() for item in raw_params.split("|")] if raw_params else []
+        if len(params) > 10 or any(not item or len(item) > 1024 for item in params):
+            raise ValueError("WhatsApp template accepts up to 10 non-empty text parameters (separate with |)")
+        phone_id = _secret("ShraddhaAI-WhatsApp", "phone_number_id")
+        token = _secret("ShraddhaAI-WhatsApp", "access_token")
+        components = []
+        if params:
+            components.append({"type": "body", "parameters": [
+                {"type": "text", "text": item} for item in params
+            ]})
+        result = _request(
+            f"{graph_root}/{urllib.parse.quote(phone_id, safe='')}/messages", token,
+            {"messaging_product": "whatsapp", "recipient_type": "individual",
+             "to": recipient.lstrip("+"), "type": "template",
+             "template": {"name": template, "language": {"code": language}, "components": components}}
+        )
+        messages = result.get("messages")
+        if not isinstance(messages, list) or not messages or not messages[0].get("id"):
+            raise RuntimeError("WhatsApp API did not return a template message ID")
+        return AdapterResult("WhatsApp Cloud API accepted the approved template",
+                             "wamid=" + str(messages[0]["id"]) + "; template=" + template, True)
+
     def instagram_comment(step: Mapping[str, object]) -> AdapterResult:
         fields = _fields(str(step.get("instruction", "")))
         media_id, message = fields.get("media_id", ""), _tail_field(str(step.get("instruction", "")), "text") or fields.get("text", "")
@@ -205,6 +236,7 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
                              "recipient=" + recipient + "; message_id=" + str(message_id), True)
 
     dispatcher.register("whatsapp.send_text", whatsapp_send)
+    dispatcher.register("whatsapp.send_template", whatsapp_template)
     dispatcher.register("instagram.comment_on_media", instagram_comment)
     dispatcher.register("instagram.publish_image", instagram_publish)
     dispatcher.register("email.send_graph", email_send)
