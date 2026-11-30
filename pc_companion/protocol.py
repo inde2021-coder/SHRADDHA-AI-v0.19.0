@@ -10,12 +10,15 @@ _ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open
 _ALLOWED_CHORDS = {"enter", "escape", "tab", "ctrl+c", "ctrl+f", "ctrl+z", "alt+tab", "alt+left", "alt+right", "ctrl+s", "ctrl+a", "ctrl+v", "ctrl+x", "shift+tab"}
 _DEVICE_ID = re.compile(r"^[a-f0-9]{24}$")
 _SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
-_SECRET_TEXT = re.compile(r"(?i)(?:\b(?:password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|security code|verification code|captcha|secret key|recovery phrase)\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी)")
+_SECRET_TEXT = re.compile(
+    r"(?i)(?:\b(?:password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|security code|verification code|captcha|secret key|recovery phrase|bank|payment|upi|account|card|wallet)\b|"
+    r"पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी|बैंक|बँक|भुगतान|पेमेंट|भरणा|यूपीआई|खाता|खाते|कार्ड|वॉलेट)"
+)
 
 _SECRET_COMPACT = re.compile(
     r"(?i)(?:password|passcode|onetimepassword|onetimecode|otp|"
     r"verificationcode|securitycode|secretkey|recoveryphrase|"
-    r"recoverycode|captcha|cvv|cvc|upipin|bankpin)"
+    r"recoverycode|captcha|cvv|cvc|upipin|bankpin|bank|payment|upi|account|card|wallet)"
 )
 
 
