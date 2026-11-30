@@ -76,4 +76,12 @@ class UnifiedCommandIntentRouterTest {
             UnifiedCommandIntentRouter.classify("x".repeat(4001)).action
         )
     }
+
+    @Test fun conflictingNamedDestinationsAreDetectedBeforePlanning() {
+        assertTrue(UnifiedCommandIntentRouter.hasConflictingDestinations("WhatsApp पर भेजो और Email भी भेजो"))
+        assertTrue(UnifiedCommandIntentRouter.hasConflictingDestinations("Send this to Instagram and Telegram"))
+        assertFalse(UnifiedCommandIntentRouter.hasConflictingDestinations("Send email from my Windows PC"))
+        assertFalse(UnifiedCommandIntentRouter.hasConflictingDestinations("WhatsApp पर संदेश भेजो"))
+        assertFalse(UnifiedCommandIntentRouter.hasConflictingDestinations("open WhatsApp"))
+    }
 }
