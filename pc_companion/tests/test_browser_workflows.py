@@ -49,7 +49,7 @@ class BrowserWorkflowPlanTests(unittest.TestCase):
                 validate_browser_plan(plan)
 
     def test_redacts_sensitive_page_lines_and_long_numbers(self):
-        text = "Account overview\\nOTP: 123456\\n1234567890\\nPublic status: Active"
+        text = "Account overview\nOTP: 123456\n1234567890\nPublic status: Active"
         redacted = _redact_visible_text(text)
         self.assertNotIn("123456", redacted)
         self.assertIn("[sensitive page content redacted]", redacted)
