@@ -209,11 +209,41 @@ fun DeviceCenterScreen(navController: NavController) {
                             if (`in`.shraddha.ai.link.RecoveryPickerAckPolicy.matches(
                                     pendingRecoveryActionId, pendingRecoveryPeerId, resultActionId, resultPeerId
                                 )) {
-                                val detail = message.optString("result").take(500)
-                                recoveryPickerStatus = if (message.optBoolean("ok", false)) "Windows पर Recovery list खुल गई है। सूची और resume-preview Windows पर ही दिखेंगे; आगे बढ़ने के लिए वहाँ अलग local approval जरूरी है।" else "Windows recovery list नहीं खुली: $detail"
-                                pendingRecoveryActionId = ""
-                                pendingRecoveryPeerId = ""
-                                recoveryPrefs.edit().remove("action_id").remove("peer_id").putString("status", recoveryPickerStatus).apply()
+                                val detail = message.optString("result").take(1200)
+                                if (message.optBoolean("ok", false) && detail.startsWith("RECOVERY_PREVIEW:")) {
+                                    val preview = runCatching { org.json.JSONObject(detail.removePrefix("RECOVERY_PREVIEW:")) }.getOrNull()
+                                    val recoveryId = preview?.optString("recovery_id").orEmpty()
+                                    val stateName = preview?.optString("state").orEmpty().take(24)
+                                    val completed = preview?.optInt("completed_steps", -1) ?: -1
+                                    val total = preview?.optInt("total_steps", -1) ?: -1
+                                    val remaining = preview?.optInt("remaining_steps", -1) ?: -1
+                                    val operation = preview?.optString("next_operation").orEmpty().take(48)
+                                    val inspection = preview?.optBoolean("requires_inspection", false) == true
+                                    val valid = preview != null && recoveryId.matches(Regex("[A-Za-z0-9_-]{12,64}")) &&
+                                        completed in 0..30 && total in completed..30 && remaining == total - completed &&
+                                        operation.matches(Regex("[a-z0-9_]{0,48}")) &&
+                                        preview.optBoolean("execution_approved", true).not()
+                                    recoveryPickerStatus = if (valid) {
+                                        "Resume preview • $stateName\n$completed/$total steps पूरे • $remaining बाकी\nअगला operation: ${operation.ifBlank { "—" }}\n" +
+                                            (if (inspection) "रुके हुए step का manual inspection जरूरी है।\n" else "") +
+                                            "यह केवल preview है। Windows पर अलग approval के बिना कोई step execute नहीं होगा।"
+                                    } else if (preview?.optString("status") == "empty" && preview.optBoolean("execution_approved", true).not()) {
+                                        "Windows पर कोई recoverable Office workflow नहीं मिला।"
+                                    } else {
+                                        "Windows से आया recovery preview अमान्य था; इसे स्वीकार नहीं किया गया।"
+                                    }
+                                    pendingRecoveryActionId = ""
+                                    pendingRecoveryPeerId = ""
+                                    recoveryPrefs.edit().remove("action_id").remove("peer_id").putString("status", recoveryPickerStatus).apply()
+                                } else if (message.optBoolean("ok", false)) {
+                                    recoveryPickerStatus = "Windows पर Recovery list खुल गई है। वहाँ workflow चुनें; चयनित preview आने तक प्रतीक्षा करें।"
+                                    recoveryPrefs.edit().putString("status", recoveryPickerStatus).apply()
+                                } else {
+                                    recoveryPickerStatus = "Windows recovery list नहीं खुली: $detail"
+                                    pendingRecoveryActionId = ""
+                                    pendingRecoveryPeerId = ""
+                                    recoveryPrefs.edit().remove("action_id").remove("peer_id").putString("status", recoveryPickerStatus).apply()
+                                }
                                 status = recoveryPickerStatus
                             }
                             return@post
