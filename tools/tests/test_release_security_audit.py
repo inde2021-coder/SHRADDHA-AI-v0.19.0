@@ -27,6 +27,22 @@ class ReleaseSecurityAuditTests(unittest.TestCase):
             self.make_repo(root)
             self.assertEqual([], audit_repository(root))
 
+    def test_screen_share_requires_media_projection_foreground_type(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self.make_repo(root)
+            manifest = root / "app/src/main/AndroidManifest.xml"
+            manifest.write_text(
+                '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
+                '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />'
+                '<application android:allowBackup="false">'
+                '<service android:name=".screen.ScreenShareService" android:exported="false" android:foregroundServiceType="camera" />'
+                '</application></manifest>',
+                encoding="utf-8"
+            )
+            errors = audit_repository(root)
+            self.assertTrue(any("mediaProjection foreground-service type" in item for item in errors))
+
     def test_backup_must_remain_disabled(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
