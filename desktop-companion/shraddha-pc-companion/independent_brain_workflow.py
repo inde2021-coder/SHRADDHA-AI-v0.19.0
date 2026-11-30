@@ -242,9 +242,19 @@ class WindowsBrainWorkflow:
             elif status == "PAUSED":
                 safe = True
                 message = "Paused workflow can be resumed after local confirmation."
-                ready = snapshot.get("ready_step")
-                next_step = ready.get("id") if ready else None
+                completed = {
+                    step["id"] for step in entry["steps"]
+                    if step["receipt"] is not None and step["receipt"]["status"] == "COMPLETED"
+                }
                 pending_approval = list(snapshot.get("pending_approval", []))
+                for step in entry["steps"]:
+                    if step["receipt"] is not None or step["approval"] == "BLOCK":
+                        continue
+                    if not all(dependency in completed for dependency in step["depends_on"]):
+                        continue
+                    if step["approval"] == "AUTO" or step["approved"]:
+                        next_step = step["id"]
+                        break
             elif status == "NEEDS_REVIEW":
                 receipts = [step["receipt"] for step in entry["steps"] if step["receipt"] is not None]
                 safe = bool(receipts) and all(
