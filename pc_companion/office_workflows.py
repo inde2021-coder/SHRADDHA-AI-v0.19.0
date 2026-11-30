@@ -371,6 +371,10 @@ class OfficeWorkflow:
                 elif op == "pptx_create":
                     from pptx import Presentation
                     deck = Presentation()
+                    cover_layout = deck.slide_layouts[0]
+                    cover = deck.slides.add_slide(cover_layout)
+                    if cover.shapes.title:
+                        cover.shapes.title.text = step["title"]
                     for item in step["slides"]:
                         layout = deck.slide_layouts[1] if len(deck.slide_layouts) > 1 else deck.slide_layouts[0]
                         slide = deck.slides.add_slide(layout)
