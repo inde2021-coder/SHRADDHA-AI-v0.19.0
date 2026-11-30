@@ -1031,9 +1031,10 @@ class PcCompanionApp:
                 plan_state["in_flight_action_id"] = None
                 if plan_state.get("cancelled"):
                     self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
+                    completed_index = plan_state["next_index"] + (1 if result["ok"] else 0)
                     self.remote_workflow_journal.checkpoint(
                         plan_state["workflow_id"], plan_state["peer_id"],
-                        "cancelled", plan_state["next_index"], plan_state["total"], False
+                        "cancelled", completed_index, plan_state["total"], False
                     )
                     self.status_var.set("Workflow cancelled. The in-flight step finished; no later steps were sent.")
                 elif result["ok"]:
@@ -1910,6 +1911,17 @@ class PcCompanionApp:
         # Never resume or replay an in-flight remote workflow after relay disconnect.
         # The last step may have executed even if its authenticated result was lost.
         for plan_state in self.active_remote_plan_peers.values():
+            in_flight = bool(plan_state.get("in_flight_action_id"))
+            try:
+                self.remote_workflow_journal.checkpoint(
+                    plan_state["workflow_id"], plan_state["peer_id"],
+                    "uncertain" if in_flight else "interrupted",
+                    plan_state["next_index"], plan_state["total"], in_flight
+                )
+            except Exception:
+                # The previous durable checkpoint remains running/paused and will be
+                # converted to interrupted/uncertain by recover() on next launch.
+                pass
             plan_state["cancelled"] = True
             plan_state["in_flight_action_id"] = None
         self.pending_remote_plans.clear()
