@@ -6,8 +6,12 @@ env:
   GIT_CONFIG_VALUE_0: main
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "desktop-companion/shraddha-pc-companion/**"
+      - ".github/workflows/pc-companion-windows.yml"
   push:
-    branches: [work/step-01-source-audit-fixes, optimization/apk-size-without-feature-loss, feature/myra-shraddha-desktop-integration]
+    branches: [work/step-01-source-audit-fixes, optimization/apk-size-without-feature-loss, feature/myra-shraddha-desktop-integration, feature/universal-command-journal-v1]
     paths:
       - "desktop-companion/shraddha-pc-companion/**"
       - "desktop-companion/MYRA_ULTRA_APP/**"
