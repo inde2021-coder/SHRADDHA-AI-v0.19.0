@@ -58,6 +58,25 @@ class TaskPlanPreviewActivity : Activity() {
                 }
             }
         })
+        root.addView(Button(this).apply {
+            text = "Saved workflow checkpoint देखें"; isAllCaps = false
+            setOnClickListener {
+                val session = runCatching { ShraddhaIntegrationHub(context = this@TaskPlanPreviewActivity).current() }.getOrNull()
+                preview.text = if (session == null) {
+                    "कोई encrypted workflow checkpoint उपलब्ध नहीं है।"
+                } else buildString {
+                    append("Workflow: ").append(session.workflow.title).append("\n")
+                    append("Status: ").append(session.workflow.status).append("\n")
+                    append("Current step: ").append(session.workflow.currentStep + 1).append("/")
+                        .append(session.workflow.steps.size).append("\n\n")
+                    session.workflow.steps.forEachIndexed { index, step ->
+                        append(index + 1).append(". ").append(step.title).append(" • ")
+                            .append(step.risk).append(if (step.requiresApproval) " • approval required" else "").append("\n")
+                    }
+                    append("\nCheckpoint केवल review किया गया है; कोई action execute या resume नहीं हुआ।")
+                }
+            }
+        })
         root.addView(Button(this).apply { text = "वापस"; isAllCaps = false; setOnClickListener { finish() } })
         setContentView(root)
     }
