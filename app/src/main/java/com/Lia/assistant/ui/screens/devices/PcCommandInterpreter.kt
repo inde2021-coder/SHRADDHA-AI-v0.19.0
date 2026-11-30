@@ -105,8 +105,9 @@ object PcCommandInterpreter {
                             require(ref.groupValues[1].toInt() <= index) { "केवल पिछले step का URL output उपयोग किया जा सकता है।" }
                         } else {
                             val uri = java.net.URI(url)
+                            val host = uri.host?.lowercase()?.trimEnd('.')
                             require(uri.scheme == "https" && uri.userInfo == null && uri.port in setOf(-1, 443) &&
-                                uri.host?.lowercase()?.trimEnd('.') in hosts && url.length <= 2048) {
+                                host != null && host in hosts && url.length <= 2048) {
                                 "Navigation केवल approved host के credential-free HTTPS URL पर हो सकती है।"
                             }
                         }
