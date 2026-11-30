@@ -214,12 +214,15 @@ fun DeviceCenterScreen(navController: NavController) {
                                     val preview = runCatching { org.json.JSONObject(detail.removePrefix("RECOVERY_PREVIEW:")) }.getOrNull()
                                     val recoveryId = preview?.optString("recovery_id").orEmpty()
                                     val stateName = preview?.optString("state").orEmpty().take(24)
-                                    val completed = preview?.optInt("completed_steps", -1) ?: -1
-                                    val total = preview?.optInt("total_steps", -1) ?: -1
-                                    val remaining = preview?.optInt("remaining_steps", -1) ?: -1
+                                    val completedRaw = preview?.opt("completed_steps")
+                                    val totalRaw = preview?.opt("total_steps")
+                                    val remainingRaw = preview?.opt("remaining_steps")
+                                    val completed = completedRaw as? Int ?: -1
+                                    val total = totalRaw as? Int ?: -1
+                                    val remaining = remainingRaw as? Int ?: -1
                                     val operation = preview?.optString("next_operation").orEmpty().take(48)
                                     val inspection = preview?.optBoolean("requires_inspection", false) == true
-                                    val valid = preview != null && recoveryId.matches(Regex("[A-Za-z0-9_-]{12,64}")) &&
+                                    val valid = preview != null && recoveryId.matches(Regex("[a-f0-9]{64}")) &&
                                         completed in 0..30 && total in completed..30 && remaining == total - completed &&
                                         operation.matches(Regex("[a-z0-9_]{0,48}")) &&
                                         preview.optBoolean("execution_approved", true).not()
