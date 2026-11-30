@@ -30,9 +30,9 @@ from actions import execute_action
 from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_action_approval_summary, claim_remote_action_id, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 try:
-    from .workflow_sync_protocol import WorkflowSyncEnvelope
+    from .workflow_sync_protocol import WorkflowSyncEnvelope, safe_progress_snapshot
 except ImportError:  # Running agent.py directly from the companion folder.
-    from workflow_sync_protocol import WorkflowSyncEnvelope
+    from workflow_sync_protocol import WorkflowSyncEnvelope, safe_progress_snapshot
 from windows_hardware import get_hardware_status, execute_hardware_action
 from reconnect import reconnect_delay_ms
 try:
@@ -816,33 +816,7 @@ class PcCompanionApp:
                 # Persist a bounded, content-free progress snapshot as well as the
                 # replay receipt. Never mirror document text, cell values, formulas,
                 # tokens, or arbitrary payload fields from the phone to this config.
-                payload = envelope.payload
-                safe_payload = {}
-                field_aliases = {
-                    "status": ("status",), "completed_steps": ("completed_steps", "completedSteps"),
-                    "total_steps": ("total_steps", "totalSteps"),
-                    "remaining_steps": ("remaining_steps", "remainingSteps"),
-                    "next_step": ("next_step", "nextStep"), "active_step": ("active_step", "activeStep"),
-                    "recoverable": ("recoverable",), "message": ("message",),
-                }
-                for field, aliases in field_aliases.items():
-                    value = next((payload[name] for name in aliases if name in payload), None)
-                    if field in {"completed_steps", "total_steps", "remaining_steps", "active_step", "next_step"}:
-                        if type(value) is int and 0 <= value <= 30:
-                            safe_payload[field] = value
-                    elif field == "recoverable":
-                        if isinstance(value, bool):
-                            safe_payload[field] = value
-                    elif isinstance(value, str):
-                        safe_payload[field] = value[:240]
-                raw_outputs = payload.get("outputs", [])
-                safe_payload["outputs"] = [
-                    {"step": item.get("step"), "operation": str(item.get("operation", ""))[:48],
-                     "file_name": Path(str(item.get("file_name", item.get("fileName", "")))).name[:120]}
-                    for item in raw_outputs[:8]
-                    if isinstance(item, dict) and type(item.get("step")) is int
-                    and 1 <= item.get("step") <= 30
-                ] if isinstance(raw_outputs, list) else []
+                safe_payload = safe_progress_snapshot(envelope.payload)
                 self.workflow_sync_receipts[receipt_key] = {
                     "runId": envelope.run_id, "revision": envelope.revision,
                     "messageId": envelope.message_id, "event": envelope.event.value,
