@@ -1610,8 +1610,8 @@ class PcCompanionApp:
         reader, gate = self._ensure_remote_website_reader()
         normalized = " ".join(str(command).strip().split())
 
-        hindi_open = re.fullmatch(r"वेबसाइट खोलो\\s+(https://\\S+)", normalized, re.I)
-        hindi_click = re.fullmatch(r"वेबसाइट बटन दबाओ\\s+(.+)", normalized, re.I)
+        hindi_open = re.fullmatch(r"वेबसाइट खोलो\s+(https://\S+)", normalized, re.I)
+        hindi_click = re.fullmatch(r"वेबसाइट बटन दबाओ\s+(.+)", normalized, re.I)
         if hindi_open:
             normalized = "website open " + hindi_open.group(1)
         elif hindi_click:
