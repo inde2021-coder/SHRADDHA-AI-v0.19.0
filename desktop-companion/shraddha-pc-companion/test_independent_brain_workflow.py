@@ -130,6 +130,17 @@ class WindowsBrainWorkflowTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.workflow.resume_after_review("workflow-1", explicit=True)
 
+    def test_reconciliation_cannot_mark_a_never_started_dependent_step_complete(self):
+        self.workflow.submit(make_envelope())
+        self.workflow.start("workflow-1")
+        self.workflow.record_result("workflow-1", "step-1", "Interrupted", "", False)
+
+        with self.assertRaises(ValueError):
+            self.workflow.reconcile_interrupted(
+                "workflow-1", "step-2", True,
+                "This step was never dispatched.", explicit=True
+            )
+
     def test_completed_workflow_cannot_be_rewritten_as_cancelled(self):
         self.workflow.submit(make_envelope(approvals=("AUTO",)))
         self.workflow.start("workflow-1")
