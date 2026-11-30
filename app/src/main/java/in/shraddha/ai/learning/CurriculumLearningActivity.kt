@@ -913,8 +913,8 @@ class CurriculumLearningActivity : Activity() {
             var corners = 0
             for (index in 2 until points.size) {
                 val currentPoint = points[index]
-                val ax = (anchor.x - previous.x).toDouble()
-                val ay = (anchor.y - previous.y).toDouble()
+                val ax = (previous.x - anchor.x).toDouble()
+                val ay = (previous.y - anchor.y).toDouble()
                 val bx = (currentPoint.x - previous.x).toDouble()
                 val by = (currentPoint.y - previous.y).toDouble()
                 val lengths = kotlin.math.hypot(ax, ay) * kotlin.math.hypot(bx, by)
@@ -933,8 +933,8 @@ class CurriculumLearningActivity : Activity() {
                 previous = currentPoint
             }
             return when {
-                corners in 2..4 -> "त्रिकोण"
                 corners in 4..6 && aspect in 0.55f..1.8f -> "आयत"
+                corners in 2..3 -> "त्रिकोण"
                 else -> null
             }
         }
