@@ -26,6 +26,8 @@ object CadSceneComposer {
         if (visible.isEmpty()) return@runCatching null
         val vertexCount = visible.sumOf { it.mesh.vertices.size }
         val triangleCount = visible.sumOf { it.mesh.triangles.size }
+        val materialCount = visible.sumOf { it.mesh.materials.size }
+        require(materialCount <= 256) { "Combined CAD scene exceeds 256 materials." }
         require(vertexCount in 3..MAX_VERTICES) { "Combined CAD scene exceeds $MAX_VERTICES vertices." }
         require(triangleCount in 1..MAX_TRIANGLES) { "Combined CAD scene exceeds $MAX_TRIANGLES triangles." }
 
