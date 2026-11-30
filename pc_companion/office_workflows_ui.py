@@ -9,15 +9,16 @@ except ImportError:
     from office_workflows import OfficeWorkflow
 
 class OfficeWorkflowWindow:
-    def __init__(self, parent, initial_plan=None, on_result=None, initial_recovery_id=None):
+    def __init__(self, parent, initial_plan=None, on_result=None, initial_recovery_id=None, on_progress=None):
         self.on_result = on_result
+        self.on_progress = on_progress if callable(on_progress) else None
         self.initial_recovery_id = initial_recovery_id
         self.result_sent = False
         self.window = tk.Toplevel(parent)
         self.window.title("Shraddha AI • Office Documents")
         self.window.geometry("980x760")
         self.window.minsize(700, 540)
-        self.engine = OfficeWorkflow()
+        self.engine = OfficeWorkflow(progress_callback=self._notify_progress)
         self.pending_id = None
         self.pending_resume_info = None
         if isinstance(initial_recovery_id, str):
@@ -68,6 +69,14 @@ class OfficeWorkflowWindow:
     def show(self, value):
         self.output.configure(state="normal"); self.output.delete("1.0","end")
         self.output.insert("end", json.dumps(value, ensure_ascii=False, indent=2)[:50000]); self.output.configure(state="disabled")
+
+    def _notify_progress(self, payload):
+        if not callable(self.on_progress):
+            return
+        try:
+            self.on_progress(payload)
+        except Exception as exc:
+            self.status.set("Live progress transport unavailable: " + str(exc)[:140])
 
     def _notify_result(self, payload):
         if self.result_sent:
