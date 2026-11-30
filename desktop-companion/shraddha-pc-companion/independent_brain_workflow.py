@@ -188,7 +188,7 @@ class WindowsBrainWorkflow:
                 if s["approval"] not in {"AUTO", "BLOCK"} and not s["approved"]],
             "blocked_steps": [s["id"] for s in entry["steps"] if s["approval"] == "BLOCK"],
             "review_steps": [s["id"] for s in entry["steps"]
-                if s["receipt"] is not None and s["receipt"]["status"] == "NEEDS_REVIEW"],
+                if s["receipt"] is not None and s["receipt"]["status"] in {"NEEDS_REVIEW", "NOT_EXECUTED"}],
             "step_results": results[-10:],
             "stop_requested": entry["stop_requested"]}
 
