@@ -122,10 +122,11 @@ class ActionTests(unittest.TestCase):
         self.assertTrue(focused_control_is_sensitive(factory_for(FakeControl(False, name="Message"))))
 
     def test_type_is_blocked_when_focused_control_is_sensitive_or_unverified(self):
-        ok, message = execute_action(
-            {"kind": "type", "text": "123456"}, self.gui, self.clipboard,
-            lambda _name: False, focus_guard=lambda: True
-        )
+        with patch("pc_companion.actions._active_window", return_value=(None, "Notepad", (0, 0, 1000, 500))):
+            ok, message = execute_action(
+                {"kind": "type", "text": "123456"}, self.gui, self.clipboard,
+                lambda _name: False, focus_guard=lambda: True
+            )
         self.assertFalse(ok)
         self.assertIn("focused control is sensitive", message)
         self.assertIsNone(self.clipboard.value)
