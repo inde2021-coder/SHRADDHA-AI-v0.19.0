@@ -229,7 +229,9 @@ object WindowsBrainPlanCompiler {
                     val header = field(text, "header") ?: ""
                     val footer = field(text, "footer") ?: ""
                     if (header.isBlank() && footer.isBlank()) return null
-                    listOf(Draft("office.word.header_footer", "path=$path\nheader=$header\nfooter=$footer", "Word header/footer saved and document digest returned."))
+                    val steps = mutableListOf(Draft("office.word.header_footer", "path=$path\nheader=$header\nfooter=$footer", "Word header/footer saved and document digest returned."))
+                    if (shouldReadAfter) steps += Draft("office.word.read", "path=$path", "Updated Word document text and digest returned.")
+                    steps
                 }
                 lower.contains("read") || lower.contains("पढ़") ||
                     ((lower.contains("open") || lower.contains("खोल")) &&
@@ -252,7 +254,9 @@ object WindowsBrainPlanCompiler {
                     if (sheet == null || range == null) return null
                     val chartType = field(text, "chart_type") ?: "column"
                     val title = field(text, "title") ?: "Shraddha AI chart"
-                    listOf(Draft("office.excel.create_chart", "path=$path\nsheet=$sheet\nrange=$range\nchart_type=$chartType\ntitle=$title", "Excel chart saved and workbook digest returned."))
+                    val steps = mutableListOf(Draft("office.excel.create_chart", "path=$path\nsheet=$sheet\nrange=$range\nchart_type=$chartType\ntitle=$title", "Excel chart saved and workbook digest returned."))
+                    if (shouldReadAfter) steps += Draft("office.excel.read", "path=$path\nsheet=$sheet\nrange=$range", "Excel values/formulas after chart creation returned.")
+                    steps
                 }
                 lower.contains("read") || lower.contains("पढ़") ||
                     ((lower.contains("open") || lower.contains("खोल")) &&
@@ -279,7 +283,9 @@ object WindowsBrainPlanCompiler {
                     val body = afterMarker(text, listOf("body:", "body=", "विवरण:")) ?: return null
                     val layout = field(text, "layout")
                     if (layout != null) {
-                        listOf(Draft("office.powerpoint.add_layout_slide", "path=$path\ntitle=$title\nlayout=$layout\nbody:\n$body", "PowerPoint layout slide saved and presentation digest returned."))
+                        val steps = mutableListOf(Draft("office.powerpoint.add_layout_slide", "path=$path\ntitle=$title\nlayout=$layout\nbody:\n$body", "PowerPoint layout slide saved and presentation digest returned."))
+                        if (shouldReadAfter) steps += Draft("office.powerpoint.read", "path=$path", "Updated PowerPoint slide text and digest returned.")
+                        steps
                     } else {
                         val steps = mutableListOf(Draft("office.powerpoint.append_slide", "path=$path\ntitle=$title\nbody:\n$body", "New PowerPoint slide saved and presentation digest returned."))
                         if (shouldReadAfter) steps += Draft("office.powerpoint.read", "path=$path", "Updated PowerPoint slide text and presentation digest returned.")
