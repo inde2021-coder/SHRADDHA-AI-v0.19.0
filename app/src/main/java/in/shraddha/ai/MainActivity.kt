@@ -2348,69 +2348,6 @@ class MainActivity : AppCompatActivity() {
             val result = TextView(this@MainActivity).apply { setTextColor(0xFFBFE8D2.toInt()); textSize = 13f }
             addView(email); addView(password); addView(note); addView(consent); addView(result)
 
-            // Conversation recap sync is separate from the general notes vault and is
-            // always user-triggered. Local memory remains OFF until explicitly enabled.
-            val conversationMemory = CheckBox(this@MainActivity).apply {
-                text = "Encrypted Conversation Memory चालू करें (केवल इसी device पर सुरक्षित recap)"
-                isChecked = `in`.shraddha.ai.brain.PersistentChatMemory.isEnabled(this@MainActivity)
-                setTextColor(0xFFE4E9F5.toInt())
-            }
-            val conversationCloudConsent = CheckBox(this@MainActivity).apply {
-                text = "मैं conversation recap को अपने Firebase account में encrypted रूप में sync/restore करने की अलग अनुमति देता/देती हूँ।"
-                setTextColor(0xFFE4E9F5.toInt())
-            }
-            addView(conversationMemory)
-            addView(conversationCloudConsent)
-            addView(actionButton("SAVE CONVERSATION MEMORY SETTING", "OFF करने पर पुराने local recap को भी clear किया जाएगा") {
-                runCatching {
-                    `in`.shraddha.ai.brain.PersistentChatMemory.setEnabled(this@MainActivity, conversationMemory.isChecked)
-                }.onSuccess { result.text = if (conversationMemory.isChecked) "Encrypted conversation memory इस device पर चालू है।" else "Conversation memory बंद और local recap clear किया गया।" }
-                    .onFailure { result.text = "Memory setting save नहीं हुई: ${it.message}" }
-            })
-            addView(actionButton("SYNC CONVERSATION RECAP TO FIREBASE", "Manual upload • explicit consent • no background sync") {
-                if (!conversationMemory.isChecked) { result.text = "पहले Encrypted Conversation Memory चालू करें और setting save करें।"; return@actionButton }
-                if (!conversationCloudConsent.isChecked) { result.text = "पहले conversation cloud sync की अलग consent दें।"; return@actionButton }
-                if (email.text.isNullOrBlank() || password.text.length < 8) { result.text = "Firebase email और कम-से-कम 8 अक्षर का password भरें।"; return@actionButton }
-                result.text = "Conversation recap encrypted Firebase vault में sync हो रहा है…"
-                val emailValue = email.text.toString().trim()
-                val passwordValue = password.text.toString()
-                Thread {
-                    val sync = `in`.shraddha.ai.brain.PersistentChatMemory.syncToCloud(this@MainActivity, true, emailValue, passwordValue)
-                    runOnUiThread { result.text = sync.fold({ "Conversation recap encrypted Firebase vault में save हो गया।" }, { "Conversation sync failed: ${it.message}" }) }
-                }.start()
-            })
-            addView(actionButton("RESTORE CONVERSATION RECAP FROM FIREBASE", "Local recap तभी बदलेगा जब cloud data सफलतापूर्वक decrypt हो") {
-                if (!conversationMemory.isChecked) { result.text = "पहले Encrypted Conversation Memory चालू करें और setting save करें।"; return@actionButton }
-                if (!conversationCloudConsent.isChecked) { result.text = "पहले conversation cloud restore की अलग consent दें।"; return@actionButton }
-                if (email.text.isNullOrBlank() || password.text.length < 8) { result.text = "Firebase email और password भरें।"; return@actionButton }
-                result.text = "Conversation recap सुरक्षित रूप से restore हो रहा है…"
-                val emailValue = email.text.toString().trim()
-                val passwordValue = password.text.toString()
-                Thread {
-                    val restore = `in`.shraddha.ai.brain.PersistentChatMemory.restoreFromCloud(this@MainActivity, true, emailValue, passwordValue)
-                    runOnUiThread { result.text = restore.fold({ found -> if (found) "Conversation recap decrypt होकर local encrypted memory में restore हुआ।" else "इस Firebase account में conversation recap नहीं मिला।" }, { "Conversation restore failed: ${it.message}" }) }
-                }.start()
-            })
-            section(root, "FREE API MODEL ROUTING", "केवल उन्हीं providers को चुनें जिनका free quota आपने अपने account में verify किया है। कोई paid provider अपने-आप fallback में नहीं जोड़ा जाएगा।") {
-                val routingPrefs = getSharedPreferences("shraddha_free_provider_routing", MODE_PRIVATE)
-                val providerChoices = listOf("GEMINI", "GROQ", "OPENAI", "CLAUDE", "PERPLEXITY")
-                val selectedProviders = providerChoices.associateWith { provider ->
-                    CheckBox(this@MainActivity).apply {
-                        text = provider
-                        isChecked = routingPrefs.getStringSet("explicit_free_providers", emptySet()).orEmpty().contains(provider)
-                        setTextColor(0xFFE4E9F5.toInt())
-                    }
-                }
-                selectedProviders.values.forEach { addView(it) }
-                addView(actionButton("SAVE VERIFIED FREE PROVIDERS", "Failover allow-list • user selected • no silent paid fallback") {
-                    val selected = selectedProviders.filterValues { it.isChecked }.keys.toList()
-                    val saved = `in`.shraddha.ai.future.MainBrainProviderGateway.setFreeFailoverProviders(this@MainActivity, selected)
-                    result.text = if (saved) {
-                        if (selected.isEmpty()) "Free provider failover बंद है। कोई cloud provider स्वतः नहीं चुना जाएगा."
-                        else "Free failover allow-list save हुई: ${selected.joinToString()}। केवल configured और चुने हुए providers eligible होंगे।"
-                    } else "Provider routing setting save नहीं हो सकी।"
-                })
-            }
             val pushConsent = CheckBox(this@MainActivity).apply {
                 text = "मैं इस device पर $assistantDisplayName के non-sensitive push notifications प्राप्त करने की अनुमति देता/देती हूँ।"
                 isChecked = EncryptedFeatureStore(this@MainActivity).get("firebase_push_consent").getOrDefault("false") == "true"
