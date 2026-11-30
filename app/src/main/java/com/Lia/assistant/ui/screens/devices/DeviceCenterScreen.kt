@@ -106,6 +106,17 @@ private fun whatsappCloudStatusLabel(receipt: JSONObject): String {
     }
 }
 
+private fun isRecoverableWorkflowListCommand(raw: String): Boolean {
+    val value = raw.trim().lowercase()
+    if (value.isBlank()) return false
+    return listOf(
+        "recoverable workflow", "workflow recovery list", "list recoverable",
+        "show recoverable workflows", "workflow list", "resume workflow list",
+        "रुके हुए workflow", "रुके हुए वर्कफ़्लो", "अधूरे workflow",
+        "अधूरे वर्कफ़्लो", "रिकवरी वर्कफ़्लो", "workflow की सूची"
+    ).any(value::contains)
+}
+
 @Composable
 fun DeviceCenterScreen(navController: NavController) {
     val context = LocalContext.current
@@ -149,6 +160,9 @@ fun DeviceCenterScreen(navController: NavController) {
     var workflowPendingApprovalIds by remember { mutableStateOf(emptyList<String>()) }
     var workflowReviewStepIds by remember { mutableStateOf(emptyList<String>()) }
     var workflowNotExecutedStepIds by remember { mutableStateOf(emptyList<String>()) }
+    var recoverableWorkflows by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var workflowResumePreview by remember { mutableStateOf("") }
+    var workflowResumePreviewSafe by remember { mutableStateOf(false) }
     var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
 
     LaunchedEffect(context) {
