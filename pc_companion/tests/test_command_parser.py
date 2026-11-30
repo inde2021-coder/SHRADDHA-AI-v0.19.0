@@ -13,6 +13,8 @@ class AndroidCommandParserTests(unittest.TestCase):
         self.assertEqual(parse_android_command("स्क्रीन पढ़ो"), {"kind": "ocr"})
         self.assertEqual(parse_android_command("स्क्रीन पर क्या लिखा है"), {"kind": "ocr"})
         self.assertEqual(parse_android_command("  ＨＯＭＥ  "), {"kind": "home"})
+        self.assertEqual(parse_android_command("ho\u200bme"), {"kind": "home"})
+        self.assertEqual(parse_android_command("open\u202e Settings"), {"kind": "open_app", "appName": "Settings"})
         self.assertEqual(parse_android_command("click text Save"), {"kind": "click_text", "text": "Save"})
         self.assertEqual(parse_android_command("बटन दबाओ Submit"), {"kind": "click_text", "text": "Submit"})
 
