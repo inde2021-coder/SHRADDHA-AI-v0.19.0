@@ -135,7 +135,7 @@ object LocalOfflineLlm {
                 "Be accurate, concise, admit uncertainty, and never claim to have performed an action."
             )
         ))
-        lastRuntimeInfo = lastRuntimeInfo + " • Fresh local conversation"
+        lastRuntimeInfo = lastRuntimeInfo.substringBefore(" • Fresh local conversation") + " • Fresh local conversation"
     }
 
     fun close() = synchronized(lock) { closeLocked() }
