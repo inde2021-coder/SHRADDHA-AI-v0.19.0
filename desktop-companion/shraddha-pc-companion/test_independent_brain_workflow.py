@@ -115,6 +115,24 @@ class WindowsBrainWorkflowTests(unittest.TestCase):
         self.assertEqual(recovered["review_steps"], ["step-1"])
         self.assertEqual(recovered["pending_approval"], ["step-2"])
 
+    def test_restart_does_not_mark_a_step_waiting_for_approval_as_interrupted(self):
+        self.workflow.submit(make_envelope(approvals=("AUTO", "ASK_BEFORE_EXECUTION")))
+        self.workflow.start("workflow-1")
+        self.workflow.record_result("workflow-1", "step-1", "Saved", "sha256=abc", True)
+
+        recovered_workflow = WindowsBrainWorkflow(self.store)
+        entry = WindowsBrainWorkflow._get(self.store.read(), "workflow-1")
+        snapshot = recovered_workflow.snapshot(entry)
+
+        self.assertEqual(snapshot["status"], "PAUSED")
+        self.assertEqual(snapshot["review_steps"], [])
+        self.assertEqual(snapshot["pending_approval"], ["step-2"])
+        self.assertIsNone(entry["steps"][1]["receipt"])
+        self.assertFalse(entry["steps"][1]["approved"])
+        preview = recovered_workflow.preview_resume("workflow-1")
+        self.assertTrue(preview["resume_preview"]["safe_to_resume"])
+        self.assertIsNone(preview["resume_preview"]["next_step"])
+
     def test_confirmed_not_executed_step_requires_fresh_approval_after_recovery(self):
         self.workflow.submit(make_envelope(approvals=("ASK_BEFORE_EXECUTION", "ASK_BEFORE_EXECUTION")))
         self.workflow.approve("workflow-1", {"step-1", "step-2"}, explicit=True)
