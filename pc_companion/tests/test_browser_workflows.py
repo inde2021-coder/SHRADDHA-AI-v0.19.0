@@ -85,6 +85,37 @@ class BrowserWorkflowPlanTests(unittest.TestCase):
             with self.subTest(plan=plan), self.assertRaises(ValueError):
                 validate_browser_plan(plan)
 
+    def test_supports_dropdown_selection_waits_and_cross_site_link_extraction(self):
+        plan = {
+            "hosts": ["example.com", "docs.example.org"],
+            "steps": [
+                {"op": "navigate", "url": "https://example.com/start"},
+                {"op": "wait_for", "text": "Results loaded", "timeout_ms": 5000},
+                {"op": "select", "label": "Category", "option": "Reports"},
+                {"op": "extract_link", "text": "Open documentation"},
+                {"op": "navigate", "url": "@step:4"},
+            ],
+        }
+        validated = validate_browser_plan(plan)
+        self.assertEqual([step["op"] for step in validated["steps"]],
+                         ["navigate", "wait_for", "select", "extract_link", "navigate"])
+
+    def test_rejects_invalid_wait_timeout_and_sensitive_dropdown_fields(self):
+        base = {"hosts": ["example.com"], "steps": [
+            {"op": "navigate", "url": "https://example.com"}
+        ]}
+        invalid_steps = [
+            {"op": "wait_for", "text": "Ready", "timeout_ms": 0},
+            {"op": "wait_for", "text": "Ready", "timeout_ms": 15001},
+            {"op": "wait_for", "text": "OTP entered", "timeout_ms": 1000},
+            {"op": "select", "label": "Password", "option": "Visible"},
+            {"op": "select", "label": "Category", "option": "UPI PIN"},
+            {"op": "extract_link", "text": "Password reset"},
+        ]
+        for step in invalid_steps:
+            with self.subTest(step=step), self.assertRaises(ValueError):
+                validate_browser_plan({**base, "steps": [*base["steps"], step]})
+
     def test_rejects_sensitive_fields_and_control_text(self):
         for label in ("Password", "OTP code", "UPI PIN", "CAPTCHA", "सत्यापन कोड"):
             plan = {"hosts": ["example.com"], "steps": [{"op": "navigate", "url": "https://example.com"}, {"op": "fill", "label": label, "value": "123456"}]}
@@ -149,6 +180,8 @@ class _FakeLocator:
         self.value = value
         self.clicked = False
         self.filled = None
+        self.selected = None
+        self.waited = False
 
     def inner_text(self, **kwargs):
         return self.text
@@ -165,6 +198,15 @@ class _FakeLocator:
     def input_value(self):
         return self.value
 
+    def select_option(self, label):
+        self.selected = label
+
+    def wait_for(self, **kwargs):
+        self.waited = True
+
+    def get_attribute(self, name):
+        return "https://docs.example.org/target" if name == "href" else None
+
 
 class _FakePage:
     url = "https://example.com/start"
@@ -174,6 +216,9 @@ class _FakePage:
         self.label = _FakeLocator(value="Extracted value")
         self.url_label = _FakeLocator(value="https://docs.example.org/target")
         self.text = _FakeLocator(text="Search")
+        self.wait_text = _FakeLocator(text="Results loaded")
+        self.select = _FakeLocator()
+        self.link = _FakeLocator()
 
     def goto(self, url, **kwargs):
         self.url = url
@@ -182,10 +227,17 @@ class _FakePage:
         return self.body
 
     def get_by_label(self, label, exact=True):
-        return self.url_label if label == "Next URL" else self.label
+        if label == "Next URL":
+            return self.url_label
+        if label == "Category":
+            return self.select
+        return self.label
 
     def get_by_text(self, text, exact=True):
-        return self.text
+        return self.wait_text if text == "Results loaded" else self.text
+
+    def get_by_role(self, role, name, exact=True):
+        return self.link
 
 
 class BrowserWorkflowExecutionTests(unittest.TestCase):
@@ -248,6 +300,33 @@ class BrowserWorkflowExecutionTests(unittest.TestCase):
             }
             result = runner.run(plan)
             self.assertEqual(result.status, "completed")
+            self.assertEqual(runner._page.url, "https://docs.example.org/target")
+
+    @patch("pc_companion.browser_workflows._public_https_url", side_effect=lambda url, hosts: url)
+    def test_executes_wait_select_and_extracts_approved_cross_site_link(self, _guard):
+        from pc_companion.browser_workflows import MultiSiteBrowserWorkflow
+        with tempfile.TemporaryDirectory() as directory:
+            runner = MultiSiteBrowserWorkflow(
+                Path(directory) / "profile",
+                BrowserWorkflowJournal(Path(directory) / "run.json"),
+                lambda _summary: True,
+            )
+            runner._page = _FakePage()
+            plan = {
+                "hosts": ["example.com", "docs.example.org"],
+                "steps": [
+                    {"op": "navigate", "url": "https://example.com/start"},
+                    {"op": "wait_for", "text": "Results loaded", "timeout_ms": 5000},
+                    {"op": "select", "label": "Category", "option": "Reports"},
+                    {"op": "extract_link", "text": "Open documentation"},
+                    {"op": "navigate", "url": "@step:4"},
+                ],
+            }
+            result = runner.run(plan)
+            self.assertEqual(result.status, "completed")
+            self.assertTrue(runner._page.wait_text.waited)
+            self.assertEqual(runner._page.select.selected, "Reports")
+            self.assertEqual(result.outputs["step_4"], "https://docs.example.org/target")
             self.assertEqual(runner._page.url, "https://docs.example.org/target")
 
     @patch("pc_companion.browser_workflows._public_https_url", side_effect=lambda url, hosts: url)
