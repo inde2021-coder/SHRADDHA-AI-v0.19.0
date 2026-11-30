@@ -1724,7 +1724,7 @@ wss.on('connection', (ws, ctx) => {
     device.controlGrants.clear();
     device.pendingControlRequests.clear();
     for (const [actionId, pending] of device.pendingRemoteActions) {
-      if (pending.actionKind !== 'office_workflow') device.pendingRemoteActions.delete(actionId);
+      if (!['office_workflow', 'office_workflow_resume'].includes(pending.actionKind)) device.pendingRemoteActions.delete(actionId);
     }
     device.pendingDataShares.clear();
     for (const [id, peer] of session.devices) {
@@ -1732,7 +1732,7 @@ wss.on('connection', (ws, ctx) => {
       peer.controlGrants.delete(deviceId);
       peer.pendingControlRequests.delete(deviceId);
       for (const [actionId, pending] of peer.pendingRemoteActions) {
-        if (pending.requesterId === deviceId && pending.actionKind !== 'office_workflow') {
+        if (pending.requesterId === deviceId && !['office_workflow', 'office_workflow_resume'].includes(pending.actionKind)) {
           peer.pendingRemoteActions.delete(actionId);
         }
       }
