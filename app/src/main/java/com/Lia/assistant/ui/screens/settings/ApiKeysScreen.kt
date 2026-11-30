@@ -166,8 +166,16 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) {
-                vaultAccess = PasswordProtectedApiKeyVault.isConfigured(context) && PasswordProtectedApiKeyVault.isUnlocked()
+            when (event) {
+                Lifecycle.Event.ON_START -> {
+                    vaultAccess = PasswordProtectedApiKeyVault.isConfigured(context) && PasswordProtectedApiKeyVault.isUnlocked()
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    // Remove the key editor and lock immediately when this Activity backgrounds.
+                    PasswordProtectedApiKeyVault.lock()
+                    vaultAccess = false
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
