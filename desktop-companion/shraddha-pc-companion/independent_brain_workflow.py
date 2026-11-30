@@ -247,7 +247,9 @@ class WindowsBrainWorkflow:
                 pending_approval = list(snapshot.get("pending_approval", []))
             elif status == "NEEDS_REVIEW":
                 receipts = [step["receipt"] for step in entry["steps"] if step["receipt"] is not None]
-                safe = all(receipt["status"] in {"COMPLETED", "NOT_EXECUTED"} for receipt in receipts)
+                safe = bool(receipts) and all(
+                    receipt["status"] in {"COMPLETED", "NOT_EXECUTED"} for receipt in receipts
+                )
                 if safe:
                     message = "All interrupted actions are reconciled. Non-automatic steps require fresh approval; automatic steps may run after local resume confirmation."
                     completed = {
