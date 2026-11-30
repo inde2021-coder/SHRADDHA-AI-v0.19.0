@@ -112,6 +112,15 @@ class BrowserFieldFillTests(unittest.TestCase):
                 window.fill_exact_text_field("Title", "Release notes")
         self.assertEqual(field.value, "")
 
+    def test_generic_code_and_security_fields_are_blocked_before_confirmation(self):
+        window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
+        field = self.FakeField()
+        window.page = self.FakePage(field)
+        for label in ("Code", "Verification code", "Security token", "Password"):
+            with self.subTest(label=label), self.assertRaisesRegex(ValueError, "Sensitive"):
+                window.fill_exact_text_field(label, "123456")
+        self.assertEqual(field.value, "")
+
     def test_field_fill_reports_unverified_when_readback_differs(self):
         window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
         window.page = self.FakePage(self.FakeField(mismatch=True))
