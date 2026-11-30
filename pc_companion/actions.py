@@ -179,7 +179,7 @@ def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=N
             if not workspace_handler:
                 return False, "Windows workspace is unavailable."
             return True, str(workspace_handler(kind, action))[:12000]
-        if kind in {"browser_workspace", "browser_read", "browser_extract"}:
+        if kind in {"browser_workspace", "browser_read", "browser_extract", "browser_fill"}:
             if not browser_handler:
                 return False, "General browser workspace is unavailable."
             return True, str(browser_handler(action))[:12000]
