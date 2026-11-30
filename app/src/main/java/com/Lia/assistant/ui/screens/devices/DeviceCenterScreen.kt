@@ -301,44 +301,73 @@ fun DeviceCenterScreen(navController: NavController) {
                         }
                     }
                     "brain_workflow_control_response" -> {
+                        val action = message.optString("action")
                         val responseWorkflowId = message.optString("workflowId")
-                        if (activeBrainWorkflowId.isBlank() && responseWorkflowId.isNotBlank()) {
-                            activeBrainWorkflowId = responseWorkflowId.take(80)
-                            activeBrainWorkflowPeerId = message.optString("fromDeviceId").take(80)
-                        }
-                        message.optJSONObject("result")?.takeIf {
-                            it.has("request_id") && (responseWorkflowId.isBlank() || responseWorkflowId == activeBrainWorkflowId)
-                        }?.let { snapshot ->
-                            workflowStatus = snapshot.optString("status", message.optString("status"))
-                            val ready = snapshot.optJSONObject("ready_step")?.optString("id").orEmpty()
-                            workflowPendingApprovalIds = snapshot.optJSONArray("pending_approval")?.let { array ->
-                                (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
-                            } ?: emptyList()
-                            workflowReviewStepIds = snapshot.optJSONArray("review_steps")?.let { array ->
-                                (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
-                            } ?: emptyList()
-                workflowNotExecutedStepIds = snapshot.optJSONArray("not_executed_steps")?.let { array ->
-                    (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
-                } ?: emptyList()
-                            workflowWhatsAppMessageId = extractWhatsAppCloudMessageId(snapshot)
-                            whatsappStatusRefreshVersion += 1
-                            val results = snapshot.optJSONArray("step_results")
-                            val last = results?.optJSONObject((results.length() - 1).coerceAtLeast(0))
-                            workflowLastResult = last?.let {
-                                (it.optString("status") + " • " + it.optString("summary") + " • " + it.optString("evidence")).take(700)
-                            }.orEmpty()
-                            workflowProgress = "Windows: $workflowStatus • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${workflowPendingApprovalIds.size} • recovery steps: ${workflowReviewStepIds.size} • confirmed not-run: ${workflowNotExecutedStepIds.size}"
-                            val workflowId = activeBrainWorkflowId
-                            val workflowPeerId = message.optString("fromDeviceId").ifBlank { activeBrainWorkflowPeerId }
-                            activeBrainWorkflowPeerId = workflowPeerId
-                            scope.launch(Dispatchers.IO) {
-                                EncryptedRemoteBrainWorkflowMirror(context.applicationContext).save(
-                                    RemoteBrainWorkflowLink(workflowId, workflowPeerId, workflowStatus, snapshot.toString(), System.currentTimeMillis())
-                                )
+                        val responsePeerId = message.optString("fromDeviceId").take(80)
+                        val result = message.optJSONObject("result")
+                        if (action == "LIST_RECOVERABLE" && result != null) {
+                            val items = result.optJSONArray("workflows")
+                            recoverableWorkflows = (0 until (items?.length() ?: 0)).mapNotNull { index ->
+                                items?.optJSONObject(index)?.takeIf {
+                                    it.optString("request_id").matches(Regex("[A-Za-z0-9_-]{1,80}"))
+                                }
                             }
+                            status = if (recoverableWorkflows.isEmpty()) {
+                                "Windows पर कोई paused या interrupted workflow नहीं मिला।"
+                            } else {
+                                "Windows की ${recoverableWorkflows.size} recoverable workflow मिलीं। किसी एक का resume-preview चुनें।"
+                            }
+                        } else {
+                            if (action == "RESUME_PREVIEW" && responseWorkflowId.isNotBlank()) {
+                                activeBrainWorkflowId = responseWorkflowId.take(80)
+                                activeBrainWorkflowPeerId = responsePeerId
+                            } else if (activeBrainWorkflowId.isBlank() && responseWorkflowId.isNotBlank()) {
+                                activeBrainWorkflowId = responseWorkflowId.take(80)
+                                activeBrainWorkflowPeerId = responsePeerId
+                            }
+                            result?.takeIf {
+                                it.has("request_id") && (responseWorkflowId.isBlank() || responseWorkflowId == activeBrainWorkflowId)
+                            }?.let { snapshot ->
+                                workflowStatus = snapshot.optString("status", message.optString("status"))
+                                val ready = snapshot.optJSONObject("ready_step")?.optString("id").orEmpty()
+                                workflowPendingApprovalIds = snapshot.optJSONArray("pending_approval")?.let { array ->
+                                    (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
+                                } ?: emptyList()
+                                workflowReviewStepIds = snapshot.optJSONArray("review_steps")?.let { array ->
+                                    (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
+                                } ?: emptyList()
+                                workflowNotExecutedStepIds = snapshot.optJSONArray("not_executed_steps")?.let { array ->
+                                    (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
+                                } ?: emptyList()
+                                workflowWhatsAppMessageId = extractWhatsAppCloudMessageId(snapshot)
+                                whatsappStatusRefreshVersion += 1
+                                val results = snapshot.optJSONArray("step_results")
+                                val last = results?.optJSONObject((results.length() - 1).coerceAtLeast(0))
+                                workflowLastResult = last?.let {
+                                    (it.optString("status") + " • " + it.optString("summary") + " • " + it.optString("evidence")).take(700)
+                                }.orEmpty()
+                                if (action == "RESUME_PREVIEW") {
+                                    val preview = snapshot.optJSONObject("resume_preview")
+                                    workflowResumePreviewSafe = preview?.optBoolean("safe_to_resume", false) == true
+                                    workflowResumePreview = preview?.optString("message").orEmpty() +
+                                        (preview?.optString("next_step")?.takeIf(String::isNotBlank)?.let { " • अगला automatic step: $it" } ?: "")
+                                } else {
+                                    workflowResumePreviewSafe = false
+                                    workflowResumePreview = ""
+                                }
+                                workflowProgress = "Windows: $workflowStatus • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${workflowPendingApprovalIds.size} • recovery steps: ${workflowReviewStepIds.size} • confirmed not-run: ${workflowNotExecutedStepIds.size}"
+                                val workflowId = activeBrainWorkflowId
+                                val workflowPeerId = responsePeerId.ifBlank { activeBrainWorkflowPeerId }
+                                activeBrainWorkflowPeerId = workflowPeerId
+                                scope.launch(Dispatchers.IO) {
+                                    EncryptedRemoteBrainWorkflowMirror(context.applicationContext).save(
+                                        RemoteBrainWorkflowLink(workflowId, workflowPeerId, workflowStatus, snapshot.toString(), System.currentTimeMillis())
+                                    )
+                                }
+                            }
+                            status = "Windows workflow " + action + ": " +
+                                message.optString("status") + " • " + message.optString("message", "").take(300)
                         }
-                        status = "Windows workflow " + message.optString("action") + ": " +
-                            message.optString("status") + " • " + message.optString("message", "").take(300)
                     }
                     "remote_action_result" -> {
                         val companionEvidenceReceived = message.optJSONObject("evidence") != null
