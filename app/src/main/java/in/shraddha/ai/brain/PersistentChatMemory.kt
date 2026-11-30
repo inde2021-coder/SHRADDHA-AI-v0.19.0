@@ -99,6 +99,7 @@ object PersistentChatMemory {
         }
     }
 
-    fun clear(context: Context): Boolean =
+    fun clear(context: Context): Boolean = synchronized(lock) {
         SecureMemoryVault(context.applicationContext).clear()
+    }
 }
