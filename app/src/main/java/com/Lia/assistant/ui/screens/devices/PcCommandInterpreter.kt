@@ -35,7 +35,7 @@ object PcCommandInterpreter {
         if (rawCommand.startsWith(officePrefix, ignoreCase = true)) {
             val json = rawCommand.substring(officePrefix.length).trim()
             val plan = JSONArray(json)
-            require(plan.length() in 1..12) { "Office workflow में 1–12 steps होने चाहिए।" }
+            require(plan.length() in 1..30) { "Office workflow में 1–30 steps होने चाहिए।" }
             val allowedOps = setOf("copy", "move", "rename", "pdf_to_text", "pdf_merge", "pdf_rotate_pages", "pdf_extract_pages", "docx_append", "docx_replace_text", "docx_create", "docx_format_paragraph", "docx_add_table", "docx_set_page_layout", "docx_set_header_footer", "xlsx_set_cell", "xlsx_append_row", "xlsx_create", "xlsx_set_formula", "xlsx_add_sheet", "xlsx_rename_sheet", "xlsx_format_range", "xlsx_configure_sheet", "xlsx_add_chart", "pptx_add_slide", "pptx_add_layout_slide", "pptx_replace_text", "pptx_create", "pptx_add_text_box", "pptx_add_table", "pptx_set_notes", "pptx_set_slide_background", "pptx_format_text", "pptx_add_image")
             for (index in 0 until plan.length()) {
                 val step = plan.optJSONObject(index) ?: error("हर Office step JSON object होना चाहिए।")
