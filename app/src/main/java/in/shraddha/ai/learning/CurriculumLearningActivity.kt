@@ -389,16 +389,18 @@ class CurriculumLearningActivity : Activity() {
             isAllCaps = false
             setOnClickListener {
                 if (topic == 0) {
-                    val results = answerInputs.mapIndexed { index, field ->
-                        normalizeWorksheetAnswer(field.text.toString()) ==
+                    val attemptedIndices = answerInputs.indices.filter {
+                        answerInputs[it].text.toString().isNotBlank()
+                    }
+                    val score = attemptedIndices.count { index ->
+                        normalizeWorksheetAnswer(answerInputs[index].text.toString()) ==
                             normalizeWorksheetAnswer(expected[index])
                     }
-                    val attempted = answerInputs.count { it.text.toString().isNotBlank() }
-                    val score = results.count { it }
+                    val attempted = attemptedIndices.size
                     feedback.text = if (attempted == 0) {
                         "पहले उत्तर लिखें या बोलकर अभ्यास करें।"
                     } else {
-                        "जाँचे गए उत्तर: $score / 3 सही।\nगलत उत्तर पर संकेत देखें और दोबारा प्रयास करें।"
+                        "जाँचे गए उत्तर: $score / $attempted सही।\nगलत उत्तर पर संकेत देखें और दोबारा प्रयास करें।"
                     }
                 } else {
                     feedback.text = "यह खुला अभ्यास है। उत्तरों को बच्चे के अपने शब्दों, इशारों या उदाहरणों के आधार पर अभिभावक/शिक्षक जाँचें। Shraddha इन्हें गलत घोषित नहीं करेगी।"
