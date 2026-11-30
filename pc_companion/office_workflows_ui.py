@@ -27,6 +27,7 @@ class OfficeWorkflowWindow:
                 self.pending_resume_info = {
                     "recovery_id": initial_recovery_id,
                     "completed_steps": existing.get("completed_steps", 0),
+                    "total_steps": existing.get("total_steps", 0),
                 }
         self._build()
         if isinstance(initial_plan, list):
@@ -135,7 +136,7 @@ class OfficeWorkflowWindow:
                         return
                 try:
                     result = self.engine.prepare_resume(item["recovery_id"], retry_interrupted_step=retry)
-                    self.pending_resume_info = {"recovery_id": result["recovery_id"], "completed_steps": result["completed_steps"]}
+                    self.pending_resume_info = {"recovery_id": result["recovery_id"], "completed_steps": result["completed_steps"], "total_steps": result.get("total_steps", 0)}
                     self.pending_id = result["approval_id"]
                     self.show(result)
                     self.execute_button.configure(state="normal")
