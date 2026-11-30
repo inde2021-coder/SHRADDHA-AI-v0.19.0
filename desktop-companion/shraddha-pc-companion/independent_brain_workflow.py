@@ -345,24 +345,42 @@ class WindowsBrainWorkflow:
         with self.lock:
             data = self.store.read(); changed = False
             for entry in data["workflows"].values():
-                if entry["status"] == "RUNNING":
-                    completed = {s["id"] for s in entry["steps"] if s["receipt"] and s["receipt"]["status"] == "COMPLETED"}
-                    interrupted = next((s for s in entry["steps"] if s["receipt"] is None and
-                        all(dep in completed for dep in s["depends_on"]) and
-                        (s["approval"] == "AUTO" or s["approved"])), None)
-                    if interrupted is None:
-                        interrupted = next((s for s in entry["steps"] if s["receipt"] is None), None)
-                    if interrupted is not None:
-                        interrupted["receipt"] = {
-                            "status": "NEEDS_REVIEW",
-                            "summary": "Process stopped while this step may have been in flight",
-                            "evidence": "",
-                        }
+                if entry["status"] != "RUNNING":
+                    continue
+                completed = {
+                    s["id"] for s in entry["steps"]
+                    if s["receipt"] and s["receipt"]["status"] == "COMPLETED"
+                }
+                # Only a step that was actually eligible for dispatch can have
+                # an uncertain side effect. A merely pending approval is not
+                # evidence that an action was in flight.
+                interrupted = next((s for s in entry["steps"] if s["receipt"] is None and
+                    all(dep in completed for dep in s["depends_on"]) and
+                    (s["approval"] == "AUTO" or s["approved"])), None)
+                all_completed = all(
+                    s["receipt"] is not None and s["receipt"]["status"] == "COMPLETED"
+                    for s in entry["steps"]
+                )
+                if all_completed:
+                    entry["status"] = "COMPLETED"
+                elif interrupted is not None:
+                    interrupted["receipt"] = {
+                        "status": "NEEDS_REVIEW",
+                        "summary": "Process stopped while this eligible step may have been in flight",
+                        "evidence": "",
+                    }
                     entry["status"] = "NEEDS_REVIEW"
-                    for step in entry["steps"]:
-                        if step["receipt"] is None: step["approved"] = False
-                    changed = True
-            if changed: self.store.write(data)
+                else:
+                    # No step was eligible to run. Preserve completed receipts
+                    # and expose the workflow as paused instead of fabricating
+                    # an interrupted side effect for a step awaiting approval.
+                    entry["status"] = "PAUSED"
+                for step in entry["steps"]:
+                    if step["receipt"] is None:
+                        step["approved"] = False
+                changed = True
+            if changed:
+                self.store.write(data)
 
     def _transition(self, workflow_id: str, expected: str, target: str) -> dict[str, Any]:
         with self.lock:
