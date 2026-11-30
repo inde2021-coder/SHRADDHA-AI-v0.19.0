@@ -261,7 +261,9 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
             )
             try:
                 page = browser.pages[0] if browser.pages else browser.new_page()
-                page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                response = page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                if response is not None and response.status >= 400:
+                    raise RuntimeError(f"Browser navigation returned HTTP {response.status}")
                 return AdapterResult("Opened HTTPS page in the dedicated Shraddha Edge profile",
                                      f"host={urlparse(page.url).hostname}; title={page.title()[:200]}; navigation=accepted", True)
             finally:
@@ -283,7 +285,9 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
             )
             try:
                 page = browser.pages[0] if browser.pages else browser.new_page()
-                page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                response = page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                if response is not None and response.status >= 400:
+                    raise RuntimeError(f"Browser navigation returned HTTP {response.status}")
                 input("Complete sign-in/MFA manually in the opened Edge window. Shraddha will not read credentials. Press Enter here when finished: ")
             finally:
                 browser.close()
@@ -318,7 +322,9 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
             )
             try:
                 page = browser.pages[0] if browser.pages else browser.new_page()
-                page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                response = page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                if response is not None and response.status >= 400:
+                    raise RuntimeError(f"Browser navigation returned HTTP {response.status}")
                 title = page.title()[:200]
                 if sensitive.search(title) or sensitive.search(page.url):
                     raise PermissionError("Browser automation is blocked on sign-in, payment or credential pages")
