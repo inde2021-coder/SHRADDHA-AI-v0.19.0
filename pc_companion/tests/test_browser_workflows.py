@@ -161,6 +161,7 @@ class _FakePage:
     def __init__(self):
         self.body = _FakeLocator("Page heading\\nPublic status: Active")
         self.label = _FakeLocator(value="Extracted value")
+        self.url_label = _FakeLocator(value="https://docs.example.org/target")
         self.text = _FakeLocator(text="Search")
 
     def goto(self, url, **kwargs):
@@ -170,7 +171,7 @@ class _FakePage:
         return self.body
 
     def get_by_label(self, label, exact=True):
-        return self.label
+        return self.url_label if label == "Next URL" else self.label
 
     def get_by_text(self, text, exact=True):
         return self.text
@@ -214,6 +215,29 @@ class BrowserWorkflowExecutionTests(unittest.TestCase):
                 [event for event, _payload in events],
             )
             self.assertEqual(64, len(events[0][1]["run_id"]))
+
+    @patch("pc_companion.browser_workflows._public_https_url", side_effect=lambda url, hosts: url)
+    def test_extracted_destination_url_can_drive_a_later_site_navigation(self, _guard):
+        from pc_companion.browser_workflows import MultiSiteBrowserWorkflow
+        with tempfile.TemporaryDirectory() as directory:
+            runner = MultiSiteBrowserWorkflow(
+                Path(directory) / "profile",
+                BrowserWorkflowJournal(Path(directory) / "run.json"),
+                lambda _summary: True,
+            )
+            runner._page = _FakePage()
+            plan = {
+                "hosts": ["example.com", "docs.example.org"],
+                "steps": [
+                    {"op": "navigate", "url": "https://example.com/start"},
+                    {"op": "extract", "label": "Next URL"},
+                    {"op": "navigate", "url": "@step:2"},
+                    {"op": "inspect"},
+                ],
+            }
+            result = runner.run(plan)
+            self.assertEqual(result.status, "completed")
+            self.assertEqual(runner._page.url, "https://docs.example.org/target")
 
     @patch("pc_companion.browser_workflows._public_https_url", side_effect=lambda url, hosts: url)
     def test_pause_and_resume_starts_at_uncompleted_step(self, _guard):
