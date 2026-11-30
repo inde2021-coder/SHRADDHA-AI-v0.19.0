@@ -75,6 +75,26 @@ class CommandExecutionJournal(context: Context) {
         return if (persist(plan)) plan else null
     }
 
+    /**
+     * Creates a new plan only when no recent identical command is already recorded.
+     * Unlike createPlan (which intentionally returns the existing plan for recovery callers),
+     * this entry point is for fresh user submissions and must reject an accidental duplicate.
+     * A fully BLOCKED/SKIPPED plan is retryable because it never dispatched an external effect.
+     */
+    @Synchronized
+    fun createPlanIfNew(command: String, steps: List<CommandTaskStep>): CommandTaskPlan? {
+        if (command.isBlank() || command.length > MAX_COMMAND_CHARS) return null
+        val fingerprint = sha256(command.trim())
+        val now = System.currentTimeMillis()
+        val existing = loadAll().firstOrNull {
+            it.commandFingerprint == fingerprint && now - it.createdAt in 0..DEDUP_WINDOW_MS
+        }
+        if (existing != null && !existing.steps.all {
+                it.state in setOf(CommandStepState.BLOCKED, CommandStepState.SKIPPED)
+            }) return null
+        return createPlan(command, steps)
+    }
+
     @Synchronized
     fun get(planId: String): CommandTaskPlan? = loadAll().firstOrNull { it.id == planId }
 
