@@ -10,8 +10,8 @@ object ChildLearningPolicy {
 
     data class Learner(val ageYears: Int, val guardianModeEnabled: Boolean) {
         fun ageBand(): AgeBand? = when (ageYears) {
-            in 3..5 -> AgeBand.PRESCHOOL_3_TO_5
             in 2..4 -> AgeBand.TODDLER_2_TO_4
+            in 3..5 -> AgeBand.PRESCHOOL_3_TO_5
             in 6..8 -> AgeBand.EARLY_PRIMARY_6_TO_8
             in 9..10 -> AgeBand.PRIMARY_9_TO_10
             else -> null
