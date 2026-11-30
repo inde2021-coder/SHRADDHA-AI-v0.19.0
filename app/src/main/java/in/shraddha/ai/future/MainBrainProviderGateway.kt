@@ -179,12 +179,16 @@ object MainBrainProviderGateway {
             val usage = if (cloud.inputTokens != null && cloud.outputTokens != null && !cloud.model.isNullOrBlank()) {
                 com.Lia.assistant.voice.ProviderTokenUsage(providerName.uppercase(), cloud.model, cloud.inputTokens, cloud.outputTokens)
             } else {
-                        null
+                null
             }
+            if (usage == null) CouncilCostBudget.stopIfUsageUnknown(context, providerName, cloud.model)
             return cloud.text to usage
         }
         return when (val result = reply(context, providerName, systemInstruction, listOf(ChatTurn(true, prompt.take(8_000))))) {
-            is ChatReplyResult.Success -> result.text to result.tokenUsage
+            is ChatReplyResult.Success -> {
+                if (result.tokenUsage == null) CouncilCostBudget.stopIfUsageUnknown(context, providerName, null)
+                result.text to result.tokenUsage
+            }
             is ChatReplyResult.Error -> error(providerName + " provider error: " + result.message)
         }
     }
