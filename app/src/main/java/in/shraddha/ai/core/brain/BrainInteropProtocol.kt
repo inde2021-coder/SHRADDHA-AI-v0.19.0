@@ -30,6 +30,33 @@ data class BrainInteropEnvelope(
     val approvalRequired: Boolean,
     val createdAtEpochMs: Long
 ) {
+    /** JSON-ready camelCase map consumed by the Windows companion's protocol parser. */
+    fun toWireMap(): Map<String, Any?> = mapOf(
+        "schemaVersion" to schemaVersion,
+        "requestId" to requestId,
+        "conversationId" to conversationId,
+        "sourcePlatform" to sourcePlatform,
+        "locale" to locale,
+        "goal" to goal,
+        "intent" to intent,
+        "steps" to steps.map { step ->
+            mapOf(
+                "id" to step.id,
+                "capability" to step.capability,
+                "instruction" to step.instruction,
+                "dependsOn" to step.dependsOn,
+                "risk" to step.risk,
+                "approval" to step.approval,
+                "expectedOutcome" to step.expectedOutcome,
+                "idempotencyKey" to step.idempotencyKey
+            )
+        },
+        "requiresClarification" to requiresClarification,
+        "clarification" to clarification,
+        "approvalRequired" to approvalRequired,
+        "createdAtEpochMs" to createdAtEpochMs
+    )
+
     fun validate(): Result<Unit> = runCatching {
         require(schemaVersion == CURRENT_SCHEMA) { "Unsupported Shraddha Brain protocol version." }
         require(requestId.matches(Regex("[A-Za-z0-9_-]{1,80}")))
