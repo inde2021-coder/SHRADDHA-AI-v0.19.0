@@ -1505,6 +1505,7 @@ async def run_once(args) -> None:
                     workflow_status = "NOT_PROVIDED"
                     workflow_note = "Reviewed and accepted" if accepted else "Declined by PC user"
                     workflow_id = ""
+                    workflow_snapshot = None
                     brain_envelope = task.get("brainEnvelope")
                     if accepted and brain_envelope is not None:
                         try:
@@ -1514,6 +1515,7 @@ async def run_once(args) -> None:
                             workflow = get_brain_workflow()
                             workflow_id = envelope.request_id
                             snapshot = workflow.submit(envelope)
+                            workflow_snapshot = snapshot
                             workflow_status = str(snapshot.get("status", "UNKNOWN"))
                             if workflow_status == "PLANNED":
                                 start_ok = await asyncio.to_thread(
@@ -1554,6 +1556,7 @@ async def run_once(args) -> None:
                                             str(ready.get("id", "")), True
                                         )
                                         workflow_status = str(result.get("status", workflow_status))
+                                        workflow_snapshot = result.get("snapshot", snapshot)
                                         workflow_note = str(result.get("message", "One typed step was dispatched; inspect its recorded result."))[:500]
                                     else:
                                         workflow_note = "Local user declined this step. No action was executed."
@@ -1567,7 +1570,7 @@ async def run_once(args) -> None:
                         ws, peer_keys, session_id, device_id, sender_id,
                         "task_handoff_response", task_id,
                         {"accepted": bool(accepted), "note": workflow_note, "workflowStatus": workflow_status,
-                         "workflowId": workflow_id}
+                         "workflowId": workflow_id, "workflowSnapshot": workflow_snapshot}
                     )
                     print("Task handoff", "accepted" if accepted else "declined", "by local PC user.", workflow_status)
                 elif kind == "task_handoff_response":
@@ -1632,7 +1635,7 @@ async def run_once(args) -> None:
                             ws, peer_keys, session_id, device_id, str(message.get("fromDeviceId", "")),
                             "brain_workflow_control_response", str(message.get("requestId", "")),
                             {"workflowId": workflow_id, "action": action, "status": control_status,
-                             "result": str(control_result)[:1200]}
+                             "result": control_result if isinstance(control_result, dict) else {"status": control_status}}
                         )
                     except Exception as exc:
                         await send_e2e_message(
