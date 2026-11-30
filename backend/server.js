@@ -942,7 +942,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { provider: result.provider, requestedProvider: provider, domain, mode, answer: result.answer, routing: provider === 'auto' ? 'automatic_failover' : 'fixed', safetyReviewRequired: ['medical','electrical','electronics','mechanical','civil','law','repair'].includes(domain) });
     }
     if (req.method === 'POST' && req.url === '/api/agents/council/operator-plan') {
-      const caller = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+      const caller = clientIp(req);
       const now = Date.now(); const usage = councilAttempts.get(caller) || { count: 0, resetAt: now + 10 * 60 * 1000 };
       if (usage.resetAt < now) { usage.count = 0; usage.resetAt = now + 10 * 60 * 1000; }
       usage.count += 1; councilAttempts.set(caller, usage);
