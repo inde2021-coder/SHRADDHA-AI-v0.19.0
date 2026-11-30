@@ -103,7 +103,7 @@ object UniversalVisibleTaskPlanner {
                             if (!explicitlyAuthorized) {
                                 return Result(error = "Send के लिए exact recipient, typed message और explicit send command आवश्यक है।")
                             }
-                        } else if (!isExplicitHighImpactIntent(userCommand, target, expected)) {
+                        } else if (!isExplicitHighImpactIntent(userCommand, target, expected, steps)) {
                             return Result(error = "इस public/destructive action के लिए command में exact intent और visible postcondition आवश्यक है।")
                         }
                     }
@@ -203,25 +203,40 @@ object UniversalVisibleTaskPlanner {
         return blocked.any { normalized.contains(it) }
     }
 
-    private fun isExplicitHighImpactIntent(command: String, target: String, expected: String): Boolean {
+    private fun isExplicitHighImpactIntent(
+        command: String,
+        target: String,
+        expected: String,
+        previous: List<UniversalVisibleStep>
+    ): Boolean {
         if (expected.isBlank()) return false
-        val normalizedTarget = target.lowercase().trim()
+        val normalizedTarget = target.lowercase(Locale.ROOT).trim()
         val verbs = when {
             normalizedTarget.contains("share") || normalizedTarget.contains("forward") ||
                 normalizedTarget.contains("शेयर") -> listOf("share", "forward", "शेयर", "साझा")
             normalizedTarget.contains("follow") || normalizedTarget.contains("अनुसरण") ||
                 normalizedTarget.contains("फॉलो") -> listOf("follow", "unfollow", "फॉलो", "अनुसरण")
-            normalizedTarget.contains("comment") || normalizedTarget.contains("टिप्पणी") ->
-                listOf("comment", "टिप्पणी", "कमेंट")
+            normalizedTarget.contains("comment") || normalizedTarget.contains("टिप्पणी") ||
+                normalizedTarget.contains("कमेंट") -> listOf("comment", "टिप्पणी", "कमेंट")
             normalizedTarget.contains("delete") || normalizedTarget.contains("remove") ||
                 normalizedTarget.contains("हट") || normalizedTarget.contains("मिट") ->
                 listOf("delete", "remove", "हटाओ", "हटाएं", "मिटाओ", "मिटाएं")
             normalizedTarget.contains("pay") || normalizedTarget.contains("transfer") ||
                 normalizedTarget.contains("भुगतान") -> listOf("pay", "transfer", "भुगतान", "पैसे भेज")
-            normalizedTarget.contains("publish") || normalizedTarget.contains("post") ||
-                normalizedTarget.contains("submit") || normalizedTarget.contains("प्रकाशित") ->
-                listOf("publish", "post", "submit", "प्रकाशित", "जमा", "सबमिट")
-            else -> listOf("delete", "remove", "pay", "transfer", "purchase", "buy", "publish", "post", "submit", "confirm")
+            normalizedTarget.contains("publish") || normalizedTarget.contains("प्रकाशित") ->
+                listOf("publish", "publish now", "प्रकाशित करो", "प्रकाशित करें")
+            normalizedTarget == "post" || normalizedTarget.contains("post button") ||
+                normalizedTarget == "पोस्ट" || normalizedTarget.contains("पोस्ट बटन") -> {
+                val typedComment = previous.lastOrNull { it.action == OperatorActionType.TYPE_TEXT }?.value.orEmpty()
+                val explicitCommentFlow = typedComment.isNotBlank() &&
+                    command.contains(typedComment, ignoreCase = true) &&
+                    listOf("comment", "कमेंट", "टिप्पणी").any { command.contains(it, ignoreCase = true) }
+                if (explicitCommentFlow) listOf("comment", "कमेंट", "टिप्पणी")
+                else listOf("post this", "post it", "post a", "post the", "post now", "पोस्ट करो", "पोस्ट करें")
+            }
+            normalizedTarget.contains("submit") || normalizedTarget.contains("जमा") ->
+                listOf("submit", "जमा करो", "जमा करें", "सबमिट")
+            else -> listOf("delete", "remove", "pay", "transfer", "purchase", "buy", "publish", "submit", "confirm")
         }
         return !hasNegatedIntent(command, verbs) && verbs.any { command.contains(it, ignoreCase = true) }
     }
