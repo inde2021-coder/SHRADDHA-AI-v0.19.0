@@ -1307,7 +1307,7 @@ wss.on('connection', (ws, ctx) => {
       const messageKind = String(msg.messageKind || '');
       const nonce = String(msg.nonce || '');
       const ciphertext = String(msg.ciphertext || '');
-      if (!target || targetId === deviceId || !['remote_action','remote_action_result','file_transfer_chunk','clipboard_payload','data_share_payload','task_handoff','task_handoff_response','translation_request','translation_response'].includes(messageKind) ||
+      if (!target || targetId === deviceId || !['remote_action','remote_action_result','remote_action_result_ack','file_transfer_chunk','clipboard_payload','data_share_payload','task_handoff','task_handoff_response','translation_request','translation_response'].includes(messageKind) ||
           !/^[A-Za-z0-9+/]{16,24}={0,2}$/.test(nonce) || ciphertext.length < 22 || ciphertext.length > 3_400_000 ||
           !/^[A-Za-z0-9+/]+=*$/.test(ciphertext)) return;
       if (messageKind === 'remote_action') {
@@ -1318,12 +1318,34 @@ wss.on('connection', (ws, ctx) => {
             !ALLOWED_REMOTE_ACTION_KINDS.has(actionKind)) return;
         target.pendingRemoteActions ||= new Map();
         if (target.pendingRemoteActions.size >= 32 || target.pendingRemoteActions.has(actionId)) return;
-        target.pendingRemoteActions.set(actionId, { requesterId: deviceId, actionKind, expiresAt: Date.now() + 60_000 });
+        const lifetimeMs = actionKind === 'office_workflow' ? 24 * 60 * 60_000 : 60_000;
+        target.pendingRemoteActions.set(actionId, { requesterId: deviceId, actionKind, expiresAt: Date.now() + lifetimeMs });
       } else if (messageKind === 'remote_action_result') {
-        const pending = device.pendingRemoteActions?.get(String(msg.actionId || ''));
-        if (!pending || pending.requesterId !== targetId || pending.expiresAt < Date.now() ||
-            !canUseRemoteControl(session, targetId, deviceId, Date.now())) return;
-        device.pendingRemoteActions.delete(String(msg.actionId));
+        const actionId = String(msg.actionId || '');
+        const actionKind = String(msg.actionKind || '');
+        const pending = device.pendingRemoteActions?.get(actionId);
+        if (!pending || pending.requesterId !== targetId || pending.actionKind !== actionKind ||
+            pending.expiresAt < Date.now() ||
+            (actionKind !== 'office_workflow' && !canUseRemoteControl(session, targetId, deviceId, Date.now()))) return;
+        device.pendingRemoteActions.delete(actionId);
+        if (actionKind === 'office_workflow') {
+          target.pendingOfficeResultAcks ||= new Map();
+          for (const [id, receipt] of target.pendingOfficeResultAcks) {
+            if (receipt.expiresAt <= Date.now()) target.pendingOfficeResultAcks.delete(id);
+          }
+          if (target.pendingOfficeResultAcks.size < 100) {
+            target.pendingOfficeResultAcks.set(actionId, {
+              fromDeviceId: deviceId, actionKind, expiresAt: Date.now() + 24 * 60 * 60_000
+            });
+          }
+        }
+      } else if (messageKind === 'remote_action_result_ack') {
+        const actionId = String(msg.actionId || '');
+        const actionKind = String(msg.actionKind || '');
+        const pending = device.pendingOfficeResultAcks?.get(actionId);
+        if (actionKind !== 'office_workflow' || !pending || pending.fromDeviceId !== targetId ||
+            pending.actionKind !== actionKind || pending.expiresAt <= Date.now()) return;
+        device.pendingOfficeResultAcks.delete(actionId);
       } else if (messageKind === 'file_transfer_chunk') {
         const transfer = target.incomingTransfers?.get(String(msg.transferId || ''));
         const index = Number(msg.index);
