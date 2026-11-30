@@ -1,5 +1,7 @@
 package `in`.shraddha.ai.operator
 
+import java.util.concurrent.locks.ReentrantLock
+
 import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
 import `in`.shraddha.ai.operator.security.OperatorSafetyPolicy
 
@@ -14,20 +16,29 @@ class OperatorEngine(
     }
     @Volatile private var cancelled = false
     @Volatile private var paused = false
-    private val pauseMonitor = Object()
+    private val pauseLock = ReentrantLock()
+    private val pauseChanged = pauseLock.newCondition()
 
     /** Pause is cooperative: the current UI action is allowed to finish, then no next step starts. */
     fun pause() {
-        if (cancelled) return
-        paused = true
+        pauseLock.lock()
+        try {
+            if (cancelled) return
+            paused = true
+        } finally {
+            pauseLock.unlock()
+        }
         emit(OperatorEvent(OperatorTaskState.OBSERVING, "काम रोका गया है। Resume करने तक अगला action शुरू नहीं होगा।"))
     }
 
     /** Resume a cooperatively paused task without replaying the current or completed step. */
     fun resume() {
-        synchronized(pauseMonitor) {
+        pauseLock.lock()
+        try {
             paused = false
-            pauseMonitor.notifyAll()
+            pauseChanged.signalAll()
+        } finally {
+            pauseLock.unlock()
         }
         if (!cancelled) emit(OperatorEvent(OperatorTaskState.OBSERVING, "काम फिर से शुरू किया जा रहा है।"))
     }
@@ -35,24 +46,32 @@ class OperatorEngine(
     fun isPaused(): Boolean = paused
 
     fun cancel() {
-        cancelled = true
-        synchronized(pauseMonitor) {
+        pauseLock.lock()
+        try {
+            cancelled = true
             paused = false
-            pauseMonitor.notifyAll()
+            pauseChanged.signalAll()
+        } finally {
+            pauseLock.unlock()
         }
         emit(OperatorEvent(OperatorTaskState.CANCELLED, "काम उपयोगकर्ता ने रोक दिया।"))
     }
 
-    private fun awaitResumeOrCancel(): Boolean = synchronized(pauseMonitor) {
-        while (paused && !cancelled) {
-            try {
-                pauseMonitor.wait()
-            } catch (interrupted: InterruptedException) {
-                Thread.currentThread().interrupt()
-                return@synchronized false
+    private fun awaitResumeOrCancel(): Boolean {
+        pauseLock.lock()
+        try {
+            while (paused && !cancelled) {
+                try {
+                    pauseChanged.await()
+                } catch (interrupted: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return false
+                }
             }
+            return !cancelled
+        } finally {
+            pauseLock.unlock()
         }
-        !cancelled
     }
 
     fun observe(): ScreenSnapshot? {
