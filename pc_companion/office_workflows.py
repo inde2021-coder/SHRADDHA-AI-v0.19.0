@@ -196,6 +196,24 @@ class OfficeWorkflow:
         if not isinstance(steps, list) or not 1 <= len(steps) <= MAX_STEPS:
             raise ValueError("एक workflow में 1–12 steps होने चाहिए।")
         clean, descriptions, destinations = [], [], set()
+        planned_outputs: dict[int, Path] = {}
+
+        def resolve_preview_source(value: Any, current_step: int) -> tuple[Path, int | None]:
+            if isinstance(value, str) and value.startswith("@step:"):
+                try:
+                    referenced_step = int(value.split(":", 1)[1])
+                except ValueError as exc:
+                    raise ValueError("Step reference का format @step:N होना चाहिए।") from exc
+                if referenced_step < 1 or referenced_step >= current_step or referenced_step not in planned_outputs:
+                    raise ValueError("Source reference केवल पहले वाले step के output को point कर सकता है।")
+                return planned_outputs[referenced_step], referenced_step
+            if not isinstance(value, str):
+                raise ValueError("Source path string होना चाहिए।")
+            path = _path(value, self.home, exists=True, directory=False)
+            if path.stat().st_size > MAX_BYTES:
+                raise ValueError("Source document 20 MB से बड़ा है।")
+            return path, None
+
         fields = {
             "copy": {"source", "destination"}, "move": {"source", "destination"},
             "rename": {"source", "new_name"}, "pdf_to_text": {"source", "destination"},
@@ -214,8 +232,9 @@ class OfficeWorkflow:
                 raise ValueError(f"Step {index}: operation के fields missing या unsupported हैं।")
             step: dict[str, Any] = {"op": op}
             source = None
-            if op in {"copy", "move", "rename", "pdf_to_text", "pdf_rotate_pages", "docx_append", "docx_replace_text", "xlsx_set_cell", "xlsx_append_row", "pptx_add_slide", "pptx_replace_text"}:
-                source = _path(raw["source"], self.home, exists=True, directory=False)
+            source_ref = None
+            if op in {"copy", "move", "rename", "pdf_to_text", "pdf_rotate_pages", "pdf_extract_pages", "docx_append", "docx_replace_text", "xlsx_set_cell", "xlsx_append_row", "pptx_add_slide", "pptx_replace_text"}:
+                source, source_ref = resolve_preview_source(raw["source"], index)
                 expected = {
                     "pdf_to_text": ".pdf", "pdf_rotate_pages": ".pdf", "pdf_extract_pages": ".pdf",
                     "docx_append": ".docx", "docx_replace_text": ".docx",
@@ -224,9 +243,7 @@ class OfficeWorkflow:
                 }.get(op)
                 if expected and source.suffix.casefold() != expected:
                     raise ValueError(f"{op} के लिए source {expected} होना चाहिए।")
-                if source.stat().st_size > MAX_BYTES:
-                    raise ValueError("Source document 20 MB से बड़ा है।")
-                step["source"] = str(source)
+                step["source"] = f"@step:{source_ref}" if source_ref else str(source)
 
             if op == "rename":
                 new_name = raw["new_name"]
@@ -237,12 +254,16 @@ class OfficeWorkflow:
                 items = raw["sources"]
                 if not isinstance(items, list) or not 2 <= len(items) <= 10:
                     raise ValueError("PDF merge के लिए 2–10 source PDFs दें।")
-                sources = [_path(item, self.home, exists=True, directory=False) for item in items]
+                sources, normalized_sources = [], []
+                for item in items:
+                    path, referenced_step = resolve_preview_source(item, index)
+                    sources.append(path)
+                    normalized_sources.append(f"@step:{referenced_step}" if referenced_step else str(path))
                 if any(path.suffix.casefold() != ".pdf" for path in sources):
                     raise ValueError("PDF merge में केवल PDF files हो सकती हैं।")
-                if any(path.stat().st_size > MAX_BYTES for path in sources):
+                if any(path.exists() and path.stat().st_size > MAX_BYTES for path in sources):
                     raise ValueError("कोई PDF source 20 MB से बड़ा है।")
-                step["sources"] = [str(path) for path in sources]
+                step["sources"] = normalized_sources
                 destination = _path(raw["destination"], self.home, exists=False)
                 if destination.suffix.casefold() != ".pdf":
                     raise ValueError("Merged PDF output .pdf होना चाहिए।")
@@ -264,6 +285,7 @@ class OfficeWorkflow:
                 raise ValueError("एक workflow में duplicate output destination नहीं हो सकता।")
             destinations.add(key)
             step["destination"] = str(destination)
+            planned_outputs[index] = destination
 
             if op == "pdf_extract_pages":
                 pages = raw["pages"]
@@ -370,12 +392,22 @@ class OfficeWorkflow:
         if hashlib.sha256(json.dumps(steps, ensure_ascii=False, sort_keys=True).encode()).hexdigest() != digest:
             raise PermissionError("Preview बदल गया; execution रोक दी गई।")
         results = []
+        step_outputs: dict[int, Path] = {}
+
+        def resolve_execution_source(value: str) -> Path:
+            if value.startswith("@step:"):
+                try:
+                    ref_index = int(value.split(":", 1)[1])
+                    resolved = step_outputs[ref_index]
+                except (ValueError, KeyError) as exc:
+                    raise RuntimeError("पहले step का output उपलब्ध नहीं है; workflow रोक दिया गया।") from exc
+                return _path(resolved.relative_to(self.home).as_posix(), self.home, exists=True, directory=False)
+            return _path(Path(value).relative_to(self.home).as_posix(), self.home, exists=True, directory=False)
+
         for index, step in enumerate(steps, 1):
             op = step["op"]
             destination = _path(Path(step["destination"]).relative_to(self.home).as_posix(), self.home, exists=False)
-            source = None
-            if "source" in step:
-                source = _path(Path(step["source"]).relative_to(self.home).as_posix(), self.home, exists=True, directory=False)
+            source = resolve_execution_source(step["source"]) if "source" in step else None
             created_output = False
             try:
                 if op == "copy":
@@ -432,7 +464,9 @@ class OfficeWorkflow:
                     writer = PdfWriter()
                     try:
                         for raw_path in step["sources"]:
-                            checked = _path(Path(raw_path).relative_to(self.home).as_posix(), self.home, exists=True, directory=False)
+                            checked = resolve_execution_source(raw_path)
+                            if checked.suffix.casefold() != ".pdf":
+                                raise ValueError("PDF merge source अब PDF नहीं है।")
                             writer.append(str(checked))
                         with destination.open("xb") as out:
                             writer.write(out)
@@ -508,6 +542,10 @@ class OfficeWorkflow:
                 created_output = op not in {"move", "rename"}
                 if not destination.is_file() or destination.stat().st_size > MAX_BYTES:
                     raise RuntimeError("Output verification failed or output exceeds 20 MB.")
+                step_outputs[index] = destination
+                if step.get("source", "").startswith("@step:") and op in {"move", "rename"}:
+                    prior_index = int(step["source"].split(":", 1)[1])
+                    step_outputs[prior_index] = destination
                 results.append({"step": index, "operation": op, "output": str(destination), "verified": True})
             except Exception:
                 if created_output and destination.exists():
