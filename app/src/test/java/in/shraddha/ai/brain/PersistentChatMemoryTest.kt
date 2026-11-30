@@ -37,6 +37,16 @@ class PersistentChatMemoryTest {
         val nextTurn = PersistentChatMemory.mergeRecap(withAnswer, "User", "same request")
         assertEquals(3, nextTurn.lines().size)
     }
+
+    @Test fun restoredRecapIsBoundedAndRejectsSensitiveContent() {
+        assertEquals("User: hello", PersistentChatMemory.validateRestoredRecap("  User: hello  "))
+        listOf("", "x".repeat(12_001), "User: my password is secret", "User: card 12345678").forEach { value ->
+            try {
+                PersistentChatMemory.validateRestoredRecap(value)
+                throw AssertionError("Unsafe restored recap should be rejected")
+            } catch (_: IllegalArgumentException) { }
+        }
+    }
 }
 
 class LocalKnowledgeBaseTest {
