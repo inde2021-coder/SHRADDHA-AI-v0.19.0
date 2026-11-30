@@ -80,11 +80,16 @@ fun CadExportScreen(navController: NavController) {
             if (undo.size > 30) undo.removeAt(0)
             mesh = next
             if (selected == null || createNextAsNewObject) {
+                if (sceneObjects.size >= 256) {
+                    status = "A CAD scene can contain at most 256 objects."
+                    return@onSuccess
+                }
                 val id = "object${objectCounter++}"
                 val item = CadSceneObject(id, next.name.ifBlank { "Object" }, next,
                     parentId = if (createNextAsNewObject) selectedObjectId else null)
                 sceneObjects.add(item)
                 selectedObjectId = id
+                syncObjectTransform(item)
                 createNextAsNewObject = false
             } else {
                 val updated = CadSceneEditor.replaceMesh(
@@ -134,6 +139,7 @@ fun CadExportScreen(navController: NavController) {
                 sceneObjects.clear(); sceneObjects.addAll(scene.objects)
                 selectedObjectId = scene.selectedObjectId
                 mesh = selectedObjectId?.let { selected -> scene.objects.firstOrNull { it.id == selected }?.mesh }
+                selectedObjectId?.let { selected -> scene.objects.firstOrNull { it.id == selected }?.let(::syncObjectTransform) }
                 modelName = mesh?.name ?: "My Model"
                 status = "Object and its children removed."
             }.onFailure { status = it.message ?: "Could not remove object." }
@@ -301,10 +307,16 @@ fun CadExportScreen(navController: NavController) {
                     }
                 }
                 result.onSuccess {
+                    if (sceneObjects.size >= 256) {
+                        status = "A CAD scene can contain at most 256 objects."
+                        return@onSuccess
+                    }
                     undo.clear(); mesh = it
                     val id = "object${objectCounter++}"
-                    sceneObjects.add(CadSceneObject(id, it.name.ifBlank { "Imported Model" }, it))
+                    val imported = CadSceneObject(id, it.name.ifBlank { "Imported Model" }, it)
+                    sceneObjects.add(imported)
                     selectedObjectId = id
+                    syncObjectTransform(imported)
                     modelName = it.name
                     status = "Imported OBJ as object $id: ${it.vertices.size} vertices and ${it.triangles.size} triangles."
                 }
