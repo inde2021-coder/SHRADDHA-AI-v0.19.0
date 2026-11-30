@@ -131,7 +131,7 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
         fields = _fields(str(step.get("instruction", "")))
         recipient, template = fields.get("to", ""), fields.get("template", "")
         language = fields.get("language", "en_US")
-        if (not re.fullmatch(r"\\+?[1-9][0-9]{7,14}", recipient) or
+        if (not re.fullmatch(r"\+?[1-9][0-9]{7,14}", recipient) or
                 not re.fullmatch(r"[a-zA-Z0-9_]{1,128}", template) or
                 not re.fullmatch(r"[a-z]{2}_[A-Z]{2}", language)):
             raise ValueError("WhatsApp template requires to=E.164, template=approved_name and language=en_US")
@@ -169,7 +169,7 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
         opened = webbrowser.open(post_url, new=2, autoraise=True)
         if not opened:
             raise RuntimeError("Could not open the Instagram post in the default browser")
-        print("\\nInstagram post opened. Shraddha will not click Like or automate the Instagram interface.")
+        print("\nInstagram post opened. Shraddha will not click Like or automate the Instagram interface.")
         print("Please inspect the account and post, then click Like yourself if you choose.")
         confirmation = input("After the manual action, type LIKED to confirm, or press Enter to leave unconfirmed: ").strip()
         if confirmation != "LIKED":
