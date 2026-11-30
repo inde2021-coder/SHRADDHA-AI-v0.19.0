@@ -71,4 +71,24 @@ class LocalAiMemoryStoreInstrumentedTest {
             restore(vaultPrefs, vaultSnapshot)
         }
     }
+    @Test fun emptyEncryptedSlotRemainsAuthoritativeAndDoesNotResurrectLegacyNotes() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val legacy = context.getSharedPreferences("shraddha_local_memory", Context.MODE_PRIVATE)
+        val vaultPrefs = context.getSharedPreferences("shraddha_secure_vault", Context.MODE_PRIVATE)
+        val legacySnapshot = legacy.all.toMap()
+        val vaultSnapshot = vaultPrefs.all.toMap()
+        try {
+            assertTrue(SecureMemoryVault(context).saveSlot("local_notes", "").isSuccess)
+            legacy.edit().clear().putString("notes", "stale plaintext").commit()
+
+            assertEquals("", LocalAiMemoryStore(context).load().getOrThrow())
+
+            assertFalse("Stale plaintext must be removed when an encrypted empty slot exists", legacy.contains("notes"))
+            assertTrue(vaultPrefs.contains("slot_local_notes"))
+        } finally {
+            restore(legacy, legacySnapshot)
+            restore(vaultPrefs, vaultSnapshot)
+        }
+    }
+
 }
