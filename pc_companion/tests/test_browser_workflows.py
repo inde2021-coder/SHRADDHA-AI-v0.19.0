@@ -114,5 +114,109 @@ class BrowserWorkflowJournalTests(unittest.TestCase):
             self.assertIsNone(BrowserWorkflowJournal(Path(directory) / "missing.json").load())
 
 
+class _FakeLocator:
+    def __init__(self, text="Visible page text", value="current"):
+        self.text = text
+        self.value = value
+        self.clicked = False
+        self.filled = None
+
+    def inner_text(self, **kwargs):
+        return self.text
+
+    def count(self):
+        return 1
+
+    def click(self):
+        self.clicked = True
+
+    def fill(self, value):
+        self.filled = value
+
+    def input_value(self):
+        return self.value
+
+
+class _FakePage:
+    url = "https://example.com/start"
+
+    def __init__(self):
+        self.body = _FakeLocator("Page heading\\nPublic status: Active")
+        self.label = _FakeLocator(value="Extracted value")
+        self.text = _FakeLocator(text="Search")
+
+    def goto(self, url, **kwargs):
+        self.url = url
+
+    def locator(self, selector):
+        return self.body
+
+    def get_by_label(self, label, exact=True):
+        return self.label
+
+    def get_by_text(self, text, exact=True):
+        return self.text
+
+
+class BrowserWorkflowExecutionTests(unittest.TestCase):
+    @patch("pc_companion.browser_workflows._public_https_url", side_effect=lambda url, hosts: url)
+    def test_ordered_steps_checkpoint_outputs_and_require_local_approval(self, _guard):
+        from pc_companion.browser_workflows import MultiSiteBrowserWorkflow
+        with tempfile.TemporaryDirectory() as directory:
+            journal = BrowserWorkflowJournal(Path(directory) / "run.json")
+            approvals = []
+            runner = MultiSiteBrowserWorkflow(
+                Path(directory) / "profile", journal,
+                lambda summary: approvals.append(summary) or True,
+            )
+            runner._page = _FakePage()
+            plan = {
+                "hosts": ["example.com"],
+                "steps": [
+                    {"op": "navigate", "url": "https://example.com/start"},
+                    {"op": "inspect"},
+                    {"op": "extract", "label": "Reference"},
+                    {"op": "fill", "label": "Search query", "value": "reviewed"},
+                    {"op": "click", "text": "Search"},
+                ],
+            }
+            result = runner.run(plan)
+            self.assertEqual(result.status, "completed")
+            self.assertEqual(result.next_step, 5)
+            self.assertEqual(result.outputs["step_3"], "Extracted value")
+            self.assertEqual(len(approvals), 2)
+            self.assertEqual(journal.load(), result)
+
+    @patch("pc_companion.browser_workflows._public_https_url", side_effect=lambda url, hosts: url)
+    def test_pause_and_resume_starts_at_uncompleted_step(self, _guard):
+        from pc_companion.browser_workflows import MultiSiteBrowserWorkflow
+        with tempfile.TemporaryDirectory() as directory:
+            journal = BrowserWorkflowJournal(Path(directory) / "run.json")
+            page = _FakePage()
+            plan = {
+                "hosts": ["example.com"],
+                "steps": [
+                    {"op": "navigate", "url": "https://example.com/start"},
+                    {"op": "inspect"},
+                    {"op": "click", "text": "Continue"},
+                ],
+            }
+            paused_runner = MultiSiteBrowserWorkflow(
+                Path(directory) / "profile", journal, lambda _summary: False
+            )
+            paused_runner._page = page
+            paused = paused_runner.run(plan)
+            self.assertEqual(paused.status, "paused")
+            self.assertEqual(paused.next_step, 2)
+
+            resumed_runner = MultiSiteBrowserWorkflow(
+                Path(directory) / "profile", journal, lambda _summary: True
+            )
+            resumed_runner._page = page
+            resumed = resumed_runner.run(plan, resume=journal.load())
+            self.assertEqual(resumed.status, "completed")
+            self.assertEqual(resumed.next_step, 3)
+
+
 if __name__ == "__main__":
     unittest.main()
