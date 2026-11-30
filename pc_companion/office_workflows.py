@@ -36,7 +36,7 @@ def _roots(home: Path) -> dict[str, Path]:
 def _path(raw: str, home: Path, *, exists: bool, directory: bool | None = None) -> Path:
     if not isinstance(raw, str) or not raw.strip() or len(raw) > 500:
         raise ValueError("Documents/Downloads/Desktop के अंदर का relative path दें।")
-    value = raw.replace("\\\\", "/").replace("\\", "/").strip()
+    value = raw.replace("\\", "/").replace("\\", "/").strip()
     parts = [p for p in value.split("/") if p]
     if not parts or parts[0].casefold() not in ROOTS or any(p in {".", ".."} or ":" in p for p in parts):
         raise ValueError("Absolute path, network path और path traversal अनुमति-प्राप्त नहीं हैं।")
@@ -137,7 +137,7 @@ class OfficeWorkflow:
                 if needle in name.casefold() and p.suffix.casefold() in {".pdf", ".docx", ".xlsx", ".pptx"}:
                     try:
                         p.resolve(strict=True).relative_to(root)
-                        found.append({"name": name, "path": str(p.relative_to(self.home)).replace("\\\\", "/")})
+                        found.append({"name": name, "path": str(p.relative_to(self.home)).replace("\\", "/")})
                     except (OSError, ValueError):
                         continue
                     if len(found) >= max(1, min(int(limit), 100)):
@@ -243,8 +243,8 @@ class OfficeWorkflow:
             dest = Path(step["destination"])
             # Revalidate paths immediately before every operation.
             if src:
-                src = _path(str(src.relative_to(self.home)).replace("\\\\", "/"), self.home, exists=True, directory=False)
-            dest = _path(str(dest.relative_to(self.home)).replace("\\\\", "/"), self.home, exists=False)
+                src = _path(str(src.relative_to(self.home)).replace("\\", "/"), self.home, exists=True, directory=False)
+            dest = _path(str(dest.relative_to(self.home)).replace("\\", "/"), self.home, exists=False)
             if op == "copy":
                 shutil.copy2(src, dest)
             elif op in {"move", "rename"}:
