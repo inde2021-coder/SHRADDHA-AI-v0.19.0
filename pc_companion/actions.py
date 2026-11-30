@@ -7,13 +7,15 @@ import re
 
 
 _SENSITIVE_WINDOW = re.compile(
-    r"(?i)password|passcode|otp|one[- ]time|pin|cvv|bank|payment|checkout|"
-    r"credential|sign[ -]?in|login|पासवर्ड|ओटीपी|पिन|बैंक|भुगतान"
+    r"(?i)password|passcode|otp|one[- ]time|pin|cvv|bank|payment|checkout|account|card|wallet|"
+    r"credential|sign[ -]?in|login|पासवर्ड|ओटीपी|पिन|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|"
+    r"खाता|खाते|कार्ड|वॉलेट|सुरक्षित|लॉगिन|साइन इन"
 )
 _SENSITIVE_LINE = re.compile(
     r"(?i)password|passcode|otp|one[- ]time|pin|cvv|security code|verification code|"
-    r"recovery phrase|account number|card number|upi|पासवर्ड|ओटीपी|पिन|गुप्त कोड|"
-    r"सत्यापन कोड|खाता संख्या|कार्ड नंबर|यूपीआई"
+    r"recovery phrase|secret key|seed phrase|account number|card number|bank|payment|upi|"
+    r"account|card|wallet|पासवर्ड|ओटीपी|पिन|गुप्त कोड|सत्यापन कोड|खाता संख्या|कार्ड नंबर|"
+    r"यूपीआई|बैंक|बँक|भुगतान|पेमेंट|खाता|खाते|कार्ड|वॉलेट|सुरक्षित"
 )
 _LONG_NUMBER = re.compile(r"(?<!\d)(?:\d[ -]?){4,}(?!\d)")
 _CLICKABLE_TYPES = {"Button", "Hyperlink", "TabItem", "MenuItem", "CheckBox", "RadioButton"}
