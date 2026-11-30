@@ -27,7 +27,8 @@ class MainBrain(
     maxParallelWorkflows: Int = 1,
     private val executeVerified: (OperatorStep, confirmed: Boolean) -> Boolean,
     private val audit: (event: String, outcome: String, detail: String) -> Unit = { _, _, _ -> },
-    context: Context? = null
+    context: Context? = null,
+    private val isExecutionCancelled: () -> Boolean = { false }
 ) {
     private val appContext = context?.applicationContext
     private val actionJournal = appContext?.let(::OperatorActionJournal)
@@ -869,7 +870,7 @@ class MainBrain(
                 scheduler.fail(id, "Operator workflow ended with $status")
                 // A user stop must persist untouched future steps as skipped. Keep any
                 // already completed or uncertain step unchanged so retry protection remains.
-                if (status == WorkflowStatus.CANCELLED) {
+                if (status == WorkflowStatus.CANCELLED || isExecutionCancelled()) {
                     universalCommandJournals[id]?.let { (journal, planId) ->
                         journal.cancelPending(planId)
                     }
