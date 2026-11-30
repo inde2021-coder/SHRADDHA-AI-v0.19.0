@@ -627,6 +627,12 @@ private fun SettingsScreenContent(
                     fontSize = 11.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                 )
+                Text(
+                    "Fallback runs only when your current AI Provider is also selected and configured here, and Allow Online AI is ON.",
+                    color = colors.textSecondary,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
                 listOf("GEMINI", "GROQ", "OPENAI", "CLAUDE", "PERPLEXITY").forEach { provider ->
                     NovaSettingsRow(
                         title = provider,
