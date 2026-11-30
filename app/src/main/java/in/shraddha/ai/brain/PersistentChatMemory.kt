@@ -3,8 +3,8 @@ package `in`.shraddha.ai.brain
 import android.content.Context
 
 /**
- * Opt-in, device-local conversation recap. Content is encrypted by SecureMemoryVault
- * using an Android Keystore AES-GCM key. No cloud sync or external sharing.
+ * Opt-in conversation recap. Local content is encrypted by SecureMemoryVault
+ * using an Android Keystore AES-GCM key; cloud backup requires separate consent and a manual action.
  */
 object PersistentChatMemory {
     private const val PREFS = "nova_prefs"
