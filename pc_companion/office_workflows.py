@@ -279,6 +279,7 @@ class OfficeWorkflow:
             "xlsx_rename_sheet": {"source", "destination", "sheet", "new_name"},
             "xlsx_format_range": {"source", "destination", "sheet", "cell_range", "style"},
             "xlsx_configure_sheet": {"source", "destination", "sheet", "freeze_panes", "auto_filter", "column_widths", "hide_gridlines"},
+            "xlsx_add_chart": {"source", "destination", "sheet", "chart_type", "data_range", "categories_range", "anchor", "title"},
             "pptx_add_slide": {"source", "destination", "title", "body"}, "pptx_create": {"destination", "title", "slides"},
             "pptx_replace_text": {"source", "destination", "find", "replace"},
             "pptx_add_text_box": {"source", "destination", "slide", "text", "left", "top", "width", "height", "font_size", "bold"},
@@ -297,12 +298,12 @@ class OfficeWorkflow:
             step: dict[str, Any] = {"op": op}
             source = None
             source_ref = None
-            if op in {"copy", "move", "rename", "pdf_to_text", "pdf_rotate_pages", "pdf_extract_pages", "docx_append", "docx_replace_text", "docx_format_paragraph", "docx_add_table", "docx_set_page_layout", "xlsx_set_cell", "xlsx_append_row", "xlsx_set_formula", "xlsx_add_sheet", "xlsx_rename_sheet", "xlsx_format_range", "xlsx_configure_sheet", "pptx_add_slide", "pptx_replace_text", "pptx_add_text_box", "pptx_add_table", "pptx_set_notes", "pptx_set_slide_background", "pptx_format_text", "pptx_add_image"}:
+            if op in {"copy", "move", "rename", "pdf_to_text", "pdf_rotate_pages", "pdf_extract_pages", "docx_append", "docx_replace_text", "docx_format_paragraph", "docx_add_table", "docx_set_page_layout", "xlsx_set_cell", "xlsx_append_row", "xlsx_set_formula", "xlsx_add_sheet", "xlsx_rename_sheet", "xlsx_format_range", "xlsx_configure_sheet", "xlsx_add_chart", "pptx_add_slide", "pptx_replace_text", "pptx_add_text_box", "pptx_add_table", "pptx_set_notes", "pptx_set_slide_background", "pptx_format_text", "pptx_add_image"}:
                 source, source_ref = resolve_preview_source(raw["source"], index)
                 expected = {
                     "pdf_to_text": ".pdf", "pdf_rotate_pages": ".pdf", "pdf_extract_pages": ".pdf",
                     "docx_append": ".docx", "docx_replace_text": ".docx", "docx_format_paragraph": ".docx", "docx_add_table": ".docx", "docx_set_page_layout": ".docx",
-                    "xlsx_set_cell": ".xlsx", "xlsx_append_row": ".xlsx", "xlsx_set_formula": ".xlsx", "xlsx_add_sheet": ".xlsx", "xlsx_rename_sheet": ".xlsx", "xlsx_format_range": ".xlsx", "xlsx_configure_sheet": ".xlsx",
+                    "xlsx_set_cell": ".xlsx", "xlsx_append_row": ".xlsx", "xlsx_set_formula": ".xlsx", "xlsx_add_sheet": ".xlsx", "xlsx_rename_sheet": ".xlsx", "xlsx_format_range": ".xlsx", "xlsx_configure_sheet": ".xlsx", "xlsx_add_chart": ".xlsx",
                     "pptx_add_slide": ".pptx", "pptx_replace_text": ".pptx", "pptx_add_text_box": ".pptx", "pptx_add_table": ".pptx", "pptx_set_notes": ".pptx", "pptx_format_text": ".pptx", "pptx_add_image": ".pptx",
                 }.get(op)
                 if expected and source.suffix.casefold() != expected:
@@ -448,6 +449,14 @@ class OfficeWorkflow:
                 if any(not isinstance(row, list) or not 1 <= len(row) <= 30 or any(not isinstance(v, (str, int, float, bool, type(None))) for v in row) for row in rows):
                     raise ValueError("Excel sheet rows में 1–30 scalar values प्रति row दें।")
                 step.update(sheet=sheet, rows=rows)
+            elif op == "xlsx_add_chart":
+                import re
+                sheet, chart_type = raw["sheet"], raw["chart_type"]
+                data_range, categories_range, anchor, title = raw["data_range"], raw["categories_range"], raw["anchor"], raw["title"]
+                range_pattern = r"\\$?[A-Z]{1,3}\\$?[1-9][0-9]{0,6}:\\$?[A-Z]{1,3}\\$?[1-9][0-9]{0,6}"
+                if not isinstance(sheet, str) or not sheet or len(sheet) > 31 or chart_type not in {"bar", "line"} or not isinstance(data_range, str) or not re.fullmatch(range_pattern, data_range.upper()) or not isinstance(categories_range, str) or not re.fullmatch(range_pattern, categories_range.upper()) or not isinstance(anchor, str) or not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,6}", anchor.upper()) or not isinstance(title, str) or len(title) > 200:
+                    raise ValueError("Excel chart type, range, anchor या title अमान्य है।")
+                step.update(sheet=sheet, chart_type=chart_type, data_range=data_range.upper(), categories_range=categories_range.upper(), anchor=anchor.upper(), title=title)
             elif op == "xlsx_configure_sheet":
                 sheet = raw["sheet"]
                 freeze_panes = raw.get("freeze_panes", "")
@@ -697,7 +706,7 @@ class OfficeWorkflow:
                                         if step["find"] in paragraph.text:
                                             _replace_paragraph_text_preserving_runs(paragraph, step["find"], step["replace"])
                     doc.save(str(destination))
-                elif op in {"xlsx_set_cell", "xlsx_append_row", "xlsx_set_formula", "xlsx_add_sheet", "xlsx_rename_sheet", "xlsx_format_range", "xlsx_configure_sheet"}:
+                elif op in {"xlsx_set_cell", "xlsx_append_row", "xlsx_set_formula", "xlsx_add_sheet", "xlsx_rename_sheet", "xlsx_format_range", "xlsx_configure_sheet", "xlsx_add_chart"}:
                     from openpyxl import load_workbook
                     from openpyxl.styles import Alignment, Font, PatternFill
                     book = load_workbook(source)
@@ -718,6 +727,13 @@ class OfficeWorkflow:
                                 sheet[step["cell"]] = step["formula"]
                             elif op == "xlsx_append_row":
                                 sheet.append(step["values"])
+                            elif op == "xlsx_add_chart":
+                                from openpyxl.chart import BarChart, LineChart, Reference
+                                chart = BarChart() if step["chart_type"] == "bar" else LineChart()
+                                chart.title = step["title"]
+                                chart.add_data(Reference(sheet, range_string=f"'{step['sheet']}'!{step['data_range']}"), titles_from_data=True)
+                                chart.set_categories(Reference(sheet, range_string=f"'{step['sheet']}'!{step['categories_range']}"))
+                                sheet.add_chart(chart, step["anchor"])
                             elif op == "xlsx_configure_sheet":
                                 if step["freeze_panes"]:
                                     sheet.freeze_panes = step["freeze_panes"]
