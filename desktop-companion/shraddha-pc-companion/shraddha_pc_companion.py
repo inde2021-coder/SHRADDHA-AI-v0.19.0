@@ -1497,6 +1497,7 @@ async def run_once(args) -> None:
                     accepted = await asyncio.to_thread(confirm, summary + "\\n\\nAccept this task handoff? No task will execute automatically.")
                     workflow_status = "NOT_PROVIDED"
                     workflow_note = "Reviewed and accepted" if accepted else "Declined by PC user"
+                    workflow_id = ""
                     brain_envelope = task.get("brainEnvelope")
                     if accepted and brain_envelope is not None:
                         try:
@@ -1504,6 +1505,7 @@ async def run_once(args) -> None:
                             if envelope.source_platform != "ANDROID":
                                 raise ValueError("Only authenticated Android-origin Brain plans are accepted here")
                             workflow = get_brain_workflow()
+                            workflow_id = envelope.request_id
                             snapshot = workflow.submit(envelope)
                             workflow_status = str(snapshot.get("status", "UNKNOWN"))
                             if workflow_status == "PLANNED":
@@ -1557,7 +1559,8 @@ async def run_once(args) -> None:
                     await send_e2e_message(
                         ws, peer_keys, session_id, device_id, sender_id,
                         "task_handoff_response", task_id,
-                        {"accepted": bool(accepted), "note": workflow_note, "workflowStatus": workflow_status}
+                        {"accepted": bool(accepted), "note": workflow_note, "workflowStatus": workflow_status,
+                         "workflowId": workflow_id}
                     )
                     print("Task handoff", "accepted" if accepted else "declined", "by local PC user.", workflow_status)
                 elif kind == "task_handoff_response":
@@ -1567,6 +1570,69 @@ async def run_once(args) -> None:
                     accepted = message.get("accepted") is True
                     print("Android task handoff response:", "accepted" if accepted else "declined",
                           str(message.get("note", ""))[:300])
+                elif kind == "brain_workflow_control":
+                    if not encrypted_transport:
+                        print("Blocked plaintext Independent Brain control; E2E encryption is mandatory.")
+                        continue
+                    payload = message.get("payload", {})
+                    workflow_id = str(payload.get("workflowId", "")) if isinstance(payload, dict) else ""
+                    action = str(payload.get("action", "")) if isinstance(payload, dict) else ""
+                    expires_at = payload.get("expiresAt") if isinstance(payload, dict) else None
+                    step_ids = payload.get("stepIds", []) if isinstance(payload, dict) else []
+                    if (not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", workflow_id) or
+                        action not in {"START", "APPROVE", "PAUSE", "RESUME", "STOP", "RECONCILE", "RESUME_AFTER_REVIEW", "INSPECT"} or
+                        not isinstance(expires_at, (int, float)) or isinstance(expires_at, bool) or
+                        not time.time() * 1000 < expires_at <= time.time() * 1000 + 5 * 60_000 or
+                        not isinstance(step_ids, list) or len(step_ids) > 100 or
+                        any(not isinstance(step_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", step_id) for step_id in step_ids)):
+                        print("Rejected expired or malformed Independent Brain control.")
+                        continue
+                    try:
+                        workflow = get_brain_workflow()
+                        prompt = "Paired Android device requested workflow action " + action + ".\\nWorkflow: " + workflow_id
+                        if step_ids:
+                            prompt += "\\nExact steps: " + ", ".join(step_ids)
+                        if action == "RECONCILE":
+                            prompt += "\\nThe PC user must inspect the target and provide evidence in the local companion; remote completion claims are not accepted."
+                            print(prompt)
+                            await asyncio.to_thread(confirm, prompt + "\\nA remote reconciliation request cannot supply trusted target-side evidence. Keep workflow in manual review.")
+                            control_result = {"status": "NEEDS_REVIEW", "message": "Remote reconciliation is not accepted without local target-side evidence."}
+                        else:
+                            approved = await asyncio.to_thread(confirm, prompt + "\\nAllow this workflow state change? No external action is executed by this approval.")
+                            if not approved:
+                                control_result = {"status": "DECLINED", "message": "Local Windows user declined the workflow control request."}
+                            elif action == "START":
+                                control_result = workflow.start(workflow_id)
+                            elif action == "APPROVE":
+                                control_result = workflow.approve(workflow_id, set(step_ids), explicit=True)
+                            elif action == "PAUSE":
+                                control_result = workflow.pause(workflow_id)
+                            elif action == "RESUME":
+                                control_result = workflow.resume(workflow_id)
+                            elif action == "STOP":
+                                control_result = workflow.stop(workflow_id)
+                            elif action == "RESUME_AFTER_REVIEW":
+                                control_result = workflow.resume_after_review(workflow_id, explicit=True)
+                            else:
+                                data = workflow.store.read()
+                                control_result = workflow.snapshot(workflow._get(data, workflow_id))
+                        if isinstance(control_result, dict):
+                            control_status = str(control_result.get("status", "UPDATED"))
+                        else:
+                            control_status = "UPDATED"
+                        await send_e2e_message(
+                            ws, peer_keys, session_id, device_id, str(message.get("fromDeviceId", "")),
+                            "brain_workflow_control_response", str(message.get("requestId", "")),
+                            {"workflowId": workflow_id, "action": action, "status": control_status,
+                             "result": str(control_result)[:1200]}
+                        )
+                    except Exception as exc:
+                        await send_e2e_message(
+                            ws, peer_keys, session_id, device_id, str(message.get("fromDeviceId", "")),
+                            "brain_workflow_control_response", str(message.get("requestId", "")),
+                            {"workflowId": workflow_id, "action": action, "status": "ERROR",
+                             "message": str(exc)[:500]}
+                        )
                 elif kind == "data_share_request":
                     requester_id = str(message.get("fromDeviceId", ""))
                     category = str(message.get("category", ""))
