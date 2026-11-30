@@ -9,9 +9,10 @@ except ImportError:
     from office_workflows import OfficeWorkflow
 
 class OfficeWorkflowWindow:
-    def __init__(self, parent, initial_plan=None, on_result=None, initial_recovery_id=None, initial_recovery_list=False, on_progress=None):
+    def __init__(self, parent, initial_plan=None, on_result=None, initial_recovery_id=None, initial_recovery_list=False, on_progress=None, on_recovery_preview=None):
         self.on_result = on_result
         self.on_progress = on_progress
+        self.on_recovery_preview = on_recovery_preview
         self.initial_recovery_id = initial_recovery_id
         self.initial_recovery_list = bool(initial_recovery_list)
         self.result_sent = False
@@ -199,6 +200,24 @@ class OfficeWorkflowWindow:
                     result = self.engine.prepare_resume(item["recovery_id"], retry_interrupted_step=retry)
                     self.pending_resume_info = {"recovery_id": result["recovery_id"], "completed_steps": result["completed_steps"], "total_steps": result.get("total_steps", 0)}
                     self.pending_id = result["approval_id"]
+                    if callable(self.on_recovery_preview):
+                        total = result.get("total_steps", 0)
+                        completed = result.get("completed_steps", 0)
+                        next_operation = item.get("next_operation") or ""
+                        safe_operation = next_operation if isinstance(next_operation, str) and __import__("re").fullmatch(r"[a-z0-9_]{1,48}", next_operation) else ""
+                        try:
+                            self.on_recovery_preview({
+                                "recovery_id": str(result.get("recovery_id", ""))[:64],
+                                "state": str(item.get("state", ""))[:24],
+                                "completed_steps": completed if type(completed) is int and 0 <= completed <= 30 else 0,
+                                "total_steps": total if type(total) is int and 0 <= total <= 30 else 0,
+                                "remaining_steps": max(0, total - completed) if type(total) is int and type(completed) is int and 0 <= completed <= total <= 30 else 0,
+                                "next_operation": safe_operation,
+                                "requires_inspection": item.get("requires_inspection") is True,
+                                "execution_approved": False,
+                            })
+                        except Exception:
+                            self.status.set("Preview local PC पर तैयार है; Android को metadata भेजना असफल रहा।")
                     self.show(result)
                     self.execute_button.configure(state="normal")
                     self.status.set("Recovery preview तैयार है। केवल शेष steps चलेंगे; PC पर फिर से approval आवश्यक है।")
