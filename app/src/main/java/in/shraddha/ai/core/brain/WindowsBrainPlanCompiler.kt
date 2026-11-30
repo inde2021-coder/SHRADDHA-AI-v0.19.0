@@ -252,7 +252,7 @@ object WindowsBrainPlanCompiler {
                     listOf(Draft("office.word.read", "path=$path", "Word document text and SHA-256 returned."))
                 (lower.contains("write") || lower.contains("create") || lower.contains("लिखो") || lower.contains("बनाओ")) &&
                 !listOf("do not write", "don't write", "मत लिखो", "न लिखें").any(lower::contains) -> {
-                    val body = afterMarker(text, listOf("content:", "content=", "सामग्री:")) ?: return null
+                    val body = officeBlock(text, listOf("content:", "content=", "सामग्री:")) ?: return null
                     val overwrite = if (field(text, "overwrite") == "yes") "\noverwrite=yes" else ""
                     val steps = mutableListOf(Draft("office.word.write", "path=$path$overwrite\ncontent:\n$body", "Word document saved and SHA-256 returned."))
                     if (shouldReadAfter) steps += Draft("office.word.read", "path=$path", "Written Word document text and digest returned.")
@@ -277,7 +277,7 @@ object WindowsBrainPlanCompiler {
                     if (sheet == null) null else listOf(Draft("office.excel.read", "path=$path\nsheet=$sheet\nrange=${range ?: "A1:Z50"}", "Excel values/formulas and workbook digest returned."))
                 lower.contains("write") || lower.contains("update") || lower.contains("formula") || lower.contains("लिखो") -> {
                     if (sheet == null || range == null) return null
-                    val values = afterMarker(text, listOf("values:", "values=", "मान:")) ?: return null
+                    val values = officeBlock(text, listOf("values:", "values=", "मान:")) ?: return null
                     val steps = mutableListOf(Draft("office.excel.write", "path=$path\nsheet=$sheet\nrange=$range\nvalues:\n$values", "Excel cell/formula update saved and workbook digest returned."))
                     if (shouldReadAfter) steps += Draft("office.excel.read", "path=$path\nsheet=$sheet\nrange=$range", "Written Excel values/formulas and digest returned.")
                     steps
@@ -293,7 +293,7 @@ object WindowsBrainPlanCompiler {
                     listOf(Draft("office.powerpoint.read", "path=$path", "PowerPoint slide text and presentation digest returned."))
                 lower.contains("slide") || lower.contains("स्लाइड") || lower.contains("add") || lower.contains("जोड़") -> {
                     val title = field(text, "title") ?: return null
-                    val body = afterMarker(text, listOf("body:", "body=", "विवरण:")) ?: return null
+                    val body = officeBlock(text, listOf("body:", "body=", "विवरण:")) ?: return null
                     val layout = field(text, "layout")
                     if (layout != null) {
                         val steps = mutableListOf(Draft("office.powerpoint.add_layout_slide", "path=$path\ntitle=$title\nlayout=$layout\nbody:\n$body", "PowerPoint layout slide saved and presentation digest returned."))
@@ -358,6 +358,18 @@ object WindowsBrainPlanCompiler {
             }
             else -> null
         }
+    }
+
+    /**
+     * Office content blocks may be followed by a workflow instruction. Keep that
+     * instruction out of the document/cell/slide payload while preserving body text.
+     */
+    private fun officeBlock(text: String, markers: List<String>): String? {
+        val raw = afterMarker(text, markers) ?: return null
+        val stop = Regex(
+            "(?im)\\n?\\s*(?:and\\s+then\\s+read|then\\s+read|फिर\\s+पढ़ो|और\\s+पढ़ो)\\s*$"
+        )
+        return raw.replace(stop, "").trimEnd().takeIf { it.isNotBlank() }
     }
 
     private fun field(text: String, name: String): String? =
