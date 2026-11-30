@@ -45,6 +45,16 @@ object CadSceneEditor {
             .also { CadSceneProjectCodec.validate(it).getOrThrow() }
     }
 
+    fun setTransform(scene: CadScene, id: String, transform: CadObjectTransform): Result<CadScene> = mutate(scene) {
+        val item = requireObject(scene, id)
+        require(!item.locked) { "Unlock this CAD object before changing its transform." }
+        val next = scene.copy(objects = scene.objects.map {
+            if (it.id == id) it.copy(transform = transform) else it
+        })
+        CadSceneProjectCodec.validate(next).getOrThrow()
+        next
+    }
+
     fun setVisible(scene: CadScene, id: String, visible: Boolean): Result<CadScene> = mutate(scene) {
         requireObject(scene, id)
         scene.copy(objects = scene.objects.map { if (it.id == id) it.copy(visible = visible) else it })
