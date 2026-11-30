@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Mapping
 from urllib.parse import urlparse
 
-from independent_brain_dispatch import AdapterResult, CapabilityNotConfigured, WindowsCapabilityDispatcher
+from independent_brain_dispatch import AdapterResult, CapabilityNotConfigured, StepDeclined, WindowsCapabilityDispatcher
 
 
 _ALLOWED_EXTENSIONS = {
@@ -337,7 +337,7 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
                         return AdapterResult("Instagram post was already liked; no action was performed",
                                              f"url={page.url[:500]}; operator_confirmed=already_liked", True)
                     if answer != "LIKED":
-                        raise RuntimeError("Instagram Like was not confirmed by the Windows operator; no automated action was taken")
+                        raise StepDeclined("Instagram Like was not confirmed by the Windows operator; no action was performed by Shraddha.")
                     return AdapterResult("Windows operator manually confirmed the Instagram Like",
                                          f"url={page.url[:500]}; operator_confirmed=LIKED", True)
                 target = fields.get("target", "")
