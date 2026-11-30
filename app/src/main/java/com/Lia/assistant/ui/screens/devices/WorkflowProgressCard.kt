@@ -69,7 +69,7 @@ fun WorkflowProgressCard(
         }
         val isBrowserWorkflow = snapshot.workflowId == "browser-run"
         if (snapshot.recoverable && isBrowserWorkflow) {
-            Text("Browser recovery checkpoint is saved on Windows. Repeat the same browser workflow request to reopen it; inspect the current page and approve each action locally.",
+            Text("Browser recovery checkpoint is saved on Windows. Android shows progress only; repeat the same browser workflow request to reopen it, inspect the current page and approve each action locally.",
                 color = Color(0xFFFFB86B), fontSize = 10.sp)
         } else if (snapshot.recoverable) {
             Text("Recovery checkpoint available on Windows. Resume requires a fresh Windows preview and local approval.",
