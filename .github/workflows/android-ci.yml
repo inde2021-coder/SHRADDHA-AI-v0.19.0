@@ -8,8 +8,28 @@ env:
 on:
   push:
     branches:
-      - feature/complete-pending-shraddha-features
+      - main
+      - "feature/**"
+      - "feat/**"
+      - "fix/**"
       - integration/shraddha-complete-coding-v2
+      - feature/complete-pending-shraddha-features
+    paths:
+      - "app/**"
+      - "pc_companion/**"
+      - "backend/**"
+      - "firebase/**"
+      - "firebase.json"
+      - "voice-engine/**"
+      - "desktop-companion/**"
+      - "reference/lia-app-recording/**"
+      - "scripts/create_reference_storyboard.py"
+      - "render.yaml"
+      - ".github/workflows/android-ci.yml"
+      - ".github/workflows/pc-hardware-agent-ci.yml"
+  pull_request:
+    branches:
+      - main
     paths:
       - "app/**"
       - "pc_companion/**"
@@ -49,7 +69,7 @@ jobs:
       - uses: dorny/paths-filter@v3
         id: filter
         with:
-          base: ${{ github.event.before }}
+          base: ${{ github.event.before || github.event.pull_request.base.sha }}
           filters: |
             android:
               - 'app/**'
@@ -122,7 +142,7 @@ jobs:
 
   android-emulator:
     name: Android emulator instrumentation and launch validation
-    if: needs.changes.outputs.validation == 'true'
+    if: needs.changes.outputs.validation == 'true' || needs.changes.outputs.android == 'true'
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 45
