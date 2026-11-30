@@ -30,6 +30,28 @@ class RemoteActionReplayGuardInstrumentedTest {
     }
 
     @Test
+    fun legacyV1ReceiptsStillBlockReplayAfterUpgrade() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("shraddha_remote_action_replay", Context.MODE_PRIVATE)
+        val oldV1 = prefs.getString("claims_v1", null)
+        val oldV2 = prefs.getString("claims_v2", null)
+        try {
+            prefs.edit()
+                .putString("claims_v1", """[{"peer":"peer-upgrade","action":"action_legacy_1234","at":1770000000000}]""")
+                .putString("claims_v2", "[]")
+                .commit()
+            val guard = RemoteActionReplayGuard()
+            assertFalse(guard.claimPersisted(context, "peer-upgrade", "action_legacy_1234", fingerprint))
+            assertTrue(guard.claimPersisted(context, "peer-upgrade", "action_new_123456", fingerprint))
+        } finally {
+            val editor = prefs.edit()
+            if (oldV1 == null) editor.remove("claims_v1") else editor.putString("claims_v1", oldV1)
+            if (oldV2 == null) editor.remove("claims_v2") else editor.putString("claims_v2", oldV2)
+            editor.commit()
+        }
+    }
+
+    @Test
     fun sameKeyEpochRejectsReplayRegardlessOfElapsedTime() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("shraddha_remote_action_replay", Context.MODE_PRIVATE)
