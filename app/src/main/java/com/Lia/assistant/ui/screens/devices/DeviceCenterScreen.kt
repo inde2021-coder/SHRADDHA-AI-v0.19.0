@@ -113,6 +113,7 @@ fun DeviceCenterScreen(navController: NavController) {
     var workflowLastResult by remember { mutableStateOf("") }
     var workflowPendingApprovalIds by remember { mutableStateOf(emptyList<String>()) }
     var workflowReviewStepIds by remember { mutableStateOf(emptyList<String>()) }
+    var workflowNotExecutedStepIds by remember { mutableStateOf(emptyList<String>()) }
     var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
 
     LaunchedEffect(context) {
@@ -129,6 +130,9 @@ fun DeviceCenterScreen(navController: NavController) {
                 } ?: emptyList()
                 workflowReviewStepIds = snapshot.optJSONArray("review_steps")?.let { array ->
                     (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
+                } ?: emptyList()
+                workflowNotExecutedStepIds = snapshot.optJSONArray("not_executed_steps")?.let { array ->
+                    (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
                 } ?: emptyList()
                 val ready = snapshot.optJSONObject("ready_step")?.optString("id").orEmpty()
                 val results = snapshot.optJSONArray("step_results")
@@ -220,6 +224,9 @@ fun DeviceCenterScreen(navController: NavController) {
                             workflowReviewStepIds = snapshot.optJSONArray("review_steps")?.let { array ->
                                 (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
                             } ?: emptyList()
+                workflowNotExecutedStepIds = snapshot.optJSONArray("not_executed_steps")?.let { array ->
+                    (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
+                } ?: emptyList()
                             val results = snapshot.optJSONArray("step_results")
                             val last = results?.optJSONObject((results.length() - 1).coerceAtLeast(0))
                             workflowLastResult = last?.let {
@@ -251,6 +258,9 @@ fun DeviceCenterScreen(navController: NavController) {
                             workflowReviewStepIds = snapshot.optJSONArray("review_steps")?.let { array ->
                                 (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
                             } ?: emptyList()
+                workflowNotExecutedStepIds = snapshot.optJSONArray("not_executed_steps")?.let { array ->
+                    (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
+                } ?: emptyList()
                             val results = snapshot.optJSONArray("step_results")
                             val last = results?.optJSONObject((results.length() - 1).coerceAtLeast(0))
                             workflowLastResult = last?.let {
