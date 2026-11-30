@@ -48,7 +48,23 @@ object PcCommandInterpreter {
         val naturalClick = Regex("^(.+?)\\s+(?:button\\s+dabao|par\\s+click\\s+karo|दबाओ|पर\\s+क्लिक\\s+करो)$", RegexOption.IGNORE_CASE).find(command)
         val naturalVolume = Regex("^(?:volume|आवाज़|आवाज)\\s+(\\d{1,3})\\s+(?:kar\\s+do|कर\\s+दो)$", RegexOption.IGNORE_CASE).find(command)
         val naturalBrightness = Regex("^(?:brightness|चमक)\\s+(\\d{1,3})\\s+(?:kar\\s+do|कर\\s+दो)$", RegexOption.IGNORE_CASE).find(command)
+        val windowsFileWorkflow = Regex("^(?:windows file workflow|file workflow|फाइल का काम|फ़ाइल का काम)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)
+        val directWindowsFileCommand = Regex(
+            "^(?:read file|read document|inspect document|create file|write file|create folder|make folder|copy file|move file|rename file|फाइल पढ़ो|फ़ाइल पढ़ो|दस्तावेज पढ़ो|दस्तावेज़ पढ़ो|फाइल बनाओ|फ़ाइल बनाओ|फोल्डर बनाओ|फ़ोल्डर बनाओ|कॉपी करो|कॉपी|फाइल का नाम बदलो|फ़ाइल का नाम बदलो)\\s+(.+)$",
+            RegexOption.IGNORE_CASE
+        ).find(command) ?: Regex(
+            "^(?:read|inspect)\\s+(.+\\.(?:txt|md|csv|json|log|pdf|docx|xlsx))$",
+            RegexOption.IGNORE_CASE
+        ).find(command)
         when {
+            windowsFileWorkflow != null || directWindowsFileCommand != null -> {
+                val instruction = (windowsFileWorkflow?.groupValues?.get(1) ?: command).trim()
+                require(instruction.length in 1..1200 && !secretPattern.containsMatchIn(instruction)) {
+                    "File workflow command में credential/OTP/PIN या असुरक्षित content है, या command बहुत लंबी है।"
+                }
+                JSONObject().put("kind", "windows_file_workflow").put("command", instruction)
+            }
+
             workflowMatch -> JSONObject().put("kind", "akkps_workflow").put("operation", "inspect_map")
             workflowVerify -> JSONObject().put("kind", "akkps_workflow").put("operation", "verify_map_layers")
             awdAdd != null || awdAddNatural != null -> {
