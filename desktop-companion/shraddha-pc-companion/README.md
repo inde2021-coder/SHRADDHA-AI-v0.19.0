@@ -23,6 +23,7 @@ py -m pip install -r requirements.txt
 
 | PC feature | Install command |
 |---|---|
+| Browser automation (Edge persistent profile) | `py -m pip install -r requirements-browser.txt; py -m playwright install msedge` |
 | Mouse/keyboard/app control | `py -m pip install -r requirements-control.txt` |
 | Active-window screenshot, OCR और screen share | `py -m pip install -r requirements-vision.txt` |
 | Clipboard transfer | `py -m pip install -r requirements-clipboard.txt` |
@@ -231,7 +232,11 @@ The Windows Independent Brain dispatcher now registers these typed adapters (the
 
 | Capability | Instruction fields | Effect |
 |---|---|---|
-| `browser.open_url` | `url=https://...` | Opens an HTTPS page in the Windows default browser; it does not submit forms or bypass sign-in |
+| `browser.open_url` | `url=https://...` | Opens an HTTPS page in the Windows default browser |
+| `browser.read_page` | `url=https://...` | Reads bounded visible page text from the dedicated Edge profile |
+| `browser.click_text` | `url=https://...`, `target=exact visible text` | Clicks one uniquely matching visible text element |
+| `browser.fill_field` | `url=https://...`, `target=exact field label`, `value=...` | Fills one labelled field; this standalone step is not submitted |
+| `browser.submit_form` | `url=https://...`, `target=exact field label`, `value=...`, `submit=exact button label` | Fills one field and submits one uniquely labelled button in the same confirmed step |
 | `windows.files.list` | `path=relative-folder` | Lists up to 100 entries under the explicitly configured `--file-root` |
 | `windows.files.read` | `path=relative-file` | Reads a bounded text/code file and returns a digest plus preview |
 | `windows.files.search` | `path=relative-folder`, `query=text` | Searches bounded text/code files under the approved root |
@@ -257,4 +262,4 @@ The access tokens must be issued by the official provider and have the required 
 
 **Important platform limits:** the official Instagram Graph API does not provide a general-purpose Like action for arbitrary posts. Shraddha does not simulate likes through scraped browser sessions. Commenting is subject to Meta's media ownership and permission rules. WhatsApp API acceptance is not a delivery receipt; delivery status webhooks are a separate integration. Microsoft Graph `sendMail` acceptance is not proof the recipient read the email.
 
-Browser navigation is implemented, but authenticated multi-page form workflows, arbitrary downloads/uploads, Office document editing and browser DOM automation are not yet implemented by these Brain adapters. Existing companion file-preview/write actions remain separate and still require the paired-device grant plus local confirmation. Do not describe these boundaries as full browser/Office automation until those adapters and end-to-end checks are complete.
+Browser operations use a dedicated Shraddha Edge profile under the current Windows user's Local AppData; sign in to websites manually in that profile first. The profile persists cookies between adapter calls. Every navigation, page read, exact-text click, field fill, and form submission is a separate workflow step with a separate Windows confirmation. Form submission combines one exact field and one exact button in one step because the browser page is reopened for each operation. The automation refuses non-HTTPS URLs and blocks page titles/URLs that look like sign-in, payment, banking or credential screens. It does not solve CAPTCHAs, bypass MFA, extract browser cookies, or run arbitrary page JavaScript. Multi-field complex forms, file upload/download flows and Office document editing still need dedicated adapters.
