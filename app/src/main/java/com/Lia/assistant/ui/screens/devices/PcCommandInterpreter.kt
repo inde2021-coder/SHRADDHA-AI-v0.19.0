@@ -6,6 +6,32 @@ import org.json.JSONObject
 object PcCommandInterpreter {
     private val secretPattern = Regex("(?i)\\b(password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|security code|verification code|captcha|secret key|recovery phrase)\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी")
 
+    /**
+     * Parse a short Windows workflow into individually allow-listed actions.
+     * The caller must await each authenticated result before dispatching the next step.
+     */
+    fun parsePlan(input: String, maxSteps: Int = 8): Result<List<JSONObject>> = runCatching {
+        val raw = input.trim()
+        require(raw.isNotBlank()) { "पहले PC command लिखें या बोलें।" }
+        require(raw.length <= 8500) { "Workflow command बहुत लंबा है।" }
+        require(maxSteps in 1..8) { "Workflow में अधिकतम 8 चरण हो सकते हैं।" }
+        val parts = Regex(
+            "\\s*(?:\\band\\s+then\\b|\\bthen\\b|;|और फिर|इसके बाद|फिर)\\s*",
+            RegexOption.IGNORE_CASE
+        ).split(raw)
+        require(parts.size in 1..maxSteps && parts.all { it.isNotBlank() }) {
+            "PC workflow में 1 से $maxSteps स्पष्ट चरण दें।"
+        }
+        val actions = parts.map { part ->
+            parse(part).getOrElse { throw IllegalArgumentException(it.message ?: "PC command समझ नहीं आया।") }
+        }
+        val fingerprints = actions.map { it.toString() }
+        require(fingerprints.size == fingerprints.toSet().size) {
+            "एक ही PC action दोहराया गया है; duplicate side effect रोक दिया गया।"
+        }
+        actions
+    }
+
     fun parse(input: String): Result<JSONObject> = runCatching {
         val rawCommand = input.trim()
         val command = rawCommand.replace(Regex("\\s+"), " ")
