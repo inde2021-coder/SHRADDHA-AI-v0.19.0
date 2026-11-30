@@ -9,8 +9,9 @@ except ImportError:
     from office_workflows import OfficeWorkflow
 
 class OfficeWorkflowWindow:
-    def __init__(self, parent, initial_plan=None, on_result=None, initial_recovery_id=None, initial_recovery_list=False):
+    def __init__(self, parent, initial_plan=None, on_result=None, initial_recovery_id=None, initial_recovery_list=False, on_progress=None):
         self.on_result = on_result
+        self.on_progress = on_progress
         self.initial_recovery_id = initial_recovery_id
         self.initial_recovery_list = bool(initial_recovery_list)
         self.result_sent = False
@@ -81,6 +82,14 @@ class OfficeWorkflowWindow:
                 self.on_result(payload)
             except Exception as exc:
                 self.status.set("Android result callback failed: " + str(exc)[:160])
+
+    def _notify_progress(self, event, payload):
+        if callable(self.on_progress):
+            try:
+                self.on_progress(event, payload)
+            except Exception:
+                # Progress delivery is best-effort and must not block local work.
+                pass
     def search(self):
         try:
             result=self.engine.search(self.folder.get(),self.query.get()); self.show(result)
@@ -222,7 +231,7 @@ class OfficeWorkflowWindow:
             return
         token,self.pending_id=self.pending_id,None; self.execute_button.configure(state="disabled")
         try:
-            result=self.engine.execute_approved(token,approved=True); self.show(result)
+            result=self.engine.execute_approved(token,approved=True,progress_callback=self._notify_progress); self.show(result)
             self.status.set(f"पूरा: {result['completed_steps']} steps; output files verify हुईं।")
             self._notify_result({"status": "completed", "completed_steps": result["completed_steps"],
                                  "total_steps": result.get("total_steps", result["completed_steps"]),
