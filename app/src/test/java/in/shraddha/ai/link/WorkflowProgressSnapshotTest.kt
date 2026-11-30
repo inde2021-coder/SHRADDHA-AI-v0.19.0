@@ -46,6 +46,37 @@ class WorkflowProgressSnapshotTest {
         assertTrue(newerRevision.supersedes(newer))
     }
 
+
+    @Test fun persistedSnapshotRoundTripsAndSanitizesOutputNames() {
+        val snapshot = WorkflowProgressSnapshot(
+            runId = "d".repeat(64), workflowId = "office-run", revision = 12,
+            event = "STEP_RESULT", status = "running", completedSteps = 2,
+            totalSteps = 5, remainingSteps = 3, activeStep = null, nextStep = 3,
+            recoverable = false,
+            outputNames = listOf("C:\\Users\\Demo\\report.xlsx", "notes\\u0000.txt"),
+            updatedAtMillis = 1_800_000_000_000L
+        )
+        val restored = WorkflowProgressSnapshot.fromJson(snapshot.toJson())
+        assertEquals(snapshot.copy(outputNames = listOf("report.xlsx", "notes.txt")), restored)
+    }
+
+    @Test fun persistedSnapshotRejectsInvalidIdentityAndCounters() {
+        val valid = WorkflowProgressSnapshot(
+            runId = "e".repeat(64), workflowId = "office-run", revision = 0,
+            event = "PLAN_SNAPSHOT", status = "queued", completedSteps = 0,
+            totalSteps = 2, remainingSteps = 2, activeStep = null, nextStep = 1,
+            recoverable = false, outputNames = emptyList(), updatedAtMillis = 1_800_000_000_000L
+        ).toJson()
+        val invalid = org.json.JSONObject(valid.toString()).put("completedSteps", 3)
+        var rejected = false
+        try {
+            WorkflowProgressSnapshot.fromJson(invalid)
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+        assertTrue(rejected)
+    }
+
     @Test fun clampsInvalidCountersAndDoesNotExposeUnapprovedStatus() {
         val envelope = WorkflowSyncEnvelope.create("b".repeat(64), "office-run", 1,
             WorkflowSyncEnvelope.Event.PLAN_SNAPSHOT,
