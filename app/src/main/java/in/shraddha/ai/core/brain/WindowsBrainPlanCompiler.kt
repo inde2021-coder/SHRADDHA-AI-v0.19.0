@@ -41,6 +41,9 @@ object WindowsBrainPlanCompiler {
         })
 
         if (drafts.isEmpty()) return Result(null, "निर्देश अधूरा है। कृपया प्राप्तकर्ता, URL, लक्ष्य या फाइल पथ स्पष्ट करें।")
+        if (drafts.any { it.instruction.length > 2_000 || it.outcome.length > 1_000 }) {
+            return Result(null, "इस सुरक्षित Android–Windows handoff में हर step instruction 2,000 और expected result 1,000 अक्षरों तक सीमित है। कृपया सामग्री को छोटे, अलग-अलग approved steps में बाँटें।")
+        }
         val steps = drafts.mapIndexed { index, draft ->
             val stepId = sha256(source.id + "|" + draft.capability + "|" + index).take(20)
             TaskStep(
