@@ -106,3 +106,59 @@ def find_user_files(name, home=None, limit=30):
                     if len(found) >= limit:
                         return found
     return found
+
+
+def copy_or_move_user_file(source, destination, move=False, home=None):
+    """Copy or move one file between approved user folders without overwriting."""
+    import shutil
+    from pathlib import PurePosixPath
+    if type(move) is not bool:
+        raise ValueError("Invalid file operation.")
+    def split_scoped(value):
+        if not isinstance(value, str) or not value.strip() or len(value) > 260:
+            raise ValueError("A bounded approved-folder path is required.")
+        parts = PurePosixPath(value.replace("\\", "/")).parts
+        if len(parts) < 2 or parts[0] not in APPROVED_ROOTS or any(part in {"", ".", ".."} or ":" in part for part in parts):
+            raise ValueError("Use a relative path inside Documents, Downloads or Desktop.")
+        return parts[0], "/".join(parts[1:])
+    source_root, source_rel = split_scoped(source)
+    dest_root, dest_rel = split_scoped(destination)
+    source_path = resolve_user_path(source_rel, "file", home)
+    dest_parts = PurePosixPath(dest_rel).parts
+    if not dest_parts or any(part in {"", ".", ".."} for part in dest_parts):
+        raise ValueError("Destination filename is invalid.")
+    filename = dest_parts[-1]
+    if filename in {"", ".", ".."} or any(ch in filename for ch in ("/", "\\", ":")):
+        raise ValueError("Destination filename is invalid.")
+    dest_parent_rel = "/".join(dest_parts[:-1])
+    if dest_parent_rel:
+        dest_parent = resolve_user_path(dest_parent_rel, "folder", home)
+        expected_root = (Path(home) if home is not None else Path.home()).resolve(strict=True) / dest_root
+        expected_root = expected_root.resolve(strict=True)
+        dest_parent.relative_to(expected_root)
+    else:
+        home_path = (Path(home) if home is not None else Path.home()).resolve(strict=True)
+        dest_parent = (home_path / dest_root).resolve(strict=True)
+        dest_parent.relative_to(home_path)
+    target = dest_parent / filename
+    if target.exists() or target.is_symlink():
+        raise FileExistsError("Destination already exists; overwrite is not allowed.")
+    created = False
+    try:
+        with source_path.open("rb") as src, target.open("xb") as dst:
+            created = True
+            shutil.copyfileobj(src, dst, length=1024 * 1024)
+            dst.flush()
+            os.fsync(dst.fileno())
+        if source_path.stat().st_size != target.stat().st_size:
+            raise OSError("Copied file size verification failed.")
+        if move:
+            source_path.unlink()
+        return ("Moved " if move else "Copied ") + source_path.name + " to " + dest_root + "/" + dest_rel
+    except Exception:
+        if created:
+            try:
+                target.unlink()
+            except OSError:
+                pass
+        raise
