@@ -108,3 +108,18 @@ py -3.12 -m pc_companion.universal_website_reader_ui
 Paste a public HTTPS URL such as `https://github.com` or `https://vercel.com`, sign in yourself if required, then choose **पेज पढ़ें**. Browser profile data remains under the current Windows user's local AppData. The reader does not collect form input values, cookies or browser storage. Local/private-network addresses, non-HTTPS URLs, custom ports and credentials embedded in URLs are blocked; each browser request is checked again to reduce redirect-based access to private hosts. Page output is bounded and common token patterns and email addresses are redacted. Redaction is defensive, not a guarantee that every sensitive value can be detected.
 
 This is a read-only first phase. A separate permission-gated action workflow is required before any GitHub write, Vercel deployment, file upload, form submission or other external mutation can be performed.
+
+
+## Approved Windows multi-step file workflows
+
+Run the optional local file workflow window from the repository root:
+
+```powershell
+py -3.12 -m pc_companion.approved_file_workflows_ui
+```
+
+Choose one folder as the workflow root, enter a JSON list of up to 12 steps, preview the exact source/destination paths and source fingerprints, then approve each step separately in a Windows confirmation dialog. Supported operations are `read_text`, `create_text`, `copy_file`, `move_file`, `rename_file` and `make_directory`. Text reading/creation is limited to UTF-8 text formats such as TXT, Markdown, CSV, JSON, YAML, XML, HTML and source files. Copy/move/rename is limited to regular files up to 20 MB.
+
+The workflow rejects absolute paths, traversal, symlinks, paths outside the selected root, unsupported text formats and existing destinations. It does not expose delete, overwrite, arbitrary shell execution, program execution, network paths or remote file access. A source fingerprint is rechecked before each approved step, and a one-time expiring preview token prevents replay. A workflow stops when a step is declined or a source/destination changes. A completed step is not automatically retried.
+
+This first file workflow UI handles text-based documents and ordinary files; it does not yet parse or edit PDF, DOCX or XLSX contents. Existing Windows companion read-only file preview remains separately restricted to its configured approved folder.
