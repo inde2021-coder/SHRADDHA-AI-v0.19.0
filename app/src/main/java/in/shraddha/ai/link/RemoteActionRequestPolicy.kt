@@ -16,6 +16,7 @@ object RemoteActionRequestPolicy {
         "click_text" to setOf("kind", "text"),
         "open_app" to setOf("kind", "appName"),
         "browser_workspace" to setOf("kind", "url"),
+        "browser_read" to setOf("kind"),
         "workspace_list" to setOf("kind", "path"),
         "workspace_read" to setOf("kind", "path"),
         "workspace_create" to setOf("kind", "path", "content"),
@@ -54,6 +55,7 @@ object RemoteActionRequestPolicy {
                     path.split("/").none { it == "." || it == ".." } && content.isNotBlank() &&
                     content.toByteArray(Charsets.UTF_8).size <= 128_000
             }
+            "browser_read" -> true
             "browser_workspace" -> {
                 val url = action["url"] as? String ?: return false
                 url.length <= 1500 && url.startsWith("https://") &&
