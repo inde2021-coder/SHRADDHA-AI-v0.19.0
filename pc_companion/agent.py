@@ -2068,11 +2068,17 @@ class PcCompanionApp:
 
                 def report_browser_result(outcome):
                     if hasattr(outcome, "run_id"):
+                        total_steps = len(request.get("steps", []))
+                        completed_steps = min(int(outcome.next_step), total_steps)
                         payload = {
                             "status": str(outcome.status)[:16],
-                            "run_id": str(outcome.run_id)[:32],
+                            "run_id": str(outcome.run_id)[:64],
                             "revision": int(outcome.revision),
                             "next_step": int(outcome.next_step),
+                            "completed_steps": completed_steps,
+                            "total_steps": total_steps,
+                            "remaining_steps": max(0, total_steps - completed_steps),
+                            "recoverable": outcome.status in {"paused", "failed", "running"},
                             "outputs": {
                                 str(key)[:16]: str(value)[:700]
                                 for key, value in list(outcome.outputs.items())[-10:]
