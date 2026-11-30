@@ -62,9 +62,20 @@ def _normalise_command(raw):
 
 
 def _website_navigation_steps(command):
-    """Expand an explicit website-navigation phrase into safe browser keystrokes."""
+    """Expand natural website-navigation and web-search phrases into safe keystrokes."""
+    search = re.match(r"^(?:search(?: the web)? for|google|वेब पर खोजो|गूगल पर खोजो|खोजो|ढूंढो)\\s+(.+)$", command, re.I)
+    if search:
+        query = search.group(1).strip()
+        if not query or len(query) > 300 or _contains_sensitive_input(query):
+            raise ValueError("Search text is empty, too long, or contains sensitive information.")
+        url = "https://www.google.com/search?q=" + urllib.parse.quote_plus(query)
+        return [
+            {"kind": "key_press", "chord": "ctrl+l"},
+            {"kind": "type", "text": url},
+            {"kind": "key_press", "chord": "enter"},
+        ]
     match = re.match(
-        r"^(?:go to|visit|open website|open url|website kholo|वेबसाइट खोलो|इस वेबसाइट पर जाओ)\s+(.+)$",
+        r"^(?:go to|visit|open website|open url|website kholo|वेबसाइट खोलो|इस वेबसाइट पर जाओ|ब्राउज़र में खोलो|browser me kholo|browser mein kholo)\\s+(.+)$",
         command, re.I
     )
     if not match:
@@ -108,7 +119,7 @@ def parse_android_command_plan(raw, max_steps=5):
         raise ValueError("Type a command first.")
     if len(command) > 1200:
         raise ValueError("Workflow command is too long.")
-    parts = re.split(r"\s*(?:\band\s+then\b|\bthen\b|\band\b|;|फिर|उसके बाद|और फिर|इसके बाद)\s*", command, flags=re.I)
+    parts = re.split(r"\s*(?:\band\s+then\b|\bthen\b|\bafter that\b|\bnext\b|\band\b|;|फिर|उसके बाद|और फिर|इसके बाद|इसके बाद में|फिर से)\s*", command, flags=re.I)
     if len(parts) < 2:
         website_steps = _website_navigation_steps(command)
         return website_steps if website_steps is not None else [parse_android_command(command)]
@@ -155,7 +166,7 @@ def parse_android_command(raw):
         return {"kind": "akkps_runner"}
     if lower in {"inspect akkps", "inspect runner", "akkps जांचो", "runner जांचो"}:
         return {"kind": "akkps_inspect"}
-    if lower in {"home", "होम", "home screen"}:
+    if lower in {"home", "होम", "home screen", "go to desktop", "show desktop", "डेस्कटॉप दिखाओ", "डेस्कटॉप पर जाओ"}:
         return {"kind": "home"}
     if lower in {"back", "go back", "वापस", "पीछे जाओ"}:
         return {"kind": "back"}
