@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from pc_companion.browser_workflows import (
     BrowserWorkflowJournal, WorkflowCheckpoint, validate_browser_plan,
-    _public_https_url,
+    _public_https_url, _redact_visible_text,
 )
 
 
@@ -47,6 +47,21 @@ class BrowserWorkflowPlanTests(unittest.TestCase):
         for plan in invalid:
             with self.subTest(plan=str(plan)[:60]), self.assertRaises(ValueError):
                 validate_browser_plan(plan)
+
+    def test_redacts_sensitive_page_lines_and_long_numbers(self):
+        text = "Account overview\\nOTP: 123456\\n1234567890\\nPublic status: Active"
+        redacted = _redact_visible_text(text)
+        self.assertNotIn("123456", redacted)
+        self.assertIn("[sensitive page content redacted]", redacted)
+        self.assertIn("Public status: Active", redacted)
+
+    def test_extract_cannot_target_authentication_or_payment_fields(self):
+        for label in ("Password", "OTP", "UPI PIN", "CVV"):
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                validate_browser_plan({
+                    "hosts": ["example.com"],
+                    "steps": [{"op": "extract", "label": label}],
+                })
 
     def test_rejects_sensitive_fields_and_control_text(self):
         for label in ("Password", "OTP code", "UPI PIN", "CAPTCHA", "सत्यापन कोड"):
