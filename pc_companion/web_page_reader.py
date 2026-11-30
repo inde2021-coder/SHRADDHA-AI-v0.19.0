@@ -9,7 +9,8 @@ from urllib.parse import urlsplit
 
 _SECRET = re.compile(
     r"(?i)password|passcode|otp|one[- ]time|verification|security code|"
-    r"captcha|recovery phrase|secret key|पासवर्ड|ओटीपी|सत्यापन|गुप्त कुंजी"
+    r"captcha|recovery phrase|secret key|access[_ -]?token|refresh[_ -]?token|"
+    r"api[_ -]?key|client secret|authorization|bearer|पासवर्ड|ओटीपी|सत्यापन|गुप्त कुंजी"
 )
 _MAX_TEXT = 14000
 _TOKEN = re.compile(r"(?i)\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{16,})\b")
