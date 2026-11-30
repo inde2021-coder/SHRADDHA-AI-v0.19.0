@@ -219,10 +219,19 @@ class OfficeWorkflow:
             "rename": {"source", "new_name"}, "pdf_to_text": {"source", "destination"},
             "pdf_merge": {"sources", "destination"}, "pdf_rotate_pages": {"source", "destination", "pages", "degrees"}, "pdf_extract_pages": {"source", "destination", "pages"},
             "docx_append": {"source", "destination", "text"}, "docx_replace_text": {"source", "destination", "find", "replace"}, "docx_create": {"destination", "title", "paragraphs"},
+            "docx_format_paragraph": {"source", "destination", "paragraph_index", "style", "bold", "italic", "alignment"},
+            "docx_add_table": {"source", "destination", "headers", "rows"},
             "xlsx_set_cell": {"source", "destination", "sheet", "cell", "value"}, "xlsx_create": {"destination", "sheet", "rows"},
             "xlsx_append_row": {"source", "destination", "sheet", "values"},
+            "xlsx_set_formula": {"source", "destination", "sheet", "cell", "formula"},
+            "xlsx_add_sheet": {"source", "destination", "sheet", "rows"},
+            "xlsx_rename_sheet": {"source", "destination", "sheet", "new_name"},
+            "xlsx_format_range": {"source", "destination", "sheet", "cell_range", "style"},
             "pptx_add_slide": {"source", "destination", "title", "body"}, "pptx_create": {"destination", "title", "slides"},
             "pptx_replace_text": {"source", "destination", "find", "replace"},
+            "pptx_add_text_box": {"source", "destination", "slide", "text", "left", "top", "width", "height", "font_size", "bold"},
+            "pptx_add_table": {"source", "destination", "slide", "rows", "left", "top", "width", "height"},
+            "pptx_set_notes": {"source", "destination", "slide", "notes"},
         }
         for index, raw in enumerate(steps, 1):
             if not isinstance(raw, dict):
@@ -237,9 +246,9 @@ class OfficeWorkflow:
                 source, source_ref = resolve_preview_source(raw["source"], index)
                 expected = {
                     "pdf_to_text": ".pdf", "pdf_rotate_pages": ".pdf", "pdf_extract_pages": ".pdf",
-                    "docx_append": ".docx", "docx_replace_text": ".docx",
-                    "xlsx_set_cell": ".xlsx", "xlsx_append_row": ".xlsx",
-                    "pptx_add_slide": ".pptx", "pptx_replace_text": ".pptx",
+                    "docx_append": ".docx", "docx_replace_text": ".docx", "docx_format_paragraph": ".docx", "docx_add_table": ".docx",
+                    "xlsx_set_cell": ".xlsx", "xlsx_append_row": ".xlsx", "xlsx_set_formula": ".xlsx", "xlsx_add_sheet": ".xlsx", "xlsx_rename_sheet": ".xlsx", "xlsx_format_range": ".xlsx",
+                    "pptx_add_slide": ".pptx", "pptx_replace_text": ".pptx", "pptx_add_text_box": ".pptx", "pptx_add_table": ".pptx", "pptx_set_notes": ".pptx",
                 }.get(op)
                 if expected and source.suffix.casefold() != expected:
                     raise ValueError(f"{op} के लिए source {expected} होना चाहिए।")
@@ -272,9 +281,9 @@ class OfficeWorkflow:
 
             expected_dest = {
                 "pdf_to_text": ".txt", "pdf_merge": ".pdf", "pdf_rotate_pages": ".pdf", "pdf_extract_pages": ".pdf",
-                "docx_append": ".docx", "docx_replace_text": ".docx",
-                "xlsx_set_cell": ".xlsx", "xlsx_append_row": ".xlsx",
-                "pptx_add_slide": ".pptx", "pptx_replace_text": ".pptx",
+                "docx_append": ".docx", "docx_replace_text": ".docx", "docx_format_paragraph": ".docx", "docx_add_table": ".docx",
+                "xlsx_set_cell": ".xlsx", "xlsx_append_row": ".xlsx", "xlsx_set_formula": ".xlsx", "xlsx_add_sheet": ".xlsx", "xlsx_rename_sheet": ".xlsx", "xlsx_format_range": ".xlsx",
+                "pptx_add_slide": ".pptx", "pptx_replace_text": ".pptx", "pptx_add_text_box": ".pptx", "pptx_add_table": ".pptx", "pptx_set_notes": ".pptx",
             }.get(op)
             if expected_dest and destination.suffix.casefold() != expected_dest:
                 raise ValueError(f"{op} का output {expected_dest} होना चाहिए।")
@@ -292,6 +301,18 @@ class OfficeWorkflow:
                 if not isinstance(pages, list) or not 1 <= len(pages) <= 200 or any(not isinstance(n, int) or isinstance(n, bool) or n < 1 for n in pages):
                     raise ValueError("PDF extract में 1–200 valid page numbers दें।")
                 step["pages"] = sorted(set(pages))
+            elif op == "docx_format_paragraph":
+                paragraph_index, style, bold, italic, alignment = raw["paragraph_index"], raw["style"], raw["bold"], raw["italic"], raw["alignment"]
+                if not isinstance(paragraph_index, int) or isinstance(paragraph_index, bool) or paragraph_index < 1 or style not in {"Normal", "Title", "Subtitle", "Heading 1", "Heading 2", "Heading 3", "Quote", "Intense Quote", "List Bullet", "List Number"} or not isinstance(bold, bool) or not isinstance(italic, bool) or alignment not in {"left", "center", "right", "justify"}:
+                    raise ValueError("Word paragraph formatting options अमान्य हैं।")
+                step.update(paragraph_index=paragraph_index, style=style, bold=bold, italic=italic, alignment=alignment)
+            elif op == "docx_add_table":
+                headers, rows = raw["headers"], raw["rows"]
+                if not isinstance(headers, list) or not 1 <= len(headers) <= 20 or any(not isinstance(v, str) or len(v) > 200 for v in headers) or not isinstance(rows, list) or len(rows) > 100:
+                    raise ValueError("Word table में 1–20 headers और अधिकतम 100 rows दें।")
+                if any(not isinstance(row, list) or len(row) != len(headers) or any(not isinstance(v, (str, int, float, bool, type(None))) for v in row) for row in rows):
+                    raise ValueError("Word table की हर row में headers जितने scalar cells होने चाहिए।")
+                step.update(headers=headers, rows=rows)
             elif op == "docx_create":
                 title, paragraphs = raw["title"], raw["paragraphs"]
                 if not isinstance(title, str) or len(title) > 200 or not isinstance(paragraphs, list) or len(paragraphs) > 100 or any(not isinstance(x, str) or len(x) > 20000 for x in paragraphs):
@@ -344,12 +365,65 @@ class OfficeWorkflow:
                     if not isinstance(values, list) or not 1 <= len(values) <= 30 or any(not isinstance(v, (str, int, float, bool, type(None))) or (isinstance(v, str) and len(v) > 10_000) for v in values):
                         raise ValueError("Excel row में 1–30 scalar cell values दें।")
                     step["values"] = values
+            elif op == "xlsx_set_formula":
+                import re
+                formula = raw["formula"]
+                allowed_functions = {"SUM", "AVERAGE", "COUNT", "COUNTA", "MIN", "MAX", "IF", "AND", "OR", "NOT", "ROUND", "ROUNDUP", "ROUNDDOWN", "ABS", "PRODUCT", "SUMIF", "COUNTIF", "VLOOKUP", "HLOOKUP", "XLOOKUP", "INDEX", "MATCH", "CONCAT", "CONCATENATE", "LEFT", "RIGHT", "MID", "LEN", "TRIM", "UPPER", "LOWER", "TODAY", "NOW", "DATE", "YEAR", "MONTH", "DAY"}
+                if not isinstance(formula, str) or not formula.startswith("=") or len(formula) > 500 or any(token in formula.upper() for token in ("[", "]", "WEBSERVICE", "HYPERLINK", "RTD(", "CALL(", "EXEC(", "DDE", "FILTERXML", "INDIRECT(")):
+                    raise ValueError("Excel formula external-data/unsafe functions या external workbook reference नहीं रख सकता।")
+                functions = set(re.findall(r"([A-Z][A-Z0-9_.]*)\s*\(", formula.upper()))
+                if functions - allowed_functions:
+                    raise ValueError("Excel formula में unsupported function है: " + ", ".join(sorted(functions - allowed_functions)))
+                cell = raw["cell"]
+                if not isinstance(cell, str) or not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,6}", cell.upper()):
+                    raise ValueError("Excel cell address अमान्य है।")
+                step.update(cell=cell.upper(), formula=formula)
+            elif op == "xlsx_add_sheet":
+                sheet, rows = raw["sheet"], raw["rows"]
+                if not isinstance(sheet, str) or not sheet or len(sheet) > 31 or any(ch in sheet for ch in "[]:*?/\\\\") or not isinstance(rows, list) or len(rows) > 100:
+                    raise ValueError("Excel new sheet name या rows अमान्य हैं।")
+                if any(not isinstance(row, list) or not 1 <= len(row) <= 30 or any(not isinstance(v, (str, int, float, bool, type(None))) for v in row) for row in rows):
+                    raise ValueError("Excel sheet rows में 1–30 scalar values प्रति row दें।")
+                step.update(sheet=sheet, rows=rows)
+            elif op == "xlsx_rename_sheet":
+                sheet, new_name = raw["sheet"], raw["new_name"]
+                if not isinstance(sheet, str) or not sheet or not isinstance(new_name, str) or not new_name or len(new_name) > 31 or any(ch in new_name for ch in "[]:*?/\\\\"):
+                    raise ValueError("Excel sheet rename values अमान्य हैं।")
+                step.update(sheet=sheet, new_name=new_name)
+            elif op == "xlsx_format_range":
+                import re
+                sheet, cell_range, style = raw["sheet"], raw["cell_range"], raw["style"]
+                if not isinstance(sheet, str) or not sheet or len(sheet) > 31 or not isinstance(cell_range, str) or not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,6}(:[A-Z]{1,3}[1-9][0-9]{0,6})?", cell_range.upper()) or not isinstance(style, dict) or not style or set(style) - {"bold", "italic", "font_size", "number_format", "fill_color", "font_color", "horizontal"}:
+                    raise ValueError("Excel range/style fields अमान्य हैं।")
+                if any(key in style and not isinstance(style[key], bool) for key in ("bold", "italic")) or ("font_size" in style and (not isinstance(style["font_size"], (int, float)) or not 6 <= style["font_size"] <= 72)) or any(key in style and (not isinstance(style[key], str) or len(style[key]) > 80) for key in ("number_format", "fill_color", "font_color")) or ("horizontal" in style and style["horizontal"] not in {"left", "center", "right"}):
+                    raise ValueError("Excel style values अमान्य हैं।")
+                for color_key in ("fill_color", "font_color"):
+                    if color_key in style and not re.fullmatch(r"[0-9A-Fa-f]{6}", style[color_key]):
+                        raise ValueError("Excel colors छह digit RGB hex होने चाहिए।")
+                step.update(sheet=sheet, cell_range=cell_range.upper(), style=style)
             elif op == "pptx_add_slide":
                 title, body = raw["title"], raw["body"]
                 if not isinstance(title, str) or not title.strip() or len(title) > 200 or not isinstance(body, str) or len(body) > 10_000:
                     raise ValueError("Slide title/body length अमान्य है।")
                 step.update(title=title, body=body)
 
+            elif op == "pptx_add_text_box":
+                values = [raw[k] for k in ("left", "top", "width", "height", "font_size")]
+                if not isinstance(raw["slide"], int) or isinstance(raw["slide"], bool) or raw["slide"] < 1 or not isinstance(raw["text"], str) or len(raw["text"]) > 10000 or any(not isinstance(v, (int, float)) or v < 0 for v in values) or raw["width"] <= 0 or raw["height"] <= 0 or not 6 <= raw["font_size"] <= 96 or not isinstance(raw["bold"], bool):
+                    raise ValueError("PowerPoint text box geometry/content अमान्य है।")
+                step.update({k: raw[k] for k in ("slide", "text", "left", "top", "width", "height", "font_size", "bold")})
+            elif op == "pptx_add_table":
+                rows = raw["rows"]
+                if not isinstance(raw["slide"], int) or isinstance(raw["slide"], bool) or raw["slide"] < 1 or not isinstance(rows, list) or not 1 <= len(rows) <= 30 or any(not isinstance(row, list) or not 1 <= len(row) <= 12 or any(not isinstance(v, (str, int, float, bool, type(None))) for v in row) for row in rows):
+                    raise ValueError("PowerPoint table में 1–30 rows और 1–12 columns दें।")
+                values = [raw[k] for k in ("left", "top", "width", "height")]
+                if any(not isinstance(v, (int, float)) or v < 0 for v in values) or raw["width"] <= 0 or raw["height"] <= 0:
+                    raise ValueError("PowerPoint table geometry अमान्य है।")
+                step.update({k: raw[k] for k in ("slide", "rows", "left", "top", "width", "height")})
+            elif op == "pptx_set_notes":
+                if not isinstance(raw["slide"], int) or isinstance(raw["slide"], bool) or raw["slide"] < 1 or not isinstance(raw["notes"], str) or len(raw["notes"]) > 10000:
+                    raise ValueError("PowerPoint slide notes अमान्य हैं।")
+                step.update(slide=raw["slide"], notes=raw["notes"])
             if op in {"copy", "move", "rename"}:
                 descriptions.append(f"{index}. {op}: {source.name} → {destination.name}")
             elif op == "pdf_to_text":
