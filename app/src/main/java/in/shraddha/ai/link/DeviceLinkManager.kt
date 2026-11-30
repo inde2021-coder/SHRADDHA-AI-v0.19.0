@@ -999,7 +999,9 @@ object DeviceLinkManager {
         if (kind == "file_transfer_chunk") message.put("transferId", correlationId).put("index", index)
         if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response" || kind == "translation_request" || kind == "translation_response") message.put("requestId", correlationId)
         if (kind == "data_share_payload") message.put("requestId", correlationId).put("category", category.orEmpty())
-        if (kind == "remote_action" || kind == "remote_action_result") message.put("actionId", correlationId).put("actionKind", actionKind.ifBlank { payload.optString("kind", "unknown") })
+        if (kind == "remote_action" || kind == "remote_action_result" || kind == "remote_action_result_ack") {
+            message.put("actionId", correlationId).put("actionKind", actionKind.ifBlank { payload.optString("kind", "unknown") })
+        }
         return socket?.send(message.toString()) == true
     }
     fun revokePairedDevice(targetDeviceId: String): Boolean = socket?.send(JSONObject().put("type", "revoke_device").put("targetDeviceId", targetDeviceId).toString()) == true
