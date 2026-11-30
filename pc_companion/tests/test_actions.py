@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from pc_companion.actions import execute_action, redact_ocr_text, _SENSITIVE_WINDOW, paste_text_preserving_clipboard
+from pc_companion.actions import execute_action, focused_control_is_sensitive, redact_ocr_text, _SENSITIVE_WINDOW, paste_text_preserving_clipboard
 
 
 class FakeGui:
@@ -58,7 +58,7 @@ class ActionTests(unittest.TestCase):
 
     def test_type_uses_clipboard_paste_and_clears_when_no_previous_clipboard(self):
         with patch("pc_companion.actions._active_window", return_value=(None, "Notepad", (0, 0, 1000, 500))):
-            ok, _ = execute_action({"kind": "type", "text": "नमस्ते"}, self.gui, self.clipboard, lambda _name: False)
+            ok, _ = execute_action({"kind": "type", "text": "नमस्ते"}, self.gui, self.clipboard, lambda _name: False, focus_guard=lambda: False)
         self.assertTrue(ok)
         self.assertEqual(self.clipboard.value, "")
         self.assertIn(("hotkey", ("ctrl", "v")), self.gui.calls)
@@ -82,6 +82,54 @@ class ActionTests(unittest.TestCase):
                         self.assertIn("blocked window", message)
                 self.assertEqual(self.gui.calls, [])
                 self.assertIsNone(self.clipboard.value)
+
+
+    def test_focused_control_guard_detects_sensitive_uia_label_and_password_flag(self):
+        from types import SimpleNamespace
+
+        class FakeControl:
+            def __init__(self, focused, name="", is_password=False):
+                self._focused = focused
+                self.element_info = SimpleNamespace(
+                    name=name, automation_id="", class_name="Edit", control_type="Edit",
+                    element=SimpleNamespace(CurrentIsPassword=is_password)
+                )
+            def has_keyboard_focus(self):
+                return self._focused
+            def parent(self):
+                return None
+            def children(self):
+                return []
+
+        class FakeRoot(FakeControl):
+            def __init__(self, focused):
+                super().__init__(False)
+                self._focused_control = focused
+            def descendants(self):
+                return [self._focused_control]
+
+        def factory_for(focused):
+            class FakeDesktop:
+                def __init__(self, **_kwargs):
+                    pass
+                def get_active(self):
+                    return FakeRoot(focused)
+            return FakeDesktop
+
+        self.assertTrue(focused_control_is_sensitive(factory_for(FakeControl(True, name="Password"))))
+        self.assertTrue(focused_control_is_sensitive(factory_for(FakeControl(True, is_password=True))))
+        self.assertFalse(focused_control_is_sensitive(factory_for(FakeControl(True, name="Message"))))
+        self.assertTrue(focused_control_is_sensitive(factory_for(FakeControl(False, name="Message"))))
+
+    def test_type_is_blocked_when_focused_control_is_sensitive_or_unverified(self):
+        ok, message = execute_action(
+            {"kind": "type", "text": "123456"}, self.gui, self.clipboard,
+            lambda _name: False, focus_guard=lambda: True
+        )
+        self.assertFalse(ok)
+        self.assertIn("focused control is sensitive", message)
+        self.assertIsNone(self.clipboard.value)
+        self.assertEqual(self.gui.calls, [])
 
     def test_open_app_uses_only_resolver(self):
         ok, _ = execute_action({"kind": "open_app", "appName": "Notepad"}, self.gui, self.clipboard, lambda name: name == "Notepad")
