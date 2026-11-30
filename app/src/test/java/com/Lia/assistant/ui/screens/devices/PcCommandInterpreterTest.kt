@@ -105,6 +105,8 @@ class PcCommandInterpreterTest {
         assertEquals("$base/pulls", PcCommandInterpreter.parse("open GitHub pull requests").getOrThrow().getString("url"))
         assertEquals("$base/branches", PcCommandInterpreter.parse("branches खोलो").getOrThrow().getString("url"))
         assertEquals("$base/actions", PcCommandInterpreter.parse("GitHub actions खोलो").getOrThrow().getString("url"))
+        assertEquals("https://vercel.com/dashboard", PcCommandInterpreter.parse("Vercel dashboard खोलो").getOrThrow().getString("url"))
+        assertEquals("https://vercel.com/dashboard", PcCommandInterpreter.parse("open Vercel projects").getOrThrow().getString("url"))
     }
 
     @Test fun parsesPairedAkkpsWorkflowCommands() {
