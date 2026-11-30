@@ -219,7 +219,8 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
 
     def email_send_gmail(step: Mapping[str, object]) -> AdapterResult:
         fields = _fields(str(step.get("instruction", "")))
-        recipient, subject, body = fields.get("to", ""), fields.get("subject", ""), fields.get("body", "")
+        recipient, subject = fields.get("to", ""), fields.get("subject", "")
+        body = _tail_field(str(step.get("instruction", "")), "body") or fields.get("body", "")
         if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", recipient) or not subject or len(subject) > 255 or not body or len(body) > 100_000:
             raise ValueError("Gmail instruction requires to=, subject= and body= fields")
         token = _oauth_access_token("ShraddhaAI-Gmail", "https://oauth2.googleapis.com/token")
