@@ -1070,7 +1070,7 @@ class PcCompanionApp:
                                        {"ok": False, "result": "Local approval summary validation failed."},
                                        action_id, action_kind)
                 return
-            if action.get("kind") in {"akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow", "office_workflow", "office_workflow_resume", "office_workflow_recoveries", "website_operator"}:
+            if action.get("kind") in {"akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow", "office_workflow", "office_workflow_resume", "office_workflow_recoveries", "website_operator", "browser_workflow"}:
                 try:
                     self._invoke_on_ui_thread(
                         lambda: self._approve_and_execute_akkps_remote(action, peer_id, action_id, action_kind, approval_summary)
@@ -1924,6 +1924,8 @@ class PcCompanionApp:
             "No document contents are sent and no workflow step will run. Selecting a run creates a preview; "
             "continuation still requires a separate Windows approval."
             if action_kind == "office_workflow_recoveries" else
+            "\\n\\nApprove loading this exact multi-site browser plan? Each click/fill requires a fresh local approval; website navigation is limited to the listed HTTPS hosts. No password, OTP or CAPTCHA automation is allowed."
+            if action_kind == "browser_workflow" else
             "\\n\\nApprove loading this exact request into the local workflow window? "
             "A second approval is required before any file/provider change."
         )
@@ -2056,6 +2058,41 @@ class PcCompanionApp:
                     if recovery_id else
                     "Office workflow loaded. Android result will be sent only after completion, cancellation or interruption."
                 )
+                return
+            elif action_kind == "browser_workflow":
+                request = json.loads(action["request_json"])
+                try:
+                    from .browser_workflows_ui import BrowserWorkflowWindow
+                except ImportError:
+                    from browser_workflows_ui import BrowserWorkflowWindow
+
+                def report_browser_result(outcome):
+                    if hasattr(outcome, "run_id"):
+                        payload = {
+                            "status": str(outcome.status)[:16],
+                            "run_id": str(outcome.run_id)[:32],
+                            "revision": int(outcome.revision),
+                            "next_step": int(outcome.next_step),
+                            "outputs": {
+                                str(key)[:16]: str(value)[:1200]
+                                for key, value in list(outcome.outputs.items())[:50]
+                            },
+                        }
+                    else:
+                        payload = {"status": "failed", "error": str(outcome.get("error", "Browser workflow failed."))[:400]}
+                    result_text = "BROWSER_WORKFLOW:" + json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+                    sent = self._send_e2e_message(
+                        peer_id, "remote_action_result",
+                        {"ok": payload.get("status") == "completed", "result": result_text},
+                        action_id, action_kind
+                    )
+                    self.root.after(0, lambda: self.status_var.set(
+                        "Browser workflow result sent to Android." if sent else
+                        "Browser workflow finished; encrypted Android result delivery failed."
+                    ))
+
+                BrowserWorkflowWindow(self.root, initial_plan=request, on_result=report_browser_result)
+                self.status_var.set("Multi-site browser workflow preview opened. No browser action runs until the local Start approval.")
                 return
             elif action_kind == "website_operator":
                 request = json.loads(action["request_json"])
