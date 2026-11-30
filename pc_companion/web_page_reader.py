@@ -31,7 +31,7 @@ def validate_page_url(url):
         "authorization", "session", "sessionid", "signature", "sig"
     }
     if any(key.casefold() in sensitive_query_keys
-           for key, _value in parse_qsl(parsed.query, keep_blank_values=True)):
+           for key, _value in parse_qsl(parsed.query, keep_blank_values=True) + parse_qsl(parsed.fragment, keep_blank_values=True)):
         raise ValueError("Credential/session URL parameters cannot be inspected.")
     decoded_query = unquote_plus(parsed.query)
     decoded_fragment = unquote(parsed.fragment)
