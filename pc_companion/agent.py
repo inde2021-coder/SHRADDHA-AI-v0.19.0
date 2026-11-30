@@ -1668,14 +1668,23 @@ class PcCompanionApp:
                 if not isinstance(item, dict):
                     continue
                 target = str(item.get("peer_id", ""))
-                envelope = item.get("envelope")
+                envelope_data = item.get("envelope")
+                if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", target):
+                    continue
                 if peer_id and target != peer_id:
                     continue
-                if not isinstance(envelope, dict):
+                if not isinstance(envelope_data, dict):
                     continue
-                message_id = str(envelope.get("messageId", ""))
-                if not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", message_id):
+                try:
+                    validated = WorkflowSyncEnvelope.from_json(
+                        json.dumps(envelope_data, ensure_ascii=False, separators=(",", ":"))
+                    )
+                except Exception:
                     continue
+                if safe_progress_snapshot(validated.payload) != validated.payload:
+                    continue
+                message_id = validated.message_id
+                envelope = validated.to_dict()
                 with self.e2e_lock:
                     state = self.peer_keys.get(target)
                     trusted = bool(state and state["local_confirmed"] and state["remote_confirmed"])
@@ -1699,6 +1708,8 @@ class PcCompanionApp:
         """Persist and send one content-free, encrypted Windows workflow checkpoint."""
         try:
             if not isinstance(snapshot, dict):
+                return False
+            if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", str(peer_id)):
                 return False
             run_id = str(snapshot.get("run_id", ""))
             revision = snapshot.get("revision")
