@@ -140,6 +140,41 @@ class UniversalVisibleTaskPlannerTest {
         assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(json, "send Hello", messagingScreen).error)
     }
 
+    @Test fun namedWhatsAppAndGmailActionsRequireTheirOwnForegroundApps() {
+        val sendPlan = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Alex","expectedVisibleText":"Message"},
+            {"action":"TYPE_TEXT","target":"Message","value":"Hello Alex"},
+            {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"Hello Alex"}
+        ]}"""
+        val wrongApp = snapshot.copy(
+            packageName = "com.instagram.android",
+            elements = snapshot.elements + ScreenElement(
+                "alex", "Alex", "", "TextView", Rect(0,100,100,140), true, false, false, false
+            )
+        )
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(
+                sendPlan, "WhatsApp पर Alex को Hello Alex भेजो", wrongApp
+            ).error
+        )
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(
+                sendPlan, "Gmail से Alex को Hello Alex भेजो", wrongApp
+            ).error
+        )
+        val openWhatsAppFirst = """{"steps":[
+            {"action":"OPEN_APP","target":"WhatsApp"},
+            {"action":"CLICK_TEXT","target":"Alex","expectedVisibleText":"Message"},
+            {"action":"TYPE_TEXT","target":"Message","value":"Hello Alex"},
+            {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"Hello Alex"}
+        ]}"""
+        assertNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(
+                openWhatsAppFirst, "WhatsApp पर Alex को Hello Alex भेजो", wrongApp
+            ).error
+        )
+    }
+
     @Test fun namedSocialActionsCannotRunInAnotherForegroundApp() {
         val instagramScreen = snapshot.copy(
             packageName = "com.facebook.katana",
