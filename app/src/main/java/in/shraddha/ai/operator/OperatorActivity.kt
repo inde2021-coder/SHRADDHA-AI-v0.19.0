@@ -19,6 +19,7 @@ import `in`.shraddha.ai.future.WorkflowStatus
 import com.Lia.assistant.data.AssistantBrand
 import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.data.VoiceGatewaySettings
+import `in`.shraddha.ai.brain.AndroidIndependentBrainRuntime
 
 /** Operator console: exposes real Android accessibility actions and live observation feedback. */
 class OperatorActivity : Activity() {
@@ -609,6 +610,26 @@ class OperatorActivity : Activity() {
             log.text = "Shraddha को करने वाला काम बताइए।"
             return
         }
+        log.text = "Independent Brain निर्देश, सुरक्षा और dependencies जाँच रहा है…"
+        Thread {
+            val prepared = runCatching {
+                AndroidIndependentBrainRuntime.prepare(this@OperatorActivity, command, "operator-main")
+            }
+            runOnUiThread {
+                val brain = prepared.getOrNull()
+                if (brain == null) {
+                    log.text = "Independent Brain सुरक्षित रूप से शुरू नहीं हुआ; कोई action नहीं चला। " +
+                        (prepared.exceptionOrNull()?.localizedMessage ?: "Encrypted plan unavailable.")
+                } else if (brain.decision.plan == null) {
+                    log.text = brain.decision.response ?: "कृपया निर्देश स्पष्ट करें।"
+                } else {
+                    routeNaturalCommandAfterBrain(command)
+                }
+            }
+        }.start()
+    }
+
+    private fun routeNaturalCommandAfterBrain(command: String) {
         // Deterministic offline fast-path: an explicitly named app can be opened
         // without cloud consent, App Training, or an AI-generated plan.
         val offline = OfflineUniversalCommandParser.parse(command)
