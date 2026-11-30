@@ -103,36 +103,23 @@ object WindowsBrainPlanCompiler {
                 Regex("https://(?:www\\.)?instagram\\.com/(?:p|reel)/[A-Za-z0-9_-]+/?", RegexOption.IGNORE_CASE).find(text)?.value
                 ?: return null
             drafts += Draft("instagram.like_post", "url=$url",
-                "Instagram Like state verified in the authenticated UI; already-liked posts are not toggled.")
+                "Windows operator manually confirmed Like or already-liked state in the authenticated Edge UI.")
         }
         if ((lower.contains("comment") || lower.contains("कमेंट")) &&
             !listOf("do not comment", "don't comment", "कमेंट मत", "मत कमेंट").any(lower::contains)) {
             val media = field(text, "media_id") ?: Regex("(?:media[_ ]?id|मीडिया आईडी)[:= ]+([0-9]{5,40})", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)
             val comment = afterMarker(text, listOf("text:", "text=", "comment:", "comment=", "कमेंट:")) ?: field(text, "text")
-            if (comment.isNullOrBlank()) return null
-            if (media != null) {
-                drafts += Draft("instagram.comment_on_media", "media_id=$media\ntext=$comment", "Instagram comment ID returned by Graph API.")
-            } else {
-                val postUrl = field(text, "post_url") ?: field(text, "url") ?:
-                    Regex("https://(?:www\\.)?instagram\\.com/(?:p|reel)/[A-Za-z0-9_-]+/?", RegexOption.IGNORE_CASE).find(text)?.value
-                    ?: return null
-                drafts += Draft("instagram.comment_post", "url=$postUrl\ntext=$comment", "The exact comment text is visible under the explicit post.")
-            }
+            if (media == null || comment.isNullOrBlank()) return null
+            drafts += Draft("instagram.comment_on_media", "media_id=$media\\ntext=$comment", "Instagram comment ID returned by official Graph API.")
         }
-        if (lower.contains("share") && (lower.contains("story") || lower.contains("स्टोरी")) &&
-            !listOf("do not share", "don't share", "शेयर मत", "मत शेयर").any(lower::contains)) {
-            val postUrl = field(text, "post_url") ?: field(text, "url") ?:
-                Regex("https://(?:www\\.)?instagram\\.com/(?:p|reel)/[A-Za-z0-9_-]+/?", RegexOption.IGNORE_CASE).find(text)?.value
-                ?: return null
-            drafts += Draft("instagram.share_to_story", "url=$postUrl",
-                "Instagram confirmed the post was shared to the connected account's story.")
-        }
-        if ((lower.contains("publish") || lower.contains("पोस्ट करो") || field(text, "image_url") != null) &&
-            !listOf("do not publish", "don't publish", "पोस्ट मत", "मत पोस्ट").any(lower::contains)) {
+        val storyShare = lower.contains("share") && (lower.contains("story") || lower.contains("स्टोरी"))
+        if ((storyShare || lower.contains("publish") || lower.contains("पोस्ट करो" ) || field(text, "image_url") != null) &&
+            !listOf("do not publish", "don't publish", "पोस्ट मत", "मत पोस्ट", "do not share", "don't share", "शेयर मत", "मत शेयर").any(lower::contains)) {
             val url = field(text, "image_url") ?: return null
             val caption = field(text, "caption") ?: ""
-            val type = if (lower.contains("story") || lower.contains("स्टोरी")) "STORIES" else "FEED"
-            drafts += Draft("instagram.publish_image", "image_url=$url\ncaption=$caption\nmedia_type=$type", "Instagram published media ID returned by Graph API.")
+            val type = if (storyShare || lower.contains("story") || lower.contains("स्टोरी")) "STORIES" else "FEED"
+            drafts += Draft("instagram.publish_image", "image_url=$url\\ncaption=$caption\\nmedia_type=$type",
+                "Instagram published media ID returned by official Graph API.")
         }
         return drafts.takeIf { it.isNotEmpty() }
     }
