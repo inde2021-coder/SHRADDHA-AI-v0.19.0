@@ -64,15 +64,26 @@ class BrowserWorkflowPlanTests(unittest.TestCase):
                 })
 
     def test_browser_plan_rejects_forward_step_references(self):
-        with self.assertRaises(ValueError):
-            validate_browser_plan({
+        invalid_plans = [
+            {
                 "hosts": ["example.com"],
                 "steps": [
                     {"op": "navigate", "url": "https://example.com"},
                     {"op": "fill", "label": "Search query", "value": "@step:3"},
                     {"op": "extract", "label": "Reference"},
                 ],
-            })
+            },
+            {
+                "hosts": ["example.com"],
+                "steps": [
+                    {"op": "navigate", "url": "@step:2"},
+                    {"op": "extract", "label": "Next URL"},
+                ],
+            },
+        ]
+        for plan in invalid_plans:
+            with self.subTest(plan=plan), self.assertRaises(ValueError):
+                validate_browser_plan(plan)
 
     def test_rejects_sensitive_fields_and_control_text(self):
         for label in ("Password", "OTP code", "UPI PIN", "CAPTCHA", "सत्यापन कोड"):
