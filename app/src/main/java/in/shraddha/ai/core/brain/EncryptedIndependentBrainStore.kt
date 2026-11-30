@@ -76,6 +76,13 @@ class EncryptedIndependentBrainStore(context: Context) : TaskJournal, StepApprov
         interrupted.size
     }
 
+    fun listNeedingReview(): Result<List<TaskJournalEntry>> = runCatching {
+        store.getAllWithPrefixes(setOf("ibj_")).getOrThrow().values
+            .map(::decodeEntry)
+            .filter { it.status == TaskStatus.NEEDS_REVIEW }
+            .sortedByDescending { it.updatedAtEpochMs }
+    }
+
     override fun isApproved(planId: String, stepId: String): Boolean =
         runCatching { readApprovals(planId).contains(stepId) }.getOrDefault(false)
 
