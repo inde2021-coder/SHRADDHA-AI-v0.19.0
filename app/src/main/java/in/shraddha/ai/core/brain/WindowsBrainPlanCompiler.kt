@@ -48,7 +48,11 @@ object WindowsBrainPlanCompiler {
                 risk = RiskLevel.HIGH,
                 approval = ApprovalPolicy.ASK_BEFORE_COMMIT,
                 expectedOutcome = draft.outcome,
-                idempotencyKey = sha256(source.userId + "|" + source.id + "|" + draft.capability + "|" + index)
+                idempotencyKey = sha256(
+                    source.userId + "|" +
+                        goal.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ") +
+                        "|" + draft.capability + "|" + index
+                )
             )
         }
         return Result(source.copy(steps = steps, requiresClarification = false, clarification = null))
