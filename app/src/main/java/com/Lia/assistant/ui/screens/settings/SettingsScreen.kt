@@ -431,6 +431,28 @@ private fun SettingsScreenContent(
                             }
                         )
                     }
+                    NovaButton(
+                        text = "CREATE FIREBASE ACCOUNT",
+                        type = NovaButtonType.SECONDARY,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        enabled = memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
+                        onClick = {
+                            val account = memoryCloudEmail.trim()
+                            val secret = memoryCloudPassword
+                            memoryCloudStatus = "Creating Firebase account…"
+                            settingsScope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    `in`.shraddha.ai.cloud.FirebaseCloudVault(context.applicationContext)
+                                        .createAccount(account, secret)
+                                }
+                                memoryCloudStatus = result.fold(
+                                    { "Firebase account created. You can now sync or restore this conversation recap." },
+                                    { "Account creation failed: ${it.localizedMessage ?: "unknown error"}" }
+                                )
+                                memoryCloudPassword = ""
+                            }
+                        }
+                    )
                     memoryCloudStatus?.let {
                         Text(it, color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                     }
