@@ -40,6 +40,7 @@ The Android Device Center can route Hindi/English PC commands through the paired
 - Repository navigation: `open GitHub repo`, `GitHub issues खोलो`, `open GitHub pull requests`, `branches खोलो` and `GitHub actions खोलो` open the corresponding pages of the configured Shraddha AI repository.
 - Vercel navigation: `Vercel dashboard खोलो` and `open Vercel projects` open the signed-in Vercel dashboard entry point. Select the intended project manually before inspecting its deployments or settings.
 - `पेज पढ़ो` / `read current page` returns a bounded, redacted summary of the current visible page (title, headings, text, safe links and visible controls). It does not read passwords, OTPs, cookies, browser storage, hidden content or form values.
+- Page fact extraction: `extract price from page`, `निकालो date`, `find contact`, or `इस पेज से कीमत तारीख और संपर्क निकालो` extracts only allow-listed price/date/contact/link/heading facts from the already-redacted visible page snapshot. It does not submit forms or inspect hidden data; verify important values on the source page.
 - `list files in Downloads` lists one approved workspace folder; `read document Documents/notes.txt` reads supported text formats; `create document Documents/new.txt content ...` creates a new small text document.
 - These actions run as sequential, individually approved PC actions and their authenticated results return to Android. A missing/uncertain result stops the workflow; it is not automatically replayed.
 
