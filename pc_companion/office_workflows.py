@@ -459,7 +459,7 @@ class OfficeWorkflow:
                                 for cell in row.cells:
                                     for paragraph in cell.paragraphs:
                                         if step["find"] in paragraph.text:
-                                            paragraph.text = paragraph.text.replace(step["find"], step["replace"])
+                                            _replace_paragraph_text_preserving_runs(paragraph, step["find"], step["replace"])
                     doc.save(str(destination))
                 elif op in {"xlsx_set_cell", "xlsx_append_row"}:
                     from openpyxl import load_workbook
@@ -490,12 +490,12 @@ class OfficeWorkflow:
                         for slide in deck.slides:
                             for shape in slide.shapes:
                                 if getattr(shape, "has_text_frame", False) and step["find"] in shape.text:
-                                    shape.text = shape.text.replace(step["find"], step["replace"])
+                                    for paragraph in shape.text_frame.paragraphs:\n                                _replace_paragraph_text_preserving_runs(paragraph, step["find"], step["replace"])
                                 if getattr(shape, "has_table", False):
                                     for row in shape.table.rows:
                                         for cell in row.cells:
                                             if step["find"] in cell.text:
-                                                cell.text = cell.text.replace(step["find"], step["replace"])
+                                                for paragraph in cell.text_frame.paragraphs:\n                                    _replace_paragraph_text_preserving_runs(paragraph, step["find"], step["replace"])
                     deck.save(destination)
                 else:
                     raise ValueError("Unknown operation blocked.")
