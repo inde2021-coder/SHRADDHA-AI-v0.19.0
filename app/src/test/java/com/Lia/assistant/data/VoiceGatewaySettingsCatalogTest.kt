@@ -33,4 +33,18 @@ class VoiceGatewaySettingsCatalogTest {
         )
         assertEquals(emptyMap<String, String>(), catalog.models)
     }
+    @Test
+    fun missingKeystoreKeyCannotReplaceExistingEncryptedGatewaySettings() {
+        VoiceGatewaySettings.requireFreshKeyAllowed(hasCiphertext = false, hasIv = false)
+        assertThrows(IllegalArgumentException::class.java) {
+            VoiceGatewaySettings.requireFreshKeyAllowed(hasCiphertext = true, hasIv = false)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            VoiceGatewaySettings.requireFreshKeyAllowed(hasCiphertext = false, hasIv = true)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            VoiceGatewaySettings.requireFreshKeyAllowed(hasCiphertext = true, hasIv = true)
+        }
+    }
+
 }
