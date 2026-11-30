@@ -65,6 +65,8 @@ class WebPageReaderTests(unittest.TestCase):
 
     def test_sensitive_text_redacted(self):
         self.assertIn("omitted", _clean_text("Password: mysecret"))
+        self.assertIn("omitted", _clean_text("Authorization: Bearer abc123"))
+        self.assertIn("omitted", _clean_text("API key: sk-live-example"))
 
     def test_token_like_values_and_url_query_parameters_are_redacted(self):
         self.assertIn("sensitive token omitted", _clean_text("ghp_" + "A" * 32))
