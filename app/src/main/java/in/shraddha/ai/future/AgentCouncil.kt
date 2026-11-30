@@ -154,8 +154,11 @@ object AgentCouncil {
     ): Result<CouncilExecutionReport> {
         require(specialistCount in 1..5) { "Run between one and five specialist agents" }
         require(maxConcurrentProviderCalls in 1..9) { "Provider concurrency must be between one and nine calls." }
-        val plan = plan(goal)
-        val localAnalysis = IndependentReasoningEngine.analyze(plan.goal)
+        val localAnalysis = try {
+            IndependentReasoningEngine.analyze(goal)
+        } catch (error: Exception) {
+            return Result.failure(error)
+        }
         if (localAnalysis.decision == IndependentDecision.REFUSE) {
             return Result.failure(IllegalArgumentException(
                 "Local safety analysis refused this request: sensitive credential or secret handling is not permitted."
@@ -165,6 +168,11 @@ object AgentCouncil {
             return Result.failure(IllegalArgumentException(
                 localAnalysis.clarification ?: "The request needs clarification before planning."
             ))
+        }
+        val plan = try {
+            plan(goal)
+        } catch (error: Exception) {
+            return Result.failure(error)
         }
         val analysisContext = localAnalysis.promptContext()
         val providers = providerNames.map { it.uppercase() }.distinct()
