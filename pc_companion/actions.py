@@ -158,7 +158,11 @@ def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=N
             return True, ("Folder is empty." if not entries else "\n".join(entries))[:12000]
         if kind == "find_file":
             matches = find_user_files(action["name"])
-            return True, ("No matching file found in approved folders." if not matches else "\n".join(matches))[:12000]
+            if not matches:
+                return True, "No matching file found in approved folders."
+            if len(matches) == 1:
+                return True, "One candidate found. Review this exact path before copying or moving:\\n" + matches[0][:500]
+            return True, ("Multiple matching files found (" + str(len(matches)) + "). Choose one exact path; no file was selected or changed:\\n" + "\\n".join(matches))[:12000]
         if kind == "home":
             pyautogui.hotkey("win", "d")
             return True, "Desktop shown."
