@@ -175,7 +175,9 @@ class PcCommandInterpreterTest {
             """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://example.com"},{"op":"fill","label":"Query","value":"@step:3"},{"op":"extract","label":"Reference"}]}""",
             """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://example.com"},{"op":"script","code":"alert(1)"}]}""",
             """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://example.com","headers":{"Authorization":"x"}}]}""",
-            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://example.com"},{"op":"extract","label":"OTP"}]}"""
+            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://example.com"},{"op":"extract","label":"OTP"}]}""",
+            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://example.com"},{"op":"fill","label":"Search","value":"OTP: 123456"}]}""",
+            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://example.com"},{"op":"fill","label":"Search","value":"123456789012"}]}"""
         )
         invalid.forEach { assertFalse(PcCommandInterpreter.parse("browser workflow $it").isSuccess) }
         assertFalse(PcCommandInterpreter.parse("browser workflow {bad json}").isSuccess)
