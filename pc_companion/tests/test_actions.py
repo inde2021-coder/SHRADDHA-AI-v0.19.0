@@ -146,6 +146,12 @@ class ActionTests(unittest.TestCase):
         ok, _ = execute_action({"kind": "open_app", "appName": "Notepad"}, self.gui, self.clipboard, lambda name: name == "Notepad")
         self.assertTrue(ok)
 
+    def test_text_click_rejects_sensitive_control_labels(self):
+        with patch("pc_companion.actions._active_window", return_value=(None, "Notepad", (0, 0, 1000, 500))):
+            with self.assertRaisesRegex(RuntimeError, "credential, payment or verification"):
+                from pc_companion.actions import click_unique_text
+                click_unique_text("Show password")
+
     def test_text_click_uses_the_exact_text_targeter(self):
         calls = []
         ok, message = execute_action(
