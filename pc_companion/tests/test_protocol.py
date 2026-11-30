@@ -106,6 +106,12 @@ class ProtocolTests(unittest.TestCase):
             self.assertIsNone(validate_remote_action({"kind": "workspace_read", "path": path}))
         self.assertIsNone(validate_remote_action({"kind": "workspace_create", "path": "Documents/new.txt", "content": "x" * 128001}))
 
+    def test_browser_extract_requires_allowlisted_topics(self):
+        self.assertEqual(validate_remote_action({"kind": "browser_extract", "topics": ["price", "date"]}), {"kind": "browser_extract", "topics": ["price", "date"]})
+        self.assertIsNone(validate_remote_action({"kind": "browser_extract", "topics": ["password"]}))
+        self.assertIsNone(validate_remote_action({"kind": "browser_extract", "topics": "price"}))
+        self.assertIsNone(validate_remote_action({"kind": "browser_extract", "topics": ["price", "price"]}))
+
     def test_browser_read_action_is_read_only_and_has_no_payload(self):
         self.assertEqual(validate_remote_action({"kind": "browser_read"}), {"kind": "browser_read"})
         self.assertIsNone(validate_remote_action({"kind": "browser_read", "script": "anything"}))
