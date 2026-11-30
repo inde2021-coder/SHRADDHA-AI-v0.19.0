@@ -640,6 +640,10 @@ class OperatorActivity : Activity() {
             runOperatorStep(offline.step)
             return
         }
+        if (UnifiedCommandIntentRouter.hasConflictingDestinations(command)) {
+            log.text = "एक से अधिक destination बताए गए हैं। कृपया केवल एक चुनें—जैसे WhatsApp या Email। कोई action execute नहीं हुआ।"
+            return
+        }
         val snapshot = `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.captureVisibleScreen()
         if (snapshot == null) {
             log.text = "Accessibility सेवा चालू करें और target app खोलें।"
