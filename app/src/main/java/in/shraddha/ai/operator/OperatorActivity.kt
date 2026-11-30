@@ -760,7 +760,8 @@ Rules:
                     audit = { event, outcome, detail ->
                         LocalAuditTrail(this@OperatorActivity).append("universal_brain_$event", outcome, detail)
                     },
-                    context = this@OperatorActivity
+                    context = this@OperatorActivity,
+                    isExecutionCancelled = { engine.isCancelled() }
                 )
                 val result = brain.executeUniversalVisibleCommand(command, plannerJson)
                 runOnUiThread { showMainBrainResult(brain, result) }
