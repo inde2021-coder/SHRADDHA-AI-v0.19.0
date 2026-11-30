@@ -89,13 +89,14 @@ class VercelManagementActivity : Activity() {
     private fun confirmProduction() = confirmDeployment("production", true)
 
     private fun confirmDeployment(target: String, production: Boolean) {
+        val id = projectId.text.toString().trim()
         val name = projectName.text.toString().trim()
         val repo = repositoryId.text.toString().trim()
         val branch = gitBranch.text.toString().trim()
-        if (name.isBlank() || repo.isBlank() || branch.isBlank()) {
-            output.text = "Project name, numeric GitHub repository ID और branch भरें."; return
+        if (id.isBlank() || name.isBlank() || repo.isBlank() || branch.isBlank()) {
+            output.text = "Vercel Project ID, project name, numeric GitHub repository ID और branch भरें."; return
         }
-        val message = "Project: " + name + "\nRepository ID: " + repo + "\nBranch: " + branch +
+        val message = "Project ID: " + id + "\nProject: " + name + "\nRepository ID: " + repo + "\nBranch: " + branch +
             "\nTarget: " + target + "\n\nयह Vercel पर वास्तविक deployment बनाएगा।"
         AlertDialog.Builder(this).setTitle(if (production) "Production deployment की पुष्टि" else "Preview deployment की पुष्टि")
             .setMessage(message).setNegativeButton("रद्द", null)
@@ -105,15 +106,15 @@ class VercelManagementActivity : Activity() {
                         .setMessage("Production website बदल सकती है। क्या आप इसी project और branch को अभी production में deploy करने की स्पष्ट अनुमति देते हैं?")
                         .setNegativeButton("रद्द", null)
                         .setPositiveButton("Production की अंतिम अनुमति") { _, _ ->
-                            deploy(name, repo, branch, target, true, true)
+                            deploy(id, name, repo, branch, target, true, true)
                         }.show()
-                } else deploy(name, repo, branch, target, true)
+                } else deploy(id, name, repo, branch, target, true)
             }.show()
     }
 
-    private fun deploy(name: String, repo: String, branch: String, target: String, approved: Boolean, productionApproved: Boolean = false) {
+    private fun deploy(project: String, name: String, repo: String, branch: String, target: String, approved: Boolean, productionApproved: Boolean = false) {
         runApi("Deployment") { credential ->
-            api.createGitDeployment(credential, name, repo, branch, null, target, approved, productionApproved)
+            api.createGitDeployment(credential, project, name, repo, branch, null, target, approved, productionApproved)
         }
     }
 
