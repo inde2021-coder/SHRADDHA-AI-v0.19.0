@@ -100,7 +100,7 @@ def _verify_output_file(path: Path) -> dict[str, Any]:
     if suffix in {".png", ".jpg", ".jpeg", ".bmp"}:
         with path.open("rb") as stream:
             header = stream.read(8)
-        valid = (suffix == ".png" and header.startswith(b"\\x89PNG\\r\\n\\x1a\\n")) or (suffix in {".jpg", ".jpeg"} and header.startswith(b"\\xff\\xd8")) or (suffix == ".bmp" and header.startswith(b"BM"))
+        valid = (suffix == ".png" and header.startswith(b"\x89PNG\r\n\x1a\n")) or (suffix in {".jpg", ".jpeg"} and header.startswith(b"\xff\xd8")) or (suffix == ".bmp" and header.startswith(b"BM"))
         if not valid:
             raise RuntimeError("Image output signature अमान्य है।")
         return {"format": suffix.lstrip("."), "bytes": path.stat().st_size}
@@ -304,7 +304,7 @@ class OfficeWorkflow:
                     "pdf_to_text": ".pdf", "pdf_rotate_pages": ".pdf", "pdf_extract_pages": ".pdf",
                     "docx_append": ".docx", "docx_replace_text": ".docx", "docx_format_paragraph": ".docx", "docx_add_table": ".docx", "docx_set_page_layout": ".docx",
                     "xlsx_set_cell": ".xlsx", "xlsx_append_row": ".xlsx", "xlsx_set_formula": ".xlsx", "xlsx_add_sheet": ".xlsx", "xlsx_rename_sheet": ".xlsx", "xlsx_format_range": ".xlsx", "xlsx_configure_sheet": ".xlsx", "xlsx_add_chart": ".xlsx",
-                    "pptx_add_slide": ".pptx", "pptx_replace_text": ".pptx", "pptx_add_text_box": ".pptx", "pptx_add_table": ".pptx", "pptx_set_notes": ".pptx", "pptx_format_text": ".pptx", "pptx_add_image": ".pptx",
+                    "pptx_add_slide": ".pptx", "pptx_replace_text": ".pptx", "pptx_add_text_box": ".pptx", "pptx_add_table": ".pptx", "pptx_set_notes": ".pptx", "pptx_set_slide_background": ".pptx", "pptx_format_text": ".pptx", "pptx_add_image": ".pptx",
                 }.get(op)
                 if expected and source.suffix.casefold() != expected:
                     raise ValueError(f"{op} के लिए source {expected} होना चाहिए।")
