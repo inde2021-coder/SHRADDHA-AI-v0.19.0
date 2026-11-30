@@ -171,9 +171,12 @@ object PasswordProtectedApiKeyVault {
         val id = providerId(provider)
         val key = requireUnlocked()
         val store = prefs(context)
-        val cipherText = store.getString("key_$id", null) ?: return ""
+        val cipherText = store.getString("key_$id", null)
         val ivText = store.getString("iv_$id", null)
-            ?: error("Saved $id key metadata is incomplete.")
+        if (cipherText == null && ivText == null) return ""
+        require(!cipherText.isNullOrBlank() && !ivText.isNullOrBlank()) {
+            "Saved $id key metadata is incomplete; existing data was preserved."
+        }
         val clear = decrypt(key, decode(cipherText), decode(ivText), id)
         return try {
             String(clear, Charsets.UTF_8)
