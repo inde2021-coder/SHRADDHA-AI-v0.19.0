@@ -117,6 +117,9 @@ class PersistentChatMemoryConsentInstrumentedTest {
         val previousPayload = vaultPrefs.getString("slot_memory", null)
         try {
             PersistentChatMemory.setEnabled(context, false)
+            assertFalse(runCatching {
+                PersistentChatMemory.setCloudPromptSharingEnabled(context, true)
+            }.isSuccess)
             PersistentChatMemory.setEnabled(context, true)
             assertFalse(PersistentChatMemory.isCloudPromptSharingEnabled(context))
             assertTrue(PersistentChatMemory.setCloudPromptSharingEnabled(context, true))
