@@ -42,8 +42,10 @@ def get_brain_dispatcher(file_root: str = ""):
     global _BRAIN_DISPATCHER
     if _BRAIN_DISPATCHER is None:
         from independent_brain_windows_adapters import register_builtin_windows_adapters
+        from independent_brain_account_adapters import register_official_account_adapters
         dispatcher = WindowsCapabilityDispatcher(get_brain_workflow())
         register_builtin_windows_adapters(dispatcher, file_root)
+        register_official_account_adapters(dispatcher)
         _BRAIN_DISPATCHER = dispatcher
     return _BRAIN_DISPATCHER
 
