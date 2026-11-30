@@ -35,7 +35,7 @@ class OfficeWorkflowWindow:
         self.path = tk.StringVar()
         ttk.Entry(readrow, textvariable=self.path).pack(side="left", fill="x", expand=True)
         ttk.Button(readrow, text="Read Document", command=self.read).pack(side="left", padx=6)
-        ttk.Label(root, text="Workflow JSON • pdf_to_text / pdf_merge / pdf_rotate_pages / docx_append / docx_replace_text / xlsx_set_cell / xlsx_append_row / pptx_add_slide / pptx_replace_text / copy / move / rename").pack(anchor="w", pady=(8,3))
+        ttk.Label(root, text="Workflow JSON • pdf_to_text / pdf_merge / pdf_rotate_pages / pdf_extract_pages / docx_append / docx_replace_text / docx_create / xlsx_set_cell / xlsx_append_row / xlsx_create / pptx_add_slide / pptx_replace_text / pptx_create / copy / move / rename").pack(anchor="w", pady=(8,3))
         self.plan = tk.Text(root, height=13, wrap="word"); self.plan.pack(fill="x")
         self.plan.insert("1.0", json.dumps([{"op":"pdf_to_text","source":"Documents/source.pdf","destination":"Documents/source-text.txt"}], ensure_ascii=False, indent=2))
         buttons = ttk.Frame(root); buttons.pack(fill="x", pady=7)
