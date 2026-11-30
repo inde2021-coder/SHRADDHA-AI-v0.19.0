@@ -63,4 +63,12 @@ class IndependentReasoningEngineTest {
             fail("Oversized goals must be rejected")
         } catch (_: IllegalArgumentException) { }
     }
+    @Test fun unquotedRecipientExtractionStopsBeforeTheMessageBody() {
+        val singleName = IndependentReasoningEngine.analyze("Send WhatsApp message to Rahul saying hello")
+        assertEquals("Rahul", singleName.target)
+
+        val fullName = IndependentReasoningEngine.analyze("Send WhatsApp message to Rahul Patel saying hello")
+        assertEquals("Rahul Patel", fullName.target)
+    }
+
 }
