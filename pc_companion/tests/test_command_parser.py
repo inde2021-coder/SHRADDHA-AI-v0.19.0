@@ -66,6 +66,10 @@ class AndroidCommandParserTests(unittest.TestCase):
             [{"kind": "browser_fill", "label": "Email address", "value": "alex@example.com"}],
         )
         self.assertEqual(
+            parse_android_command_plan('फ़ील्ड "ईमेल पता" में "alex@example.com" लिखो'),
+            [{"kind": "browser_fill", "label": "ईमेल पता", "value": "alex@example.com"}],
+        )
+        self.assertEqual(
             parse_android_command_plan('go to github.com then fill field "Search" with "booking software"'),
             [
                 {"kind": "browser_workspace", "url": "https://github.com"},
