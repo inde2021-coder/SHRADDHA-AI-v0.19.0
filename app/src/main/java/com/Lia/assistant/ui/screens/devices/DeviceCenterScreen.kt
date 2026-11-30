@@ -105,6 +105,7 @@ fun DeviceCenterScreen(navController: NavController) {
     var brainHandoffBusy by remember { mutableStateOf(false) }
     var activeBrainWorkflowId by remember { mutableStateOf("") }
     var activeBrainWorkflowPeerId by remember { mutableStateOf("") }
+    var workflowProgress by remember { mutableStateOf("अभी कोई Windows workflow snapshot उपलब्ध नहीं है।") }
     var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
 
     DisposableEffect(context) {
@@ -177,6 +178,10 @@ fun DeviceCenterScreen(navController: NavController) {
                     "task_handoff_response" -> {
                         activeBrainWorkflowId = message.optString("workflowId").take(80)
                         activeBrainWorkflowPeerId = message.optString("fromDeviceId").take(80)
+                        message.optJSONObject("workflowSnapshot")?.let { snapshot ->
+                            val ready = snapshot.optJSONObject("ready_step")?.optString("id").orEmpty()
+                            workflowProgress = "Windows: ${snapshot.optString("status")} • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${snapshot.optJSONArray("pending_approval")?.length() ?: 0} • blocked: ${snapshot.optJSONArray("blocked_steps")?.length() ?: 0}"
+                        }
                         status = if (message.optBoolean("accepted")) {
                             "Paired device ने task handoff स्वीकार किया: " + message.optString("note").take(300) +
                                 " • workflow: " + message.optString("workflowStatus", "reviewed")
@@ -185,8 +190,12 @@ fun DeviceCenterScreen(navController: NavController) {
                         }
                     }
                     "brain_workflow_control_response" -> {
+                        message.optJSONObject("result")?.let { snapshot ->
+                            val ready = snapshot.optJSONObject("ready_step")?.optString("id").orEmpty()
+                            workflowProgress = "Windows: ${snapshot.optString("status", message.optString("status"))} • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${snapshot.optJSONArray("pending_approval")?.length() ?: 0} • blocked: ${snapshot.optJSONArray("blocked_steps")?.length() ?: 0}"
+                        }
                         status = "Windows workflow " + message.optString("action") + ": " +
-                            message.optString("status") + " • " + message.optString("message", message.optString("result")).take(300)
+                            message.optString("status") + " • " + message.optString("message", "").take(300)
                     }
                     "remote_action_result" -> {
                         val companionEvidenceReceived = message.optJSONObject("evidence") != null
