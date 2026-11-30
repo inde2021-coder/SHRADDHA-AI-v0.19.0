@@ -19,7 +19,9 @@ enum class CadExportFormat(val extension: String, val mimeType: String) {
 
 data class CadExportResult(val file: File, val format: CadExportFormat, val vertexCount: Int, val triangleCount: Int)
 
-data class CadDimensions(val width: Double, val height: Double, val depth: Double, val centerX: Double, val centerY: Double, val centerZ: Double)\n\nobject Cad3dExport {
+data class CadDimensions(val width: Double, val height: Double, val depth: Double, val centerX: Double, val centerY: Double, val centerZ: Double)
+
+object Cad3dExport {
     private const val MAX_VERTICES = 250_000
     private const val MAX_TRIANGLES = 500_000
     private const val MAX_OUTPUT_BYTES = 64L * 1024L * 1024L
