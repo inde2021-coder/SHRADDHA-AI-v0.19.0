@@ -759,8 +759,7 @@ class OfficeWorkflow:
                 "status": status, "completed_steps": completed_steps,
                 "total_steps": len(steps), "remaining_steps": max(0, len(steps) - completed_steps),
                 "active_step": active_step, "next_step": next_index if next_index <= len(steps) else None,
-                "recoverable": status in {"running", "interrupted", "cancelled", "needs_review"},
-                "run_id": str(journal.get("run_id", self.last_run_id or "")),
+                "recoverable": status in {"interrupted", "cancelled", "needs_review"},
                 "revision": progress_revision,
                 "outputs": outputs,
             }
