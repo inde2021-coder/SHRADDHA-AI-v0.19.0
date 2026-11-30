@@ -146,11 +146,13 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
             components.append({"type": "body", "parameters": [
                 {"type": "text", "text": item} for item in params
             ]})
+        template_payload = {"name": template, "language": {"code": language}}
+        if components:
+            template_payload["components"] = components
         result = _request(
             f"{graph_root}/{urllib.parse.quote(phone_id, safe='')}/messages", token,
             {"messaging_product": "whatsapp", "recipient_type": "individual",
-             "to": recipient.lstrip("+"), "type": "template",
-             "template": {"name": template, "language": {"code": language}, "components": components}}
+             "to": recipient.lstrip("+"), "type": "template", "template": template_payload}
         )
         messages = result.get("messages")
         if not isinstance(messages, list) or not messages or not messages[0].get("id"):
