@@ -48,6 +48,15 @@ class CadSceneEditorTest {
         assertTrue(CadSceneEditor.removeSubtree(locked, "root").isFailure)
     }
 
+    @Test fun objectTransformsCanBeUpdatedButNotWhenLocked() {
+        val scene = base()
+        val transform = CadObjectTransform(positionX = 4.0, rotationY = 45.0, scaleX = 2.0)
+        val updated = CadSceneEditor.setTransform(scene, "child", transform).getOrThrow()
+        assertEquals(transform, updated.objects.first { it.id == "child" }.transform)
+        val locked = CadSceneEditor.setLocked(updated, "child", true).getOrThrow()
+        assertTrue(CadSceneEditor.setTransform(locked, "child", CadObjectTransform()).isFailure)
+    }
+
     @Test fun lockedObjectCannotHaveItsMeshReplaced() {
         val scene = base()
         val locked = CadSceneEditor.setLocked(scene, "root", true).getOrThrow()
