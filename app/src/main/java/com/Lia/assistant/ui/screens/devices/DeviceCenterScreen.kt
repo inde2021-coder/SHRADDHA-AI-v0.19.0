@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -99,6 +100,15 @@ fun DeviceCenterScreen(navController: NavController) {
     var taskDescription by remember { mutableStateOf("") }
     var taskSteps by remember { mutableStateOf("") }
     var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
+    var officeRunId by remember { mutableStateOf("") }
+    var officeRunStatus by remember { mutableStateOf("") }
+    var officeCompleted by remember { mutableStateOf(0) }
+    var officeTotal by remember { mutableStateOf(0) }
+    var officeRemaining by remember { mutableStateOf(0) }
+    var officeNextStep by remember { mutableStateOf("") }
+    var officeRecoverable by remember { mutableStateOf(false) }
+    var officeOutputs by remember { mutableStateOf(emptyList<String>()) }
+    var officeUpdatedAt by remember { mutableStateOf(0L) }
 
     DisposableEffect(context) {
         DeviceLinkManager.initialize(context)
@@ -198,6 +208,15 @@ fun DeviceCenterScreen(navController: NavController) {
                                 }
                             }
                             val detail = officeResult.optString("message", "").take(700)
+                            officeRunId = recoveryId
+                            officeRunStatus = officeStatus
+                            officeCompleted = completed
+                            officeTotal = total
+                            officeRemaining = remaining
+                            officeNextStep = nextStep
+                            officeRecoverable = recoverable && recoveryId.matches(Regex("[a-f0-9]{64}"))
+                            officeOutputs = outputNames
+                            officeUpdatedAt = System.currentTimeMillis()
                             status = when (officeStatus) {
                                 "completed" -> "Windows Office workflow पूरा हुआ • $completed/$total steps complete • outputs verified"
                                 "interrupted" -> "Windows Office workflow रुका • $completed/$total steps पूरे • $remaining बाकी • Windows Recovery से resume करें"
@@ -304,6 +323,44 @@ fun DeviceCenterScreen(navController: NavController) {
                 "पहले PC pair करें। PC पर Remote Control ON और हर action की local approval जरूरी है।",
                 color = colors.textSecondary, fontSize = 11.sp
             )
+        }
+
+        if (officeRunStatus.isNotBlank()) {
+            NovaGlassCard(cornerRadius = 22.dp, elevation = 6.dp) {
+                Text("LIVE OFFICE WORKFLOW", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(officeRunStatus.uppercase(), color = when (officeRunStatus) {
+                        "completed" -> Color(0xFF58D6A5)
+                        "interrupted", "failed", "unavailable" -> Color(0xFFFFB15C)
+                        else -> colors.textPrimary
+                    }, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    Text("$officeCompleted/$officeTotal", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+                LinearProgressIndicator(
+                    progress = { if (officeTotal > 0) officeCompleted.toFloat() / officeTotal.toFloat() else 0f },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = colors.accent,
+                    trackColor = colors.textTertiary.copy(alpha = 0.22f)
+                )
+                Text("$officeRemaining steps बाकी • \${if (officeRecoverable) "Recovery उपलब्ध" else "Recovery pending नहीं"}",
+                    color = colors.textSecondary, fontSize = 11.sp)
+                if (officeNextStep.isNotBlank()) Text("अगला step: $officeNextStep", color = colors.textPrimary, fontSize = 12.sp)
+                if (officeOutputs.isNotEmpty()) Text("Outputs: " + officeOutputs.joinToString(", "), color = colors.textSecondary, fontSize = 11.sp)
+                if (officeRunId.isNotBlank()) Text("Run ID: \${officeRunId.take(16)}…", color = colors.textTertiary, fontSize = 9.sp)
+                if (officeUpdatedAt > 0L) Text("Last result received: " + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(officeUpdatedAt)),
+                    color = colors.textTertiary, fontSize = 9.sp)
+                if (officeRecoverable) {
+                    NovaButton(text = "Review & Resume on Windows", onClick = {
+                        commandText = "office workflow resume $officeRunId"
+                        status = "Exact recovery ID command तैयार है। Send command दबाने पर Windows recovery preview खुलेगा; local approval आवश्यक रहेगा।"
+                    }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.PRIMARY)
+                }
+                NovaButton(text = "Open Windows Recovery List", onClick = {
+                    commandText = "office workflow recoveries"
+                    status = "Recovery list command तैयार है। इसे भेजने पर Windows पर local recovery list खुलेगी।"
+                }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
+            }
         }
 
         NovaGlassCard {
