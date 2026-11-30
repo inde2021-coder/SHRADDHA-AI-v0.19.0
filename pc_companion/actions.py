@@ -195,7 +195,7 @@ def paste_text_preserving_clipboard(text, pyautogui, clipboard, delay_seconds=0.
 
 
 def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=None,
-                   text_clicker=None, ocr_reader=None, akkps_handler=None):
+                   text_clicker=None, ocr_reader=None, akkps_handler=None, focus_guard=None):
     kind = action["kind"]
     try:
         # Every remote action that can alter the focused desktop must fail closed
