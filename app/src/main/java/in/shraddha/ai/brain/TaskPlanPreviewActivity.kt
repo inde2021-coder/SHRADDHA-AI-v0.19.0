@@ -3,6 +3,8 @@ package `in`.shraddha.ai.brain
 import android.app.Activity
 import android.os.Bundle
 import android.widget.*
+import `in`.shraddha.ai.future.Risk
+import `in`.shraddha.ai.future.ShraddhaIntegrationHub
 
 /** Human-readable plan preview. This screen does not execute external actions. */
 class TaskPlanPreviewActivity : Activity() {
@@ -20,8 +22,31 @@ class TaskPlanPreviewActivity : Activity() {
                 val plan = runCatching { AutonomousTaskPlanner.createPlan(instruction.text.toString()) }.getOrElse {
                     preview.text = it.message ?: "निर्देश समझा नहीं जा सका."; return@setOnClickListener
                 }
+                val persisted = runCatching {
+                    val hub = ShraddhaIntegrationHub(context = this@TaskPlanPreviewActivity)
+                    hub.createPlan(
+                        workflowId = plan.id.take(64),
+                        title = plan.originalInstruction.take(120),
+                        actions = plan.steps.map { step ->
+                            ShraddhaIntegrationHub.Action(
+                                id = step.id,
+                                title = step.instruction.take(120),
+                                dependsOn = step.dependsOn.toSet(),
+                                priority = if (step.requiresApproval) 1 else 2,
+                                risk = if (step.requiresApproval) Risk.SENSITIVE else Risk.READ_ONLY,
+                                requiresApproval = step.requiresApproval
+                            )
+                        }
+                    )
+                }
                 preview.text = buildString {
-                    append("Plan ID: ").append(plan.id).append("\nकुल चरण: ").append(plan.steps.size).append("\n\n")
+                    append("Plan ID: ").append(plan.id).append("\nकुल चरण: ").append(plan.steps.size).append("\n")
+                    persisted.onSuccess { session ->
+                        append("Encrypted checkpoint: SAVED\nWorkflow: ").append(session.workflow.status).append("\n")
+                    }.onFailure { error ->
+                        append("Encrypted checkpoint: NOT SAVED\nकारण: ").append(error.message).append("\n")
+                    }
+                    append("\n")
                     plan.steps.forEach { step ->
                         append(step.index + 1).append(". ").append(step.instruction).append("\n")
                         append("   Capability: ").append(step.capability).append("\n")
@@ -29,7 +54,7 @@ class TaskPlanPreviewActivity : Activity() {
                         if (step.requiresApproval) append("   इस चरण से पहले अनुमति जरूरी\n")
                         append("\n")
                     }
-                    append("यह केवल preview है। कोई संदेश, पोस्ट, deployment या device action execute नहीं हुआ।")
+                    append("योजना सेव हुई हो तब भी कोई संदेश, पोस्ट, deployment या device action execute नहीं हुआ।")
                 }
             }
         })
