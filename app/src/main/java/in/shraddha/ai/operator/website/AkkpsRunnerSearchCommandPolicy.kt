@@ -14,7 +14,7 @@ internal object AkkpsRunnerSearchCommandPolicy {
         val match = prefix.matchEntire(normalized) ?: suffix.matchEntire(normalized) ?: return null
         val query = match.groupValues[1].trim()
         if (query.isBlank() || query.length > 120) return null
-        if (Regex("(?:^|\\s)(?:submit|delete|payment|भुगतान|हटाएं|मिटाएं)(?:\\s|$)").containsMatchIn(query)) return null
+        if (Regex("(?:^|\\s)(?:submit|delete|payment|bhugtan|paise|भुगतान|हटाएं|हटाओ|मिटाएं|मिटाओ|hatao|mitao)(?:\\s|$)").containsMatchIn(query)) return null
         return query
     }
 }
