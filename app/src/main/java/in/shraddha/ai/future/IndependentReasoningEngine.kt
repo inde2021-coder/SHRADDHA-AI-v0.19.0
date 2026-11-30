@@ -104,7 +104,7 @@ object IndependentReasoningEngine {
         val unsupportedInstagramLike = lower.contains("instagram") &&
             (lower.contains("like") || lower.contains("लाइक")) && !hasExplicitInstagramPostUrl
         val clarification = when {
-            unsupportedInstagramLike -> "Instagram के official Graph API से arbitrary posts पर सामान्य Like action उपलब्ध नहीं है। कोई Like नहीं किया जाएगा; अनुमत comment या अपने account पर publish के लिए अलग स्पष्ट निर्देश दें।"
+            unsupportedInstagramLike -> "Instagram Graph API में arbitrary Like endpoint नहीं है। एक post/reel Like करने के लिए उसका पूरा https://www.instagram.com/p/... या /reel/... URL दें; फिर visible authenticated Edge UI में Windows पर अलग approval माँगा जाएगा।"
             vague -> "कृपया बताएं कि कौन-सा परिणाम या काम चाहिए।"
             needsTarget && intent == IndependentIntent.COMMUNICATION -> "किस व्यक्ति/समूह को संदेश भेजना है और किस माध्यम से?"
             needsTarget && intent == IndependentIntent.FINANCE -> "प्राप्तकर्ता, राशि और भुगतान का उद्देश्य स्पष्ट करें।"
