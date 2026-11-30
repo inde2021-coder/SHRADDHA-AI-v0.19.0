@@ -14,6 +14,10 @@ class AdapterResult:
     evidence: str
     verified: bool
 
+class CapabilityNotConfigured(RuntimeError):
+    """An adapter exists but its optional local provider/configuration is unavailable."""
+
+
 CapabilityHandler = Callable[[Mapping[str, object]], AdapterResult]
 
 class WindowsCapabilityDispatcher:
