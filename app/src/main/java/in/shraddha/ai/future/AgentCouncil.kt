@@ -10,6 +10,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /** Transparent multi-role orchestration. Every role is a real provider call, not a simulated agent. */
 data class CouncilRole(val name: String, val responsibility: String, val output: String)
@@ -140,9 +142,11 @@ object AgentCouncil {
         onStageCompleted: (role: String, provider: String, output: String) -> Unit = { _, _, _ -> },
         resumeStages: Map<String, CouncilSavedStage> = emptyMap(),
         budget: CouncilExecutionBudget = CouncilExecutionBudget(),
-        onProviderCall: (provider: String, providerCalls: Int, totalCalls: Int, elapsedMs: Long) -> Unit = { _, _, _, _ -> }
+        onProviderCall: (provider: String, providerCalls: Int, totalCalls: Int, elapsedMs: Long) -> Unit = { _, _, _, _ -> },
+        maxConcurrentProviderCalls: Int = 9
     ): Result<CouncilExecutionReport> {
         require(specialistCount in 1..5) { "Run between one and five specialist agents" }
+        require(maxConcurrentProviderCalls in 1..9) { "Provider concurrency must be between one and nine calls." }
         val plan = plan(goal)
         val localAnalysis = IndependentReasoningEngine.analyze(plan.goal)
         if (localAnalysis.decision == IndependentDecision.REFUSE) {
@@ -179,6 +183,7 @@ object AgentCouncil {
             Mark assumptions, unknowns, evidence and safety constraints explicitly.
             $analysisContext
         """.trimIndent()
+        val providerCallSemaphore = Semaphore(maxConcurrentProviderCalls)
         val outputs = java.util.Collections.synchronizedList(mutableListOf<CouncilStageResult>())
         val progressIndex = java.util.concurrent.atomic.AtomicInteger(0)
         val callCount = java.util.concurrent.atomic.AtomicInteger(0)
@@ -234,7 +239,9 @@ object AgentCouncil {
             val remainingMs = budget.maxDurationMs - elapsedMs()
             if (remainingMs <= 0L) throw IllegalStateException("Council time budget exceeded before " + role.name)
             val raw = withTimeoutOrNull(remainingMs) {
-                executor(role, provider, system, promptFor(role, prior))
+                providerCallSemaphore.withPermit {
+                    executor(role, provider, system, promptFor(role, prior))
+                }
             } ?: throw IllegalStateException("Council time budget exceeded during " + role.name)
             val answer = raw.trim()
             require(answer.isNotBlank()) { role.name + " returned an empty result" }
@@ -305,16 +312,22 @@ object AgentCouncil {
         if (selected.isEmpty()) return Result.failure(IllegalStateException("No selected AI provider API key is configured. Add provider keys in Settings."))
         val assistantName = getAssistantName(context)
         val capturedUsage = java.util.Collections.synchronizedList(mutableListOf<com.Lia.assistant.voice.ProviderTokenUsage>())
-        val execution = executeParallel(goal, language, selected, specialistCount, { _, provider, system, prompt ->
-            withContext(Dispatchers.IO) {
-                val (text, usage) = MainBrainProviderGateway.completeWithUsage(context, provider, system, prompt)
-                usage?.let {
-                    capturedUsage.add(it)
-                    onTokenUsage(it)
+        val maxConcurrency = if (CouncilCostBudget.settings(context).monthlyLimitUsd > 0.0) 1 else 9
+        val execution = executeParallel(
+            goal, language, selected, specialistCount,
+            { _, provider, system, prompt ->
+                withContext(Dispatchers.IO) {
+                    val (text, usage) = MainBrainProviderGateway.completeWithUsage(context, provider, system, prompt)
+                    usage?.let {
+                        capturedUsage.add(it)
+                        onTokenUsage(it)
+                    }
+                    text
                 }
-                text
-            }
-        }, onProgress, shouldContinue, assistantName, onStageCompleted, resumeStages, budget, onProviderCall)
+            },
+            onProgress, shouldContinue, assistantName, onStageCompleted, resumeStages,
+            budget, onProviderCall, maxConcurrency
+        )
         return execution.map { report -> report.copy(tokenUsage = capturedUsage.toList()) }
     }
 
