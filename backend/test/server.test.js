@@ -777,14 +777,16 @@ test('end-to-end remote actions require a live control grant and relay opaque ci
 
 test('Office workflow results remain correlated until Android receipt acknowledgement', async () => {
   const ownerResponse = await fetch(`${baseUrl}/api/device/session`, {
-    method: 'POST', headers: { 'content-type': 'application/json' },
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.218', connection: 'close' },
     body: JSON.stringify({ deviceName: 'Office Workflow Phone' })
   });
+  assert.equal(ownerResponse.status, 201);
   const owner = await ownerResponse.json();
   const memberResponse = await fetch(`${baseUrl}/api/device/join`, {
-    method: 'POST', headers: { 'content-type': 'application/json' },
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.219', connection: 'close' },
     body: JSON.stringify({ deviceName: 'Office Workflow PC', pairingCode: owner.pairingCode })
   });
+  assert.equal(memberResponse.status, 200);
   const member = await memberResponse.json();
   const wsBase = baseUrl.replace(/^http/, 'ws');
   const ownerSocket = new WebSocket(`${wsBase}/ws?sessionId=${owner.sessionId}&deviceId=${owner.deviceId}`, {
@@ -1514,14 +1516,16 @@ test('short-lived device invitation can pair multiple unique devices within the 
 
 test('workflow sync relay requires one-time acknowledgement and blocks replay', async () => {
   const ownerResponse = await fetch(`${baseUrl}/api/device/session`, {
-    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.221' },
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.221', connection: 'close' },
     body: JSON.stringify({ deviceName: 'Workflow Sync Sender' })
   });
+  assert.equal(ownerResponse.status, 201);
   const owner = await ownerResponse.json();
   const memberResponse = await fetch(`${baseUrl}/api/device/join`, {
-    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.222' },
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.222', connection: 'close' },
     body: JSON.stringify({ deviceName: 'Workflow Sync Receiver', pairingCode: owner.pairingCode })
   });
+  assert.equal(memberResponse.status, 200);
   const member = await memberResponse.json();
   const wsBase = baseUrl.replace(/^http/, 'ws');
   const connect = pair => new WebSocket(`${wsBase}/ws?sessionId=${encodeURIComponent(pair.sessionId)}&deviceId=${encodeURIComponent(pair.deviceId)}`, {
