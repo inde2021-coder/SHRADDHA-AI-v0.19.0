@@ -122,6 +122,12 @@ private fun SettingsScreenContent(
         )
     }
     var freeProviderStatus by remember { mutableStateOf<String?>(null) }
+    var preferLocalModelInChat by remember {
+        mutableStateOf(
+            context.getSharedPreferences("shraddha_offline_model", android.content.Context.MODE_PRIVATE)
+                .getBoolean("prefer_local_model_in_chat", true)
+        )
+    }
     val voiceActionJournal = remember { VoiceToolActionJournal(context) }
     val initialVoiceAction = remember { voiceActionJournal.latestResult() }
     var voiceActionEntry by remember { mutableStateOf(initialVoiceAction.getOrNull()) }
@@ -550,6 +556,21 @@ private fun SettingsScreenContent(
                         val nextProvider = providers[(currentIndex + 1) % providers.size]
                         appState.applyAiProvider(context, nextProvider)
                         android.widget.Toast.makeText(context, "AI provider: $nextProvider", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                )
+                NovaSettingsRow(
+                    title = "Prefer Offline Model in Chat",
+                    subtitle = if (preferLocalModelInChat) "Imported on-device model runs before cloud AI; local failure never uploads your prompt" else "Use the selected AI provider when local knowledge cannot answer",
+                    icon = Icons.Default.Speed,
+                    switch = preferLocalModelInChat,
+                    onCheckedChange = { enabled ->
+                        val saved = context.getSharedPreferences("shraddha_offline_model", android.content.Context.MODE_PRIVATE)
+                            .edit().putBoolean("prefer_local_model_in_chat", enabled).commit()
+                        if (saved) {
+                            preferLocalModelInChat = enabled
+                        } else {
+                            android.widget.Toast.makeText(context, "Could not save offline-first preference.", android.widget.Toast.LENGTH_LONG).show()
+                        }
                     }
                 )
                 Text(
