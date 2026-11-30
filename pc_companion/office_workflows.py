@@ -453,8 +453,8 @@ class OfficeWorkflow:
                 import re
                 sheet, chart_type = raw["sheet"], raw["chart_type"]
                 data_range, categories_range, anchor, title = raw["data_range"], raw["categories_range"], raw["anchor"], raw["title"]
-                range_pattern = r"\\$?[A-Z]{1,3}\\$?[1-9][0-9]{0,6}:\\$?[A-Z]{1,3}\\$?[1-9][0-9]{0,6}"
-                if not isinstance(sheet, str) or not sheet or len(sheet) > 31 or chart_type not in {"bar", "line"} or not isinstance(data_range, str) or not re.fullmatch(range_pattern, data_range.upper()) or not isinstance(categories_range, str) or not re.fullmatch(range_pattern, categories_range.upper()) or not isinstance(anchor, str) or not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,6}", anchor.upper()) or not isinstance(title, str) or len(title) > 200:
+                range_pattern = r"\$?[A-Z]{1,3}\$?[1-9][0-9]{0,6}:\$?[A-Z]{1,3}\$?[1-9][0-9]{0,6}"
+                if not isinstance(sheet, str) or not sheet or len(sheet) > 31 or not isinstance(chart_type, str) or chart_type not in {"bar", "line"} or not isinstance(data_range, str) or not re.fullmatch(range_pattern, data_range.upper()) or not isinstance(categories_range, str) or not re.fullmatch(range_pattern, categories_range.upper()) or not isinstance(anchor, str) or not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,6}", anchor.upper()) or not isinstance(title, str) or len(title) > 200:
                     raise ValueError("Excel chart type, range, anchor या title अमान्य है।")
                 step.update(sheet=sheet, chart_type=chart_type, data_range=data_range.upper(), categories_range=categories_range.upper(), anchor=anchor.upper(), title=title)
             elif op == "xlsx_configure_sheet":
