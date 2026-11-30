@@ -70,6 +70,27 @@ class WindowsBrainWorkflowTests(unittest.TestCase):
         ready = self.workflow.next_ready(self.workflow._get(self.store.read(), "workflow-1"))
         self.assertEqual(ready["id"], "step-2")
 
+    def test_recoverable_list_contains_only_paused_or_interrupted_workflows(self):
+        self.workflow.submit(make_envelope("paused-workflow", approvals=("AUTO",)))
+        self.workflow.start("paused-workflow")
+        self.workflow.pause("paused-workflow")
+
+        self.workflow.submit(make_envelope("review-workflow", approvals=("AUTO",)))
+        self.workflow.start("review-workflow")
+        self.workflow.record_result("review-workflow", "step-1", "Uncertain", "", False)
+
+        self.workflow.submit(make_envelope("planned-workflow", approvals=("AUTO",)))
+        listed = self.workflow.list_recoverable()
+        self.assertEqual(
+            {item["request_id"] for item in listed},
+            {"paused-workflow", "review-workflow"},
+        )
+        self.assertEqual(self.store.read()["workflows"]["paused-workflow"]["status"], "PAUSED")
+        self.assertEqual(self.store.read()["workflows"]["review-workflow"]["status"], "NEEDS_REVIEW")
+
+        with self.assertRaises(ValueError):
+            self.workflow.list_recoverable(limit=0)
+
     def test_unverified_result_enters_review_and_blocks_dependent_step(self):
         self.workflow.submit(make_envelope())
         self.workflow.start("workflow-1")
