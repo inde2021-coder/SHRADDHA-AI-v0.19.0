@@ -361,7 +361,7 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = await readBody(req, 4096);
       const messageId = typeof body?.messageId === 'string' ? body.messageId : '';
-      if (!/^wamid\\.[A-Za-z0-9._-]{8,200}$/.test(messageId)) {
+      if (!/^wamid\.[A-Za-z0-9._-]{8,200}$/.test(messageId)) {
         return json(res, 400, { error: 'A valid WhatsApp Cloud messageId is required' });
       }
       const { db } = getSocialAdmin();
