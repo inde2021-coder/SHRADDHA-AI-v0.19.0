@@ -91,8 +91,8 @@ class WindowsBrainWorkflowTests(unittest.TestCase):
         self.assertEqual(recovered["pending_approval"], ["step-2"])
 
     def test_confirmed_not_executed_step_requires_fresh_approval_after_recovery(self):
-        self.workflow.submit(make_envelope(approvals=("ASK_BEFORE_EXECUTION", "AUTO")))
-        self.workflow.approve("workflow-1", {"step-1"}, explicit=True)
+        self.workflow.submit(make_envelope(approvals=("ASK_BEFORE_EXECUTION", "ASK_BEFORE_EXECUTION")))
+        self.workflow.approve("workflow-1", {"step-1", "step-2"}, explicit=True)
         self.workflow.record_result("workflow-1", "step-1", "Interrupted", "", False)
 
         self.workflow.reconcile_interrupted(
@@ -102,7 +102,7 @@ class WindowsBrainWorkflowTests(unittest.TestCase):
         snapshot = self.workflow.resume_after_review("workflow-1", explicit=True)
 
         self.assertEqual(snapshot["status"], "RUNNING")
-        self.assertEqual(snapshot["pending_approval"], ["step-1"])
+        self.assertEqual(snapshot["pending_approval"], ["step-1", "step-2"])
         self.assertIsNone(snapshot["ready_step"])
 
     def test_confirmed_completed_interrupted_step_is_never_replayed(self):
