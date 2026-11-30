@@ -1674,12 +1674,13 @@ class PcCompanionApp:
 
     def _flush_workflow_sync_outbox(self, peer_id=None):
         try:
-            path = self._workflow_sync_outbox_path()
-            if not path.exists():
-                return 0
-            items = json.loads(path.read_text(encoding="utf-8"))
-            if not isinstance(items, list):
-                raise ValueError("Workflow sync outbox format is invalid.")
+            with self.workflow_sync_outbox_lock:
+                path = self._workflow_sync_outbox_path()
+                if not path.exists():
+                    return 0
+                items = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(items, list):
+                    raise ValueError("Workflow sync outbox format is invalid.")
             sent_count = 0
             for item in items:
                 if not isinstance(item, dict):
@@ -1738,18 +1739,19 @@ class PcCompanionApp:
                 payload=safe_progress_snapshot(snapshot),
                 now_millis=int(time.time() * 1000),
             ).to_dict()
-            path = self._workflow_sync_outbox_path()
-            items = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
-            if not isinstance(items, list):
-                raise ValueError("Workflow sync outbox format is invalid.")
             message_id = envelope["messageId"]
-            if not any(isinstance(item, dict) and item.get("peer_id") == peer_id and
-                       isinstance(item.get("envelope"), dict) and item["envelope"].get("messageId") == message_id
-                       for item in items):
-                if len(items) >= 128:
-                    raise ValueError("Workflow sync outbox is full; newest checkpoint was not silently dropped.")
-                items.append({"peer_id": peer_id, "envelope": envelope})
-                self._persist_workflow_sync_outbox(items)
+            with self.workflow_sync_outbox_lock:
+                path = self._workflow_sync_outbox_path()
+                items = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+                if not isinstance(items, list):
+                    raise ValueError("Workflow sync outbox format is invalid.")
+                if not any(isinstance(item, dict) and item.get("peer_id") == peer_id and
+                           isinstance(item.get("envelope"), dict) and item["envelope"].get("messageId") == message_id
+                           for item in items):
+                    if len(items) >= 128:
+                        raise ValueError("Workflow sync outbox is full; newest checkpoint was not silently dropped.")
+                    items.append({"peer_id": peer_id, "envelope": envelope})
+                    self._persist_workflow_sync_outbox(items)
             now = int(time.time() * 1000)
             for key, value in list(self.pending_workflow_sync.items()):
                 if now - int(value.get("createdAtMillis", now)) > 10 * 60 * 1000:
