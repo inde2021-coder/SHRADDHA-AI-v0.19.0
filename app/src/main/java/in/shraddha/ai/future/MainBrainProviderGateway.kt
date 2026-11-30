@@ -61,9 +61,12 @@ object MainBrainProviderGateway {
     ): StreamingTextResult {
         if (!OnlineAiConsent.isAllowed(context)) return StreamingTextResult(403, "Online AI is disabled by the user.", null)
         CouncilCostBudget.requireUsageCountersAvailable(context, "Streaming Gemini generation")
-        val apiKey = ApiKeyStore.getKey(context.applicationContext)
-        require(apiKey.isNotBlank()) { "GEMINI API key is missing." }
-        val model = kotlinx.coroutines.runBlocking { GeminiTextClient.resolveModel(context.applicationContext, apiKey) }
+        val apiKey = runCatching { ApiKeyStore.getKey(context.applicationContext) }
+            .getOrElse { return StreamingTextResult(423, "Unlock the API-key vault in Settings before using the local GEMINI key.", null) }
+        if (apiKey.isBlank()) return StreamingTextResult(400, "GEMINI API key is missing.", null)
+        val model = runCatching {
+            kotlinx.coroutines.runBlocking { GeminiTextClient.resolveModel(context.applicationContext, apiKey) }
+        }.getOrElse { return StreamingTextResult(502, "Could not resolve the configured GEMINI model: " + (it.message ?: "provider error"), null) }
         val modelEndpoint = if (model.startsWith("models/")) model else "models/$model"
         val url = "https://generativelanguage.googleapis.com/v1beta/$modelEndpoint:streamGenerateContent?alt=sse"
         val parts = JSONArray().put(JSONObject().put("text", systemPrompt.take(32_000)))
