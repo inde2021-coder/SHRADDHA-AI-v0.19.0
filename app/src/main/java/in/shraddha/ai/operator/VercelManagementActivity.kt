@@ -5,6 +5,8 @@ import android.app.AlertDialog
 import android.os.Bundle
 import android.text.InputType
 import android.widget.*
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.concurrent.Executors
 
 /** Vercel project/deployment screen. Credentials remain in memory only. */
@@ -58,7 +60,11 @@ class VercelManagementActivity : Activity() {
         require(it.isNotBlank()) { "पहले Vercel token दर्ज करें।" }
     }
 
-    private fun runApi(label: String, block: (String) -> Result<VercelProjectOperator.ApiResult>) {
+    private fun runApi(
+        label: String,
+        block: (String) -> Result<VercelProjectOperator.ApiResult>,
+        onSuccess: (JSONObject) -> Unit = {}
+    ) {
         val credential = runCatching { currentToken() }.getOrElse {
             output.text = it.message ?: "Token आवश्यक है."; return
         }
@@ -68,8 +74,10 @@ class VercelManagementActivity : Activity() {
             runOnUiThread {
                 output.text = result.fold(
                     onSuccess = { response ->
-                        if (response.successful) response.body.toString(2)
-                        else label + " विफल • HTTP " + response.statusCode + "\n" + response.body
+                        if (response.successful) {
+                            onSuccess(response.body)
+                            response.body.toString(2)
+                        } else label + " विफल • HTTP " + response.statusCode + "\n" + response.body
                     },
                     onFailure = { label + " विफल: " + (it.message ?: it.javaClass.simpleName) }
                 )
@@ -77,7 +85,38 @@ class VercelManagementActivity : Activity() {
         }
     }
 
-    private fun loadProjects() = runApi("Projects") { credential -> api.listProjects(credential) }
+    private fun loadProjects() = runApi(
+        "Projects",
+        block = { credential -> api.listProjects(credential) },
+        onSuccess = { body ->
+            val projects = body.optJSONArray("projects") ?: JSONArray()
+            val choices = (0 until projects.length()).mapNotNull { index ->
+                val item = projects.optJSONObject(index) ?: return@mapNotNull null
+                val id = item.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val name = item.optString("name").ifBlank { id }
+                Triple(name, id, item.optString("framework"))
+            }
+            if (choices.isEmpty()) {
+                output.text = "कोई project सूची में नहीं मिला। API response में projects array उपलब्ध नहीं है।"
+            } else {
+                val labels = choices.map { (name, id, framework) ->
+                    if (framework.isBlank()) "$"+"name  •  $"+"id" else "$"+"name  •  $"+"framework  •  $"+"id"
+                }.toTypedArray()
+                runOnUiThread {
+                    AlertDialog.Builder(this)
+                        .setTitle("Vercel Project चुनें ($"+"{choices.size})")
+                        .setItems(labels) { _, which ->
+                            val selected = choices[which]
+                            projectName.setText(selected.first)
+                            projectId.setText(selected.second)
+                            output.text = "चुना गया project: $"+"{selected.first}\nID: $"+"{selected.second}\nअब deployments देखें या deployment configuration पूरी करें।"
+                        }
+                        .setNegativeButton("बंद", null)
+                        .show()
+                }
+            }
+        }
+    )
 
     private fun loadDeployments() {
         val id = projectId.text.toString().trim()
