@@ -17,6 +17,8 @@ import java.util.UUID
  * Chat and voice use this same entry point; Windows consumes BrainInteropEnvelope.
  */
 object AndroidIndependentBrainRuntime {
+    private val recoveryDone = java.util.concurrent.atomic.AtomicBoolean(false)
+
     data class Prepared(
         val analysis: IndependentBrainAnalysis,
         val decision: BrainDecision,
@@ -38,6 +40,13 @@ object AndroidIndependentBrainRuntime {
         val memoryContext = buildLocalContext(app, goal)
         val analysis = MainBrain.analyzeLocally(app, goal)
         val journal = EncryptedIndependentBrainStore(app)
+        if (recoveryDone.compareAndSet(false, true)) {
+            val recovery = journal.recoverAfterProcessRestart()
+            if (recovery.isFailure) {
+                recoveryDone.set(false)
+                throw recovery.exceptionOrNull() ?: IllegalStateException("Independent Brain recovery failed.")
+            }
+        }
         val clock = object : BrainClock { override fun nowEpochMs() = System.currentTimeMillis() }
         val capabilities = object : CapabilityRegistry {
             override fun isAvailable(capability: String, context: BrainContext): Boolean =
@@ -80,6 +89,24 @@ object AndroidIndependentBrainRuntime {
         envelope?.validate()?.getOrThrow()
         return Prepared(analysis, decision, envelope, controller)
     }
+
+    fun start(prepared: Prepared): WorkflowGateSnapshot =
+        prepared.controller.start(requireNotNull(prepared.envelope).requestId)
+
+    fun approve(prepared: Prepared, exactStepIds: Set<String>, explicitlyConfirmed: Boolean): WorkflowGateSnapshot =
+        prepared.controller.approve(requireNotNull(prepared.envelope).requestId, exactStepIds, explicitlyConfirmed)
+
+    fun pause(prepared: Prepared): WorkflowGateSnapshot =
+        prepared.controller.pause(requireNotNull(prepared.envelope).requestId)
+
+    fun resume(prepared: Prepared): WorkflowGateSnapshot =
+        prepared.controller.resume(requireNotNull(prepared.envelope).requestId)
+
+    fun stop(prepared: Prepared): WorkflowGateSnapshot =
+        prepared.controller.stop(requireNotNull(prepared.envelope).requestId)
+
+    fun inspect(prepared: Prepared): WorkflowGateSnapshot =
+        prepared.controller.inspect(requireNotNull(prepared.envelope).requestId)
 
     /** User-approved, explicitly supplied learning only; no automatic sensitive-trait inference. */
     fun saveLearning(
