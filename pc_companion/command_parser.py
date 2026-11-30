@@ -118,19 +118,21 @@ def _website_navigation_steps(command):
 def _browser_fill_step(command):
     """Parse explicit exact-label browser field entry without submitting a form."""
     match = re.match(
-        r"^(?:fill|enter|type|write|फील्ड भरो|फील्ड में लिखो)\\s+(?:the\\s+)?field\\s+(.+?)\\s+(?:with|as|में)\\s+(.+)$",
+        r"^(?:fill|enter|type|write|फील्ड भरो|फील्ड में लिखो)\s+(?:the\s+)?field\s+(.+?)\s+(?:with|as|में)\s+(.+)$",
         command, re.I
     )
     if not match:
         return None
+
     def unquote(value):
         value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"\\\"","'"}:
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
             return value[1:-1].strip()
         return value
+
     label, value = unquote(match.group(1)), unquote(match.group(2))
     sensitive_label = re.compile(
-        r"(?i)\\b(password|passcode|otp|code|secret|token|authorization|payment|card|cvv|pin|captcha|bank)\\b|पासवर्ड|ओटीपी|कैप्चा|भुगतान|पिन"
+        r"(?i)\b(password|passcode|otp|code|secret|token|authorization|payment|card|cvv|pin|captcha|bank)\b|पासवर्ड|ओटीपी|कैप्चा|भुगतान|पिन"
     )
     if not label or len(label) > 100 or sensitive_label.search(label) or _contains_sensitive_input(label):
         raise ValueError("Sensitive or ambiguous browser field labels cannot be filled.")
