@@ -15,6 +15,7 @@ import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONObject
 import `in`.shraddha.ai.brain.TrainingCurriculumInstaller
+import `in`.shraddha.ai.brain.AndroidIndependentBrainRuntime
 
 /** Offline curriculum browser with encrypted progress and PIN-gated guardian controls. */
 class CurriculumLearningActivity : Activity() {
@@ -214,6 +215,9 @@ class CurriculumLearningActivity : Activity() {
             .setPositiveButton(if (ref in progress.snapshot().completedVerses) "पूरा किया ✓" else "पढ़ लिया — पूरा चिह्नित करें") { _, _ ->
                 if (!learningLocked) {
                     progress.markVerseComplete(ref)
+                    AndroidIndependentBrainRuntime.syncGitaChapterProgress(this, ref).onFailure {
+                        Toast.makeText(this, "Learning progress saved, but Independent Memory sync is unavailable: ${it.localizedMessage ?: "storage error"}", Toast.LENGTH_LONG).show()
+                    }
                     refreshDashboard()
                 }
             }
@@ -237,6 +241,9 @@ class CurriculumLearningActivity : Activity() {
             .setView(scroll)
             .setPositiveButton("पाठ पूरा किया") { _, _ ->
                 progress.markPackComplete(id)
+                AndroidIndependentBrainRuntime.syncCompletedCurriculumPack(this, id, title).onFailure {
+                    Toast.makeText(this, "पाठ्यक्रम प्रगति सुरक्षित है; Independent Memory sync अभी उपलब्ध नहीं: ${it.localizedMessage ?: "storage error"}", Toast.LENGTH_LONG).show()
+                }
                 refreshDashboard()
             }
             .setNegativeButton("बंद", null)
