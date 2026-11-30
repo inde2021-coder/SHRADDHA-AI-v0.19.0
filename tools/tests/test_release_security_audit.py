@@ -65,5 +65,31 @@ class ReleaseSecurityAuditTests(unittest.TestCase):
             self.assertTrue(any("APK entry" in item for item in errors))
 
 
+    def test_nonstandard_environment_files_are_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self.make_repo(root)
+            (root / ".env.production").write_text("APP_MODE=production", encoding="utf-8")
+            errors = audit_repository(root)
+            self.assertTrue(any(".env.production" in item for item in errors))
+
+    def test_workflow_yaml_is_scanned_for_cloud_credentials(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self.make_repo(root)
+            workflow = root / ".github/workflows/deploy.yml"
+            workflow.parent.mkdir(parents=True)
+            workflow.write_text("env:\n  AWS_ACCESS_KEY_ID: AKIA" + "A" * 16 + "\n", encoding="utf-8")
+            errors = audit_repository(root)
+            self.assertTrue(any("deploy.yml" in item and "credential pattern" in item for item in errors))
+
+    def test_safe_environment_template_is_not_flagged_as_live_configuration(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self.make_repo(root)
+            (root / ".env.example").write_text("API_KEY=replace-me", encoding="utf-8")
+            self.assertEqual([], audit_repository(root))
+
+
 if __name__ == "__main__":
     unittest.main()
