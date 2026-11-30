@@ -1474,7 +1474,7 @@ class PcCompanionApp:
                 message = json.dumps(result, ensure_ascii=False)[:12000]
             elif action.get("kind") == "website_workflow":
                 result = self._run_website_workflow(action["command"])
-                ok = result.get("status") in {"started", "already_open", "opened", "read", "click_dispatched"}
+                ok = result.get("status") in {"started", "already_open", "opened", "read"}
                 message = json.dumps(result, ensure_ascii=False)[:12000]
             elif action.get("kind") == "akkps_workflow":
                 result = self._run_akkps_workflow(action)
@@ -1546,6 +1546,10 @@ class PcCompanionApp:
             self.status_var.set(message)
             if peer_id and action_id:
                 result_payload = {"ok": bool(ok), "result": str(message)[:12000]}
+                if action.get("kind") in {"windows_file_workflow", "website_workflow"}:
+                    result_payload["automatic_retry"] = False
+                    if isinstance(result, dict) and result.get("status") in {"click_dispatched", "outcome_uncertain"}:
+                        result_payload["outcome"] = "UNVERIFIED_DISPATCH"
                 if action.get("kind") == "akkps_workflow":
                     result_payload["operation"] = str(action.get("operation", ""))[:64]
                     if isinstance(result, dict):
