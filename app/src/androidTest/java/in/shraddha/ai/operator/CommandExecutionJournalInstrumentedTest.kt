@@ -178,6 +178,29 @@ class CommandExecutionJournalInstrumentedTest {
         assertEquals(CommandStepState.PENDING, retry.steps.single().state)
     }
 
+    @Test fun userCancellationSkipsOnlyUndispatchedStepsAndKeepsCompletedEffects() {
+        val command = "Open WhatsApp and send the approved message"
+        val created = requireNotNull(journal.createPlanIfNew(
+            command,
+            listOf(
+                CommandTaskStep("step-1", "android_accessibility", "OPEN_APP"),
+                CommandTaskStep("step-2", "android_accessibility", "SEND_MESSAGE")
+            )
+        ))
+        assertNotNull(journal.markRunning(created.id, "step-1"))
+        assertNotNull(journal.finish(created.id, "step-1", CommandStepState.SUCCEEDED, "verified"))
+        assertTrue(journal.cancelPending(created.id))
+
+        val saved = requireNotNull(journal.get(created.id))
+        assertEquals(CommandStepState.SUCCEEDED, saved.steps[0].state)
+        assertEquals(CommandStepState.SKIPPED, saved.steps[1].state)
+        // A partially executed workflow must not be replayed as a fresh duplicate.
+        assertNull(journal.createPlanIfNew(command, listOf(
+            CommandTaskStep("step-1", "android_accessibility", "OPEN_APP"),
+            CommandTaskStep("step-2", "android_accessibility", "SEND_MESSAGE")
+        )))
+    }
+
     @Test fun declinedApprovalCancelsUntouchedStepsAndAllowsSafeResubmission() {
         val command = "Send the approved message after confirmation"
         val first = requireNotNull(journal.createPlanIfNew(
