@@ -168,17 +168,8 @@ object MainBrainProviderGateway {
             val usage = if (cloud.inputTokens != null && cloud.outputTokens != null && !cloud.model.isNullOrBlank()) {
                 runCatching { com.Lia.assistant.voice.ProviderTokenUsage(provider, cloud.model, cloud.inputTokens, cloud.outputTokens) }.getOrNull()
             } else null
-            val budgetAccounting = runCatching {
-                if (usage == null) {
-                    CouncilCostBudget.stopIfUsageUnknown(context, provider, cloud.model)
-                } else {
-                    CouncilCostBudget.recordUsageAndEnforce(context, usage)
-                }
-            }
-            budgetAccounting.exceptionOrNull()?.let { failure ->
-                return ChatReplyResult.Error(
-                    failure.message ?: "Provider usage could not be accounted for; further budgeted calls are blocked."
-                )
+            accountProviderUsage(context, provider, usage, cloud.model)?.let { failure ->
+                return ChatReplyResult.Error(failure)
             }
             return ChatReplyResult.Success(cloud.text, usage)
         }
@@ -193,8 +184,27 @@ object MainBrainProviderGateway {
             MultiProviderChatClient.reply(context, provider, boundedInstruction, boundedHistory)
         }
         if (!OnlineAiConsent.isAllowed(context)) return ChatReplyResult.Error("Online AI consent was revoked. The response was discarded.")
+        if (directResult is ChatReplyResult.Success) {
+            accountProviderUsage(context, provider, directResult.tokenUsage, directResult.tokenUsage?.model)?.let { failure ->
+                return ChatReplyResult.Error(failure)
+            }
+        }
         return directResult
     }
+
+    /** Apply the same monthly hard-stop to gateway and direct device-key provider responses. */
+    private fun accountProviderUsage(
+        context: Context,
+        provider: String,
+        usage: com.Lia.assistant.voice.ProviderTokenUsage?,
+        model: String?
+    ): String? = runCatching {
+        if (usage == null) {
+            CouncilCostBudget.stopIfUsageUnknown(context, provider, model)
+        } else {
+            CouncilCostBudget.recordUsageAndEnforce(context, usage)
+        }
+    }.exceptionOrNull()?.message
 
     internal fun isCurrentProviderSelected(
         currentProvider: String,
