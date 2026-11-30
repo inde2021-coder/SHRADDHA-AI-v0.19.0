@@ -1,0 +1,79 @@
+"""Tk UI for PDF/Word/Excel/PowerPoint multi-step workflows."""
+from __future__ import annotations
+import json
+import tkinter as tk
+from tkinter import ttk, messagebox
+try:
+    from .office_workflows import OfficeWorkflow
+except ImportError:
+    from office_workflows import OfficeWorkflow
+
+class OfficeWorkflowWindow:
+    def __init__(self, parent):
+        self.window = tk.Toplevel(parent)
+        self.window.title("Shraddha AI • Office Documents")
+        self.window.geometry("980x760")
+        self.window.minsize(700, 540)
+        self.engine = OfficeWorkflow()
+        self.pending_id = None
+        self._build()
+        self.window.protocol("WM_DELETE_WINDOW", self.close)
+
+    def _build(self):
+        root = ttk.Frame(self.window, padding=12); root.pack(fill="both", expand=True)
+        ttk.Label(root, text="PDF • WORD • EXCEL • POWERPOINT", font=("Segoe UI", 14, "bold")).pack(anchor="w")
+        ttk.Label(root, text="Read, search and prepare multi-step edits. Every output is a new file; existing files are never overwritten.", wraplength=900).pack(anchor="w", pady=(3,8))
+        row = ttk.Frame(root); row.pack(fill="x")
+        self.folder = tk.StringVar(value="Documents"); self.query = tk.StringVar()
+        ttk.Entry(row, textvariable=self.folder, width=25).pack(side="left")
+        ttk.Entry(row, textvariable=self.query).pack(side="left", fill="x", expand=True, padx=6)
+        ttk.Button(row, text="Search Office Files", command=self.search).pack(side="left")
+        readrow = ttk.Frame(root); readrow.pack(fill="x", pady=(8,4))
+        self.path = tk.StringVar()
+        ttk.Entry(readrow, textvariable=self.path).pack(side="left", fill="x", expand=True)
+        ttk.Button(readrow, text="Read Document", command=self.read).pack(side="left", padx=6)
+        ttk.Label(root, text="Workflow JSON • pdf_to_text / docx_append / xlsx_set_cell / pptx_add_slide / copy / move / rename").pack(anchor="w", pady=(8,3))
+        self.plan = tk.Text(root, height=13, wrap="word"); self.plan.pack(fill="x")
+        self.plan.insert("1.0", json.dumps([{"op":"docx_append","source":"Documents/report.docx","destination":"Documents/report-revised.docx","text":"Additional paragraph"},{"op":"xlsx_set_cell","source":"Documents/budget.xlsx","destination":"Documents/budget-revised.xlsx","sheet":"Sheet1","cell":"B2","value":1250}], ensure_ascii=False, indent=2))
+        buttons = ttk.Frame(root); buttons.pack(fill="x", pady=7)
+        ttk.Button(buttons, text="Preview Full Workflow", command=self.preview).pack(side="left")
+        self.execute_button = ttk.Button(buttons, text="Execute After PC Approval", command=self.execute, state="disabled"); self.execute_button.pack(side="left", padx=6)
+        self.status = tk.StringVar(value="Preview के बाद exact steps पढ़कर Windows PC पर approval दें।")
+        ttk.Label(root, textvariable=self.status, wraplength=900).pack(anchor="w", pady=4)
+        self.output = tk.Text(root, wrap="word"); self.output.pack(fill="both", expand=True); self.output.configure(state="disabled")
+
+    def show(self, value):
+        self.output.configure(state="normal"); self.output.delete("1.0","end")
+        self.output.insert("end", json.dumps(value, ensure_ascii=False, indent=2)[:50000]); self.output.configure(state="disabled")
+    def search(self):
+        try:
+            result=self.engine.search(self.folder.get(),self.query.get()); self.show(result)
+            self.status.set(f"{len(result)} Office files मिलीं; कोई बदलाव नहीं हुआ।")
+        except Exception as exc: messagebox.showerror("Office Search",str(exc),parent=self.window)
+    def read(self):
+        try:
+            result=self.engine.read(self.path.get()); self.show(result)
+            self.status.set("Document text निकाला गया; कोई file बदली नहीं गई।")
+        except Exception as exc: messagebox.showerror("Read Office Document",str(exc),parent=self.window)
+    def preview(self):
+        try:
+            result=self.engine.preview(json.loads(self.plan.get("1.0","end")))
+            self.pending_id=result["approval_id"]; self.show(result); self.execute_button.configure(state="normal")
+            self.status.set("Preview तैयार है। Exact output paths और steps जाँचें; approval 3 मिनट में expire होगा।")
+        except Exception as exc:
+            self.pending_id=None; self.execute_button.configure(state="disabled")
+            messagebox.showerror("Office Workflow Preview",str(exc),parent=self.window)
+    def execute(self):
+        if not self.pending_id: return
+        if not messagebox.askyesno("Shraddha AI • Office Approval","क्या ऊपर दिखाए गए सभी document operations execute करने हैं?\\n\\nहर output नई file होगी; source files सुरक्षित रहेंगी.",parent=self.window):
+            self.engine.execute_approved(self.pending_id,approved=False); self.pending_id=None
+            self.execute_button.configure(state="disabled"); self.status.set("Workflow रद्द किया गया।"); return
+        token,self.pending_id=self.pending_id,None; self.execute_button.configure(state="disabled")
+        try:
+            result=self.engine.execute_approved(token,approved=True); self.show(result)
+            self.status.set(f"पूरा: {result['completed_steps']} steps; output files verify हुईं।")
+        except Exception as exc:
+            self.status.set("Workflow बीच में रुक गया; पहले से पूरी हुई files सुरक्षित हैं।")
+            messagebox.showerror("Office Workflow",str(exc),parent=self.window)
+    def close(self):
+        self.pending_id=None; self.window.destroy()
