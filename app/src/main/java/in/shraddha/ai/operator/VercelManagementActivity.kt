@@ -58,13 +58,13 @@ class VercelManagementActivity : Activity() {
         require(it.isNotBlank()) { "पहले Vercel token दर्ज करें।" }
     }
 
-    private fun runApi(label: String, block: () -> Result<VercelProjectOperator.ApiResult>) {
-        runCatching { currentToken() }.onFailure {
+    private fun runApi(label: String, block: (String) -> Result<VercelProjectOperator.ApiResult>) {
+        val credential = runCatching { currentToken() }.getOrElse {
             output.text = it.message ?: "Token आवश्यक है."; return
         }
         output.text = label + ": अनुरोध चल रहा है…"
         io.execute {
-            val result = runCatching { block() }.getOrElse { Result.failure(it) }
+            val result = runCatching { block(credential) }.getOrElse { Result.failure(it) }
             runOnUiThread {
                 output.text = result.fold(
                     onSuccess = { response ->
@@ -77,12 +77,12 @@ class VercelManagementActivity : Activity() {
         }
     }
 
-    private fun loadProjects() = runApi("Projects") { api.listProjects(currentToken()) }
+    private fun loadProjects() = runApi("Projects") { credential -> api.listProjects(credential) }
 
     private fun loadDeployments() {
         val id = projectId.text.toString().trim()
         if (id.isBlank()) { output.text = "Project ID आवश्यक है।"; return }
-        runApi("Deployments") { api.listDeployments(currentToken(), id) }
+        runApi("Deployments") { credential -> api.listDeployments(credential, id) }
     }
 
     private fun confirmPreview() = confirmDeployment("preview", false)
@@ -112,8 +112,8 @@ class VercelManagementActivity : Activity() {
     }
 
     private fun deploy(name: String, repo: String, branch: String, target: String, approved: Boolean, productionApproved: Boolean = false) {
-        runApi("Deployment") {
-            api.createGitDeployment(currentToken(), name, repo, branch, null, target, approved, productionApproved)
+        runApi("Deployment") { credential ->
+            api.createGitDeployment(credential, name, repo, branch, null, target, approved, productionApproved)
         }
     }
 
