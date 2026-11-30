@@ -84,7 +84,7 @@ Install the additional `mss` and `Pillow` dependencies (included in requirements
 
 Optional Windows OCR is enabled only when the companion is started with `--allow-ocr`. Install the Tesseract OCR engine separately and install Python dependencies from `requirements-vision.txt` (or `requirements-all.txt`); Hindi OCR additionally requires the Tesseract Hindi language data (`hin`). At runtime the companion checks the installed Tesseract language packs: it uses both English and Hindi when available, gracefully falls back to whichever of those packs is installed, and returns an explicit partial-language status instead of failing the entire OCR request. If neither pack is installed, it reports the exact language-data requirement. Every OCR request requires confirmation in the Windows console and refuses unknown or sensitive active windows. OCR reads only the active window capture, not the whole desktop.
 
-Safe file browsing is disabled unless you explicitly set `--file-root "C:\\Users\\YourName\\Documents"`. File listing and text preview are limited to that root, reject path traversal and symlinks, cap listings at 100 entries, allow only selected text/code extensions, cap previews at 256 KB, and ask for local confirmation on every request. The companion does not execute, delete, move, or overwrite files.
+Safe file and Office operations are disabled unless you explicitly set `--file-root "C:\\Users\\YourName\\Documents"`. Every workflow step still requires local PC confirmation. Text/code operations reject path traversal and symlinks, cap listings at 100 entries, search at most 500 files, and cap individual text files at 256 KB. The Independent Brain adapter can list/read/search/write/copy/move supported text/code files, and (when Microsoft Office plus the optional `requirements-office.txt` dependency are installed) read/write Word `.docx`, read/write bounded Excel `.xlsx` ranges/formulas, and read/append PowerPoint `.pptx` slides. Writes create a backup before modifying an existing Office file. PDF content editing is not implemented by these adapters.
 
 Example:
 
@@ -269,3 +269,98 @@ The access tokens must be issued by the official provider and have the required 
 **Important platform limits:** the official Instagram Graph API does not provide a general-purpose Like action for arbitrary posts. Shraddha does not simulate likes through scraped browser sessions. Commenting is subject to Meta's media ownership and permission rules. Publishing creates content for the connected professional account; it does not repost another user's content. The official API does not expose a general-purpose Like action for arbitrary posts. WhatsApp API acceptance is not a delivery receipt; delivery status webhooks are a separate integration. Microsoft Graph `sendMail` acceptance is not proof the recipient read the email.
 
 Browser operations use a dedicated Shraddha Edge profile under the current Windows user's Local AppData; sign in to websites manually in that profile first. The profile persists cookies between adapter calls. Every navigation, page read, exact-text click, field fill, and form submission is a separate workflow step with a separate Windows confirmation. Form submission combines up to ten exact labelled fields and one exact button in one step because the browser page is reopened for each operation. The automation refuses non-HTTPS URLs and blocks page titles/URLs that look like sign-in, payment, banking or credential screens. Browser file upload/download capabilities are registered only when `--file-root` is configured; uploads and downloads are capped at 100 MB. It does not solve CAPTCHAs, bypass MFA, extract browser cookies, or run arbitrary page JavaScript. Multi-field complex forms, file upload/download flows and Office document editing still need dedicated adapters.
+
+
+### Structured Windows workflow examples
+
+These are examples for the Android Independent Brain command box. Keep the fields on separate lines where shown; the Windows compiler refuses missing targets rather than guessing.
+
+~~~text
+WhatsApp send
+to=+919876543210
+text=नमस्ते, मैं शाम 6 बजे पहुँचूँगा।
+~~~
+
+~~~text
+Email send
+to=person@example.com
+subject=Meeting update
+body=The meeting is confirmed for tomorrow at 10 AM.
+~~~
+
+~~~text
+Browser open and read
+url=https://github.com
+read page
+~~~
+
+~~~text
+Browser click a specific control
+url=https://example.com
+click
+target=Continue
+expected=Welcome
+~~~
+
+~~~text
+Browser submit a labelled form
+url=https://example.com/contact
+submit
+field1=Name
+value1=Indra
+field2=Email
+value2=person@example.com
+submit=Send
+expected=Message sent
+~~~
+
+~~~text
+Windows file search
+path=Projects
+query=TODO
+~~~
+
+~~~text
+Read Word document
+path=Reports/summary.docx
+~~~
+
+~~~text
+Write Word document
+path=Reports/summary.docx
+content:
+Project summary goes here.
+~~~
+
+~~~text
+Read Excel range
+path=Reports/budget.xlsx
+sheet=Sheet1
+range=A1:F30
+~~~
+
+~~~text
+Update Excel formulas/data
+path=Reports/budget.xlsx
+sheet=Sheet1
+range=G2:G4
+values:
+=SUM(B2:F2)
+=SUM(B3:F3)
+=SUM(B4:F4)
+~~~
+
+~~~text
+Append PowerPoint slide
+path=Presentations/review.pptx
+title=Next steps
+body:
+Confirm owners
+Complete implementation
+Review results
+~~~
+
+A browser click/form submit must include an `expected=` visible postcondition. The workflow only marks that step verified when the expected text appears after the action. Each external side effect is separately confirmed on Windows. The browser uses a dedicated persistent Microsoft Edge profile; run a `login_setup` workflow step once and sign in manually in the Edge window before using authenticated sites. It will not automate passwords, MFA, CAPTCHA, payment or banking screens.
+
+**Account API boundaries:** the WhatsApp Cloud API only accepts messages permitted by Meta's current conversation-window/template rules; API acceptance is not delivery confirmation. Instagram Graph supports eligible professional-account publishing and permitted comments, but does not expose a general-purpose Like endpoint for arbitrary posts. “Share” here means publish content to the connected account, not impersonate another user or repost arbitrary posts. Microsoft Graph/Gmail success means provider acceptance, not that a recipient read the email. Account OAuth refresh and webhook delivery receipts are not yet implemented; the account owner must keep official tokens valid in Windows Credential Manager.
+
