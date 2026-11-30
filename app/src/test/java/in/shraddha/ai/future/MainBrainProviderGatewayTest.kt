@@ -25,6 +25,12 @@ class MainBrainProviderGatewayTest {
         )
     }
 
+    @Test fun failoverRemainsDisabledUnlessGlobalCurrentProviderIsSelected() {
+        assertFalse(MainBrainProviderGateway.isCurrentProviderSelected("GEMINI", listOf("GROQ", "OPENAI")))
+        assertTrue(MainBrainProviderGateway.isCurrentProviderSelected("gemini", listOf("GROQ", "GEMINI")))
+        assertFalse(MainBrainProviderGateway.isCurrentProviderSelected("UNKNOWN", listOf("UNKNOWN", "GEMINI")))
+    }
+
     @Test fun transientHttpFailuresAllowFreeProviderRotation() {
         listOf("HTTP 429 rate limit", "HTTP 503 service unavailable", "network timeout", "connection reset", "connection refused", "SocketTimeoutException", "EOFException", "HTTP 502 bad gateway", "gateway timeout", "UnknownHostException", "unable to resolve host", "temporary failure in name resolution").forEach {
             assertTrue(it, MainBrainProviderGateway.isTransientProviderFailure(it))
