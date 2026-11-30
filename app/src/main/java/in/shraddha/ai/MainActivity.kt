@@ -688,9 +688,30 @@ class MainActivity : AppCompatActivity() {
             addView(offlineInput)
             val offlineResult = TextView(this@MainActivity).apply { setTextColor(0xFFE4E9F5.toInt()); textSize = 13f; setPadding(dp(12), dp(12), dp(12), dp(12)); background = rounded(0xFF111B2D.toInt(), 14) }
             addView(offlineResult)
-            addView(actionButton("Recognize Offline Command", "स्थानीय bilingual intent engine • केवल proposal, action execute नहीं") {
-                val proposal = OfflineCommandEngine.recognize(offlineInput.text.toString())
-                offlineResult.text = proposal?.let { "Intent: ${it.intent}\n${it.summary}\nअनुमति/पुष्टि जरूरी: ${it.needsPermission}" } ?: "यह command offline grammar में नहीं मिली। AI provider से पूछने के लिए online chat इस्तेमाल करें।"
+            addView(actionButton("Recognize Offline Command", "स्वतंत्र स्थानीय Reasoning Engine • केवल analysis, action execute नहीं") {
+                val command = offlineInput.text.toString()
+                val analysis = runCatching { MainBrain.analyzeLocally(command) }.getOrNull()
+                val proposal = OfflineCommandEngine.recognize(command)
+                offlineResult.text = buildString {
+                    if (analysis == null) {
+                        appendLine("Command को समझने के लिए स्पष्ट निर्देश दें।")
+                    } else {
+                        appendLine("Independent Brain: " + analysis.intent)
+                        appendLine("Detected intents: " + analysis.detectedIntents.joinToString())
+                        appendLine("Decision: " + analysis.decision + " • Risk: " + analysis.risk)
+                        analysis.clarification?.let { appendLine("Clarification: " + it) }
+                        if (analysis.plan.isNotEmpty()) {
+                            appendLine("Plan:")
+                            analysis.plan.forEach { appendLine("• " + it.title) }
+                        }
+                    }
+                    proposal?.let {
+                        appendLine("Offline skill: " + it.intent)
+                        appendLine(it.summary)
+                        appendLine("अनुमति/पुष्टि जरूरी: " + it.needsPermission)
+                    }
+                    append("कोई device action इस स्क्रीन से execute नहीं होता।")
+                }
             })
             val localModelPrompt = edit("Local AI prompt (no internet)", "$assistantDisplayName, मेरे सवाल का उत्तर दो…").apply { isSingleLine = false; minLines = 2 }
             addView(localModelPrompt)
