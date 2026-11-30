@@ -60,6 +60,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import in.shraddha.ai.core.brain.EncryptedRemoteBrainWorkflowMirror
 import in.shraddha.ai.core.brain.RemoteBrainWorkflowLink
+import in.shraddha.ai.social.SocialPublishingClient
 
 private data class LinkedPeer(
     val id: String,
@@ -74,6 +75,16 @@ private data class IncomingTaskHandoff(
     val description: String,
     val steps: List<String>
 )
+
+private fun extractWhatsAppCloudMessageId(snapshot: JSONObject): String {
+    val results = snapshot.optJSONArray("step_results") ?: return ""
+    for (index in results.length() - 1 downTo 0) {
+        val evidence = results.optJSONObject(index)?.optString("evidence").orEmpty()
+        val candidate = Regex("wamid=([^;\\s]+)").find(evidence)?.groupValues?.getOrNull(1).orEmpty()
+        if (candidate.matches(Regex("wamid\\.[A-Za-z0-9._-]{8,200}"))) return candidate
+    }
+    return ""
+}
 
 @Composable
 fun DeviceCenterScreen(navController: NavController) {
@@ -111,6 +122,9 @@ fun DeviceCenterScreen(navController: NavController) {
     var workflowProgress by remember { mutableStateOf("अभी कोई Windows workflow snapshot उपलब्ध नहीं है।") }
     var workflowStatus by remember { mutableStateOf("") }
     var workflowLastResult by remember { mutableStateOf("") }
+    var workflowWhatsAppMessageId by remember { mutableStateOf("") }
+    var whatsappDeliveryStatus by remember { mutableStateOf("") }
+    var whatsappStatusBusy by remember { mutableStateOf(false) }
     var workflowPendingApprovalIds by remember { mutableStateOf(emptyList<String>()) }
     var workflowReviewStepIds by remember { mutableStateOf(emptyList<String>()) }
     var workflowNotExecutedStepIds by remember { mutableStateOf(emptyList<String>()) }
@@ -135,6 +149,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
                 } ?: emptyList()
                 val ready = snapshot.optJSONObject("ready_step")?.optString("id").orEmpty()
+                workflowWhatsAppMessageId = extractWhatsAppCloudMessageId(snapshot)
                 val results = snapshot.optJSONArray("step_results")
                 val last = results?.optJSONObject((results.length() - 1).coerceAtLeast(0))
                 workflowLastResult = last?.let {
@@ -227,6 +242,8 @@ fun DeviceCenterScreen(navController: NavController) {
                 workflowNotExecutedStepIds = snapshot.optJSONArray("not_executed_steps")?.let { array ->
                     (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
                 } ?: emptyList()
+                            workflowWhatsAppMessageId = extractWhatsAppCloudMessageId(snapshot)
+                            workflowWhatsAppMessageId = extractWhatsAppCloudMessageId(snapshot)
                             val results = snapshot.optJSONArray("step_results")
                             val last = results?.optJSONObject((results.length() - 1).coerceAtLeast(0))
                             workflowLastResult = last?.let {
@@ -592,6 +609,45 @@ fun DeviceCenterScreen(navController: NavController) {
                     Text(workflowProgress, color = colors.textSecondary, fontSize = 10.sp)
                     if (workflowLastResult.isNotBlank()) {
                         Text("Latest Windows result: $workflowLastResult", color = colors.textSecondary, fontSize = 10.sp)
+                    }
+                    if (workflowWhatsAppMessageId.isNotBlank()) {
+                        NovaButton(
+                            text = if (whatsappStatusBusy) "Checking WhatsApp delivery…" else "Check WhatsApp delivery",
+                            onClick = {
+                                whatsappStatusBusy = true
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            SocialPublishingClient.whatsappCloudStatus(
+                                                context.applicationContext, workflowWhatsAppMessageId
+                                            )
+                                        }
+                                    }
+                                    result.onSuccess { receipt ->
+                                        val providerStatus = receipt.optString("status", "accepted")
+                                        val confirmed = receipt.optBoolean("deliveryConfirmed")
+                                        val errorCode = receipt.optString("errorCode")
+                                        whatsappDeliveryStatus = when (providerStatus) {
+                                            "read" -> "WhatsApp: Read"
+                                            "delivered" -> "WhatsApp: Delivered"
+                                            "sent" -> "WhatsApp: Sent; handset delivery not yet confirmed"
+                                            "failed" -> "WhatsApp: Failed" + if (errorCode.isNotBlank()) " • code $errorCode" else ""
+                                            else -> if (confirmed) "WhatsApp: Delivery confirmed" else "WhatsApp: Waiting for Meta webhook receipt"
+                                        }
+                                        status = whatsappDeliveryStatus
+                                    }.onFailure {
+                                        whatsappDeliveryStatus = it.localizedMessage ?: "WhatsApp status lookup failed."
+                                        status = whatsappDeliveryStatus
+                                    }
+                                    whatsappStatusBusy = false
+                                }
+                            },
+                            enabled = !whatsappStatusBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (whatsappDeliveryStatus.isNotBlank()) {
+                            Text(whatsappDeliveryStatus, color = colors.textSecondary, fontSize = 10.sp)
+                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         NovaButton(
