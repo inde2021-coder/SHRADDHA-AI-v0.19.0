@@ -157,4 +157,13 @@ class PcCommandInterpreterTest {
         ).isSuccess)
     }
 
+
+    @Test fun parsesOnlyExactOfficeRecoveryIds() {
+        val id = "a".repeat(64)
+        val action = PcCommandInterpreter.parse("office workflow resume $id").getOrThrow()
+        assertEquals("office_workflow_resume", action.getString("kind"))
+        assertEquals(id, action.getString("recovery_id"))
+        assertTrue(PcCommandInterpreter.parse("office workflow resume short-id").isFailure)
+        assertFalse(PcCommandInterpreter.parse("office workflow resume ${"A".repeat(64)}").isSuccess)
+    }
 }
