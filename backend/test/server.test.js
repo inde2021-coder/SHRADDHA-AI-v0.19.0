@@ -795,6 +795,9 @@ test('Office workflow results remain correlated until Android receipt acknowledg
   });
   await Promise.all([once(ownerSocket, 'open'), once(memberSocket, 'open')]);
   try {
+    const waitType = (socket, type) => nextWsMessage(socket, data => {
+      try { return JSON.parse(data.toString()).type === type; } catch { return false; }
+    });
     const permission = waitType(ownerSocket, 'permission_status');
     memberSocket.send(JSON.stringify({ type: 'permission_update', permissions: { remote_control: true } }));
     await permission;
