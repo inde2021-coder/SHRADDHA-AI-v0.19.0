@@ -179,6 +179,37 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
             _stop_com(pythoncom, app)
         return AdapterResult("Created Word document", f"path={path.relative_to(root)}; sha256={_digest(path)}; bytes={path.stat().st_size}", True)
 
+    def excel_create_workbook(step: Mapping[str, object]) -> AdapterResult:
+        fields = _fields(str(step.get("instruction", "")))
+        path = _path(root, fields.get("path", ""), ".xlsx", False)
+        sheet = fields.get("sheet", "Sheet1")
+        if not re.fullmatch(r"[A-Za-z0-9_ ]{1,31}", sheet):
+            raise ValueError("Excel worksheet name must be 1-31 letters, digits, spaces or underscores")
+        if path.exists() and fields.get("overwrite") != "yes":
+            raise FileExistsError("Existing Excel workbook requires overwrite=yes")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.exists():
+            _backup(path)
+        pythoncom, app = _start_com("Excel.Application")
+        book = None
+        try:
+            book = app.Workbooks.Add()
+            worksheet = book.Worksheets(1)
+            if worksheet.Name != sheet:
+                worksheet.Name = sheet
+            book.SaveAs(str(path), FileFormat=51)
+            book.Close(True)
+            book = None
+        finally:
+            if book is not None:
+                book.Close(False)
+            _stop_com(pythoncom, app)
+        return AdapterResult(
+            "Created Excel workbook",
+            f"path={path.relative_to(root)}; sheet={sheet}; sha256={_digest(path)}; bytes={path.stat().st_size}",
+            True,
+        )
+
     def excel_read(step: Mapping[str, object]) -> AdapterResult:
         fields = _fields(str(step.get("instruction", "")))
         path = _path(root, fields.get("path", ""), ".xlsx", True)
@@ -389,7 +420,8 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
     for capability, handler in (
         ("office.pdf.read", pdf_read),
         ("office.word.read", word_read), ("office.word.write", word_write), ("office.word.header_footer", word_header_footer),
-        ("office.excel.read", excel_read), ("office.excel.write", excel_write), ("office.excel.create_chart", excel_create_chart),
+        ("office.excel.create_workbook", excel_create_workbook), ("office.excel.read", excel_read),
+        ("office.excel.write", excel_write), ("office.excel.create_chart", excel_create_chart),
         ("office.powerpoint.read", powerpoint_read), ("office.powerpoint.append_slide", powerpoint_append_slide), ("office.powerpoint.add_layout_slide", powerpoint_add_layout_slide),
     ):
         dispatcher.register(capability, handler)
