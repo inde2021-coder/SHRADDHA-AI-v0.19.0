@@ -87,6 +87,25 @@ class IndependentBrainWorkflowControllerTest {
         assertEquals("write-document", approvedAgain.readyStep!!.id)
     }
 
+    @Test fun completedWorkflowCannotBeChangedToCancelled() {
+        val (controller, journal, plan) = fixture()
+        controller.approve(plan.id, setOf("write-document"), explicitlyConfirmed = true)
+        controller.recordResult(plan.id, "write-document", "verified document save",
+            object : OutcomeVerifier {
+                override fun verify(step: TaskStep, rawResult: String) =
+                    Verification(true, "Document saved", "sha256=verified")
+            })
+        assertEquals(TaskStatus.COMPLETED, journal.get(plan.id)!!.status)
+
+        try {
+            controller.stop(plan.id)
+            throw AssertionError("Completed workflow must remain terminal")
+        } catch (_: IllegalArgumentException) {
+            // Expected: terminal workflow states cannot be rewritten.
+        }
+        assertEquals(TaskStatus.COMPLETED, journal.get(plan.id)!!.status)
+    }
+
     @Test fun neverStartedDependentStepCannotBeManuallyMarkedComplete() {
         val (controller, journal, plan) = fixture()
         val later = plan.steps.single().copy(
