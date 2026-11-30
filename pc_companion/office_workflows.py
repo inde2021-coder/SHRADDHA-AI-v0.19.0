@@ -324,7 +324,7 @@ class OfficeWorkflow:
 
     def preview(self, steps: list[dict[str, Any]]) -> dict[str, Any]:
         if not isinstance(steps, list) or not 1 <= len(steps) <= MAX_STEPS:
-            raise ValueError("एक workflow में 1–12 steps होने चाहिए।")
+            raise ValueError("एक workflow में 1–30 steps होने चाहिए।")
         clean, descriptions, destinations = [], [], set()
         planned_outputs: dict[int, Path] = {}
 
