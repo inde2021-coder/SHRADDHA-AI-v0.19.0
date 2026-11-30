@@ -219,7 +219,10 @@ class PcCompanionApp:
     def _open_website_operator(self):
         try:
             try:
-                from .github_vercel_ui import WebsiteOperatorWindow
+                try:
+                    from .github_vercel_ui import WebsiteOperatorWindow
+                except ImportError:
+                    from github_vercel_ui import WebsiteOperatorWindow
             except ImportError:
                 from github_vercel_ui import WebsiteOperatorWindow
             WebsiteOperatorWindow(self.root)
@@ -229,7 +232,10 @@ class PcCompanionApp:
     def _open_office_workflows(self):
         try:
             try:
-                from .office_workflows_ui import OfficeWorkflowWindow
+                try:
+                    from .office_workflows_ui import OfficeWorkflowWindow
+                except ImportError:
+                    from office_workflows_ui import OfficeWorkflowWindow
             except ImportError:
                 from office_workflows_ui import OfficeWorkflowWindow
             OfficeWorkflowWindow(self.root)
