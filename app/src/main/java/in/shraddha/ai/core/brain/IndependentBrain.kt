@@ -201,37 +201,97 @@ class IndependentTaskPlanner(
     }
 
     private fun buildSteps(frame: IntentFrame, context: BrainContext): List<TaskStep> {
-        val (capability, risk, approval, expected) = when (frame.kind) {
-            IntentKind.RESEARCH -> Quad("web.search", RiskLevel.LOW, ApprovalPolicy.AUTO, "स्रोतों सहित शोध परिणाम")
-            IntentKind.SUMMARIZE -> Quad("content.read", RiskLevel.LOW, ApprovalPolicy.AUTO, "सारांश")
-            IntentKind.WRITE -> Quad("content.write", RiskLevel.LOW, ApprovalPolicy.AUTO, "तैयार ड्राफ्ट")
-            IntentKind.CODE -> Quad("developer.workspace", RiskLevel.MEDIUM, ApprovalPolicy.ASK_BEFORE_COMMIT, "कोड परिवर्तन और diff")
-            IntentKind.BROWSER_TASK -> Quad("browser.session", RiskLevel.MEDIUM, ApprovalPolicy.ASK_BEFORE_COMMIT, "वेबसाइट पर सत्यापित परिणाम")
-            IntentKind.DEVICE_TASK -> Quad("device.operator", RiskLevel.HIGH, ApprovalPolicy.ASK_BEFORE_COMMIT, "डिवाइस पर सत्यापित परिणाम")
-            IntentKind.MESSAGE_SEND -> Quad("messaging.send", RiskLevel.HIGH, ApprovalPolicy.ASK_BEFORE_COMMIT, "भेजे गए संदेश की पुष्टि")
-            IntentKind.SOCIAL_ACTION -> Quad("social.action", RiskLevel.HIGH, ApprovalPolicy.ASK_BEFORE_COMMIT, "प्लेटफॉर्म पर सत्यापित कार्रवाई")
-            IntentKind.FILE_OPERATION -> Quad("files.manage", RiskLevel.MEDIUM, ApprovalPolicy.ASK_BEFORE_COMMIT, "फाइल परिवर्तन और पुष्टि")
-            IntentKind.LEARN -> Quad("learning.session", RiskLevel.LOW, ApprovalPolicy.AUTO, "सीखने का उत्तर")
-            IntentKind.REMEMBER -> Quad("memory.save", RiskLevel.MEDIUM, ApprovalPolicy.ASK_BEFORE_COMMIT, "सहेजी गई Memory की पुष्टि")
-            IntentKind.FORGET -> Quad("memory.delete", RiskLevel.HIGH, ApprovalPolicy.ASK_BEFORE_COMMIT, "हटाने की पुष्टि")
-            else -> Quad("conversation.respond", RiskLevel.LOW, ApprovalPolicy.AUTO, "उत्तर")
-        }
-        val available = capabilities.isAvailable(capability, context)
-        val chosenCapability = if (available) capability else "conversation.explain_capability_gap"
-        val id = digest(frame.normalizedText + "|" + capability).take(20)
-        val key = digest(context.userId + "|" + frame.normalizedText + "|" + capability)
-        return listOf(TaskStep(
-            id = id,
-            capability = chosenCapability,
-            instruction = frame.originalText,
-            risk = if (available) risk else RiskLevel.LOW,
-            approval = if (available) approval else ApprovalPolicy.AUTO,
-            expectedOutcome = if (available) expected else "क्षमता अनुपलब्ध होने का स्पष्ट कारण और समर्थित विकल्प",
-            idempotencyKey = key
-        ))
-    }
+        data class Spec(val capability: String, val instruction: String, val risk: RiskLevel,
+                        val approval: ApprovalPolicy, val outcome: String)
 
-    private data class Quad(val capability: String, val risk: RiskLevel, val approval: ApprovalPolicy, val expected: String)
+        val specs = when (frame.kind) {
+            IntentKind.BROWSER_TASK -> listOf(
+                Spec("browser.observe", "लक्षित वेबसाइट खोलें और वर्तमान पेज की स्थिति देखें", RiskLevel.LOW, ApprovalPolicy.AUTO, "पेज और उपलब्ध क्षमताओं का अवलोकन"),
+                Spec("browser.resolve_target", "निर्देश से मेल खाने वाले पेज/कंट्रोल को विशिष्ट रूप से पहचानें", RiskLevel.LOW, ApprovalPolicy.AUTO, "अद्वितीय लक्ष्य की पहचान"),
+                Spec("browser.act", frame.originalText, RiskLevel.HIGH, ApprovalPolicy.ASK_BEFORE_COMMIT, "अनुमत वेबसाइट कार्रवाई"),
+                Spec("browser.verify", "पेज को दोबारा देखकर अपेक्षित बदलाव की पुष्टि करें", RiskLevel.LOW, ApprovalPolicy.AUTO, "स्वतंत्र postcondition प्रमाण")
+            )
+            IntentKind.MESSAGE_SEND -> listOf(
+                Spec("messaging.resolve_recipient", "संपर्क और प्राप्तकर्ता की विशिष्ट पहचान करें", RiskLevel.LOW, ApprovalPolicy.AUTO, "एक स्पष्ट प्राप्तकर्ता"),
+                Spec("messaging.compose", "उपयोगकर्ता के मूल संदेश को बिना अर्थ बदले तैयार करें", RiskLevel.LOW, ApprovalPolicy.AUTO, "समीक्षा योग्य संदेश"),
+                Spec("messaging.send", "अनुमत चैनल से संदेश भेजें; अनिश्चित परिणाम पर दोबारा न भेजें", RiskLevel.HIGH, ApprovalPolicy.ASK_BEFORE_COMMIT, "संदेश भेजने का परिणाम"),
+                Spec("messaging.verify", "भेजे गए संदेश की स्थिति/रसीद स्वतंत्र रूप से जाँचें", RiskLevel.LOW, ApprovalPolicy.AUTO, "सत्यापित sent state")
+            )
+            IntentKind.FILE_OPERATION -> listOf(
+                Spec("files.locate", "लक्षित फाइल या फोल्डर खोजें", RiskLevel.LOW, ApprovalPolicy.AUTO, "सटीक फाइल पहचान"),
+                Spec("files.inspect", "फाइल का प्रकार, सामग्री और मौजूदा स्थिति देखें", RiskLevel.LOW, ApprovalPolicy.AUTO, "परिवर्तन से पहले निरीक्षण"),
+                Spec("files.manage", frame.originalText, RiskLevel.MEDIUM, ApprovalPolicy.ASK_BEFORE_COMMIT, "अनुमत फाइल परिवर्तन"),
+                Spec("files.verify", "परिवर्तित फाइल को दोबारा पढ़कर परिणाम की पुष्टि करें", RiskLevel.LOW, ApprovalPolicy.AUTO, "सत्यापित फाइल स्थिति")
+            )
+            IntentKind.CODE -> listOf(
+                Spec("developer.inspect", "संबंधित repository, branch और मौजूदा implementation पढ़ें", RiskLevel.LOW, ApprovalPolicy.AUTO, "वर्तमान कोड की समझ"),
+                Spec("developer.plan", "मौजूदा architecture के अनुरूप बदलाव और dependencies निर्धारित करें", RiskLevel.LOW, ApprovalPolicy.AUTO, "implementation योजना"),
+                Spec("developer.edit", frame.originalText, RiskLevel.MEDIUM, ApprovalPolicy.ASK_BEFORE_COMMIT, "कोड बदलाव"),
+                Spec("developer.review_diff", "diff का निरीक्षण करें और बदली हुई फाइलों का सार दर्ज करें", RiskLevel.LOW, ApprovalPolicy.AUTO, "reviewable diff")
+            )
+            IntentKind.DEVICE_TASK -> listOf(
+                Spec("device.observe", "डिवाइस, foreground app और उपलब्ध अनुमतियाँ देखें", RiskLevel.LOW, ApprovalPolicy.AUTO, "वर्तमान डिवाइस स्थिति"),
+                Spec("device.resolve_target", "लक्षित ऐप और semantic control पहचानें", RiskLevel.LOW, ApprovalPolicy.AUTO, "अद्वितीय UI लक्ष्य"),
+                Spec("device.operator", frame.originalText, RiskLevel.HIGH, ApprovalPolicy.ASK_BEFORE_COMMIT, "अनुमत डिवाइस कार्रवाई"),
+                Spec("device.verify", "स्क्रीन/ऐप की नई स्थिति देखकर परिणाम जाँचें", RiskLevel.LOW, ApprovalPolicy.AUTO, "स्वतंत्र परिणाम प्रमाण")
+            )
+            IntentKind.SOCIAL_ACTION -> listOf(
+                Spec("social.observe", "लक्षित अकाउंट/पोस्ट और platform constraints देखें", RiskLevel.LOW, ApprovalPolicy.AUTO, "सही सामग्री की पहचान"),
+                Spec("social.resolve_target", "निर्दिष्ट पोस्ट/प्रोफाइल की अद्वितीय पहचान करें", RiskLevel.LOW, ApprovalPolicy.AUTO, "सटीक लक्ष्य"),
+                Spec("social.action", frame.originalText, RiskLevel.HIGH, ApprovalPolicy.ASK_BEFORE_COMMIT, "अनुमत social action"),
+                Spec("social.verify", "लाइक/कमेंट/शेयर/फॉलो की स्थिति स्वतंत्र रूप से जाँचें", RiskLevel.LOW, ApprovalPolicy.AUTO, "सत्यापित platform state")
+            )
+            IntentKind.RESEARCH -> listOf(
+                Spec("web.search", frame.originalText, RiskLevel.LOW, ApprovalPolicy.AUTO, "संबंधित स्रोत"),
+                Spec("web.cross_check", "महत्वपूर्ण दावों को स्वतंत्र स्रोतों से मिलाएँ", RiskLevel.LOW, ApprovalPolicy.AUTO, "तथ्य-जाँच"),
+                Spec("web.synthesize", "साक्ष्य, अनिश्चितता और निष्कर्ष का सार तैयार करें", RiskLevel.LOW, ApprovalPolicy.AUTO, "स्रोत-आधारित उत्तर")
+            )
+            IntentKind.SUMMARIZE -> listOf(
+                Spec("content.read", frame.originalText, RiskLevel.LOW, ApprovalPolicy.AUTO, "पढ़ी गई सामग्री"),
+                Spec("content.summarize", "मुख्य बिंदु, निर्णय और खुले प्रश्न निकालें", RiskLevel.LOW, ApprovalPolicy.AUTO, "सटीक सारांश")
+            )
+            IntentKind.WRITE -> listOf(
+                Spec("content.plan", "उद्देश्य, पाठक और आवश्यक संरचना निकालें", RiskLevel.LOW, ApprovalPolicy.AUTO, "लेखन रूपरेखा"),
+                Spec("content.write", frame.originalText, RiskLevel.LOW, ApprovalPolicy.AUTO, "पूरा ड्राफ्ट"),
+                Spec("content.review", "स्पष्टता, पूर्णता और निर्देश-अनुपालन सुधारें", RiskLevel.LOW, ApprovalPolicy.AUTO, "समीक्षित ड्राफ्ट")
+            )
+            IntentKind.REMEMBER -> listOf(
+                Spec("memory.validate", "जानकारी की उपयोगिता, संवेदनशीलता और scope जाँचें", RiskLevel.LOW, ApprovalPolicy.AUTO, "Memory नीति निर्णय"),
+                Spec("memory.save", frame.originalText, RiskLevel.MEDIUM, ApprovalPolicy.ASK_BEFORE_COMMIT, "सहेजी गई Memory")
+            )
+            IntentKind.FORGET -> listOf(
+                Spec("memory.resolve", "हटाने के अनुरोध का सटीक दायरा पहचानें", RiskLevel.LOW, ApprovalPolicy.AUTO, "सटीक Memory scope"),
+                Spec("memory.delete", frame.originalText, RiskLevel.HIGH, ApprovalPolicy.ASK_BEFORE_COMMIT, "अनुमत deletion परिणाम")
+            )
+            IntentKind.LEARN -> listOf(
+                Spec("learning.assess", "सीखने वाले का प्रश्न और स्तर समझें", RiskLevel.LOW, ApprovalPolicy.AUTO, "सीखने का लक्ष्य"),
+                Spec("learning.explain", frame.originalText, RiskLevel.LOW, ApprovalPolicy.AUTO, "उदाहरण सहित व्याख्या"),
+                Spec("learning.recall", "समझ जाँचने के लिए छोटा अभ्यास दें", RiskLevel.LOW, ApprovalPolicy.AUTO, "सीखने की पुष्टि")
+            )
+            else -> listOf(Spec("conversation.respond", frame.originalText, RiskLevel.LOW, ApprovalPolicy.AUTO, "उत्तर"))
+        }
+
+        var previousId: String? = null
+        return specs.mapIndexed { index, spec ->
+            val available = capabilities.isAvailable(spec.capability, context)
+            val capability = if (available) spec.capability else "conversation.explain_capability_gap"
+            val stepId = digest(frame.normalizedText + "|" + spec.capability + "|" + index).take(20)
+            val idempotency = digest(context.userId + "|" + frame.normalizedText + "|" + spec.capability + "|" + index)
+            val step = TaskStep(
+                id = stepId,
+                capability = capability,
+                instruction = if (available) spec.instruction else
+                    "आवश्यक क्षमता '${spec.capability}' उपलब्ध नहीं है; कोई side effect न करें और समर्थित विकल्प समझाएँ।",
+                dependsOn = previousId?.let(::setOf).orEmpty(),
+                risk = if (available) spec.risk else RiskLevel.LOW,
+                approval = if (available) spec.approval else ApprovalPolicy.AUTO,
+                expectedOutcome = if (available) spec.outcome else "क्षमता-अंतर का स्पष्ट विवरण; कोई कार्रवाई नहीं",
+                idempotencyKey = idempotency
+            )
+            previousId = stepId
+            step
+        }
+    }
 }
 
 class IndependentBrain(
