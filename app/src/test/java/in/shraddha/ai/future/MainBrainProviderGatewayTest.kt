@@ -15,7 +15,10 @@ class MainBrainProviderGatewayTest {
         listOf(
             "HTTP 400 malformed request",
             "HTTP 401 invalid API key",
+            "API key not valid",
             "HTTP 403 forbidden",
+            "permission denied",
+            "HTTP 400 invalid_argument",
             "Online AI consent was revoked",
             "Monthly API budget blocked this request",
             "quota exhausted",
