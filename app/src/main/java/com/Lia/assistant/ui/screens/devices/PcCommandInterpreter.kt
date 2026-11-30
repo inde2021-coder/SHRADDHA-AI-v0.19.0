@@ -101,6 +101,13 @@ object PcCommandInterpreter {
             kmlAttach != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "attach_boundary_kml").put("field", safeWorkflowText(kmlAttach.groupValues[1]))
             kmlUpload != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "upload_boundary_kml").put("button", safeWorkflowText(kmlUpload.groupValues[1]))
             kmlReopen != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "reopen_plot_after_boundary_upload").put("record_id", kmlReopen.groupValues[1])
+            Regex("^(?:open|visit|go to|खोलो|खोल|जाओ)\\s+(?:website\\s+)?(github|github\\.com|vercel|vercel\\.com)$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val name = Regex("^(?:open|visit|go to|खोलो|खोल|जाओ)\\s+(?:website\\s+)?(github|github\\.com|vercel|vercel\\.com)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1].lowercase()
+                val url = if (name.startsWith("github")) "https://github.com" else "https://vercel.com"
+                JSONObject().put("kind", "browser_workspace").put("url", url)
+            }
+            lower in setOf("open website workspace", "open browser workspace", "website workspace खोलो", "browser workspace खोलो", "वेबसाइट वर्कस्पेस खोलो", "ब्राउज़र खोलो") ->
+                JSONObject().put("kind", "browser_workspace").put("url", "https://github.com")
             lower in akkpsModules -> JSONObject().put("kind", "akkps_module").put("module", akkpsModules.getValue(lower))
             lower in setOf("open akkps", "open terramark", "akkps खोलो", "टेरामार्क खोलो") ->
                 JSONObject().put("kind", "akkps_open")
