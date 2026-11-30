@@ -67,6 +67,13 @@ class UnifiedCommandIntentRouterTest {
 
         val share = UnifiedCommandIntentRouter.classify("share this file on PC")
         assertTrue(share.requiresHighImpactApproval)
+
+        val like = UnifiedCommandIntentRouter.classify("like this Instagram post")
+        assertTrue(like.requiresHighImpactApproval)
+        val comment = UnifiedCommandIntentRouter.classify("comment on this Instagram post")
+        assertTrue(comment.requiresHighImpactApproval)
+        val follow = UnifiedCommandIntentRouter.classify("follow this Instagram account")
+        assertTrue(follow.requiresHighImpactApproval)
     }
 
     @Test fun emptyAndOversizedCommandsRemainUnknown() {
