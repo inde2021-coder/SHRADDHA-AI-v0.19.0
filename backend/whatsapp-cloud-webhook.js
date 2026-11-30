@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-const STATUS_RANK = Object.freeze({ sent: 1, delivered: 2, read: 3, failed: 4 });
+const STATUS_RANK = Object.freeze({ sent: 1, failed: 2, delivered: 3, read: 4 });
 
 export function verifyMetaWebhookSignature(rawBody, signatureHeader, appSecret) {
   if (typeof rawBody !== 'string' || !appSecret || typeof signatureHeader !== 'string') return false;
