@@ -11,6 +11,7 @@ import com.Lia.assistant.data.LanguagePreference
 import com.Lia.assistant.data.Personality
 import com.Lia.assistant.data.PersonalityRepository
 import `in`.shraddha.ai.brain.PersistentChatMemory
+import `in`.shraddha.ai.brain.AndroidIndependentBrainRuntime
 import `in`.shraddha.ai.brain.PersonMemoryStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -474,6 +475,12 @@ object VoiceSessionManager {
                         require(proposedCommand == spokenCommand) {
                             "The AI-proposed command did not exactly match the user's latest spoken instruction; no action was started."
                         }
+                        val independent = AndroidIndependentBrainRuntime.prepare(
+                            currentContext, spokenCommand, "voice-main", _currentLanguage.value.name
+                        )
+                        require(independent.decision.plan != null) {
+                            independent.decision.response ?: "Independent Brain requires clarification before planning."
+                        }
                         val launch = android.content.Intent(
                             currentContext, `in`.shraddha.ai.operator.OperatorActivity::class.java
                         ).apply {
@@ -498,6 +505,12 @@ object VoiceSessionManager {
                     runCatching {
                         val goal = args.optString("goal").trim()
                         require(goal.isNotBlank() && goal.length <= 1000) { "Goal must contain 1-1000 characters" }
+                        val independent = AndroidIndependentBrainRuntime.prepare(
+                            currentContext, goal, "voice-council", _currentLanguage.value.name
+                        )
+                        require(independent.decision.plan != null) {
+                            independent.decision.response ?: "Independent Brain requires clarification before planning."
+                        }
                         val (council, session) = `in`.shraddha.ai.future.MainBrain.createCouncilPlan(
                             goal = goal,
                             workflowId = "voice-council-" + java.util.UUID.randomUUID().toString().take(8),
