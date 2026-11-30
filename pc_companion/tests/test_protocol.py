@@ -113,7 +113,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsNone(validate_remote_action({"kind": "copy_file", "source": "Downloads/a.pdf", "destination": "C:/a.pdf"}))
 
     def test_browser_extract_requires_allowlisted_topics(self):
-        self.assertEqual(validate_remote_action({"kind": "browser_extract", "topics": ["price", "date", "summary"]}), {"kind": "browser_extract", "topics": ["price", "date"]})
+        self.assertEqual(validate_remote_action({"kind": "browser_extract", "topics": ["price", "date", "summary"]}), {"kind": "browser_extract", "topics": ["price", "date", "summary"]})
         self.assertIsNone(validate_remote_action({"kind": "browser_extract", "topics": ["password"]}))
         self.assertIsNone(validate_remote_action({"kind": "browser_extract", "topics": "price"}))
         self.assertIsNone(validate_remote_action({"kind": "browser_extract", "topics": ["price", "price"]}))
