@@ -16,6 +16,7 @@ import sys
 import time
 import subprocess
 import sqlite3
+from contextlib import closing
 import webbrowser
 import html
 from pathlib import Path
@@ -911,7 +912,7 @@ class PcActionJournal:
     def __init__(self, path):
         self.path = str(path)
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(self.path, timeout=5) as db:
+        with closing(sqlite3.connect(self.path, timeout=5)) as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS pc_actions (
@@ -934,7 +935,7 @@ class PcActionJournal:
             return False
         now = int(time.time())
         try:
-            with sqlite3.connect(self.path, timeout=5) as db:
+            with closing(sqlite3.connect(self.path, timeout=5)) as db:
                 db.execute(
                     "INSERT INTO pc_actions(sender_id,action_id,action_kind,state,created_at,updated_at) VALUES(?,?,?,'running',?,?)",
                     (sender_id, action_id, action_kind, now, now)
@@ -947,7 +948,7 @@ class PcActionJournal:
     def finish(self, sender_id: str, action_id: str, outcome_code: str) -> bool:
         if not isinstance(outcome_code, str) or len(outcome_code) > 160:
             return False
-        with sqlite3.connect(self.path, timeout=5) as db:
+        with closing(sqlite3.connect(self.path, timeout=5)) as db:
             cursor = db.execute(
                 "UPDATE pc_actions SET state='finished', outcome_code=?, updated_at=? "
                 "WHERE sender_id=? AND action_id=? AND state='running'",
@@ -957,7 +958,7 @@ class PcActionJournal:
             return cursor.rowcount == 1
 
     def get(self, sender_id: str, action_id: str):
-        with sqlite3.connect(self.path, timeout=5) as db:
+        with closing(sqlite3.connect(self.path, timeout=5)) as db:
             row = db.execute(
                 "SELECT action_kind,state,outcome_code FROM pc_actions WHERE sender_id=? AND action_id=?",
                 (sender_id, action_id)
