@@ -23,3 +23,23 @@ The Android **AI Work Agent** is available from the Mobile Command Center. It co
 - Starting the separately user-enabled Live Eyes foreground service releases the in-app preview camera first; stopping Live Eyes returns the preview to the screen.
 - Live Eyes is not a hidden camera feature: Android camera privacy indicators and its persistent foreground notification remain visible, with a Stop action.
 - Core Visual Lens does not require ARCore or Google Play Services for AR.
+
+
+## PDF, Word, Excel and PowerPoint workflows
+
+The Windows Companion now includes an **Office Documents** window for local files inside Documents, Downloads and Desktop:
+
+- Read and search PDF, DOCX, XLSX and PPTX documents (bounded extraction; scanned PDF OCR is not included in this stage).
+- Preview ordered workflows: copy/move/rename, extract PDF text to a new TXT file, append a Word paragraph into a new DOCX, update a named Excel cell into a new XLSX, or add a PowerPoint slide into a new PPTX.
+- All outputs use new filenames. Existing source files are preserved and overwrite is not exposed.
+- Workflows are capped at 12 steps, 20 MB source/output size and 180-second one-use approvals. Every step revalidates paths; the workflow stops on first failure.
+- Python dependencies: pypdf, python-docx, openpyxl and python-pptx.
+
+## Android voice-to-Windows workflows
+
+From the paired-device PC Control Center, speak or type one of these explicit structured requests:
+- `office workflow [{"op":"pdf_to_text","source":"Documents/scan.pdf","destination":"Documents/scan-text.txt"}]`
+- `website request {"provider":"github","action":"create_issue","repo":"owner/repo","payload":{"title":"Issue title","body":"Details"}}`
+- Vercel deployment request: `{"provider":"vercel","action":"deploy","project_id":"…","repo_id":"…","ref":"main","target":"preview"}`
+
+The request travels only over the existing mutually fingerprint-verified encrypted peer channel. The Windows user must first approve loading the exact request; the Office or GitHub/Vercel window then shows a second detailed preview and requires a separate local approval before writing files or calling provider APIs. Provider credentials remain in Windows Credential Manager. Production deployments must be explicitly selected. This stage exposes a strict structured request contract; free-form spoken instructions still need the AI planner to convert them into this schema before sending. No tests/builds were run in this coding phase.
