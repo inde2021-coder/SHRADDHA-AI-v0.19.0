@@ -2391,6 +2391,26 @@ class MainActivity : AppCompatActivity() {
                     runOnUiThread { result.text = restore.fold({ found -> if (found) "Conversation recap decrypt होकर local encrypted memory में restore हुआ।" else "इस Firebase account में conversation recap नहीं मिला।" }, { "Conversation restore failed: ${it.message}" }) }
                 }.start()
             })
+            section(root, "FREE API MODEL ROUTING", "केवल उन्हीं providers को चुनें जिनका free quota आपने अपने account में verify किया है। कोई paid provider अपने-आप fallback में नहीं जोड़ा जाएगा।") {
+                val routingPrefs = getSharedPreferences("shraddha_free_provider_routing", MODE_PRIVATE)
+                val providerChoices = listOf("GEMINI", "GROQ", "OPENAI", "CLAUDE", "PERPLEXITY")
+                val selectedProviders = providerChoices.associateWith { provider ->
+                    CheckBox(this@MainActivity).apply {
+                        text = provider
+                        isChecked = routingPrefs.getStringSet("explicit_free_providers", emptySet()).orEmpty().contains(provider)
+                        setTextColor(0xFFE4E9F5.toInt())
+                    }
+                }
+                selectedProviders.values.forEach { addView(it) }
+                addView(actionButton("SAVE VERIFIED FREE PROVIDERS", "Failover allow-list • user selected • no silent paid fallback") {
+                    val selected = selectedProviders.filterValues { it.isChecked }.keys.toList()
+                    val saved = `in`.shraddha.ai.future.MainBrainProviderGateway.setFreeFailoverProviders(this@MainActivity, selected)
+                    result.text = if (saved) {
+                        if (selected.isEmpty()) "Free provider failover बंद है। कोई cloud provider स्वतः नहीं चुना जाएगा."
+                        else "Free failover allow-list save हुई: ${selected.joinToString()}। केवल configured और चुने हुए providers eligible होंगे।"
+                    } else "Provider routing setting save नहीं हो सकी।"
+                })
+            }
             val pushConsent = CheckBox(this@MainActivity).apply {
                 text = "मैं इस device पर $assistantDisplayName के non-sensitive push notifications प्राप्त करने की अनुमति देता/देती हूँ।"
                 isChecked = EncryptedFeatureStore(this@MainActivity).get("firebase_push_consent").getOrDefault("false") == "true"
