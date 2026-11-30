@@ -285,4 +285,25 @@ class AgentCouncilExecutionTest {
         assertTrue(AgentCouncil.plan("Research a topic").guardrails.any { it.contains("INDEPENDENT LOCAL ANALYSIS") })
     }
 
+    @Test fun providerConcurrencyLimitSerializesCallsWhenBudgetGuardRequiresIt() = runBlocking {
+        val active = AtomicInteger(0)
+        val peak = AtomicInteger(0)
+        val result = AgentCouncil.executeParallel(
+            goal = "Research and produce a safe report",
+            providerNames = listOf("GEMINI", "OPENAI"),
+            specialistCount = 2,
+            maxConcurrentProviderCalls = 1,
+            executor = { role, _, _, _ ->
+                val running = active.incrementAndGet()
+                peak.updateAndGet { old -> maxOf(old, running) }
+                delay(20)
+                active.decrementAndGet()
+                "Completed " + role.name
+            }
+        ).getOrThrow()
+
+        assertEquals(1, peak.get())
+        assertTrue(result.completed)
+    }
+
 }
