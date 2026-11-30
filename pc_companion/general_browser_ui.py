@@ -190,7 +190,11 @@ class GeneralBrowserWindow:
         """Fill one exact visible, non-sensitive text field; never submit the form."""
         if self.page is None:
             raise RuntimeError("Open a website first.")
-        if not isinstance(label, str) or not is_safe_click_label(label):
+        sensitive_field_label = re.compile(
+            r"(?i)\\b(password|passcode|otp|code|secret|token|authorization|payment|card|cvv|pin|captcha|bank|security|verification)\\b|पासवर्ड|ओटीपी|कैप्चा|भुगतान|पिन|सत्यापन|गुप्त"
+        )
+        if (not isinstance(label, str) or not is_safe_click_label(label) or
+                sensitive_field_label.search(label)):
             raise ValueError("Sensitive or high-impact field labels are blocked.")
         if not isinstance(value, str) or not value.strip() or len(value) > 2000:
             raise ValueError("Field text must contain 1-2000 characters.")
