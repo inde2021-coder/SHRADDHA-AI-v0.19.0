@@ -116,6 +116,26 @@ def read_active_window_ocr(pyautogui):
     return "OCR • " + title[:100] + " • " + language_note + "\n" + safe
 
 
+def paste_text_preserving_clipboard(text, pyautogui, clipboard, delay_seconds=0.25):
+    """Paste approved text while restoring the user's previous clipboard contents."""
+    import time
+    try:
+        previous = clipboard.paste()
+    except Exception as exc:
+        raise RuntimeError("Clipboard could not be read; refusing to overwrite it.") from exc
+    try:
+        clipboard.copy(text)
+        pyautogui.hotkey("ctrl", "v")
+        if delay_seconds > 0:
+            time.sleep(min(float(delay_seconds), 1.0))
+    finally:
+        try:
+            clipboard.copy(previous if isinstance(previous, str) else "")
+        except Exception as exc:
+            raise RuntimeError("Text may have been pasted, but clipboard restoration failed.") from exc
+    return "Text pasted; previous clipboard restored."
+
+
 def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=None,
                    text_clicker=None, ocr_reader=None, akkps_handler=None):
     kind = action["kind"]
@@ -145,9 +165,7 @@ def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=N
             pyautogui.hotkey(*action["chord"].split("+"))
             return True, "Keyboard shortcut " + action["chord"] + " completed."
         if kind == "type":
-            clipboard.copy(action["text"])
-            pyautogui.hotkey("ctrl", "v")
-            return True, "Text pasted into the focused control."
+            return True, paste_text_preserving_clipboard(action["text"], pyautogui, clipboard)
         if kind == "open_app":
             return (True, "Application shortcut opened.") if open_shortcut(action["appName"]) else (False, "No matching Start Menu shortcut found.")
         if kind in {"open_file", "open_folder"}:
