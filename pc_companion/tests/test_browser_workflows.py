@@ -89,7 +89,7 @@ class BrowserWorkflowJournalTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             journal = BrowserWorkflowJournal(Path(directory) / "workflow.json")
             checkpoint = WorkflowCheckpoint(
-                "a" * 32, 4, 3, "paused",
+                "a" * 64, 4, 3, "paused",
                 {"step_1": "Page one", "step_2": "Extracted title", "step_3": "Filled reviewed query"},
                 1234.5, "https://example.com/reports/current",
             )
