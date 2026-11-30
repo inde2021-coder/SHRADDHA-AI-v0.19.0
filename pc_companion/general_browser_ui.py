@@ -10,7 +10,7 @@ except ImportError:
     from web_page_reader import inspect_page, validate_page_url
 
 _SENSITIVE = re.compile(
-    r"(?i)\\b(password|otp|captcha|payment|checkout|delete|remove|publish|post|deploy|merge|transfer|"
+    r"(?i)\b(password|otp|captcha|payment|checkout|delete|remove|publish|post|deploy|merge|transfer|"
     r"send|submit|purchase|buy|approve|reject|confirm|share|forward|follow|unfollow|comment|like|"
     r"invite|revoke|archive|refund|cancel|subscribe|unsubscribe|order|save|create|add|edit|update|"
     r"login|log in|sign in|place order)\b|पासवर्ड|ओटीपी|कैप्चा|भुगतान|हटाएं|हटाओ|डिलीट|प्रकाशित|"
