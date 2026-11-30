@@ -259,19 +259,30 @@ class OfficeWorkflow:
             raise ValueError("Recovery ID अमान्य है।")
         path = self.recovery_dir / (recovery_id + ".json")
         journal = json.loads(path.read_text(encoding="utf-8"))
+        if journal.get("state") not in {"running", "interrupted", "needs_review"}:
+            raise PermissionError("यह workflow recovery के लिए उपलब्ध नहीं है।")
         steps = journal.get("steps")
         if not isinstance(steps, list) or not 1 <= len(steps) <= MAX_STEPS:
             raise ValueError("Recovery journal में workflow plan अमान्य है।")
         digest = hashlib.sha256(json.dumps(steps, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
-        if digest != recovery_id or journal.get("digest") != digest:
-            raise PermissionError("Recovery plan digest mismatch; resume रोक दिया गया।")
+        if digest != journal.get("digest") or journal.get("run_id") != recovery_id:
+            raise PermissionError("Recovery plan/run ID mismatch; resume रोक दिया गया।")
         active = journal.get("active_step")
+        completed = journal.get("completed_steps", 0)
+        if not isinstance(completed, int) or isinstance(completed, bool) or not 0 <= completed <= len(steps):
+            raise ValueError("Recovery journal completed-step count अमान्य है।")
+        if active is not None and (not isinstance(active, int) or isinstance(active, bool) or not completed < active <= len(steps)):
+            raise ValueError("Recovery journal active-step index अमान्य है।")
         if active is not None:
             if not retry_interrupted_step:
                 raise PermissionError("बीच में रुके step का परिणाम अनिश्चित है। पहले output जाँचें; partial output हटाने और source सुरक्षित होने की पुष्टि के बाद ही retry चुनें।")
             step = steps[int(active) - 1]
-            destination = _path(Path(step["destination"]).relative_to(self.home).as_posix(), self.home, exists=False)
-            if destination.exists():
+            destination_relative = Path(step["destination"]).relative_to(self.home).as_posix()
+            try:
+                _path(destination_relative, self.home, exists=True, directory=False)
+            except FileNotFoundError:
+                _path(destination_relative, self.home, exists=False)
+            else:
                 raise FileExistsError("Interrupted step का destination अभी मौजूद है। उसे manually inspect करके हटाएँ; automatic overwrite नहीं होगा।")
             if step["op"] in {"move", "rename"}:
                 source_value = step.get("source", "")
@@ -287,7 +298,7 @@ class OfficeWorkflow:
         approval_id = secrets.token_urlsafe(24)
         self.pending[approval_id] = (digest, time.monotonic() + 180, steps)
         self.resume_context[approval_id] = {
-            "journal_path": str(path), "completed_steps": completed,
+            "journal_path": str(path), "recovery_id": recovery_id, "completed_steps": completed,
             "results": journal.get("results", []), "step_outputs": outputs,
             "journal": journal,
         }
@@ -671,12 +682,13 @@ class OfficeWorkflow:
             step_outputs: dict[int, Path] = {int(k): Path(v) for k, v in resume["step_outputs"].items()}
             journal = resume["journal"]
         else:
-            journal_path = self.recovery_dir / (digest + ".json")
+            run_id = secrets.token_hex(32)
+            journal_path = self.recovery_dir / (run_id + ".json")
             completed_steps = 0
             results = []
             step_outputs: dict[int, Path] = {}
             journal = {
-                "digest": digest, "steps": steps, "completed_steps": 0,
+                "digest": digest, "run_id": run_id, "steps": steps, "completed_steps": 0,
                 "active_step": None, "step_outputs": {}, "results": [],
                 "state": "running", "error": "",
             }
