@@ -31,6 +31,23 @@ class WorkspaceFilesTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             read_text_document("../outside.txt", home=self.home)
 
+    def test_workspace_reads_redact_secrets_and_block_secret_named_files(self):
+        notes = self.home / "Documents" / "notes.txt"
+        notes.write_text(
+            "Public note\\nPassword: super-secret-value\\n"
+            + "ghp_" + "A" * 32 + "\\n",
+            encoding="utf-8"
+        )
+        result = read_text_document("Documents/notes.txt", home=self.home)
+        self.assertIn("Public note", result)
+        self.assertNotIn("super-secret-value", result)
+        self.assertNotIn("ghp_" + "A" * 32, result)
+        self.assertEqual(result.count("sensitive document line omitted"), 2)
+        with self.assertRaises(ValueError):
+            read_text_document("Documents/api_key.txt", home=self.home)
+        with self.assertRaises(ValueError):
+            create_text_document("Documents/passwords.txt", "x", home=self.home)
+
     def test_list_folder(self):
         (self.home / "Downloads" / "x.txt").write_text("x")
         self.assertEqual(list_workspace("Downloads", home=self.home)[0]["name"], "x.txt")
