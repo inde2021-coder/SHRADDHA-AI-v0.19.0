@@ -1,8 +1,6 @@
 package com.Lia.assistant
 
 import android.app.Application
-import androidx.lifecycle.ProcessLifecycleOwner
-import com.Lia.assistant.data.ApiKeyVaultLifecycleObserver
 import `in`.shraddha.ai.link.DeviceLinkManager
 import java.io.File
 import java.text.SimpleDateFormat
@@ -17,8 +15,6 @@ class LiaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         DeviceLinkManager.initialize(this)
-        // Zero the password-derived API-key vault key whenever the app leaves foreground.
-        ProcessLifecycleOwner.get().lifecycle.addObserver(ApiKeyVaultLifecycleObserver())
         installCrashHandler()
         // Recover encrypted, retry-safe offline council tasks on every process start,
         // not only when the user opens the Work Agent screen.
