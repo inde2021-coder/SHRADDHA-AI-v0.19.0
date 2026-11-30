@@ -49,13 +49,13 @@ object PcCommandInterpreter {
         val naturalVolume = Regex("^(?:volume|आवाज़|आवाज)\\s+(\\d{1,3})\\s+(?:kar\\s+do|कर\\s+दो)$", RegexOption.IGNORE_CASE).find(command)
         val naturalBrightness = Regex("^(?:brightness|चमक)\\s+(\\d{1,3})\\s+(?:kar\\s+do|कर\\s+दो)$", RegexOption.IGNORE_CASE).find(command)
         val websiteWorkflowCommand = when {
-            Regex("^(?:website|browser)\\\\s+(?:start|open browser|read|inspect)$", RegexOption.IGNORE_CASE).matches(command) -> command
-            Regex("^(?:website|browser)\\\\s+(?:open|go to)\\\\s+(.+)$", RegexOption.IGNORE_CASE).matches(command) -> command
-            Regex("^(?:website|page)\\\\s+click\\\\s+(.+)$", RegexOption.IGNORE_CASE).matches(command) -> command
-            Regex("^वेबसाइट खोलो\\\\s+(.+)$", RegexOption.IGNORE_CASE).matches(command) -> "website open " + command.substringAfter("वेबसाइट खोलो").trim()
+            Regex("^(?:website|browser)\\s+(?:start|open browser|read|inspect)$", RegexOption.IGNORE_CASE).matches(command) -> command
+            Regex("^(?:website|browser)\\s+(?:open|go to)\\s+(.+)$", RegexOption.IGNORE_CASE).matches(command) -> command
+            Regex("^(?:website|page)\\s+click\\s+(.+)$", RegexOption.IGNORE_CASE).matches(command) -> command
+            Regex("^वेबसाइट खोलो\\s+(.+)$", RegexOption.IGNORE_CASE).matches(command) -> "website open " + command.substringAfter("वेबसाइट खोलो").trim()
             Regex("^(?:ब्राउज़र खोलो|वेबसाइट शुरू करो)$", RegexOption.IGNORE_CASE).matches(command) -> "website start"
             Regex("^(?:पेज पढ़ो|वेबसाइट पढ़ो|वेबसाइट जांचो)$", RegexOption.IGNORE_CASE).matches(command) -> "website read"
-            Regex("^वेबसाइट बटन दबाओ\\\\s+(.+)$", RegexOption.IGNORE_CASE).matches(command) -> "website click " + command.substringAfter("वेबसाइट बटन दबाओ").trim()
+            Regex("^वेबसाइट बटन दबाओ\\s+(.+)$", RegexOption.IGNORE_CASE).matches(command) -> "website click " + command.substringAfter("वेबसाइट बटन दबाओ").trim()
             else -> null
         }
         val windowsFileWorkflow = Regex("^(?:windows file workflow|file workflow|फाइल का काम|फ़ाइल का काम)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)
