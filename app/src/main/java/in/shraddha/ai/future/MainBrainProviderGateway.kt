@@ -267,13 +267,15 @@ object MainBrainProviderGateway {
 
     fun complete(context: Context, providerName: String, systemInstruction: String, prompt: String): String {
         OnlineAiConsent.requireAllowed(context)
-        VoiceGatewaySettings.executeAgent(context, providerName, "Assistant", systemInstruction, prompt)?.let { return it.text }
-        return when (val result = reply(context, providerName, systemInstruction, listOf(ChatTurn(true, prompt.take(8_000))))) {
+        return when (val result = reply(
+            context, providerName, systemInstruction,
+            listOf(ChatTurn(true, prompt.take(8_000)))
+        )) {
             is ChatReplyResult.Success -> result.text
-            is ChatReplyResult.Error -> error("$providerName provider error: ${result.message}")
+            is ChatReplyResult.Error -> error("${providerName} provider error: ${result.message}")
         }
     }
-    
+
     /** Returns provider text and any token counters explicitly reported by the provider. */
     fun completeWithUsage(
         context: Context,
@@ -282,19 +284,12 @@ object MainBrainProviderGateway {
         prompt: String
     ): Pair<String, com.Lia.assistant.voice.ProviderTokenUsage?> {
         OnlineAiConsent.requireAllowed(context)
-        runCatching { CouncilCostBudget.ensureBudgetAllowsCall(context, providerName) }
-            .getOrElse { error(it.message ?: "Monthly API budget blocked this request.") }
-        VoiceGatewaySettings.executeAgent(context, providerName, "Main Brain", systemInstruction, prompt)?.let { cloud ->
-            val usage = if (cloud.inputTokens != null && cloud.outputTokens != null && !cloud.model.isNullOrBlank()) {
-                com.Lia.assistant.voice.ProviderTokenUsage(providerName.uppercase(), cloud.model, cloud.inputTokens, cloud.outputTokens)
-            } else {
-                        null
-            }
-            return cloud.text to usage
-        }
-        return when (val result = reply(context, providerName, systemInstruction, listOf(ChatTurn(true, prompt.take(8_000))))) {
+        return when (val result = reply(
+            context, providerName, systemInstruction,
+            listOf(ChatTurn(true, prompt.take(8_000)))
+        )) {
             is ChatReplyResult.Success -> result.text to result.tokenUsage
-            is ChatReplyResult.Error -> error(providerName + " provider error: " + result.message)
+            is ChatReplyResult.Error -> error("${providerName} provider error: ${result.message}")
         }
     }
 
