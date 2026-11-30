@@ -176,6 +176,20 @@ def register_windows_file_adapters(dispatcher: WindowsCapabilityDispatcher, file
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         return AdapterResult("Wrote approved text file atomically", f"path={path.relative_to(root)}; sha256={digest}; bytes={path.stat().st_size}", True)
 
+    def recycle_file(step: Mapping[str, object]) -> AdapterResult:
+        fields = _fields(str(step.get("instruction", "")))
+        target = _safe_path(root, fields.get("path", ""), must_exist=True)
+        if target == root or target.is_symlink():
+            raise PermissionError("The approved root itself and symlinks cannot be recycled")
+        try:
+            from send2trash import send2trash
+        except ImportError as exc:
+            raise CapabilityNotConfigured("Install Recycle Bin support: py -m pip install send2trash") from exc
+        relative = str(target.relative_to(root))
+        send2trash(str(target))
+        return AdapterResult("Moved the approved item to the Windows Recycle Bin",
+                             f"path={relative}; recycle_bin=accepted", True)
+
     def copy_file(step: Mapping[str, object]) -> AdapterResult:
         fields = _fields(str(step.get("instruction", "")))
         source = _safe_path(root, fields.get("source", ""), must_exist=True)
@@ -216,6 +230,7 @@ def register_windows_file_adapters(dispatcher: WindowsCapabilityDispatcher, file
     dispatcher.register("windows.files.read", read_file)
     dispatcher.register("windows.files.search", search_files)
     dispatcher.register("windows.files.write", write_file)
+    dispatcher.register("windows.files.recycle", recycle_file)
     dispatcher.register("windows.files.copy", copy_file)
     dispatcher.register("windows.files.move", move_file)
 
