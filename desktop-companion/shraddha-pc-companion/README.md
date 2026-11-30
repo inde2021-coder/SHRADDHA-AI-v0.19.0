@@ -235,7 +235,7 @@ The Windows Independent Brain dispatcher now registers these typed adapters (the
 | `browser.open_url` | `url=https://...` | Opens an HTTPS page in the Windows default browser |
 | `browser.read_page` | `url=https://...` | Reads bounded visible page text from the dedicated Edge profile |
 | `browser.click_text` | `url=https://...`, `target=exact visible text` | Clicks one uniquely matching visible text element |
-| `browser.submit_form` | `url=https://...`, one to ten `fieldN=label` / `valueN=value` pairs, `submit=exact button label` | Fills one field and submits one uniquely labelled button in the same confirmed step |
+| `browser.submit_form` | `url=https://...`, one to ten `fieldN=label` / `valueN=value` pairs, `submit=exact button label` | Fills one to ten labelled fields and submits one uniquely labelled button in the same confirmed step |
 | `windows.files.list` | `path=relative-folder` | Lists up to 100 entries under the explicitly configured `--file-root` |
 | `windows.files.read` | `path=relative-file` | Reads a bounded text/code file and returns a digest plus preview |
 | `windows.files.search` | `path=relative-folder`, `query=text` | Searches bounded text/code files under the approved root |
