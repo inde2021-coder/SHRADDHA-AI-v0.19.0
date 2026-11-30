@@ -278,7 +278,9 @@ fun DeviceCenterScreen(navController: NavController) {
                             activeBrainWorkflowId = responseWorkflowId.take(80)
                             activeBrainWorkflowPeerId = message.optString("fromDeviceId").take(80)
                         }
-                        message.optJSONObject("result")?.takeIf { it.has("request_id") }?.let { snapshot ->
+                        message.optJSONObject("result")?.takeIf {
+                            it.has("request_id") && (responseWorkflowId.isBlank() || responseWorkflowId == activeBrainWorkflowId)
+                        }?.let { snapshot ->
                             workflowStatus = snapshot.optString("status", message.optString("status"))
                             val ready = snapshot.optJSONObject("ready_step")?.optString("id").orEmpty()
                             workflowPendingApprovalIds = snapshot.optJSONArray("pending_approval")?.let { array ->
