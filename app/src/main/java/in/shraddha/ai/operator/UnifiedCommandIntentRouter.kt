@@ -81,7 +81,7 @@ object UnifiedCommandIntentRouter {
         // Two named destinations in one request are not a routing preference.
         // "Send by WhatsApp and email" must be clarified instead of silently
         // choosing whichever brand happened to be mentioned first.
-        if (explicitDomainMatches.map { it.second }.distinct().size > 1) {
+        if (explicitDomainMatches.filter { it.second != UnifiedCommandDomain.PC }.map { it.second }.distinct().size > 1) {
             return unknown(raw).copy(
                 needsClarification = true,
                 originalCommand = raw
@@ -131,7 +131,7 @@ object UnifiedCommandIntentRouter {
         val tail = prefix.split(Regex("\\s+")).takeLast(3)
         val negative = setOf(
             "not", "don't", "dont", "never", "no",
-            "मत", "नहीं", "ना", "न", "मतलब"
+            "मत", "नहीं", "ना", "न"
         )
         if (tail.any { it in negative }) return true
         // Common Hindi/Hinglish negative constructions where the negation is
