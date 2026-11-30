@@ -211,7 +211,7 @@ object MainBrainProviderGateway {
         if (!OnlineAiConsent.isAllowed(context)) return emptyList()
         val selected = context.applicationContext.getSharedPreferences(ROUTING_PREFS, Context.MODE_PRIVATE)
             .getStringSet(FREE_PROVIDER_KEY, emptySet()).orEmpty()
-        val configured = configuredProviders(context).toSet()
+        val configured = runCatching { configuredProviders(context).toSet() }.getOrDefault(emptySet())
         return providerOrder.filter { it in selected && it in configured }
     }
 
@@ -238,7 +238,9 @@ object MainBrainProviderGateway {
         if (!OnlineAiConsent.isAllowed(context)) {
             return ChatReplyResult.Error("Online AI is disabled. Your content was not sent to a provider.")
         }
-        val configured = configuredProviders(context).toSet()
+        val configured = runCatching { configuredProviders(context).toSet() }.getOrElse {
+            return ChatReplyResult.Error("Could not read configured AI providers: ${it.message ?: "secure storage unavailable"}")
+        }
         val candidates = eligibleFreeProviders.map { it.trim().uppercase() }
             .filter { it in supportedProviders && it in configured }
             .distinct()
