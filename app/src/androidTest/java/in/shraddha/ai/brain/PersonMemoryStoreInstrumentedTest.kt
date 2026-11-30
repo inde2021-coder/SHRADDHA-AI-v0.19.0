@@ -8,6 +8,30 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PersonMemoryStoreInstrumentedTest {
+    @Test fun onlineAiContextRedactsFinancialSecretsAndLongIdentifiers() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = PersonMemoryStore(context)
+        try {
+            store.clear().getOrThrow()
+            store.save(
+                name = "Asha",
+                relationship = "Friend",
+                notes = "बँक खाते 123456789012",
+                explicitConsent = true,
+                id = "person-sensitive-0001",
+                now = 1_800_000_000_000L
+            ).getOrThrow()
+            store.setOnlineAiContextConsent(true).getOrThrow()
+            val summary = store.onlineAiContextSummary().getOrThrow()
+            assertTrue(summary.contains("Asha"))
+            assertFalse(summary.contains("बँक खाते"))
+            assertFalse(summary.contains("123456789012"))
+            assertTrue(summary.contains("\"notes\":\"\""))
+        } finally {
+            store.clear().getOrThrow()
+        }
+    }
+
     @Test fun requiresConsentEncryptsRecordsAndSupportsDeletion() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val preferences = context.getSharedPreferences("shraddha_feature_store", Context.MODE_PRIVATE)
