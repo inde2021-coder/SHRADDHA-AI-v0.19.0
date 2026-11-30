@@ -136,6 +136,56 @@ class IndependentBrainWorkflowController(
         snapshot(updated)
     }
 
+    /**
+     * Manual recovery for a process-interrupted side effect. The user must inspect the
+     * target app and provide evidence. If they cannot confirm completion, the workflow
+     * is failed rather than replaying an action whose outcome may be unknown.
+     */
+    fun reconcileInterrupted(
+        planId: String,
+        stepId: String,
+        observedCompleted: Boolean,
+        evidence: String,
+        explicitlyConfirmed: Boolean
+    ): WorkflowGateSnapshot = synchronized(lock) {
+        require(explicitlyConfirmed) { "Explicit user confirmation is required for recovery." }
+        require(evidence.isNotBlank() && evidence.length <= 2_000) { "Target-side recovery evidence is required." }
+        val current = requireEntry(planId)
+        require(current.status == TaskStatus.NEEDS_REVIEW && !current.stopRequested) {
+            "Only an interrupted workflow awaiting review can be reconciled."
+        }
+        val step = current.plan.steps.firstOrNull { it.id == stepId }
+            ?: throw IllegalArgumentException("Unknown interrupted step.")
+        val existing = current.receipts[stepId]
+        require(existing == null || existing.status == TaskStatus.NEEDS_REVIEW) {
+            "This step already has a final receipt."
+        }
+        val receipts = if (observedCompleted) {
+            current.receipts + (stepId to StepReceipt(
+                stepId, TaskStatus.COMPLETED,
+                "Manually inspected and confirmed complete by the user.",
+                evidence.take(2_000), null, (existing?.attempt ?: 0) + 1
+            ))
+        } else current.receipts + (stepId to StepReceipt(
+            stepId, TaskStatus.FAILED,
+            "User inspection did not confirm completion; automatic replay is prohibited.",
+            evidence.take(2_000), "Outcome was not confirmed.", (existing?.attempt ?: 0) + 1
+        ))
+        val allComplete = current.plan.steps.all { receipts[it.id]?.status == TaskStatus.COMPLETED }
+        val next = current.copy(
+            status = when {
+                !observedCompleted -> TaskStatus.FAILED
+                allComplete -> TaskStatus.COMPLETED
+                else -> TaskStatus.NEEDS_REVIEW
+            },
+            receipts = receipts,
+            updatedAtEpochMs = clock.nowEpochMs()
+        )
+        journal.save(next)
+        if (next.status in setOf(TaskStatus.COMPLETED, TaskStatus.FAILED)) approvals.revokePlan(planId)
+        snapshot(next, if (observedCompleted) "Manual recovery evidence recorded; no action was replayed." else "Workflow failed closed; create a new plan after manual review.")
+    }
+
     fun inspect(planId: String): WorkflowGateSnapshot = synchronized(lock) {
         snapshot(requireEntry(planId))
     }
