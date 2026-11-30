@@ -56,7 +56,7 @@ class AndroidCommandParserTests(unittest.TestCase):
         self.assertEqual(parse_android_command_plan("website kholo https://example.com"), [
             {"kind": "browser_workspace", "url": "https://example.com"},
         ])
-        for command in ("go to http://example.com", "go to https://127.0.0.1", "search for OTP 123456"):
+        for command in ("go to http://example.com", "go to https://127.0.0.1", "search for OTP 123456", "go to https://example.com/?access_token=secret", "go to https://example.com/?code=secret"):
             with self.subTest(command=command), self.assertRaises(ValueError):
                 parse_android_command_plan(command)
         self.assertEqual(parse_android_command_plan("go to desktop after that open Chrome"), [
