@@ -6,7 +6,7 @@ import org.junit.Test
 
 class MainBrainProviderGatewayTest {
     @Test fun transientHttpFailuresAllowFreeProviderRotation() {
-        listOf("HTTP 429 rate limit", "HTTP 503 service unavailable", "network timeout", "connection reset").forEach {
+        listOf("HTTP 429 rate limit", "HTTP 503 service unavailable", "network timeout", "connection reset", "UnknownHostException", "unable to resolve host").forEach {
             assertTrue(it, MainBrainProviderGateway.isTransientProviderFailure(it))
         }
     }
