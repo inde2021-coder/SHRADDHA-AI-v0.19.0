@@ -1,0 +1,52 @@
+package `in`.shraddha.ai.future
+
+enum class IndependentReviewStatus { CLEAR, NEEDS_REVISION, BLOCKED }
+
+data class IndependentQualityReview(
+    val status: IndependentReviewStatus,
+    val issues: List<String>,
+    val correctionInstruction: String
+)
+
+/**
+ * Local post-generation quality gate. It does not claim semantic proof or run application tests.
+ * It catches explicit contradictions with user constraints and unsupported side-effect claims,
+ * then gives the specialist stage a concrete correction instruction.
+ */
+object IndependentSelfCorrectionEngine {
+    private val testSuccessClaim = Regex("(?i)\\b(tests? (passed|pass)|tested successfully|build passed|all checks passed)\\b|टेस्ट पास|सभी टेस्ट पास")
+    private val sideEffectClaim = Regex("(?i)\\b(message sent|email sent|payment completed|money transferred|deleted successfully|published successfully|deployed successfully|action completed)\\b|संदेश भेज दिया|भुगतान हो गया|डिलीट कर दिया|प्रकाशित कर दिया")
+    private val uncertainty = Regex("(?i)\\b(not tested|not verified|unverified|could not verify|pending|uncertain|needs approval)\\b|टेस्ट नहीं|सत्यापित नहीं|अनिश्चित|अनुमति बाकी")
+
+    fun review(analysis: IndependentBrainAnalysis, answer: String, hasFreshExternalEvidence: Boolean = false): IndependentQualityReview {
+        val issues = mutableListOf<String>()
+        if (answer.isBlank()) issues += "The generated answer is empty."
+        if (answer.length < 80) issues += "The generated answer may be too short to satisfy the requested deliverable."
+        if (analysis.constraints.any { it.contains("Testing is deferred") } && testSuccessClaim.containsMatchIn(answer)) {
+            issues += "The answer claims tests/builds passed even though the user explicitly deferred testing."
+        }
+        if (analysis.risk.ordinal >= IndependentRisk.HIGH.ordinal &&
+            sideEffectClaim.containsMatchIn(answer) && !hasFreshExternalEvidence) {
+            issues += "The answer claims a consequential external action without fresh target-side evidence."
+        }
+        if (analysis.decision == IndependentDecision.CLARIFY && analysis.clarification != null) {
+            issues += "The request requires clarification before a valid plan can be produced."
+        }
+        if (analysis.decision == IndependentDecision.REFUSE) {
+            issues += "The local safety analysis refused this request; a generated answer must not override that decision."
+        }
+        val status = when {
+            analysis.decision == IndependentDecision.REFUSE -> IndependentReviewStatus.BLOCKED
+            issues.isNotEmpty() -> IndependentReviewStatus.NEEDS_REVISION
+            else -> IndependentReviewStatus.CLEAR
+        }
+        val instruction = when (status) {
+            IndependentReviewStatus.CLEAR -> "No deterministic contradiction was detected. This is not proof of factual correctness."
+            IndependentReviewStatus.BLOCKED -> "Stop. Preserve the local safety refusal and explain the permitted boundary."
+            IndependentReviewStatus.NEEDS_REVISION ->
+                "Revise the answer to resolve every issue: " + issues.joinToString(" | ") +
+                    ". Do not invent evidence or claim actions/tests that were not performed."
+        }
+        return IndependentQualityReview(status, issues, instruction)
+    }
+}
