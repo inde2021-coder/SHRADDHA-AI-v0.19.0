@@ -98,6 +98,9 @@ object PersistentChatMemory {
             require(isEnabled(context)) { "Turn on Encrypted Conversation Memory before restoring a recap." }
             val safe = recap.trim()
             require(safe.isNotEmpty() && safe.length <= 12_000) { "Restored recap must contain 1–12,000 characters." }
+            require(!sensitiveContent.containsMatchIn(safe) && !longNumber.containsMatchIn(safe)) {
+                "Restored recap contains content that conversation memory is not allowed to retain."
+            }
             SecureMemoryVault(context.applicationContext).save(safe).getOrThrow()
         }
     }
