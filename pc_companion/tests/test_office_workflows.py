@@ -387,9 +387,13 @@ class OfficeWorkflowTests(unittest.TestCase):
             {"op": "docx_append", "source": "@step:1", "destination": "Documents/recovery-second.docx", "text": "Second stage"},
         ]
         preview = self.workflow.preview(steps)
+        first_progress = []
         with patch.object(office_module, "_verify_output_file", side_effect=[{"format": "DOCX"}, RuntimeError("simulated interruption")]):
             with self.assertRaises(RuntimeError):
-                self.workflow.execute_approved(preview["approval_id"], approved=True)
+                self.workflow.execute_approved(
+                    preview["approval_id"], approved=True,
+                    progress_callback=lambda event, payload: first_progress.append((event, dict(payload))),
+                )
         recoverable = self.workflow.list_recoverable()
         self.assertEqual(len(recoverable), 1)
         recovery_id = recoverable[0]["recovery_id"]
@@ -401,8 +405,14 @@ class OfficeWorkflowTests(unittest.TestCase):
         self.assertEqual(resume["remaining_steps"], 1)
         self.assertEqual(resume["next_operation"], "docx_append")
         self.assertIsNone(resume["active_step"])
-        result = self.workflow.execute_approved(resume["approval_id"], approved=True)
+        resumed_progress = []
+        result = self.workflow.execute_approved(
+            resume["approval_id"], approved=True,
+            progress_callback=lambda event, payload: resumed_progress.append((event, dict(payload))),
+        )
         self.assertTrue(result["ok"])
+        self.assertGreater(resumed_progress[0][1]["revision"], first_progress[-1][1]["revision"])
+        self.assertTrue(all(payload["run_id"] == recovery_id for _, payload in first_progress + resumed_progress))
         self.assertEqual(result["completed_steps"], 2)
         self.assertEqual(result["total_steps"], 2)
         self.assertEqual(result["remaining_steps"], 0)
