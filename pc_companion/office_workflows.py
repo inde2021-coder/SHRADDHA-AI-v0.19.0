@@ -1056,4 +1056,7 @@ class OfficeWorkflow:
             journal_path.unlink()
         except OSError:
             pass
-        return {"ok": True, "completed_steps": len(results), "results": results, "recovery_id": str(journal.get("run_id", self.last_run_id or ""))}
+        return {"ok": True, "completed_steps": len(results), "total_steps": len(steps),
+                "remaining_steps": max(0, len(steps) - len(results)), "results": results,
+                "run_id": str(journal.get("run_id", self.last_run_id or "")),
+                "recovery_id": str(journal.get("run_id", self.last_run_id or "")), "state": "completed"}
