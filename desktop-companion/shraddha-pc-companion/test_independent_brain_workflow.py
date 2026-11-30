@@ -80,6 +80,10 @@ class WindowsBrainWorkflowTests(unittest.TestCase):
         self.workflow.record_result("review-workflow", "step-1", "Uncertain", "", False)
 
         self.workflow.submit(make_envelope("planned-workflow", approvals=("AUTO",)))
+        paused_preview = self.workflow.preview_resume("paused-workflow")
+        self.assertTrue(paused_preview["safe_to_resume"])
+        self.assertEqual(paused_preview["next_step"], "step-1")
+
         listed = self.workflow.list_recoverable()
         self.assertEqual(
             {item["request_id"] for item in listed},
