@@ -110,6 +110,7 @@ fun DeviceCenterScreen(navController: NavController) {
     var activeBrainWorkflowPeerId by remember { mutableStateOf("") }
     var workflowProgress by remember { mutableStateOf("अभी कोई Windows workflow snapshot उपलब्ध नहीं है।") }
     var workflowStatus by remember { mutableStateOf("") }
+    var workflowLastResult by remember { mutableStateOf("") }
     var workflowPendingApprovalIds by remember { mutableStateOf(emptyList<String>()) }
     var workflowReviewStepIds by remember { mutableStateOf(emptyList<String>()) }
     var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
@@ -130,6 +131,11 @@ fun DeviceCenterScreen(navController: NavController) {
                     (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
                 } ?: emptyList()
                 val ready = snapshot.optJSONObject("ready_step")?.optString("id").orEmpty()
+                val results = snapshot.optJSONArray("step_results")
+                val last = results?.optJSONObject((results.length() - 1).coerceAtLeast(0))
+                workflowLastResult = last?.let {
+                    (it.optString("status") + " • " + it.optString("summary") + " • " + it.optString("evidence")).take(700)
+                }.orEmpty()
                 workflowProgress = "Windows: $workflowStatus • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${workflowPendingApprovalIds.size} • recovery steps: ${workflowReviewStepIds.size} • restored"
             }
         }
@@ -214,6 +220,16 @@ fun DeviceCenterScreen(navController: NavController) {
                             workflowReviewStepIds = snapshot.optJSONArray("review_steps")?.let { array ->
                                 (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
                             } ?: emptyList()
+                            val results = snapshot.optJSONArray("step_results")
+                            val last = results?.optJSONObject((results.length() - 1).coerceAtLeast(0))
+                            workflowLastResult = last?.let {
+                                (it.optString("status") + " • " + it.optString("summary") + " • " + it.optString("evidence")).take(700)
+                            }.orEmpty()
+                            val results = snapshot.optJSONArray("step_results")
+                            val last = results?.optJSONObject((results.length() - 1).coerceAtLeast(0))
+                            workflowLastResult = last?.let {
+                                (it.optString("status") + " • " + it.optString("summary") + " • " + it.optString("evidence")).take(700)
+                            }.orEmpty()
                             workflowProgress = "Windows: $workflowStatus • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${workflowPendingApprovalIds.size} • recovery steps: ${workflowReviewStepIds.size}"
                             val workflowId = activeBrainWorkflowId
                             val workflowPeerId = activeBrainWorkflowPeerId
@@ -559,6 +575,9 @@ fun DeviceCenterScreen(navController: NavController) {
                 if (activeBrainWorkflowId.isNotBlank() && activeBrainWorkflowPeerId == peer.id) {
                     Text("WINDOWS WORKFLOW • " + activeBrainWorkflowId.take(16), color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text(workflowProgress, color = colors.textSecondary, fontSize = 10.sp)
+                    if (workflowLastResult.isNotBlank()) {
+                        Text("Latest Windows result: $workflowLastResult", color = colors.textSecondary, fontSize = 10.sp)
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         NovaButton(
                             text = "Inspect",
