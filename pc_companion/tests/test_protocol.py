@@ -2,7 +2,7 @@ import math
 import unittest
 import time
 
-from pc_companion.protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_approval_summary, claim_remote_action_id, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
+from pc_companion.protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_approval_summary, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
 
 
 class ProtocolTests(unittest.TestCase):
@@ -39,6 +39,41 @@ class ProtocolTests(unittest.TestCase):
             self.assertEqual(receipts, {})
         receipts = {}
         self.assertTrue(claim_remote_action_id(receipts, "peer_01-A", "action_valid_01", 100.0))
+
+    def test_key_epoch_replay_guard_rejects_replay_without_time_expiry(self):
+        receipts = {}
+        fingerprint = "A1B2-C3D4-E5F6-0718-192A-3B4C-5D6E-7F80"
+        self.assertTrue(claim_remote_action_id_for_key_epoch(
+            receipts, "peer-1", fingerprint, "action_1234567890"
+        ))
+        # No TTL is applied to a still-active, mutually verified key epoch.
+        self.assertFalse(claim_remote_action_id_for_key_epoch(
+            receipts, "peer-1", fingerprint, "action_1234567890"
+        ))
+
+    def test_key_epoch_replay_guard_rotates_receipts_on_new_fingerprint(self):
+        receipts = {}
+        first = "A1B2-C3D4-E5F6-0718-192A-3B4C-5D6E-7F80"
+        second = "B1B2-C3D4-E5F6-0718-192A-3B4C-5D6E-7F81"
+        self.assertTrue(claim_remote_action_id_for_key_epoch(receipts, "peer-1", first, "action_1234567890"))
+        self.assertTrue(claim_remote_action_id_for_key_epoch(receipts, "peer-1", second, "action_1234567890"))
+        self.assertEqual(set(receipts), {("peer-1", second, "action_1234567890")})
+        self.assertFalse(claim_remote_action_id_for_key_epoch(receipts, "peer-1", second, "action_1234567890"))
+
+    def test_key_epoch_replay_guard_fails_closed_at_capacity(self):
+        fingerprint = "A1B2-C3D4-E5F6-0718-192A-3B4C-5D6E-7F80"
+        receipts = {("peer-1", fingerprint, "action_1234567890"): True}
+        self.assertFalse(claim_remote_action_id_for_key_epoch(
+            receipts, "peer-1", fingerprint, "action_abcdefghijkl", max_entries=1
+        ))
+        self.assertEqual(len(receipts), 1)
+
+    def test_key_epoch_replay_guard_rejects_invalid_fingerprint(self):
+        receipts = {}
+        self.assertFalse(claim_remote_action_id_for_key_epoch(
+            receipts, "peer-1", "not-a-fingerprint", "action_1234567890"
+        ))
+        self.assertEqual(receipts, {})
 
     def test_remote_action_replay_guard_fails_closed_at_capacity(self):
         receipts = {("peer", f"action_{index:06d}"): 100.0 for index in range(3)}
