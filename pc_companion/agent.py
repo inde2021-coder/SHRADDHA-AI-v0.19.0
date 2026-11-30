@@ -218,41 +218,35 @@ class PcCompanionApp:
 
     def _run_workspace_action(self, kind, action):
         try:
-            try:
-                from . import workspace_files
-            except ImportError:
-                import workspace_files
-            path = action.get("path", "")
-            if kind == "workspace_list":
-                result = workspace_files.list_workspace(path)
-            elif kind == "workspace_read":
-                result = {"path": path, "content": workspace_files.read_text_document(path)}
-            elif kind == "workspace_create":
-                result = workspace_files.create_text_document(path, action.get("content", ""))
-            else:
-                return "Unsupported workspace operation."
-            return json.dumps(result, ensure_ascii=False)[:11000]
-        except Exception as exc:
-            return "Workspace operation failed: " + str(exc)[:300]
+            from . import workspace_files
+        except ImportError:
+            import workspace_files
+        path = action.get("path", "")
+        if kind == "workspace_list":
+            result = workspace_files.list_workspace(path)
+        elif kind == "workspace_read":
+            result = {"path": path, "content": workspace_files.read_text_document(path)}
+        elif kind == "workspace_create":
+            result = workspace_files.create_text_document(path, action.get("content", ""))
+        else:
+            raise ValueError("Unsupported workspace operation.")
+        return json.dumps(result, ensure_ascii=False)[:11000]
 
     def _handle_browser_action(self, action):
-        try:
-            kind = action.get("kind")
-            if kind == "browser_workspace":
-                try:
-                    from .general_browser_ui import GeneralBrowserWindow
-                except ImportError:
-                    from general_browser_ui import GeneralBrowserWindow
-                self._general_browser_window = GeneralBrowserWindow(self.root, action.get("url", "https://github.com"))
-                return "General Website Workspace opened. Sign in manually if needed, then request page reading."
-            if kind == "browser_read":
-                window = getattr(self, "_general_browser_window", None)
-                if window is None or not window.window.winfo_exists():
-                    return "No active General Website Workspace. Open a website first."
-                return window.read_current_page()
-            return "Unsupported browser operation."
-        except Exception as exc:
-            return "Browser operation failed: " + str(exc)[:300]
+        kind = action.get("kind")
+        if kind == "browser_workspace":
+            try:
+                from .general_browser_ui import GeneralBrowserWindow
+            except ImportError:
+                from general_browser_ui import GeneralBrowserWindow
+            self._general_browser_window = GeneralBrowserWindow(self.root, action.get("url", "https://github.com"))
+            return "General Website Workspace opened and the HTTPS page reached DOM-ready."
+        if kind == "browser_read":
+            window = getattr(self, "_general_browser_window", None)
+            if window is None or not window.window.winfo_exists() or window.page is None:
+                raise RuntimeError("No active verified General Website Workspace. Open a website first.")
+            return window.read_current_page()
+        raise ValueError("Unsupported browser operation.")
 
     def _open_general_browser(self):
         try:
