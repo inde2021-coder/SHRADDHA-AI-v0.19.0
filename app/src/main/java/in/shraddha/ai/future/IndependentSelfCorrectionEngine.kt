@@ -18,16 +18,27 @@ object IndependentSelfCorrectionEngine {
     private val sideEffectClaim = Regex("(?i)\\b(message sent|email sent|payment completed|money transferred|deleted successfully|published successfully|deployed successfully|action completed)\\b|संदेश भेज दिया|भुगतान हो गया|डिलीट कर दिया|प्रकाशित कर दिया")
     private val uncertainty = Regex("(?i)\\b(not tested|not verified|unverified|could not verify|pending|uncertain|needs approval)\\b|टेस्ट नहीं|सत्यापित नहीं|अनिश्चित|अनुमति बाकी")
 
-    fun review(analysis: IndependentBrainAnalysis, answer: String, hasFreshExternalEvidence: Boolean = false): IndependentQualityReview {
+    fun review(
+        analysis: IndependentBrainAnalysis,
+        answer: String,
+        hasFreshExternalEvidence: Boolean = false,
+        hasFreshTestEvidence: Boolean = false
+    ): IndependentQualityReview {
         val issues = mutableListOf<String>()
         if (answer.isBlank()) issues += "The generated answer is empty."
         if (analysis.normalizedGoal.length > 80 && answer.length < 80) {
             issues += "The generated answer may be too short to satisfy the requested deliverable."
         }
-        if (analysis.constraints.any { it.contains("Testing is deferred") } && testSuccessClaim.containsMatchIn(answer)) {
-            issues += "The answer claims tests/builds passed even though the user explicitly deferred testing."
+        val testingWasDeferred = analysis.constraints.any { it.contains("Testing is deferred") }
+        if (testSuccessClaim.containsMatchIn(answer) && (testingWasDeferred || !hasFreshTestEvidence)) {
+            issues += if (testingWasDeferred) {
+                "The answer claims tests/builds passed even though the user explicitly deferred testing."
+            } else {
+                "The answer claims tests/builds passed without fresh test-run evidence."
+            }
         }
-        if (analysis.risk.ordinal >= IndependentRisk.HIGH.ordinal &&
+        if ((analysis.decision == IndependentDecision.REQUIRE_APPROVAL ||
+                analysis.risk.ordinal >= IndependentRisk.HIGH.ordinal) &&
             sideEffectClaim.containsMatchIn(answer) && !hasFreshExternalEvidence) {
             issues += "The answer claims a consequential external action without fresh target-side evidence."
         }
