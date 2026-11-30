@@ -299,9 +299,9 @@ sheet=Sales
 range=A1:B3
 create workbook
 write values:
-Month    Revenue
-Jan      100
-Feb      120
+Month	Revenue
+Jan	100
+Feb	120
 chart_type=line
 title=Annual revenue
 create chart then read
