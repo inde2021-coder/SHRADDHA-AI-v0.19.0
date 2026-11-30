@@ -103,12 +103,12 @@ object WindowsBrainPlanCompiler {
             val comment = afterMarker(text, listOf("text:", "text=", "comment:", "comment=", "कमेंट:")) ?: field(text, "text")
             if (comment.isNullOrBlank()) return null
             if (media != null) {
-                drafts += Draft("instagram.comment_on_media", "media_id=$media\\ntext=$comment", "Instagram comment ID returned by Graph API.")
+                drafts += Draft("instagram.comment_on_media", "media_id=$media\ntext=$comment", "Instagram comment ID returned by Graph API.")
             } else {
                 val postUrl = field(text, "post_url") ?: field(text, "url") ?:
                     Regex("https://(?:www\\.)?instagram\\.com/(?:p|reel)/[A-Za-z0-9_-]+/?", RegexOption.IGNORE_CASE).find(text)?.value
                     ?: return null
-                drafts += Draft("instagram.comment_post", "url=$postUrl\\ntext=$comment", "The exact comment text is visible under the explicit post.")
+                drafts += Draft("instagram.comment_post", "url=$postUrl\ntext=$comment", "The exact comment text is visible under the explicit post.")
             }
         }
         if (lower.contains("share") && (lower.contains("story") || lower.contains("स्टोरी"))) {
@@ -122,7 +122,7 @@ object WindowsBrainPlanCompiler {
             val url = field(text, "image_url") ?: return null
             val caption = field(text, "caption") ?: ""
             val type = if (lower.contains("story") || lower.contains("स्टोरी")) "STORIES" else "FEED"
-            drafts += Draft("instagram.publish_image", "image_url=$url\\ncaption=$caption\\nmedia_type=$type", "Instagram published media ID returned by Graph API.")
+            drafts += Draft("instagram.publish_image", "image_url=$url\ncaption=$caption\nmedia_type=$type", "Instagram published media ID returned by Graph API.")
         }
         return drafts.takeIf { it.isNotEmpty() }
     }
@@ -190,8 +190,8 @@ object WindowsBrainPlanCompiler {
                     listOf(Draft("office.word.read", "path=$path", "Word document text and SHA-256 returned."))
                 lower.contains("write") || lower.contains("create") || lower.contains("लिखो") || lower.contains("बनाओ") -> {
                     val body = afterMarker(text, listOf("content:", "content=", "सामग्री:")) ?: return null
-                    val overwrite = if (field(text, "overwrite") == "yes") "\\noverwrite=yes" else ""
-                    listOf(Draft("office.word.write", "path=$path$overwrite\\ncontent:\\n$body", "Word document saved and SHA-256 returned."))
+                    val overwrite = if (field(text, "overwrite") == "yes") "\noverwrite=yes" else ""
+                    listOf(Draft("office.word.write", "path=$path$overwrite\ncontent:\n$body", "Word document saved and SHA-256 returned."))
                 }
                 else -> null
             }
@@ -199,11 +199,11 @@ object WindowsBrainPlanCompiler {
         if (extension == "xlsx") {
             return when {
                 lower.contains("read") || lower.contains("पढ़") ->
-                    if (sheet == null) null else listOf(Draft("office.excel.read", "path=$path\\nsheet=$sheet\\nrange=${range ?: "A1:Z50"}", "Excel values/formulas and workbook digest returned."))
+                    if (sheet == null) null else listOf(Draft("office.excel.read", "path=$path\nsheet=$sheet\nrange=${range ?: "A1:Z50"}", "Excel values/formulas and workbook digest returned."))
                 lower.contains("write") || lower.contains("update") || lower.contains("formula") || lower.contains("लिखो") -> {
                     if (sheet == null || range == null) return null
                     val values = afterMarker(text, listOf("values:", "values=", "मान:")) ?: return null
-                    listOf(Draft("office.excel.write", "path=$path\\nsheet=$sheet\\nrange=$range\\nvalues:\\n$values", "Excel cell/formula update saved and workbook digest returned."))
+                    listOf(Draft("office.excel.write", "path=$path\nsheet=$sheet\nrange=$range\nvalues:\n$values", "Excel cell/formula update saved and workbook digest returned."))
                 }
                 else -> null
             }
@@ -215,7 +215,7 @@ object WindowsBrainPlanCompiler {
                 lower.contains("slide") || lower.contains("स्लाइड") || lower.contains("add") || lower.contains("जोड़") -> {
                     val title = field(text, "title") ?: return null
                     val body = afterMarker(text, listOf("body:", "body=", "विवरण:")) ?: return null
-                    listOf(Draft("office.powerpoint.append_slide", "path=$path\\ntitle=$title\\nbody:\\n$body", "New PowerPoint slide saved and presentation digest returned."))
+                    listOf(Draft("office.powerpoint.append_slide", "path=$path\ntitle=$title\nbody:\n$body", "New PowerPoint slide saved and presentation digest returned."))
                 }
                 else -> null
             }
