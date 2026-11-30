@@ -324,6 +324,10 @@ class OfficeWorkflowTests(unittest.TestCase):
         self.assertEqual(events[-1][1]["status"], "interrupted")
         self.assertEqual(events[-1][1]["active_step"], 1)
         self.assertTrue(events[-1][1]["recoverable"])
+        recoverable = self.workflow.list_recoverable()
+        self.assertEqual(len(recoverable), 1)
+        self.assertEqual(recoverable[0]["completed_steps"], 0)
+        self.assertEqual(recoverable[0]["remaining_steps"], 1)
 
     def test_progress_callback_emits_monotonic_journaled_step_events(self):
         events = []
