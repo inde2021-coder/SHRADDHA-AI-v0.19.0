@@ -44,7 +44,7 @@ class WorkspaceSensitivePathTests(unittest.TestCase):
             secret_dir.mkdir()
             (secret_dir / "readme.txt").write_text("ordinary-looking note", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "sensitive paths"):
-                read_text_document(r"Downloads\\recovery_phrase\\readme.txt", home=home)
+                read_text_document(r"Downloads\recovery_phrase\readme.txt", home=home)
 
     def test_normal_workspace_document_remains_available(self):
         with tempfile.TemporaryDirectory() as directory:
