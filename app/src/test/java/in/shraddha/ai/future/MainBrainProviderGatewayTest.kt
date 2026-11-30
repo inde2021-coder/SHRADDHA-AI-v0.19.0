@@ -37,6 +37,14 @@ class MainBrainProviderGatewayTest {
         }
     }
 
+    @Test fun backgroundRetriesUseTheSameQuotaAwareTransientClassifier() {
+        assertTrue(isRetryableProviderFailure(java.io.IOException("connection reset")))
+        assertTrue(isRetryableProviderFailure(IllegalStateException("HTTP 503 service unavailable")))
+        assertFalse(isRetryableProviderFailure(IllegalStateException("HTTP 429 RESOURCE_EXHAUSTED quota exhausted")))
+        assertFalse(isRetryableProviderFailure(IllegalStateException("HTTP 429 insufficient_quota billing hard limit")))
+        assertFalse(isRetryableProviderFailure(IllegalStateException("HTTP 401 invalid API key")))
+    }
+
     @Test fun credentialConsentAndBudgetFailuresNeverRotateProviders() {
         listOf(
             "HTTP 400 malformed request",
