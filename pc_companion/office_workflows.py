@@ -373,7 +373,7 @@ class OfficeWorkflow:
                 import re
                 formula = raw["formula"]
                 allowed_functions = {"SUM", "AVERAGE", "COUNT", "COUNTA", "COUNTBLANK", "COUNTIFS", "MIN", "MAX", "IF", "IFERROR", "IFS", "AND", "OR", "NOT", "ROUND", "ROUNDUP", "ROUNDDOWN", "ABS", "PRODUCT", "SUMIF", "SUMIFS", "SUMPRODUCT", "SUBTOTAL", "VLOOKUP", "HLOOKUP", "XLOOKUP", "INDEX", "MATCH", "CONCAT", "CONCATENATE", "LEFT", "RIGHT", "MID", "LEN", "TRIM", "UPPER", "LOWER", "TEXT", "VALUE", "ISBLANK", "ISNUMBER", "TODAY", "NOW", "DATE", "YEAR", "MONTH", "DAY"}
-                if not isinstance(formula, str) or not formula.startswith("=") or len(formula) > 500 or any(token in formula.upper() for token in ("[", "]", "WEBSERVICE", "HYPERLINK", "RTD(", "CALL(", "EXEC(", "DDE", "FILTERXML", "INDIRECT(")):
+                if not isinstance(formula, str) or not formula.startswith("=") or len(formula) > 500 or any(token in formula.upper() for token in ("[", "]", "|")):
                     raise ValueError("Excel formula external-data/unsafe functions या external workbook reference नहीं रख सकता।")
                 functions = set(re.findall(r"([A-Z][A-Z0-9_.]*)\s*\(", formula.upper()))
                 if functions - allowed_functions:
@@ -413,7 +413,7 @@ class OfficeWorkflow:
 
             elif op == "pptx_add_text_box":
                 values = [raw[k] for k in ("left", "top", "width", "height", "font_size")]
-                if not isinstance(raw["slide"], int) or isinstance(raw["slide"], bool) or raw["slide"] < 1 or not isinstance(raw["text"], str) or len(raw["text"]) > 10000 or any(not isinstance(v, (int, float)) or v < 0 for v in values) or raw["width"] <= 0 or raw["height"] <= 0 or not 6 <= raw["font_size"] <= 96 or not isinstance(raw["bold"], bool):
+                if not isinstance(raw["slide"], int) or isinstance(raw["slide"], bool) or raw["slide"] < 1 or not isinstance(raw["text"], str) or len(raw["text"]) > 10000 or any(not isinstance(v, (int, float)) or v < 0 or v > 40 for v in values[:4]) or not isinstance(values[4], (int, float)) or raw["width"] <= 0 or raw["height"] <= 0 or not 6 <= raw["font_size"] <= 96 or not isinstance(raw["bold"], bool):
                     raise ValueError("PowerPoint text box geometry/content अमान्य है।")
                 step.update({k: raw[k] for k in ("slide", "text", "left", "top", "width", "height", "font_size", "bold")})
             elif op == "pptx_add_table":
@@ -421,7 +421,7 @@ class OfficeWorkflow:
                 if not isinstance(raw["slide"], int) or isinstance(raw["slide"], bool) or raw["slide"] < 1 or not isinstance(rows, list) or not 1 <= len(rows) <= 30 or any(not isinstance(row, list) or not 1 <= len(row) <= 12 or any(not isinstance(v, (str, int, float, bool, type(None))) for v in row) for row in rows):
                     raise ValueError("PowerPoint table में 1–30 rows और 1–12 columns दें।")
                 values = [raw[k] for k in ("left", "top", "width", "height")]
-                if any(not isinstance(v, (int, float)) or v < 0 for v in values) or raw["width"] <= 0 or raw["height"] <= 0:
+                if any(not isinstance(v, (int, float)) or v < 0 or v > 40 for v in values) or raw["width"] <= 0 or raw["height"] <= 0:
                     raise ValueError("PowerPoint table geometry अमान्य है।")
                 step.update({k: raw[k] for k in ("slide", "rows", "left", "top", "width", "height")})
             elif op == "pptx_set_notes":
@@ -440,7 +440,7 @@ class OfficeWorkflow:
                 if image_path.suffix.casefold() not in {".png", ".jpg", ".jpeg", ".bmp"} or image_path.stat().st_size > MAX_BYTES:
                     raise ValueError("PowerPoint image PNG/JPG/BMP और 20 MB से छोटी होनी चाहिए।")
                 values = [raw[k] for k in ("left", "top", "width", "height")]
-                if not isinstance(raw["slide"], int) or isinstance(raw["slide"], bool) or raw["slide"] < 1 or any(not isinstance(v, (int, float)) or v < 0 for v in values) or raw["width"] <= 0 or raw["height"] <= 0:
+                if not isinstance(raw["slide"], int) or isinstance(raw["slide"], bool) or raw["slide"] < 1 or any(not isinstance(v, (int, float)) or v < 0 or v > 40 for v in values) or raw["width"] <= 0 or raw["height"] <= 0:
                     raise ValueError("PowerPoint image position/size अमान्य है।")
                 step.update(slide=raw["slide"], image_path=str(image_path), left=raw["left"], top=raw["top"], width=raw["width"], height=raw["height"])
             if op in {"copy", "move", "rename"}:
