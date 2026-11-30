@@ -7,6 +7,15 @@ import org.json.JSONArray
 object PcCommandInterpreter {
     private val secretPattern = Regex("(?i)\\b(password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|security code|verification code|captcha|secret key|recovery phrase)\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी")
 
+    private fun containsCredentialField(value: Any?): Boolean = when (value) {
+        is JSONObject -> value.keys().asSequence().any { key ->
+            key.lowercase() in setOf("token", "password", "passcode", "otp", "pin", "cvv", "cvc", "authorization", "secret", "secret_key", "api_key", "apikey", "recovery_phrase") ||
+                containsCredentialField(value.opt(key))
+        }
+        is JSONArray -> (0 until value.length()).any { containsCredentialField(value.opt(it)) }
+        else -> false
+    }
+
     fun parse(input: String): Result<JSONObject> = runCatching {
         val rawCommand = input.trim()
         val command = rawCommand.replace(Regex("\\s+"), " ")
@@ -32,7 +41,7 @@ object PcCommandInterpreter {
                 val step = plan.optJSONObject(index) ?: error("हर Office step JSON object होना चाहिए।")
                 require(step.optString("op") in allowedOps) { "Office operation अनुमति-प्राप्त नहीं है।" }
             }
-            require(!secretPattern.containsMatchIn(json)) { "Credential या secret सामग्री PC workflow में नहीं भेजी जा सकती।" }
+            require(!containsCredentialField(plan)) { "Credential fields PC workflow में नहीं भेजे जा सकते।" }
             return@runCatching JSONObject().put("kind", "office_workflow").put("plan_json", json)
         }
         if (rawCommand.startsWith(websitePrefix, ignoreCase = true)) {
