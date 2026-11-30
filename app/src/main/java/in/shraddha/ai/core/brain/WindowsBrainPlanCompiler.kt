@@ -30,8 +30,9 @@ object WindowsBrainPlanCompiler {
                 compileEmail(text)
             lower.contains("browser") || lower.contains("website") || lower.contains("वेबसाइट") ||
                 Regex("https://").containsMatchIn(text) -> compileBrowser(text)
-            lower.contains("file") || lower.contains("folder") || lower.contains("फाइल") ||
-                lower.contains("फोल्डर") || lower.contains("दस्तावेज") -> compileFiles(text)
+            lower.contains("file") || lower.contains("folder") || lower.contains("pdf") ||
+                lower.contains("docx") || lower.contains("xlsx") || lower.contains("pptx") ||
+                lower.contains("फाइल") || lower.contains("फोल्डर") || lower.contains("दस्तावेज") -> compileFiles(text)
             else -> null
         } ?: return Result(null, if (isInstagram && (lower.contains("like") || lower.contains("लाइक"))) {
             "Instagram के official Graph API से दूसरे लोगों की posts पर सामान्य Like action उपलब्ध नहीं है। कोई Like नहीं किया गया। अनुमत professional account पर comment या अपना post/story publish किया जा सकता है।"
