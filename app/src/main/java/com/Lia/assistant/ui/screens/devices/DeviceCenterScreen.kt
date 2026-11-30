@@ -231,10 +231,32 @@ fun DeviceCenterScreen(navController: NavController) {
                             return@post
                         }
                         val rawResult = message.optString("result")
+                        val browserResult = if (actionKind == "browser_workflow" && rawResult.startsWith("BROWSER_WORKFLOW:")) {
+                            runCatching { org.json.JSONObject(rawResult.removePrefix("BROWSER_WORKFLOW:")) }.getOrNull()
+                        } else null
                         val officeResult = if (actionKind in setOf("office_workflow", "office_workflow_resume")) {
                             runCatching { org.json.JSONObject(rawResult) }.getOrNull()
                         } else null
-                        if (officeResult != null) {
+                        if (browserResult != null) {
+                            val browserStatus = browserResult.optString("status", "unknown")
+                            val completed = browserResult.optInt("completed_steps", browserResult.optInt("next_step", 0)).coerceIn(0, 30)
+                            val total = browserResult.optInt("total_steps", completed).coerceIn(completed, 30)
+                            val remaining = browserResult.optInt("remaining_steps", total - completed).coerceIn(0, 30)
+                            val outputs = browserResult.optJSONObject("outputs")
+                            val outputSummary = outputs?.let { values ->
+                                values.keys().asSequence().take(5).map { key ->
+                                    "$key: " + values.optString(key).take(100)
+                                }.joinToString(" • ")
+                            }.orEmpty()
+                            status = when (browserStatus) {
+                                "completed" -> "Windows browser workflow पूरा हुआ • $completed/$total steps complete"
+                                "paused" -> "Windows browser workflow review पर रुका • $completed/$total steps • $remaining बाकी • वही plan दोबारा भेजकर resume करें"
+                                "failed" -> "Windows browser workflow असफल हुआ • $completed/$total steps • $remaining बाकी • वही plan review करके resume करें"
+                                "cancelled" -> "Windows browser workflow cancel हुआ • $completed/$total steps"
+                                else -> "Windows browser workflow status: $browserStatus • $completed/$total steps"
+                            } + (if (outputSummary.isNotBlank()) " • Results: $outputSummary" else "") +
+                                (if (!message.optBoolean("ok", false)) " • Action completed नहीं माना गया" else "")
+                        } else if (officeResult != null) {
                             val officeStatus = officeResult.optString("status", "unknown")
                             val completed = officeResult.optInt("completed_steps", 0).coerceIn(0, 30)
                             val total = officeResult.optInt("total_steps", completed).coerceIn(completed, 30)
