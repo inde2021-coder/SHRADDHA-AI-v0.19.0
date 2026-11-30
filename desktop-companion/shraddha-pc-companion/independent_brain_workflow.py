@@ -171,10 +171,15 @@ class WindowsBrainWorkflow:
 
     def snapshot(self, entry: dict[str, Any]) -> dict[str, Any]:
         results = []
+        whatsapp_message_ids = []
         for step in entry["steps"]:
             receipt = step.get("receipt")
             if receipt is None:
                 continue
+            evidence = str(receipt.get("evidence", ""))
+            wamid_match = re.search(r"wamid=([^;\\s]+)", evidence)
+            if wamid_match:
+                whatsapp_message_ids.append(wamid_match.group(1)[:220])
             results.append({
                 "step_id": step["id"],
                 "capability": step["capability"],
@@ -192,6 +197,7 @@ class WindowsBrainWorkflow:
             "not_executed_steps": [s["id"] for s in entry["steps"]
                 if s["receipt"] is not None and s["receipt"]["status"] == "NOT_EXECUTED"],
             "step_results": results[-10:],
+            "whatsapp_message_ids": whatsapp_message_ids[-10:],
             "stop_requested": entry["stop_requested"]}
 
     def reconcile_interrupted(self, workflow_id: str, step_id: str, observed_completed: bool,
