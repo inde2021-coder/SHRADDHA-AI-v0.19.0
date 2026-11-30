@@ -115,9 +115,12 @@ object IndependentReasoningEngine {
     private fun detectIntents(text: String): List<IndependentIntent> {
         val found = mutableListOf<IndependentIntent>()
         fun addWhen(match: Boolean, intent: IndependentIntent) { if (match && intent !in found) found += intent }
-        addWhen(destructive.containsMatchIn(text), IndependentIntent.DESTRUCTIVE_CHANGE)
-        addWhen(finance.containsMatchIn(text), IndependentIntent.FINANCE)
-        addWhen(communication.containsMatchIn(text), IndependentIntent.COMMUNICATION)
+        val negatesDestructive = listOf("do not delete", "don't delete", "do not remove", "don't remove", "मत हटाओ", "मत मिटाओ", "डिलीट मत").any(text::contains)
+        val negatesFinance = listOf("do not pay", "don't pay", "do not transfer", "मत भेजो", "भुगतान मत").any(text::contains)
+        val negatesCommunication = listOf("do not send", "don't send", "do not publish", "don't publish", "मत भेज", "भेजना नहीं", "पोस्ट मत").any(text::contains)
+        addWhen(destructive.containsMatchIn(text) && !negatesDestructive, IndependentIntent.DESTRUCTIVE_CHANGE)
+        addWhen(finance.containsMatchIn(text) && !negatesFinance, IndependentIntent.FINANCE)
+        addWhen(communication.containsMatchIn(text) && !negatesCommunication, IndependentIntent.COMMUNICATION)
         addWhen(listOf("call", "open app", "click", "scroll", "device", "फोन", "ऐप खोल", "क्लिक").any(text::contains), IndependentIntent.DEVICE_CONTROL)
         addWhen(listOf("code", "coding", "program", "bug", "repository", "github", "build", "develop", "implement", "कोड", "प्रोग्राम").any(text::contains), IndependentIntent.CODING)
         addWhen(listOf("browser", "website", "web page", "search online", "ब्राउज़र", "वेबसाइट").any(text::contains), IndependentIntent.BROWSER)
