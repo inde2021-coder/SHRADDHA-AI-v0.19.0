@@ -56,6 +56,7 @@ import `in`.shraddha.ai.link.DeviceLinkManager
 import `in`.shraddha.ai.brain.AndroidIndependentBrainRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import in.shraddha.ai.core.brain.EncryptedRemoteBrainWorkflowMirror
@@ -91,6 +92,18 @@ private fun extractWhatsAppCloudMessageId(snapshot: JSONObject): String {
         if (candidate.matches(Regex("wamid\\.[A-Za-z0-9._-]{8,200}"))) return candidate
     }
     return ""
+}
+
+private fun whatsappCloudStatusLabel(receipt: JSONObject): String {
+    val providerStatus = receipt.optString("status", "accepted")
+    val errorCode = receipt.optString("errorCode")
+    return when (providerStatus) {
+        "read" -> "WhatsApp: Read"
+        "delivered" -> "WhatsApp: Delivered"
+        "sent" -> "WhatsApp: Sent; handset delivery not yet confirmed"
+        "failed" -> "WhatsApp: Failed" + if (errorCode.isNotBlank()) " • code $errorCode" else ""
+        else -> "WhatsApp: Waiting for Meta webhook receipt"
+    }
 }
 
 @Composable
@@ -364,6 +377,33 @@ fun DeviceCenterScreen(navController: NavController) {
         }
     }
 
+    LaunchedEffect(workflowWhatsAppMessageId) {
+        val messageId = workflowWhatsAppMessageId.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        whatsappDeliveryStatus = "WhatsApp: Checking Meta delivery receipt…"
+        whatsappStatusBusy = true
+        try {
+            repeat(6) { attempt ->
+                val lookup = withContext(Dispatchers.IO) {
+                    runCatching { SocialPublishingClient.whatsappCloudStatus(context.applicationContext, messageId) }
+                }
+                if (lookup.isFailure) {
+                    if (workflowWhatsAppMessageId == messageId) {
+                        whatsappDeliveryStatus = lookup.exceptionOrNull()?.localizedMessage ?: "WhatsApp status lookup failed."
+                    }
+                    return@LaunchedEffect
+                }
+                if (workflowWhatsAppMessageId != messageId) return@LaunchedEffect
+                val receipt = lookup.getOrThrow()
+                val providerStatus = receipt.optString("status", "accepted")
+                whatsappDeliveryStatus = whatsappCloudStatusLabel(receipt)
+                if (providerStatus in setOf("delivered", "read", "failed")) return@LaunchedEffect
+                if (attempt < 5) delay(10_000L)
+            }
+        } finally {
+            whatsappStatusBusy = false
+        }
+    }
+
     val speechIntent = remember {
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -633,16 +673,7 @@ fun DeviceCenterScreen(navController: NavController) {
                                         }
                                     }
                                     result.onSuccess { receipt ->
-                                        val providerStatus = receipt.optString("status", "accepted")
-                                        val confirmed = receipt.optBoolean("deliveryConfirmed")
-                                        val errorCode = receipt.optString("errorCode")
-                                        whatsappDeliveryStatus = when (providerStatus) {
-                                            "read" -> "WhatsApp: Read"
-                                            "delivered" -> "WhatsApp: Delivered"
-                                            "sent" -> "WhatsApp: Sent; handset delivery not yet confirmed"
-                                            "failed" -> "WhatsApp: Failed" + if (errorCode.isNotBlank()) " • code $errorCode" else ""
-                                            else -> if (confirmed) "WhatsApp: Delivery confirmed" else "WhatsApp: Waiting for Meta webhook receipt"
-                                        }
+                                        whatsappDeliveryStatus = whatsappCloudStatusLabel(receipt)
                                         status = whatsappDeliveryStatus
                                     }.onFailure {
                                         whatsappDeliveryStatus = it.localizedMessage ?: "WhatsApp status lookup failed."
