@@ -34,8 +34,8 @@ class WorkspaceFilesTests(unittest.TestCase):
     def test_workspace_reads_redact_secrets_and_block_secret_named_files(self):
         notes = self.home / "Documents" / "notes.txt"
         notes.write_text(
-            "Public note\\nPassword: super-secret-value\\n"
-            + "ghp_" + "A" * 32 + "\\n",
+            "Public note\nPassword: super-secret-value\n"
+            + "ghp_" + "A" * 32 + "\n",
             encoding="utf-8"
         )
         result = read_text_document("Documents/notes.txt", home=self.home)
