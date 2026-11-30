@@ -31,12 +31,22 @@ _TOKEN_VALUE = re.compile(
 
 
 def _ensure_non_sensitive_path(relative_path):
-    # Check every user-selected component, not only the leaf filename. A
-    # harmless-looking note inside a "passwords" or ".env-backups" directory
-    # can still contain credentials and must not be exposed remotely.
-    raw_parts = [part for part in relative_path.strip().replace("\\", "/").split("/") if part]
-    if raw_parts and raw_parts[0].casefold() in {name.casefold() for name in APPROVED_ROOTS}:
-        raw_parts = raw_parts[1:]
+    # Check every user-selected component, not only the leaf filename.
+    # _resolve returns an absolute Path, while callers/tests may also pass a
+    # relative string. Strip the approved root and inspect only user components.
+    approved = {name.casefold() for name in APPROVED_ROOTS}
+    if isinstance(relative_path, Path):
+        raw_parts = list(relative_path.parts)
+        root_index = next((i for i, part in enumerate(raw_parts)
+                           if part.casefold() in approved), None)
+        if root_index is not None:
+            raw_parts = raw_parts[root_index + 1:]
+    elif isinstance(relative_path, str):
+        raw_parts = [part for part in relative_path.strip().replace("\\", "/").split("/") if part]
+        if raw_parts and raw_parts[0].casefold() in approved:
+            raw_parts = raw_parts[1:]
+    else:
+        raise ValueError("A valid workspace path is required.")
     if any(_SENSITIVE_PATH.search(part) for part in raw_parts):
         raise ValueError("Credential and secret-named paths cannot be read or created remotely.")
 
