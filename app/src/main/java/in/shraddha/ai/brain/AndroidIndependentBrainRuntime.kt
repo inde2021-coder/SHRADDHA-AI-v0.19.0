@@ -77,12 +77,25 @@ object AndroidIndependentBrainRuntime {
             else -> {
                 val planned = brain.think(goal, brainContext)
                 if (analysis.decision == IndependentDecision.REQUIRE_APPROVAL && planned.plan != null) {
-                    journal.get(planned.plan.id)?.let { entry ->
-                        if (entry.status in setOf(TaskStatus.PLANNED, TaskStatus.WAITING_APPROVAL)) {
-                            journal.save(entry.copy(status = TaskStatus.WAITING_APPROVAL, updatedAtEpochMs = clock.nowEpochMs()))
+                    val entry = journal.get(planned.plan.id)
+                    if (entry != null && entry.status in setOf(TaskStatus.PLANNED, TaskStatus.WAITING_APPROVAL)) {
+                        val gatedPlan = if (planned.plan.steps.any { it.approval != ApprovalPolicy.AUTO }) {
+                            planned.plan
+                        } else {
+                            planned.plan.copy(steps = planned.plan.steps.mapIndexed { index, step ->
+                                if (index == 0) step.copy(
+                                    risk = RiskLevel.HIGH,
+                                    approval = ApprovalPolicy.ASK_BEFORE_EXECUTION
+                                ) else step
+                            })
                         }
-                    }
-                    planned.copy(approvalRequired = true)
+                        journal.save(entry.copy(
+                            plan = gatedPlan,
+                            status = TaskStatus.WAITING_APPROVAL,
+                            updatedAtEpochMs = clock.nowEpochMs()
+                        ))
+                        planned.copy(plan = gatedPlan, approvalRequired = true)
+                    } else planned.copy(approvalRequired = true)
                 } else planned
             }
         }
