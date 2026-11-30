@@ -6,7 +6,7 @@ import time
 import urllib.parse
 import unicodedata
 
-_ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow"}
+_ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow", "browser_workspace"}
 _ALLOWED_CHORDS = {"enter", "escape", "tab", "ctrl+c", "ctrl+f", "ctrl+l", "ctrl+z", "alt+tab", "alt+left", "alt+right", "ctrl+s", "ctrl+a", "ctrl+v", "ctrl+x", "shift+tab"}
 _DEVICE_ID = re.compile(r"^[a-f0-9]{24}$")
 _SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
@@ -102,6 +102,7 @@ def validate_remote_action(action):
         "akkps_inspect": {"kind"},
         "akkps_module": {"kind", "module"},
         "akkps_workflow": {"kind", "operation", "section", "button", "values", "field", "query", "option", "tool", "record_id"},
+        "browser_workspace": {"kind", "url"},
     }
     if set(action) - allowed_fields[kind]:
         return None
@@ -140,6 +141,23 @@ def validate_remote_action(action):
         if any(part in {".", ".."} for part in path.split("/")):
             return None
         clean["path"] = path
+    elif kind == "browser_workspace":
+        url = action.get("url", "https://github.com")
+        if not isinstance(url, str) or len(url) > 1500:
+            return None
+        parsed = urllib.parse.urlsplit(url)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            return None
+        host = parsed.hostname.casefold()
+        if host == "localhost" or host.endswith((".local", ".internal")):
+            return None
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            address = None
+        if address is not None and not address.is_global:
+            return None
+        clean["url"] = url
     elif kind == "key_press":
         chord = action.get("chord")
         if not isinstance(chord, str) or chord.lower() not in _ALLOWED_CHORDS:
