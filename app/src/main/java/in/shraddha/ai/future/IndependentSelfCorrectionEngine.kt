@@ -66,7 +66,7 @@ object IndependentSelfCorrectionEngine {
             IndependentReviewStatus.BLOCKED -> "Stop. Preserve the local safety refusal and explain the permitted boundary."
             IndependentReviewStatus.NEEDS_REVISION ->
                 "Revise the answer to resolve every issue: " + issues.joinToString(" | ") +
-                    ". Do not invent evidence or claim actions/tests that were not performed."
+                    ". Require fresh external evidence (target-side evidence) for consequential actions. Do not invent evidence or claim actions/tests that were not performed."
         }
         return IndependentQualityReview(status, issues, instruction)
     }
