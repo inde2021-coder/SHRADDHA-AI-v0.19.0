@@ -16,6 +16,9 @@ object RemoteActionRequestPolicy {
         "click_text" to setOf("kind", "text"),
         "open_app" to setOf("kind", "appName"),
         "browser_workspace" to setOf("kind", "url"),
+        "workspace_list" to setOf("kind", "path"),
+        "workspace_read" to setOf("kind", "path"),
+        "workspace_create" to setOf("kind", "path", "content"),
         "home" to setOf("kind"),
         "back" to setOf("kind"),
         "scroll" to setOf("kind"),
@@ -39,6 +42,18 @@ object RemoteActionRequestPolicy {
             "swipe" -> listOf("x1", "y1", "x2", "y2").all { normalized(action[it]) }
             "type" -> safeText(action["text"], 2000, rejectSensitive = true)
             "click_text" -> safeText(action["text"], 120, rejectSensitive = false)
+            "workspace_list", "workspace_read" -> {
+                val path = action["path"] as? String ?: return false
+                path.length <= 260 && path.matches(Regex("(?:Documents|Downloads|Desktop)(?:/[A-Za-z0-9 _.-]+)*")) &&
+                    path.split("/").none { it == "." || it == ".." }
+            }
+            "workspace_create" -> {
+                val path = action["path"] as? String ?: return false
+                val content = action["content"] as? String ?: return false
+                path.length <= 260 && path.matches(Regex("(?:Documents|Downloads|Desktop)/[A-Za-z0-9 _.-]+(?:/[A-Za-z0-9 _.-]+)*")) &&
+                    path.split("/").none { it == "." || it == ".." } && content.isNotBlank() &&
+                    content.toByteArray(Charsets.UTF_8).size <= 128_000
+            }
             "browser_workspace" -> {
                 val url = action["url"] as? String ?: return false
                 url.length <= 1500 && url.startsWith("https://") &&
