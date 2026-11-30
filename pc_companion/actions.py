@@ -64,6 +64,56 @@ def _active_window():
     return active, title, bounds
 
 
+
+def focused_control_is_sensitive(desktop_factory=None):
+    """Fail closed when UIA cannot prove the focused control is safe for text entry."""
+    try:
+        if desktop_factory is None:
+            from pywinauto import Desktop
+            desktop_factory = Desktop
+        root = desktop_factory(backend="uia").get_active()
+        if not root:
+            return True
+        controls = [root] + root.descendants()[:1500]
+        focused = [control for control in controls if control.has_keyboard_focus()]
+        if len(focused) != 1:
+            return True
+
+        current = focused[0]
+        for _ in range(4):
+            info = current.element_info
+            element = getattr(info, "element", None)
+            if (str(getattr(info, "control_type", "")).casefold() in {"passwordbox", "credential"} or
+                    bool(getattr(element, "CurrentIsPassword", False))):
+                return True
+            labels = [
+                str(getattr(info, "name", "") or ""),
+                str(getattr(info, "automation_id", "") or ""),
+                str(getattr(info, "class_name", "") or ""),
+                str(getattr(info, "control_type", "") or "")
+            ]
+            if any(_has_sensitive_ocr_label(label) for label in labels):
+                return True
+            parent = current.parent()
+            if parent is None:
+                break
+            for sibling in parent.children():
+                sibling_info = sibling.element_info
+                sibling_labels = [
+                    str(getattr(sibling_info, "name", "") or ""),
+                    str(getattr(sibling_info, "automation_id", "") or ""),
+                    str(getattr(sibling_info, "class_name", "") or ""),
+                    str(getattr(sibling_info, "control_type", "") or "")
+                ]
+                if any(_has_sensitive_ocr_label(label) for label in sibling_labels):
+                    return True
+            current = parent
+        return False
+    except Exception:
+        # UIA uncertainty must never turn into permission to paste into an unknown field.
+        return True
+
+
 def click_unique_text(label):
     """Click one exact visible UI Automation control; ambiguity never falls back to coordinates."""
     _, _, _bounds = _active_window()
@@ -171,6 +221,9 @@ def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=N
             pyautogui.hotkey(*action["chord"].split("+"))
             return True, "Keyboard shortcut " + action["chord"] + " completed."
         if kind == "type":
+            unsafe_focus = focus_guard() if focus_guard else focused_control_is_sensitive()
+            if unsafe_focus:
+                return False, "Typing blocked: the focused control is sensitive or could not be verified as safe."
             return True, paste_text_preserving_clipboard(action["text"], pyautogui, clipboard)
         if kind == "open_app":
             return (True, "Application shortcut opened.") if open_shortcut(action["appName"]) else (False, "No matching Start Menu shortcut found.")
