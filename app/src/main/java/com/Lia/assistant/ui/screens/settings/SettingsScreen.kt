@@ -333,6 +333,11 @@ private fun SettingsScreenContent(
                             .onSuccess {
                                 voiceMemoryEnabled = PersistentChatMemory.isEnabled(context)
                                 voiceMemoryError = null
+                                if (!enabled) {
+                                    memoryCloudConsent = false
+                                    memoryCloudPassword = ""
+                                    memoryCloudStatus = null
+                                }
                             }
                             .onFailure { error ->
                                 voiceMemoryEnabled = PersistentChatMemory.isEnabled(context)
@@ -343,6 +348,12 @@ private fun SettingsScreenContent(
                 voiceMemoryError?.let { error ->
                     Text(error, color = colors.error, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                 }
+                Text(
+                    "Turning off local memory clears this device's recap. Any existing Firebase copy remains until you separately delete it in Data Vault.",
+                    color = colors.textSecondary,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
                 Text(
                     "Firebase backup for conversation recap",
                     color = colors.textPrimary,
