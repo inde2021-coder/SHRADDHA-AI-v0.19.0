@@ -163,10 +163,10 @@ object WindowsBrainPlanCompiler {
                 !listOf("do not upload", "don't upload", "अपलोड मत").any(lower::contains)) ||
             lower.contains("submit") || lower.contains("भेज") || lower.contains("जमा")
         val drafts = mutableListOf<Draft>()
+        val wantsLogin = lower.contains("sign in") || lower.contains("login") || lower.contains("लॉगिन")
         if (!actionRequested) drafts += Draft("browser.open_url", "url=$url", "Windows default browser accepted the HTTPS navigation request.")
+        if (wantsLogin) drafts += Draft("browser.login_setup", "url=$url", "User completed manual sign-in in the dedicated Edge profile.")
         when {
-            lower.contains("sign in") || lower.contains("login") || lower.contains("लॉगिन") ->
-                drafts += Draft("browser.login_setup", "url=$url", "User completed manual sign-in in the dedicated Edge profile.")
             lower.contains("read") || lower.contains("पढ़") || lower.contains("जानकारी निकाल") ->
                 drafts += Draft("browser.read_page", "url=$url", "Visible page text and page digest returned.")
             (lower.contains("click") || lower.contains("क्लिक")) &&
