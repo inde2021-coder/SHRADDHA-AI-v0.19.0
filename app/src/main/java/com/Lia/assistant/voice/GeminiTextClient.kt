@@ -223,7 +223,7 @@ object GeminiTextClient {
                         return ChatReplyResult.Error(friendly)
                     }
 
-                    val body = response.body?.string().orEmpty()
+                    val body = BoundedHttpResponse.read(response.body)
                     if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)) {
                         return ChatReplyResult.Error("Online AI consent was revoked while the request was running. The response was discarded.")
                     }
