@@ -227,7 +227,7 @@ fun ChatScreen(
                         val cloudBoundedInstruction = (
                             systemInstruction + cloudMemoryInstruction + peopleInstruction + visualInstruction
                         ).take(8_000)
-                        \`in\`.shraddha.ai.future.MainBrainProviderGateway.reply(
+                        `in`.shraddha.ai.future.MainBrainProviderGateway.reply(
                             context, appState.aiProvider, cloudBoundedInstruction, historySnapshot
                         )
                     }
