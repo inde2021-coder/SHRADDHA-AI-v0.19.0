@@ -32,13 +32,12 @@ object NaturalLanguageWorkflowRouter {
             return Result(message = "यह Delete/Payment/Publish जैसा high-impact काम है। पहले अलग से स्पष्ट पुष्टि लें; सीखे हुए Workflow को अपने-आप चलाया नहीं गया।")
         }
         val hasMultipleIntents = containsMultipleActionIntents(normalized)
+        if (hasMultipleIntents) {
+            return Result(message = "इस निर्देश में कई अलग काम हैं। उन्हें अलग-अलग निर्देशों में बाँटें; किसी एक सीखे Workflow को चुनकर बाकी काम अपने-आप नहीं चलाए जाएँगे।")
+        }
         val ranked = profile.workflows.keys.map { name -> name to score(normalized, normalize(name)) }.sortedByDescending { it.second }
         val best = ranked.firstOrNull() ?: return Result(message = "इस ऐप के लिए कोई सिखाया हुआ Workflow नहीं है।")
         if (best.second < .22f) return Result(message = "इस निर्देश से मिलता हुआ सीखा Workflow नहीं मिला। पहले Training Lab में यह काम सिखाएँ।")
-        if (hasMultipleIntents && (best.second < .55f ||
-                (ranked.size > 1 && best.second - ranked[1].second < .12f))) {
-            return Result(message = "इस निर्देश में कई काम हैं। केवल तभी एक साथ चलाया जाएगा जब Training Lab में इन्हीं कामों का स्पष्ट संयुक्त Workflow सिखाया गया हो। कृपया संयुक्त Workflow का नाम स्पष्ट करें।")
-        }
         if (ranked.size > 1 && best.second - ranked[1].second < .08f) return Result(message = "एक से अधिक Workflow मिल रहे हैं। कृपया Training Lab में Workflow का स्पष्ट नाम चुनें।")
         val file = Regex("(?i)[\\p{L}0-9_-][\\p{L}0-9_.-]*\\.(?:jpg|jpeg|png|webp|pdf|docx?|xlsx?|txt)").findAll(command).lastOrNull()?.value?.trim()
         val rawFolder = Regex("(?i)(?:from|in|inside|से|में)\\s+(downloads?|pictures?|documents?|dcim|डाउनलोड|तस्वीरें|दस्तावेज़)").find(command)?.groupValues?.getOrNull(1).orEmpty()
