@@ -110,7 +110,7 @@ object ActionExecutor {
                     "hardware_status", "back", "home", "akkps_open", "akkps_runner", "akkps_inspect" -> Unit
                     "windows_file_workflow", "website_workflow" -> {
                         val command = args.optString("command").trim()
-                        val secret = Regex("(?i)\\\\b(password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|captcha|security code|verification code|secret key|recovery phrase)\\\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी")
+                        val secret = Regex("(?i)\\b(password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|captcha|security code|verification code|secret key|recovery phrase)\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी")
                         if (command.isBlank() || command.length > 1200 || secret.containsMatchIn(command)) {
                             return result.put("status", "error").put("message", "PC workflow command 1-1200 characters की होनी चाहिए और उसमें password/OTP/PIN/CAPTCHA नहीं होना चाहिए।")
                         }
