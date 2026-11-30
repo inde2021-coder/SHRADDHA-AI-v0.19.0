@@ -218,8 +218,9 @@ object MainBrainProviderGateway {
         if (!OnlineAiConsent.isAllowed(context)) {
             return ChatReplyResult.Error("Online AI is disabled. Your content was not sent to a provider.")
         }
+        val configured = configuredProviders(context).toSet()
         val candidates = eligibleFreeProviders.map { it.trim().uppercase() }
-            .filter { it in supportedProviders }
+            .filter { it in supportedProviders && it in configured }
             .distinct()
             .take(5)
         if (candidates.isEmpty()) {
