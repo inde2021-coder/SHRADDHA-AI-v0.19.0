@@ -83,10 +83,11 @@ fun CadExportScreen(navController: NavController) {
             return
         }
         val material = CadMaterial(materialName.trim(), color, metallic, roughness)
-        applyEdit(Result.success(selected.copy(
+        val updated = selected.copy(
             materials = listOf(material),
             faceMaterialIndices = List(selected.triangles.size) { 0 }
-        )))
+        )
+        applyEdit(Cad3dExport.validate(updated).map { updated })
     }
 
     val openProject = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -370,13 +371,16 @@ private fun CadMeshPreview(mesh: CadMesh, yawDegrees: Float) {
         val offsetX = (size.width - spanX * scale) / 2f - minX * scale
         val offsetY = (size.height - spanY * scale) / 2f - minY * scale
         val points = projected.map { Offset(offsetX + it.x * scale, offsetY + it.y * scale) }
-        mesh.triangles.forEach { face ->
+        mesh.triangles.forEachIndexed { index, face ->
             val p1 = points[face.a]
             val p2 = points[face.b]
             val p3 = points[face.c]
-            drawLine(Color(0xFF75C9FF), p1, p2, strokeWidth = 1.6f)
-            drawLine(Color(0xFF75C9FF), p2, p3, strokeWidth = 1.6f)
-            drawLine(Color(0xFF75C9FF), p3, p1, strokeWidth = 1.6f)
+            val materialIndex = mesh.faceMaterialIndices.getOrNull(index) ?: -1
+            val stroke = mesh.materials.getOrNull(materialIndex)?.let { Color(it.colorArgb.toInt()) }
+                ?: Color(0xFF75C9FF)
+            drawLine(stroke, p1, p2, strokeWidth = 1.6f)
+            drawLine(stroke, p2, p3, strokeWidth = 1.6f)
+            drawLine(stroke, p3, p1, strokeWidth = 1.6f)
         }
     }
 }
