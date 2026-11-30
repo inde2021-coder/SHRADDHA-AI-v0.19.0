@@ -29,6 +29,27 @@ class OfficeWorkflowTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         return result
 
+    def test_progress_callback_emits_content_free_monotonic_checkpoints(self):
+        events = []
+        workflow = OfficeWorkflow(self.home, progress_callback=events.append)
+        preview = workflow.preview([
+            {"op": "docx_create", "destination": "Documents/live-one.docx",
+             "title": "Private document title", "paragraphs": ["Private document body"]},
+            {"op": "docx_append", "source": "@step:1",
+             "destination": "Documents/live-two.docx", "text": "Second step"},
+        ])
+        result = workflow.execute_approved(preview["approval_id"], approved=True)
+        self.assertTrue(result["ok"])
+        self.assertEqual(events[0]["event"], "step_started")
+        self.assertEqual(events[-1]["event"], "completed")
+        revisions = [item["revision"] for item in events]
+        self.assertEqual(revisions, sorted(set(revisions)))
+        self.assertEqual(events[-1]["completed_steps"], 2)
+        self.assertEqual(events[-1]["total_steps"], 2)
+        serialized = str(events)
+        for private_value in ("Private document title", "Private document body", "live-one.docx", "live-two.docx"):
+            self.assertNotIn(private_value, serialized)
+
     def test_preview_requires_local_approval_and_approval_is_one_use(self):
         preview = self.workflow.preview([{
             "op": "docx_create",
