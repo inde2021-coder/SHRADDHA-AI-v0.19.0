@@ -273,7 +273,8 @@ class OfficeWorkflowTests(unittest.TestCase):
         ])
         deck = Presentation(self.home / "Documents/layout-final.pptx")
         self.assertEqual(len(deck.slides), 3)
-        self.assertEqual(deck.slides[-1].slide_layout.name, "Title Only" if deck.slide_layouts[5].name == "Title Only" else deck.slide_layouts[5].name)
+        self.assertEqual(deck.slides[-1].slide_layout.name, deck.slide_layouts[5].name)
+        self.assertEqual(deck.slides[-1].slide_layout.name, "Title Only")
 
     def test_recovery_resumes_only_unfinished_steps_with_unique_run_id(self):
         from unittest.mock import patch
