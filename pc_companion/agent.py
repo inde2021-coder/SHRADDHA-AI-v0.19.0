@@ -860,7 +860,7 @@ class PcCompanionApp:
                                        {"ok": False, "result": "Local approval summary validation failed."},
                                        action_id, action_kind)
                 return
-            if action.get("kind") in {"akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow"}:
+            if action.get("kind") in {"akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow", "office_workflow", "website_operator"}:
                 try:
                     self._invoke_on_ui_thread(
                         lambda: self._approve_and_execute_akkps_remote(action, peer_id, action_id, action_kind, approval_summary)
@@ -1452,6 +1452,43 @@ class PcCompanionApp:
         return outcome.get("value")
 
     def _approve_and_execute_akkps_remote(self, action, peer_id, action_id, action_kind, approval_summary):
+        """Require a fresh local confirmation before opening a paired-device workflow."""
+        approved = messagebox.askyesno(
+            "Shraddha AI • Review Android request",
+            approval_summary + "\\n\\nApprove loading this exact request into the local workflow window? "
+            "A second approval is required before any file/provider change.",
+            parent=self.root
+        )
+        if not approved:
+            self.status_var.set("Android workflow request rejected locally.")
+            self._send_e2e_message(peer_id, "remote_action_result",
+                                   {"ok": False, "result": "Rejected by local Windows user."},
+                                   action_id, action_kind)
+            return
+        try:
+            if action_kind == "office_workflow":
+                plan = json.loads(action["plan_json"])
+                from .office_workflows_ui import OfficeWorkflowWindow
+                OfficeWorkflowWindow(self.root, initial_plan=plan)
+                result = "Office workflow loaded. Review its preview and approve execution in the Windows window."
+            elif action_kind == "website_operator":
+                request = json.loads(action["request_json"])
+                from .github_vercel_ui import WebsiteOperatorWindow
+                WebsiteOperatorWindow(self.root, initial_request=request)
+                result = "GitHub/Vercel request loaded. Review and preview it locally; provider action requires a separate approval."
+            else:
+                self._execute(action, peer_id, action_id)
+                return
+            self.status_var.set(result)
+            self._send_e2e_message(peer_id, "remote_action_result",
+                                   {"ok": True, "result": result}, action_id, action_kind)
+        except Exception as exc:
+            result = "Could not load approved workflow: " + str(exc)[:240]
+            self.status_var.set(result)
+            self._send_e2e_message(peer_id, "remote_action_result",
+                                   {"ok": False, "result": result}, action_id, action_kind)
+
+
         """Show the per-action approval and run AKKPS browser work on the Playwright owner thread."""
         approved = messagebox.askyesno(
             "Shraddha AI - Approve this exact AKKPS action",
