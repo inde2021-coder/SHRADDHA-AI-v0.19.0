@@ -282,6 +282,7 @@ The Windows Independent Brain dispatcher now registers these typed adapters (the
 | `whatsapp.send_template` | `to=E.164-number`, `template=approved_name`, optional `language=en_US`, optional `params=value1|value2` | Sends a pre-approved WhatsApp message template |
 | `instagram.like_post` | `url=https://www.instagram.com/p/...` or `/reel/...` | Opens one post in the dedicated Edge profile and requires the Windows operator to Like manually and confirm; no automated click |
 | `instagram.comment_on_media` | `media_id=...`, `text=comment` | Posts a comment through Instagram Graph API where the connected account has permission |
+| `instagram.comment_on_owned_url` | explicit owned post/reel `url=` and `text=` | Resolves a permalink among the connected account's media, then comments through Graph API |
 | `instagram.publish_image` | `image_url=https://...`, optional `caption=...`, optional `media_type=FEED/STORIES` | Publishes an image post or story through Instagram Graph API |
 | `email.send_graph` | `to=...`, `subject=...`, `body=...` | Sends mail through Microsoft Graph `/me/sendMail` |
 | `email.send_gmail` | `to=...`, `subject=...`, `body=...` | Sends mail through the official Gmail API |
