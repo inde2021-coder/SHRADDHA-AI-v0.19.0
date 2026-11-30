@@ -12,7 +12,7 @@ except ImportError:
 
 
 class WebsiteOperatorWindow:
-    def __init__(self, parent):
+    def __init__(self, parent, initial_request=None):
         self.window = tk.Toplevel(parent)
         self.window.title("Shraddha AI • GitHub & Vercel")
         self.window.geometry("900x720")
@@ -20,7 +20,24 @@ class WebsiteOperatorWindow:
         self.operator = GitHubVercelOperator()
         self.pending_id = None
         self._build()
+        if isinstance(initial_request, dict):
+            self._apply_initial_request(initial_request)
         self.window.protocol("WM_DELETE_WINDOW", self.close)
+
+    def _apply_initial_request(self, request):
+        provider = request.get("provider")
+        if provider == "github":
+            self.repo.set(str(request.get("repo", ""))[:200])
+            self.action.set(str(request.get("action", "create_issue")))
+            self.payload.delete("1.0", "end")
+            self.payload.insert("1.0", json.dumps(request.get("payload", {}), ensure_ascii=False, indent=2))
+            self.status.set("Android voice request loaded. Review exact repository and payload, then preview locally.")
+        elif provider == "vercel":
+            self.project_id.set(str(request.get("project_id", ""))[:120])
+            self.repo_id.set(str(request.get("repo_id", ""))[:120])
+            self.git_ref.set(str(request.get("ref", "main"))[:200])
+            self.deploy_target.set(str(request.get("target", "preview")))
+            self.status.set("Android voice deployment request loaded. Review project, repository, ref and target, then preview locally.")
 
     def _build(self):
         root = ttk.Frame(self.window, padding=12)

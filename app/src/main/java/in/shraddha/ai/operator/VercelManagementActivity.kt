@@ -104,16 +104,16 @@ class VercelManagementActivity : Activity() {
                 output.text = "कोई project सूची में नहीं मिला। API response में projects array उपलब्ध नहीं है।"
             } else {
                 val labels = choices.map { (name, id, framework) ->
-                    if (framework.isBlank()) "$"+"name  •  $"+"id" else "$"+"name  •  $"+"framework  •  $"+"id"
+                    if (framework.isBlank()) "$name • $id" else "$name • $framework • $id"
                 }.toTypedArray()
                 runOnUiThread {
                     AlertDialog.Builder(this)
-                        .setTitle("Vercel Project चुनें ($"+"{choices.size})")
+                        .setTitle("Vercel Project चुनें (${choices.size})")
                         .setItems(labels) { _, which ->
                             val selected = choices[which]
                             projectName.setText(selected.first)
                             projectId.setText(selected.second)
-                            output.text = "चुना गया project: $"+"{selected.first}\nID: $"+"{selected.second}\nअब deployments देखें या deployment configuration पूरी करें।"
+                            output.text = "चुना गया project: ${selected.first}\nID: ${selected.second}\nअब deployments देखें या deployment configuration पूरी करें।"
                         }
                         .setNegativeButton("बंद", null)
                         .show()

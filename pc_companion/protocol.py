@@ -6,7 +6,7 @@ import time
 import urllib.parse
 import unicodedata
 
-_ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow"}
+_ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow", "office_workflow", "office_workflow_resume", "office_workflow_recoveries", "website_operator", "browser_workflow"}
 _ALLOWED_CHORDS = {"enter", "escape", "tab", "ctrl+c", "ctrl+f", "ctrl+z", "alt+tab", "alt+left", "alt+right", "ctrl+s", "ctrl+a", "ctrl+v", "ctrl+x", "shift+tab"}
 _DEVICE_ID = re.compile(r"^[a-f0-9]{24}$")
 _SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
@@ -102,6 +102,11 @@ def validate_remote_action(action):
         "akkps_inspect": {"kind"},
         "akkps_module": {"kind", "module"},
         "akkps_workflow": {"kind", "operation", "section", "button", "values", "field", "query", "option", "tool", "record_id"},
+        "office_workflow": {"kind", "plan_json"},
+        "office_workflow_resume": {"kind", "recovery_id"},
+        "office_workflow_recoveries": {"kind"},
+        "website_operator": {"kind", "request_json"},
+        "browser_workflow": {"kind", "request_json"},
     }
     if set(action) - allowed_fields[kind]:
         return None
@@ -253,6 +258,66 @@ def validate_remote_action(action):
             clean["record_id"] = record_id.strip()
         if len(json.dumps(clean, ensure_ascii=False, separators=(",", ":"))) > 8000:
             return None
+    elif kind == "office_workflow":
+        raw_plan = action.get("plan_json")
+        if not isinstance(raw_plan, str) or not 2 <= len(raw_plan) <= 48000 or _contains_secret_text(raw_plan):
+            return None
+        try:
+            plan = json.loads(raw_plan)
+        except (TypeError, json.JSONDecodeError):
+            return None
+        if not isinstance(plan, list) or not 1 <= len(plan) <= 30 or any(not isinstance(x, dict) for x in plan):
+            return None
+        allowed_ops = {"copy", "move", "rename", "pdf_to_text", "pdf_merge", "pdf_rotate_pages", "pdf_extract_pages", "docx_append", "docx_replace_text", "docx_create", "docx_format_paragraph", "docx_add_table", "docx_set_page_layout", "docx_set_header_footer", "xlsx_set_cell", "xlsx_append_row", "xlsx_create", "xlsx_set_formula", "xlsx_add_sheet", "xlsx_rename_sheet", "xlsx_format_range", "xlsx_configure_sheet", "xlsx_add_chart", "pptx_add_slide", "pptx_add_layout_slide", "pptx_replace_text", "pptx_add_text_box", "pptx_add_table", "pptx_set_notes", "pptx_set_slide_background", "pptx_format_text", "pptx_add_image"}
+        if any(x.get("op") not in allowed_ops for x in plan):
+            return None
+        if any(any(k in x for k in ("token", "password", "authorization", "secret")) for x in plan for k in x):
+            return None
+        clean["plan_json"] = json.dumps(plan, ensure_ascii=False, separators=(",", ":"))
+    elif kind == "office_workflow_resume":
+        recovery_id = action.get("recovery_id")
+        if not isinstance(recovery_id, str) or re.fullmatch(r"[a-f0-9]{64}", recovery_id) is None:
+            return None
+        clean["recovery_id"] = recovery_id
+    elif kind == "website_operator":
+        raw_request = action.get("request_json")
+        if not isinstance(raw_request, str) or not 2 <= len(raw_request) <= 10000 or _contains_secret_text(raw_request):
+            return None
+        try:
+            request = json.loads(raw_request)
+        except (TypeError, json.JSONDecodeError):
+            return None
+        if not isinstance(request, dict) or request.get("provider") not in {"github", "vercel"}:
+            return None
+        if any(k.casefold() in {"token", "authorization", "password", "secret", "api_key"} for k in request):
+            return None
+        if request["provider"] == "github":
+            if request.get("action") not in {"create_issue", "create_pull_request", "comment"}:
+                return None
+            if not isinstance(request.get("repo"), str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", request["repo"]):
+                return None
+            if not isinstance(request.get("payload"), dict) or len(request["payload"]) > 8:
+                return None
+        else:
+            if request.get("action") != "deploy" or not all(isinstance(request.get(k), str) and request[k] for k in ("project_id", "repo_id", "ref")):
+                return None
+            if request.get("target", "preview") not in {"preview", "production"}:
+                return None
+        clean["request_json"] = json.dumps(request, ensure_ascii=False, separators=(",", ":"))
+    elif kind == "browser_workflow":
+        raw_request = action.get("request_json")
+        if not isinstance(raw_request, str) or not 2 <= len(raw_request) <= 40000 or _contains_secret_text(raw_request):
+            return None
+        try:
+            request = json.loads(raw_request)
+            try:
+                from .browser_workflows import validate_browser_plan
+            except ImportError:
+                from browser_workflows import validate_browser_plan
+            plan = validate_browser_plan(request)
+        except (TypeError, ValueError, json.JSONDecodeError, ImportError):
+            return None
+        clean["request_json"] = json.dumps(plan, ensure_ascii=False, separators=(",", ":"))
     elif kind == "scroll":
         amount = action.get("amount", 5)
         if not isinstance(amount, int) or isinstance(amount, bool) or not -20 <= amount <= 20 or amount == 0:

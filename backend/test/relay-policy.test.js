@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canShareVisualFrame, consumeVisualFrameBudget } from '../relay-policy.js';
+import { canShareVisualFrame, consumeVisualFrameBudget, validRemoteActionEnvelope } from '../relay-policy.js';
 
 test('visual frame permission is opt-in and fails closed', () => {
   assert.equal(canShareVisualFrame({}, 1), false);
@@ -31,4 +31,17 @@ test('visual frame budget resets on next window and clock rollback', () => {
 test('invalid budget inputs fail closed', () => {
   assert.equal(consumeVisualFrameBudget(null, 0, 10), false);
   assert.equal(consumeVisualFrameBudget({}, 0, 0), false);
+});
+
+test('generic browser workflows are an explicit relayed action kind', () => {
+  assert.equal(validRemoteActionEnvelope(
+    'browser_workflow_action_123',
+    { kind: 'browser_workflow' },
+    1000
+  ), true);
+  assert.equal(validRemoteActionEnvelope(
+    'browser_workflow_action_123',
+    { kind: 'arbitrary_script' },
+    1000
+  ), false);
 });
