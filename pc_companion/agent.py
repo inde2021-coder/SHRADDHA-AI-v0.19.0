@@ -9,6 +9,7 @@ import struct
 import os
 import re
 import queue
+import secrets
 import ssl
 import threading
 import time
@@ -109,6 +110,7 @@ class PcCompanionApp:
         self.akkps_operator = AkkpsBrowserOperator(Path.home() / "AppData" / "Local" / "ShraddhaAI" / "AKKPSBrowserProfile")
         self.remote_website_reader = None
         self.remote_website_gate = None
+        self._paused_file_workflows = {}
         self.peer_keys = {}
         self.e2e_lock = threading.RLock()
         self.seen_remote_actions = {}
@@ -1673,7 +1675,7 @@ class PcCompanionApp:
         )
 
     def _run_windows_file_workflow(self, command):
-        """Run one Android voice/text instruction through the local preview and approval workflow."""
+        """Run or safely resume an approved local workflow; completed steps are never replayed."""
         from tkinter import filedialog, messagebox
         try:
             from .approved_file_workflows import ApprovedWindowsFileWorkflow
@@ -1682,25 +1684,62 @@ class PcCompanionApp:
             from approved_file_workflows import ApprovedWindowsFileWorkflow
             from protocol import _contains_secret_text
 
-        plan = plan_workflow_commands(command)
-        selected_root = filedialog.askdirectory(
-            parent=self.root,
-            title="Choose the approved Windows folder for this workflow"
-        )
-        if not selected_root:
-            raise RuntimeError("Windows user cancelled folder selection; no file was accessed.")
+        raw_command = str(command).strip()
+        resume_match = re.fullmatch(
+            r"(?:resume|continue) file workflow ([A-Za-z0-9_-]{16,64})",
+            raw_command, re.I
+        ) or re.fullmatch(r"फाइल workflow जारी रखो ([A-Za-z0-9_-]{16,64})", raw_command, re.I)
+        continuation_id = resume_match.group(1) if resume_match else None
+        continuation = None
+        if continuation_id:
+            continuation = self._paused_file_workflows.get(continuation_id)
+            if continuation is None or time.monotonic() >= continuation["expires_at"]:
+                self._paused_file_workflows.pop(continuation_id, None)
+                raise RuntimeError("Resume token नहीं मिला या 30 मिनट में expire हो गया। पहले remaining काम का नया preview बनाएं।")
+            steps = continuation["remaining_plan"]
+            selected_root = filedialog.askdirectory(
+                parent=self.root,
+                initialdir=continuation["root"],
+                title="Re-select the same approved Windows folder to resume"
+            )
+            if not selected_root:
+                raise RuntimeError("Resume cancelled; saved continuation is still available.")
+            selected_root = str(Path(selected_root).expanduser().resolve(strict=True))
+            if selected_root != continuation["root"]:
+                raise RuntimeError("Resume के लिए वही selected folder चुनना जरूरी है। कोई file access नहीं हुई।")
+        else:
+            plan = plan_workflow_commands(raw_command)
+            steps = plan["steps"]
+            selected_root = filedialog.askdirectory(
+                parent=self.root,
+                title="Choose the approved Windows folder for this workflow"
+            )
+            if not selected_root:
+                raise RuntimeError("Windows user cancelled folder selection; no file was accessed.")
+            selected_root = str(Path(selected_root).expanduser().resolve(strict=True))
+
         workflow = ApprovedWindowsFileWorkflow(selected_root)
-        preview = workflow.preview(plan["steps"])
+        preview = workflow.preview(steps)
         visible_preview = {key: value for key, value in preview.items() if key != "approval_token"}
+        preview_title = "Resume remaining Windows file workflow" if continuation_id else "Review Windows file workflow"
+        preview_message = (
+            "केवल पहले से बाकी steps का नया preview है। Completed और declined steps दोबारा नहीं चलेंगे।\n\n"
+            if continuation_id else
+            "Android से आया निर्देश:\n" + raw_command[:1200] + "\n\n"
+        )
         if not messagebox.askyesno(
-            "Shraddha AI • Review Windows file workflow",
-            "Android से आया निर्देश:\n" + command[:1200] +
-            "\n\nExact local plan:\n" +
+            "Shraddha AI • " + preview_title,
+            preview_message + "Exact local plan:\n" +
             json.dumps(visible_preview, ensure_ascii=False, indent=2)[:9000] +
             "\n\nअभी कोई file नहीं बदली गई। क्या इस plan को step-by-step चलाने की अनुमति है?",
             parent=self.root
         ):
             raise RuntimeError("Windows user rejected the workflow preview; no file step ran.")
+
+        # Consume the old continuation immediately before execution. A lost result
+        # cannot cause a second execution of the same remaining plan.
+        if continuation_id:
+            self._paused_file_workflows.pop(continuation_id, None)
 
         def approve_step(step):
             return messagebox.askyesno(
@@ -1725,18 +1764,30 @@ class PcCompanionApp:
                 else:
                     safe_item[key] = serialized[:8500]
             safe_steps.append(safe_item)
-        state = "stopped" if result.get("stopped") else "completed"
+
+        resume_token = None
+        remaining_plan = result.get("remaining_plan", [])
+        if result.get("stopped") and remaining_plan:
+            resume_token = secrets.token_urlsafe(18)
+            self._paused_file_workflows[resume_token] = {
+                "root": selected_root,
+                "remaining_plan": remaining_plan,
+                "expires_at": time.monotonic() + 1800,
+            }
+        state = "paused" if resume_token else ("stopped" if result.get("stopped") else "completed")
         report = {
             "status": state,
             "selected_folder_name": Path(selected_root).name,
             "completed_steps": safe_steps,
-            "remaining_steps": result.get("remaining_steps", 0),
+            "remaining_steps": len(remaining_plan),
+            "resume_token": resume_token,
+            "resume_expires_in_seconds": 1800 if resume_token else 0,
             "automatic_retry": False,
-            "note": "हर step की PC पर अलग अनुमति ली गई। Completed step को अपने-आप दोबारा नहीं चलाया जाएगा।"
+            "note": "Resume केवल PC memory में 30 मिनट तक रहता है। वही folder, नया preview और हर शेष step की अलग local approval जरूरी है। Completed/declined steps replay नहीं होते। PC restart होने पर resume token उपलब्ध नहीं रहेगा।"
         }
         self.status_var.set(
-            "Windows file workflow " + ("रोक दिया गया; completed steps review करें।" if state == "stopped"
-                                        else "पूरा हुआ; परिणाम phone पर भेजा गया।")
+            "Windows file workflow " + ("pause हुआ; resume token phone पर भेजा गया।" if resume_token
+                                        else "रोक दिया गया/पूरा हुआ; परिणाम phone पर भेजा गया।")
         )
         return report
 
