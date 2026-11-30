@@ -125,13 +125,13 @@ class VercelManagementActivity : Activity() {
     private fun loadDeployments() {
         val id = projectId.text.toString().trim()
         if (id.isBlank()) { output.text = "Project ID आवश्यक है।"; return }
-        runApi("Deployments") { credential -> api.listDeployments(credential, id) }
+        runApi("Deployments", block = { credential -> api.listDeployments(credential, id) })
     }
 
     private fun inspectDeployment() {
         val id = deploymentId.text.toString().trim()
         if (id.isBlank()) { output.text = "Deployment ID आवश्यक है।"; return }
-        runApi("Deployment details") { credential -> api.inspectDeployment(credential, id) }
+        runApi("Deployment details", block = { credential -> api.inspectDeployment(credential, id) })
     }
 
     private fun confirmPreview() = confirmDeployment("preview", false)
@@ -162,9 +162,9 @@ class VercelManagementActivity : Activity() {
     }
 
     private fun deploy(project: String, name: String, repo: String, branch: String, target: String, approved: Boolean, productionApproved: Boolean = false) {
-        runApi("Deployment") { credential ->
+        runApi("Deployment", block = { credential ->
             api.createGitDeployment(credential, project, name, repo, branch, null, target, approved, productionApproved)
-        }
+        })
     }
 
     override fun onDestroy() {
