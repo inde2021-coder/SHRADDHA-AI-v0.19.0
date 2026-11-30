@@ -238,6 +238,9 @@ object UniversalVisibleTaskPlanner {
                 listOf("submit", "जमा करो", "जमा करें", "सबमिट")
             else -> listOf("delete", "remove", "pay", "transfer", "purchase", "buy", "publish", "submit", "confirm")
         }
+        val isPostControl = normalizedTarget == "post" || normalizedTarget.contains("post button") ||
+            normalizedTarget == "पोस्ट" || normalizedTarget.contains("पोस्ट बटन")
+        if (isPostControl && hasNegatedIntent(command, listOf("post", "पोस्ट"))) return false
         return !hasNegatedIntent(command, verbs) && verbs.any { command.contains(it, ignoreCase = true) }
     }
 
