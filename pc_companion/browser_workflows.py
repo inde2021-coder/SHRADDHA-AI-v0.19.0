@@ -55,6 +55,25 @@ def _public_https_url(value: str, allowed_hosts: set[str]) -> str:
     return value
 
 
+def _redact_visible_text(value: str) -> str:
+    """Remove credential-labelled lines and long digit sequences from page output."""
+    result = []
+    hide_next = False
+    for line in str(value or "")[:_MAX_TEXT].splitlines()[:240]:
+        line = line[:800]
+        if _SECRET_LABEL.search(line):
+            result.append("[sensitive page content redacted]")
+            hide_next = True
+            continue
+        if hide_next:
+            result.append("[sensitive value redacted]")
+            hide_next = False
+            continue
+        line = re.sub(r"(?<!\d)(?:\d[ -]?){5,}(?!\d)", "[number redacted]", line)
+        result.append(line)
+    return "\n".join(result)[:_MAX_TEXT]
+
+
 def validate_browser_plan(plan: dict) -> dict:
     """Validate a bounded plan and return a canonical copy safe for persistence."""
     if not isinstance(plan, dict) or set(plan) != {"hosts", "steps"}:
@@ -99,6 +118,8 @@ def validate_browser_plan(plan: dict) -> dict:
             value = step[key]
             if not isinstance(value, str) or not value.strip() or len(value) > 160:
                 raise ValueError(f"Step {index + 1} needs an exact visible label.")
+            if _SECRET_LABEL.search(value):
+                raise ValueError("Sensitive authentication and payment labels cannot be read or automated.")
             item[key] = value.strip()
         elif op == "fill":
             label, value = step["label"], step["value"]
@@ -263,7 +284,7 @@ class MultiSiteBrowserWorkflow:
                     _public_https_url(self._page.url, self._approved_hosts)
                     result = f"Navigated to {urlparse(self._page.url).hostname}{urlparse(self._page.url).path[:160]}"
                 elif op == "inspect":
-                    result = self._page.locator("body").inner_text(timeout=10000)[:_MAX_TEXT]
+                    result = _redact_visible_text(self._page.locator("body").inner_text(timeout=10000))
                 elif op == "click":
                     matches = self._page.get_by_text(step["text"], exact=True)
                     if matches.count() != 1:
@@ -279,12 +300,12 @@ class MultiSiteBrowserWorkflow:
                 else:
                     matches = self._page.get_by_label(step["label"], exact=True)
                     if matches.count() == 1:
-                        result = str(matches.input_value())[:_MAX_TEXT]
+                        result = _redact_visible_text(matches.input_value())
                     else:
                         text_matches = self._page.get_by_text(step["label"], exact=True)
                         if text_matches.count() != 1:
                             raise RuntimeError("Exact label did not identify one unique readable value.")
-                        result = text_matches.inner_text()[:_MAX_TEXT]
+                        result = _redact_visible_text(text_matches.inner_text())
                 outputs[f"step_{index + 1}"] = result
                 checkpoint = WorkflowCheckpoint(checkpoint.run_id, checkpoint.revision + 1,
                     index + 1, "running", outputs, time.time())
