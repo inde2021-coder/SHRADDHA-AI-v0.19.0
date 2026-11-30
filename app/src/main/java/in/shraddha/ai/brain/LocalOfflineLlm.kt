@@ -92,9 +92,9 @@ object LocalOfflineLlm {
                     ).trim().take(48).ifBlank { AssistantBrand.FULL_NAME }
                     val chat = created.createConversation(ConversationConfig(
                         systemInstruction = Contents.of(
-                            "You are $assistantName, a helpful bilingual Hindi and English assistant. " +
-                            "You run fully offline on this device. Be accurate, concise, admit uncertainty, " +
-                            "and never claim to have performed an action."
+                            "You are $assistantName, a helpful multilingual assistant running fully offline on this device. " +
+                "Respond in the user's language when the model supports it; otherwise state the limitation. " +
+                "Be accurate, concise, admit uncertainty, and never claim to have performed an action."
                         )
                     ))
                     engine = created
@@ -130,9 +130,9 @@ object LocalOfflineLlm {
         ).trim().take(48).ifBlank { AssistantBrand.FULL_NAME }
         conversation = activeEngine.createConversation(ConversationConfig(
             systemInstruction = Contents.of(
-                "You are $assistantName, a helpful bilingual Hindi and English assistant. " +
-                    "You run fully offline on this device. Be accurate, concise, admit uncertainty, " +
-                    "and never claim to have performed an action."
+                "You are $assistantName, a helpful multilingual assistant running fully offline on this device. " +
+                "Respond in the user's language when the model supports it; otherwise state the limitation. " +
+                "Be accurate, concise, admit uncertainty, and never claim to have performed an action."
             )
         ))
         lastRuntimeInfo = lastRuntimeInfo + " • Fresh local conversation"
