@@ -1,4 +1,4 @@
-package \`in\`.shraddha.ai.brain
+package `in`.shraddha.ai.brain
 
 import android.app.Activity
 import android.os.Bundle
