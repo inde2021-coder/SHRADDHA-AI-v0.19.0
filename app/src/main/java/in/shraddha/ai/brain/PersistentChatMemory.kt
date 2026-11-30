@@ -93,15 +93,19 @@ object PersistentChatMemory {
         return turns.takeLast(MAX_TURNS).joinToString("\n").takeLast(12_000)
     }
 
+    internal fun validateRestoredRecap(recap: String): String {
+        val safe = recap.trim()
+        require(safe.isNotEmpty() && safe.length <= 12_000) { "Restored recap must contain 1–12,000 characters." }
+        require(!sensitiveContent.containsMatchIn(safe) && !longNumber.containsMatchIn(safe)) {
+            "Restored recap contains content that conversation memory is not allowed to retain."
+        }
+        return safe
+    }
+
     fun restore(context: Context, recap: String): Result<Unit> = runCatching {
         synchronized(lock) {
             require(isEnabled(context)) { "Turn on Encrypted Conversation Memory before restoring a recap." }
-            val safe = recap.trim()
-            require(safe.isNotEmpty() && safe.length <= 12_000) { "Restored recap must contain 1–12,000 characters." }
-            require(!sensitiveContent.containsMatchIn(safe) && !longNumber.containsMatchIn(safe)) {
-                "Restored recap contains content that conversation memory is not allowed to retain."
-            }
-            SecureMemoryVault(context.applicationContext).save(safe).getOrThrow()
+            SecureMemoryVault(context.applicationContext).save(validateRestoredRecap(recap)).getOrThrow()
         }
     }
 
