@@ -152,9 +152,15 @@ fun ChatScreen(
             } else ""
             // Local inference may use the encrypted recap, but cloud AI gets it only
             // when the user enabled the separate cloud-memory sharing consent in Settings.
-            val cloudMemoryInstruction = if (PersistentChatMemory.isCloudPromptSharingEnabled(context.applicationContext)) {
-                memoryInstruction
-            } else ""
+            val cloudMemoryInstruction = PersistentChatMemory.cloudPromptRecap(context.applicationContext)
+                ?.let { approvedCloudRecap ->
+                    val cloudRelevantMemory = LocalKnowledgeBase.search(approvedCloudRecap, trimmed, limit = 4)
+                        .map { it.text }
+                    if (cloudRelevantMemory.isEmpty()) "" else {
+                        "\n\nRelevant saved conversation memories (separately approved for cloud AI; may be incomplete):\n" +
+                            cloudRelevantMemory.joinToString("\n")
+                    }
+                } ?: ""
             // Third-party People Memory is only shared after its separate, explicit
             // online-AI consent. Editing/restoring a person revokes that consent.
             val peopleContext = runCatching {
