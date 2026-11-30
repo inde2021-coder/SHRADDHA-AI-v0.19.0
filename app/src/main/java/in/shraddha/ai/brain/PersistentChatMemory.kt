@@ -11,6 +11,7 @@ object PersistentChatMemory {
     private const val PREFS = "nova_prefs"
     private const val ENABLED_KEY = "remember_conversations"
     private const val CLEAR_PENDING_KEY = "conversation_memory_clear_pending"
+    private const val CLOUD_PROMPT_SHARING_KEY = "share_conversation_memory_with_cloud_ai"
     private const val MAX_TURNS = 12
     private const val MAX_TURN_CHARS = 1_000
     private val sensitiveContent = Regex(
@@ -43,6 +44,7 @@ object PersistentChatMemory {
             check(prefs.edit()
                 .putBoolean(ENABLED_KEY, false)
                 .putBoolean(CLEAR_PENDING_KEY, true)
+                .putBoolean(CLOUD_PROMPT_SHARING_KEY, false)
                 .commit()) { "Could not persist conversation-memory revocation." }
             check(SecureMemoryVault(app).clear()) { "Could not clear encrypted conversation memory." }
             check(prefs.edit().putBoolean(CLEAR_PENDING_KEY, false).commit()) {
@@ -67,6 +69,19 @@ object PersistentChatMemory {
         if (!isEnabled(context)) return null
         return SecureMemoryVault(context.applicationContext).load()
             .getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    /** Cloud AI receives saved conversation memory only after a separate, explicit opt-in. */
+    fun isCloudPromptSharingEnabled(context: Context): Boolean =
+        isEnabled(context) && preferences(context).getBoolean(CLOUD_PROMPT_SHARING_KEY, false)
+
+    fun setCloudPromptSharingEnabled(context: Context, enabled: Boolean): Boolean {
+        require(!enabled || isEnabled(context)) {
+            "Enable encrypted conversation memory before allowing it in cloud AI prompts."
+        }
+        return preferences(context).edit()
+            .putBoolean(CLOUD_PROMPT_SHARING_KEY, enabled)
+            .commit()
     }
 
     fun promptRecap(context: Context, sessionRecap: String): String =
