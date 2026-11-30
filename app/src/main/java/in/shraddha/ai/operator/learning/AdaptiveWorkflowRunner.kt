@@ -232,6 +232,13 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
             if (!checkpoints.save(WorkflowCheckpoint(profile.packageName, workflowName, stepsHash, next, steps.size, "READY"))) {
                 return fail("चरण UI पर सत्यापित हुआ, लेकिन अगला सुरक्षित checkpoint save नहीं हुआ। Workflow रोक दिया गया है।")
             }
+            if (step.action.equals("SELECT_FILE", true) && resolvedInput.isNotBlank()) {
+                `in`.shraddha.ai.operator.CommandFollowUpContextRuntime.remember(
+                    `in`.shraddha.ai.operator.CommandReferenceType.FILE,
+                    resolvedInput,
+                    resolvedInput
+                )
+            }
             audit.append("operator_step", "verified", "${profile.packageName}:${step.action}")
             emit(OperatorEvent(OperatorTaskState.VERIFYING, "चरण ${index + 1} पूरा; स्क्रीन दोबारा पढ़ी गई।", after))
         }
