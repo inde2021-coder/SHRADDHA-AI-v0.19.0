@@ -183,10 +183,10 @@ def parse_android_command(raw):
         return {"kind": "find_file", "name": name}
     match = re.match(r"^(?:copy|copy file|फाइल कॉपी करो|फ़ाइल कॉपी करो)\s+(.+?)\s+(?:to|में|से)\s+(.+)$", command, re.I)
     if match:
-        return {"kind": "copy_file", "source": match.group(1).strip().strip("\\"'"), "destination": match.group(2).strip().strip("\\"'")}
+        return {"kind": "copy_file", "source": match.group(1).strip(), "destination": match.group(2).strip()}
     match = re.match(r"^(?:move|move file|फाइल स्थानांतरित करो|फ़ाइल स्थानांतरित करो|फाइल ले जाओ)\s+(.+?)\s+(?:to|में|से)\s+(.+)$", command, re.I)
     if match:
-        return {"kind": "move_file", "source": match.group(1).strip().strip("\\"'"), "destination": match.group(2).strip().strip("\\"'")}
+        return {"kind": "move_file", "source": match.group(1).strip(), "destination": match.group(2).strip()}
     match = re.match(r"^(?:list|show) (?:files in )?(downloads|documents|desktop)$", command, re.I)
     if not match:
         match = re.match(r"^(downloads|documents|desktop|डाउनलोड्स|डाउनलोड|डॉक्यूमेंट्स|दस्तावेज़|डेस्कटॉप) (?:दिखाओ|की फाइलें दिखाओ|की files दिखाओ)$", command, re.I)
