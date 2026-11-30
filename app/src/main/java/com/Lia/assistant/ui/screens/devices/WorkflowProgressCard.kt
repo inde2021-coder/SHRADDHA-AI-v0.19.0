@@ -21,10 +21,11 @@ import com.Lia.assistant.ui.theme.LocalNovaColors
 import `in`.shraddha.ai.link.WorkflowProgressSnapshot
 
 @Composable
-fun WorkflowProgressCard(snapshot: WorkflowProgressSnapshot?) {
+fun WorkflowProgressCard(snapshot: WorkflowProgressSnapshot?, relayConnected: Boolean) {
     val colors = LocalNovaColors.current
     NovaGlassCard(cornerRadius = 22.dp, elevation = 6.dp) {
         Text("LIVE WORKFLOW", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Text(if (relayConnected) "Windows relay connected" else "Relay disconnected • waiting for automatic reconnect", color = if (relayConnected) Color(0xFF58D6A5) else Color(0xFFFFB86B), fontSize = 10.sp)
         if (snapshot == null) {
             Text("Windows workflow शुरू होने पर यहाँ live progress, step updates और recovery status दिखाई देंगे।", color = colors.textSecondary, fontSize = 12.sp)
             return@NovaGlassCard
