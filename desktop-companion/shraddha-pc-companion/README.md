@@ -278,6 +278,7 @@ The Windows Independent Brain dispatcher now registers these typed adapters (the
 | `whatsapp.send_text` | `to=E.164-number`, `text=message` | Sends a free-form message within the permitted WhatsApp service window |
 | `whatsapp.send_template` | `to=E.164-number`, `template=approved_name`, optional `language=en_US`, optional `params=value1|value2` | Sends a pre-approved WhatsApp message template |
 | `instagram.like_post` | `url=https://www.instagram.com/p/...` or `/reel/...` | Likes one explicit post through the visible, manually authenticated Edge UI; already-liked posts are not toggled |
+| `instagram.comment_post` | explicit post/reel `url=` and `text=` | Adds one comment through the visible authenticated Edge UI and checks that the exact comment appears |
 | `instagram.share_to_story` | `url=https://www.instagram.com/p/...` or `/reel/...` | Shares one explicit post to the connected account's own story through the visible UI |
 | `instagram.comment_on_media` | `media_id=...`, `text=comment` | Posts a comment through Instagram Graph API where the connected account has permission |
 | `instagram.publish_image` | `image_url=https://...`, optional `caption=...`, optional `media_type=FEED/STORIES` | Publishes an image post or story through Instagram Graph API |
