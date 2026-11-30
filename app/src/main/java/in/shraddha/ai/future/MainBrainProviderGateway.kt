@@ -147,7 +147,7 @@ object MainBrainProviderGateway {
         history: List<ChatTurn>
     ): ChatReplyResult {
         if (!OnlineAiConsent.isAllowed(context)) return ChatReplyResult.Error("Online AI is disabled. Your content was not sent to a provider.")
-        val provider = providerName.uppercase()
+        val provider = providerName.trim().uppercase()
         if (provider !in supportedProviders) return ChatReplyResult.Error("Unsupported AI provider: $provider")
         if (history.isEmpty()) return ChatReplyResult.Error("No conversation history provided.")
         runCatching { CouncilCostBudget.ensureBudgetAllowsCall(context, provider) }
