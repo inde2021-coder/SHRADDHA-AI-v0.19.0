@@ -321,7 +321,8 @@ class IndependentBrain(
             return BrainDecision(
                 plan = duplicate.plan,
                 response = "यह अनुरोध पहले से दर्ज है। डुप्लीकेट कार्रवाई रोक दी गई है। वर्तमान स्थिति: ${duplicate.status}.",
-                approvalRequired = false
+                approvalRequired = false,
+                blockedReason = "DUPLICATE_ACTION_BLOCKED"
             )
         }
 
