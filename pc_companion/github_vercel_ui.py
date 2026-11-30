@@ -65,6 +65,21 @@ class WebsiteOperatorWindow:
         self.payload = tk.Text(mutation, height=5, wrap="word")
         self.payload.pack(fill="x")
         self.payload.insert("1.0", json.dumps({"title":"Describe the issue","body":"Details"}, ensure_ascii=False, indent=2))
+        deploy = ttk.LabelFrame(root, text="Prepare Vercel deployment • preview + local approval", padding=8)
+        deploy.pack(fill="x", pady=(8, 0))
+        self.project_id = tk.StringVar()
+        self.repo_id = tk.StringVar()
+        self.git_ref = tk.StringVar(value="main")
+        self.deploy_target = tk.StringVar(value="preview")
+        drow = ttk.Frame(deploy); drow.pack(fill="x")
+        ttk.Label(drow, text="Project ID").pack(side="left")
+        ttk.Entry(drow, textvariable=self.project_id, width=22).pack(side="left", padx=4)
+        ttk.Label(drow, text="GitHub repo ID").pack(side="left")
+        ttk.Entry(drow, textvariable=self.repo_id, width=16).pack(side="left", padx=4)
+        ttk.Label(drow, text="Ref").pack(side="left")
+        ttk.Entry(drow, textvariable=self.git_ref, width=14).pack(side="left", padx=4)
+        ttk.Combobox(drow, textvariable=self.deploy_target, state="readonly", values=("preview", "production"), width=12).pack(side="left", padx=4)
+        ttk.Button(drow, text="Preview Vercel Deployment", command=self.preview_vercel).pack(side="left", padx=4)
         buttons = ttk.Frame(mutation); buttons.pack(fill="x", pady=5)
         ttk.Button(buttons, text="Preview GitHub Action", command=self.preview_github).pack(side="left")
         self.approve = ttk.Button(buttons, text="Approve & Execute Once", command=self.execute, state="disabled")
@@ -120,6 +135,19 @@ class WebsiteOperatorWindow:
             self.pending_id = None
             self.approve.configure(state="disabled")
             messagebox.showerror("Action preview", str(exc), parent=self.window)
+
+    def preview_vercel(self):
+        try:
+            source = {"type": "github", "repoId": self.repo_id.get().strip(), "ref": self.git_ref.get().strip()}
+            result = self.operator.preview_vercel_deployment(self.project_id.get().strip(), git_source=source, target=self.deploy_target.get())
+            self.pending_id = result["approval_id"]
+            self._show(result)
+            self.approve.configure(state="normal")
+            self.status.set("Vercel deployment preview तैयार है। Production deployment स्पष्ट रूप से चुनने पर ही प्रस्तावित होगा।")
+        except Exception as exc:
+            self.pending_id = None
+            self.approve.configure(state="disabled")
+            messagebox.showerror("Vercel deployment preview", str(exc), parent=self.window)
 
     def execute(self):
         if not self.pending_id: return
