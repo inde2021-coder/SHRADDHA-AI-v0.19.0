@@ -179,7 +179,10 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            PasswordProtectedApiKeyVault.lock()
+        }
     }
 
     if (!vaultAccess) {
