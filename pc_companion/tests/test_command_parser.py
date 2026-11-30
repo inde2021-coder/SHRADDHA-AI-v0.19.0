@@ -28,6 +28,9 @@ class AndroidCommandParserTests(unittest.TestCase):
         self.assertEqual(parse_android_command("list downloads"), {"kind": "list_folder", "folder": "Downloads"})
         self.assertEqual(parse_android_command("डेस्कटॉप की फाइलें दिखाओ"), {"kind": "list_folder", "folder": "Desktop"})
         self.assertEqual(parse_android_command("copy file Downloads/invoice.pdf to Documents/invoice.pdf"), {"kind": "copy_file", "source": "Downloads/invoice.pdf", "destination": "Documents/invoice.pdf"})
+        self.assertEqual(parse_android_command('copy file "Downloads/annual report.pdf" to "Documents/annual report.pdf"'), {"kind": "copy_file", "source": "Downloads/annual report.pdf", "destination": "Documents/annual report.pdf"})
+        self.assertEqual(parse_android_command("find file 'annual report'"), {"kind": "find_file", "name": "annual report"})
+        self.assertEqual(parse_android_command("move file Downloads\\\\invoice.pdf to Documents\\\\invoice.pdf"), {"kind": "move_file", "source": "Downloads\\\\invoice.pdf", "destination": "Documents\\\\invoice.pdf"})
 
     def test_bounded_multi_step_command_plans(self):
         from pc_companion.command_parser import parse_android_command_plan
@@ -63,6 +66,10 @@ class AndroidCommandParserTests(unittest.TestCase):
                 parse_android_command_plan(command)
         self.assertEqual(parse_android_command_plan("go to desktop after that open Chrome"), [
             {"kind": "home"}, {"kind": "open_app", "appName": "Chrome"}
+        ])
+        self.assertEqual(parse_android_command_plan("list downloads and then copy file Downloads/invoice.pdf to Documents/invoice.pdf"), [
+            {"kind": "list_folder", "folder": "Downloads"},
+            {"kind": "copy_file", "source": "Downloads/invoice.pdf", "destination": "Documents/invoice.pdf"},
         ])
     def test_rejects_sensitive_and_unknown(self):
         for command in (
