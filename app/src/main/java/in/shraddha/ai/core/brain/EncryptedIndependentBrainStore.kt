@@ -40,7 +40,7 @@ class EncryptedIndependentBrainStore(context: Context) : TaskJournal, StepApprov
     /** Fail-closed process recovery: interrupted RUNNING tasks become NEEDS_REVIEW, never replayed. */
     @Synchronized
     fun recoverAfterProcessRestart(): Result<Int> = runCatching {
-        val records = store.getAllWithPrefixes(setOf("indbrain_journal_")).getOrThrow()
+        val records = store.getAllWithPrefixes(setOf("ibj_")).getOrThrow()
         val updates = linkedMapOf<String, String>()
         val interrupted = mutableListOf<String>()
         records.forEach { (key, raw) ->
@@ -164,9 +164,9 @@ class EncryptedIndependentBrainStore(context: Context) : TaskJournal, StepApprov
             root.getLong("updatedAt"), root.optBoolean("stopRequested"))
     }
 
-    private fun planKey(id: String) = "indbrain_journal_" + digest(id)
-    private fun approvalKey(id: String) = "indbrain_approval_" + digest(id)
-    private fun idempotencyKey(key: String) = "indbrain_idem_" + digest(key)
+    private fun planKey(id: String) = "ibj_" + digest(id)
+    private fun approvalKey(id: String) = "iba_" + digest(id)
+    private fun idempotencyKey(key: String) = "ibi_" + digest(key)
     private fun digest(value: String) = MessageDigest.getInstance("SHA-256")
         .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
