@@ -212,8 +212,8 @@ class WindowsBrainWorkflow:
             if entry["status"] != "NEEDS_REVIEW" or entry["stop_requested"]:
                 raise RuntimeError("Only an interrupted workflow awaiting review can be reconciled")
             step = next((s for s in entry["steps"] if s["id"] == step_id), None)
-            if step is None or (step["receipt"] is not None and step["receipt"]["status"] != "NEEDS_REVIEW"):
-                raise ValueError("Unknown step or step already has a final receipt")
+            if step is None or step["receipt"] is None or step["receipt"]["status"] != "NEEDS_REVIEW":
+                raise ValueError("Only the exact interrupted step can be reconciled; unstarted steps cannot be marked complete")
             if observed_completed:
                 step["receipt"] = {"status": "COMPLETED", "summary": "Manually inspected and confirmed complete",
                                    "evidence": evidence[:2000]}
