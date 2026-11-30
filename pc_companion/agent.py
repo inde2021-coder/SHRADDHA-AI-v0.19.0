@@ -196,6 +196,11 @@ class PcCompanionApp:
         ttk.Label(frame, text="Type a command: home, back, open Settings, scroll down, type Hello").pack(anchor="w")
         ttk.Button(frame, text="Request Phone Control", command=self.request_phone_control).pack(anchor="w", pady=3)
         ttk.Button(frame, text="Send command to Android", command=self.send_remote_action_to_phone).pack(anchor="w", pady=3)
+        workflow_controls = ttk.Frame(frame)
+        workflow_controls.pack(anchor="w", pady=3)
+        ttk.Button(workflow_controls, text="Pause workflow", command=self.pause_remote_workflow).pack(side="left", padx=(0, 4))
+        ttk.Button(workflow_controls, text="Resume workflow", command=self.resume_remote_workflow).pack(side="left", padx=4)
+        ttk.Button(workflow_controls, text="Cancel workflow", command=self.cancel_remote_workflow).pack(side="left", padx=4)
         ttk.Label(frame, textvariable=self.status_var, foreground="#146c43", wraplength=510).pack(anchor="w", pady=(10, 4))
         ttk.Label(frame, text="Safety: every control request opens a local approval dialog. F12 or Disconnect stops access. Screen sharing is off by default.",
                   wraplength=510, font=("Segoe UI", 9)).pack(anchor="w", pady=(6, 0))
@@ -902,6 +907,44 @@ class PcCompanionApp:
         self.active_remote_plan_peers[peer_id] = plan_state
         self._send_next_remote_plan_step(plan_state)
 
+    def _current_remote_plan(self):
+        peer_id = self.remote_target_var.get().strip()
+        return peer_id, self.active_remote_plan_peers.get(peer_id)
+
+    def pause_remote_workflow(self):
+        peer_id, plan = self._current_remote_plan()
+        if plan is None:
+            self.status_var.set("No active workflow to pause.")
+            return
+        plan["pause_requested"] = True
+        if not plan.get("in_flight_action_id"):
+            plan["paused"] = True
+            self.status_var.set("Workflow paused at a safe step boundary. Use Resume to continue.")
+        else:
+            self.status_var.set("Pause requested. Current approved step will finish; no later step will be sent.")
+
+    def resume_remote_workflow(self):
+        peer_id, plan = self._current_remote_plan()
+        if plan is None or not plan.get("paused"):
+            self.status_var.set("No paused workflow for this Android device.")
+            return
+        plan["paused"] = False
+        plan["pause_requested"] = False
+        self.status_var.set("Resuming workflow from its next unstarted step.")
+        self._send_next_remote_plan_step(plan)
+
+    def cancel_remote_workflow(self):
+        peer_id, plan = self._current_remote_plan()
+        if plan is None:
+            self.status_var.set("No active workflow to cancel.")
+            return
+        plan["cancelled"] = True
+        if not plan.get("in_flight_action_id"):
+            self.active_remote_plan_peers.pop(peer_id, None)
+            self.status_var.set("Workflow cancelled. No further steps will be sent.")
+        else:
+            self.status_var.set("Cancellation requested. The current step may finish; no later steps will be sent.")
+
     def _send_next_remote_plan_step(self, plan_state):
         """Send one step and wait for its authenticated result before continuing."""
         import secrets
@@ -909,6 +952,7 @@ class PcCompanionApp:
         index = plan_state["next_index"]
         action = plan_state["actions"][index]
         action_id = secrets.token_urlsafe(18).replace("-", "_")
+        plan_state["in_flight_action_id"] = action_id
         self.pending_remote_plans[action_id] = plan_state
         sent = self._send_e2e_message(peer_id, "remote_action", action, action_id, action["kind"])
         if not sent:
