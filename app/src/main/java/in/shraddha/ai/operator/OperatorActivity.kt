@@ -28,6 +28,7 @@ class OperatorActivity : Activity() {
     private lateinit var typed: EditText
     private lateinit var typedTarget: EditText
     private lateinit var commandInput: EditText
+    @Volatile private var activeUniversalEngine: OperatorEngine? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -134,6 +135,25 @@ class OperatorActivity : Activity() {
         row(commandCard,
             "Task Planner चलाएँ" to { runPlannedOperator() },
             "स्क्रीन Refresh" to { runOperator { it.observe() } })
+        row(commandCard,
+            "⏸ काम रोकें" to {
+                val engine = activeUniversalEngine
+                if (engine == null) log.text = "अभी कोई Universal task चल नहीं रहा है।"
+                else engine.pause()
+            },
+            "▶ फिर शुरू करें" to {
+                val engine = activeUniversalEngine
+                if (engine == null) log.text = "Resume करने के लिए कोई paused task नहीं है।"
+                else engine.resume()
+            })
+        commandCard.addView(chip("■ काम Cancel / Stop", false) {
+            val engine = activeUniversalEngine
+            if (engine == null) log.text = "अभी कोई Universal task चल नहीं रहा है।"
+            else {
+                engine.cancel()
+                activeUniversalEngine = null
+            }
+        }, LinearLayout.LayoutParams(-1, dp(46)))
         page.addView(commandCard)
 
         val controls = card("LIVE SCREEN CONTROLS", "पहले target app खोलें और Shraddha AI की Accessibility अनुमति चालू रखें")
@@ -500,6 +520,9 @@ class OperatorActivity : Activity() {
     ) {
         val step = session.workflow.steps.getOrNull(session.workflow.currentStep)
         log.text = "Main Brain • ${session.workflow.status}\\n${session.workflow.message}\\n" + log.text.take(4500)
+        if (session.workflow.status.name in setOf("COMPLETED", "FAILED", "CANCELLED")) {
+            activeUniversalEngine = null
+        }
         if (session.workflow.status == WorkflowStatus.WAITING_FOR_APPROVAL && step != null) {
             android.app.AlertDialog.Builder(this).setTitle("इस Planner चरण की अनुमति")
                 .setMessage("कार्य: ${step.title}\\n\\nयह अनुमति केवल इसी चरण के लिए है। मना करने पर workflow रुक जाएगा।")
@@ -731,6 +754,7 @@ Rules:
                         LocalAuditTrail(this@OperatorActivity).append("universal_$event", outcome, detail)
                     }
                 )
+                activeUniversalEngine = engine
                 val brain = `in`.shraddha.ai.future.MainBrain(
                     executeVerified = { step, confirmed -> engine.execute(step, confirmed) },
                     audit = { event, outcome, detail ->
@@ -741,6 +765,7 @@ Rules:
                 val result = brain.executeUniversalVisibleCommand(command, plannerJson)
                 runOnUiThread { showMainBrainResult(brain, result) }
             } catch (error: Exception) {
+                activeUniversalEngine = null
                 runOnUiThread {
                     log.text = "Universal command failed safely: ${error.localizedMessage ?: "Action could not be queued"}\\n" +
                         log.text.take(4500)
