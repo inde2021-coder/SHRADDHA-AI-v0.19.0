@@ -132,6 +132,19 @@ object PersistentChatMemory {
         true
     }
 
+    /** Explicitly remove only the Firebase copy; local encrypted memory is left unchanged. */
+    fun deleteCloudCopy(
+        context: Context,
+        cloudConsent: Boolean,
+        email: String,
+        password: String
+    ): Result<Boolean> = runCatching {
+        require(cloudConsent) { "Enable cloud memory consent before deleting the Firebase copy." }
+        FirebaseCloudVault(context.applicationContext)
+            .signInAndDelete(email.trim(), password, "conversation_recap_v1")
+            .getOrThrow()
+    }
+
     /** User-triggered restore; the local recap is replaced only after Firebase decrypts it. */
     fun restoreFromCloud(
         context: Context,
