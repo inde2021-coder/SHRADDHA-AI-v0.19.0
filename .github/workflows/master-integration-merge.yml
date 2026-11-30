@@ -124,12 +124,11 @@ jobs:
           fi
           git diff --check "$diff_base...HEAD"
 
-      - name: Validate backend JavaScript
+      - name: Validate every backend JavaScript module
+        working-directory: backend
         run: |
           node --version
-          node --check backend/server.js
-          node --check backend/telephony-audio.js
-          node --check backend/form-autofill.js
+          npm run check
 
       - name: Run backend tests
         working-directory: backend
