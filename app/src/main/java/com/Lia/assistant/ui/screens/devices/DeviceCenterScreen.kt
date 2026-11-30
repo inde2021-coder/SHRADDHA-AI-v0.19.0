@@ -206,7 +206,9 @@ fun DeviceCenterScreen(navController: NavController) {
                         val resultActionId = message.optString("actionId")
                         val resultPeerId = message.optString("fromDeviceId")
                         if (actionKind == "office_workflow_recoveries") {
-                            if (pendingRecoveryActionId.isNotBlank() && resultActionId == pendingRecoveryActionId && resultPeerId == pendingRecoveryPeerId && resultActionId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) {
+                            if (`in`.shraddha.ai.link.RecoveryPickerAckPolicy.matches(
+                                    pendingRecoveryActionId, pendingRecoveryPeerId, resultActionId, resultPeerId
+                                )) {
                                 val detail = message.optString("result").take(500)
                                 recoveryPickerStatus = if (message.optBoolean("ok", false)) "Windows पर Recovery list खुल गई है। सूची और resume-preview Windows पर ही दिखेंगे; आगे बढ़ने के लिए वहाँ अलग local approval जरूरी है।" else "Windows recovery list नहीं खुली: $detail"
                                 pendingRecoveryActionId = ""
