@@ -39,6 +39,7 @@ def audit_repository(root: Path, apk: Path | None = None) -> list[str]:
     except ET.ParseError as exc:
         return [f"Android manifest XML is invalid: {exc}"]
 
+    permission_names = {node.get(ANDROID + "name", "") for node in manifest.findall("uses-permission")}
     application = manifest.find("application")
     if application is None:
         errors.append("Android manifest has no application element.")
@@ -70,6 +71,23 @@ def audit_repository(root: Path, apk: Path | None = None) -> list[str]:
                     errors.append(f"Camera service lacks camera foreground-service type: {name}")
             if "VoiceForegroundService" in name and "microphone" not in service.get(ANDROID + "foregroundServiceType", ""):
                 errors.append("Voice service lacks microphone foreground-service type.")
+            if "ScreenShareService" in name and "mediaProjection" not in service.get(ANDROID + "foregroundServiceType", ""):
+                errors.append("Screen-sharing service lacks mediaProjection foreground-service type.")
+
+        service_types = {
+            "mediaProjection": "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION",
+            "microphone": "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+            "camera": "android.permission.FOREGROUND_SERVICE_CAMERA",
+        }
+        for service in application.findall("service"):
+            name = service.get(ANDROID + "name", "")
+            declared_types = service.get(ANDROID + "foregroundServiceType", "").split("|")
+            for service_type, permission in service_types.items():
+                relevant = ((service_type == "mediaProjection" and "ScreenShareService" in name) or
+                            (service_type == "microphone" and "VoiceForegroundService" in name) or
+                            (service_type == "camera" and ("CameraService" in name or "LiveEyesCameraService" in name)))
+                if relevant and service_type in declared_types and permission not in permission_names:
+                    errors.append(f"Foreground service type {service_type} lacks required permission: {permission}")
 
     gradle = gradle_path.read_text(encoding="utf-8")
     if not re.search(r"isMinifyEnabled\s*=\s*true", gradle):
