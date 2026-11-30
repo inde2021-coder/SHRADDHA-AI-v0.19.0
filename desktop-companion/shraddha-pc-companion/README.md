@@ -269,7 +269,8 @@ The Windows Independent Brain dispatcher now registers these typed adapters (the
 | `windows.files.read` | `path=relative-file` | Reads a bounded text/code file and returns a digest plus preview |
 | `windows.files.search` | `path=relative-folder`, `query=text` | Searches bounded text/code files under the approved root |
 | `windows.files.write` | `path=relative-file`, optional `overwrite=yes`, then a `content:` line and file body | Atomic bounded text/code write; existing files get a backup |
-| `windows.files.copy` | `source=relative-file`, `destination=relative-file` | Copies a bounded text/code file; existing destination is never overwritten |
+| `windows.files.copy` | `source=relative-file`, `destination=relative-file` | Copies a supported file without overwriting an existing destination |
+| `windows.files.recycle` | `path=relative-file-or-folder` | Moves an approved item to the Windows Recycle Bin, not permanent deletion |
 | `windows.files.move` | `source=relative-file`, `destination=relative-file` | Moves/renames a supported text/code/PDF/Office file; existing destination is never overwritten |
 | `office.pdf.read` | `path=relative-file.pdf` | Extracts bounded text from an unencrypted PDF |
 | `office.word.read/write` | `path=relative-file.docx`, writes also use `content:` | Reads or creates a Word document |
@@ -371,6 +372,11 @@ url=https://www.instagram.com/p/POST_CODE/
 Windows file search
 path=Projects
 query=TODO
+~~~
+
+~~~text
+Recycle a file
+path=Reports/old-draft.txt
 ~~~
 
 ~~~text
