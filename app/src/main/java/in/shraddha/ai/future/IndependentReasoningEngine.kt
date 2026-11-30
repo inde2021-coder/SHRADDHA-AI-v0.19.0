@@ -63,7 +63,7 @@ object IndependentReasoningEngine {
     private val communication = Regex("(?i)\\b(send|message|email|whatsapp|post|publish|comment|share|भेजो|भेजें|संदेश|ईमेल|पोस्ट|शेयर)\\b")
     private val quotedTarget = Regex("""["“]([^"”]{1,100})["”]""")
     private val targetAfterTo = Regex("""(?i)\b(?:to|for)\s+([\p{L}\p{N}][\p{L}\p{N} ._@+-]{0,79}?)(?=\s+(?:saying|message|text|that|with|about|regarding|via|using|please|now|today|tomorrow|tonight|and|then|after|before)\b|[,;!?]|$)""")
-    private val multipleRecipientPattern = Regex("""(?i)\b(?:to|for)\s+[\p{L}\p{N}][\p{L}\p{N} ._@+-]{0,79}\s+(?:and|&|और)\s+(?!(?:include|also|attach|write|say|mention|add|then|now|please)\b)[\p{L}\p{N}][\p{L}\p{N} ._@+-]{1,79}(?=\s+(?:saying|message|text|that|please|now)\b|[,;!?]|$)""")
+    private val multipleRecipientPattern = Regex("""(?i)\b(?:to|for)\s+[\p{L}\p{N}][\p{L}\p{N} ._@+-]{0,79}\s+(?:and|&|,|;|और)\s+(?!(?:include|also|attach|write|say|mention|add|then|now|please)\b)[\p{L}\p{N}][\p{L}\p{N} ._@+-]{1,79}(?=\s+(?:saying|message|text|that|please|now)\b|[,;!?]|$)""")
     private val targetBeforeHindiPostposition = Regex("""([\p{L}0-9][\p{L}0-9 ._@+-]{0,80}?)(?=\s+(?:को|के लिए|पर|से)(?:\s|$))""")
     private val sensitive = Regex("(?i)\\b(password|passcode|otp|one[- ]time code|upi pin|cvv|secret key)\\b|पासवर्ड|ओटीपी|यूपीआई पिन|गुप्त कुंजी")
 
