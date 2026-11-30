@@ -22,7 +22,7 @@ object WindowsBrainPlanCompiler {
         if (text.isBlank()) return Result(null, "कृपया Windows पर करवाने वाला काम बताइए।")
         val lower = text.lowercase(Locale.ROOT)
         if (listOf("do not send", "don't send", "do not publish", "don't publish", "do not submit", "don't submit",
-                "मत भेज", "भेजना नहीं", "पोस्ट मत", "जमा मत").any(lower::contains)) {
+                "do not open", "don't open", "मत भेज", "भेजना नहीं", "पोस्ट मत", "जमा मत", "मत खोलो", "खोलना नहीं").any(lower::contains)) {
             return Result(null, "निर्देश में इस कार्रवाई को न करने की बात है। कोई Windows या account action नहीं बनाया गया।")
         }
         val isInstagram = lower.contains("instagram") || lower.contains("इंस्टाग्राम")
@@ -158,22 +158,26 @@ object WindowsBrainPlanCompiler {
                 drafts += Draft("browser.login_setup", "url=$url", "User completed manual sign-in in the dedicated Edge profile.")
             lower.contains("read") || lower.contains("पढ़") || lower.contains("जानकारी निकाल") ->
                 drafts += Draft("browser.read_page", "url=$url", "Visible page text and page digest returned.")
-            lower.contains("click") || lower.contains("क्लिक") -> {
+            (lower.contains("click") || lower.contains("क्लिक")) &&
+                !listOf("do not click", "don't click", "क्लिक मत", "मत क्लिक").any(lower::contains) -> {
                 val target = field(text, "target") ?: afterMarker(text, listOf("click:", "click=", "क्लिक:")) ?: return null
                 val expected = field(text, "expected") ?: field(text, "expected_outcome") ?: return null
                 drafts += Draft("browser.click_text", "url=$url\ntarget=$target", expected)
             }
-            lower.contains("fill") || lower.contains("भर") ->
+            (lower.contains("fill") || lower.contains("भर")) &&
+                !listOf("do not fill", "don't fill", "मत भरो", "न भरें").any(lower::contains) ->
                 (field(text, "target") ?: field(text, "field"))?.let { target ->
                     val value = field(text, "value") ?: return null
                     drafts += Draft("browser.fill_field", "url=$url\ntarget=$target\nvalue=$value", "The uniquely labelled field contains the requested value; form not submitted.")
                 } ?: return null
-            lower.contains("download") || lower.contains("डाउनलोड") -> {
+            (lower.contains("download") || lower.contains("डाउनलोड")) &&
+                !listOf("do not download", "don't download", "डाउनलोड मत").any(lower::contains) -> {
                 val target = field(text, "target") ?: return null
                 val destination = field(text, "destination") ?: return null
                 drafts += Draft("browser.download_file", "url=$url\ntarget=$target\ndestination=$destination", "File downloaded into the approved folder and SHA-256 recorded.")
             }
-            lower.contains("upload") || lower.contains("अपलोड") -> {
+            (lower.contains("upload") || lower.contains("अपलोड")) &&
+                !listOf("do not upload", "don't upload", "अपलोड मत").any(lower::contains) -> {
                 val target = field(text, "target") ?: return null
                 val path = field(text, "path") ?: return null
                 val submit = field(text, "submit") ?: return null
@@ -218,7 +222,8 @@ object WindowsBrainPlanCompiler {
                 }
                 lower.contains("read") || lower.contains("पढ़") ->
                     listOf(Draft("office.word.read", "path=$path", "Word document text and SHA-256 returned."))
-                lower.contains("write") || lower.contains("create") || lower.contains("लिखो") || lower.contains("बनाओ") -> {
+                (lower.contains("write") || lower.contains("create") || lower.contains("लिखो") || lower.contains("बनाओ")) &&
+                !listOf("do not write", "don't write", "मत लिखो", "न लिखें").any(lower::contains) -> {
                     val body = afterMarker(text, listOf("content:", "content=", "सामग्री:")) ?: return null
                     val overwrite = if (field(text, "overwrite") == "yes") "\noverwrite=yes" else ""
                     listOf(Draft("office.word.write", "path=$path$overwrite\ncontent:\n$body", "Word document saved and SHA-256 returned."))
@@ -286,17 +291,20 @@ object WindowsBrainPlanCompiler {
                 val folder = path ?: "."
                 listOf(Draft("windows.files.search", "path=$folder\nquery=$query", "Bounded search results returned."))
             }
-            lower.contains("delete") || lower.contains("remove") || lower.contains("recycle") ||
-                lower.contains("हटाओ") || lower.contains("मिटाओ") || lower.contains("डिलीट") -> {
+            (lower.contains("delete") || lower.contains("remove") || lower.contains("recycle") ||
+                lower.contains("हटाओ") || lower.contains("मिटाओ") || lower.contains("डिलीट")) &&
+                !listOf("do not delete", "don't delete", "do not remove", "don't remove", "मत हटाओ", "मत मिटाओ", "डिलीट मत").any(lower::contains) -> {
                 val target = path ?: return null
                 listOf(Draft("windows.files.recycle", "path=$target", "Item moved to Windows Recycle Bin; original path recorded."))
             }
-            lower.contains("copy") || lower.contains("कॉपी") -> {
+            (lower.contains("copy") || lower.contains("कॉपी")) &&
+                !listOf("do not copy", "don't copy", "कॉपी मत").any(lower::contains) -> {
                 val sourcePath = field(text, "source") ?: return null
                 val destination = field(text, "destination") ?: return null
                 listOf(Draft("windows.files.copy", "source=$sourcePath\ndestination=$destination", "Copied file digest and destination confirmed."))
             }
-            lower.contains("move") || lower.contains("rename") || lower.contains("स्थानांतरित") -> {
+            (lower.contains("move") || lower.contains("rename") || lower.contains("स्थानांतरित")) &&
+                !listOf("do not move", "don't move", "मत हटाओ", "स्थानांतरित मत").any(lower::contains) -> {
                 val sourcePath = field(text, "source") ?: return null
                 val destination = field(text, "destination") ?: return null
                 listOf(Draft("windows.files.move", "source=$sourcePath\ndestination=$destination", "Moved file digest and destination confirmed."))
