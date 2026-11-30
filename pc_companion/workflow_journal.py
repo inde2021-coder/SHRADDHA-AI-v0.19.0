@@ -50,14 +50,18 @@ class RemoteWorkflowJournal:
             if type(in_flight) is not bool:
                 continue
             timestamp = item.get("updated_at", 0)
+            try:
+                timestamp_value = float(timestamp)
+            except (OverflowError, TypeError, ValueError):
+                timestamp_value = 0.0
             if (isinstance(timestamp, bool) or
                     not isinstance(timestamp, (int, float)) or
-                    not math.isfinite(timestamp) or timestamp < 0):
-                timestamp = 0
+                    not math.isfinite(timestamp_value) or timestamp_value < 0):
+                timestamp_value = 0.0
             clean[workflow_id] = {
                 "peer_id": peer, "state": state, "next_index": index,
                 "total": total, "in_flight": in_flight,
-                "updated_at": float(timestamp),
+                "updated_at": timestamp_value,
             }
         return clean
 
