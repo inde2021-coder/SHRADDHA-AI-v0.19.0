@@ -109,60 +109,88 @@ def find_user_files(name, home=None, limit=30):
 
 
 def copy_or_move_user_file(source, destination, move=False, home=None):
-    """Copy or move one file between approved user folders without overwriting."""
+    """Copy or move one file between approved folders without following links or overwriting."""
     import shutil
     from pathlib import PurePosixPath
+
     if type(move) is not bool:
         raise ValueError("Invalid file operation.")
+
     def split_scoped(value):
         if not isinstance(value, str) or not value.strip() or len(value) > 260:
             raise ValueError("A bounded approved-folder path is required.")
-        parts = PurePosixPath(value.replace("\\", "/")).parts
-        if len(parts) < 2 or parts[0] not in APPROVED_ROOTS or any(part in {"", ".", ".."} or ":" in part for part in parts):
+        normalized = value.strip().replace("\\\\", "/")
+        parts = PurePosixPath(normalized).parts
+        roots = {name.casefold(): name for name in APPROVED_ROOTS}
+        if (len(parts) < 2 or parts[0].casefold() not in roots or
+                any(part in {"", ".", ".."} or ":" in part for part in parts)):
             raise ValueError("Use a relative path inside Documents, Downloads or Desktop.")
-        return parts[0], "/".join(parts[1:])
-    source_root, source_rel = split_scoped(source)
-    dest_root, dest_rel = split_scoped(destination)
+        return roots[parts[0].casefold()], parts[1:]
+
+    source_root, source_parts = split_scoped(source)
+    dest_root, dest_parts = split_scoped(destination)
     root_home = (Path(home) if home is not None else Path.home()).resolve(strict=True)
 
-    def resolve_inside(folder, relative, expected_kind):
-        root = (root_home / folder).resolve(strict=True)
+    def approved_root(folder):
+        root = root_home / folder
+        if root.is_symlink() or (hasattr(root, "is_junction") and root.is_junction()):
+            raise ValueError("Redirected or linked approved folders are not allowed for file transfers.")
+        root = root.resolve(strict=True)
         root.relative_to(root_home)
-        candidate = root.joinpath(*PurePosixPath(relative).parts).resolve(strict=True)
-        candidate.relative_to(root)
-        valid = candidate.is_file() if expected_kind == "file" else candidate.is_dir()
-        if not valid:
-            raise FileNotFoundError("The requested approved-folder item was not found.")
-        return candidate
+        if not root.is_dir():
+            raise ValueError("Approved folder is unavailable.")
+        return root
 
-    source_path = resolve_inside(source_root, source_rel, "file")
-    dest_parts = PurePosixPath(dest_rel).parts
-    if not dest_parts or any(part in {"", ".", ".."} for part in dest_parts):
-        raise ValueError("Destination filename is invalid.")
+    def reject_link_components(root, parts, include_leaf=True):
+        current = root
+        selected = parts if include_leaf else parts[:-1]
+        for part in selected:
+            current = current / part
+            if current.is_symlink() or (hasattr(current, "is_junction") and current.is_junction()):
+                raise ValueError("Symbolic links and junctions are not allowed in file transfer paths.")
+
+    src_root = approved_root(source_root)
+    dst_root = approved_root(dest_root)
+    reject_link_components(src_root, source_parts)
+    source_path = src_root.joinpath(*source_parts).resolve(strict=True)
+    source_path.relative_to(src_root)
+    if not source_path.is_file():
+        raise FileNotFoundError("The requested source file was not found.")
+
+    reject_link_components(dst_root, dest_parts, include_leaf=False)
+    dest_parent = dst_root.joinpath(*dest_parts[:-1]).resolve(strict=True)
+    dest_parent.relative_to(dst_root)
+    if not dest_parent.is_dir():
+        raise FileNotFoundError("The destination folder was not found.")
     filename = dest_parts[-1]
-    if filename in {"", ".", ".."} or any(ch in filename for ch in ("/", "\\", ":")):
+    if not filename or filename in {".", ".."} or any(ch in filename for ch in ("/", "\\\\", ":")):
         raise ValueError("Destination filename is invalid.")
-    dest_parent_rel = "/".join(dest_parts[:-1])
-    if dest_parent_rel:
-        dest_parent = resolve_inside(dest_root, dest_parent_rel, "folder")
-    else:
-        dest_parent = (root_home / dest_root).resolve(strict=True)
-        dest_parent.relative_to(root_home)
     target = dest_parent / filename
     if target.exists() or target.is_symlink():
         raise FileExistsError("Destination already exists; overwrite is not allowed.")
+
     created = False
     try:
-        with source_path.open("rb") as src, target.open("xb") as dst:
-            created = True
-            shutil.copyfileobj(src, dst, length=1024 * 1024)
-            dst.flush()
-            os.fsync(dst.fileno())
-        if source_path.stat().st_size != target.stat().st_size:
-            raise OSError("Copied file size verification failed.")
+        with source_path.open("rb") as src:
+            before = os.fstat(src.fileno())
+            with target.open("xb") as dst:
+                created = True
+                shutil.copyfileobj(src, dst, length=1024 * 1024)
+                dst.flush()
+                os.fsync(dst.fileno())
+            after = os.fstat(src.fileno())
+        target_stat = target.stat()
+        if (before.st_size != after.st_size or before.st_mtime_ns != after.st_mtime_ns or
+                before.st_size != target_stat.st_size):
+            raise OSError("Source changed during transfer or copied file verification failed.")
         if move:
+            # Re-check that the source path still names the opened file before unlinking it.
+            current = source_path.stat()
+            if (current.st_ino, current.st_size, current.st_mtime_ns) != (
+                    after.st_ino, after.st_size, after.st_mtime_ns):
+                raise OSError("Source changed before move could be finalized.")
             source_path.unlink()
-        return ("Moved " if move else "Copied ") + source_path.name + " to " + dest_root + "/" + dest_rel
+        return ("Moved " if move else "Copied ") + source_path.name + " to " + dest_root + "/" + "/".join(dest_parts)
     except Exception:
         if created:
             try:
