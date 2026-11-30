@@ -162,7 +162,7 @@ class PcCommandInterpreterTest {
         val plan = """{"hosts":["example.com","docs.example.org"],"steps":[{"op":"navigate","url":"https://example.com/start"},{"op":"extract","label":"Next URL"},{"op":"navigate","url":"@step:2"},{"op":"inspect"},{"op":"fill","label":"Search query","value":"reviewed text"},{"op":"click","text":"Search"}]}"""
         val parsed = PcCommandInterpreter.parse("browser workflow $plan").getOrThrow()
         assertEquals("browser_workflow", parsed.getString("kind"))
-        assertEquals(2, parsed.getJSONObject("request_json").let { org.json.JSONObject(it.toString()).getJSONArray("hosts").length() })
+        assertEquals(2, org.json.JSONObject(parsed.getString("request_json")).getJSONArray("hosts").length())
         assertEquals(6, org.json.JSONObject(parsed.getString("request_json")).getJSONArray("steps").length())
     }
 
