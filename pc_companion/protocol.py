@@ -257,15 +257,15 @@ def validate_remote_action(action):
             return None
     elif kind == "office_workflow":
         raw_plan = action.get("plan_json")
-        if not isinstance(raw_plan, str) or not 2 <= len(raw_plan) <= 16000 or _contains_secret_text(raw_plan):
+        if not isinstance(raw_plan, str) or not 2 <= len(raw_plan) <= 48000 or _contains_secret_text(raw_plan):
             return None
         try:
             plan = json.loads(raw_plan)
         except (TypeError, json.JSONDecodeError):
             return None
-        if not isinstance(plan, list) or not 1 <= len(plan) <= 12 or any(not isinstance(x, dict) for x in plan):
+        if not isinstance(plan, list) or not 1 <= len(plan) <= 30 or any(not isinstance(x, dict) for x in plan):
             return None
-        allowed_ops = {"copy", "move", "rename", "pdf_to_text", "pdf_merge", "pdf_rotate_pages", "pdf_extract_pages", "docx_append", "docx_replace_text", "docx_create", "xlsx_set_cell", "xlsx_append_row", "xlsx_create", "pptx_add_slide", "pptx_replace_text", "pptx_create"}
+        allowed_ops = {"copy", "move", "rename", "pdf_to_text", "pdf_merge", "pdf_rotate_pages", "pdf_extract_pages", "docx_append", "docx_replace_text", "docx_create", "docx_format_paragraph", "docx_add_table", "docx_set_page_layout", "docx_set_header_footer", "xlsx_set_cell", "xlsx_append_row", "xlsx_create", "xlsx_set_formula", "xlsx_add_sheet", "xlsx_rename_sheet", "xlsx_format_range", "xlsx_configure_sheet", "xlsx_add_chart", "pptx_add_slide", "pptx_add_layout_slide", "pptx_replace_text", "pptx_add_text_box", "pptx_add_table", "pptx_set_notes", "pptx_set_slide_background", "pptx_format_text", "pptx_add_image"}
         if any(x.get("op") not in allowed_ops for x in plan):
             return None
         if any(any(k in x for k in ("token", "password", "authorization", "secret")) for x in plan for k in x):
