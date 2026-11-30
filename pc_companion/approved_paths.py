@@ -163,8 +163,14 @@ def copy_or_move_user_file(source, destination, move=False, home=None):
     if not dest_parent.is_dir():
         raise FileNotFoundError("The destination folder was not found.")
     filename = dest_parts[-1]
-    if not filename or filename in {".", ".."} or any(ch in filename for ch in ("/", "\\\\", ":")):
-        raise ValueError("Destination filename is invalid.")
+    reserved_windows_names = {"CON", "PRN", "AUX", "NUL"} | {
+        prefix + str(number) for prefix in ("COM", "LPT") for number in range(1, 10)
+    }
+    stem = filename.split(".", 1)[0].upper()
+    if (not filename or filename in {".", ".."} or filename.endswith((" ", ".")) or
+            any(ch in filename for ch in ('/', "\\\\", ':', '<', '>', '"', '|', '?', '*')) or
+            stem in reserved_windows_names):
+        raise ValueError("Destination filename is invalid or reserved by Windows.")
     target = dest_parent / filename
     if target.exists() or target.is_symlink():
         raise FileExistsError("Destination already exists; overwrite is not allowed.")
