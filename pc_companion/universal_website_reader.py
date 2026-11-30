@@ -193,11 +193,21 @@ class UniversalWebsiteReader:
             text=body,
             links=[
                 {"text": _redact_visible_text(x.get("text", ""))[:180],
-                 "url": x.get("href", "")[:2048]}
+                 "url": _redact_visible_text(x.get("href", ""))[:2048]}
                 for x in raw.get("links", [])[:MAX_LINKS]
                 if isinstance(x, dict) and x.get("href", "").startswith("https://")
             ],
-            tables=raw.get("tables", [])[:MAX_TABLES],
+            tables=[
+                {
+                    "headers": [_redact_visible_text(value)[:120] for value in table.get("headers", [])[:20]],
+                    "rows": [
+                        [_redact_visible_text(value)[:240] for value in row[:20]]
+                        for row in table.get("rows", [])[:MAX_ROWS_PER_TABLE]
+                    ],
+                }
+                for table in raw.get("tables", [])[:MAX_TABLES]
+                if isinstance(table, dict)
+            ],
             buttons=[_redact_visible_text(x)[:120] for x in raw.get("buttons", [])[:80]],
             truncated=len(str(raw.get("body", ""))) > MAX_PAGE_TEXT,
         )
