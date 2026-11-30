@@ -37,7 +37,7 @@ def _fields(instruction: str) -> dict[str, str]:
 
 
 def _tail_field(instruction: str, name: str) -> str:
-    match = re.search(r"(?im)^\\s*" + re.escape(name) + r"\\s*[:=]\\s*", instruction)
+    match = re.search(r"(?im)^\s*" + re.escape(name) + r"\s*[:=]\s*", instruction)
     return instruction[match.end():].strip() if match else ""
 
 
