@@ -19,7 +19,6 @@ class RecoveryPickerPreviewPolicyTest {
     }
 
     @Test
-    @Test
     fun separatesInitialPickerAcknowledgementFromFinalResponse() {
         assertEquals(false, RecoveryPickerPreviewPolicy.isFinalResponse(
             "Windows Office recovery list opened. Select a workflow locally."
@@ -30,6 +29,7 @@ class RecoveryPickerPreviewPolicyTest {
         assertEquals(true, RecoveryPickerPreviewPolicy.isFinalResponse("RECOVERY_PREVIEW:{}"))
     }
 
+    @Test
     fun recognizesEmptyListResponseWithoutPreviewPrefix() {
         assertEquals(
             "Windows पर कोई recoverable Office workflow नहीं मिला।",
