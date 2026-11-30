@@ -64,7 +64,6 @@ class ReleaseSecurityAuditTests(unittest.TestCase):
             errors = audit_repository(root, apk)
             self.assertTrue(any("APK entry" in item for item in errors))
 
-
     def test_nonstandard_environment_files_are_rejected(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -90,7 +89,6 @@ class ReleaseSecurityAuditTests(unittest.TestCase):
             (root / ".env.example").write_text("API_KEY=replace-me", encoding="utf-8")
             self.assertEqual([], audit_repository(root))
 
-
     def test_firebase_client_api_key_is_not_misclassified_as_a_private_secret(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -100,6 +98,20 @@ class ReleaseSecurityAuditTests(unittest.TestCase):
             config.write_text('val apiKey = "AIza' + "A" * 35 + '"', encoding="utf-8")
             self.assertEqual([], audit_repository(root))
 
+    def test_symlink_is_reported_without_following_its_target(self):
+        with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as outside:
+            root = Path(td)
+            self.make_repo(root)
+            secret = Path(outside) / "external.py"
+            secret.write_text('token = "sk-' + "C" * 30 + '"', encoding="utf-8")
+            link = root / "external-source.py"
+            try:
+                link.symlink_to(secret)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlink creation is unavailable on this platform")
+            errors = audit_repository(root)
+            self.assertTrue(any("Symbolic link requires manual target audit" in item for item in errors))
+            self.assertFalse(any("credential pattern" in item for item in errors))
 
 if __name__ == "__main__":
     unittest.main()
