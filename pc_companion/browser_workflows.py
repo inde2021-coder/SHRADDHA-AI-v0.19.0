@@ -89,7 +89,7 @@ def validate_browser_plan(plan: dict) -> dict:
         if not isinstance(host, str) or len(host) > 253:
             raise ValueError("Website hosts must be plain DNS names.")
         host = host.casefold().rstrip(".")
-        if (not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}", host)
+        if (not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", host)
                 or host in normalized_hosts):
             raise ValueError("Website host list contains a duplicate or invalid DNS name.")
         normalized_hosts.append(host)
@@ -159,7 +159,7 @@ def validate_browser_plan(plan: dict) -> dict:
                 raise ValueError("Password, OTP, PIN, CAPTCHA and security fields require human entry.")
             if not isinstance(value, str) or len(value) > 2000 or any(ord(c) < 32 and c not in "\t\n" for c in value):
                 raise ValueError(f"Step {index + 1} has invalid field text.")
-            if _SECRET_LABEL.search(value) or re.search(r"(?<!\\d)(?:\\d[ -]?){5,}(?!\\d)", value):
+            if _SECRET_LABEL.search(value) or re.search(r"(?<!\d)(?:\d[ -]?){5,}(?!\d)", value):
                 raise ValueError("Credential-like text and long numeric secrets must be entered manually.")
             reference = _STEP_REFERENCE.fullmatch(value)
             if reference and int(reference.group(1)) > index:
