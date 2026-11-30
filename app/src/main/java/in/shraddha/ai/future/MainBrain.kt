@@ -631,6 +631,15 @@ class MainBrain(
                         if (verified) "independently_verified" else "verification_failed"
                     ) != null
                 } ?: true
+                if (verified && actionSaved && commandSaved &&
+                    action.step.action == OperatorActionType.SELECT_FILE &&
+                    action.step.target.isNotBlank()) {
+                    `in`.shraddha.ai.operator.CommandFollowUpContextRuntime.remember(
+                        `in`.shraddha.ai.operator.CommandReferenceType.FILE,
+                        action.step.target,
+                        action.step.target
+                    )
+                }
                 actionSaved && commandSaved
             }
         )
