@@ -45,12 +45,20 @@ class AndroidCommandParserTests(unittest.TestCase):
             parse_android_command_plan("home then back then home then back then home then home")
         self.assertEqual(parse_android_command_plan("open Chrome and then press ctrl+l"),
                          [{"kind": "open_app", "appName": "Chrome"}, {"kind": "key_press", "chord": "ctrl+l"}])
-        self.assertEqual(parse_android_command_plan("वेब पर खोजो tent house booking फिर स्क्रीन पढ़ो"), [
-            {"kind": "key_press", "chord": "ctrl+l"},
-            {"kind": "type", "text": "https://www.google.com/search?q=tent+house+booking"},
-            {"kind": "key_press", "chord": "enter"},
-            {"kind": "ocr"},
+        self.assertEqual(parse_android_command_plan("वेब पर खोजो tent house booking फिर read page"), [
+            {"kind": "browser_workspace", "url": "https://www.google.com/search?q=tent+house+booking"},
+            {"kind": "browser_read"},
         ])
+        self.assertEqual(parse_android_command_plan("go to github.com then read page"), [
+            {"kind": "browser_workspace", "url": "https://github.com"},
+            {"kind": "browser_read"},
+        ])
+        self.assertEqual(parse_android_command_plan("website kholo https://example.com"), [
+            {"kind": "browser_workspace", "url": "https://example.com"},
+        ])
+        for command in ("go to http://example.com", "go to https://127.0.0.1", "search for OTP 123456"):
+            with self.subTest(command=command), self.assertRaises(ValueError):
+                parse_android_command_plan(command)
         self.assertEqual(parse_android_command_plan("go to desktop after that open Chrome"), [
             {"kind": "home"}, {"kind": "open_app", "appName": "Chrome"}
         ])
