@@ -59,6 +59,24 @@ def _normalise_command(raw):
     return " ".join(normalized.strip().split())
 
 
+def parse_android_command_plan(raw, max_steps=5):
+    """Parse a bounded sequence of allow-listed Android actions."""
+    command = _normalise_command(raw)
+    if not command:
+        raise ValueError("Type a command first.")
+    if len(command) > 1200:
+        raise ValueError("Workflow command is too long.")
+    parts = re.split(r"\s*(?:\bthen\b|\band then\b|;|फिर|उसके बाद)\s*", command, flags=re.I)
+    if len(parts) < 2:
+        return [parse_android_command(command)]
+    if len(parts) > max_steps or any(not part.strip() for part in parts):
+        raise ValueError(f"A workflow must contain 2-{max_steps} clear steps.")
+    actions = [parse_android_command(part.strip()) for part in parts]
+    fingerprints = [repr(sorted(action.items())) for action in actions]
+    if len(fingerprints) != len(set(fingerprints)):
+        raise ValueError("Duplicate workflow steps detected. Please give each step once.")
+    return actions
+
 def parse_android_command(raw):
     command = _normalise_command(raw)
     if not command:
