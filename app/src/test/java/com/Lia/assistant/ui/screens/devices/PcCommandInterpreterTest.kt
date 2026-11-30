@@ -71,6 +71,16 @@ class PcCommandInterpreterTest {
         assertFalse(PcCommandInterpreter.parse("type कैप्चा 123456").isSuccess)
     }
 
+    @Test fun routesCommonWebsiteCommandsToVisibleBrowserWorkspace() {
+        val github = PcCommandInterpreter.parse("GitHub kholo").getOrThrow()
+        assertEquals("browser_workspace", github.getString("kind"))
+        assertEquals("https://github.com", github.getString("url"))
+        val vercel = PcCommandInterpreter.parse("open Vercel").getOrThrow()
+        assertEquals("https://vercel.com", vercel.getString("url"))
+        val workspace = PcCommandInterpreter.parse("website workspace खोलो").getOrThrow()
+        assertEquals("browser_workspace", workspace.getString("kind"))
+    }
+
     @Test fun parsesPairedAkkpsWorkflowCommands() {
         val inspect = PcCommandInterpreter.parse("akkps map inspect").getOrThrow()
         assertEquals("akkps_workflow", inspect.getString("kind"))
