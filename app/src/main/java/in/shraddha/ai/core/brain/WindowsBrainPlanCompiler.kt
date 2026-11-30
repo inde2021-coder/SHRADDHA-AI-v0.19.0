@@ -101,8 +101,15 @@ object WindowsBrainPlanCompiler {
         if (lower.contains("comment") || lower.contains("कमेंट")) {
             val media = field(text, "media_id") ?: Regex("(?:media[_ ]?id|मीडिया आईडी)[:= ]+([0-9]{5,40})", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)
             val comment = afterMarker(text, listOf("text:", "text=", "comment:", "comment=", "कमेंट:")) ?: field(text, "text")
-            if (media == null || comment.isNullOrBlank()) return null
-            drafts += Draft("instagram.comment_on_media", "media_id=$media\\ntext=$comment", "Instagram comment ID returned by Graph API.")
+            if (comment.isNullOrBlank()) return null
+            if (media != null) {
+                drafts += Draft("instagram.comment_on_media", "media_id=$media\\ntext=$comment", "Instagram comment ID returned by Graph API.")
+            } else {
+                val postUrl = field(text, "post_url") ?: field(text, "url") ?:
+                    Regex("https://(?:www\\.)?instagram\\.com/(?:p|reel)/[A-Za-z0-9_-]+/?", RegexOption.IGNORE_CASE).find(text)?.value
+                    ?: return null
+                drafts += Draft("instagram.comment_post", "url=$postUrl\\ntext=$comment", "The exact comment text is visible under the explicit post.")
+            }
         }
         if (lower.contains("share") && (lower.contains("story") || lower.contains("स्टोरी"))) {
             val postUrl = field(text, "post_url") ?: field(text, "url") ?:
