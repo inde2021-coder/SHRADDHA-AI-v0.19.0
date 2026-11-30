@@ -51,6 +51,18 @@ class CommandExecutionJournalInstrumentedTest {
         assertEquals(CommandStepState.PENDING, requireNotNull(journal.get(first.id)).steps.single().state)
     }
 
+    @Test fun freshUniversalSubmissionRejectsAnIdenticalRecentCommand() {
+        val first = requireNotNull(journal.createPlanIfNew(
+            "WhatsApp पर Rahul को नमस्ते भेजो",
+            listOf(CommandTaskStep("step-1", "android_accessibility", "CLICK_TEXT"))
+        ))
+        assertNull(journal.createPlanIfNew(
+            "WhatsApp पर Rahul को नमस्ते भेजो",
+            listOf(CommandTaskStep("step-1", "android_accessibility", "CLICK_TEXT"))
+        ))
+        assertEquals(CommandStepState.PENDING, requireNotNull(journal.get(first.id)).steps.single().state)
+    }
+
     @Test fun runningStepMustBeDurablyClaimedAndCannotBeClaimedTwice() {
         val created = requireNotNull(plan())
         assertEquals(CommandStepState.RUNNING, requireNotNull(journal.markRunning(created.id, "step-1")).state)
