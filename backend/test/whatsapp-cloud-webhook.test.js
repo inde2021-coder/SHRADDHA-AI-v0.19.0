@@ -50,3 +50,17 @@ test('WhatsApp status updates are idempotent, ordered, and never downgrade read'
   assert.equal(shouldApplyWhatsAppStatus({ status: 'read', providerTimestamp: 20 },
     { status: 'delivered', timestamp: 20 }), false);
 });
+
+
+test('failed delivery receipts retain the Meta error code and reject malformed timestamps', () => {
+  const payload = {
+    object: 'whatsapp_business_account',
+    entry: [{ changes: [{ value: { statuses: [
+      { id: 'wamid.FAILURE123456', status: 'failed', timestamp: '1730000003', errors: [{ code: 131026 }] },
+      { id: 'wamid.INVALID123456', status: 'delivered', timestamp: 'not-a-time' }
+    ] } }] }]
+  };
+  assert.deepEqual(extractWhatsAppStatusEvents(payload), [
+    { messageId: 'wamid.FAILURE123456', status: 'failed', timestamp: 1730000003, errorCode: '131026' }
+  ]);
+});
