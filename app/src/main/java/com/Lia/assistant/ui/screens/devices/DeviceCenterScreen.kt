@@ -465,7 +465,7 @@ fun DeviceCenterScreen(navController: NavController) {
         NovaGlassCard {
             Text("OFFICE RECOVERY PICKER", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Text(recoveryPickerStatus, color = colors.textSecondary, fontSize = 12.sp)
-            Text("यह फोन केवल request/acknowledgement दिखाता है। Recovery metadata, चुने हुए run का preview और retry approval Windows PC पर ही रहते हैं।", color = colors.textTertiary, fontSize = 10.sp)
+            Text("फोन पर केवल सीमित recovery summary आती है। विस्तृत preview, document paths/content और retry/execute approval Windows PC पर ही रहते हैं।", color = colors.textTertiary, fontSize = 10.sp)
         }
 
         WorkflowProgressCard(
