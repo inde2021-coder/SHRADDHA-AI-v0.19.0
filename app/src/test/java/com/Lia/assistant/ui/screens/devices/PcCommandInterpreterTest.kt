@@ -88,6 +88,25 @@ class PcCommandInterpreterTest {
         assertFalse(PcCommandInterpreter.parse("read document ../secret.txt").isSuccess)
     }
 
+    @Test fun parsesApprovedWindowsFileCopyAndMoveCommands() {
+        val copy = PcCommandInterpreter.parse(
+            "copy file Downloads/invoice.pdf to Documents/invoice.pdf"
+        ).getOrThrow()
+        assertEquals("copy_file", copy.getString("kind"))
+        assertEquals("Downloads/invoice.pdf", copy.getString("source"))
+        assertEquals("Documents/invoice.pdf", copy.getString("destination"))
+
+        val move = PcCommandInterpreter.parse(
+            "फाइल Documents/notes.txt को Desktop/notes.txt में मूव करो"
+        ).getOrThrow()
+        assertEquals("move_file", move.getString("kind"))
+        assertEquals("Documents/notes.txt", move.getString("source"))
+        assertEquals("Desktop/notes.txt", move.getString("destination"))
+
+        assertFalse(PcCommandInterpreter.parse("copy file ../secret.txt to Documents/a.txt").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("move file Documents/a.txt to C:/Windows/a.txt").isSuccess)
+    }
+
     @Test fun parsesApprovedWindowsFileAndFolderCommands() {
         val file = PcCommandInterpreter.parse("open file Reports/summary.pdf").getOrThrow()
         assertEquals("open_file", file.getString("kind"))
