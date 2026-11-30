@@ -81,7 +81,7 @@ This is a read-only browser assistant, not a general website automation or accou
 
 The companion now has a **Windows File Workflows** window for bounded, multi-step work inside the current user's Documents, Downloads and Desktop folders:
 
-- Search filenames and read bounded UTF-8 text documents (TXT, MD, CSV, JSON, LOG, XML and YAML).
+- Search filenames and read bounded UTF-8 text documents (TXT, MD, CSV, JSON, LOG, XML, YAML and DOCX).
 - Preview ordered copy, move, rename, create-folder and new-text-file steps as one plan.
 - Require a separate local Windows Yes/No approval before execution; approvals are short-lived, one-use and bound to the exact preview.
 - Re-check paths immediately before each step; refuse path traversal, symlink/junction escapes, network/absolute paths and existing destinations. No delete or overwrite operation is exposed.
