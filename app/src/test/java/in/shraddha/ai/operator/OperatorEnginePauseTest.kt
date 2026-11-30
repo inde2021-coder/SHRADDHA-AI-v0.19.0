@@ -25,9 +25,11 @@ class OperatorEnginePauseTest {
 
         engine.cancel()
         assertFalse(engine.isPaused())
+        assertTrue(engine.isCancelled())
         engine.resume()
 
         assertFalse(engine.isPaused())
+        assertTrue(engine.isCancelled())
         assertEquals(OperatorTaskState.CANCELLED, states.last())
     }
 }
