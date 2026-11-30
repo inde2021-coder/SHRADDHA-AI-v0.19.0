@@ -14,9 +14,8 @@ import re
 import socket
 
 SENSITIVE_LINE = re.compile(
-    r"(?i)\\b(password|passcode|otp|one[- ]time|pin|cvv|cvc|captcha|verification code|security code|secret key|recovery phrase)\\b|"
-    r"
-    r"पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी)"
+    r"(?i)\b(password|passcode|otp|one[- ]time|pin|cvv|cvc|captcha|verification code|security code|secret key|recovery phrase)\b|"
+    r"पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी"
 )
 LONG_NUMBER = re.compile(r"(?<!\d)(?:\d[ -]?){4,}(?!\d)")
 
