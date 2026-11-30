@@ -104,6 +104,9 @@ class AppTrainingActivity : Activity() {
 
     private fun saveWorkflow() {
         val snapshot = ShraddhaAccessibilityService.captureVisibleScreen() ?: return report("पहले प्रशिक्षित ऐप खोलें।")
+        if (currentPackage.isNotBlank() && currentPackage != snapshot.packageName && pending.isNotEmpty()) {
+            return report("प्रशिक्षण के दौरान ऐप बदल गया है। Workflow को पुराने ऐप में सहेजने के लिए उसी ऐप पर वापस जाएँ।")
+        }
         currentPackage = snapshot.packageName
         val name = workflow.text.toString().trim(); if (name.isBlank() || pending.isEmpty()) return report("Workflow नाम और कम से कम एक step आवश्यक है।")
         val validation = WorkflowPlanValidator.validate(currentPackage, name, pending.toList(), emptyMap())
