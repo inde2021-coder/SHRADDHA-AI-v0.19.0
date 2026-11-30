@@ -30,7 +30,7 @@ _TOKEN_VALUE = re.compile(
 )
 
 
-def _ensure_non_sensitive_path(path, relative_path):
+def _ensure_non_sensitive_path(relative_path):
     # Check every user-selected component, not only the leaf filename. A
     # harmless-looking note inside a "passwords" or ".env-backups" directory
     # can still contain credentials and must not be exposed remotely.
