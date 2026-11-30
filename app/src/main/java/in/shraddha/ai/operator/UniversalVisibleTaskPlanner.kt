@@ -31,6 +31,19 @@ object UniversalVisibleTaskPlanner {
         val array = root.optJSONArray("steps") ?: return Result(error = "Plan में steps नहीं मिले।")
         if (array.length() !in 1..8) return Result(error = "एक plan में 1 से 8 steps ही स्वीकार हैं।")
 
+        val serviceRequirement = explicitServiceRequirement(userCommand)
+        if (serviceRequirement != null && snapshot.packageName !in serviceRequirement.packages) {
+            val opensRequestedService = (0 until array.length()).any { index ->
+                val item = array.optJSONObject(index)
+                item?.optString("action") == "OPEN_APP" &&
+                    item.optString("target").equals(serviceRequirement.appName, ignoreCase = true)
+            }
+            if (!opensRequestedService) {
+                return Result(error = serviceRequirement.appName + " command दिया गया है, लेकिन foreground app " +
+                    snapshot.packageName + " है। पहले सही app खोलें; दूसरे app में Like/Send/Comment/Share नहीं किया जाएगा।")
+            }
+        }
+
         val steps = mutableListOf<UniversalVisibleStep>()
         var screenMayHaveChanged = false
         for (index in 0 until array.length()) {
@@ -176,6 +189,25 @@ object UniversalVisibleTaskPlanner {
                 )) screenMayHaveChanged = true
         }
         return Result(steps = steps)
+    }
+
+    private data class ExplicitServiceRequirement(val appName: String, val packages: Set<String>)
+
+    private fun explicitServiceRequirement(command: String): ExplicitServiceRequirement? {
+        val normalized = command.lowercase(Locale.ROOT)
+        return when {
+            listOf("whatsapp", "व्हाट्सएप", "व्हाट्सऐप").any { normalized.contains(it) } ->
+                ExplicitServiceRequirement("WhatsApp", setOf("com.whatsapp", "com.whatsapp.w4b"))
+            listOf("instagram", "इंस्टाग्राम").any { normalized.contains(it) } ->
+                ExplicitServiceRequirement("Instagram", setOf("com.instagram.android"))
+            listOf("facebook", "फेसबुक").any { normalized.contains(it) } ->
+                ExplicitServiceRequirement("Facebook", setOf("com.facebook.katana", "com.facebook.lite"))
+            normalized.contains("gmail") ->
+                ExplicitServiceRequirement("Gmail", setOf("com.google.android.gm"))
+            normalized.contains("outlook") ->
+                ExplicitServiceRequirement("Outlook", setOf("com.microsoft.office.outlook"))
+            else -> null
+        }
     }
 
     private fun isSafeNavigationTarget(value: String): Boolean =
