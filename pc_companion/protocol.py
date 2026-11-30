@@ -340,6 +340,8 @@ def valid_remote_action_evidence(evidence, action_id, action_kind):
 
 def remote_action_requires_uncertain_recovery(action_kind, operation):
     """Operations whose outcome may be ambiguous after dispatch and must never auto-retry."""
+    if action_kind == "windows_file_workflow":
+        return True
     return (
         action_kind == "akkps_workflow" and operation in {
             "upload_document", "upload_boundary_kml", "reopen_plot_after_boundary_upload",
