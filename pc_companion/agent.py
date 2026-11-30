@@ -219,10 +219,7 @@ class PcCompanionApp:
     def _open_website_operator(self):
         try:
             try:
-                try:
-                    from .github_vercel_ui import WebsiteOperatorWindow
-                except ImportError:
-                    from github_vercel_ui import WebsiteOperatorWindow
+                from .github_vercel_ui import WebsiteOperatorWindow
             except ImportError:
                 from github_vercel_ui import WebsiteOperatorWindow
             WebsiteOperatorWindow(self.root)
@@ -232,10 +229,7 @@ class PcCompanionApp:
     def _open_office_workflows(self):
         try:
             try:
-                try:
-                    from .office_workflows_ui import OfficeWorkflowWindow
-                except ImportError:
-                    from office_workflows_ui import OfficeWorkflowWindow
+                from .office_workflows_ui import OfficeWorkflowWindow
             except ImportError:
                 from office_workflows_ui import OfficeWorkflowWindow
             OfficeWorkflowWindow(self.root)
@@ -1474,12 +1468,18 @@ class PcCompanionApp:
         try:
             if action_kind == "office_workflow":
                 plan = json.loads(action["plan_json"])
-                from .office_workflows_ui import OfficeWorkflowWindow
+                try:
+                    from .office_workflows_ui import OfficeWorkflowWindow
+                except ImportError:
+                    from office_workflows_ui import OfficeWorkflowWindow
                 OfficeWorkflowWindow(self.root, initial_plan=plan)
                 result = "Office workflow loaded. Review its preview and approve execution in the Windows window."
             elif action_kind == "website_operator":
                 request = json.loads(action["request_json"])
-                from .github_vercel_ui import WebsiteOperatorWindow
+                try:
+                    from .github_vercel_ui import WebsiteOperatorWindow
+                except ImportError:
+                    from github_vercel_ui import WebsiteOperatorWindow
                 WebsiteOperatorWindow(self.root, initial_request=request)
                 result = "GitHub/Vercel request loaded. Review and preview it locally; provider action requires a separate approval."
             else:
