@@ -1,10 +1,45 @@
 package com.Lia.assistant.ui.screens.devices
 
 import org.json.JSONObject
+import java.net.URI
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 
 /** Small, allow-listed Hindi/English command parser for the paired Windows companion. */
 object PcCommandInterpreter {
     private val secretPattern = Regex("(?i)\\b(password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|security code|verification code|captcha|secret key|recovery phrase)\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी")
+
+    private fun safeBrowserUrl(raw: String): String {
+        val candidate = if (raw.contains("://")) raw else "https://$raw"
+        val uri = runCatching { URI(candidate) }.getOrElse {
+            throw IllegalArgumentException("सही public HTTPS website address दें।")
+        }
+        val host = uri.host?.lowercase()
+        require(uri.scheme.equals("https", true) && !host.isNullOrBlank() &&
+            uri.userInfo == null && uri.port in listOf(-1, 443)) {
+            "केवल valid public HTTPS website खोल सकते हैं।"
+        }
+        require(host != "localhost" && !host.endsWith(".local") && !host.endsWith(".internal") &&
+            !host.matches(Regex("\\d{1,3}(?:\\.\\d{1,3}){3}"))) {
+            "Private या literal IP website address blocked है।"
+        }
+        val sensitiveKeys = setOf("token", "access_token", "refresh_token", "id_token", "api_key",
+            "apikey", "client_secret", "secret", "password", "passcode", "otp", "code",
+            "auth", "authorization", "session", "sessionid", "signature", "sig")
+        val queryKeys = uri.rawQuery.orEmpty().split("&").filter { it.isNotBlank() }
+            .map { URLDecoder.decode(it.substringBefore("="), StandardCharsets.UTF_8.name()).lowercase() }
+        require(queryKeys.none { it in sensitiveKeys }) {
+            "URL में credential/session parameter है। Website को बिना token के खोलकर manually sign in करें।"
+        }
+        require(!secretPattern.containsMatchIn(uri.toString())) {
+            "Website URL में sensitive जानकारी हो सकती है।"
+        }
+        return uri.toASCIIString()
+    }
+
+    private fun browserWorkspace(url: String) =
+        JSONObject().put("kind", "browser_workspace").put("url", safeBrowserUrl(url))
 
     /**
      * Parse a short Windows workflow into individually allow-listed actions.
@@ -67,7 +102,18 @@ object PcCommandInterpreter {
         val kmlAttach = Regex("^akkps boundary attach (.+)$", RegexOption.IGNORE_CASE).find(command)
         val kmlUpload = Regex("^akkps boundary upload (.+)$", RegexOption.IGNORE_CASE).find(command)
         val kmlReopen = Regex("^akkps boundary reopen ([A-Za-z0-9_-]{1,120})$", RegexOption.IGNORE_CASE).find(command)
+        val webSearch = Regex("^(?:search(?: the web)? for|google|वेब पर खोजो|गूगल पर खोजो|खोजो|ढूंढो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)
+        val openWebsite = Regex("^(?:open website|open url|go to|visit|website kholo|वेबसाइट खोलो|इस वेबसाइट पर जाओ|ब्राउज़र में खोलो|browser me kholo|browser mein kholo)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)
         when {
+            webSearch != null -> {
+                val query = webSearch.groupValues[1].trim()
+                require(query.isNotBlank() && query.length <= 300 && !secretPattern.containsMatchIn(query)) {
+                    "Search query खाली, बहुत लंबी या sensitive है।"
+                }
+                val url = "https://www.google.com/search?q=" + URLEncoder.encode(query, StandardCharsets.UTF_8.name())
+                browserWorkspace(url)
+            }
+            openWebsite != null -> browserWorkspace(openWebsite.groupValues[1].trim().trimEnd('.', ',', ';'))
             workflowMatch -> JSONObject().put("kind", "akkps_workflow").put("operation", "inspect_map")
             workflowVerify -> JSONObject().put("kind", "akkps_workflow").put("operation", "verify_map_layers")
             awdAdd != null || awdAddNatural != null -> {
