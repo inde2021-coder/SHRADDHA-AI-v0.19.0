@@ -19,7 +19,7 @@ data class WorkflowProgressSnapshot(
         require(totalSteps in 0..30 && completedSteps in 0..totalSteps && remainingSteps in 0..30)
         val outputs = org.json.JSONArray().also { array ->
             outputNames.take(8).forEach { raw ->
-                val name = raw.replace("\\\\", "/").substringAfterLast('/')
+                val name = raw.replace("\\", "/").substringAfterLast('/')
                     .filterNot { it.isISOControl() }.take(120)
                 if (name.isNotBlank()) array.put(name)
             }
@@ -62,7 +62,7 @@ data class WorkflowProgressSnapshot(
                 if (outputs != null) for (i in 0 until minOf(outputs.length(), 8)) {
                     val item = outputs.optJSONObject(i) ?: continue
                     val rawName = item.optString("file_name", item.optString("fileName"))
-                    val name = rawName.replace("\\", "/").substringAfterLast('/').take(120)
+                    val name = rawName.replace("\\", "/").substringAfterLast('/').filterNot { it.isISOControl() }.take(120)
                     if (name.isNotBlank()) add(name)
                 }
             }
@@ -99,7 +99,7 @@ data class WorkflowProgressSnapshot(
             val outputArray = json.optJSONArray("outputNames")
             val names = buildList {
                 if (outputArray != null) for (index in 0 until minOf(outputArray.length(), 8)) {
-                    val raw = outputArray.optString(index).replace("\\\\", "/")
+                    val raw = outputArray.optString(index).replace("\\", "/")
                     val name = raw.substringAfterLast('/').filterNot { it.isISOControl() }.take(120)
                     if (name.isNotBlank()) add(name)
                 }
