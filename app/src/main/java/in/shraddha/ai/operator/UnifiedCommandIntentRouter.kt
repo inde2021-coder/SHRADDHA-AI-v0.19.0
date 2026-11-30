@@ -62,6 +62,18 @@ object UnifiedCommandIntentRouter {
         UnifiedCommandAction.OPEN to listOf("open", "launch", "खोलो", "खोलना", "चालू करो")
     )
 
+    /** Detect conflicting named destinations before any planner or adapter can act. */
+    fun hasConflictingDestinations(command: String): Boolean {
+        val normalized = command.trim().lowercase().replace(Regex("\\s+"), " ")
+        if (normalized.isEmpty() || normalized.length > 4000) return false
+        val destinations = domainTerms.entries.mapNotNull { (domain, terms) ->
+            if (domain == UnifiedCommandDomain.PHONE) return@mapNotNull null
+            val found = terms.any { term -> termPosition(normalized, term) >= 0 }
+            if (found) domain else null
+        }.filter { it != UnifiedCommandDomain.PC }.distinct()
+        return destinations.size > 1
+    }
+
     fun classify(command: String): UnifiedCommandIntent {
         val raw = command.trim()
         if (raw.isEmpty() || raw.length > 4000) return unknown(raw)
