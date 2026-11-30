@@ -20,7 +20,7 @@ object PcCommandInterpreter {
         val rawCommand = input.trim()
         val command = rawCommand.replace(Regex("\\s+"), " ")
         require(command.isNotBlank()) { "पहले command लिखें या बोलें।" }
-        require(rawCommand.length <= 8500) { "Command बहुत लंबा है।" }
+        require(rawCommand.length <= if (rawCommand.startsWith("browser workflow ", ignoreCase = true)) 40000 else 8500) { "Command बहुत लंबा है।" }
         val lower = command.lowercase()
         fun safeWorkflowText(value: String): String {
             val text = value.trim()
