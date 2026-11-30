@@ -6,6 +6,9 @@ import in.shraddha.ai.future.KnowledgeEdge
 import in.shraddha.ai.future.KnowledgeGraph
 import in.shraddha.ai.future.KnowledgeNode
 import in.shraddha.ai.future.PersistentKnowledgeGraph
+import in.shraddha.ai.future.MainBrain
+import in.shraddha.ai.future.IndependentDecision
+import in.shraddha.ai.future.IndependentBrainAnalysis
 import java.security.MessageDigest
 import java.util.UUID
 
@@ -15,8 +18,9 @@ import java.util.UUID
  */
 object AndroidIndependentBrainRuntime {
     data class Prepared(
+        val analysis: IndependentBrainAnalysis,
         val decision: BrainDecision,
-        val envelope: BrainInteropEnvelope,
+        val envelope: BrainInteropEnvelope?,
         val controller: IndependentBrainWorkflowController
     )
 
@@ -32,6 +36,7 @@ object AndroidIndependentBrainRuntime {
         require(platform in BrainInteropEnvelope.SUPPORTED_PLATFORMS)
 
         val memoryContext = buildLocalContext(app, goal)
+        val analysis = MainBrain.analyzeLocally(app, goal)
         val journal = EncryptedIndependentBrainStore(app)
         val clock = object : BrainClock { override fun nowEpochMs() = System.currentTimeMillis() }
         val capabilities = object : CapabilityRegistry {
@@ -53,22 +58,27 @@ object AndroidIndependentBrainRuntime {
             conversationId = conversationId.take(120),
             userId = "local-device",
             locale = locale.take(32),
-            recentTurns = emptyList(),
+            recentTurns = if (memoryContext.isBlank()) emptyList() else listOf(memoryContext.take(3_500)),
             userFacts = emptyMap(),
             enabledCapabilities = enabled,
             offline = true
         )
-        val decision = brain.think(goal, brainContext)
-        val plan = requireNotNull(decision.plan) { "Independent Brain did not create a task plan." }
+        val decision = when (analysis.decision) {
+            IndependentDecision.CLARIFY -> BrainDecision(null, analysis.clarification ?: "कृपया निर्देश स्पष्ट करें।", false)
+            IndependentDecision.REFUSE -> BrainDecision(null, "यह अनुरोध स्थानीय सुरक्षा नीति के कारण रोका गया है।", false,
+                "Independent local safety reasoning refused the request.")
+            else -> brain.think(goal, brainContext)
+        }
+        val plan = decision.plan
         val controller = IndependentBrainWorkflowController(
             brain = brain,
             journal = journal,
             approvals = journal,
             clock = clock
         )
-        val envelope = BrainInteropEnvelope.from(plan, decision.approvalRequired, platform, locale)
-        envelope.validate().getOrThrow()
-        return Prepared(decision, envelope, controller)
+        val envelope = plan?.let { BrainInteropEnvelope.from(it, decision.approvalRequired, platform, locale) }
+        envelope?.validate()?.getOrThrow()
+        return Prepared(analysis, decision, envelope, controller)
     }
 
     /** User-approved, explicitly supplied learning only; no automatic sensitive-trait inference. */
@@ -101,7 +111,7 @@ object AndroidIndependentBrainRuntime {
         result: String,
         verifier: OutcomeVerifier
     ): WorkflowGateSnapshot =
-        prepared.controller.recordResult(prepared.envelope.requestId, stepId, result, verifier)
+        prepared.controller.recordResult(requireNotNull(prepared.envelope).requestId, stepId, result, verifier)
 
     private fun buildLocalContext(context: Context, goal: String): String {
         val recap = runCatching { PersistentChatMemory.recap(context).orEmpty() }.getOrDefault("")
