@@ -271,7 +271,7 @@ object WindowsBrainPlanCompiler {
         }
         if (extension == "xlsx") {
             val createsWorkbook = listOf(
-                "create workbook", "new workbook", "नया workbook", "नई workbook", "workbook बनाओ"
+                "create workbook", "create an excel workbook", "new workbook", "new excel workbook", "नया workbook", "नई workbook", "workbook बनाओ", "एक्सेल workbook बनाओ"
             ).any(lower::contains)
             val createsChart = lower.contains("chart") || lower.contains("graph") || lower.contains("चार्ट")
             val writesValues = lower.contains("write") || lower.contains("update") ||
@@ -281,7 +281,8 @@ object WindowsBrainPlanCompiler {
                 val steps = mutableListOf<Draft>()
                 if (createsWorkbook) {
                     val sheetName = effectiveSheet ?: "Sheet1"
-                    steps += Draft("office.excel.create_workbook", "path=$path\nsheet=$sheetName", "New Excel workbook saved and SHA-256 returned.")
+                    val overwrite = if (field(text, "overwrite") == "yes") "\noverwrite=yes" else ""
+                    steps += Draft("office.excel.create_workbook", "path=$path$overwrite\nsheet=$sheetName", "New Excel workbook saved and SHA-256 returned.")
                 }
                 if (writesValues) {
                     if (effectiveSheet == null || range == null) return null
@@ -296,7 +297,7 @@ object WindowsBrainPlanCompiler {
                 }
                 if (shouldReadAfter) {
                     if (effectiveSheet == null) return null
-                    steps += Draft("office.excel.read", "path=$path\nsheet=$effectiveSheet\nrange=\${range ?: "A1:Z50"}", "Excel values/formulas after workflow updates returned.")
+                    steps += Draft("office.excel.read", "path=$path\nsheet=$effectiveSheet\nrange=${range ?: "A1:Z50"}", "Excel values/formulas after workflow updates returned.")
                 }
                 return steps
             }
@@ -304,7 +305,7 @@ object WindowsBrainPlanCompiler {
                 !shouldReadAfter && (lower.contains("read") || lower.contains("पढ़") ||
                     ((lower.contains("open") || lower.contains("खोल")) &&
                         !lower.contains("write") && !lower.contains("update") && !lower.contains("formula") && !lower.contains("chart"))) ->
-                    if (sheet == null) null else listOf(Draft("office.excel.read", "path=$path\nsheet=$sheet\nrange=\${range ?: "A1:Z50"}", "Excel values/formulas and workbook digest returned."))
+                    if (sheet == null) null else listOf(Draft("office.excel.read", "path=$path\nsheet=$sheet\nrange=${range ?: "A1:Z50"}", "Excel values/formulas and workbook digest returned."))
                 else -> null
             }
         }
