@@ -136,7 +136,9 @@ class ProtocolTests(unittest.TestCase):
             {"kind": "browser_workspace", "url": "https://github.com"}
         )
         for url in ("http://github.com", "https://user:pass@example.com",
-                    "https://127.0.0.1", "https://localhost", "https://example.local"):
+                    "https://127.0.0.1", "https://[::1]", "https://localhost", "https://example.local",
+                    "https://github.com/?access_token=secret", "https://github.com/?code=secret",
+                    "https://github.com/?session=secret"):
             self.assertIsNone(validate_remote_action({"kind": "browser_workspace", "url": url}))
         self.assertIsNone(validate_remote_action({"kind": "browser_workspace", "url": "https://github.com", "script": "evil"}))
 
