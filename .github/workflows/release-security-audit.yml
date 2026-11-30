@@ -9,6 +9,12 @@ on:
       - "tools/release_security_audit.py"
       - "tools/tests/test_release_security_audit.py"
       - ".github/workflows/release-security-audit.yml"
+      - "app/src/**"
+      - "pc_companion/**"
+      - "backend/**"
+      - "firebase/**"
+      - "voice-engine/**"
+      - ".github/workflows/**"
   push:
     branches: [main]
     paths:
@@ -17,6 +23,12 @@ on:
       - "tools/release_security_audit.py"
       - "tools/tests/test_release_security_audit.py"
       - ".github/workflows/release-security-audit.yml"
+      - "app/src/**"
+      - "pc_companion/**"
+      - "backend/**"
+      - "firebase/**"
+      - "voice-engine/**"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
