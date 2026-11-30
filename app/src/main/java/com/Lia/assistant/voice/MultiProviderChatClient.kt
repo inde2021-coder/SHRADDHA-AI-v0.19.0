@@ -2,6 +2,7 @@ package com.Lia.assistant.voice
 
 import android.content.Context
 import com.Lia.assistant.data.ProviderKeyStore
+import com.Lia.assistant.data.BoundedHttpResponse
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -100,7 +101,7 @@ object MultiProviderChatClient {
         return try {
             `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
             `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(builder.build())) { activeCall -> activeCall.execute().use { response ->
-                val raw = response.body?.string().orEmpty()
+                val raw = BoundedHttpResponse.read(response.body)
                 if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)) {
                     return ChatReplyResult.Error("Online AI consent was revoked while the request was running. The response was discarded.")
                 }
