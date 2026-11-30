@@ -3,6 +3,7 @@ package `in`.shraddha.ai.future
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import java.util.Collections
@@ -304,6 +305,15 @@ class AgentCouncilExecutionTest {
 
         assertEquals(1, peak.get())
         assertTrue(result.completed)
+    }
+
+    @Test fun councilPlannerDoesNotReturnPlansForRefusedOrAmbiguousRequests() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentCouncil.plan("Enter my OTP 123456")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentCouncil.plan("Send a WhatsApp message")
+        }
     }
 
 }
