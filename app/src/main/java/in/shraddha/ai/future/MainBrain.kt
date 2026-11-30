@@ -47,6 +47,35 @@ class MainBrain(
         fun analyzeLocally(goal: String): IndependentBrainAnalysis =
             IndependentReasoningEngine.analyze(goal)
 
+        /** Local analysis may use consented encrypted recap and local document retrieval only. */
+        fun analyzeLocally(context: Context, goal: String): IndependentBrainAnalysis =
+            IndependentReasoningEngine.analyze(goal, localMemoryContext(context, goal))
+
+        /**
+         * Private local context is retained inside the analysis object. promptContext() deliberately
+         * omits its raw contents, so personal memory and imported documents are not sent to providers.
+         */
+        private fun localMemoryContext(context: Context?, goal: String): String {
+            if (context == null) return ""
+            val recap = runCatching {
+                `in`.shraddha.ai.brain.PersistentChatMemory.recap(context).orEmpty()
+            }.getOrDefault("")
+            val hits = runCatching {
+                `in`.shraddha.ai.brain.LocalKnowledgeDocumentStore(context)
+                    .search(goal, limit = 4).getOrThrow()
+            }.getOrDefault(emptyList())
+            return buildString {
+                if (recap.isNotBlank()) appendLine("CONSENTED ENCRYPTED CONVERSATION RECAP:\n" + recap.take(2_000))
+                if (hits.isNotEmpty()) {
+                    appendLine("LOCAL KNOWLEDGE RETRIEVAL (source-grounded excerpts):")
+                    hits.forEach { hit ->
+                        appendLine("- " + hit.title + " | " + hit.sourceLabel + " | " + hit.citation)
+                        appendLine(hit.excerpt.take(700))
+                    }
+                }
+            }.take(4_000)
+        }
+
         /** Shared voice/text planning entry point; the resulting plan is still non-executable. */
         fun createCouncilPlan(
             goal: String,
@@ -54,7 +83,7 @@ class MainBrain(
             title: String = goal.trim().take(120),
             context: Context? = null
         ): Pair<CouncilPlan, ShraddhaIntegrationHub.Session> {
-            val council = AgentCouncil.plan(goal)
+            val council = AgentCouncil.plan(goal, localMemoryContext(context, goal))
             val actions = council.roles.mapIndexed { index, role ->
                 ShraddhaIntegrationHub.Action(
                     id = role.name.lowercase().replace(Regex("[^a-z0-9_-]"), "_"),
@@ -719,7 +748,10 @@ class MainBrain(
         shouldContinue: () -> Boolean = { true },
         onProgress: (String, Int, Int) -> Unit = { _, _, _ -> }
     ): Result<CouncilExecutionReport> =
-        AgentCouncil.execute(goal, language, provider, executor, onProgress, shouldContinue)
+        AgentCouncil.execute(
+            goal, language, provider, executor, onProgress, shouldContinue,
+            localMemoryContext = localMemoryContext(appContext, goal)
+        )
 
     private fun encodeRequest(request: WorkflowRequest): String {
         val dependencies = JSONArray().apply { request.dependsOn.sorted().forEach { put(it) } }
