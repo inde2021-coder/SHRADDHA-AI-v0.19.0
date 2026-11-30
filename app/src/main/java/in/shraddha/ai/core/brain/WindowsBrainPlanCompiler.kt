@@ -142,6 +142,11 @@ object WindowsBrainPlanCompiler {
         val extension = path?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)
         val sheet = field(text, "sheet")
         val range = field(text, "range")
+        if (extension == "pdf") {
+            return if (lower.contains("read") || lower.contains("पढ़") || lower.contains("extract") || lower.contains("निकाल")) {
+                listOf(Draft("office.pdf.read", "path=$path", "Bounded PDF page text and SHA-256 returned."))
+            } else null
+        }
         if (extension == "docx") {
             return when {
                 lower.contains("read") || lower.contains("पढ़") ->
