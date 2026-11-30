@@ -75,13 +75,18 @@ data class BrainInteropEnvelope(
         val ids = steps.map { it.id }
         require(ids.distinct().size == ids.size)
         val seen = mutableSetOf<String>()
+        val idempotencyKeys = mutableSetOf<String>()
         steps.forEach { step ->
             require(step.id.isNotBlank() && step.capability.matches(Regex("[a-zA-Z0-9_.-]{1,100}")))
             require(step.instruction.isNotBlank() && step.instruction.length <= 2_000)
             require(step.risk in setOf("LOW", "MEDIUM", "HIGH", "CRITICAL"))
             require(step.approval in setOf("AUTO", "ASK_BEFORE_EXECUTION", "ASK_BEFORE_COMMIT", "BLOCK"))
-            require(step.idempotencyKey.matches(Regex("[a-fA-F0-9]{64}")))
-            require(step.dependsOn.all { it in seen }) { "Workflow dependencies must be ordered and refer to earlier steps." }
+            require(step.idempotencyKey.matches(Regex("[a-fA-F0-9]{64}")) && idempotencyKeys.add(step.idempotencyKey)) {
+                "Step idempotency keys must be valid and unique."
+            }
+            require(step.expectedOutcome.length <= 1_000)
+            require(step.dependsOn.distinct().size == step.dependsOn.size && step.id !in step.dependsOn)
+            require(step.dependsOn.all { it in seen }) { "Workflow dependencies must be unique, ordered and refer to earlier steps." }
             seen += step.id
         }
     }
