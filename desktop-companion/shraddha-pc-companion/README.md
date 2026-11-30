@@ -297,14 +297,15 @@ Office plans can use the same approved file as the next step's input. For exampl
 path=annual.xlsx
 sheet=Sales
 range=A1:B3
+chart_type=line
+title=Annual revenue
 create workbook
+create chart
 write values:
 Month	Revenue
 Jan	100
 Feb	120
-chart_type=line
-title=Annual revenue
-create chart then read
+then read
 ~~~
 
 The compiler emits ordered dependencies: workbook creation → cell write → chart creation → read-back. The Windows dispatcher will not run a dependent step until the previous step has a verified receipt. A Word chain can similarly create a document, apply headers/footers, and read back the saved document. Every mutating step still requires its own Windows confirmation.
