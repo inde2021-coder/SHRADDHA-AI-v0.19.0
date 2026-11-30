@@ -20,26 +20,49 @@ class DpapiStore:
     def crypt(data: bytes, protect: bool) -> bytes:
         import ctypes
         from ctypes import wintypes
+
         class Blob(ctypes.Structure):
-            _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_byte))]
-        crypt32, kernel32 = ctypes.windll.crypt32, ctypes.windll.kernel32
+            _fields_ = [
+                ("cbData", wintypes.DWORD),
+                ("pbData", ctypes.POINTER(ctypes.c_byte)),
+            ]
+
+        crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        crypt32.CryptProtectData.argtypes = [
+            ctypes.POINTER(Blob), wintypes.LPCWSTR, ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(Blob)
+        ]
         crypt32.CryptProtectData.restype = wintypes.BOOL
+        crypt32.CryptUnprotectData.argtypes = [
+            ctypes.POINTER(Blob), ctypes.POINTER(wintypes.LPWSTR), ctypes.c_void_p,
+            ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(Blob)
+        ]
         crypt32.CryptUnprotectData.restype = wintypes.BOOL
         kernel32.LocalFree.argtypes = [ctypes.c_void_p]
         kernel32.LocalFree.restype = ctypes.c_void_p
+
         source_buffer = ctypes.create_string_buffer(data)
         source = Blob(len(data), ctypes.cast(source_buffer, ctypes.POINTER(ctypes.c_byte)))
         output = Blob()
+        description = wintypes.LPWSTR()
         if protect:
-            ok = crypt32.CryptProtectData(ctypes.byref(source), ctypes.c_wchar_p("Shraddha Brain"), None, None, None, 0, ctypes.byref(output))
+            ok = crypt32.CryptProtectData(
+                ctypes.byref(source), "Shraddha Brain", None, None, None, 0, ctypes.byref(output)
+            )
         else:
-            ok = crypt32.CryptUnprotectData(ctypes.byref(source), None, None, None, None, 0, ctypes.byref(output))
+            ok = crypt32.CryptUnprotectData(
+                ctypes.byref(source), ctypes.byref(description), None, None, None, 0, ctypes.byref(output)
+            )
         if not ok:
-            raise OSError("Windows DPAPI operation failed")
+            error = ctypes.get_last_error()
+            raise OSError(error, "Windows DPAPI operation failed")
         try:
             return ctypes.string_at(output.pbData, output.cbData)
         finally:
-            kernel32.LocalFree(output.pbData)
+            kernel32.LocalFree(ctypes.cast(output.pbData, ctypes.c_void_p))
+            if description:
+                kernel32.LocalFree(ctypes.cast(description, ctypes.c_void_p))
 
     def read(self) -> dict[str, Any]:
         with self.lock:
