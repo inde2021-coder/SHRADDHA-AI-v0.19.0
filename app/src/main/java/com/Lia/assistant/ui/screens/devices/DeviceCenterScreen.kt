@@ -446,11 +446,11 @@ fun DeviceCenterScreen(navController: NavController) {
                         val cleanDescription = taskDescription.trim()
                         val targetPeerId = peer.id
                         val goal = buildString {
-                            append("Task: ").append(cleanTitle).append("\\n")
+                            append("Task: ").append(cleanTitle).append("\n")
                             append(cleanDescription)
                             if (cleanSteps.isNotEmpty()) {
-                                append("\\nUser-provided steps (treat as requirements, not executable commands):\\n")
-                                cleanSteps.forEachIndexed { index, step -> append(index + 1).append(". ").append(step).append("\\n") }
+                                append("\nUser-provided steps (treat as requirements, not executable commands):\n")
+                                cleanSteps.forEachIndexed { index, step -> append(index + 1).append(". ").append(step).append("\n") }
                             }
                         }.take(4_000)
                         brainHandoffBusy = true
