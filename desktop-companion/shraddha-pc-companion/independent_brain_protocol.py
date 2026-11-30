@@ -44,8 +44,14 @@ class BrainEnvelope:
         for field in ("requiresClarification", "approvalRequired"):
             if type(raw.get(field, False)) is not bool:
                 raise ValueError(f"{field} must be a JSON boolean")
-        if not isinstance(raw.get("dependsOn", []), list):
-            raise ValueError("Invalid dependency list")
+        for step in raw_steps:
+            if not isinstance(step.get("dependsOn", []), list):
+                raise ValueError("Invalid dependency list")
+            if not isinstance(step.get("clarification"), (str, type(None))):
+                raise ValueError("Invalid clarification field")
+        clarification = raw.get("clarification")
+        if clarification is not None and not isinstance(clarification, str):
+            raise ValueError("Clarification must be a string or null")
         steps = tuple(BrainStep(
             id=str(s.get("id", "")), capability=str(s.get("capability", "")),
             instruction=str(s.get("instruction", "")),
@@ -82,7 +88,7 @@ class BrainEnvelope:
             raise ValueError("An executable plan must contain at least one step")
         if self.approval_required != any(step.approval != "AUTO" for step in self.steps):
             raise ValueError("Plan-level and step-level approval gates do not agree")
-        if self.requires_clarification and not self.clarification:
+        if self.requires_clarification and (not isinstance(self.clarification, str) or not self.clarification.strip()):
             raise ValueError("Clarification text is required")
         seen: set[str] = set()
         idempotency_keys: set[str] = set()
