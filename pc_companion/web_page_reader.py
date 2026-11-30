@@ -104,7 +104,7 @@ def extract_page_facts(page_data, topics):
     """Extract allow-listed facts from an already-redacted visible page snapshot."""
     if not isinstance(page_data, dict) or not isinstance(topics, list):
         raise ValueError("A valid inspected page and topic list are required.")
-    allowed = {"price", "date", "contact", "links", "headings"}
+    allowed = {"price", "date", "contact", "links", "headings", "summary"}
     if not 1 <= len(topics) <= 5 or any(topic not in allowed for topic in topics):
         raise ValueError("Requested extraction topics are not supported.")
     lines = [line.strip() for line in str(page_data.get("text", ""))[:_MAX_TEXT].splitlines() if line.strip()]
@@ -127,5 +127,8 @@ def extract_page_facts(page_data, topics):
         result["extracted"]["links"] = page_data.get("links", [])[:60]
     if "headings" in topics:
         result["extracted"]["headings"] = page_data.get("headings", [])[:30]
+    if "summary" in topics:
+        summary_lines = lines[:8]
+        result["extracted"]["summary"] = " ".join(summary_lines)[:1600]
     result["notice"] = "Extracted only from visible, redacted page text; verify important dates and prices at the source."
     return result
