@@ -71,6 +71,10 @@ object AgentCouncil {
         assistantName: String = AssistantBrand.FULL_NAME
     ): Result<CouncilExecutionReport> = runCatching {
         val plan = plan(goal)
+        val localDecision = plan.reasoning?.decision
+        require(localDecision != IndependentDecision.CLARIFY && localDecision != IndependentDecision.REFUSE) {
+            plan.reasoning?.clarification ?: "Independent local reasoning blocked this request."
+        }
         val outputs = mutableListOf<CouncilStageResult>()
         val system = """
             You are one specialist worker inside $assistantName's multi-agent team.
@@ -129,6 +133,12 @@ object AgentCouncil {
     ): Result<CouncilExecutionReport> {
         require(specialistCount in 1..5) { "Run between one and five specialist agents" }
         val plan = plan(goal)
+        val localDecision = plan.reasoning?.decision
+        if (localDecision == IndependentDecision.CLARIFY || localDecision == IndependentDecision.REFUSE) {
+            return Result.failure(IllegalArgumentException(
+                plan.reasoning?.clarification ?: "Independent local reasoning blocked this request."
+            ))
+        }
         val providers = providerNames.map { it.uppercase() }.distinct()
         require(providers.isNotEmpty() && providers.size <= 5 && providers.all {
             it in setOf("GEMINI", "OPENAI", "GROQ", "CLAUDE", "PERPLEXITY")
