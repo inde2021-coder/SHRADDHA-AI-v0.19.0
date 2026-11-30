@@ -194,6 +194,18 @@ object WindowsBrainPlanCompiler {
         val extension = path?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)
         val sheet = field(text, "sheet")
         val range = field(text, "range")
+        val shouldReadAfter = listOf("then read", "and then read", "फिर पढ़ो", "और पढ़ो").any(lower::contains)
+        fun readFollowUp(targetPath: String): Draft? {
+            return when (targetPath.substringAfterLast('.', "").lowercase(Locale.ROOT)) {
+                "pdf" -> Draft("office.pdf.read", "path=$targetPath", "Bounded PDF page text and SHA-256 returned.")
+                "docx" -> Draft("office.word.read", "path=$targetPath", "Word document text and SHA-256 returned.")
+                "xlsx" -> {
+                    if (sheet == null) null else Draft("office.excel.read", "path=$targetPath\\nsheet=$sheet\\nrange=${range ?: "A1:Z50"}", "Excel values/formulas returned.")
+                }
+                "pptx" -> Draft("office.powerpoint.read", "path=$targetPath", "PowerPoint slide text returned.")
+                else -> Draft("windows.files.read", "path=$targetPath", "Text file content preview and SHA-256 returned.")
+            }
+        }
         if (extension == "pdf") {
             return if (lower.contains("read") || lower.contains("open") || lower.contains("खोल") || lower.contains("पढ़") || lower.contains("extract") || lower.contains("निकाल")) {
                 listOf(Draft("office.pdf.read", "path=$path", "Bounded PDF page text and SHA-256 returned."))
@@ -294,19 +306,25 @@ object WindowsBrainPlanCompiler {
                 !listOf("do not copy", "don't copy", "कॉपी मत").any(lower::contains) -> {
                 val sourcePath = field(text, "source") ?: return null
                 val destination = field(text, "destination") ?: return null
-                listOf(Draft("windows.files.copy", "source=$sourcePath\ndestination=$destination", "Copied file digest and destination confirmed."))
+                val steps = mutableListOf(Draft("windows.files.copy", "source=$sourcePath\ndestination=$destination", "Copied file digest and destination confirmed."))
+                if (shouldReadAfter) steps += readFollowUp(destination) ?: return null
+                steps
             }
             (lower.contains("move") || lower.contains("rename") || lower.contains("स्थानांतरित")) &&
                 !listOf("do not move", "don't move", "मत हटाओ", "स्थानांतरित मत").any(lower::contains) -> {
                 val sourcePath = field(text, "source") ?: return null
                 val destination = field(text, "destination") ?: return null
-                listOf(Draft("windows.files.move", "source=$sourcePath\ndestination=$destination", "Moved file digest and destination confirmed."))
+                val steps = mutableListOf(Draft("windows.files.move", "source=$sourcePath\ndestination=$destination", "Moved file digest and destination confirmed."))
+                if (shouldReadAfter) steps += readFollowUp(destination) ?: return null
+                steps
             }
             lower.contains("write") || lower.contains("create") || lower.contains("लिखो") || lower.contains("बनाओ") -> {
                 val file = path ?: return null
                 val body = afterMarker(text, listOf("content:", "content=", "सामग्री:")) ?: return null
                 val overwrite = if (field(text, "overwrite") == "yes") "overwrite=yes\n" else ""
-                listOf(Draft("windows.files.write", "path=$file\n$overwrite" + "content:\n$body", "File written atomically and SHA-256 returned."))
+                val steps = mutableListOf(Draft("windows.files.write", "path=$file\n$overwrite" + "content:\n$body", "File written atomically and SHA-256 returned."))
+                if (shouldReadAfter) steps += readFollowUp(file) ?: return null
+                steps
             }
             else -> null
         }
