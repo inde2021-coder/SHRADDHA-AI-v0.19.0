@@ -351,6 +351,20 @@ object SocialPublishingClient {
         }
     }
 
+    /** Reads the Meta WhatsApp Cloud delivery receipt stored by the authenticated backend webhook. */
+    suspend fun whatsappCloudStatus(context: Context, messageId: String): JSONObject {
+        require(messageId.matches(Regex("wamid\\.[A-Za-z0-9._-]{8,256}"))) {
+            "WhatsApp provider message ID is invalid."
+        }
+        val user = FirebaseAuth.getInstance().currentUser
+            ?: error("Sign in with the authorized Firebase owner account to check WhatsApp delivery.")
+        val idToken = user.getIdToken(false).await().token
+            ?: error("Could not obtain Firebase user token.")
+        return withContext(Dispatchers.IO) {
+            request(context, "/api/whatsapp/cloud/status", JSONObject().put("messageId", messageId), idToken)
+        }
+    }
+
     suspend fun list(context: Context): JSONObject {
         val user = FirebaseAuth.getInstance().currentUser ?: error("Sign in with Firebase to view scheduled posts.")
         val idToken = user.getIdToken(false).await().token ?: error("Could not obtain Firebase user token.")
