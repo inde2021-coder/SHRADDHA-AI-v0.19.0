@@ -54,12 +54,12 @@ class CadSceneComposerTest {
 
     @Test fun rejectsOversizedCombinedGeometryAndInvalidScene() {
         val mesh = box()
-        val many = (0 until 257).map { index ->
-            CadSceneObject("id$index", "Object $index", mesh)
+        val many = (0 until 256).map { index ->
+            val materials = if (index == 0) listOf(CadMaterial("M0"), CadMaterial("M0-extra"))
+                else listOf(CadMaterial("M$index"))
+            CadSceneObject("id$index", "Object $index", mesh.copy(materials = materials))
         }
-        assertTrue(CadSceneComposer.compose(CadScene("Too many materials", many.mapIndexed { index, item ->
-            item.copy(mesh = item.mesh.copy(materials = listOf(CadMaterial("M$index"))))
-        })).isFailure)
+        assertTrue(CadSceneComposer.compose(CadScene("Too many materials", many)).isFailure)
         assertTrue(CadSceneComposer.compose(CadScene("Invalid", listOf(
             CadSceneObject("bad", "Bad", mesh, transform = CadObjectTransform(scaleX = 0.0))
         ))).isFailure)
