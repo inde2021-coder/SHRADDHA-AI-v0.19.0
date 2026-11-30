@@ -105,7 +105,7 @@ object NaturalLanguageWorkflowRouter {
 
     private fun normalize(value: String): String {
         val tokens = Normalizer.normalize(value, Normalizer.Form.NFKC).lowercase(Locale.ROOT)
-            .replace(Regex("(?i)[\\p{L}0-9_-][\\p{L}0-9_.-]*\\.(?:jpg|jpeg|png|webp|pdf|docx?|xlsx?|txt)"), " ")
+            .replace(Regex("(?i)[\\p{L}0-9_-][\\p{L}0-9_.-]*\\.(?:jpg|jpeg|png|webp|gif|heic|pdf|docx?|xlsx?|pptx?|csv|rtf|odt|ods|txt|mp4|m4v|mov|mp3|wav|zip)"), " ")
             .replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ")
             .trim().split(Regex("\\s+")).filter { it.isNotBlank() }
         return tokens.joinToString(" ") { canonicalAliases[it] ?: it }
