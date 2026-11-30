@@ -311,7 +311,6 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher) -> None:
     dispatcher.register("browser.open_url", open_url)
     dispatcher.register("browser.read_page", lambda step: browser_action(step, "read"))
     dispatcher.register("browser.click_text", lambda step: browser_action(step, "click"))
-    dispatcher.register("browser.fill_field", lambda step: browser_action(step, "fill"))
     dispatcher.register("browser.submit_form", lambda step: browser_action(step, "submit"))
 
 
