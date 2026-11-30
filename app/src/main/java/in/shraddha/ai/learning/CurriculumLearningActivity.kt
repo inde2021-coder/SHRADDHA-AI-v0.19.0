@@ -374,9 +374,9 @@ class CurriculumLearningActivity : Activity() {
             "बारिश के बाद रास्ते में पानी भर गया। बच्चों ने अकेले पार करने के बजाय बड़े व्यक्ति को बुलाया। सबने मिलकर सुरक्षित रास्ता चुना।"
         )
         val qs = arrayOf(
-            "1. पौधा कैसा दिख रहा था?\\n2. मीरा ने किससे मदद ली?\\n3. पौधे की देखभाल कैसे करें?",
-            "1. चिड़िया को क्या मिला?\\n2. उसने दुकानदार को क्यों बताया?\\n3. ईमानदारी का उदाहरण दें।",
-            "1. रास्ते में क्या हुआ?\\n2. बच्चों ने बड़े व्यक्ति को क्यों बुलाया?\\n3. सुरक्षित निर्णय का उदाहरण दें।"
+            "1. पौधा कैसा दिख रहा था?\n2. मीरा ने किससे मदद ली?\n3. पौधे की देखभाल कैसे करें?",
+            "1. चिड़िया को क्या मिला?\n2. उसने दुकानदार को क्यों बताया?\n3. ईमानदारी का उदाहरण दें।",
+            "1. रास्ते में क्या हुआ?\n2. बच्चों ने बड़े व्यक्ति को क्यों बुलाया?\n3. सुरक्षित निर्णय का उदाहरण दें।"
         )
         AlertDialog.Builder(this).setTitle("कहानी चुनें").setItems(titles) { _, i ->
             val body = TextView(this).apply {
@@ -397,7 +397,7 @@ class CurriculumLearningActivity : Activity() {
         val detail = TextView(this).apply { textSize = 15f; gravity = Gravity.CENTER; setTextColor(0xFFEAF4FF.toInt()); setPadding(8, 8, 8, 12) }
         fun refresh() {
             display.text = "संख्या: " + (tens * 10 + ones)
-            detail.text = "दहाई: " + "●".repeat(tens) + " (" + tens + ")\\nइकाई: " + "●".repeat(ones) + " (" + ones + ")"
+            detail.text = "दहाई: " + "●".repeat(tens) + " (" + tens + ")\nइकाई: " + "●".repeat(ones) + " (" + ones + ")"
         }
         fun row(label: String, change: (Int) -> Unit) = LinearLayout(this).apply {
             gravity = Gravity.CENTER
@@ -420,21 +420,39 @@ class CurriculumLearningActivity : Activity() {
     private fun openDrawingTeacher() {
         if (learningLocked) return showDailyLimitDialog()
         val prompt = TextView(this).apply {
-            text = "आज का चित्र: एक पौधा बनाएँ।\\n1. मिट्टी की रेखा बनाएँ।\\n2. तना और पत्तियाँ जोड़ें।\\n3. फूल या फल अपनी कल्पना से बनाएँ।\\n\\nकोई एक सही चित्र नहीं।"
+            text = "आज का चित्र: एक पौधा बनाएँ।\n1. मिट्टी की रेखा बनाएँ।\n2. तना और पत्तियाँ जोड़ें।\n3. फूल या फल अपनी कल्पना से बनाएँ।\n\nकोई एक सही चित्र नहीं।"
             textSize = 15f; setTextColor(0xFFEAF4FF.toInt()); setPadding(12, 12, 12, 12)
         }
         val pad = LearningDrawingPad()
+        val colors = listOf(
+            "नीला" to Color.CYAN, "हरा" to Color.GREEN, "पीला" to Color.YELLOW,
+            "लाल" to Color.RED, "सफेद" to Color.WHITE
+        )
+        val palette = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            colors.forEach { (label, color) ->
+                addView(Button(this@CurriculumLearningActivity).apply {
+                    text = label
+                    setOnClickListener { pad.setDrawingColor(color) }
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+        }
         val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; addView(prompt)
-            addView(pad, LinearLayout.LayoutParams(-1, 480))
-            addView(Button(this@CurriculumLearningActivity).apply { text = "चित्र साफ़ करें"; setOnClickListener { pad.clearDrawing() } })
+            orientation = LinearLayout.VERTICAL
+            addView(prompt)
+            addView(palette)
+            addView(pad, LinearLayout.LayoutParams(-1, 340))
+            addView(Button(this@CurriculumLearningActivity).apply {
+                text = "चित्र साफ़ करें"
+                setOnClickListener { pad.clearDrawing() }
+            })
         }
         AlertDialog.Builder(this).setTitle("ड्रॉइंग टीचर")
-            .setView(ScrollView(this).apply { addView(controls) }).setPositiveButton("पूरा", null).show()
+            .setView(controls).setPositiveButton("पूरा", null).show()
     }
 
     private inner class LearningDrawingPad : View(this@CurriculumLearningActivity) {
-        private val strokes = mutableListOf<Path>()
+        private val strokes = mutableListOf<Pair<Path, Int>>()
         private var current = Path()
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFF38C8D4.toInt(); style = Paint.Style.STROKE; strokeWidth = 7f
@@ -442,16 +460,19 @@ class CurriculumLearningActivity : Activity() {
         }
         init { setBackgroundColor(0xFF102131.toInt()) }
         override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas); strokes.forEach { canvas.drawPath(it, paint) }; canvas.drawPath(current, paint)
+            super.onDraw(canvas)
+            strokes.forEach { (path, color) -> paint.color = color; canvas.drawPath(path, paint) }
+            canvas.drawPath(current, paint)
         }
         override fun onTouchEvent(event: MotionEvent): Boolean {
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> { current = Path().apply { moveTo(event.x, event.y) }; invalidate(); return true }
                 MotionEvent.ACTION_MOVE -> { current.lineTo(event.x, event.y); invalidate(); return true }
-                MotionEvent.ACTION_UP -> { current.lineTo(event.x, event.y); strokes.add(current); current = Path(); invalidate(); return true }
+                MotionEvent.ACTION_UP -> { current.lineTo(event.x, event.y); strokes.add(current to paint.color); current = Path(); invalidate(); return true }
             }
             return true
         }
+        fun setDrawingColor(color: Int) { paint.color = color }
         fun clearDrawing() { strokes.clear(); current.reset(); invalidate() }
     }
 
