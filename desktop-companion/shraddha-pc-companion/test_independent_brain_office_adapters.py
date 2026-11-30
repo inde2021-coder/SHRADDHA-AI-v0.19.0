@@ -19,7 +19,7 @@ class OfficeComStartupTests(unittest.TestCase):
         return pythoncom, win32com, client
 
     def test_dispatch_disables_alerts_and_office_macros_before_open(self):
-        app = types.SimpleNamespace(DisplayAlerts=True, AutomationSecurity=1, Quit=Mock())
+        app = types.SimpleNamespace(Visible=True, DisplayAlerts=True, AutomationSecurity=1, Quit=Mock())
         pythoncom, win32com, client = self._fake_modules(app)
         with patch.dict(sys.modules, {
             "pythoncom": pythoncom,
@@ -29,6 +29,7 @@ class OfficeComStartupTests(unittest.TestCase):
             returned_pythoncom, returned_app = office._start_com("Excel.Application")
         self.assertIs(returned_pythoncom, pythoncom)
         self.assertIs(returned_app, app)
+        self.assertFalse(app.Visible)
         self.assertEqual(app.DisplayAlerts, 0)
         self.assertEqual(app.AutomationSecurity, 3)
         pythoncom.CoInitialize.assert_called_once_with()
