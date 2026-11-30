@@ -133,6 +133,19 @@ class WindowsBrainWorkflowTests(unittest.TestCase):
         self.assertTrue(preview["resume_preview"]["safe_to_resume"])
         self.assertIsNone(preview["resume_preview"]["next_step"])
 
+    def test_paused_restart_requires_fresh_approval_before_dependent_dispatch(self):
+        self.workflow.submit(make_envelope(approvals=("AUTO", "ASK_BEFORE_EXECUTION")))
+        self.workflow.start("workflow-1")
+        self.workflow.record_result("workflow-1", "step-1", "Saved", "sha256=abc", True)
+
+        recovered = WindowsBrainWorkflow(self.store)
+        recovered.resume("workflow-1")
+        entry = WindowsBrainWorkflow._get(self.store.read(), "workflow-1")
+        self.assertIsNone(recovered.next_ready(entry))
+
+        approved = recovered.approve("workflow-1", {"step-2"}, explicit=True)
+        self.assertEqual(approved["ready_step"]["id"], "step-2")
+
     def test_confirmed_not_executed_step_requires_fresh_approval_after_recovery(self):
         self.workflow.submit(make_envelope(approvals=("ASK_BEFORE_EXECUTION", "ASK_BEFORE_EXECUTION")))
         self.workflow.approve("workflow-1", {"step-1", "step-2"}, explicit=True)
