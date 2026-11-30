@@ -178,6 +178,27 @@ class CommandExecutionJournalInstrumentedTest {
         assertEquals(CommandStepState.PENDING, retry.steps.single().state)
     }
 
+    @Test fun declinedApprovalCancelsUntouchedStepsAndAllowsSafeResubmission() {
+        val command = "Send the approved message after confirmation"
+        val first = requireNotNull(journal.createPlanIfNew(
+            command,
+            listOf(CommandTaskStep("step-1", "android_accessibility", "CLICK_TEXT"))
+        ))
+
+        assertTrue(journal.cancelPending(first.id))
+        assertEquals(
+            CommandStepState.SKIPPED,
+            requireNotNull(journal.get(first.id)).steps.single().state
+        )
+
+        val retry = requireNotNull(journal.createPlanIfNew(
+            command,
+            listOf(CommandTaskStep("step-1", "android_accessibility", "CLICK_TEXT"))
+        ))
+        assertNotEquals("A declined, undispatched command should be safely resubmittable.", first.id, retry.id)
+        assertEquals(CommandStepState.PENDING, retry.steps.single().state)
+    }
+
     @Test fun deduplicationDoesNotReuseAPlanWithDifferentActions() {
         val first = requireNotNull(plan())
         val incompatible = journal.createPlan(
