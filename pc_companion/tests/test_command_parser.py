@@ -20,6 +20,22 @@ class AndroidCommandParserTests(unittest.TestCase):
         self.assertEqual(parse_android_command("press ctrl+l"), {"kind": "key_press", "chord": "ctrl+l"})
         self.assertEqual(parse_android_command("दबाओ Enter"), {"kind": "key_press", "chord": "enter"})
 
+    def test_bounded_multi_step_command_plans(self):
+        from pc_companion.command_parser import parse_android_command_plan
+        self.assertEqual(
+            parse_android_command_plan("open Chrome then press ctrl+l then type example.com"),
+            [
+                {"kind": "open_app", "appName": "Chrome"},
+                {"kind": "key_press", "chord": "ctrl+l"},
+                {"kind": "type", "text": "example.com"},
+            ],
+        )
+        self.assertEqual(parse_android_command_plan("होम फिर स्क्रीन पढ़ो"),
+                         [{"kind": "home"}, {"kind": "ocr"}])
+        with self.assertRaises(ValueError):
+            parse_android_command_plan("home then home")
+        with self.assertRaises(ValueError):
+            parse_android_command_plan("home then back then home then back then home then home")
     def test_rejects_sensitive_and_unknown(self):
         for command in (
             "type my password 123", "type OTP 123456",
