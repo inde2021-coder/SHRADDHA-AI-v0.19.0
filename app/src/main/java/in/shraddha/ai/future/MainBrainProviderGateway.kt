@@ -53,6 +53,17 @@ object MainBrainProviderGateway {
 
     data class StreamingTextResult(val httpCode: Int, val text: String, val finishReason: String?)
 
+    private fun readBoundedSseLine(reader: BufferedReader, maxChars: Int = 256_000): String? {
+        val line = StringBuilder()
+        while (true) {
+            val next = reader.read()
+            if (next < 0) return if (line.isEmpty()) null else line.toString()
+            if (next == '\\n'.code) return line.toString()
+            if (next != '\\r'.code) line.append(next.toChar())
+            if (line.length > maxChars) throw java.io.IOException("Gemini stream event exceeded the safety limit.")
+        }
+    }
+
     /** Streaming Gemini generation used by Website Forge; API keys and endpoint policy stay here. */
     fun streamGemini(
         context: Context,
@@ -91,7 +102,7 @@ object MainBrainProviderGateway {
             val reader = BufferedReader(InputStreamReader(input, Charsets.UTF_8))
             val accumulated = StringBuilder()
             var finishReason: String? = null
-            var line: String? = reader.readLine()
+            var line: String? = readBoundedSseLine(reader)
             while (line != null) {
                 if (!OnlineAiConsent.isAllowed(context)) {
                     call.cancel()
@@ -111,7 +122,7 @@ object MainBrainProviderGateway {
                     }
                     SseParser.extractError(data)?.let { error(it) }
                 }
-                line = reader.readLine()
+                line = readBoundedSseLine(reader)
             }
             return StreamingTextResult(response.code, accumulated.toString(), finishReason)
         } }
