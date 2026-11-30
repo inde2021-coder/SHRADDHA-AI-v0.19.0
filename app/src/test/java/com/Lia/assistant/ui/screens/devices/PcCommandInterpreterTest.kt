@@ -50,6 +50,18 @@ class PcCommandInterpreterTest {
         assertEquals("Submit", PcCommandInterpreter.parse("बटन दबाओ Submit").getOrThrow().getString("text"))
     }
 
+    @Test fun parsesWindowsWorkspaceListReadAndCreateCommands() {
+        val list = PcCommandInterpreter.parse("list files in Downloads").getOrThrow()
+        assertEquals("workspace_list", list.getString("kind"))
+        assertEquals("Downloads", list.getString("path"))
+        val read = PcCommandInterpreter.parse("read document Documents/notes.txt").getOrThrow()
+        assertEquals("workspace_read", read.getString("kind"))
+        val create = PcCommandInterpreter.parse("create document Documents/new.txt content नमस्ते").getOrThrow()
+        assertEquals("workspace_create", create.getString("kind"))
+        assertEquals("नमस्ते", create.getString("content"))
+        assertFalse(PcCommandInterpreter.parse("read document ../secret.txt").isSuccess)
+    }
+
     @Test fun parsesApprovedWindowsFileAndFolderCommands() {
         val file = PcCommandInterpreter.parse("open file Reports/summary.pdf").getOrThrow()
         assertEquals("open_file", file.getString("kind"))
