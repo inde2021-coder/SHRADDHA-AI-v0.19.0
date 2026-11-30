@@ -366,6 +366,11 @@ class OfficeWorkflow:
                 if not isinstance(paragraph_index, int) or isinstance(paragraph_index, bool) or paragraph_index < 1 or not isinstance(style, str) or style not in {"Normal", "Title", "Subtitle", "Heading 1", "Heading 2", "Heading 3", "Quote", "Intense Quote", "List Bullet", "List Number"} or not isinstance(bold, bool) or not isinstance(italic, bool) or not isinstance(alignment, str) or alignment not in {"left", "center", "right", "justify"}:
                     raise ValueError("Word paragraph formatting options अमान्य हैं।")
                 step.update(paragraph_index=paragraph_index, style=style, bold=bold, italic=italic, alignment=alignment)
+            elif op == "docx_set_header_footer":
+                header, footer, alignment, bold, page_number = raw["header"], raw["footer"], raw["alignment"], raw["bold"], raw["include_page_number"]
+                if any(not isinstance(v, str) or len(v) > 500 for v in (header, footer)) or alignment not in {"left", "center", "right"} or not isinstance(bold, bool) or not isinstance(page_number, bool):
+                    raise ValueError("Word header/footer text, alignment या options अमान्य हैं।")
+                step.update(header=header, footer=footer, alignment=alignment, bold=bold, include_page_number=page_number)
             elif op == "docx_set_page_layout":
                 orientation, page_size = raw["orientation"], raw["page_size"]
                 margins = [raw[k] for k in ("margin_top", "margin_bottom", "margin_left", "margin_right")]
@@ -391,6 +396,11 @@ class OfficeWorkflow:
                 if any(not isinstance(row, list) or not 1 <= len(row) <= 30 or any(not isinstance(v, (str, int, float, bool, type(None))) or (isinstance(v, str) and len(v) > 10000) for v in row) for row in rows):
                     raise ValueError("Excel rows में 1–30 scalar values प्रति row दें।")
                 step.update(sheet=sheet, rows=rows)
+            elif op == "pptx_add_layout_slide":
+                layout_index, title, body = raw["layout_index"], raw["title"], raw["body"]
+                if not isinstance(layout_index, int) or isinstance(layout_index, bool) or not 0 <= layout_index <= 30 or not isinstance(title, str) or len(title) > 200 or not isinstance(body, str) or len(body) > 10000:
+                    raise ValueError("PowerPoint layout index/title/body अमान्य हैं।")
+                step.update(layout_index=layout_index, title=title, body=body)
             elif op == "pptx_create":
                 title, slides = raw["title"], raw["slides"]
                 if not isinstance(title, str) or not title.strip() or len(title) > 200 or not isinstance(slides, list) or not 1 <= len(slides) <= 20:
@@ -456,9 +466,13 @@ class OfficeWorkflow:
                 sheet, chart_type = raw["sheet"], raw["chart_type"]
                 data_range, categories_range, anchor, title = raw["data_range"], raw["categories_range"], raw["anchor"], raw["title"]
                 range_pattern = r"\$?[A-Z]{1,3}\$?[1-9][0-9]{0,6}:\$?[A-Z]{1,3}\$?[1-9][0-9]{0,6}"
-                if not isinstance(sheet, str) or not sheet or len(sheet) > 31 or not isinstance(chart_type, str) or chart_type not in {"bar", "line"} or not isinstance(data_range, str) or not re.fullmatch(range_pattern, data_range.upper()) or not isinstance(categories_range, str) or not re.fullmatch(range_pattern, categories_range.upper()) or not isinstance(anchor, str) or not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,6}", anchor.upper()) or not isinstance(title, str) or len(title) > 200:
+                if not isinstance(sheet, str) or not sheet or len(sheet) > 31 or not isinstance(chart_type, str) or chart_type not in {"bar", "line", "area", "pie", "doughnut", "scatter"} or not isinstance(data_range, str) or not re.fullmatch(range_pattern, data_range.upper()) or not isinstance(categories_range, str) or not re.fullmatch(range_pattern, categories_range.upper()) or not isinstance(anchor, str) or not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,6}", anchor.upper()) or not isinstance(title, str) or len(title) > 200:
                     raise ValueError("Excel chart type, range, anchor या title अमान्य है।")
-                step.update(sheet=sheet, chart_type=chart_type, data_range=data_range.upper(), categories_range=categories_range.upper(), anchor=anchor.upper(), title=title)
+                style, width, height = raw.get("style", 10), raw.get("width", 15), raw.get("height", 8)
+                legend, x_title, y_title = raw.get("legend_position", "r"), raw.get("x_axis_title", ""), raw.get("y_axis_title", "")
+                if not isinstance(style, int) or isinstance(style, bool) or not 1 <= style <= 48 or not isinstance(width, (int, float)) or not 5 <= width <= 40 or not isinstance(height, (int, float)) or not 5 <= height <= 30 or legend not in {"", "l", "r", "t", "b"} or not isinstance(x_title, str) or len(x_title) > 120 or not isinstance(y_title, str) or len(y_title) > 120:
+                    raise ValueError("Excel chart style, size, legend या axis titles अमान्य हैं।")
+                step.update(sheet=sheet, chart_type=chart_type, data_range=data_range.upper(), categories_range=categories_range.upper(), anchor=anchor.upper(), title=title, style=style, width=float(width), height=float(height), legend_position=legend, x_axis_title=x_title, y_axis_title=y_title)
             elif op == "xlsx_configure_sheet":
                 sheet = raw["sheet"]
                 freeze_panes = raw.get("freeze_panes", "")
@@ -749,9 +763,17 @@ class OfficeWorkflow:
                             elif op == "xlsx_append_row":
                                 sheet.append(step["values"])
                             elif op == "xlsx_add_chart":
-                                from openpyxl.chart import BarChart, LineChart, Reference
-                                chart = BarChart() if step["chart_type"] == "bar" else LineChart()
+                                from openpyxl.chart import BarChart, LineChart, AreaChart, PieChart, DoughnutChart, ScatterChart, Reference
+                                chart_class = {"bar": BarChart, "line": LineChart, "area": AreaChart, "pie": PieChart, "doughnut": DoughnutChart, "scatter": ScatterChart}[step["chart_type"]]
+                                chart = chart_class()
                                 chart.title = step["title"]
+                                chart.style = step["style"]; chart.width = step["width"]; chart.height = step["height"]
+                                if step["legend_position"] and chart.legend is not None:
+                                    chart.legend.position = step["legend_position"]
+                                if step["x_axis_title"] and hasattr(chart, "x_axis"):
+                                    chart.x_axis.title = step["x_axis_title"]
+                                if step["y_axis_title"] and hasattr(chart, "y_axis"):
+                                    chart.y_axis.title = step["y_axis_title"]
                                 chart.add_data(Reference(sheet, range_string=f"'{step['sheet']}'!{step['data_range']}"), titles_from_data=True)
                                 chart.set_categories(Reference(sheet, range_string=f"'{step['sheet']}'!{step['categories_range']}"))
                                 sheet.add_chart(chart, step["anchor"])
