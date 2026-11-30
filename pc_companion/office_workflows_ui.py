@@ -149,6 +149,8 @@ class OfficeWorkflowWindow:
                     messagebox.showerror("Office Recovery", "यह exact recovery ID इस PC पर उपलब्ध नहीं है।", parent=self.window)
                     return
             if not items:
+                if callable(self.on_recovery_preview):
+                    self.on_recovery_preview({"status": "empty"})
                 messagebox.showinfo("Office Recovery", "कोई interrupted workflow उपलब्ध नहीं है।", parent=self.window)
                 return
             dialog = tk.Toplevel(self.window)
