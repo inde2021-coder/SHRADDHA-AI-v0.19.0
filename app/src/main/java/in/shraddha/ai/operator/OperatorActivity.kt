@@ -401,7 +401,16 @@ class OperatorActivity : Activity() {
     }
 
     private fun runCouncilPlan(planned: List<PlannedOperatorAction>, goal: String) {
+        val independentGoal = planned.joinToString("; ") { action ->
+            action.step.action.name + " target=" + action.step.target + " value=" + action.step.value
+        }.take(3_000)
         Thread {
+            val independent = AndroidIndependentBrainRuntime.prepare(
+                this@OperatorActivity, independentGoal, "operator-manual-plan"
+            )
+            require(independent.decision.plan != null) {
+                independent.decision.response ?: "Independent Brain requires clarification before Operator planning."
+            }
             val engine = OperatorEngine(
                 emit = { event -> runOnUiThread {
                     val detail = event.snapshot?.let { "\\nApp: ${it.packageName} • UI: ${it.elements.size}" }.orEmpty()
