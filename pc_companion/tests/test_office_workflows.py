@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from docx import Document
@@ -15,11 +17,14 @@ class OfficeWorkflowTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.home = Path(self.temp.name)
+        self.local_app_data = patch.dict(os.environ, {"LOCALAPPDATA": str(self.home / "LocalAppData")})
+        self.local_app_data.start()
         for folder in ("Documents", "Downloads", "Desktop"):
             (self.home / folder).mkdir()
         self.workflow = OfficeWorkflow(self.home)
 
     def tearDown(self):
+        self.local_app_data.stop()
         self.temp.cleanup()
 
     def approve(self, steps):
@@ -295,16 +300,22 @@ class OfficeWorkflowTests(unittest.TestCase):
              "anchor": "D2", "title": "Monthly revenue", "style": 13, "width": 18, "height": 10,
              "legend_position": "b", "x_axis_title": "Month", "y_axis_title": "Revenue"},
         ])
-        book = load_workbook(self.home / "Documents/chart-final.xlsx")
+        import zipfile
+        output = self.home / "Documents/chart-final.xlsx"
+        book = load_workbook(output)
         try:
             chart = book["Sales"]._charts[0]
             self.assertEqual(chart.title.tx.rich.p[0].r[0].t, "Monthly revenue")
-            self.assertEqual(chart.style, 13)
+            # openpyxl writes chart style into chartSpace XML but does not expose
+            # that value on the reloaded ChartBase.style attribute.
             self.assertEqual(chart.width, 18)
             self.assertEqual(chart.height, 10)
             self.assertEqual(chart.legend.position, "b")
         finally:
             book.close()
+        with zipfile.ZipFile(output) as archive:
+            chart_xml = archive.read("xl/charts/chart1.xml").decode("utf-8")
+        self.assertIn('<style val="13"/>', chart_xml)
 
     def test_powerpoint_selectable_layout_slide(self):
         self.approve([
