@@ -788,15 +788,17 @@ class OfficeWorkflow:
             if index <= completed_steps:
                 continue
             op = step["op"]
-            destination = _path(Path(step["destination"]).relative_to(self.home).as_posix(), self.home, exists=False)
+            destination = None
+            source = None
+            created_output = op not in {"move", "rename"}
             journal["active_step"] = index
             journal["state"] = "running"
             journal["error"] = ""
             self._write_recovery(journal_path, journal)
             emit_progress("STEP_STARTED", "running", active_step=index)
-            source = resolve_execution_source(step["source"]) if "source" in step else None
-            created_output = op not in {"move", "rename"}
             try:
+                destination = _path(Path(step["destination"]).relative_to(self.home).as_posix(), self.home, exists=False)
+                source = resolve_execution_source(step["source"]) if "source" in step else None
                 if op == "copy":
                     shutil.copy2(source, destination)
                 elif op in {"move", "rename"}:
@@ -1110,12 +1112,12 @@ class OfficeWorkflow:
                 self._write_recovery(journal_path, journal)
                 emit_progress("STEP_RESULT", "running", active_step=None)
             except Exception as exc:
-                if created_output and destination.exists():
+                if created_output and destination is not None and destination.exists():
                     try:
                         destination.unlink()
                     except OSError:
                         pass
-                elif op in {"move", "rename"} and source is not None and destination.exists() and not source.exists():
+                elif op in {"move", "rename"} and source is not None and destination is not None and destination.exists() and not source.exists():
                     try:
                         destination.rename(source)
                     except OSError:
