@@ -196,6 +196,20 @@ object PcCommandInterpreter {
                 JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0/branches")
             lower in setOf("github actions खोलो", "actions खोलो", "open github actions", "workflow runs खोलो") ->
                 JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0/actions")
+            Regex("^(?:fill field|enter in field)\\s+(.+?)\\s+with\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val match = Regex("^(?:fill field|enter in field)\\s+(.+?)\\s+with\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!
+                val label = safeWorkflowText(match.groupValues[1])
+                val value = safeWorkflowText(match.groupValues[2])
+                require(label.length <= 100 && value.length <= 2000) { "Field label या value बहुत लंबा है।" }
+                JSONObject().put("kind", "browser_fill").put("label", label).put("value", value)
+            }
+            Regex("^फील्ड\\s+(.+?)\\s+में\\s+(.+?)\\s+भरो$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val match = Regex("^फील्ड\\s+(.+?)\\s+में\\s+(.+?)\\s+भरो$", RegexOption.IGNORE_CASE).find(command)!!
+                val label = safeWorkflowText(match.groupValues[1])
+                val value = safeWorkflowText(match.groupValues[2])
+                require(label.length <= 100 && value.length <= 2000) { "Field label या value बहुत लंबा है।" }
+                JSONObject().put("kind", "browser_fill").put("label", label).put("value", value)
+            }
             Regex("^(?:extract|find|निकालो|खोजकर निकालो)\\s+(price|date|contact|links|headings)(?:\\s+(?:from|on)\\s+(?:this\\s+)?page)?$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val topic = Regex("^(?:extract|find|निकालो|खोजकर निकालो)\\s+(price|date|contact|links|headings)(?:\\s+(?:from|on)\\s+(?:this\\s+)?page)?$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1].lowercase()
                 JSONObject().put("kind", "browser_extract").put("topics", org.json.JSONArray().put(topic))
