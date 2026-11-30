@@ -25,10 +25,11 @@ def _replace_paragraph_text_preserving_runs(paragraph, find: str, replacement: s
     if not find:
         return 0
     changed = 0
+    search_from = 0
     while True:
         runs = list(paragraph.runs)
         combined = "".join(run.text for run in runs)
-        start = combined.find(find)
+        start = combined.find(find, search_from)
         if start < 0:
             return changed
         end = start + len(find)
@@ -54,6 +55,9 @@ def _replace_paragraph_text_preserving_runs(paragraph, find: str, replacement: s
                 runs[index].text = ""
             runs[last].text = runs[last].text[last_offset:]
         changed += 1
+        # Skip inserted replacement text so find strings contained in replacement
+        # cannot cause an infinite loop; continue scanning the original suffix.
+        search_from = start + len(replacement)
 
 
 def _roots(home: Path) -> dict[str, Path]:
