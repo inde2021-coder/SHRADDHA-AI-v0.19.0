@@ -349,6 +349,23 @@ expected=Message sent
 ~~~
 
 ~~~text
+Instagram like one post
+url=https://www.instagram.com/p/POST_CODE/
+~~~
+
+~~~text
+Instagram comment on one post
+url=https://www.instagram.com/p/POST_CODE/
+text:
+A thoughtful comment from my account.
+~~~
+
+~~~text
+Instagram share one post to my story
+url=https://www.instagram.com/p/POST_CODE/
+~~~
+
+~~~text
 Windows file search
 path=Projects
 query=TODO
