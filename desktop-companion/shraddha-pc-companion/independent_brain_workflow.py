@@ -172,6 +172,21 @@ class WindowsBrainWorkflow:
             self.store.write(data)
             return self.snapshot(entry)
 
+    def resume_after_review(self, workflow_id: str, explicit: bool) -> dict[str, Any]:
+        if not explicit:
+            raise PermissionError("Explicit user confirmation is required")
+        with self.lock:
+            data = self.store.read(); entry = self._get(data, workflow_id)
+            if entry["status"] != "NEEDS_REVIEW" or entry["stop_requested"]:
+                raise RuntimeError("Workflow is not awaiting manual recovery")
+            if any(s["receipt"] is not None and s["receipt"]["status"] != "COMPLETED" for s in entry["steps"]):
+                raise RuntimeError("Every interrupted side effect must be reconciled before continuation")
+            entry["status"] = "COMPLETED" if all(
+                s["receipt"] and s["receipt"]["status"] == "COMPLETED" for s in entry["steps"]
+            ) else "RUNNING"
+            self.store.write(data)
+            return self.snapshot(entry)
+
     def recover_after_restart(self) -> None:
         with self.lock:
             data = self.store.read(); changed = False
