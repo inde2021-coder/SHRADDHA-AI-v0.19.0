@@ -62,7 +62,7 @@ def safe_progress_snapshot(payload: dict[str, Any]) -> dict[str, Any]:
                 raw_name = ""
             # Treat both Windows and POSIX separators as separators, regardless
             # of which platform receives the checkpoint.
-            file_name = raw_name.replace("\\\\", "/").rsplit("/", 1)[-1][:120]
+            file_name = raw_name.replace("\\", "/").rsplit("/", 1)[-1][:120]
             operation = item.get("operation", "")
             if not isinstance(operation, str):
                 operation = ""
