@@ -241,13 +241,15 @@ class PcCompanionApp:
                 from general_browser_ui import GeneralBrowserWindow
             self._general_browser_window = GeneralBrowserWindow(self.root, action.get("url", "https://github.com"))
             return "General Website Workspace opened and the HTTPS page reached DOM-ready."
-        if kind in {"browser_read", "browser_extract"}:
+        if kind in {"browser_read", "browser_extract", "browser_fill"}:
             window = getattr(self, "_general_browser_window", None)
             if window is None or not window.window.winfo_exists() or window.page is None:
                 raise RuntimeError("No active verified General Website Workspace. Open a website first.")
             page_json = window.read_current_page()
             if kind == "browser_read":
                 return page_json
+            if kind == "browser_fill":
+                return window.fill_exact_text_field(action["label"], action["value"])
             import json
             try:
                 from .web_page_reader import extract_page_facts
