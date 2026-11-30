@@ -88,8 +88,9 @@ class EncryptedIndependentBrainStore(context: Context) : TaskJournal, StepApprov
         }
     }
 
-    override fun isApproved(planId: String, stepId: String): Boolean =
+    override fun isApproved(planId: String, stepId: String): Boolean = synchronized(GLOBAL_LOCK) {
         runCatching { readApprovals(planId).contains(stepId) }.getOrDefault(false)
+    }
 
     override fun approve(planId: String, stepIds: Set<String>) = synchronized(GLOBAL_LOCK) {
         require(stepIds.isNotEmpty() && stepIds.size <= 100)
