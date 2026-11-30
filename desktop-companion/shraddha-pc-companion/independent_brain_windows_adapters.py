@@ -288,6 +288,21 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
                 title = page.title()[:200]
                 if sensitive.search(title) or sensitive.search(page.url):
                     raise PermissionError("Browser automation is blocked on sign-in, payment or credential pages")
+                if operation == "instagram_like":
+                    parsed = urlparse(page.url)
+                    if parsed.hostname not in {"instagram.com", "www.instagram.com"} or not re.fullmatch(r"/(?:p|reel)/[A-Za-z0-9_-]+/?", parsed.path):
+                        raise PermissionError("Like is limited to one explicitly supplied Instagram post/reel URL")
+                    like_button = page.get_by_role("button", name="Like", exact=True)
+                    unlike_button = page.get_by_role("button", name="Unlike", exact=True)
+                    if unlike_button.count() == 1 and like_button.count() == 0:
+                        return AdapterResult("Instagram post was already liked; no toggle was performed",
+                                             f"url={page.url[:500]}; state=already_liked", True)
+                    if like_button.count() != 1 or unlike_button.count() != 0:
+                        raise RuntimeError("Could not identify one unambiguous Like control; no action was taken")
+                    like_button.click(timeout=10000)
+                    unlike_button.wait_for(state="visible", timeout=10000)
+                    return AdapterResult("Instagram post liked through the visible authenticated Edge UI",
+                                         f"url={page.url[:500]}; state=Unlike_visible", True)
                 target = fields.get("target", "")
                 if operation == "read":
                     body = page.locator("body").inner_text(timeout=10000)[:12000]
@@ -407,6 +422,7 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
                 browser.close()
 
     dispatcher.register("browser.open_url", open_url)
+    dispatcher.register("instagram.like_post", lambda step: browser_action(step, "instagram_like"))
     dispatcher.register("browser.login_setup", browser_login_setup)
     dispatcher.register("browser.read_page", lambda step: browser_action(step, "read"))
     dispatcher.register("browser.click_text", lambda step: browser_action(step, "click"))
