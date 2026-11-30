@@ -5,6 +5,7 @@ no shell/eval fallback and no automatic retry after an uncertain external outcom
 """
 from __future__ import annotations
 from dataclasses import dataclass
+import threading
 from typing import Callable, Mapping
 from independent_brain_workflow import WindowsBrainWorkflow
 
@@ -24,6 +25,7 @@ class WindowsCapabilityDispatcher:
     def __init__(self, workflow: WindowsBrainWorkflow):
         self.workflow = workflow
         self._handlers: dict[str, CapabilityHandler] = {}
+        self._dispatch_lock = threading.Lock()
 
     def register(self, capability: str, handler: CapabilityHandler) -> None:
         if not capability or len(capability) > 100:
@@ -38,6 +40,12 @@ class WindowsCapabilityDispatcher:
         return tuple(sorted(self._handlers))
 
     def dispatch_one(self, workflow_id: str, exact_step_id: str, explicit_local_confirmation: bool) -> dict[str, object]:
+        # Serialize side effects in this process: two concurrent requests cannot both
+        # observe the same ready step and execute it twice.
+        with self._dispatch_lock:
+            return self._dispatch_one_locked(workflow_id, exact_step_id, explicit_local_confirmation)
+
+    def _dispatch_one_locked(self, workflow_id: str, exact_step_id: str, explicit_local_confirmation: bool) -> dict[str, object]:
         if not explicit_local_confirmation:
             raise PermissionError("Local Windows confirmation is required before dispatch")
         data = self.workflow.store.read()
