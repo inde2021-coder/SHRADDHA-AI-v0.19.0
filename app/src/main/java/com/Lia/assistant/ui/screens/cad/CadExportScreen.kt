@@ -218,7 +218,14 @@ fun CadExportScreen(navController: NavController) {
                         CadProjectCodec.decode(raw).getOrThrow()
                     }
                 }
-                result.onSuccess { undo.clear(); mesh = it; modelName = it.name; status = "CAD project loaded: ${it.vertices.size} vertices, ${it.triangles.size} triangles." }
+                result.onSuccess {
+                    undo.clear(); mesh = it; modelName = it.name
+                    sceneObjects.clear()
+                    val id = "object${objectCounter++}"
+                    sceneObjects.add(CadSceneObject(id, it.name.ifBlank { "Imported Model" }, it))
+                    selectedObjectId = id
+                    status = "CAD project loaded as a scene object: ${it.vertices.size} vertices, ${it.triangles.size} triangles."
+                }
                     .onFailure { status = "CAD project load failed: ${it.localizedMessage ?: "invalid project"}" }
                 busy = false
             }
@@ -267,7 +274,14 @@ fun CadExportScreen(navController: NavController) {
                         Cad3dExport.parseObj(source, "Imported Model").getOrThrow()
                     }
                 }
-                result.onSuccess { undo.clear(); mesh = it; status = "Imported ${it.vertices.size} vertices and ${it.triangles.size} triangles." }
+                result.onSuccess {
+                    undo.clear(); mesh = it
+                    val id = "object${objectCounter++}"
+                    sceneObjects.add(CadSceneObject(id, it.name.ifBlank { "Imported Model" }, it))
+                    selectedObjectId = id
+                    modelName = it.name
+                    status = "Imported as ${sceneObjects.size == 1 && id == "object1"}. Object: ${it.vertices.size} vertices and ${it.triangles.size} triangles."
+                }
                     .onFailure { status = "Import failed: ${it.localizedMessage ?: "Invalid OBJ file"}" }
                 busy = false
             }
