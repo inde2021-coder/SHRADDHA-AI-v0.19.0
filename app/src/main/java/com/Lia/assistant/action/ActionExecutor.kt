@@ -327,8 +327,10 @@ object ActionExecutor {
                             } else if (op == "fill") {
                                 val label = step.optString("label")
                                 val value = step.optString("value")
+                                val sensitiveText = Regex("(?i)(password|passcode|otp|one.?time|pin|cvv|cvc|captcha|verification|security.?code|secret.?key|recovery.?phrase)|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन")
                                 if (label.isBlank() || label.length > 160 || value.length > 2000 ||
-                                    Regex("(?i)(password|passcode|otp|one.?time|pin|cvv|cvc|captcha|verification|security.?code|secret.?key|recovery.?phrase)|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन").containsMatchIn(label) ||
+                                    sensitiveText.containsMatchIn(label) || sensitiveText.containsMatchIn(value) ||
+                                    Regex("(?<![0-9])(?:[0-9][ -]?){5,}(?![0-9])").containsMatchIn(value) ||
                                     value.any { it.code < 32 && it != '\\t' && it != '\\n' }) {
                                     return result.put("status", "error").put("message", "Sensitive label या invalid browser field value रोकी गई।")
                                 }
