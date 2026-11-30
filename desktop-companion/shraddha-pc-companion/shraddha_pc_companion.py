@@ -23,8 +23,10 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from independent_brain_protocol import BrainEnvelope
 from independent_brain_workflow import DpapiStore, WindowsBrainWorkflow
+from independent_brain_dispatch import WindowsCapabilityDispatcher
 
 _BRAIN_WORKFLOW = None
+_BRAIN_DISPATCHER = None
 
 def get_brain_workflow():
     """Open the DPAPI-protected workflow journal lazily, only for Brain handoffs."""
@@ -34,6 +36,13 @@ def get_brain_workflow():
         journal_path = local_root / "ShraddhaAI" / "independent_brain.dpapi"
         _BRAIN_WORKFLOW = WindowsBrainWorkflow(DpapiStore(journal_path))
     return _BRAIN_WORKFLOW
+
+def get_brain_dispatcher():
+    """Create a typed adapter registry; no capability is executable until explicitly registered."""
+    global _BRAIN_DISPATCHER
+    if _BRAIN_DISPATCHER is None:
+        _BRAIN_DISPATCHER = WindowsCapabilityDispatcher(get_brain_workflow())
+    return _BRAIN_DISPATCHER
 
 SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure", re.I)
 SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "file_list", "file_read", "file_search", "file_write", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search"}
@@ -1515,8 +1524,30 @@ async def run_once(args) -> None:
                                         workflow_status = str(snapshot.get("status", "RUNNING"))
                             ready = snapshot.get("ready_step")
                             if ready:
-                                workflow_note = "Plan journaled. Next typed step is ready for a separately approved Windows Operator adapter; no action was executed."
-                                print("Shraddha Independent Brain ready step:", ready.get("id"), ready.get("capability"))
+                                dispatcher = get_brain_dispatcher()
+                                capability = str(ready.get("capability", ""))
+                                if capability not in dispatcher.available_capabilities():
+                                    workflow_note = (
+                                        "Plan journaled, but no typed Windows adapter is registered for "
+                                        + capability + ". No action was executed."
+                                    )
+                                    print("Shraddha Independent Brain adapter unavailable:", capability)
+                                else:
+                                    dispatch_ok = await asyncio.to_thread(
+                                        confirm,
+                                        "A typed Windows adapter is available for this exact step:\\n"
+                                        + str(ready.get("instruction", ""))[:1200]
+                                        + "\\n\\nExecute this one step now? Its outcome will be recorded and verified."
+                                    )
+                                    if dispatch_ok:
+                                        result = await asyncio.to_thread(
+                                            dispatcher.dispatch_one, envelope.request_id,
+                                            str(ready.get("id", "")), True
+                                        )
+                                        workflow_status = str(result.get("status", workflow_status))
+                                        workflow_note = str(result.get("message", "One typed step was dispatched; inspect its recorded result."))[:500]
+                                    else:
+                                        workflow_note = "Local user declined this step. No action was executed."
                             else:
                                 workflow_note = "Plan journaled with status " + workflow_status + ". No Windows action was executed."
                         except Exception as exc:
