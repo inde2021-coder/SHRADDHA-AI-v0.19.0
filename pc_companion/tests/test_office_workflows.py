@@ -90,7 +90,7 @@ class OfficeWorkflowTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.workflow.preview([
                 {"op": "docx_create", "destination": f"Documents/out-{i}.docx", "title": "x", "paragraphs": []}
-                for i in range(13)
+                for i in range(31)
             ])
 
     def test_expired_approval_cannot_write_a_document(self):
