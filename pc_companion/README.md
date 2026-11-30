@@ -141,3 +141,9 @@ The Windows GitHub Actions workflow builds and publishes the EXE as a separate a
 
 
 CI verification is run on the work branch for the companion's protocol/action unit tests and Windows executable packaging; this does not replace paired physical-device testing.
+
+## Android Office recovery picker and bounded resume preview
+
+The paired Android voice command `office workflow recoveries` opens the Windows recovery picker after the existing local Windows consent gate. The recovery list and full resume plan stay on Windows. After the Windows user selects a recovery and the local preview is prepared, the companion may send Android a separately encrypted, bounded metadata summary: recovery identifier, state, completed/total/remaining step counts, next operation, and whether manual inspection is required.
+
+The preview contract explicitly excludes document contents, source/output paths, error text, approval tokens and workflow plan JSON. Android validates the matching action ID and paired peer before displaying the summary. The preview is informational only: execution remains disabled until the Windows user separately approves the exact resume plan. If a step was interrupted in flight, manual inspection and explicit retry confirmation remain required. A disconnect is an uncertain outcome; Android does not automatically resend the request.
