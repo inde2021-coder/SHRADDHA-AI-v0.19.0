@@ -1,0 +1,150 @@
+"""State-machine regression tests for Windows workflow chaining and recovery."""
+from __future__ import annotations
+
+import hashlib
+import unittest
+
+from independent_brain_protocol import BrainEnvelope, BrainStep
+from independent_brain_workflow import WindowsBrainWorkflow
+
+
+class MemoryStore:
+    """In-memory stand-in for DPAPI storage; workflow behavior stays platform-neutral."""
+
+    def __init__(self):
+        self.data = {"schema": 1, "workflows": {}}
+
+    def read(self):
+        import copy
+        return copy.deepcopy(self.data)
+
+    def write(self, data):
+        import copy
+        self.data = copy.deepcopy(data)
+
+
+def make_envelope(request_id="workflow-1", approvals=("AUTO", "AUTO")):
+    steps = []
+    previous = ()
+    for index, approval in enumerate(approvals, start=1):
+        step_id = f"step-{index}"
+        steps.append(BrainStep(
+            id=step_id,
+            capability="office.word.write" if index == 1 else "office.word.read",
+            instruction=f"path=doc-{index}.docx",
+            depends_on=previous,
+            risk="LOW",
+            approval=approval,
+            expected_outcome="Saved output is available to the next step",
+            idempotency_key=hashlib.sha256(f"{request_id}:{index}".encode()).hexdigest(),
+        ))
+        previous = (step_id,)
+    return BrainEnvelope(
+        request_id=request_id,
+        conversation_id="conversation-1",
+        source_platform="ANDROID",
+        locale="hi-IN",
+        goal="Create a document and verify its saved output",
+        intent="OFFICE_WORKFLOW",
+        steps=tuple(steps),
+        requires_clarification=False,
+        clarification=None,
+        approval_required=any(value != "AUTO" for value in approvals),
+        created_at_epoch_ms=1,
+    )
+
+
+class WindowsBrainWorkflowTests(unittest.TestCase):
+    def setUp(self):
+        self.store = MemoryStore()
+        self.workflow = WindowsBrainWorkflow(self.store)
+
+    def test_chained_step_is_not_ready_until_dependency_receipt_is_verified(self):
+        self.workflow.submit(make_envelope())
+        self.workflow.start("workflow-1")
+
+        ready = self.workflow.next_ready(self.workflow._get(self.store.read(), "workflow-1"))
+        self.assertEqual(ready["id"], "step-1")
+
+        self.workflow.record_result("workflow-1", "step-1", "Saved", "sha256=abc", True)
+        ready = self.workflow.next_ready(self.workflow._get(self.store.read(), "workflow-1"))
+        self.assertEqual(ready["id"], "step-2")
+
+    def test_unverified_result_enters_review_and_blocks_dependent_step(self):
+        self.workflow.submit(make_envelope())
+        self.workflow.start("workflow-1")
+        snapshot = self.workflow.record_result("workflow-1", "step-1", "Uncertain", "", False)
+
+        self.assertEqual(snapshot["status"], "NEEDS_REVIEW")
+        self.assertEqual(snapshot["review_steps"], ["step-1"])
+        self.assertIsNone(snapshot["ready_step"])
+
+    def test_restart_marks_only_potentially_in_flight_step_and_revokes_later_approvals(self):
+        self.workflow.submit(make_envelope(approvals=("AUTO", "ASK_BEFORE_EXECUTION")))
+        self.workflow.start("workflow-1")
+        self.workflow.approve("workflow-1", {"step-2"}, explicit=True)
+
+        recovered = WindowsBrainWorkflow(self.store).snapshot(
+            WindowsBrainWorkflow._get(self.store.read(), "workflow-1")
+        )
+        self.assertEqual(recovered["status"], "NEEDS_REVIEW")
+        self.assertEqual(recovered["review_steps"], ["step-1"])
+        self.assertEqual(recovered["pending_approval"], ["step-2"])
+
+    def test_confirmed_not_executed_step_requires_fresh_approval_after_recovery(self):
+        self.workflow.submit(make_envelope(approvals=("ASK_BEFORE_EXECUTION", "AUTO")))
+        self.workflow.start("workflow-1")
+        self.workflow.approve("workflow-1", {"step-1"}, explicit=True)
+        self.workflow.record_result("workflow-1", "step-1", "Interrupted", "", False)
+
+        self.workflow.reconcile_interrupted(
+            "workflow-1", "step-1", False,
+            "Inspected destination; no document change exists.", explicit=True,
+        )
+        snapshot = self.workflow.resume_after_review("workflow-1", explicit=True)
+
+        self.assertEqual(snapshot["status"], "RUNNING")
+        self.assertEqual(snapshot["pending_approval"], ["step-1"])
+        self.assertIsNone(snapshot["ready_step"])
+
+    def test_confirmed_completed_interrupted_step_is_never_replayed(self):
+        self.workflow.submit(make_envelope())
+        self.workflow.start("workflow-1")
+        self.workflow.record_result("workflow-1", "step-1", "Interrupted", "", False)
+        self.workflow.reconcile_interrupted(
+            "workflow-1", "step-1", True,
+            "Inspected output file and verified expected content.", explicit=True,
+        )
+        snapshot = self.workflow.resume_after_review("workflow-1", explicit=True)
+
+        self.assertEqual(snapshot["status"], "RUNNING")
+        self.assertEqual(snapshot["ready_step"]["id"], "step-2")
+        self.assertEqual(
+            [item["step_id"] for item in snapshot["step_results"]],
+            ["step-1"],
+        )
+
+    def test_resume_refuses_to_continue_while_any_uncertain_step_remains(self):
+        self.workflow.submit(make_envelope())
+        self.workflow.start("workflow-1")
+        self.workflow.record_result("workflow-1", "step-1", "Interrupted", "", False)
+
+        with self.assertRaises(RuntimeError):
+            self.workflow.resume_after_review("workflow-1", explicit=True)
+
+    def test_cancelled_workflow_cannot_be_reconciled_or_resumed(self):
+        self.workflow.submit(make_envelope())
+        self.workflow.start("workflow-1")
+        self.workflow.record_result("workflow-1", "step-1", "Interrupted", "", False)
+        self.workflow.stop("workflow-1")
+
+        with self.assertRaises(RuntimeError):
+            self.workflow.reconcile_interrupted(
+                "workflow-1", "step-1", False, "No side effect observed.", explicit=True
+            )
+        with self.assertRaises(RuntimeError):
+            self.workflow.resume_after_review("workflow-1", explicit=True)
+
+
+if __name__ == "__main__":
+    unittest.main()
