@@ -107,6 +107,7 @@ class PcCompanionApp:
         self.e2e_lock = threading.RLock()
         self.seen_remote_actions = {}
         self.pending_remote_plans = {}
+        self.active_remote_plan_peers = {}
         self.seen_translation_requests = {}
         self.translation_runtime = None
         self.translation_runtime_lock = threading.Lock()
@@ -894,7 +895,11 @@ class PcCompanionApp:
         except ValueError as exc:
             self.status_var.set(str(exc))
             return
+        if peer_id in self.active_remote_plan_peers:
+            self.status_var.set("A workflow is already active for this Android device. Wait for it to finish before starting another.")
+            return
         plan_state = {"actions": actions, "next_index": 0, "total": len(actions), "peer_id": peer_id}
+        self.active_remote_plan_peers[peer_id] = plan_state
         self._send_next_remote_plan_step(plan_state)
 
     def _send_next_remote_plan_step(self, plan_state):
@@ -908,6 +913,7 @@ class PcCompanionApp:
         sent = self._send_e2e_message(peer_id, "remote_action", action, action_id, action["kind"])
         if not sent:
             self.pending_remote_plans.pop(action_id, None)
+            self.active_remote_plan_peers.pop(peer_id, None)
             self.status_var.set("Could not send workflow step. Remaining steps were stopped.")
             return
         self.status_var.set(
@@ -941,11 +947,13 @@ class PcCompanionApp:
                         self._send_next_remote_plan_step(plan_state)
                     else:
                         self.status_var.set(f"Workflow completed: {plan_state['total']} steps reported successful.")
+                        self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
                 else:
                     self.status_var.set(
                         f"Workflow stopped at step {plan_state['next_index'] + 1}/{plan_state['total']}: "
                         f"{result['result'][:180]}. No later steps were sent."
                     )
+                    self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
             else:
                 self.status_var.set(f"Android {action_kind}: {outcome} — {result['result'][:220]}")        except Exception as exc:
             self.status_var.set(f"Could not verify Android action result: {str(exc)[:120]}")
@@ -1559,6 +1567,9 @@ class PcCompanionApp:
         except Exception as exc:
             message = f"Action failed: {str(exc)[:160]}"
             self.status_var.set(message)
+            plan_state = self.pending_remote_plans.pop(action_id, None) if action_id else None
+            if plan_state is not None:
+                self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
             if peer_id and action_id:
                 uncertain = remote_action_requires_uncertain_recovery(
                     action.get("kind"), action.get("operation")
