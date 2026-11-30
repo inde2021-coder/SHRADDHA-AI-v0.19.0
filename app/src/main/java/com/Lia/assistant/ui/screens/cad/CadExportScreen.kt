@@ -462,7 +462,7 @@ fun CadExportScreen(navController: NavController) {
                     }
                 }
                 sceneObjects.firstOrNull { it.id == selectedObjectId }?.let { active ->
-                    Divider()
+                    HorizontalDivider()
                     Text("Selected object transform", style = MaterialTheme.typography.titleSmall)
                     Text("Position")
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
