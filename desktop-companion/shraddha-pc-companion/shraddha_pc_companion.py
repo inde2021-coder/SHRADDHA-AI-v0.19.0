@@ -21,6 +21,19 @@ from pathlib import Path
 import urllib.request
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
+from independent_brain_protocol import BrainEnvelope
+from independent_brain_workflow import DpapiStore, WindowsBrainWorkflow
+
+_BRAIN_WORKFLOW = None
+
+def get_brain_workflow():
+    """Open the DPAPI-protected workflow journal lazily, only for Brain handoffs."""
+    global _BRAIN_WORKFLOW
+    if _BRAIN_WORKFLOW is None:
+        local_root = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
+        journal_path = local_root / "ShraddhaAI" / "independent_brain.dpapi"
+        _BRAIN_WORKFLOW = WindowsBrainWorkflow(DpapiStore(journal_path))
+    return _BRAIN_WORKFLOW
 
 SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure", re.I)
 SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "file_list", "file_read", "file_search", "file_write", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search"}
@@ -1473,12 +1486,49 @@ async def run_once(args) -> None:
                                f"{task['title'][:120]}\\n{task['description'][:3000]}\\n" +
                                "\\n".join(f"{i + 1}. {step}" for i, step in enumerate(steps)))
                     accepted = await asyncio.to_thread(confirm, summary + "\\n\\nAccept this task handoff? No task will execute automatically.")
+                    workflow_status = "NOT_PROVIDED"
+                    workflow_note = "Reviewed and accepted" if accepted else "Declined by PC user"
+                    brain_envelope = task.get("brainEnvelope")
+                    if accepted and brain_envelope is not None:
+                        try:
+                            envelope = BrainEnvelope.from_dict(brain_envelope)
+                            if envelope.source_platform != "ANDROID":
+                                raise ValueError("Only authenticated Android-origin Brain plans are accepted here")
+                            workflow = get_brain_workflow()
+                            snapshot = workflow.submit(envelope)
+                            workflow_status = str(snapshot.get("status", "UNKNOWN"))
+                            if workflow_status == "PLANNED":
+                                start_ok = await asyncio.to_thread(
+                                    confirm, "Independent Brain plan received. Start its guarded workflow journal? No action executes from this confirmation."
+                                )
+                                if start_ok:
+                                    snapshot = workflow.start(envelope.request_id)
+                                    workflow_status = str(snapshot.get("status", "RUNNING"))
+                            if workflow_status == "WAITING_APPROVAL":
+                                pending = snapshot.get("pending_approval", [])
+                                if pending:
+                                    approve_ok = await asyncio.to_thread(
+                                        confirm, "Approve these exact Windows workflow steps?\\n" + "\\n".join(pending) + "\\nApproval only unlocks the next typed step; it does not execute it."
+                                    )
+                                    if approve_ok:
+                                        snapshot = workflow.approve(envelope.request_id, set(pending), explicit=True)
+                                        workflow_status = str(snapshot.get("status", "RUNNING"))
+                            ready = snapshot.get("ready_step")
+                            if ready:
+                                workflow_note = "Plan journaled. Next typed step is ready for a separately approved Windows Operator adapter; no action was executed."
+                                print("Shraddha Independent Brain ready step:", ready.get("id"), ready.get("capability"))
+                            else:
+                                workflow_note = "Plan journaled with status " + workflow_status + ". No Windows action was executed."
+                        except Exception as exc:
+                            workflow_status = "BLOCKED"
+                            workflow_note = "Independent Brain handoff rejected: " + str(exc)[:240]
+                            print(workflow_note)
                     await send_e2e_message(
                         ws, peer_keys, session_id, device_id, sender_id,
                         "task_handoff_response", task_id,
-                        {"accepted": bool(accepted), "note": "Reviewed and accepted" if accepted else "Declined by PC user"}
+                        {"accepted": bool(accepted), "note": workflow_note, "workflowStatus": workflow_status}
                     )
-                    print("Task handoff", "accepted" if accepted else "declined", "by local PC user.")
+                    print("Task handoff", "accepted" if accepted else "declined", "by local PC user.", workflow_status)
                 elif kind == "task_handoff_response":
                     if not encrypted_transport:
                         print("Blocked plaintext task handoff response; E2E encryption is mandatory.")
