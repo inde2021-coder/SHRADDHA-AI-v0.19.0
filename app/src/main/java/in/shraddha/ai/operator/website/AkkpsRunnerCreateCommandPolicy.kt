@@ -4,7 +4,7 @@ import java.text.Normalizer
 import java.util.Locale
 
 internal object AkkpsRunnerCreateCommandPolicy {
-    private val createPrefixes = listOf("create", "new", "add", "register", "नया", "नई", "जोड़ो", "जोड़ें", "बनाएं", "बनाओ", "पंजीकरण")
+    private val createPrefixes = listOf("create", "new", "add", "register", "create karo", "add karo", "banao", "bana do", "jodo", "jod do", "naya", "nayi", "नया", "नई", "जोड़ो", "जोड़ें", "बनाएं", "बनाओ", "पंजीकरण")
     private val moduleAliases = mapOf(
         AkkpsRunnerModule.FARMERS to listOf("farmer", "farmers", "kisan", "किसान", "किसानों"),
         AkkpsRunnerModule.PLOTS to listOf("plot", "plots", "land", "khet", "खेत", "प्लॉट", "खसरा"),
