@@ -104,6 +104,7 @@ fun DeviceCenterScreen(navController: NavController) {
     var taskSteps by remember { mutableStateOf("") }
     var brainHandoffBusy by remember { mutableStateOf(false) }
     var activeBrainWorkflowId by remember { mutableStateOf("") }
+    var activeBrainWorkflowPeerId by remember { mutableStateOf("") }
     var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
 
     DisposableEffect(context) {
@@ -175,6 +176,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     }
                     "task_handoff_response" -> {
                         activeBrainWorkflowId = message.optString("workflowId").take(80)
+                        activeBrainWorkflowPeerId = message.optString("fromDeviceId").take(80)
                         status = if (message.optBoolean("accepted")) {
                             "Paired device ने task handoff स्वीकार किया: " + message.optString("note").take(300) +
                                 " • workflow: " + message.optString("workflowStatus", "reviewed")
@@ -489,7 +491,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text("Android Independent Brain plan E2E encrypted होकर paired Windows PC तक जाएगा। PC DPAPI journal में सुरक्षित करेगा, dependencies और approvals जाँचेगा; कोई command अपने-आप execute नहीं होगी।", color = colors.textSecondary, fontSize = 10.sp)
-                if (activeBrainWorkflowId.isNotBlank()) {
+                if (activeBrainWorkflowId.isNotBlank() && activeBrainWorkflowPeerId == peer.id) {
                     Text("WINDOWS WORKFLOW • " + activeBrainWorkflowId.take(16), color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         NovaButton(
