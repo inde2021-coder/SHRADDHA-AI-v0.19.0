@@ -251,6 +251,18 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
         return AdapterResult("Manual sign-in session closed; browser profile cookies persisted",
                              f"host={urlparse(url).hostname}; profile={profile}; no credentials were read by Shraddha", True)
 
+    def expected_visible(page, expected: str) -> bool:
+        if not expected:
+            return False
+        try:
+            locator = page.get_by_text(expected, exact=False)
+            if locator.count() < 1:
+                return False
+            locator.first.wait_for(state="visible", timeout=10000)
+            return True
+        except Exception:
+            return False
+
     def browser_action(step: Mapping[str, object], operation: str) -> AdapterResult:
         fields = _fields(str(step.get("instruction", "")))
         url = validated_url(fields)
@@ -285,7 +297,7 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
                         raise ValueError("Exact visible text must resolve to one unique element")
                     locator.click(timeout=10000)
                     expected = str(step.get("expected_outcome", "")).strip()
-                    confirmed = bool(expected) and page.get_by_text(expected, exact=False).count() > 0
+                    confirmed = expected_visible(page, expected)
                     evidence = f"url={page.url[:500]}; target={target}; expected_outcome={expected[:300]}; observed={confirmed}"
                     return AdapterResult("Clicked one exact visible browser text target",
                                          evidence, confirmed)
