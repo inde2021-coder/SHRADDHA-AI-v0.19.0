@@ -1,0 +1,173 @@
+"""DPAPI-backed, fail-closed task journal for the Shraddha Windows companion."""
+from __future__ import annotations
+import json
+import os
+import tempfile
+import threading
+from pathlib import Path
+from typing import Any
+from independent_brain_protocol import BrainEnvelope
+
+class DpapiStore:
+    def __init__(self, path: str | Path):
+        if os.name != "nt":
+            raise RuntimeError("Windows DPAPI unavailable; refusing plaintext workflow storage")
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.lock = threading.RLock()
+
+    @staticmethod
+    def crypt(data: bytes, protect: bool) -> bytes:
+        import ctypes
+        from ctypes import wintypes
+        class Blob(ctypes.Structure):
+            _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_byte))]
+        crypt32, kernel32 = ctypes.windll.crypt32, ctypes.windll.kernel32
+        source_buffer = ctypes.create_string_buffer(data)
+        source = Blob(len(data), ctypes.cast(source_buffer, ctypes.POINTER(ctypes.c_byte)))
+        output = Blob()
+        if protect:
+            ok = crypt32.CryptProtectData(ctypes.byref(source), "Shraddha Brain", None, None, None, 0, ctypes.byref(output))
+        else:
+            ok = crypt32.CryptUnprotectData(ctypes.byref(source), None, None, None, None, 0, ctypes.byref(output))
+        if not ok:
+            raise OSError("Windows DPAPI operation failed")
+        try:
+            return ctypes.string_at(output.pbData, output.cbData)
+        finally:
+            kernel32.LocalFree(output.pbData)
+
+    def read(self) -> dict[str, Any]:
+        with self.lock:
+            if not self.path.exists():
+                return {"schema": 1, "workflows": {}}
+            clear = self.crypt(self.path.read_bytes(), False)
+            data = json.loads(clear.decode("utf-8"))
+            if data.get("schema") != 1 or not isinstance(data.get("workflows"), dict):
+                raise ValueError("Encrypted brain journal schema mismatch")
+            return data
+
+    def write(self, data: dict[str, Any]) -> None:
+        encrypted = self.crypt(json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), True)
+        with self.lock:
+            fd, tmp = tempfile.mkstemp(prefix="shraddha-brain-", dir=str(self.path.parent))
+            try:
+                with os.fdopen(fd, "wb") as stream:
+                    stream.write(encrypted); stream.flush(); os.fsync(stream.fileno())
+                os.replace(tmp, self.path)
+            finally:
+                if os.path.exists(tmp):
+                    os.unlink(tmp)
+
+class WindowsBrainWorkflow:
+    def __init__(self, store: DpapiStore):
+        self.store, self.lock = store, threading.RLock()
+        self.recover_after_restart()
+
+    def submit(self, envelope: BrainEnvelope) -> dict[str, Any]:
+        envelope.validate()
+        if envelope.requires_clarification:
+            return {"status": "NEEDS_CLARIFICATION", "question": envelope.clarification}
+        with self.lock:
+            data = self.store.read()
+            saved = data["workflows"]
+            if envelope.request_id in saved:
+                return self.snapshot(saved[envelope.request_id])
+            keys = {s.idempotency_key for s in envelope.steps}
+            for old in saved.values():
+                if keys.intersection(s["idempotency_key"] for s in old["steps"]):
+                    return {"status": "DUPLICATE_BLOCKED"}
+            entry = {"request_id": envelope.request_id,
+                "status": "WAITING_APPROVAL" if envelope.approval_required else "PLANNED",
+                "goal": envelope.goal, "stop_requested": False,
+                "steps": [{"id": s.id, "capability": s.capability, "instruction": s.instruction,
+                    "depends_on": list(s.depends_on), "risk": s.risk, "approval": s.approval,
+                    "expected_outcome": s.expected_outcome, "idempotency_key": s.idempotency_key,
+                    "approved": False, "receipt": None} for s in envelope.steps]}
+            saved[envelope.request_id] = entry
+            self.store.write(data)
+            return self.snapshot(entry)
+
+    def start(self, workflow_id: str) -> dict[str, Any]:
+        return self._transition(workflow_id, "PLANNED", "RUNNING")
+
+    def approve(self, workflow_id: str, exact_step_ids: set[str], explicit: bool) -> dict[str, Any]:
+        if not explicit or not exact_step_ids:
+            raise PermissionError("Explicit confirmation for exact step IDs is required")
+        with self.lock:
+            data = self.store.read(); entry = self._get(data, workflow_id)
+            known = {s["id"]: s for s in entry["steps"]}
+            if entry["status"] not in {"PLANNED", "WAITING_APPROVAL", "RUNNING"} or not exact_step_ids.issubset(known):
+                raise PermissionError("Workflow or approval scope is invalid")
+            if any(known[s]["approval"] == "BLOCK" for s in exact_step_ids):
+                raise PermissionError("BLOCK steps cannot be approved")
+            for step_id in exact_step_ids: known[step_id]["approved"] = True
+            entry["status"] = "RUNNING"; self.store.write(data)
+            return self.snapshot(entry)
+
+    def pause(self, workflow_id: str) -> dict[str, Any]:
+        return self._transition(workflow_id, "RUNNING", "PAUSED")
+
+    def resume(self, workflow_id: str) -> dict[str, Any]:
+        return self._transition(workflow_id, "PAUSED", "RUNNING")
+
+    def stop(self, workflow_id: str) -> dict[str, Any]:
+        with self.lock:
+            data = self.store.read(); entry = self._get(data, workflow_id)
+            entry["status"], entry["stop_requested"] = "CANCELLED", True
+            for step in entry["steps"]: step["approved"] = False
+            self.store.write(data); return self.snapshot(entry)
+
+    def next_ready(self, entry: dict[str, Any]) -> dict[str, Any] | None:
+        if entry["status"] != "RUNNING" or entry["stop_requested"]: return None
+        receipts = {s["id"]: s["receipt"] for s in entry["steps"]}
+        for step in entry["steps"]:
+            if step["receipt"] is not None: continue
+            if not all(receipts.get(dep) and receipts[dep]["status"] == "COMPLETED" for dep in step["depends_on"]): continue
+            if step["approval"] == "BLOCK" or (step["approval"] != "AUTO" and not step["approved"]): continue
+            return step
+        return None
+
+    def record_result(self, workflow_id: str, step_id: str, summary: str, evidence: str, verified: bool) -> dict[str, Any]:
+        with self.lock:
+            data = self.store.read(); entry = self._get(data, workflow_id)
+            ready = self.next_ready(entry)
+            if entry["status"] != "RUNNING" or ready is None or ready["id"] != step_id:
+                raise RuntimeError("Step is not currently dispatchable")
+            verified = bool(verified and evidence.strip())
+            ready["receipt"] = {"status": "COMPLETED" if verified else "NEEDS_REVIEW",
+                "summary": summary[:1000], "evidence": evidence[:2000] if verified else ""}
+            if not verified: entry["status"] = "NEEDS_REVIEW"
+            elif all(s["receipt"] and s["receipt"]["status"] == "COMPLETED" for s in entry["steps"]):
+                entry["status"] = "COMPLETED"
+            self.store.write(data); return self.snapshot(entry)
+
+    def snapshot(self, entry: dict[str, Any]) -> dict[str, Any]:
+        return {"request_id": entry["request_id"], "status": entry["status"],
+            "ready_step": self.next_ready(entry),
+            "pending_approval": [s["id"] for s in entry["steps"] if s["approval"] == "BLOCK" or
+                (s["approval"] != "AUTO" and not s["approved"])],
+            "stop_requested": entry["stop_requested"]}
+
+    def recover_after_restart(self) -> None:
+        with self.lock:
+            data = self.store.read(); changed = False
+            for entry in data["workflows"].values():
+                if entry["status"] == "RUNNING":
+                    entry["status"] = "NEEDS_REVIEW"
+                    for step in entry["steps"]:
+                        if step["receipt"] is None: step["approved"] = False
+                    changed = True
+            if changed: self.store.write(data)
+
+    def _transition(self, workflow_id: str, expected: str, target: str) -> dict[str, Any]:
+        with self.lock:
+            data = self.store.read(); entry = self._get(data, workflow_id)
+            if entry["status"] != expected or entry["stop_requested"]:
+                raise RuntimeError("Invalid workflow state transition")
+            entry["status"] = target; self.store.write(data); return self.snapshot(entry)
+
+    @staticmethod
+    def _get(data: dict[str, Any], workflow_id: str) -> dict[str, Any]:
+        try: return data["workflows"][workflow_id]
+        except KeyError as exc: raise KeyError("Unknown Shraddha workflow") from exc
