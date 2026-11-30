@@ -210,20 +210,15 @@ fun DeviceCenterScreen(navController: NavController) {
                                     pendingRecoveryActionId, pendingRecoveryPeerId, resultActionId, resultPeerId
                                 )) {
                                 val detail = message.optString("result").take(1200)
-                                if (message.optBoolean("ok", false)) {
-                                    val summary = RecoveryPickerPreviewPolicy.summarize(detail)
-                                    recoveryPickerStatus = summary
-                                    val terminal = summary.startsWith("Resume preview") ||
-                                        summary == "Windows पर कोई recoverable Office workflow नहीं मिला।" ||
-                                        summary.startsWith("Windows से आया recovery preview अमान्य था")
-                                    if (terminal) {
-                                        pendingRecoveryActionId = ""
-                                        pendingRecoveryPeerId = ""
-                                        recoveryPrefs.edit().remove("action_id").remove("peer_id")
-                                            .putString("status", recoveryPickerStatus).apply()
-                                    } else {
-                                        recoveryPrefs.edit().putString("status", recoveryPickerStatus).apply()
-                                    }
+                                if (message.optBoolean("ok", false) && RecoveryPickerPreviewPolicy.isFinalResponse(detail)) {
+                                    recoveryPickerStatus = RecoveryPickerPreviewPolicy.summarize(detail)
+                                    pendingRecoveryActionId = ""
+                                    pendingRecoveryPeerId = ""
+                                    recoveryPrefs.edit().remove("action_id").remove("peer_id")
+                                        .putString("status", recoveryPickerStatus).apply()
+                                } else if (message.optBoolean("ok", false)) {
+                                    recoveryPickerStatus = "Windows पर Recovery list खुल गई है। वहाँ workflow चुनें; चयनित preview आने तक प्रतीक्षा करें।"
+                                    recoveryPrefs.edit().putString("status", recoveryPickerStatus).apply()
                                 } else {
                                     recoveryPickerStatus = "Windows recovery list नहीं खुली: $detail"
                                     pendingRecoveryActionId = ""
