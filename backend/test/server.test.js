@@ -837,7 +837,9 @@ test('Office workflow results remain correlated until Android receipt acknowledg
     const [ack] = await ackPromise;
     assert.equal(JSON.parse(ack.toString()).messageKind, 'remote_action_result_ack');
 
-    const rejectedReplay = waitType(ownerSocket, 'e2e_message', () => true, 300);
+    const rejectedReplay = nextWsMessage(ownerSocket, data => {
+      try { return JSON.parse(data.toString()).type === 'e2e_message'; } catch { return false; }
+    }, 300);
     memberSocket.send(JSON.stringify(resultEnvelope));
     await assert.rejects(rejectedReplay, /Timed out waiting/);
   } finally {
