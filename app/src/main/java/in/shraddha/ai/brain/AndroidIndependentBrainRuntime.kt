@@ -77,25 +77,25 @@ object AndroidIndependentBrainRuntime {
             else -> {
                 val planned = brain.think(goal, brainContext)
                 if (analysis.decision == IndependentDecision.REQUIRE_APPROVAL && planned.plan != null) {
+                    val gatedPlan = if (planned.plan.steps.any { it.approval != ApprovalPolicy.AUTO }) {
+                        planned.plan
+                    } else {
+                        planned.plan.copy(steps = planned.plan.steps.mapIndexed { index, step ->
+                            if (index == 0) step.copy(
+                                risk = RiskLevel.HIGH,
+                                approval = ApprovalPolicy.ASK_BEFORE_EXECUTION
+                            ) else step
+                        })
+                    }
                     val entry = journal.get(planned.plan.id)
                     if (entry != null && entry.status in setOf(TaskStatus.PLANNED, TaskStatus.WAITING_APPROVAL)) {
-                        val gatedPlan = if (planned.plan.steps.any { it.approval != ApprovalPolicy.AUTO }) {
-                            planned.plan
-                        } else {
-                            planned.plan.copy(steps = planned.plan.steps.mapIndexed { index, step ->
-                                if (index == 0) step.copy(
-                                    risk = RiskLevel.HIGH,
-                                    approval = ApprovalPolicy.ASK_BEFORE_EXECUTION
-                                ) else step
-                            })
-                        }
                         journal.save(entry.copy(
                             plan = gatedPlan,
                             status = TaskStatus.WAITING_APPROVAL,
                             updatedAtEpochMs = clock.nowEpochMs()
                         ))
-                        planned.copy(plan = gatedPlan, approvalRequired = true)
-                    } else planned.copy(approvalRequired = true)
+                    }
+                    planned.copy(plan = gatedPlan, approvalRequired = true)
                 } else planned
             }
         }
