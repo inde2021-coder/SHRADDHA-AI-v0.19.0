@@ -64,7 +64,7 @@ def _normalise_command(raw):
 def _website_navigation_steps(command):
     """Expand an explicit website-navigation phrase into safe browser keystrokes."""
     match = re.match(
-        r"^(?:go to|visit|open website|open url|website kholo|वेबसाइट खोलो|इस वेबसाइट पर जाओ)\\s+(.+)$",
+        r"^(?:go to|visit|open website|open url|website kholo|वेबसाइट खोलो|इस वेबसाइट पर जाओ)\s+(.+)$",
         command, re.I
     )
     if not match:
