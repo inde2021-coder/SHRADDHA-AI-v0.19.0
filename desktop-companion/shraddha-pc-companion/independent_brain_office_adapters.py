@@ -293,8 +293,8 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
         instruction = str(step.get("instruction", ""))
         fields = _fields(instruction)
         path = _path(root, fields.get("path", ""), ".docx", True)
-        header = _body(instruction, "header:") if "header:\\n" in instruction else fields.get("header", "")
-        footer = _body(instruction, "footer:") if "footer:\\n" in instruction else fields.get("footer", "")
+        header = _body(instruction, "header:") if "header:\n" in instruction else fields.get("header", "")
+        footer = _body(instruction, "footer:") if "footer:\n" in instruction else fields.get("footer", "")
         if len(header) > 2000 or len(footer) > 2000 or (not header and not footer):
             raise ValueError("Provide header: and/or footer: text, each up to 2,000 characters")
         _backup(path)
