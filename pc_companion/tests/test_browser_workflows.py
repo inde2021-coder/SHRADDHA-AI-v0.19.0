@@ -96,6 +96,13 @@ class BrowserWorkflowJournalTests(unittest.TestCase):
             journal.save(checkpoint)
             self.assertEqual(journal.load(), checkpoint)
 
+    def test_initial_plan_snapshot_revision_zero_is_valid(self):
+        with tempfile.TemporaryDirectory() as directory:
+            journal = BrowserWorkflowJournal(Path(directory) / "workflow.json")
+            checkpoint = WorkflowCheckpoint("e" * 64, 0, 0, "running", {}, 100.0)
+            journal.save(checkpoint)
+            self.assertEqual(journal.load(), checkpoint)
+
     def test_journal_rejects_invalid_identity_status_and_unbounded_output(self):
         with tempfile.TemporaryDirectory() as directory:
             journal = BrowserWorkflowJournal(Path(directory) / "workflow.json")
