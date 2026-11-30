@@ -95,13 +95,17 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
     def instagram_publish(step: Mapping[str, object]) -> AdapterResult:
         fields = _fields(str(step.get("instruction", "")))
         image_url, caption = fields.get("image_url", ""), fields.get("caption", "")
+        media_type = fields.get("media_type", "FEED").upper()
         parsed = urllib.parse.urlparse(image_url)
-        if parsed.scheme != "https" or not parsed.hostname or len(caption) > 2200:
-            raise ValueError("Instagram publish requires a public HTTPS image_url and optional caption")
+        if parsed.scheme != "https" or not parsed.hostname or len(caption) > 2200 or media_type not in {"FEED", "STORIES"}:
+            raise ValueError("Instagram publish requires a public HTTPS image_url, optional caption, and media_type=FEED or STORIES")
         user_id = _secret("ShraddhaAI-Instagram", "ig_user_id")
         token = _secret("ShraddhaAI-Instagram", "access_token")
+        media_payload = {"image_url": image_url, "caption": caption}
+        if media_type == "STORIES":
+            media_payload = {"image_url": image_url, "media_type": "STORIES"}
         created = _request(f"{graph_root}/{urllib.parse.quote(user_id, safe='')}/media", token,
-                           {"image_url": image_url, "caption": caption})
+                           media_payload)
         creation_id = created.get("id")
         if not creation_id:
             raise RuntimeError("Instagram media container creation failed")
@@ -110,8 +114,8 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
         media_id = published.get("id")
         if not media_id:
             raise RuntimeError("Instagram publish call returned no media ID")
-        return AdapterResult("Instagram Graph API published media",
-                             f"ig_user_id={user_id}; media_id={media_id}", True)
+        return AdapterResult("Instagram Graph API published " + media_type.lower(),
+                             f"ig_user_id={user_id}; media_id={media_id}; media_type={media_type}", True)
 
     def email_send(step: Mapping[str, object]) -> AdapterResult:
         fields = _fields(str(step.get("instruction", "")))
