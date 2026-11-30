@@ -248,51 +248,10 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
 
     def open_url(step: Mapping[str, object]) -> AdapterResult:
         url = validated_url(_fields(str(step.get("instruction", ""))))
-        try:
-            from playwright.sync_api import sync_playwright
-        except ImportError as exc:
-            raise CapabilityNotConfigured("Install browser automation pack: py -m pip install -r requirements-browser.txt") from exc
-        local_root = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
-        profile = local_root / "ShraddhaAI" / "BrowserProfile"
-        profile.mkdir(parents=True, exist_ok=True)
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch_persistent_context(
-                user_data_dir=str(profile), headless=False, channel="msedge"
-            )
-            try:
-                page = browser.pages[0] if browser.pages else browser.new_page()
-                response = page.goto(url, wait_until="domcontentloaded", timeout=30000)
-                if response is not None and response.status >= 400:
-                    raise RuntimeError(f"Browser navigation returned HTTP {response.status}")
-                return AdapterResult("Opened HTTPS page in the dedicated Shraddha Edge profile",
-                                     f"host={urlparse(page.url).hostname}; title={page.title()[:200]}; navigation=accepted", True)
-            finally:
-                browser.close()
-
-    def browser_login_setup(step: Mapping[str, object]) -> AdapterResult:
-        fields = _fields(str(step.get("instruction", "")))
-        url = validated_url(fields)
-        try:
-            from playwright.sync_api import sync_playwright
-        except ImportError as exc:
-            raise CapabilityNotConfigured("Install browser automation pack: py -m pip install -r requirements-browser.txt") from exc
-        local_root = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
-        profile = local_root / "ShraddhaAI" / "BrowserProfile"
-        profile.mkdir(parents=True, exist_ok=True)
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch_persistent_context(
-                user_data_dir=str(profile), headless=False, channel="msedge"
-            )
-            try:
-                page = browser.pages[0] if browser.pages else browser.new_page()
-                response = page.goto(url, wait_until="domcontentloaded", timeout=30000)
-                if response is not None and response.status >= 400:
-                    raise RuntimeError(f"Browser navigation returned HTTP {response.status}")
-                input("Complete sign-in/MFA manually in the opened Edge window. Shraddha will not read credentials. Press Enter here when finished: ")
-            finally:
-                browser.close()
-        return AdapterResult("Manual sign-in session closed; browser profile cookies persisted",
-                             f"host={urlparse(url).hostname}; profile={profile}; no credentials were read by Shraddha", True)
+        if not webbrowser.open(url, new=2, autoraise=True):
+            raise RuntimeError("Windows did not accept the browser-open request")
+        return AdapterResult("Opened HTTPS page in the Windows default browser",
+                             f"host={urlparse(url).hostname}; browser_open_request=accepted", True)
 
     def expected_visible(page, expected: str) -> bool:
         if not expected:
