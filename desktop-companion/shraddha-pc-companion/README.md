@@ -296,8 +296,8 @@ Run `py configure_account_integrations.py` to store provider values in Windows C
 
 - WhatsApp: service `ShraddhaAI-WhatsApp`, accounts `phone_number_id` and `access_token`
 - Instagram: service `ShraddhaAI-Instagram`, accounts `ig_user_id` and `access_token`
-- Microsoft Graph mail: service `ShraddhaAI-MicrosoftGraph`, account `access_token`
-- Gmail: service `ShraddhaAI-Gmail`, account `access_token`
+- Microsoft Graph mail: service `ShraddhaAI-MicrosoftGraph`, accounts `client_id`, `refresh_token`, optional `client_secret`, optional current `access_token`, and `expires_at`
+- Gmail: service `ShraddhaAI-Gmail`, accounts `client_id`, `refresh_token`, optional `client_secret`, optional current `access_token`, and `expires_at`
 
 The tokens must be issued by the official provider and have the required app/account permissions. Microsoft Graph requires delegated `Mail.Send`; Gmail requires the `gmail.send` scope. For automatic Graph/Gmail renewal, also store the OAuth `client_id` and `refresh_token` (plus `client_secret` where the provider requires it); the adapter refreshes expired access tokens and rotates a returned refresh token in Credential Manager. Interactive OAuth consent/sign-in is not yet built into the companion, so obtain those values through the provider's official app setup. WhatsApp requires a configured Cloud API phone number and messaging permissions. Instagram requires an eligible professional account and relevant publishing/comment permissions; Meta token renewal remains the account owner's responsibility.
 
