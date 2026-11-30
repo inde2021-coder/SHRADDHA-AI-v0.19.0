@@ -169,14 +169,23 @@ class OfficeWorkflowWindow:
             result=self.engine.execute_approved(token,approved=True); self.show(result)
             self.status.set(f"पूरा: {result['completed_steps']} steps; output files verify हुईं।")
             self._notify_result({"status": "completed", "completed_steps": result["completed_steps"],
-                                 "recovery_id": result.get("recovery_id", ""), "results": result.get("results", []),
+                                 "total_steps": result.get("total_steps", result["completed_steps"]),
+                                 "remaining_steps": 0, "next_step": None,
+                                 "run_id": result.get("run_id", result.get("recovery_id", "")),
+                                 "recovery_id": result.get("recovery_id", ""), "recoverable": False,
+                                 "results": result.get("results", []),
                                  "message": "All Office workflow steps completed and output verification returned successfully."})
         except Exception as exc:
             self.status.set("Workflow बीच में रुक गया; पहले से पूरी हुई files सुरक्षित हैं।")
             recoverable = next((item for item in self.engine.list_recoverable()
                                 if item.get("recovery_id") == self.engine.last_run_id), None)
             self._notify_result({"status": "interrupted", "completed_steps": recoverable.get("completed_steps", 0) if recoverable else 0,
-                                 "recovery_id": self.engine.last_run_id or "", "error": str(exc)[:900],
+                                 "total_steps": recoverable.get("total_steps", 0) if recoverable else 0,
+                                 "remaining_steps": max(0, recoverable.get("total_steps", 0) - recoverable.get("completed_steps", 0)) if recoverable else 0,
+                                 "next_step": recoverable.get("next_operation") if recoverable else None,
+                                 "active_step": recoverable.get("active_step") if recoverable else None,
+                                 "run_id": self.engine.last_run_id or "", "recovery_id": self.engine.last_run_id or "",
+                                 "recoverable": bool(recoverable), "error": str(exc)[:900],
                                  "message": "Workflow stopped with an error. Completed steps are preserved; inspect and resume from the Windows recovery list."})
             messagebox.showerror("Office Workflow",str(exc),parent=self.window)
     def close(self):
@@ -188,6 +197,9 @@ class OfficeWorkflowWindow:
             self.pending_id = None
         resume_info = self.pending_resume_info or {}
         self._notify_result({"status": "cancelled", "completed_steps": resume_info.get("completed_steps", 0),
-                             "recovery_id": resume_info.get("recovery_id", ""),
+                             "total_steps": resume_info.get("total_steps", 0),
+                             "remaining_steps": max(0, resume_info.get("total_steps", 0) - resume_info.get("completed_steps", 0)),
+                             "run_id": resume_info.get("recovery_id", ""), "recovery_id": resume_info.get("recovery_id", ""),
+                             "recoverable": bool(resume_info.get("recovery_id")),
                              "message": "Office workflow window closed before execution was completed; no completion is being claimed."})
         self.window.destroy()
