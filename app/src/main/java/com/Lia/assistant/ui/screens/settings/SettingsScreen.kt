@@ -392,7 +392,7 @@ private fun SettingsScreenContent(
                         NovaButton(
                             text = "SYNC",
                             modifier = Modifier.weight(1f),
-                            enabled = voiceMemoryEnabled && memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
+                            enabled = PersistentChatMemory.isEnabled(context) && memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
                             onClick = {
                                 val account = memoryCloudEmail.trim()
                                 val secret = memoryCloudPassword
@@ -413,7 +413,7 @@ private fun SettingsScreenContent(
                             text = "RESTORE",
                             modifier = Modifier.weight(1f),
                             type = NovaButtonType.SECONDARY,
-                            enabled = voiceMemoryEnabled && memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
+                            enabled = PersistentChatMemory.isEnabled(context) && memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
                             onClick = {
                                 val account = memoryCloudEmail.trim()
                                 val secret = memoryCloudPassword
