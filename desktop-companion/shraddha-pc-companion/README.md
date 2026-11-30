@@ -241,6 +241,8 @@ The Windows Independent Brain dispatcher now registers these typed adapters (the
 | `windows.files.read` | `path=relative-file` | Reads a bounded text/code file and returns a digest plus preview |
 | `windows.files.search` | `path=relative-folder`, `query=text` | Searches bounded text/code files under the approved root |
 | `windows.files.write` | `path=relative-file`, optional `overwrite=yes`, then a `content:` line and file body | Atomic bounded text/code write; existing files get a backup |
+| `windows.files.copy` | `source=relative-file`, `destination=relative-file` | Copies a bounded text/code file; existing destination is never overwritten |
+| `windows.files.move` | `source=relative-file`, `destination=relative-file` | Moves/renames a bounded text/code file; existing destination is never overwritten |
 | `whatsapp.send_text` | `to=E.164-number`, `text=message` | Sends via the official WhatsApp Cloud API |
 | `instagram.comment_on_media` | `media_id=...`, `text=comment` | Posts a comment through Instagram Graph API where the connected account has permission |
 | `instagram.publish_image` | `image_url=https://...`, `caption=...` | Publishes an image through Instagram Graph API |
