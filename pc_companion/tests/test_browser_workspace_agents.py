@@ -49,6 +49,22 @@ class WebPageReaderTests(unittest.TestCase):
     def test_sensitive_text_redacted(self):
         self.assertIn("omitted", _clean_text("Password: mysecret"))
 
+    def test_token_like_values_and_url_query_parameters_are_redacted(self):
+        self.assertIn("sensitive token omitted", _clean_text("ghp_" + "A" * 32))
+        class FakePage:
+            url = "https://github.com/org/repo?access_token=secret#settings"
+            def evaluate(self, _script):
+                return {
+                    "title": "Repository",
+                    "text": "Public project overview",
+                    "headings": ["Overview"],
+                    "links": [{"text": "Settings", "href": "https://github.com/org/repo/settings?token=secret"}],
+                    "controls": [],
+                }
+        summary = inspect_page(FakePage())
+        self.assertNotIn("access_token", summary["url"])
+        self.assertNotIn("token=", summary["links"][0]["url"])
+
     def test_generic_browser_clicks_block_mutations_and_social_actions(self):
         for label in ("Send", "Submit", "Like", "Share", "Comment", "Follow", "Delete", "Publish", "Deploy", "Merge", "Login", "Continue", "Next", "OK", "Apply", "भुगतान", "जारी रखें"):
             self.assertFalse(is_safe_click_label(label), label)
