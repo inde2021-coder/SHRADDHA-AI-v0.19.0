@@ -3565,6 +3565,24 @@ class MainActivity : AppCompatActivity() {
                 normalized.startsWith("search web ") -> JSONObject().put("kind", "web_search").put("query", spoken.substringAfter("search web ").trim().take(160))
                 normalized in listOf("clipboard uppercase", "क्लिपबोर्ड uppercase") -> JSONObject().put("kind", "clipboard_transform").put("operation", "uppercase")
                 normalized in listOf("clipboard साफ करो", "क्लिपबोर्ड trim करो") -> JSONObject().put("kind", "clipboard_transform").put("operation", "trim")
+                normalized.matches(Regex("^(?:website|browser)\\s+(?:start|open browser|read|inspect)$")) ->
+                    JSONObject().put("kind", "website_workflow").put("command", normalized)
+                normalized.matches(Regex("^(?:website|browser)\\s+(?:open|go to)\\s+https://[^\\s]+$")) ->
+                    JSONObject().put("kind", "website_workflow").put("command", normalized)
+                normalized.matches(Regex("^(?:website|page)\\s+click\\s+.{1,160}$")) ->
+                    JSONObject().put("kind", "website_workflow").put("command", normalized)
+                normalized in listOf("पेज पढ़ो", "वेबसाइट पढ़ो", "वेबसाइट जांचो", "ब्राउज़र खोलो", "वेबसाइट शुरू करो") ->
+                    JSONObject().put("kind", "website_workflow").put("command", when (normalized) {
+                        "पेज पढ़ो", "वेबसाइट पढ़ो", "वेबसाइट जांचो" -> "website read"
+                        else -> "website start"
+                    })
+                normalized.startsWith("वेबसाइट खोलो https://") ->
+                    JSONObject().put("kind", "website_workflow").put("command", "website open " + spoken.substringAfter("वेबसाइट खोलो ").trim())
+                normalized.startsWith("वेबसाइट बटन दबाओ ") ->
+                    JSONObject().put("kind", "website_workflow").put("command", "website click " + spoken.substringAfter("वेबसाइट बटन दबाओ ").trim())
+                normalized.matches(Regex("^(?:फाइल पढ़ो|फ़ाइल पढ़ो|दस्तावेज पढ़ो|दस्तावेज़ पढ़ो|फाइल बनाओ|फ़ाइल बनाओ|फोल्डर बनाओ|फ़ोल्डर बनाओ|कॉपी करो|कॉपी|फाइल का नाम बदलो|फ़ाइल का नाम बदलो)\\s+.{1,900}$")) ||
+                    normalized.matches(Regex("^(?:read file|read document|inspect document|create file|write file|create folder|make folder|copy file|move file|rename file)\\s+.{1,900}$")) ->
+                    JSONObject().put("kind", "windows_file_workflow").put("command", spoken.take(1200))
                 normalized.startsWith("code assistant ") -> JSONObject().put("kind", "code_assistant").put("prompt", spoken.substringAfter("code assistant ").trim().take(4000))
                 else -> null
             }
