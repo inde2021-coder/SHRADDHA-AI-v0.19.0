@@ -135,7 +135,11 @@ object UnifiedCommandIntentRouter {
             UnifiedCommandAction.SEND,
             UnifiedCommandAction.SHARE,
             UnifiedCommandAction.UPLOAD,
-            UnifiedCommandAction.CALL
+            UnifiedCommandAction.CALL,
+            // Public social interactions are external side effects too.
+            UnifiedCommandAction.LIKE,
+            UnifiedCommandAction.COMMENT,
+            UnifiedCommandAction.FOLLOW
         )
         return UnifiedCommandIntent(
             domain = domain,
