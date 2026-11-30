@@ -262,6 +262,23 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
     return kind in {"back", "home", "ocr", "offline_chat", "key_press"}
 
 
+def build_remote_action_result_payload(action_kind: str, result: str) -> dict:
+    """Match Android's authenticated result contract; acceptance is not target verification."""
+    safe_result = str(result)[:14000]
+    lowered = safe_result.strip().casefold()
+    failure_prefixes = (
+        "blocked", "denied", "action_error:", "failed", "error:", "unsupported",
+        "unavailable", "invalid", "refused", "cancelled", "no_match", "ambiguous",
+        "file_read_failed", "file_write_failed", "screenshot_capture_unavailable",
+        "screenshot_save_failed", "clipboard_empty_or_not_text"
+    )
+    return {
+        "ok": not lowered.startswith(failure_prefixes),
+        "action_kind": str(action_kind)[:32],
+        "result": safe_result
+    }
+
+
 def remote_action_approval_summary(action: dict) -> str:
     """Show the Windows user bounded, sanitized details before one-shot approval."""
     if not isinstance(action, dict):
@@ -1470,8 +1487,9 @@ async def run_once(args) -> None:
                         except Exception as exc:
                             result = "action_error:" + type(exc).__name__
                     print("Remote action:", action_kind, "=>", result[:500])
+                    result_payload = build_remote_action_result_payload(action_kind, result)
                     await send_e2e_message(ws, peer_keys, session_id, device_id, sender_id,
-                                           "remote_action_result", action_id, {"result": result[:14000]},
+                                           "remote_action_result", action_id, result_payload,
                                            action_kind=action_kind)
                 elif kind == "control_result":
                     if phone_action and message.get("targetDeviceId") == args.control_phone and message.get("approved") is True:
