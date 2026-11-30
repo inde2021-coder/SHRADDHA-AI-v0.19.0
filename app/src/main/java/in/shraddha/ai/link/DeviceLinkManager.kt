@@ -1021,6 +1021,25 @@ object DeviceLinkManager {
         val payload = JSONObject().put("task", task).put("expiresAt", System.currentTimeMillis() + 15 * 60_000L)
         return sendEncryptedPeerMessage(targetDeviceId, "task_handoff", payload, taskId)
     }
+    /** Sends a validated Independent Brain plan over the mutually verified E2E task channel. */
+    fun sendIndependentBrainHandoff(
+        targetDeviceId: String,
+        title: String,
+        description: String,
+        steps: List<String>,
+        envelope: `in`.shraddha.ai.core.brain.BrainInteropEnvelope
+    ): Boolean {
+        if (targetDeviceId.isBlank() || title.isBlank() || description.isBlank()) return false
+        if (envelope.sourcePlatform != "ANDROID" || envelope.validate().isFailure) return false
+        val taskId = java.util.UUID.randomUUID().toString().replace("-", "")
+        val cleanSteps = JSONArray()
+        steps.take(12).forEach { cleanSteps.put(it.take(300)) }
+        val task = JSONObject().put("id", taskId).put("title", title.trim().take(120))
+            .put("description", description.trim().take(3000)).put("steps", cleanSteps)
+            .put("brainEnvelope", JSONObject(envelope.toWireMap()))
+        val payload = JSONObject().put("task", task).put("expiresAt", System.currentTimeMillis() + 15 * 60_000L)
+        return sendEncryptedPeerMessage(targetDeviceId, "task_handoff", payload, taskId)
+    }
     fun respondTaskHandoff(fromDeviceId: String, taskId: String, accepted: Boolean, note: String = ""): Boolean {
         if (!taskId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
         return sendEncryptedPeerMessage(fromDeviceId, "task_handoff_response",
