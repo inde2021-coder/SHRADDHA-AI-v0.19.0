@@ -1511,3 +1511,68 @@ test('short-lived device invitation can pair multiple unique devices within the 
   assert.notEqual(first.deviceId, second.deviceId);
   assert.notEqual(first.deviceToken, second.deviceToken);
 });
+
+test('workflow sync relay requires one-time acknowledgement and blocks replay', async () => {
+  const ownerResponse = await fetch(`${baseUrl}/api/device/session`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.221' },
+    body: JSON.stringify({ deviceName: 'Workflow Sync Sender' })
+  });
+  const owner = await ownerResponse.json();
+  const memberResponse = await fetch(`${baseUrl}/api/device/join`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.222' },
+    body: JSON.stringify({ deviceName: 'Workflow Sync Receiver', pairingCode: owner.pairingCode })
+  });
+  const member = await memberResponse.json();
+  const wsBase = baseUrl.replace(/^http/, 'ws');
+  const connect = pair => new WebSocket(`${wsBase}/ws?sessionId=${encodeURIComponent(pair.sessionId)}&deviceId=${encodeURIComponent(pair.deviceId)}`, {
+    headers: { authorization: `Bearer ${pair.deviceToken}` }
+  });
+  const ownerSocket = connect(owner), memberSocket = connect(member);
+  const waitEncrypted = (socket, kind) => nextWsMessage(socket, data => {
+    try { const msg = JSON.parse(data.toString()); return msg.type === 'e2e_message' && msg.messageKind === kind; }
+    catch { return false; }
+  }, 2_000);
+  try {
+    await Promise.all([once(ownerSocket, 'open'), once(memberSocket, 'open')]);
+    const requestId = 'workflow_sync_req_12345';
+    const nonce = Buffer.alloc(12, 31).toString('base64').replace(/=+$/, '');
+    const ciphertext = Buffer.alloc(32, 32).toString('base64').replace(/=+$/, '');
+    const syncPromise = waitEncrypted(memberSocket, 'workflow_sync');
+    ownerSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: member.deviceId, messageKind: 'workflow_sync',
+      requestId, nonce, ciphertext
+    }));
+    const [sync] = await syncPromise;
+    assert.equal(JSON.parse(sync.toString()).requestId, requestId);
+
+    const ackPromise = waitEncrypted(ownerSocket, 'workflow_sync_ack');
+    memberSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: owner.deviceId, messageKind: 'workflow_sync_ack',
+      requestId, nonce, ciphertext
+    }));
+    const [ack] = await ackPromise;
+    assert.equal(JSON.parse(ack.toString()).requestId, requestId);
+
+    const replay = nextWsMessage(memberSocket, data => {
+      try { const msg = JSON.parse(data.toString()); return msg.type === 'e2e_message' && msg.messageKind === 'workflow_sync'; }
+      catch { return false; }
+    }, 300);
+    ownerSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: member.deviceId, messageKind: 'workflow_sync',
+      requestId, nonce, ciphertext
+    }));
+    await assert.rejects(replay, /Timed out waiting/);
+
+    const unsolicitedAck = nextWsMessage(ownerSocket, data => {
+      try { const msg = JSON.parse(data.toString()); return msg.type === 'e2e_message' && msg.messageKind === 'workflow_sync_ack'; }
+      catch { return false; }
+    }, 300);
+    memberSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: owner.deviceId, messageKind: 'workflow_sync_ack',
+      requestId: 'unknown_workflow_sync_123', nonce, ciphertext
+    }));
+    await assert.rejects(unsolicitedAck, /Timed out waiting/);
+  } finally {
+    await Promise.all([closeWebSocket(ownerSocket), closeWebSocket(memberSocket)]);
+  }
+});
