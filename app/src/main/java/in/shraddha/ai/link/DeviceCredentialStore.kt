@@ -19,7 +19,7 @@ import javax.crypto.spec.GCMParameterSpec
 internal class DeviceCredentialStore(
     context: Context,
     preferencesName: String = PREFS,
-    private val keyAlias: String = keyAlias
+    private val keyAlias: String = DEFAULT_KEY_ALIAS
 ) {
     private val preferences = context.applicationContext.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
 
@@ -127,7 +127,7 @@ internal class DeviceCredentialStore(
 
     private companion object {
         const val PREFS = "device_link_credentials_v1"
-        const val keyAlias = "shraddha_device_link_aes_v1"
+        const val DEFAULT_KEY_ALIAS = "shraddha_device_link_aes_v1"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
     }
 }
