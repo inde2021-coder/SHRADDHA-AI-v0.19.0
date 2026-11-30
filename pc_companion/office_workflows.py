@@ -164,6 +164,64 @@ class OfficeWorkflow:
                     raise ValueError("Copy/move/rename में file extension नहीं बदल सकते।")
                 step.update(source=str(src), destination=str(dest))
                 descriptions.append(f"{i}. {op}: {src.name} → {dest.name}")
+            elif op == "pdf_merge":
+                from pypdf import PdfWriter
+                writer = PdfWriter()
+                try:
+                    for source_path in step["sources"]:
+                        checked = _path(str(Path(source_path).relative_to(self.home)).replace("\\", "/"), self.home, exists=True, directory=False)
+                        writer.append(str(checked))
+                    with dest.open("xb") as out:
+                        writer.write(out)
+                finally:
+                    writer.close()
+            elif op == "pdf_rotate_pages":
+                from pypdf import PdfReader, PdfWriter
+                reader = PdfReader(str(src)); writer = PdfWriter()
+                if any(page_num > len(reader.pages) for page_num in step["pages"]):
+                    raise ValueError("PDF में मांगा गया page number मौजूद नहीं है।")
+                for page_num, page in enumerate(reader.pages, 1):
+                    if page_num in step["pages"]:
+                        page.rotate(step["degrees"])
+                    writer.add_page(page)
+                with dest.open("xb") as out:
+                    writer.write(out)
+            elif op == "docx_replace_text":
+                from docx import Document
+                doc = Document(str(src))
+                for paragraph in doc.paragraphs:
+                    if step["find"] in paragraph.text:
+                        paragraph.text = paragraph.text.replace(step["find"], step["replace"])
+                for table in doc.tables:
+                    for row in table.rows:
+                        for cell in row.cells:
+                            for paragraph in cell.paragraphs:
+                                if step["find"] in paragraph.text:
+                                    paragraph.text = paragraph.text.replace(step["find"], step["replace"])
+                doc.save(str(dest))
+            elif op == "xlsx_append_row":
+                from openpyxl import load_workbook
+                book = load_workbook(src)
+                try:
+                    if step["sheet"] not in book.sheetnames:
+                        raise ValueError(f"Excel sheet नहीं मिली: {step['sheet']}")
+                    book[step["sheet"]].append(step["values"])
+                    book.save(dest)
+                finally:
+                    book.close()
+            elif op == "pptx_replace_text":
+                from pptx import Presentation
+                deck = Presentation(str(src))
+                for slide in deck.slides:
+                    for shape in slide.shapes:
+                        if getattr(shape, "has_text_frame", False) and step["find"] in shape.text:
+                            shape.text = shape.text.replace(step["find"], step["replace"])
+                        if getattr(shape, "has_table", False):
+                            for row in shape.table.rows:
+                                for cell in row.cells:
+                                    if step["find"] in cell.text:
+                                        cell.text = cell.text.replace(step["find"], step["replace"])
+                deck.save(dest)
             elif op == "pdf_to_text":
                 src = _path(raw.get("source", ""), self.home, exists=True, directory=False)
                 if src.suffix.casefold() != ".pdf":
@@ -212,8 +270,70 @@ class OfficeWorkflow:
                     raise ValueError("PowerPoint output .pptx होना चाहिए।")
                 step.update(source=str(src), destination=str(dest), title=title, body=body)
                 descriptions.append(f"{i}. PowerPoint slide जोड़ें: {src.name} → {dest.name}")
+            elif op == "pdf_merge":
+                raw_sources = raw.get("sources")
+                if not isinstance(raw_sources, list) or not 2 <= len(raw_sources) <= 10:
+                    raise ValueError("PDF merge के लिए 2–10 source PDFs दें।")
+                sources = [_path(item, self.home, exists=True, directory=False) for item in raw_sources]
+                if any(path.suffix.casefold() != ".pdf" for path in sources):
+                    raise ValueError("PDF merge में केवल PDF files हो सकती हैं।")
+                dest = _path(raw.get("destination", ""), self.home, exists=False)
+                if dest.suffix.casefold() != ".pdf":
+                    raise ValueError("Merged PDF output .pdf होना चाहिए।")
+                step.update(sources=[str(path) for path in sources], destination=str(dest))
+                descriptions.append(f"{i}. {len(sources)} PDF merge करें → {dest.name}")
+            elif op == "pdf_rotate_pages":
+                src = _path(raw.get("source", ""), self.home, exists=True, directory=False)
+                if src.suffix.casefold() != ".pdf":
+                    raise ValueError("pdf_rotate_pages का source PDF होना चाहिए।")
+                pages, degrees = raw.get("pages"), raw.get("degrees")
+                if not isinstance(pages, list) or not 1 <= len(pages) <= 200 or any(not isinstance(n, int) or isinstance(n, bool) or n < 1 for n in pages) or degrees not in {90, 180, 270}:
+                    raise ValueError("PDF rotation में page numbers और 90/180/270 degrees दें।")
+                dest = _path(raw.get("destination", ""), self.home, exists=False)
+                if dest.suffix.casefold() != ".pdf":
+                    raise ValueError("Rotated PDF output .pdf होना चाहिए।")
+                step.update(source=str(src), destination=str(dest), pages=sorted(set(pages)), degrees=degrees)
+                descriptions.append(f"{i}. {len(set(pages))} PDF pages rotate करें → {dest.name}")
+            elif op == "docx_replace_text":
+                src = _path(raw.get("source", ""), self.home, exists=True, directory=False)
+                if src.suffix.casefold() != ".docx":
+                    raise ValueError("docx_replace_text का source DOCX होना चाहिए।")
+                find, replacement = raw.get("find"), raw.get("replace")
+                if not isinstance(find, str) or not find or len(find) > 500 or not isinstance(replacement, str) or len(replacement) > 5000:
+                    raise ValueError("Word find/replace text अमान्य है।")
+                dest = _path(raw.get("destination", ""), self.home, exists=False)
+                if dest.suffix.casefold() != ".docx":
+                    raise ValueError("Word output .docx होना चाहिए।")
+                step.update(source=str(src), destination=str(dest), find=find, replace=replacement)
+                descriptions.append(f"{i}. Word में text replace करें → {dest.name}")
+            elif op == "xlsx_append_row":
+                src = _path(raw.get("source", ""), self.home, exists=True, directory=False)
+                if src.suffix.casefold() != ".xlsx":
+                    raise ValueError("xlsx_append_row का source XLSX होना चाहिए।")
+                sheet, values = raw.get("sheet"), raw.get("values")
+                if not isinstance(sheet, str) or not sheet or len(sheet) > 31 or not isinstance(values, list) or not 1 <= len(values) <= 30:
+                    raise ValueError("Excel sheet और 1–30 cell values दें।")
+                if any(not isinstance(v, (str, int, float, bool, type(None))) or (isinstance(v, str) and len(v) > 10000) for v in values):
+                    raise ValueError("Excel row में केवल scalar values दें।")
+                dest = _path(raw.get("destination", ""), self.home, exists=False)
+                if dest.suffix.casefold() != ".xlsx":
+                    raise ValueError("Excel output .xlsx होना चाहिए।")
+                step.update(source=str(src), destination=str(dest), sheet=sheet, values=values)
+                descriptions.append(f"{i}. Excel sheet {sheet} में row जोड़ें → {dest.name}")
+            elif op == "pptx_replace_text":
+                src = _path(raw.get("source", ""), self.home, exists=True, directory=False)
+                if src.suffix.casefold() != ".pptx":
+                    raise ValueError("pptx_replace_text का source PPTX होना चाहिए।")
+                find, replacement = raw.get("find"), raw.get("replace")
+                if not isinstance(find, str) or not find or len(find) > 500 or not isinstance(replacement, str) or len(replacement) > 5000:
+                    raise ValueError("PowerPoint find/replace text अमान्य है।")
+                dest = _path(raw.get("destination", ""), self.home, exists=False)
+                if dest.suffix.casefold() != ".pptx":
+                    raise ValueError("PowerPoint output .pptx होना चाहिए।")
+                step.update(source=str(src), destination=str(dest), find=find, replace=replacement)
+                descriptions.append(f"{i}. PowerPoint में text replace करें → {dest.name}")
             else:
-                raise ValueError("Allowed operations: copy/move/rename, pdf_to_text, docx_append, xlsx_set_cell, pptx_add_slide.")
+                raise ValueError("Allowed operations: copy/move/rename, pdf_to_text/pdf_merge/pdf_rotate_pages, docx_append/docx_replace_text, xlsx_set_cell/xlsx_append_row, pptx_add_slide/pptx_replace_text.")
             key = str(dest).casefold()
             if key in destinations:
                 raise ValueError("एक workflow में duplicate output destination नहीं हो सकता।")
