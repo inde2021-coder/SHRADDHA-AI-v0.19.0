@@ -4,6 +4,7 @@ from pathlib import Path
 
 from pc_companion.workspace_files import create_text_document, read_text_document, list_workspace
 from pc_companion.web_page_reader import validate_page_url, _clean_text
+from pc_companion.general_browser_ui import is_safe_click_label
 
 
 class WorkspaceFilesTests(unittest.TestCase):
@@ -47,6 +48,12 @@ class WebPageReaderTests(unittest.TestCase):
 
     def test_sensitive_text_redacted(self):
         self.assertIn("omitted", _clean_text("Password: mysecret"))
+
+    def test_generic_browser_clicks_block_mutations_and_social_actions(self):
+        for label in ("Send", "Submit", "Like", "Share", "Comment", "Follow", "Delete", "Publish", "Deploy", "Merge", "Login", "भुगतान"):
+            self.assertFalse(is_safe_click_label(label), label)
+        self.assertTrue(is_safe_click_label("Settings"))
+        self.assertTrue(is_safe_click_label("Open dashboard"))
 
 
 if __name__ == "__main__":
