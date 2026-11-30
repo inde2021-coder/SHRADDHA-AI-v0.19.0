@@ -182,7 +182,7 @@ class IndependentBrainWorkflowController(
         snapshot(next, if (observedCompleted) "Manual recovery evidence recorded; no action was replayed." else "Confirmed not executed; explicit resume and fresh approval are required.")
     }
 
-    /** Resume only after every interrupted in-flight step has been manually confirmed complete. */
+    /** Resume only after every interrupted step is confirmed complete or confirmed not executed. */
     fun resumeAfterReview(planId: String, explicitlyConfirmed: Boolean): WorkflowGateSnapshot = synchronized(lock) {
         require(explicitlyConfirmed) { "Explicit confirmation is required to resume after review." }
         val current = requireEntry(planId)
