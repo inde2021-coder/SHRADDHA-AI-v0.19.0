@@ -353,7 +353,7 @@ object SocialPublishingClient {
 
     /** Reads the Meta WhatsApp Cloud delivery receipt stored by the authenticated backend webhook. */
     suspend fun whatsappCloudStatus(context: Context, messageId: String): JSONObject {
-        require(messageId.matches(Regex("wamid\\.[A-Za-z0-9._-]{8,256}"))) {
+        require(messageId.matches(Regex("wamid\\.[A-Za-z0-9._-]{8,200}"))) {
             "WhatsApp provider message ID is invalid."
         }
         val user = FirebaseAuth.getInstance().currentUser
