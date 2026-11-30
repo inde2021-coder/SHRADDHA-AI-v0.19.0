@@ -337,6 +337,7 @@ private fun SettingsScreenContent(
                                 voiceMemoryEnabled = PersistentChatMemory.isEnabled(context)
                                 voiceMemoryError = null
                                 if (!enabled) {
+                                    shareMemoryWithCloudAi = false
                                     memoryCloudConsent = false
                                     memoryCloudPassword = ""
                                     memoryCloudStatus = null
