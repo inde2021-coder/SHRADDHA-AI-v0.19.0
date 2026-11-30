@@ -22,19 +22,11 @@ class NaturalLanguageCommandRegressionTests(unittest.TestCase):
     def test_natural_website_navigation_expands_to_allowlisted_steps(self):
         self.assertEqual(
             parse_android_command_plan("इस वेबसाइट पर जाओ https://example.com/help"),
-            [
-                {"kind": "key_press", "chord": "ctrl+l"},
-                {"kind": "type", "text": "https://example.com/help"},
-                {"kind": "key_press", "chord": "enter"},
-            ]
+            [{"kind": "browser_workspace", "url": "https://example.com/help"}]
         )
         self.assertEqual(
             parse_android_command_plan("visit example.com"),
-            [
-                {"kind": "key_press", "chord": "ctrl+l"},
-                {"kind": "type", "text": "https://example.com"},
-                {"kind": "key_press", "chord": "enter"},
-            ]
+            [{"kind": "browser_workspace", "url": "https://example.com"}]
         )
 
     def test_browser_navigation_can_follow_app_launch_in_one_workflow(self):
@@ -42,9 +34,7 @@ class NaturalLanguageCommandRegressionTests(unittest.TestCase):
             parse_android_command_plan("open Chrome then visit example.com"),
             [
                 {"kind": "open_app", "appName": "Chrome"},
-                {"kind": "key_press", "chord": "ctrl+l"},
-                {"kind": "type", "text": "https://example.com"},
-                {"kind": "key_press", "chord": "enter"},
+                {"kind": "browser_workspace", "url": "https://example.com"},
             ]
         )
 
