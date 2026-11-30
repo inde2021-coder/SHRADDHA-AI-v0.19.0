@@ -706,7 +706,7 @@ class OfficeWorkflow:
         return {"approval_id": approval_id, "expires_in_seconds": 180, "steps": descriptions,
                 "requires_local_approval": True, "warning": "Preview only. Content edits create new files; move/rename relocates the original."}
 
-    def execute_approved(self, approval_id: str, *, approved: bool) -> dict[str, Any]:
+    def execute_approved(self, approval_id: str, *, approved: bool, progress_callback=None) -> dict[str, Any]:
         pending = self.pending.pop(str(approval_id), None)
         if not pending:
             raise PermissionError("Approval अमान्य, expired या पहले इस्तेमाल हो चुका है।")
@@ -739,6 +739,33 @@ class OfficeWorkflow:
             }
         self._write_recovery(journal_path, journal)
 
+        def emit_progress(event: str, status: str, active_step=None, error="") -> None:
+            if not callable(progress_callback):
+                return
+            next_index = completed_steps + 1
+            next_operation = steps[next_index - 1]["op"] if next_index <= len(steps) else ""
+            outputs = [
+                {"step": item.get("step"), "operation": item.get("operation", ""),
+                 "file_name": Path(str(item.get("output", ""))).name}
+                for item in results[-8:] if isinstance(item, dict)
+            ]
+            snapshot = {
+                "status": status, "completed_steps": completed_steps,
+                "total_steps": len(steps), "remaining_steps": max(0, len(steps) - completed_steps),
+                "active_step": active_step, "next_step": next_operation,
+                "recoverable": status in {"interrupted", "cancelled", "needs_review"},
+                "outputs": outputs,
+            }
+            if error:
+                snapshot["message"] = str(error)[:240]
+            try:
+                progress_callback(event, snapshot)
+            except Exception:
+                # A dropped phone/relay must never interrupt local document work.
+                pass
+
+        emit_progress("PLAN_SNAPSHOT", "running")
+
         def resolve_execution_source(value: str) -> Path:
             if value.startswith("@step:"):
                 try:
@@ -758,6 +785,7 @@ class OfficeWorkflow:
             journal["state"] = "running"
             journal["error"] = ""
             self._write_recovery(journal_path, journal)
+            emit_progress("STEP_STARTED", "running", active_step=index)
             source = resolve_execution_source(step["source"]) if "source" in step else None
             created_output = op not in {"move", "rename"}
             try:
@@ -1072,6 +1100,7 @@ class OfficeWorkflow:
                     "results": results, "state": "running", "error": "",
                 })
                 self._write_recovery(journal_path, journal)
+                emit_progress("STEP_RESULT", "running", active_step=None)
             except Exception as exc:
                 if created_output and destination.exists():
                     try:
@@ -1089,11 +1118,13 @@ class OfficeWorkflow:
                     "results": results, "state": "interrupted", "error": str(exc)[:500],
                 })
                 self._write_recovery(journal_path, journal)
+                emit_progress("CHECKPOINT", "interrupted", active_step=index, error=exc)
                 raise
         try:
             journal_path.unlink()
         except OSError:
             pass
+        emit_progress("CHECKPOINT", "completed")
         return {"ok": True, "completed_steps": len(results), "total_steps": len(steps),
                 "remaining_steps": max(0, len(steps) - len(results)), "results": results,
                 "run_id": str(journal.get("run_id", self.last_run_id or "")),
