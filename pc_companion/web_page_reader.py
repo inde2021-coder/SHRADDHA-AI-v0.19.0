@@ -34,15 +34,15 @@ def validate_page_url(url):
 
 
 def _clean_text(value, limit=4000):
-    text = re.sub(r"[\\t\\r ]+", " ", str(value or ""))
-    text = re.sub(r"\\n{3,}", "\\n\\n", text).strip()
+    text = re.sub(r"[\t\r ]+", " ", str(value or ""))
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
     lines = []
     for line in text.splitlines():
         if _SECRET.search(line):
             lines.append("[sensitive page text omitted]")
         else:
             lines.append(line[:1000])
-    return _TOKEN.sub("[sensitive token omitted]", "\\n".join(lines))[:limit]
+    return _TOKEN.sub("[sensitive token omitted]", "\n".join(lines))[:limit]
 
 
 def inspect_page(page):
