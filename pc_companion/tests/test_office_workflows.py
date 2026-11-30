@@ -484,3 +484,18 @@ class OfficeWorkflowTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+    def test_constructor_progress_callback_emits_content_free_checkpoints(self):
+        events = []
+        workflow = OfficeWorkflow(self.home, progress_callback=lambda event, snapshot: events.append((event, dict(snapshot))))
+        preview = workflow.preview([{
+            "op": "docx_create",
+            "destination": "Documents/constructor-progress.docx",
+            "title": "Private title",
+            "paragraphs": ["Private body"],
+        }])
+        result = workflow.execute_approved(preview["approval_id"], approved=True)
+        self.assertTrue(result["ok"])
+        self.assertTrue(events)
+        self.assertEqual("completed", events[-1][1]["status"])
+        self.assertNotIn("Private title", str(events))
+        self.assertNotIn("Private body", str(events))
