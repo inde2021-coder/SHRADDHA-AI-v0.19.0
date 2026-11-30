@@ -133,6 +133,21 @@ class ActionTests(unittest.TestCase):
                     "Downloads/invoice.pdf", "Documents/linked/copied.pdf", home=home
                 )
 
+    def test_copy_helper_rejects_windows_reserved_and_invalid_destination_names(self):
+        import tempfile
+        from pathlib import Path
+        from pc_companion.approved_paths import copy_or_move_user_file
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            for folder in ("Documents", "Downloads", "Desktop"):
+                (home / folder).mkdir()
+            (home / "Downloads" / "invoice.pdf").write_bytes(b"invoice")
+            for name in ("CON.txt", "NUL", "LPT1.log", "bad?.pdf", "trailing."):
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    copy_or_move_user_file(
+                        "Downloads/invoice.pdf", "Documents/" + name, home=home
+                    )
+
     def test_copy_file_helper_rejects_root_escape_and_symlinked_roots(self):
         import tempfile
         from pathlib import Path
