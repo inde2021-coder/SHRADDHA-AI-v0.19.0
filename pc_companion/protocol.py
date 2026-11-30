@@ -182,7 +182,7 @@ def validate_remote_action(action):
         clean["kind"] = kind
     elif kind == "browser_extract":
         topics = action.get("topics")
-        allowed_topics = {"price", "date", "contact", "links", "headings"}
+        allowed_topics = {"price", "date", "contact", "links", "headings", "summary"}
         if (not isinstance(topics, list) or not 1 <= len(topics) <= 5 or
                 any(not isinstance(topic, str) or topic not in allowed_topics for topic in topics) or
                 len(set(topics)) != len(topics)):
