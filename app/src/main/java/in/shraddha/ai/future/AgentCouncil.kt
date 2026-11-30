@@ -320,9 +320,18 @@ object AgentCouncil {
                     val (text, usage) = MainBrainProviderGateway.completeWithUsage(context, provider, system, prompt)
                     usage?.let {
                         capturedUsage.add(it)
-                        // Enforce and persist usage for every caller, even when no observer is supplied.
-                        CouncilCostBudget.recordUsageAndEnforce(context, it)
-                        onTokenUsage(it)
+                        // Account first, then persist optional workflow evidence. Even when the
+                        // ceiling is crossed, the response usage is still saved before stopping.
+                        val budgetFailure = runCatching {
+                            CouncilCostBudget.recordUsageAndEnforce(context, it)
+                        }.exceptionOrNull()
+                        try {
+                            onTokenUsage(it)
+                        } catch (callbackError: Exception) {
+                            budgetFailure?.let(callbackError::addSuppressed)
+                            throw callbackError
+                        }
+                        budgetFailure?.let { throw it }
                     }
                     text
                 }
