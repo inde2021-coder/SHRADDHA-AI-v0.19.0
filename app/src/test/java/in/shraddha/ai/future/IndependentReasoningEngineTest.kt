@@ -69,6 +69,18 @@ class IndependentReasoningEngineTest {
         assertEquals("Team A", IndependentReasoningEngine.analyze("Send an update to Team A please").target)
     }
 
+    @Test fun messagingChannelIsNotMistakenForARecipient() {
+        val result = IndependentReasoningEngine.analyze("Send a WhatsApp message on WhatsApp")
+        assertEquals(IndependentIntent.COMMUNICATION, result.intent)
+        assertNull(result.target)
+        assertEquals(IndependentDecision.CLARIFY, result.decision)
+    }
+
+    @Test fun unquotedFullNameStopsBeforeMessageBody() {
+        val result = IndependentReasoningEngine.analyze("Send WhatsApp message to Rahul Patel saying hello")
+        assertEquals("Rahul Patel", result.target)
+    }
+
     @Test fun extractsUnquotedHindiRecipientBeforePostposition() {
         val result = IndependentReasoningEngine.analyze("राधा को WhatsApp संदेश भेजो")
         assertEquals(IndependentIntent.COMMUNICATION, result.intent)
