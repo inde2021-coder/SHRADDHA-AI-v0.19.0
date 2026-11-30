@@ -109,6 +109,7 @@ fun DeviceCenterScreen(navController: NavController) {
     var officeRecoverable by remember { mutableStateOf(false) }
     var officeOutputs by remember { mutableStateOf(emptyList<String>()) }
     var officeUpdatedAt by remember { mutableStateOf(0L) }
+    var officeRevision by remember { mutableStateOf(-1L) }
 
     DisposableEffect(context) {
         DeviceLinkManager.initialize(context)
@@ -182,6 +183,50 @@ fun DeviceCenterScreen(navController: NavController) {
                             "Paired device ने task handoff स्वीकार किया: " + message.optString("note").take(300)
                         } else {
                             "Paired device ने task handoff अस्वीकार किया: " + message.optString("note").take(300)
+                        }
+                    }
+                    "workflow_sync" -> {
+                        val envelope = runCatching {
+                            `in`.shraddha.ai.link.WorkflowSyncEnvelope.parse(message.toString())
+                        }.getOrNull()
+                        if (envelope == null || envelope.messageId != message.optString("requestId") ||
+                            envelope.revision <= officeRevision && envelope.runId == officeRunId) {
+                            status = "Stale या malformed workflow progress update रोका गया।"
+                        } else {
+                            val snapshot = envelope.payload
+                            val completed = snapshot.optInt("completed_steps", snapshot.optInt("completedSteps", 0)).coerceIn(0, 30)
+                            val total = snapshot.optInt("total_steps", snapshot.optInt("totalSteps", completed)).coerceIn(completed, 30)
+                            val remaining = snapshot.optInt("remaining_steps", snapshot.optInt("remainingSteps", total - completed)).coerceIn(0, 30)
+                            val next = snapshot.optString("next_step", snapshot.optString("nextStep", "")).take(64)
+                            val state = snapshot.optString("status", envelope.event.name.lowercase()).take(32)
+                            val recovery = snapshot.optBoolean("recoverable", false)
+                            val rawOutputs = snapshot.optJSONArray("outputs")
+                            val names = buildList {
+                                if (rawOutputs != null) for (index in 0 until minOf(rawOutputs.length(), 8)) {
+                                    val item = rawOutputs.optJSONObject(index) ?: continue
+                                    val name = item.optString("file_name", item.optString("fileName")).take(100)
+                                    if (name.isNotBlank() && !name.contains('/') && !name.contains('\\')) add(name)
+                                }
+                            }
+                            if (envelope.runId != officeRunId) officeRevision = -1L
+                            officeRunId = envelope.runId
+                            officeRevision = envelope.revision
+                            officeRunStatus = state
+                            officeCompleted = completed
+                            officeTotal = total
+                            officeRemaining = remaining
+                            officeNextStep = next
+                            officeRecoverable = recovery
+                            officeOutputs = names
+                            officeUpdatedAt = envelope.createdAtMillis
+                            status = "Windows workflow sync: ${envelope.event.name} • revision ${envelope.revision} • $completed/$total"
+                        }
+                    }
+                    "workflow_sync_ack" -> {
+                        val ackRunId = message.optString("runId")
+                        val ackRevision = message.optLong("revision", -1L)
+                        if (ackRunId.matches(Regex("[a-f0-9]{64}")) && ackRevision >= 0L) {
+                            status = "Windows ने workflow checkpoint revision $ackRevision receive किया।"
                         }
                     }
                     "remote_action_result" -> {
