@@ -750,6 +750,7 @@ class OfficeWorkflow:
                 for item in results[-8:] if isinstance(item, dict)
             ]
             snapshot = {
+                "run_id": str(journal.get("run_id", self.last_run_id or "")),
                 "status": status, "completed_steps": completed_steps,
                 "total_steps": len(steps), "remaining_steps": max(0, len(steps) - completed_steps),
                 "active_step": active_step, "next_step": next_operation,
