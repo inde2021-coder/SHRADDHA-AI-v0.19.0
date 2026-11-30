@@ -137,7 +137,7 @@ fun ChatScreen(
                 }
                 return@launch
             }
-            if (brainPrepared.decision.plan == null) {
+            if (brainPrepared.decision.plan == null || brainPrepared.decision.blockedReason != null) {
                 withContext(Dispatchers.Main) {
                     isTyping = false
                     messages.add(ChatMessage(
