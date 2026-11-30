@@ -91,7 +91,7 @@ class BrowserWorkflowJournalTests(unittest.TestCase):
             checkpoint = WorkflowCheckpoint(
                 "a" * 32, 4, 3, "paused",
                 {"step_1": "Page one", "step_2": "Extracted title", "step_3": "Filled reviewed query"},
-                1234.5,
+                1234.5, "https://example.com/reports/current",
             )
             journal.save(checkpoint)
             self.assertEqual(journal.load(), checkpoint)
