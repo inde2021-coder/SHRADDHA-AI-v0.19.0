@@ -196,6 +196,12 @@ object PcCommandInterpreter {
                 JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0/branches")
             lower in setOf("github actions खोलो", "actions खोलो", "open github actions", "workflow runs खोलो") ->
                 JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0/actions")
+            Regex("^(?:extract|find|निकालो|खोजकर निकालो)\\s+(price|date|contact|links|headings)(?:\\s+(?:from|on)\\s+(?:this\\s+)?page)?$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val topic = Regex("^(?:extract|find|निकालो|खोजकर निकालो)\\s+(price|date|contact|links|headings)(?:\\s+(?:from|on)\\s+(?:this\\s+)?page)?$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1].lowercase()
+                JSONObject().put("kind", "browser_extract").put("topics", org.json.JSONArray().put(topic))
+            }
+            lower in setOf("extract page details", "पेज से जानकारी निकालो", "इस पेज से कीमत तारीख और संपर्क निकालो") ->
+                JSONObject().put("kind", "browser_extract").put("topics", org.json.JSONArray().put("price").put("date").put("contact"))
             lower in setOf("read page", "read current page", "inspect page", "पेज पढ़ो", "इस पेज को पढ़ो", "पेज की जानकारी निकालो", "वेबसाइट पढ़ो") ->
                 JSONObject().put("kind", "browser_read")
             lower in setOf("open website workspace", "open browser workspace", "website workspace खोलो", "browser workspace खोलो", "वेबसाइट वर्कस्पेस खोलो", "ब्राउज़र खोलो") ->
