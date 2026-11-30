@@ -1071,13 +1071,26 @@ class PcCompanionApp:
             self.status_var.set(f"Workflow stopped: could not persist step checkpoint ({str(exc)[:100]}).")
             return
         self.pending_remote_plans[action_id] = plan_state
-        sent = self._send_e2e_message(peer_id, "remote_action", action, action_id, action["kind"])
+        try:
+            # A transport exception is indistinguishable from a lost delivery
+            # acknowledgement: the phone may already have received the action.
+            # Treat it as uncertain and never automatically replay the side effect.
+            sent = self._send_e2e_message(peer_id, "remote_action", action, action_id, action["kind"])
+        except Exception:
+            sent = False
         if not sent:
-            self.pending_remote_plans.pop(action_id, None)
-            self.active_remote_plan_peers.pop(peer_id, None)
-            self.remote_workflow_journal.checkpoint(
-                plan_state["workflow_id"], peer_id, "uncertain", index, plan_state["total"], True
-            )
+            if self.pending_remote_plans.get(action_id) is plan_state:
+                self.pending_remote_plans.pop(action_id, None)
+            if self.active_remote_plan_peers.get(peer_id) is plan_state:
+                self.active_remote_plan_peers.pop(peer_id, None)
+            try:
+                self.remote_workflow_journal.checkpoint(
+                    plan_state["workflow_id"], peer_id, "uncertain", index, plan_state["total"], True
+                )
+            except Exception:
+                # The previous durable checkpoint is still running/in-flight;
+                # restart recovery will conservatively convert it to uncertain.
+                pass
             self.status_var.set("Could not confirm workflow-step delivery. Its outcome is uncertain; inspect the device before retrying.")
             return
         self.status_var.set(
