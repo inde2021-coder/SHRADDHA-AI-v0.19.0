@@ -222,6 +222,12 @@ object MainBrainProviderGateway {
         if (!OnlineAiConsent.isAllowed(context)) return emptyList()
         val selected = context.applicationContext.getSharedPreferences(ROUTING_PREFS, Context.MODE_PRIVATE)
             .getStringSet(FREE_PROVIDER_KEY, emptySet()).orEmpty()
+        val currentProvider = NovaPreferences.getString(
+            context, NovaPreferences.Keys.AI_PROVIDER, "GEMINI"
+        ).trim().uppercase()
+        // Keep Settings' promise consistent across Chat and Agent Council: failover stays
+        // completely disabled unless the app's current provider is in the verified allow-list.
+        if (currentProvider !in selected) return emptyList()
         val configured = runCatching { configuredProviders(context).toSet() }.getOrDefault(emptySet())
         return providerOrder.filter { it in selected && it in configured }
     }
