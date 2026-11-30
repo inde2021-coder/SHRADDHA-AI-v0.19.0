@@ -82,6 +82,7 @@ object IndependentReasoningEngine {
         val target = quotedTarget.find(normalized)?.groupValues?.getOrNull(1)?.trim()
             ?: structuredTarget
             ?: targetAfterTo.find(normalized)?.groupValues?.getOrNull(1)?.trim()
+            ?: Regex("https://[^\\s]+", RegexOption.IGNORE_CASE).find(normalized)?.value
             ?: Regex("[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}", RegexOption.IGNORE_CASE).find(normalized)?.value
             ?: Regex("\\+?[1-9][0-9]{7,14}").find(normalized)?.value
             ?: targetAfterVerb.find(normalized)?.let { match ->
