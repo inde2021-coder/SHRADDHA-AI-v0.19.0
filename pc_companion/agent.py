@@ -8,6 +8,7 @@ import base64
 import struct
 import os
 import re
+import math
 import queue
 import ssl
 import threading
@@ -123,7 +124,7 @@ class PcCompanionApp:
         self.remote_value_var = tk.StringVar()
         self.config = self._load_config()
         self.legacy_remote_actions = set()
-        for item in self.config.get("remoteActionReceiptsLegacy", []):
+        for item in self.config.get("remoteActionReceiptsLegacy", [])[-4096:]:
             try:
                 peer, action_id = item
                 if (isinstance(peer, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", peer) and
@@ -131,13 +132,13 @@ class PcCompanionApp:
                     self.legacy_remote_actions.add((peer, action_id))
             except (TypeError, ValueError):
                 continue
-        for item in self.config.get("remoteActionReceipts", []):
+        for item in self.config.get("remoteActionReceipts", [])[-4096:]:
             try:
                 peer, action_id, claimed_at = item
                 if (isinstance(peer, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", peer) and
                         isinstance(action_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) and
                         isinstance(claimed_at, (int, float)) and not isinstance(claimed_at, bool) and
-                        claimed_at > 0):
+                        math.isfinite(claimed_at) and claimed_at > 0):
                     self.legacy_remote_actions.add((peer, action_id))
             except (TypeError, ValueError):
                 continue
