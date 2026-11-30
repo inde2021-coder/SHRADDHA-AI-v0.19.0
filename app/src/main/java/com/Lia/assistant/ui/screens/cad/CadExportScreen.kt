@@ -19,6 +19,10 @@ import `in`.shraddha.ai.cad.CadProjectCodec
 import `in`.shraddha.ai.cad.CadExportFormat
 import `in`.shraddha.ai.cad.CadMesh
 import `in`.shraddha.ai.cad.CadMaterial
+import `in`.shraddha.ai.cad.CadScene
+import `in`.shraddha.ai.cad.CadSceneObject
+import `in`.shraddha.ai.cad.CadSceneProjectCodec
+import `in`.shraddha.ai.cad.CadSceneEditor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -28,6 +32,9 @@ fun CadExportScreen(navController: NavController) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var mesh by remember { mutableStateOf<CadMesh?>(null) }
+    val sceneObjects = remember { mutableStateListOf<CadSceneObject>() }
+    var selectedObjectId by remember { mutableStateOf<String?>(null) }
+    var objectCounter by remember { mutableIntStateOf(1) }
     val undo = remember { mutableStateListOf<CadMesh>() }
     var pendingFormat by remember { mutableStateOf(CadExportFormat.OBJ) }
     var busy by remember { mutableStateOf(false) }
@@ -49,11 +56,62 @@ fun CadExportScreen(navController: NavController) {
 
     fun applyEdit(result: Result<CadMesh>) {
         result.onSuccess { next ->
+            val selected = sceneObjects.firstOrNull { it.id == selectedObjectId }
+            if (selected?.locked == true) {
+                status = "This object is locked. Unlock it before editing."
+                return@onSuccess
+            }
             mesh?.let { undo.add(it) }
             if (undo.size > 30) undo.removeAt(0)
             mesh = next
+            if (selected == null) {
+                val id = "object${objectCounter++}"
+                val item = CadSceneObject(id, next.name.ifBlank { "Object" }, next)
+                sceneObjects.add(item)
+                selectedObjectId = id
+            } else {
+                val updated = CadSceneEditor.replaceMesh(
+                    CadScene("Scene", sceneObjects.toList(), selectedObjectId), selected.id, next
+                )
+                updated.onSuccess { scene ->
+                    sceneObjects.clear(); sceneObjects.addAll(scene.objects)
+                }.onFailure { status = it.message ?: "Could not update selected object."; return@onSuccess }
+            }
             status = "Model updated: ${next.vertices.size} vertices • ${next.triangles.size} triangles."
         }.onFailure { status = "CAD operation failed: ${it.localizedMessage ?: "Invalid dimensions"}" }
+    }
+
+    fun selectObject(id: String) {
+        val item = sceneObjects.firstOrNull { it.id == id } ?: return
+        selectedObjectId = id
+        mesh = item.mesh
+        modelName = item.name
+        undo.clear()
+        status = "Selected ${item.name}."
+    }
+
+    fun duplicateAsChild() {
+        val current = mesh ?: run { status = "Create or import a model first."; return }
+        val parent = selectedObjectId
+        val id = "object${objectCounter++}"
+        val item = CadSceneObject(id, "${current.name} Copy", current.copy(name = "${current.name} Copy"), parentId = parent)
+        CadSceneEditor.addObject(CadScene("Scene", sceneObjects.toList(), selectedObjectId), item)
+            .onSuccess { scene ->
+                sceneObjects.clear(); sceneObjects.addAll(scene.objects)
+                selectObject(id)
+                status = "Added child object ${item.name}."
+            }.onFailure { status = it.message ?: "Could not add object." }
+    }
+
+    fun removeObject(id: String) {
+        CadSceneEditor.removeSubtree(CadScene("Scene", sceneObjects.toList(), selectedObjectId), id)
+            .onSuccess { scene ->
+                sceneObjects.clear(); sceneObjects.addAll(scene.objects)
+                selectedObjectId = scene.selectedObjectId
+                mesh = selectedObjectId?.let { selected -> scene.objects.firstOrNull { it.id == selected }?.mesh }
+                modelName = mesh?.name ?: "My Model"
+                status = "Object and its children removed."
+            }.onFailure { status = it.message ?: "Could not remove object." }
     }
 
     fun snapDelta(value: Double): Double {
@@ -88,6 +146,53 @@ fun CadExportScreen(navController: NavController) {
             faceMaterialIndices = List(selected.triangles.size) { 0 }
         )
         applyEdit(Cad3dExport.validate(updated).map { updated })
+    }
+
+    val saveScene = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            val scene = CadScene(modelName.ifBlank { "Scene" }, sceneObjects.toList(), selectedObjectId)
+            busy = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    CadSceneProjectCodec.encode(scene).fold(
+                        onSuccess = { json -> runCatching {
+                            context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(json) }
+                                ?: error("Could not write CAD scene.")
+                        } },
+                        onFailure = { Result.failure(it) }
+                    )
+                }
+                result.onSuccess { status = "Multi-object CAD scene saved." }
+                    .onFailure { status = "Scene save failed: ${it.localizedMessage ?: "storage error"}" }
+                busy = false
+            }
+        }
+    }
+
+    val openScene = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            busy = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                            ?: error("Could not open CAD scene.")
+                        require(raw.length <= 16 * 1024 * 1024) { "CAD scene exceeds 16 MiB." }
+                        CadSceneProjectCodec.decode(raw).getOrThrow()
+                    }
+                }
+                result.onSuccess { scene ->
+                    sceneObjects.clear(); sceneObjects.addAll(scene.objects)
+                    selectedObjectId = scene.selectedObjectId ?: scene.objects.firstOrNull()?.id
+                    mesh = selectedObjectId?.let { id -> scene.objects.firstOrNull { it.id == id }?.mesh }
+                    modelName = scene.name
+                    objectCounter = scene.objects.size + 1
+                    undo.clear()
+                    status = "Loaded scene with ${scene.objects.size} objects."
+                }.onFailure { status = "Scene load failed: ${it.localizedMessage ?: "invalid scene"}" }
+                busy = false
+            }
+        }
     }
 
     val openProject = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -231,8 +336,53 @@ fun CadExportScreen(navController: NavController) {
                     Button(onClick = { values()?.let { (r,h,_) -> applyEdit(Cad3dExport.createCone(modelName, r,h)) } }, enabled = !busy) { Text("Cone") }
                 }
                 OutlinedButton(onClick = { openObj.launch(arrayOf("text/*", "application/octet-stream", "model/obj")) }, enabled = !busy) { Text("Import OBJ") }
-                OutlinedButton(onClick = { openProject.launch(arrayOf("application/json", "text/json", "text/plain")) }, enabled = !busy) { Text("Open CAD project") }
-                OutlinedButton(onClick = { saveProject.launch("${modelName.ifBlank { "shraddha_model" }}.shraddha-cad.json") }, enabled = mesh != null && !busy) { Text("Save CAD project") }
+                OutlinedButton(onClick = { openProject.launch(arrayOf("application/json", "text/json", "text/plain")) }, enabled = !busy) { Text("Open single-mesh project") }
+                OutlinedButton(onClick = { saveProject.launch("${modelName.ifBlank { "shraddha_model" }}.shraddha-cad.json") }, enabled = mesh != null && !busy) { Text("Save single-mesh project") }
+                OutlinedButton(onClick = { openScene.launch(arrayOf("application/json", "text/json", "text/plain")) }, enabled = !busy) { Text("Open scene") }
+                OutlinedButton(onClick = { saveScene.launch("${modelName.ifBlank { "shraddha_scene" }}.shraddha-scene.json") }, enabled = sceneObjects.isNotEmpty() && !busy) { Text("Save scene") }
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Object hierarchy • ${sceneObjects.size} objects", style = MaterialTheme.typography.titleMedium)
+                if (sceneObjects.isEmpty()) Text("Create a primitive or import OBJ to add the first object.")
+                sceneObjects.forEach { item ->
+                    Card(colors = CardDefaults.cardColors(
+                        containerColor = if (item.id == selectedObjectId) MaterialTheme.colorScheme.secondaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant
+                    )) {
+                        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                RadioButton(selected = item.id == selectedObjectId, onClick = { selectObject(item.id) })
+                                Column(Modifier.weight(1f)) {
+                                    Text(item.name, style = MaterialTheme.typography.bodyMedium)
+                                    Text(if (item.parentId == null) "Root object" else "Child of ${item.parentId}", style = MaterialTheme.typography.bodySmall)
+                                }
+                                TextButton(onClick = {
+                                    CadSceneEditor.setVisible(CadScene("Scene", sceneObjects.toList(), selectedObjectId), item.id, !item.visible)
+                                        .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects) }
+                                        .onFailure { status = it.message ?: "Visibility update failed." }
+                                }) { Text(if (item.visible) "Hide" else "Show") }
+                                TextButton(onClick = {
+                                    CadSceneEditor.setLocked(CadScene("Scene", sceneObjects.toList(), selectedObjectId), item.id, !item.locked)
+                                        .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects) }
+                                        .onFailure { status = it.message ?: "Lock update failed." }
+                                }) { Text(if (item.locked) "Unlock" else "Lock") }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(onClick = {
+                                    CadSceneEditor.rename(CadScene("Scene", sceneObjects.toList(), selectedObjectId), item.id, "${item.name}*")
+                                        .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects); if (selectedObjectId == item.id) modelName = "${item.name}*" }
+                                        .onFailure { status = it.message ?: "Rename failed." }
+                                }, enabled = !item.locked) { Text("Rename +") }
+                                OutlinedButton(onClick = { removeObject(item.id) }) { Text("Delete") }
+                            }
+                        }
+                    }
+                }
+                OutlinedButton(onClick = { duplicateAsChild() }, enabled = mesh != null && !busy && sceneObjects.size < 256) {
+                    Text("Add selected mesh as child object")
+                }
             }
         }
         Card(Modifier.fillMaxWidth()) {
