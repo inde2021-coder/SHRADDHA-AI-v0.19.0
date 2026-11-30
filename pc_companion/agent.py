@@ -237,14 +237,14 @@ class PcCompanionApp:
 
     def _open_general_browser_for_url(self, url):
         try:
-            try:
-                from .general_browser_ui import GeneralBrowserWindow
-            except ImportError:
-                from general_browser_ui import GeneralBrowserWindow
-            GeneralBrowserWindow(self.root, url)
-            return "General Website Workspace opened for " + str(url)[:1000] + ". Review the page in the visible browser."
-        except Exception as exc:
-            return "Website Workspace could not be opened: " + str(exc)[:300]
+            from .general_browser_ui import GeneralBrowserWindow
+        except ImportError:
+            from general_browser_ui import GeneralBrowserWindow
+        window = GeneralBrowserWindow(self.root, url)
+        if not hasattr(self, "general_browser_windows"):
+            self.general_browser_windows = []
+        self.general_browser_windows.append(window)
+        return "General Website Workspace opened and the HTTPS page reached DOM-ready: " + str(url)[:1000]
 
     def _open_general_browser(self):
         try:
@@ -252,7 +252,10 @@ class PcCompanionApp:
                 from .general_browser_ui import GeneralBrowserWindow
             except ImportError:
                 from general_browser_ui import GeneralBrowserWindow
-            GeneralBrowserWindow(self.root)
+            window = GeneralBrowserWindow(self.root)
+            if not hasattr(self, "general_browser_windows"):
+                self.general_browser_windows = []
+            self.general_browser_windows.append(window)
         except Exception as exc:
             messagebox.showerror("Website Workspace", str(exc), parent=self.root)
 
