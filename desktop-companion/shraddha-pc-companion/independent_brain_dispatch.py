@@ -59,6 +59,9 @@ class WindowsCapabilityDispatcher:
             )
             return {"status": snapshot["status"], "step_id": exact_step_id,
                     "verified": bool(result.verified), "snapshot": snapshot}
+        except CapabilityNotConfigured as exc:
+            return {"status": "CAPABILITY_UNAVAILABLE", "step_id": exact_step_id,
+                    "message": str(exc)[:300], "automatic_retry": False}
         except Exception as exc:
             # Handler outcome may be uncertain after an exception. Never auto-replay it.
             try:
