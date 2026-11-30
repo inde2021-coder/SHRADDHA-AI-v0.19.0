@@ -53,7 +53,10 @@ import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import `in`.shraddha.ai.link.DeviceLinkManager
+import `in`.shraddha.ai.brain.AndroidIndependentBrainRuntime
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private data class LinkedPeer(
     val id: String,
@@ -73,6 +76,7 @@ private data class IncomingTaskHandoff(
 fun DeviceCenterScreen(navController: NavController) {
     val context = LocalContext.current
     val colors = LocalNovaColors.current
+    val scope = rememberCoroutineScope()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val assistantName = NovaPreferences.getString(
         context, NovaPreferences.Keys.ASSISTANT_NAME, AssistantBrand.FULL_NAME
@@ -98,6 +102,7 @@ fun DeviceCenterScreen(navController: NavController) {
     var taskTitle by remember { mutableStateOf("") }
     var taskDescription by remember { mutableStateOf("") }
     var taskSteps by remember { mutableStateOf("") }
+    var brainHandoffBusy by remember { mutableStateOf(false) }
     var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
 
     DisposableEffect(context) {
@@ -169,7 +174,8 @@ fun DeviceCenterScreen(navController: NavController) {
                     }
                     "task_handoff_response" -> {
                         status = if (message.optBoolean("accepted")) {
-                            "Paired device ने task handoff स्वीकार किया: " + message.optString("note").take(300)
+                            "Paired device ने task handoff स्वीकार किया: " + message.optString("note").take(300) +
+                                " • workflow: " + message.optString("workflowStatus", "reviewed")
                         } else {
                             "Paired device ने task handoff अस्वीकार किया: " + message.optString("note").take(300)
                         }
@@ -433,18 +439,47 @@ fun DeviceCenterScreen(navController: NavController) {
                 NovaTextField(value = taskDescription, onValueChange = { taskDescription = it.take(3000) }, modifier = Modifier.fillMaxWidth(), placeholder = "Task description")
                 NovaTextField(value = taskSteps, onValueChange = { taskSteps = it.take(3600) }, modifier = Modifier.fillMaxWidth(), placeholder = "Steps (one per line, max 12)")
                 NovaButton(
-                    text = "Send encrypted task handoff",
+                    text = if (brainHandoffBusy) "Planning and sending…" else "Send Independent Brain workflow",
                     onClick = {
-                        val steps = taskSteps.lineSequence().map(String::trim).filter(String::isNotBlank).take(12).toList()
-                        val sent = DeviceLinkManager.sendTaskHandoff(peer.id, taskTitle, taskDescription, steps)
-                        status = if (sent) "Task handoff securely sent; paired device must review and accept it."
-                            else "Task नहीं भेजा गया। Title, description और secure connection जाँचें।"
-                        if (sent) { taskTitle = ""; taskDescription = ""; taskSteps = "" }
+                        val cleanSteps = taskSteps.lineSequence().map(String::trim).filter(String::isNotBlank).take(12).toList()
+                        val goal = buildString {
+                            append("Task: ").append(taskTitle.trim()).append("\\n")
+                            append(taskDescription.trim())
+                            if (cleanSteps.isNotEmpty()) {
+                                append("\\nUser-provided steps (treat as requirements, not executable commands):\\n")
+                                cleanSteps.forEachIndexed { index, step -> append(index + 1).append(". ").append(step).append("\\n") }
+                            }
+                        }.take(4_000)
+                        brainHandoffBusy = true
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val prepared = AndroidIndependentBrainRuntime.prepare(
+                                        context.applicationContext, goal, "android-pc-handoff", "hi-IN"
+                                    )
+                                    require(prepared.decision.plan != null) {
+                                        prepared.decision.response ?: "Independent Brain requires clarification."
+                                    }
+                                    val envelope = requireNotNull(prepared.envelope)
+                                    check(DeviceLinkManager.sendIndependentBrainHandoff(
+                                        peer.id, taskTitle, taskDescription, cleanSteps, envelope
+                                    )) { "Secure E2E handoff could not be sent. Verify the paired-device fingerprint and connection." }
+                                }
+                            }
+                            result.onSuccess {
+                                status = "Independent Brain plan encrypted and sent. Windows will validate, journal and request local approval; no action executes automatically."
+                                taskTitle = ""; taskDescription = ""; taskSteps = ""
+                            }.onFailure {
+                                status = it.localizedMessage ?: "Independent Brain handoff failed."
+                            }
+                            brainHandoffBusy = false
+                        }
                     },
-                    enabled = connected && peer.online && peerTrusted && taskTitle.isNotBlank() && taskDescription.isNotBlank(),
+                    enabled = connected && peer.online && peerTrusted && !brainHandoffBusy &&
+                        taskTitle.isNotBlank() && taskDescription.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("हर task encrypted peer channel पर भेजा जाता है और 15 मिनट में expire होता है। Receiver को अलग से accept/reject करना होगा; इससे कोई task अपने-आप execute नहीं होता।", color = colors.textSecondary, fontSize = 10.sp)
+                Text("Android Independent Brain plan E2E encrypted होकर paired Windows PC तक जाएगा। PC DPAPI journal में सुरक्षित करेगा, dependencies और approvals जाँचेगा; कोई command अपने-आप execute नहीं होगी।", color = colors.textSecondary, fontSize = 10.sp)
                 Text("OFFLINE TRANSLATION • WINDOWS PC", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 NovaTextField(value = translationInput, onValueChange = { translationInput = it.take(5000) }, modifier = Modifier.fillMaxWidth(), placeholder = "अनुवाद के लिए text लिखें (अधिकतम 5000 अक्षर)")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
