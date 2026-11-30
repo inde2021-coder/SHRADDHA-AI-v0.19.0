@@ -38,8 +38,12 @@ def _path(root: Path, value: str, extension: str, must_exist: bool) -> Path:
     if not value or len(value) > 400:
         raise ValueError("A relative Office file path is required")
     candidate = Path(value)
-    if candidate.is_absolute() or ".." in candidate.parts:
-        raise PermissionError("Office paths must stay under the approved folder")
+    reserved = {"CON", "PRN", "AUX", "NUL"} | {f"COM{i}" for i in range(1, 10)} | {f"LPT{i}" for i in range(1, 10)}
+    if candidate.is_absolute() or any(
+        part == ".." or ":" in part or part.endswith((".", " ")) or part.split(".")[0].upper() in reserved
+        for part in candidate.parts
+    ):
+        raise PermissionError("Office paths must be relative and cannot use traversal, alternate streams or reserved names")
     target = root / candidate
     resolved = target.resolve(strict=must_exist)
     if resolved != root and root not in resolved.parents:
