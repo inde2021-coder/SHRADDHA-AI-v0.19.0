@@ -123,6 +123,8 @@ class ReadOnlyBrowserReader:
         return self.open("https://www.google.com/search?" + urlencode({"q": text}))
 
     def read_page(self) -> dict:
+        # Revalidate the live tab too; users can manually navigate the visible browser.
+        validate_public_https_url(self.page.url)
         data = self.page.evaluate("""() => {
           const visible = e => !!(e && (e.offsetWidth || e.offsetHeight || e.getClientRects().length));
           const clean = s => (s || '').replace(/\\s+/g, ' ').trim().slice(0, 500);
