@@ -114,6 +114,23 @@ class Cad3dExportTest {
         assertEquals(224, sphere.triangles.size)
     }
 
+    @Test fun measuresLiveAxisAlignedDimensionsAndCenterAfterTransforms() {
+        val box = Cad3dExport.createBox("Measured", 2.0, 4.0, 6.0).getOrThrow()
+        val dimensions = Cad3dExport.measure(box).getOrThrow()
+        assertEquals(2.0, dimensions.width, 1.0e-9)
+        assertEquals(4.0, dimensions.height, 1.0e-9)
+        assertEquals(6.0, dimensions.depth, 1.0e-9)
+        assertEquals(0.0, dimensions.centerX, 1.0e-9)
+        assertEquals(0.0, dimensions.centerY, 1.0e-9)
+        assertEquals(0.0, dimensions.centerZ, 1.0e-9)
+
+        val moved = Cad3dExport.translate(box, 5.0, -3.0, 2.0).getOrThrow()
+        val movedDimensions = Cad3dExport.measure(moved).getOrThrow()
+        assertEquals(5.0, movedDimensions.centerX, 1.0e-9)
+        assertEquals(-3.0, movedDimensions.centerY, 1.0e-9)
+        assertEquals(2.0, movedDimensions.centerZ, 1.0e-9)
+    }
+
     @Test fun transformsPreserveValidGeometryAndRejectInvalidScale() {
         val box = Cad3dExport.createBox("Transform", 2.0, 2.0, 2.0).getOrThrow()
         val moved = Cad3dExport.translate(box, 4.0, -2.0, 1.0).getOrThrow()
