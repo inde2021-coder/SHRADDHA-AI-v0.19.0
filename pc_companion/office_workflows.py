@@ -216,7 +216,8 @@ def read_document(path: Path) -> dict[str, Any]:
 class OfficeWorkflow:
     """Validate a complete plan, then execute once after a local confirmation."""
 
-    def __init__(self, home: str | Path | None = None):
+    def __init__(self, home: str | Path | None = None, *, progress_callback=None):
+        self.progress_callback = progress_callback if callable(progress_callback) else None
         self.home = Path(home or Path.home()).resolve()
         self.pending: dict[str, tuple[str, float, list[dict[str, Any]]]] = {}
         self.resume_context: dict[str, dict[str, Any]] = {}
@@ -232,6 +233,37 @@ class OfficeWorkflow:
             raise ValueError("Workflow recovery journal 2 MB से बड़ा है; resume journal नहीं लिखा गया।")
         temporary.write_text(encoded, encoding="utf-8")
         os.replace(temporary, path)
+
+    def _emit_progress(self, journal: dict[str, Any], event: str) -> None:
+        """Publish a content-free checkpoint; transport/authentication belongs to the peer layer."""
+        callback = self.progress_callback
+        if callback is None:
+            return
+        revision = int(journal.get("progress_revision", 0)) + 1
+        journal["progress_revision"] = revision
+        steps = journal.get("steps", [])
+        completed = int(journal.get("completed_steps", 0))
+        active = journal.get("active_step")
+        next_index = (int(active) + 1) if active is not None else completed + 1
+        next_operation = None
+        if isinstance(steps, list) and 1 <= next_index <= len(steps):
+            candidate = steps[next_index - 1]
+            if isinstance(candidate, dict):
+                next_operation = candidate.get("op")
+        payload = {
+            "event": event, "run_id": str(journal.get("run_id", "")),
+            "revision": revision, "state": str(journal.get("state", "running")),
+            "completed_steps": completed,
+            "total_steps": len(steps) if isinstance(steps, list) else 0,
+            "active_step": active if isinstance(active, int) else None,
+            "next_operation": next_operation,
+            "recoverable": journal.get("state") in {"running", "interrupted", "needs_review"},
+        }
+        try:
+            callback(payload)
+        except Exception:
+            # A disconnected UI/transport must never interrupt an approved local workflow.
+            pass
 
     def list_recoverable(self) -> list[dict[str, Any]]:
         """Return only structurally valid, identity-bound recovery entries.
@@ -721,7 +753,7 @@ class OfficeWorkflow:
             journal = {
                 "digest": digest, "run_id": run_id, "steps": steps, "completed_steps": 0,
                 "active_step": None, "step_outputs": {}, "results": [],
-                "state": "running", "error": "",
+                "state": "running", "error": "", "progress_revision": 0,
             }
         self._write_recovery(journal_path, journal)
 
@@ -743,6 +775,8 @@ class OfficeWorkflow:
             journal["active_step"] = index
             journal["state"] = "running"
             journal["error"] = ""
+            self._write_recovery(journal_path, journal)
+            self._emit_progress(journal, "step_started")
             self._write_recovery(journal_path, journal)
             source = resolve_execution_source(step["source"]) if "source" in step else None
             created_output = op not in {"move", "rename"}
@@ -1058,6 +1092,8 @@ class OfficeWorkflow:
                     "results": results, "state": "running", "error": "",
                 })
                 self._write_recovery(journal_path, journal)
+                self._emit_progress(journal, "checkpoint")
+                self._write_recovery(journal_path, journal)
             except Exception as exc:
                 if created_output and destination.exists():
                     try:
@@ -1075,7 +1111,10 @@ class OfficeWorkflow:
                     "results": results, "state": "interrupted", "error": str(exc)[:500],
                 })
                 self._write_recovery(journal_path, journal)
+                self._emit_progress(journal, "interrupted")
+                self._write_recovery(journal_path, journal)
                 raise
+        self._emit_progress({**journal, "state": "completed", "active_step": None, "completed_steps": len(steps)}, "completed")
         try:
             journal_path.unlink()
         except OSError:
