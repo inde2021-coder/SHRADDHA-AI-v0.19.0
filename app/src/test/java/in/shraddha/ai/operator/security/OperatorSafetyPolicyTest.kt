@@ -16,10 +16,14 @@ class OperatorSafetyPolicyTest {
             OperatorSafetyPolicy.assess("TYPE", "UPI PIN", "1234").risk)
         assertEquals(OperatorSafetyPolicy.Risk.BLOCK,
             OperatorSafetyPolicy.assess("TYPE", "CVV", "123").risk)
+        assertEquals(OperatorSafetyPolicy.Risk.BLOCK,
+            OperatorSafetyPolicy.assess("TYPE", "बँक खाते", "123456").risk)
+        assertEquals(OperatorSafetyPolicy.Risk.BLOCK,
+            OperatorSafetyPolicy.assess("TYPE", "पेमेंट PIN", "1234").risk)
     }
 
     @Test fun requiresConfirmationForExternalSideEffects() {
-        listOf("send", "pay", "transfer", "purchase", "publish").forEach { action ->
+        listOf("send", "pay", "transfer", "purchase", "publish", "पेमेंट", "पैसे पाठवा", "खरेदी").forEach { action ->
             assertEquals(action, OperatorSafetyPolicy.Risk.CONFIRM,
                 OperatorSafetyPolicy.assess(action, "primary action", "").risk)
         }
