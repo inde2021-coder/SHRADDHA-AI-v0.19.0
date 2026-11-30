@@ -167,23 +167,19 @@ class IndependentBrainWorkflowController(
                 evidence.take(2_000), null, (existing?.attempt ?: 0) + 1
             ))
         } else current.receipts + (stepId to StepReceipt(
-            stepId, TaskStatus.FAILED,
-            "User inspection did not confirm completion; automatic replay is prohibited.",
-            evidence.take(2_000), "Outcome was not confirmed.", (existing?.attempt ?: 0) + 1
+            stepId, TaskStatus.NOT_EXECUTED,
+            "User inspected the target and confirmed that this action did not execute.",
+            evidence.take(2_000), null, (existing?.attempt ?: 0) + 1
         ))
         val allComplete = current.plan.steps.all { receipts[it.id]?.status == TaskStatus.COMPLETED }
         val next = current.copy(
-            status = when {
-                !observedCompleted -> TaskStatus.FAILED
-                allComplete -> TaskStatus.COMPLETED
-                else -> TaskStatus.NEEDS_REVIEW
-            },
+            status = if (allComplete) TaskStatus.COMPLETED else TaskStatus.NEEDS_REVIEW,
             receipts = receipts,
             updatedAtEpochMs = clock.nowEpochMs()
         )
         journal.save(next)
-        if (next.status in setOf(TaskStatus.COMPLETED, TaskStatus.FAILED)) approvals.revokePlan(planId)
-        snapshot(next, if (observedCompleted) "Manual recovery evidence recorded; no action was replayed." else "Workflow failed closed; create a new plan after manual review.")
+        if (next.status == TaskStatus.COMPLETED) approvals.revokePlan(planId)
+        snapshot(next, if (observedCompleted) "Manual recovery evidence recorded; no action was replayed." else "Confirmed not executed; explicit resume and fresh approval are required.")
     }
 
     /** Resume only after every interrupted in-flight step has been manually confirmed complete. */
@@ -193,12 +189,19 @@ class IndependentBrainWorkflowController(
         require(current.status == TaskStatus.NEEDS_REVIEW && !current.stopRequested) {
             "Workflow is not awaiting manual recovery."
         }
-        require(current.receipts.values.all { it.status == TaskStatus.COMPLETED }) {
+        require(current.receipts.values.all {
+            it.status == TaskStatus.COMPLETED || it.status == TaskStatus.NOT_EXECUTED
+        }) {
             "Every interrupted side effect must be reconciled before workflow continuation."
         }
-        val allDone = current.plan.steps.all { current.receipts[it.id]?.status == TaskStatus.COMPLETED }
+        val completedReceipts = current.receipts.filterValues { it.status == TaskStatus.COMPLETED }
+        val allDone = current.plan.steps.all { completedReceipts[it.id]?.status == TaskStatus.COMPLETED }
+        // A confirmed non-execution may be retried only after this explicit resume action.
+        // Revoke every prior approval so the user must approve those steps again.
+        approvals.revokePlan(planId)
         val next = current.copy(
             status = if (allDone) TaskStatus.COMPLETED else TaskStatus.RUNNING,
+            receipts = completedReceipts,
             updatedAtEpochMs = clock.nowEpochMs()
         )
         journal.save(next)
