@@ -375,11 +375,8 @@ object DeviceLinkManager {
                                         return
                                     }
                                     payload.put("type", "workflow_sync").put("fromDeviceId", peerId).put("requestId", envelope.messageId)
+                                    // The UI acknowledges only after its content-free snapshot is durably saved.
                                     onPeerMessage?.invoke(payload)
-                                    sendEncryptedPeerMessage(peerId, "workflow_sync_ack",
-                                        JSONObject().put("received", true).put("runId", envelope.runId)
-                                            .put("workflowId", envelope.workflowId).put("revision", envelope.revision),
-                                        envelope.messageId)
                                 }
                                 "workflow_sync_ack" -> {
                                     val syncRequestId = msg.optString("requestId")
@@ -1006,6 +1003,21 @@ object DeviceLinkManager {
             actionId, -1, actionKind
         )
     }
+    fun acknowledgeWorkflowSyncEnvelope(targetDeviceId: String, envelope: WorkflowSyncEnvelope): Boolean {
+        return runCatching {
+            envelope.validate()
+            sendEncryptedPeerMessage(
+                targetDeviceId, "workflow_sync_ack",
+                JSONObject().put("received", true).put("runId", envelope.runId)
+                    .put("workflowId", envelope.workflowId).put("revision", envelope.revision),
+                envelope.messageId
+            )
+        }.getOrElse {
+            onStatus?.invoke("Workflow progress receipt could not be acknowledged.")
+            false
+        }
+    }
+
     fun sendWorkflowSyncEnvelope(targetDeviceId: String, envelope: WorkflowSyncEnvelope): Boolean {
         return runCatching {
             envelope.validate()
