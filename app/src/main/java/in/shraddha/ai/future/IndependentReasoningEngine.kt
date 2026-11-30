@@ -63,6 +63,7 @@ object IndependentReasoningEngine {
     private val communication = Regex("(?i)\\b(send|message|email|whatsapp|post|publish|comment|share|भेजो|भेजें|संदेश|ईमेल|पोस्ट|शेयर)\\b")
     private val quotedTarget = Regex("""["“](.{1,100}?)[”"]""")
     private val targetAfterTo = Regex("""(?i)\b(?:to|for|on|in|at)\s+([\p{L}0-9][\p{L}0-9 ._@+-]{0,80}?)(?=\s+(?:please|now|today|tomorrow|tonight|and|then|with|about|regarding|after|before)\b|[,.;!?]|$)""")
+    private val targetBeforeHindiPostposition = Regex("""([\p{L}0-9][\p{L}0-9 ._@+-]{0,80}?)(?=\s+(?:को|के लिए|पर|से)(?:\s|$))""")
     private val sensitive = Regex("(?i)\\b(password|passcode|otp|one[- ]time code|upi pin|cvv|secret key)\\b|पासवर्ड|ओटीपी|यूपीआई पिन|गुप्त कुंजी")
 
     fun analyze(goal: String, memoryContext: String = ""): IndependentBrainAnalysis {
@@ -74,6 +75,7 @@ object IndependentReasoningEngine {
         val memory = if (sensitive.containsMatchIn(memoryContext)) "" else normalize(memoryContext).take(2_000)
         val target = quotedTarget.find(normalized)?.groupValues?.getOrNull(1)?.trim()
             ?: targetAfterTo.find(normalized)?.groupValues?.getOrNull(1)?.trim()
+            ?: targetBeforeHindiPostposition.find(normalized)?.groupValues?.getOrNull(1)?.trim()
         val intent = classify(lower)
         val risk = classifyRisk(lower, intent)
         val needsTarget = intent in setOf(IndependentIntent.COMMUNICATION, IndependentIntent.FINANCE,
