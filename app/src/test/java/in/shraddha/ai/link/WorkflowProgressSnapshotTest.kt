@@ -38,8 +38,12 @@ class WorkflowProgressSnapshotTest {
             recoverable = false, outputNames = emptyList(), updatedAtMillis = 1_000L
         )
         val newerRevision = newer.copy(revision = 3, updatedAtMillis = 2_100L)
+        val unannouncedRun = newer.copy(runId = "c".repeat(64), revision = 0, event = "STEP_RESULT", updatedAtMillis = 3_000L)
+        val newPlan = unannouncedRun.copy(event = "PLAN_SNAPSHOT")
         assertFalse(delayedOldRun.supersedes(newer))
-        assertEquals(true, newerRevision.supersedes(newer))
+        assertFalse(unannouncedRun.supersedes(newer))
+        assertTrue(newPlan.supersedes(newer))
+        assertTrue(newerRevision.supersedes(newer))
     }
 
     @Test fun clampsInvalidCountersAndDoesNotExposeUnapprovedStatus() {
