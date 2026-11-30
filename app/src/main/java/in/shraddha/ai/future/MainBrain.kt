@@ -443,6 +443,17 @@ class MainBrain(
         plannerJson: String
     ): MainBrainExecutionResult {
         val workflowId = "visible_" + UUID.randomUUID().toString().replace("-", "")
+        val localAnalysis = runCatching { IndependentReasoningEngine.analyze(userCommand) }.getOrElse { error ->
+            return MainBrainExecutionResult.Failed(workflowId, error.message ?: "Local reasoning could not analyze this command.", scheduler.snapshot())
+        }
+        if (localAnalysis.decision == IndependentDecision.CLARIFY || localAnalysis.decision == IndependentDecision.REFUSE) {
+            return MainBrainExecutionResult.Failed(
+                workflowId,
+                localAnalysis.clarification ?: "Shraddha's independent safety reasoning blocked this command; no action was started.",
+                scheduler.snapshot()
+            )
+        }
+        val localApprovalRequired = localAnalysis.decision == IndependentDecision.REQUIRE_APPROVAL
         if (appContext == null || actionJournal == null) {
             return MainBrainExecutionResult.Failed(
                 workflowId, "Encrypted action journal is unavailable; no Accessibility action was started.", scheduler.snapshot()
@@ -501,8 +512,8 @@ class MainBrain(
                 title = approvalTitle.take(120),
                 step = typed,
                 priority = 2,
-                risk = if (safety.risk == OperatorSafetyPolicy.Risk.CONFIRM) Risk.SENSITIVE else Risk.READ_ONLY,
-                requiresApproval = safety.risk == OperatorSafetyPolicy.Risk.CONFIRM
+                risk = if (safety.risk == OperatorSafetyPolicy.Risk.CONFIRM || localApprovalRequired) Risk.SENSITIVE else Risk.READ_ONLY,
+                requiresApproval = safety.risk == OperatorSafetyPolicy.Risk.CONFIRM || localApprovalRequired
             )
         }
         return try {
