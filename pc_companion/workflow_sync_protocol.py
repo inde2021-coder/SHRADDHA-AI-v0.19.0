@@ -38,11 +38,11 @@ class WorkflowSyncEnvelope:
     payload: dict[str, Any]
 
     def validate(self) -> None:
-        if not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", self.message_id):
+        if not isinstance(self.message_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", self.message_id):
             raise ValueError("Workflow sync message ID is invalid.")
-        if not re.fullmatch(r"[a-f0-9]{64}", self.run_id):
+        if not isinstance(self.run_id, str) or not re.fullmatch(r"[a-f0-9]{64}", self.run_id):
             raise ValueError("Workflow run ID is invalid.")
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", self.workflow_id):
+        if not isinstance(self.workflow_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", self.workflow_id):
             raise ValueError("Workflow ID is invalid.")
         if isinstance(self.revision, bool) or not isinstance(self.revision, int) or self.revision < 0:
             raise ValueError("Workflow revision cannot be negative.")
