@@ -113,19 +113,8 @@ fun ChatScreen(
         messages.add(ChatMessage(text = trimmed, isUser = true))
         inputText = ""
 
-        // Check Website Forge intent
+        // Website Forge is launched only after the shared Independent Brain preflight.
         val forgePrompt = ForgeIntent.extract(trimmed)
-        if (forgePrompt != null) {
-            messages.add(
-                ChatMessage(
-                    text = "Opening the Website Forge for: \"$forgePrompt\"...",
-                    isUser = false
-                )
-            )
-            ForgeController.start(context, forgePrompt)
-            navController.navigate("forge")
-            return
-        }
 
         // Snapshot Compose state on the main thread; never read the mutable UI list
         // from the IO dispatcher. Keep a bounded context window for every provider.
@@ -158,6 +147,18 @@ fun ChatScreen(
                 }
                 return@launch
             }
+            if (forgePrompt != null) {
+                withContext(Dispatchers.Main) {
+                    isTyping = false
+                    messages.add(ChatMessage(
+                        text = "Opening the Website Forge for: \"$forgePrompt\"...",
+                        isUser = false
+                    ))
+                    ForgeController.start(context, forgePrompt)
+                    navController.navigate("forge")
+                }
+                return@launch
+            }
             // Persistent memory is opt-in and encrypted locally. If disabled, no recap is read or saved.
             PersistentChatMemory.record(context, "User", trimmed)
             val systemInstruction = ChatPromptBuilder.build(
@@ -165,7 +166,7 @@ fun ChatScreen(
                 language = appState.language,
                 assistantName = appState.assistantName
             ) + buildString {
-                appendLine("\\n\\nSHRADDHA INDEPENDENT BRAIN PLAN (advisory only; not execution authorization):")
+                appendLine("\n\nSHRADDHA INDEPENDENT BRAIN PLAN (advisory only; not execution authorization):")
                 brainPrepared.envelope?.steps?.forEachIndexed { index, step ->
                     appendLine("${index + 1}. [${step.capability}] ${step.instruction} | risk=${step.risk} | approval=${step.approval}")
                 }
