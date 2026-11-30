@@ -119,6 +119,16 @@ class WebPageReaderTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_page_url("https://user:pass@example.com")
 
+    def test_credential_query_parameters_and_encoded_secrets_are_blocked(self):
+        for url in (
+            "https://example.com/?access_token=secret",
+            "https://example.com/?code=secret",
+            "https://example.com/?q=OTP%20123456",
+            "https://example.com/#session=secret",
+        ):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                validate_page_url(url)
+
     def test_sensitive_text_redacted(self):
         self.assertIn("omitted", _clean_text("Password: mysecret"))
         self.assertIn("omitted", _clean_text("Authorization: Bearer abc123"))
