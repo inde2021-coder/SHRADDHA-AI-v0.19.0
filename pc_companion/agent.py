@@ -857,7 +857,7 @@ class PcCompanionApp:
                 return
             approved = messagebox.askyesno(
                 "Shraddha AI • Approve this exact PC action",
-                approval_summary + "\\n\\nApprove only this single action? A separate approval is required for every command."
+                approval_summary + "\n\nApprove only this single action? A separate approval is required for every command."
             )
             if not approved:
                 self.status_var.set("Remote action rejected by the local Windows user.")
@@ -1439,7 +1439,7 @@ class PcCompanionApp:
         """Show the per-action approval and run AKKPS browser work on the Playwright owner thread."""
         approved = messagebox.askyesno(
             "Shraddha AI - Approve this exact AKKPS action",
-            approval_summary + "\\n\\nApprove only this single AKKPS action? No whole-record Submit is exposed.",
+            approval_summary + "\n\nApprove only this single AKKPS action? No whole-record Submit is exposed.",
             parent=self.root
         )
         if not approved:
@@ -1460,7 +1460,7 @@ class PcCompanionApp:
                     action,
                     confirm_power=lambda operation: messagebox.askyesno(
                         "Shraddha AI • Confirm Windows power action",
-                        f"Are you sure you want to {operation} this PC now?\\n\\n"
+                        f"Are you sure you want to {operation} this PC now?\n\n"
                         "This confirmation must be approved locally on the Windows PC."
                     )
                 )
@@ -1606,16 +1606,16 @@ class PcCompanionApp:
         reader, gate = self._ensure_remote_website_reader()
         normalized = " ".join(str(command).strip().split())
 
-        match = re.fullmatch(r"(?:website|browser)\\s+(?:open|go to)\\s+(.+)", normalized, re.I)
+        match = re.fullmatch(r"(?:website|browser)\s+(?:open|go to)\s+(.+)", normalized, re.I)
         if match:
             result = reader.open(match.group(1))
             return {"status": "opened", **result,
                     "note": "Visible browser only. Sign in manually; passwords and OTPs are not read."}
 
-        if re.fullmatch(r"(?:website|browser)\\s+(?:start|open browser)|ब्राउज़र खोलो|वेबसाइट शुरू करो", normalized, re.I):
+        if re.fullmatch(r"(?:website|browser)\s+(?:start|open browser)|ब्राउज़र खोलो|वेबसाइट शुरू करो", normalized, re.I):
             return reader.start()
 
-        if re.fullmatch(r"(?:website|page)\\s+(?:read|inspect)|पेज पढ़ो|वेबसाइट पढ़ो|वेबसाइट जांचो", normalized, re.I):
+        if re.fullmatch(r"(?:website|page)\s+(?:read|inspect)|पेज पढ़ो|वेबसाइट पढ़ो|वेबसाइट जांचो", normalized, re.I):
             report = asdict(reader.inspect())
             report["text"] = str(report.get("text", ""))[:8000]
             report["links"] = report.get("links", [])[:40]
@@ -1623,16 +1623,16 @@ class PcCompanionApp:
             return {"status": "read", "page": report,
                     "note": "Visible page text was read only. No button was clicked and no form values were collected."}
 
-        match = re.fullmatch(r"(?:website|page)\\s+click\\s+(.+)", normalized, re.I)
+        match = re.fullmatch(r"(?:website|page)\s+click\s+(.+)", normalized, re.I)
         if match:
             preview = gate.preview_button(match.group(1))
             token = preview["approval_token"]
             visible = {key: value for key, value in preview.items() if key != "approval_token"}
             if not messagebox.askyesno(
                 "Shraddha AI • Website action preview",
-                "Exact visible website action:\\n\\n" +
+                "Exact visible website action:\n\n" +
                 json.dumps(visible, ensure_ascii=False, indent=2)[:5000] +
-                "\\n\\nक्या इस button action को अनुमति देते हैं?",
+                "\n\nक्या इस button action को अनुमति देते हैं?",
                 parent=self.root
             ):
                 return {"status": "cancelled_by_user", "clicked": False, "automatic_retry": False}
@@ -1641,7 +1641,7 @@ class PcCompanionApp:
             if phrase:
                 typed = simpledialog.askstring(
                     "Website action • दूसरी पुष्टि",
-                    "High-impact/submit action के लिए exact phrase लिखें:\\n" + phrase,
+                    "High-impact/submit action के लिए exact phrase लिखें:\n" + phrase,
                     parent=self.root
                 ) or ""
             result = gate.execute(
@@ -1679,10 +1679,10 @@ class PcCompanionApp:
         visible_preview = {key: value for key, value in preview.items() if key != "approval_token"}
         if not messagebox.askyesno(
             "Shraddha AI • Review Windows file workflow",
-            "Android से आया निर्देश:\\n" + command[:1200] +
-            "\\n\\nExact local plan:\\n" +
+            "Android से आया निर्देश:\n" + command[:1200] +
+            "\n\nExact local plan:\n" +
             json.dumps(visible_preview, ensure_ascii=False, indent=2)[:9000] +
-            "\\n\\nअभी कोई file नहीं बदली गई। क्या इस plan को step-by-step चलाने की अनुमति है?",
+            "\n\nअभी कोई file नहीं बदली गई। क्या इस plan को step-by-step चलाने की अनुमति है?",
             parent=self.root
         ):
             raise RuntimeError("Windows user rejected the workflow preview; no file step ran.")
@@ -1690,9 +1690,9 @@ class PcCompanionApp:
         def approve_step(step):
             return messagebox.askyesno(
                 f"Windows file workflow • Step {step.get('step')}",
-                "यह exact step चलाया जाएगा:\\n\\n" +
+                "यह exact step चलाया जाएगा:\n\n" +
                 json.dumps(step, ensure_ascii=False, indent=2)[:5000] +
-                "\\n\\nक्या अनुमति देते हैं?",
+                "\n\nक्या अनुमति देते हैं?",
                 parent=self.root
             )
 
@@ -1741,7 +1741,7 @@ class PcCompanionApp:
         elif operation == "fill_awd_row":
             values = action["values"]
             preview = operator.preview_latest_repeated_entry(values)
-            prompt = "Review exact field values. Only the newest verified row will be filled; no record Submit.\\n\\n" + json.dumps(preview, ensure_ascii=False, indent=2)[:6000]
+            prompt = "Review exact field values. Only the newest verified row will be filled; no record Submit.\n\n" + json.dumps(preview, ensure_ascii=False, indent=2)[:6000]
             if not messagebox.askyesno("Shraddha AI - Confirm AWD newest row", prompt, parent=self.root):
                 raise RuntimeError("Windows user cancelled AWD row fill.")
             result = operator.fill_latest_repeated_entry(values)
