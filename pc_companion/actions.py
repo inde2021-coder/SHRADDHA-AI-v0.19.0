@@ -116,6 +116,8 @@ def focused_control_is_sensitive(desktop_factory=None):
 
 def click_unique_text(label):
     """Click one exact visible UI Automation control; ambiguity never falls back to coordinates."""
+    if _has_sensitive_ocr_label(str(label)):
+        raise RuntimeError("Click blocked: the requested control is credential, payment or verification related.")
     _, _, _bounds = _active_window()
     from pywinauto import Desktop
     root = Desktop(backend="uia").get_active()
