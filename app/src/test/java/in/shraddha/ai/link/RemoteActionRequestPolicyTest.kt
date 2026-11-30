@@ -29,6 +29,14 @@ class RemoteActionRequestPolicyTest {
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_read", "script" to "anything")))
     }
 
+    @Test fun acceptsOnlyBoundedVisiblePageExtractionTopics() {
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_extract", "topics" to listOf("price", "date"))))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_extract", "topics" to listOf("password"))))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_extract", "topics" to emptyList<String>())))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_extract", "topics" to listOf("price", "price"))))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_extract", "topics" to listOf("price"), "script" to "x")))
+    }
+
     @Test fun acceptsOnlyHttpsBrowserWorkspaceTargets() {
         assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_workspace", "url" to "https://github.com")))
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_workspace", "url" to "http://github.com")))
