@@ -554,6 +554,7 @@ class MainBrain(
                 "workflow=$workflowId; steps=${actions.size}; package=${snapshot.packageName.take(100)}")
             startNextWorkflow()
         } catch (error: Exception) {
+            universalCommandJournals.remove(workflowId)
             audit("universal_command", "queue_failed",
                 "workflow=$workflowId; reason=${error.javaClass.simpleName}")
             MainBrainExecutionResult.Failed(
@@ -613,9 +614,9 @@ class MainBrain(
                 // step so a repeated natural-language request cannot dispatch it twice.
                 val actionReady = actionJournal?.begin(workflowId, action) ?: (appContext == null)
                 val commandRecord = universalCommandJournals[workflowId]
-                val commandReady = commandRecord?.let { (journal, planId) ->
+                val commandReady = actionReady && (commandRecord?.let { (journal, planId) ->
                     journal.markRunning(planId, action.id) != null
-                } ?: true
+                } ?: true)
                 actionReady && commandReady
             },
             afterExecute = { workflowId, action, verified ->
