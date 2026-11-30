@@ -502,6 +502,7 @@ fun DeviceCenterScreen(navController: NavController) {
                 Text("Android Independent Brain plan E2E encrypted होकर paired Windows PC तक जाएगा। PC DPAPI journal में सुरक्षित करेगा, dependencies और approvals जाँचेगा; कोई command अपने-आप execute नहीं होगी।", color = colors.textSecondary, fontSize = 10.sp)
                 if (activeBrainWorkflowId.isNotBlank() && activeBrainWorkflowPeerId == peer.id) {
                     Text("WINDOWS WORKFLOW • " + activeBrainWorkflowId.take(16), color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(workflowProgress, color = colors.textSecondary, fontSize = 10.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         NovaButton(
                             text = "Pause",
