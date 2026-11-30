@@ -1021,6 +1021,31 @@ object DeviceLinkManager {
         val payload = JSONObject().put("task", task).put("expiresAt", System.currentTimeMillis() + 15 * 60_000L)
         return sendEncryptedPeerMessage(targetDeviceId, "task_handoff", payload, taskId)
     }
+    /** Requests a remote workflow transition; the Windows companion still requires local approval. */
+    fun sendIndependentBrainControl(
+        targetDeviceId: String,
+        workflowId: String,
+        action: String,
+        exactStepIds: List<String> = emptyList(),
+        observedCompleted: Boolean? = null,
+        evidence: String? = null
+    ): Boolean {
+        val allowed = setOf("START", "APPROVE", "PAUSE", "RESUME", "STOP", "RECONCILE", "RESUME_AFTER_REVIEW", "INSPECT")
+        if (targetDeviceId.isBlank() || workflowId.isBlank() || workflowId.length > 80 || action !in allowed) return false
+        if (exactStepIds.size > 100 || exactStepIds.any { it.isBlank() || it.length > 80 }) return false
+        if (action == "APPROVE" && exactStepIds.isEmpty()) return false
+        if (action == "RECONCILE" && (exactStepIds.size != 1 || observedCompleted == null ||
+                evidence.isNullOrBlank() || evidence.length > 2_000)) return false
+        val payload = JSONObject()
+            .put("workflowId", workflowId)
+            .put("action", action)
+            .put("stepIds", JSONArray(exactStepIds))
+        if (observedCompleted != null) payload.put("observedCompleted", observedCompleted)
+        if (!evidence.isNullOrBlank()) payload.put("evidence", evidence.take(2_000))
+        val requestId = java.util.UUID.randomUUID().toString().replace("-", "")
+        return sendEncryptedPeerMessage(targetDeviceId, "brain_workflow_control", payload, requestId)
+    }
+
     /** Sends a validated Independent Brain plan over the mutually verified E2E task channel. */
     fun sendIndependentBrainHandoff(
         targetDeviceId: String,
