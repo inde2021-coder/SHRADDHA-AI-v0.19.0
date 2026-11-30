@@ -1472,7 +1472,7 @@ class PcCompanionApp:
                 ok = True
             elif action.get("kind") == "windows_file_workflow":
                 result = self._run_windows_file_workflow(action["command"])
-                ok = result.get("status") == "completed"
+                ok = result.get("status") in {"completed", "paused"}
                 message = json.dumps(result, ensure_ascii=False)[:12000]
             elif action.get("kind") == "website_workflow":
                 result = self._run_website_workflow(action["command"])
