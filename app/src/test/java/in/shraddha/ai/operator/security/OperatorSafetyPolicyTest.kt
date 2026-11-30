@@ -101,7 +101,7 @@ class OperatorSafetyPolicyTest {
     }
 
     @Test fun requiresApprovalForPublicShareFollowAndCommentActions() {
-        listOf("share", "follow", "comment").forEach { action ->
+        listOf("share", "follow", "comment", "like", "लाइक").forEach { action ->
             assertEquals(action, OperatorSafetyPolicy.Risk.CONFIRM,
                 OperatorSafetyPolicy.assess("CLICK_TEXT", action, "", "Completed").risk)
         }
