@@ -39,6 +39,10 @@ test('WhatsApp status updates are idempotent, ordered, and never downgrade read'
   assert.equal(shouldApplyWhatsAppStatus(null, { status: 'sent', timestamp: 10 }), true);
   assert.equal(shouldApplyWhatsAppStatus({ status: 'delivered', providerTimestamp: 20 },
     { status: 'sent', timestamp: 19 }), false);
+  assert.equal(shouldApplyWhatsAppStatus({ status: 'delivered', providerTimestamp: 20 },
+    { status: 'sent', timestamp: 21 }), false);
+  assert.equal(shouldApplyWhatsAppStatus({ status: 'delivered', providerTimestamp: 20 },
+    { status: 'delivered', timestamp: 21 }), false);
   assert.equal(shouldApplyWhatsAppStatus({ status: 'read', providerTimestamp: 20 },
     { status: 'failed', timestamp: 21 }), false);
   assert.equal(shouldApplyWhatsAppStatus({ status: 'sent', providerTimestamp: 20 },
