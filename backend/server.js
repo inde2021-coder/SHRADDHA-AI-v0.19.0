@@ -1327,7 +1327,9 @@ wss.on('connection', (ws, ctx) => {
         if (!pending || pending.requesterId !== targetId || pending.actionKind !== actionKind ||
             pending.expiresAt < Date.now() ||
             (actionKind !== 'office_workflow' && !canUseRemoteControl(session, targetId, deviceId, Date.now()))) return;
-        device.pendingRemoteActions.delete(actionId);
+        if (actionKind !== 'office_workflow') {
+          device.pendingRemoteActions.delete(actionId);
+        }
         if (actionKind === 'office_workflow') {
           target.pendingOfficeResultAcks ||= new Map();
           for (const [id, receipt] of target.pendingOfficeResultAcks) {
@@ -1346,6 +1348,7 @@ wss.on('connection', (ws, ctx) => {
         if (actionKind !== 'office_workflow' || !pending || pending.fromDeviceId !== targetId ||
             pending.actionKind !== actionKind || pending.expiresAt <= Date.now()) return;
         device.pendingOfficeResultAcks.delete(actionId);
+        target.pendingRemoteActions?.delete(actionId);
       } else if (messageKind === 'file_transfer_chunk') {
         const transfer = target.incomingTransfers?.get(String(msg.transferId || ''));
         const index = Number(msg.index);
