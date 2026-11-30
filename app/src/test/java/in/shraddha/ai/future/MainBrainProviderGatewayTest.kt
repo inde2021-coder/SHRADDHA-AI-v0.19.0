@@ -1,10 +1,30 @@
 package `in`.shraddha.ai.future
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MainBrainProviderGatewayTest {
+    @Test fun freeProviderOrderingStartsWithRequestedAndFiltersUnselectedOrUnknownProviders() {
+        assertEquals(
+            listOf("GROQ", "GEMINI"),
+            MainBrainProviderGateway.orderFreeProviderCandidates(
+                "groq", listOf("GEMINI", "GROQ", "GEMINI", "UNKNOWN")
+            )
+        )
+    }
+
+    @Test fun freeProviderFailoverRequiresTheCurrentProviderToBeExplicitlySelected() {
+        assertTrue(
+            MainBrainProviderGateway.orderFreeProviderCandidates("OPENAI", listOf("GROQ", "GEMINI")).isEmpty()
+        )
+        assertEquals(
+            listOf("GROQ"),
+            MainBrainProviderGateway.orderFreeProviderCandidates("GROQ", listOf("GROQ"))
+        )
+    }
+
     @Test fun transientHttpFailuresAllowFreeProviderRotation() {
         listOf("HTTP 429 rate limit", "HTTP 503 service unavailable", "network timeout", "connection reset", "connection refused", "SocketTimeoutException", "EOFException", "HTTP 502 bad gateway", "gateway timeout", "UnknownHostException", "unable to resolve host", "temporary failure in name resolution").forEach {
             assertTrue(it, MainBrainProviderGateway.isTransientProviderFailure(it))
