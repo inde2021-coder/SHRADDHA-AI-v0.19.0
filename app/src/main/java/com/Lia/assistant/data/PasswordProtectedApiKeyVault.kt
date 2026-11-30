@@ -226,8 +226,10 @@ object PasswordProtectedApiKeyVault {
         val store = prefs(context)
         val editor = store.edit()
         try {
-            val providers = store.all.keys.filter { it.startsWith("key_") }
-                .map { it.removePrefix("key_") }
+            val providers = store.all.keys
+                .filter { it.startsWith("key_") || it.startsWith("iv_") }
+                .map { it.removePrefix("key_").removePrefix("iv_") }
+                .toSet()
             providers.forEach { id ->
                 val cipherText = store.getString("key_$id", null)
                 val ivText = store.getString("iv_$id", null)
