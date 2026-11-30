@@ -4,7 +4,7 @@ from unittest.mock import patch
 from pathlib import Path
 
 from pc_companion.workspace_files import create_text_document, read_text_document, list_workspace
-from pc_companion.web_page_reader import validate_page_url, _clean_text
+from pc_companion.web_page_reader import validate_page_url, _clean_text, inspect_page
 from pc_companion.general_browser_ui import is_safe_click_label, GeneralBrowserWindow
 
 
