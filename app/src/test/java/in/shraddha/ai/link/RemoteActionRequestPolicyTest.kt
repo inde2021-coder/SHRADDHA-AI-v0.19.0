@@ -24,6 +24,11 @@ class RemoteActionRequestPolicyTest {
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "workspace_create", "path" to "C:/Windows/x.txt", "content" to "x")))
     }
 
+    @Test fun acceptsReadOnlyBrowserPageInspection() {
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_read")))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_read", "script" to "anything")))
+    }
+
     @Test fun acceptsOnlyHttpsBrowserWorkspaceTargets() {
         assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_workspace", "url" to "https://github.com")))
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_workspace", "url" to "http://github.com")))
