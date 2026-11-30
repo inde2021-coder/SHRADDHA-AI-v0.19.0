@@ -1712,14 +1712,18 @@ wss.on('connection', (ws, ctx) => {
     device.grants.clear();
     device.controlGrants.clear();
     device.pendingControlRequests.clear();
-    device.pendingRemoteActions.clear();
+    for (const [actionId, pending] of device.pendingRemoteActions) {
+      if (pending.actionKind !== 'office_workflow') device.pendingRemoteActions.delete(actionId);
+    }
     device.pendingDataShares.clear();
     for (const [id, peer] of session.devices) {
       if (id === deviceId) continue;
       peer.controlGrants.delete(deviceId);
       peer.pendingControlRequests.delete(deviceId);
       for (const [actionId, pending] of peer.pendingRemoteActions) {
-        if (pending.requesterId === deviceId) peer.pendingRemoteActions.delete(actionId);
+        if (pending.requesterId === deviceId && pending.actionKind !== 'office_workflow') {
+          peer.pendingRemoteActions.delete(actionId);
+        }
       }
       peer.grants.delete(`${deviceId}:contacts`);
       peer.grants.delete(`${deviceId}:media`);
