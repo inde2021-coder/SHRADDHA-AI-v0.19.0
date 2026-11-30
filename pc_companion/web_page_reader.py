@@ -1,0 +1,91 @@
+"""Read-only browser page inspection for the Windows companion.
+
+The caller supplies an already-open Playwright page. This module never clicks,
+submits forms, reads input values, accesses cookies, or extracts credentials.
+"""
+import re
+from urllib.parse import urlsplit
+
+_SECRET = re.compile(
+    r"(?i)password|passcode|otp|one[- ]time|verification|security code|"
+    r"captcha|recovery phrase|secret key|पासवर्ड|ओटीपी|सत्यापन|गुप्त कुंजी"
+)
+_MAX_TEXT = 14000
+_ALLOWED_SCHEMES = {"https"}
+
+
+def validate_page_url(url):
+    parsed = urlsplit(str(url or ""))
+    if (parsed.scheme not in _ALLOWED_SCHEMES or not parsed.hostname
+            or parsed.username or parsed.password):
+        raise ValueError("Page reading is limited to public HTTPS pages.")
+    host = parsed.hostname.casefold()
+    if host in {"localhost"} or host.endswith((".local", ".internal")):
+        raise ValueError("Private/local website pages cannot be inspected.")
+    return parsed
+
+
+def _clean_text(value, limit=4000):
+    text = re.sub(r"[\\t\\r ]+", " ", str(value or ""))
+    text = re.sub(r"\\n{3,}", "\\n\\n", text).strip()
+    lines = []
+    for line in text.splitlines():
+        if _SECRET.search(line):
+            lines.append("[sensitive page text omitted]")
+        else:
+            lines.append(line[:1000])
+    return "\\n".join(lines)[:limit]
+
+
+def inspect_page(page):
+    """Return a bounded, redacted summary of the current visible page."""
+    validate_page_url(page.url)
+    # Read only visible DOM text and safe structural metadata. Never evaluate
+    # input values, storage, cookies, hidden elements, or script contents.
+    data = page.evaluate("""() => {
+      const visible = (el) => {
+        const s = getComputedStyle(el), r = el.getBoundingClientRect();
+        return s && s.visibility !== 'hidden' && s.display !== 'none' &&
+          r.width > 0 && r.height > 0;
+      };
+      const text = document.body ? document.body.innerText : '';
+      const headings = [...document.querySelectorAll('h1,h2,h3')]
+        .filter(visible).slice(0, 30).map(e => e.innerText || e.getAttribute('aria-label') || '');
+      const links = [...document.querySelectorAll('a[href]')]
+        .filter(visible).slice(0, 60).map(a => ({
+          text: a.innerText || a.getAttribute('aria-label') || '',
+          href: a.href
+        }));
+      const controls = [...document.querySelectorAll('button,[role=button],input,textarea,select')]
+        .filter(visible).slice(0, 60).map(e => ({
+          type: e.tagName.toLowerCase() === 'input' ? (e.type || 'text') : e.tagName.toLowerCase(),
+          label: e.getAttribute('aria-label') || e.labels?.[0]?.innerText ||
+            e.getAttribute('placeholder') || e.innerText || ''
+        }));
+      return {title: document.title || '', text, headings, links, controls};
+    }""")
+    safe_links = []
+    for link in data.get("links", []):
+        try:
+            parsed = validate_page_url(link.get("href", ""))
+            safe_links.append({
+                "text": _clean_text(link.get("text", ""), 180),
+                "url": parsed.geturl()[:1000],
+            })
+        except ValueError:
+            continue
+    safe_controls = []
+    for item in data.get("controls", []):
+        label = _clean_text(item.get("label", ""), 160)
+        if _SECRET.search(label):
+            continue
+        safe_controls.append({"type": str(item.get("type", ""))[:20], "label": label})
+    return {
+        "url": str(page.url)[:1500],
+        "title": _clean_text(data.get("title", ""), 300),
+        "headings": [_clean_text(x, 200) for x in data.get("headings", [])[:30]],
+        "text": _clean_text(data.get("text", ""), _MAX_TEXT),
+        "links": safe_links,
+        "controls": safe_controls,
+        "notice": "Read-only inspection. No form values, cookies, passwords, or hidden content were read.",
+    }
