@@ -331,7 +331,7 @@ object ActionExecutor {
                                 if (label.isBlank() || label.length > 160 || value.length > 2000 ||
                                     sensitiveText.containsMatchIn(label) || sensitiveText.containsMatchIn(value) ||
                                     Regex("(?<![0-9])(?:[0-9][ -]?){5,}(?![0-9])").containsMatchIn(value) ||
-                                    value.any { it.code < 32 && it != '\\t' && it != '\\n' }) {
+                                    value.any { it.code < 32 && it != '\t' && it != '\n' }) {
                                     return result.put("status", "error").put("message", "Sensitive label या invalid browser field value रोकी गई।")
                                 }
                                 val ref = reference.matchEntire(value)
