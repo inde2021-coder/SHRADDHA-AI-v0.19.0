@@ -111,6 +111,7 @@ class PcCompanionApp:
         self.remote_website_reader = None
         self.remote_website_gate = None
         self._paused_file_workflows = {}
+        self._paused_file_workflows_lock = threading.RLock()
         self.peer_keys = {}
         self.e2e_lock = threading.RLock()
         self.seen_remote_actions = {}
@@ -1692,10 +1693,22 @@ class PcCompanionApp:
         continuation_id = resume_match.group(1) if resume_match else None
         continuation = None
         if continuation_id:
-            continuation = self._paused_file_workflows.get(continuation_id)
-            if continuation is None or time.monotonic() >= continuation["expires_at"]:
-                self._paused_file_workflows.pop(continuation_id, None)
-                raise RuntimeError("Resume token नहीं मिला या 30 मिनट में expire हो गया। पहले remaining काम का नया preview बनाएं।")
+            with self._paused_file_workflows_lock:
+                continuation = self._paused_file_workflows.get(continuation_id)
+                if continuation is None or time.monotonic() >= continuation["expires_at"]:
+                    self._paused_file_workflows.pop(continuation_id, None)
+                    raise RuntimeError("Resume token नहीं मिला या 30 मिनट में expire हो गया। पहले remaining काम का नया preview बनाएं।")
+                if continuation.get("in_use"):
+                    raise RuntimeError("यह resume token पहले से उपयोग में है; उसी workflow को दोबारा शुरू नहीं किया गया।")
+                continuation["in_use"] = True
+                continuation = dict(continuation)
+
+            def release_continuation():
+                with self._paused_file_workflows_lock:
+                    current = self._paused_file_workflows.get(continuation_id)
+                    if current is not None:
+                        current["in_use"] = False
+
             steps = continuation["remaining_plan"]
             selected_root = filedialog.askdirectory(
                 parent=self.root,
@@ -1703,9 +1716,11 @@ class PcCompanionApp:
                 title="Re-select the same approved Windows folder to resume"
             )
             if not selected_root:
-                raise RuntimeError("Resume cancelled; saved continuation is still available.")
+                release_continuation()
+                raise RuntimeError("Resume cancelled; token remains available for another attempt.")
             selected_root = str(Path(selected_root).expanduser().resolve(strict=True))
             if selected_root != continuation["root"]:
+                release_continuation()
                 raise RuntimeError("Resume के लिए वही selected folder चुनना जरूरी है। कोई file access नहीं हुई।")
         else:
             plan = plan_workflow_commands(raw_command)
@@ -1719,7 +1734,12 @@ class PcCompanionApp:
             selected_root = str(Path(selected_root).expanduser().resolve(strict=True))
 
         workflow = ApprovedWindowsFileWorkflow(selected_root)
-        preview = workflow.preview(steps)
+        try:
+            preview = workflow.preview(steps)
+        except Exception:
+            if continuation_id:
+                release_continuation()
+            raise
         visible_preview = {key: value for key, value in preview.items() if key != "approval_token"}
         preview_title = "Resume remaining Windows file workflow" if continuation_id else "Review Windows file workflow"
         preview_message = (
@@ -1734,12 +1754,15 @@ class PcCompanionApp:
             "\n\nअभी कोई file नहीं बदली गई। क्या इस plan को step-by-step चलाने की अनुमति है?",
             parent=self.root
         ):
+            if continuation_id:
+                release_continuation()
             raise RuntimeError("Windows user rejected the workflow preview; no file step ran.")
 
         # Consume the old continuation immediately before execution. A lost result
         # cannot cause a second execution of the same remaining plan.
         if continuation_id:
-            self._paused_file_workflows.pop(continuation_id, None)
+            with self._paused_file_workflows_lock:
+                self._paused_file_workflows.pop(continuation_id, None)
 
         def approve_step(step):
             return messagebox.askyesno(
@@ -1769,19 +1792,20 @@ class PcCompanionApp:
         remaining_plan = result.get("remaining_plan", [])
         if result.get("stopped") and remaining_plan:
             now = time.monotonic()
-            self._paused_file_workflows = {
-                key: value for key, value in self._paused_file_workflows.items()
-                if value.get("expires_at", 0) > now
-            }
-            while len(self._paused_file_workflows) >= 25:
-                oldest = min(self._paused_file_workflows, key=lambda key: self._paused_file_workflows[key]["expires_at"])
-                self._paused_file_workflows.pop(oldest, None)
-            resume_token = secrets.token_urlsafe(18)
-            self._paused_file_workflows[resume_token] = {
+            with self._paused_file_workflows_lock:
+                self._paused_file_workflows = {
+                    key: value for key, value in self._paused_file_workflows.items()
+                    if value.get("expires_at", 0) > now
+                }
+                while len(self._paused_file_workflows) >= 25:
+                    oldest = min(self._paused_file_workflows, key=lambda key: self._paused_file_workflows[key]["expires_at"])
+                    self._paused_file_workflows.pop(oldest, None)
+                resume_token = secrets.token_urlsafe(18)
+                self._paused_file_workflows[resume_token] = {
                 "root": selected_root,
                 "remaining_plan": remaining_plan,
-                "expires_at": time.monotonic() + 1800,
-            }
+                    "expires_at": time.monotonic() + 1800,
+                }
         state = "paused" if resume_token else ("stopped" if result.get("stopped") else "completed")
         report = {
             "status": state,
