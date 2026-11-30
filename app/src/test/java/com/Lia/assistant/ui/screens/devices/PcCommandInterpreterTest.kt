@@ -159,11 +159,11 @@ class PcCommandInterpreterTest {
 
 
     @Test fun parsesAndValidatesMultiSiteBrowserWorkflowPlans() {
-        val plan = """{"hosts":["example.com","docs.example.org"],"steps":[{"op":"navigate","url":"https://example.com/start"},{"op":"extract","label":"Next URL"},{"op":"navigate","url":"@step:2"},{"op":"inspect"},{"op":"fill","label":"Search query","value":"reviewed text"},{"op":"click","text":"Search"}]}"""
+        val plan = """{"hosts":["example.com","docs.example.org"],"steps":[{"op":"navigate","url":"https://example.com/start"},{"op":"wait_for","text":"Results loaded","timeout_ms":5000},{"op":"select","label":"Category","option":"Reports"},{"op":"extract_link","text":"Open documentation"},{"op":"navigate","url":"@step:4"},{"op":"inspect"},{"op":"fill","label":"Search query","value":"reviewed text"},{"op":"click","text":"Search"}]}"""
         val parsed = PcCommandInterpreter.parse("browser workflow $plan").getOrThrow()
         assertEquals("browser_workflow", parsed.getString("kind"))
         assertEquals(2, org.json.JSONObject(parsed.getString("request_json")).getJSONArray("hosts").length())
-        assertEquals(6, org.json.JSONObject(parsed.getString("request_json")).getJSONArray("steps").length())
+        assertEquals(8, org.json.JSONObject(parsed.getString("request_json")).getJSONArray("steps").length())
     }
 
     @Test fun rejectsUnsafeMultiSiteBrowserWorkflowPlans() {
