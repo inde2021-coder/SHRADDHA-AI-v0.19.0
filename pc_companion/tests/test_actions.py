@@ -77,6 +77,48 @@ class ActionTests(unittest.TestCase):
             self.assertIn("Moved invoice.pdf", message)
             mover.assert_called_once_with("Downloads/invoice.pdf", "Documents/invoice.pdf", move=True)
 
+    def test_copy_move_file_helper_never_overwrites_and_verifies_move(self):
+        import tempfile
+        from pathlib import Path
+        from pc_companion.approved_paths import copy_or_move_user_file
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            for folder in ("Documents", "Downloads", "Desktop"):
+                (home / folder).mkdir()
+            source = home / "Downloads" / "invoice.pdf"
+            source.write_bytes(b"invoice-content")
+            result = copy_or_move_user_file("Downloads/invoice.pdf", "Documents/invoice.pdf", home=home)
+            target = home / "Documents" / "invoice.pdf"
+            self.assertTrue(target.exists())
+            self.assertEqual(target.read_bytes(), b"invoice-content")
+            with self.assertRaises(FileExistsError):
+                copy_or_move_user_file("Downloads/invoice.pdf", "Documents/invoice.pdf", home=home)
+            result = copy_or_move_user_file("Downloads/invoice.pdf", "Desktop/invoice.pdf", move=True, home=home)
+            self.assertFalse(source.exists())
+            self.assertEqual((home / "Desktop" / "invoice.pdf").read_bytes(), b"invoice-content")
+
+    def test_copy_file_helper_rejects_root_escape_and_symlinked_roots(self):
+        import tempfile
+        from pathlib import Path
+        from pc_companion.approved_paths import copy_or_move_user_file
+        with tempfile.TemporaryDirectory() as td:
+            parent = Path(td)
+            home = parent / "home"
+            home.mkdir()
+            for folder in ("Documents", "Downloads", "Desktop"):
+                (home / folder).mkdir()
+            outside = parent / "outside"
+            outside.mkdir()
+            (outside / "secret.pdf").write_bytes(b"secret")
+            (home / "Downloads" / "invoice.pdf").write_bytes(b"invoice")
+            try:
+                (home / "Documents").rmdir()
+                (home / "Documents").symlink_to(outside, target_is_directory=True)
+            except OSError:
+                self.skipTest("Directory symlink creation is unavailable on this Windows test account.")
+            with self.assertRaises((ValueError, FileNotFoundError)):
+                copy_or_move_user_file("Downloads/invoice.pdf", "Documents/copy.pdf", home=home)
+
     def test_file_discovery_actions_use_approved_path_helpers(self):
         with patch("pc_companion.actions.list_user_folder", return_value=["FILE invoice.pdf"]) as listing:
             ok, message = execute_action({"kind": "list_folder", "folder": "Downloads"}, self.gui, self.clipboard, lambda _name: False)
