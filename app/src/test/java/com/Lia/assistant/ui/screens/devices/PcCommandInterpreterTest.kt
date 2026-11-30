@@ -125,6 +125,7 @@ class PcCommandInterpreterTest {
         assertFalse(PcCommandInterpreter.parse("go to https://127.0.0.1").isSuccess)
         assertFalse(PcCommandInterpreter.parse("go to https://example.com/?access_token=secret").isSuccess)
         assertFalse(PcCommandInterpreter.parse("go to https://example.com/?code=secret").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("go to https://example.com/#session=secret").isSuccess)
         assertFalse(PcCommandInterpreter.parse("search for OTP 123456").isSuccess)
     }
 
