@@ -1,6 +1,6 @@
 """Allowlisted Windows UI actions. No shell execution or arbitrary process launch."""
 try:
-    from .approved_paths import open_user_path
+    from .approved_paths import open_user_path, list_user_folder, find_user_files
 except ImportError:
     from approved_paths import open_user_path, list_user_folder, find_user_files
 import re
