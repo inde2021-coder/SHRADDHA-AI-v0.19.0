@@ -75,6 +75,10 @@ object PersistentChatMemory {
     fun isCloudPromptSharingEnabled(context: Context): Boolean =
         isEnabled(context) && preferences(context).getBoolean(CLOUD_PROMPT_SHARING_KEY, false)
 
+    /** Return saved recap only when both local-memory and separate cloud-prompt consent are active. */
+    fun cloudPromptRecap(context: Context): String? =
+        if (isCloudPromptSharingEnabled(context)) recap(context)?.takeIf { it.isNotBlank() } else null
+
     fun setCloudPromptSharingEnabled(context: Context, enabled: Boolean): Boolean {
         require(!enabled || isEnabled(context)) {
             "Enable encrypted conversation memory before allowing it in cloud AI prompts."
