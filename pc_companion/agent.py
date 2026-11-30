@@ -108,7 +108,6 @@ class PcCompanionApp:
         self.e2e_lock = threading.RLock()
         self.seen_remote_actions = {}
         self.seen_translation_requests = {}
-        self.workflow_sync_receipts = dict(self.config.get("workflowSyncReceipts", {}))
         self.translation_runtime = None
         self.translation_runtime_lock = threading.Lock()
         self.frame_window = None
@@ -124,6 +123,7 @@ class PcCompanionApp:
         self.remote_action_var = tk.StringVar(value="home")
         self.remote_value_var = tk.StringVar()
         self.config = self._load_config()
+        self.workflow_sync_receipts = dict(self.config.get("workflowSyncReceipts", {}))
         now_epoch = time.time()
         for item in self.config.get("remoteActionReceipts", []):
             try:
