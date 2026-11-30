@@ -124,7 +124,7 @@ class UniversalVisibleTaskPlannerTest {
             {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"Hello Rahul"}
         ]}"""
         val result = UniversalVisibleTaskPlanner.parseAndValidate(
-            plan, "WhatsApp पर Rahul को Hello Rahul भेजो", snapshot
+            plan, "WhatsApp पर Rahul को Hello Rahul भेजो", snapshot.copy(packageName = "com.whatsapp")
         )
         assertNotNull(result.error)
     }
@@ -271,7 +271,7 @@ class UniversalVisibleTaskPlannerTest {
 
 
     @Test fun explicitCommentCanSubmitOnlyTheTypedUserComment() {
-        val socialScreen = snapshot.copy(elements = snapshot.elements + ScreenElement(
+        val socialScreen = snapshot.copy(packageName = "com.instagram.android", elements = snapshot.elements + ScreenElement(
             "comment", "Comment", "", "Button", Rect(0,100,100,140), true, false, false, false
         ))
         val plan = """{"steps":[
@@ -384,7 +384,7 @@ class UniversalVisibleTaskPlannerTest {
     }
 
     @Test fun rejectsNegatedSendAndLikeEvenWhenThePlanOtherwiseLooksValid() {
-        val messagingScreen = snapshot.copy(elements = snapshot.elements + ScreenElement(
+        val messagingScreen = snapshot.copy(packageName = "com.whatsapp", elements = snapshot.elements + ScreenElement(
             "rahul", "Rahul", "", "TextView", Rect(0,100,100,140), true, false, false, false
         ))
         val send = """{"steps":[
