@@ -160,7 +160,9 @@ def validate_remote_action(action):
         if any(part in {".", ".."} for part in path.split("/")):
             return None
         clean["path"] = path
-    elif kind in {"workspace_list", "workspace_read", "workspace_create", "browser_read"}:
+    elif kind == "browser_read":
+        clean["kind"] = kind
+    elif kind in {"workspace_list", "workspace_read", "workspace_create"}:
         path = action.get("path", "")
         if not isinstance(path, str) or not path.strip() or len(path) > 260:
             return None
