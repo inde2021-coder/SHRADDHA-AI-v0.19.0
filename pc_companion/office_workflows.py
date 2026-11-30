@@ -738,12 +738,17 @@ class OfficeWorkflow:
                 "state": "running", "error": "",
             }
         self._write_recovery(journal_path, journal)
+        progress_revision = int(journal.get("sync_revision", -1))
 
         def emit_progress(event: str, status: str, active_step=None, error="") -> None:
+            nonlocal progress_revision
             if not callable(progress_callback):
                 return
+            progress_revision += 1
+            journal["sync_revision"] = progress_revision
+            # Persist the revision before sending it so a resumed run never reuses it.
+            self._write_recovery(journal_path, journal)
             next_index = completed_steps + 1
-            next_operation = steps[next_index - 1]["op"] if next_index <= len(steps) else ""
             outputs = [
                 {"step": item.get("step"), "operation": item.get("operation", ""),
                  "file_name": Path(str(item.get("output", ""))).name}
@@ -753,8 +758,10 @@ class OfficeWorkflow:
                 "run_id": str(journal.get("run_id", self.last_run_id or "")),
                 "status": status, "completed_steps": completed_steps,
                 "total_steps": len(steps), "remaining_steps": max(0, len(steps) - completed_steps),
-                "active_step": active_step, "next_step": next_operation,
-                "recoverable": status in {"interrupted", "cancelled", "needs_review"},
+                "active_step": active_step, "next_step": next_index if next_index <= len(steps) else None,
+                "recoverable": status in {"running", "interrupted", "cancelled", "needs_review"},
+                "run_id": str(journal.get("run_id", self.last_run_id or "")),
+                "revision": progress_revision,
                 "outputs": outputs,
             }
             if error:
