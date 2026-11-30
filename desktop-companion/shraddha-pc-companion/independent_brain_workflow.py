@@ -179,8 +179,8 @@ class WindowsBrainWorkflow:
                 "step_id": step["id"],
                 "capability": step["capability"],
                 "status": receipt.get("status", "UNKNOWN"),
-                "summary": str(receipt.get("summary", ""))[:1000],
-                "evidence": str(receipt.get("evidence", ""))[:800],
+                "summary": str(receipt.get("summary", ""))[:500],
+                "evidence": str(receipt.get("evidence", ""))[:500],
             })
         return {"request_id": entry["request_id"], "status": entry["status"],
             "ready_step": self.next_ready(entry),
