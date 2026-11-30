@@ -126,6 +126,17 @@ class OfficeWorkflowTests(unittest.TestCase):
                 },
             ])
 
+    def test_word_operation_rejects_a_non_word_source(self):
+        source = self.home / "Documents/not-word.pdf"
+        source.write_bytes(b"not a Word document")
+        with self.assertRaises(ValueError):
+            self.workflow.preview([{
+                "op": "docx_append",
+                "source": "Documents/not-word.pdf",
+                "destination": "Documents/invalid.docx",
+                "text": "must be rejected",
+            }])
+
     def test_word_create_and_readback(self):
         self.approve([{
             "op": "docx_create",

@@ -11,6 +11,7 @@ on:
       - feature/complete-pending-shraddha-features
       - integration/shraddha-complete-coding-v2
       - feat/android-voice-pc-office-workflows
+      - ci/stable-automation-validation
     paths:
       - "app/**"
       - "pc_companion/**"
