@@ -57,6 +57,8 @@ def _request(url: str, token: str, payload: dict) -> dict:
 
 def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) -> None:
     graph_version = os.environ.get("SHRADDHA_META_GRAPH_VERSION", "v23.0")
+    if not re.fullmatch(r"v[0-9]{1,2}\\.[0-9]{1,2}", graph_version):
+        raise ValueError("SHRADDHA_META_GRAPH_VERSION must look like v23.0")
     graph_root = "https://graph.facebook.com/" + graph_version
 
     def whatsapp_send(step: Mapping[str, object]) -> AdapterResult:
