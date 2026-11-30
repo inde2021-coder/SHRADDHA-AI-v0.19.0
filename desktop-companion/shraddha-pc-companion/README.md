@@ -245,6 +245,7 @@ The Windows Independent Brain dispatcher now registers these typed adapters (the
 | `instagram.comment_on_media` | `media_id=...`, `text=comment` | Posts a comment through Instagram Graph API where the connected account has permission |
 | `instagram.publish_image` | `image_url=https://...`, `caption=...` | Publishes an image through Instagram Graph API |
 | `email.send_graph` | `to=...`, `subject=...`, `body=...` | Sends mail through Microsoft Graph `/me/sendMail` |
+| `email.send_gmail` | `to=...`, `subject=...`, `body=...` | Sends mail through the official Gmail API |
 
 For account APIs, install the optional Credential Manager integration if it is not already present:
 
@@ -257,8 +258,9 @@ Store the API values in Windows Credential Manager using Python `keyring.set_pas
 - WhatsApp: service `ShraddhaAI-WhatsApp`, accounts `phone_number_id` and `access_token`
 - Instagram: service `ShraddhaAI-Instagram`, accounts `ig_user_id` and `access_token`
 - Microsoft Graph mail: service `ShraddhaAI-MicrosoftGraph`, account `access_token`
+- Gmail: service `ShraddhaAI-Gmail`, account `access_token`
 
-The access tokens must be issued by the official provider and have the required app/account permissions. Microsoft Graph requires a delegated token with `Mail.Send`. WhatsApp requires a configured Cloud API phone number and messaging permissions. Instagram requires an eligible professional account and the relevant publishing/comment permissions. Tokens must be refreshed by the account owner before expiry; this adapter does not implement OAuth sign-in or refresh-token flows.
+The access tokens must be issued by the official provider and have the required app/account permissions. Microsoft Graph requires a delegated token with `Mail.Send`; Gmail requires an OAuth token with the Gmail `gmail.send` scope. WhatsApp requires a configured Cloud API phone number and messaging permissions. Instagram requires an eligible professional account and the relevant publishing/comment permissions. Tokens must be refreshed by the account owner before expiry; this adapter does not implement OAuth sign-in or refresh-token flows.
 
 **Important platform limits:** the official Instagram Graph API does not provide a general-purpose Like action for arbitrary posts. Shraddha does not simulate likes through scraped browser sessions. Commenting is subject to Meta's media ownership and permission rules. WhatsApp API acceptance is not a delivery receipt; delivery status webhooks are a separate integration. Microsoft Graph `sendMail` acceptance is not proof the recipient read the email.
 
