@@ -26,6 +26,7 @@ class AndroidCommandParserTests(unittest.TestCase):
         self.assertEqual(parse_android_command("फाइल खोजो invoice"), {"kind": "find_file", "name": "invoice"})
         self.assertEqual(parse_android_command("list downloads"), {"kind": "list_folder", "folder": "Downloads"})
         self.assertEqual(parse_android_command("डेस्कटॉप की फाइलें दिखाओ"), {"kind": "list_folder", "folder": "Desktop"})
+        self.assertEqual(parse_android_command("copy file Downloads/invoice.pdf to Documents/invoice.pdf"), {"kind": "copy_file", "source": "Downloads/invoice.pdf", "destination": "Documents/invoice.pdf"})
 
     def test_bounded_multi_step_command_plans(self):
         from pc_companion.command_parser import parse_android_command_plan
