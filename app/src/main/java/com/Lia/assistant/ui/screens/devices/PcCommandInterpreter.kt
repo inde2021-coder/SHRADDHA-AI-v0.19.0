@@ -30,6 +30,14 @@ object PcCommandInterpreter {
             return text
         }
 
+        if (lower in setOf(
+                "office workflow recoveries", "office workflow recovery list",
+                "show recoverable office workflows", "list office recoveries",
+                "office recovery list", "ऑफिस रिकवरी सूची खोलो", "ऑफिस के रुके हुए workflow दिखाओ",
+                "रुके हुए ऑफिस workflow दिखाओ", "ऑफिस workflow रिकवरी खोलो"
+            )) {
+            return@runCatching JSONObject().put("kind", "office_workflow_recoveries")
+        }
         val officeResumePrefix = "office workflow resume "
         val officePrefix = "office workflow "
         val websitePrefix = "website request "
