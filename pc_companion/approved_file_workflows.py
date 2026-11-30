@@ -26,7 +26,7 @@ TEXT_EXTENSIONS = {
     ".css", ".ini", ".toml"
 }
 SUPPORTED_OPERATIONS = {
-    "read_text", "create_text", "copy_file", "move_file", "rename_file", "make_directory"
+    "read_text", "read_document", "create_document", "create_text", "copy_file", "move_file", "rename_file", "make_directory"
 }
 
 
@@ -86,7 +86,17 @@ class ApprovedWindowsFileWorkflow:
         if operation not in SUPPORTED_OPERATIONS:
             raise ValueError("Unsupported operation. Allowed: " + ", ".join(sorted(SUPPORTED_OPERATIONS)))
         normalized: dict[str, Any] = {"operation": operation}
-        if operation == "create_text":
+        if operation == "create_document":
+            target = self._path(step.get("path", ""))
+            document = step.get("document")
+            if target.suffix.casefold() not in {".pdf", ".docx", ".xlsx"}:
+                raise ValueError("Document creation supports PDF, DOCX and XLSX only.")
+            if not isinstance(document, dict) or len(json.dumps(document, ensure_ascii=False).encode("utf-8")) > MAX_TEXT_BYTES:
+                raise ValueError("Document structure must be a JSON object up to 256 KB.")
+            if target.exists():
+                raise FileExistsError("Overwrite is blocked; choose a new destination filename.")
+            normalized.update(path=step["path"], document=document)
+        elif operation == "create_text":
             target = self._path(step.get("path", ""))
             text = step.get("content")
             if not isinstance(text, str) or len(text.encode("utf-8")) > MAX_TEXT_BYTES:
@@ -101,12 +111,20 @@ class ApprovedWindowsFileWorkflow:
             if target.exists():
                 raise FileExistsError("The destination folder already exists.")
             normalized["path"] = step["path"]
-        elif operation == "read_text":
+        elif operation in {"read_text", "read_document"}:
             source = self._path(step.get("path", ""), must_exist=True)
-            if not source.is_file() or source.suffix.casefold() not in TEXT_EXTENSIONS:
-                raise ValueError("Read is limited to supported UTF-8 text/document files.")
-            if source.stat().st_size > MAX_TEXT_BYTES:
-                raise ValueError("Text preview is limited to 256 KB.")
+            if not source.is_file():
+                raise ValueError("Only regular files can be read.")
+            if operation == "read_text":
+                if source.suffix.casefold() not in TEXT_EXTENSIONS:
+                    raise ValueError("Text read is limited to supported UTF-8 text/document files.")
+                if source.stat().st_size > MAX_TEXT_BYTES:
+                    raise ValueError("Text preview is limited to 256 KB.")
+            else:
+                if source.suffix.casefold() not in {".pdf", ".docx", ".xlsx"}:
+                    raise ValueError("Document inspection supports PDF, DOCX and XLSX only.")
+                if source.stat().st_size > 25 * 1024 * 1024:
+                    raise ValueError("Document inspection is limited to 25 MB.")
             normalized["path"] = step["path"]
         else:
             source = self._path(step.get("source", ""), must_exist=True)
@@ -127,11 +145,11 @@ class ApprovedWindowsFileWorkflow:
         for index, step in enumerate(normalized, start=1):
             operation = step["operation"]
             item: dict[str, Any] = {"step": index, "operation": operation}
-            if operation in {"read_text", "copy_file", "move_file", "rename_file"}:
-                source = self._path(step["path"] if operation in {"read_text"} else step["source"], must_exist=True)
+            if operation in {"read_text", "read_document", "copy_file", "move_file", "rename_file"}:
+                source = self._path(step["path"] if operation in {"read_text", "read_document"} else step["source"], must_exist=True)
                 item.update(source=str(source.relative_to(self.root)), source_sha256=_sha256(source),
                             source_size=source.stat().st_size)
-            if operation in {"create_text", "make_directory"}:
+            if operation in {"create_text", "create_document", "make_directory"}:
                 item["destination"] = step["path"]
             elif operation in {"copy_file", "move_file"}:
                 item["destination"] = step["destination"]
@@ -140,6 +158,11 @@ class ApprovedWindowsFileWorkflow:
             if operation == "create_text":
                 item["content_sha256"] = hashlib.sha256(step["content"].encode("utf-8")).hexdigest()
                 item["content_bytes"] = len(step["content"].encode("utf-8"))
+            elif operation == "create_document":
+                encoded = json.dumps(step["document"], ensure_ascii=False, sort_keys=True).encode("utf-8")
+                item["content_sha256"] = hashlib.sha256(encoded).hexdigest()
+                item["content_bytes"] = len(encoded)
+                item["format"] = Path(step["path"]).suffix.upper()
             preview.append(item)
         token = secrets.token_urlsafe(24)
         self._pending[token] = PendingWorkflow(token, normalized, preview, time.monotonic())
@@ -160,13 +183,13 @@ class ApprovedWindowsFileWorkflow:
         for step, preview in zip(pending.steps, pending.preview):
             operation = step["operation"]
             # Re-check source fingerprint and destination immediately before each step.
-            if operation in {"read_text", "copy_file", "move_file", "rename_file"}:
-                source_key = "path" if operation == "read_text" else "source"
+            if operation in {"read_text", "read_document", "copy_file", "move_file", "rename_file"}:
+                source_key = "path" if operation in {"read_text", "read_document"} else "source"
                 source = self._path(step[source_key], must_exist=True)
                 if _sha256(source) != preview["source_sha256"]:
                     raise RuntimeError("A source file changed after preview; workflow stopped. Preview again.")
             destination_value = (
-                step.get("path") if operation in {"create_text", "make_directory"} else
+                step.get("path") if operation in {"create_text", "create_document", "make_directory"} else
                 step.get("destination") if operation in {"copy_file", "move_file"} else
                 step.get("new_path") if operation == "rename_file" else None
             )
@@ -181,6 +204,15 @@ class ApprovedWindowsFileWorkflow:
                 source = self._path(step["path"], must_exist=True)
                 result = source.read_text(encoding="utf-8")
                 completed.append({"step": preview["step"], "status": "read", "path": step["path"], "content": result[:MAX_TEXT_BYTES]})
+            elif operation == "read_document":
+                from .document_inspector import inspect_document
+                source = self._path(step["path"], must_exist=True)
+                completed.append({"step": preview["step"], "status": "inspected", "path": step["path"], "document": inspect_document(source)})
+            elif operation == "create_document":
+                from .document_creator import create_document
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                result = create_document(destination, step["document"])
+                completed.append({"step": preview["step"], "status": "created", **result})
             elif operation == "create_text":
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 # Exclusive create guarantees an existing destination is never replaced.
