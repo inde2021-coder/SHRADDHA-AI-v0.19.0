@@ -259,7 +259,7 @@ jobs:
       - name: Run repository PC companion and Office workflow tests
         run: python -m unittest discover -s pc_companion/tests -p "test_*.py" -v
       - name: Compile repository Office workflow modules
-        run: python -m py_compile pc_companion/office_workflows.py pc_companion/protocol.py
+        run: python -m py_compile pc_companion/agent.py pc_companion/office_workflows.py pc_companion/protocol.py pc_companion/browser_workflows.py pc_companion/browser_workflows_ui.py
       - name: Run PC companion policy and protocol tests
         working-directory: desktop-companion/shraddha-pc-companion
         run: python -m unittest discover -s . -p "test_*.py" -v
