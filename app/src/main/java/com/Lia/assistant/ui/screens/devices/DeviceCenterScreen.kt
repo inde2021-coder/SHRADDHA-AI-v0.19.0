@@ -53,6 +53,8 @@ import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import `in`.shraddha.ai.link.DeviceLinkManager
+import `in`.shraddha.ai.link.WorkflowProgressSnapshot
+import `in`.shraddha.ai.link.WorkflowSyncEnvelope
 import kotlinx.coroutines.launch
 
 private data class LinkedPeer(
@@ -99,6 +101,7 @@ fun DeviceCenterScreen(navController: NavController) {
     var taskDescription by remember { mutableStateOf("") }
     var taskSteps by remember { mutableStateOf("") }
     var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
+    var workflowProgress by remember { mutableStateOf(WorkflowProgressSnapshot.load(context)) }
 
     DisposableEffect(context) {
         DeviceLinkManager.initialize(context)
@@ -172,6 +175,22 @@ fun DeviceCenterScreen(navController: NavController) {
                             "Paired device ने task handoff स्वीकार किया: " + message.optString("note").take(300)
                         } else {
                             "Paired device ने task handoff अस्वीकार किया: " + message.optString("note").take(300)
+                        }
+                    }
+                    "workflow_sync" -> {
+                        val sender = message.optString("fromDeviceId")
+                        val envelope = runCatching { WorkflowSyncEnvelope.parse(message.toString()) }.getOrNull()
+                        if (sender.isBlank() || !DeviceLinkManager.isE2ETrusted(sender) || envelope == null ||
+                            envelope.messageId != message.optString("requestId")) {
+                            status = "Untrusted or malformed workflow progress update ignored."
+                        } else {
+                            val next = runCatching { WorkflowProgressSnapshot.fromEnvelope(envelope) }.getOrNull()
+                            val current = workflowProgress
+                            if (next != null && (current == null || next.runId != current.runId || next.revision > current.revision)) {
+                                workflowProgress = next
+                                WorkflowProgressSnapshot.save(context, next)
+                                status = "Windows workflow update received • ${next.completedSteps}/${next.totalSteps} steps • ${next.status}"
+                            }
                         }
                     }
                     "remote_action_result" -> {
@@ -388,6 +407,8 @@ fun DeviceCenterScreen(navController: NavController) {
                 type = NovaButtonType.SECONDARY
             )
         }
+
+        WorkflowProgressCard(workflowProgress, connected)
 
         NovaGlassCard {
             Text("PAIRED DEVICES", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
