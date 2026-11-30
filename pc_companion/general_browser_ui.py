@@ -196,7 +196,7 @@ class GeneralBrowserWindow:
             f"Fill this exact field?\n\n{label}\n\n{value[:500]}\n\nThe form will NOT be submitted.",
             parent=self.window
         ):
-            return "Field entry cancelled by the PC user."
+            raise RuntimeError("Field entry cancelled by the PC user; no value was entered.")
         field.fill(value, timeout=10000)
         observed_value = field.input_value(timeout=10000)
         if observed_value != value:
