@@ -150,6 +150,24 @@ class OfficeWorkflowTests(unittest.TestCase):
         self.assertEqual("progress.docx", events[-1][1]["outputs"][0]["file_name"])
         self.assertNotIn("paragraphs", events[-1][1])
 
+    def test_progress_callback_failure_never_interrupts_approved_local_work(self):
+        preview = self.workflow.preview([{
+            "op": "docx_create",
+            "destination": "Documents/progress-offline.docx",
+            "title": "Offline progress",
+            "paragraphs": ["Local execution must continue"],
+        }])
+
+        def disconnected_phone(_event, _snapshot):
+            raise ConnectionError("relay disconnected")
+
+        result = self.workflow.execute_approved(
+            preview["approval_id"], approved=True, progress_callback=disconnected_phone,
+        )
+        self.assertTrue(result["ok"])
+        self.assertTrue((self.home / "Documents/progress-offline.docx").is_file())
+        self.assertEqual("completed", result["state"])
+
     def test_word_create_and_readback(self):
         self.approve([{
             "op": "docx_create",
