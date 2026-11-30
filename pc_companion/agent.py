@@ -932,6 +932,9 @@ class PcCompanionApp:
         plan["pause_requested"] = True
         if not plan.get("in_flight_action_id"):
             plan["paused"] = True
+            self.remote_workflow_journal.checkpoint(
+                plan["workflow_id"], peer_id, "paused", plan["next_index"], plan["total"], False
+            )
             self.status_var.set("Workflow paused at a safe step boundary. Use Resume to continue.")
         else:
             self.status_var.set("Pause requested. Current approved step will finish; no later step will be sent.")
@@ -954,6 +957,9 @@ class PcCompanionApp:
         plan["cancelled"] = True
         if not plan.get("in_flight_action_id"):
             self.active_remote_plan_peers.pop(peer_id, None)
+            self.remote_workflow_journal.checkpoint(
+                plan["workflow_id"], peer_id, "cancelled", plan["next_index"], plan["total"], False
+            )
             self.status_var.set("Workflow cancelled. No further steps will be sent.")
         else:
             self.status_var.set("Cancellation requested. The current step may finish; no later steps will be sent.")
@@ -1019,8 +1025,16 @@ class PcCompanionApp:
                     self.status_var.set("Workflow cancelled. The in-flight step finished; no later steps were sent.")
                 elif result["ok"]:
                     plan_state["next_index"] += 1
+                    self.remote_workflow_journal.checkpoint(
+                        plan_state["workflow_id"], plan_state["peer_id"],
+                        "running", plan_state["next_index"], plan_state["total"], False
+                    )
                     if plan_state["next_index"] >= plan_state["total"]:
                         self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
+                        self.remote_workflow_journal.checkpoint(
+                            plan_state["workflow_id"], plan_state["peer_id"],
+                            "completed", plan_state["total"], plan_state["total"], False
+                        )
                         self.status_var.set(f"Workflow completed: {plan_state['total']} steps reported successful.")
                     elif plan_state.get("pause_requested"):
                         plan_state["paused"] = True
