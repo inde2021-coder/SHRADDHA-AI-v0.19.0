@@ -27,6 +27,12 @@ object AndroidIndependentBrainRuntime {
         val controller: IndependentBrainWorkflowController
     )
 
+    data class RecoverySession(
+        val workflowId: String,
+        val snapshot: WorkflowGateSnapshot,
+        val controller: IndependentBrainWorkflowController
+    )
+
     fun prepare(
         context: Context,
         goal: String,
@@ -41,13 +47,7 @@ object AndroidIndependentBrainRuntime {
         val memoryContext = buildLocalContext(app, goal)
         val analysis = MainBrain.analyzeLocally(app, goal)
         val journal = EncryptedIndependentBrainStore(app)
-        if (recoveryDone.compareAndSet(false, true)) {
-            val recovery = journal.recoverAfterProcessRestart()
-            if (recovery.isFailure) {
-                recoveryDone.set(false)
-                throw recovery.exceptionOrNull() ?: IllegalStateException("Independent Brain recovery failed.")
-            }
-        }
+        ensureRecovered(journal)
         val clock = object : BrainClock { override fun nowEpochMs() = System.currentTimeMillis() }
         val capabilities = object : CapabilityRegistry {
             override fun isAvailable(capability: String, context: BrainContext): Boolean =
@@ -98,6 +98,36 @@ object AndroidIndependentBrainRuntime {
         envelope?.validate()?.getOrThrow()
         return Prepared(analysis, decision, envelope, controller)
     }
+
+    /** Reopens an encrypted workflow after process restart without generating a new plan. */
+    fun recoverWorkflow(context: Context, workflowId: String): RecoverySession {
+        val app = context.applicationContext
+        val journal = EncryptedIndependentBrainStore(app)
+        ensureRecovered(journal)
+        val clock = object : BrainClock { override fun nowEpochMs() = System.currentTimeMillis() }
+        val capabilities = object : CapabilityRegistry {
+            override fun isAvailable(capability: String, context: BrainContext) = false
+        }
+        val brain = IndependentBrain(
+            IndependentIntentInterpreter(),
+            object : ReasoningProvider { override fun refine(frame: IntentFrame, context: BrainContext) = frame },
+            IndependentTaskPlanner(clock, capabilities),
+            journal,
+            clock
+        )
+        val controller = IndependentBrainWorkflowController(brain, journal, journal, clock)
+        return RecoverySession(workflowId, controller.inspect(workflowId), controller)
+    }
+
+    fun reconcileInterrupted(
+        session: RecoverySession,
+        exactStepId: String,
+        observedCompleted: Boolean,
+        targetSideEvidence: String,
+        explicitlyConfirmed: Boolean
+    ): WorkflowGateSnapshot = session.controller.reconcileInterrupted(
+        session.workflowId, exactStepId, observedCompleted, targetSideEvidence, explicitlyConfirmed
+    )
 
     fun start(prepared: Prepared): WorkflowGateSnapshot =
         prepared.controller.start(requireNotNull(prepared.envelope).requestId)
@@ -198,6 +228,15 @@ object AndroidIndependentBrainRuntime {
         verifier: OutcomeVerifier
     ): WorkflowGateSnapshot =
         prepared.controller.recordResult(requireNotNull(prepared.envelope).requestId, stepId, result, verifier)
+
+    private fun ensureRecovered(journal: EncryptedIndependentBrainStore) {
+        if (!recoveryDone.compareAndSet(false, true)) return
+        val recovery = journal.recoverAfterProcessRestart()
+        if (recovery.isFailure) {
+            recoveryDone.set(false)
+            throw recovery.exceptionOrNull() ?: IllegalStateException("Independent Brain recovery failed.")
+        }
+    }
 
     private fun buildLocalContext(context: Context, goal: String): String {
         val recap = runCatching { PersistentChatMemory.recap(context).orEmpty() }.getOrDefault("")
