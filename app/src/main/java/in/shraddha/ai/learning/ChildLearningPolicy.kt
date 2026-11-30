@@ -6,10 +6,11 @@ package `in`.shraddha.ai.learning
  */
 object ChildLearningPolicy {
     enum class Step { ASK, HINT, SIMPLE_EXPLANATION, WORKED_EXAMPLE, RETRY, ENCOURAGE_AND_REVIEW }
-    enum class AgeBand { PRESCHOOL_3_TO_5, EARLY_PRIMARY_6_TO_8, PRIMARY_9_TO_10 }
+    enum class AgeBand { TODDLER_2_TO_4, PRESCHOOL_3_TO_5, EARLY_PRIMARY_6_TO_8, PRIMARY_9_TO_10 }
 
     data class Learner(val ageYears: Int, val guardianModeEnabled: Boolean) {
         fun ageBand(): AgeBand? = when (ageYears) {
+            in 2..4 -> AgeBand.TODDLER_2_TO_4
             in 3..5 -> AgeBand.PRESCHOOL_3_TO_5
             in 6..8 -> AgeBand.EARLY_PRIMARY_6_TO_8
             in 9..10 -> AgeBand.PRIMARY_9_TO_10
@@ -45,6 +46,7 @@ object ChildLearningPolicy {
             else -> Step.RETRY
         }
         val words = when (band) {
+            AgeBand.TODDLER_2_TO_4 -> 8
             AgeBand.PRESCHOOL_3_TO_5 -> 8
             AgeBand.EARLY_PRIMARY_6_TO_8 -> 14
             AgeBand.PRIMARY_9_TO_10 -> 22
