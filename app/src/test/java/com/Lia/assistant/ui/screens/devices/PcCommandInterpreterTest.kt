@@ -88,6 +88,25 @@ class PcCommandInterpreterTest {
         assertFalse(PcCommandInterpreter.parse("type कैप्चा 123456").isSuccess)
     }
 
+    @Test fun parsesNaturalHindiEnglishBrowserNavigationAndSearchSafely() {
+        val open = PcCommandInterpreter.parse("website kholo example.com").getOrThrow()
+        assertEquals("browser_workspace", open.getString("kind"))
+        assertEquals("https://example.com", open.getString("url"))
+
+        val hindi = PcCommandInterpreter.parse("वेब पर खोजो tent house booking").getOrThrow()
+        assertEquals("browser_workspace", hindi.getString("kind"))
+        assertEquals("https://www.google.com/search?q=tent+house+booking", hindi.getString("url"))
+
+        val english = PcCommandInterpreter.parse("search the web for Shraddha AI").getOrThrow()
+        assertEquals("https://www.google.com/search?q=Shraddha+AI", english.getString("url"))
+
+        assertFalse(PcCommandInterpreter.parse("go to http://example.com").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("go to https://127.0.0.1").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("go to https://example.com/?access_token=secret").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("go to https://example.com/?code=secret").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("search for OTP 123456").isSuccess)
+    }
+
     @Test fun routesCommonWebsiteCommandsToVisibleBrowserWorkspace() {
         val github = PcCommandInterpreter.parse("GitHub kholo").getOrThrow()
         assertEquals("browser_workspace", github.getString("kind"))
