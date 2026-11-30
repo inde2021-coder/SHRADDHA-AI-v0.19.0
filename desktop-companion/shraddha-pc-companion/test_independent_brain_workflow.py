@@ -139,7 +139,7 @@ class WindowsBrainWorkflowTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.workflow.stop("workflow-1")
         self.assertEqual(
-            self.workflow.inspect if False else self.store.read()["workflows"]["workflow-1"]["status"],
+            self.store.read()["workflows"]["workflow-1"]["status"],
             "COMPLETED",
         )
 
