@@ -13,6 +13,10 @@ class ChildLearningPolicyTest {
             ChildLearningPolicy.Learner(10, true).ageBand())
         assertEquals(ChildLearningPolicy.AgeBand.TODDLER_2_TO_4,
             ChildLearningPolicy.Learner(2, true).ageBand())
+        assertEquals(ChildLearningPolicy.AgeBand.TODDLER_2_TO_4,
+            ChildLearningPolicy.Learner(4, true).ageBand())
+        assertEquals(ChildLearningPolicy.AgeBand.PRESCHOOL_3_TO_5,
+            ChildLearningPolicy.Learner(5, true).ageBand())
         assertNull(ChildLearningPolicy.Learner(11, true).ageBand())
     }
 
