@@ -1251,12 +1251,25 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
         if is_sensitive_window(title):
             return "blocked_sensitive_window"
         text = action["text"]
-        if not await asyncio.to_thread(confirm, f"Paste this text into the active PC window? {text[:120]!r}"):
+        preview = redact_ocr_text(text)[:120]
+        if not await asyncio.to_thread(confirm, f"Paste this text into the active PC window? {preview!r}"):
             return "typing_rejected_by_pc_user"
         import pyperclip
-        pyperclip.copy(text)
-        pyautogui.hotkey("ctrl", "v")
-        return "text_pasted_after_confirmation"
+        try:
+            original_clipboard = pyperclip.paste()
+        except Exception:
+            return "clipboard_read_failed; text was not pasted"
+        restore_failed = False
+        try:
+            pyperclip.copy(text)
+            pyautogui.hotkey("ctrl", "v")
+            await asyncio.sleep(0.25)
+        finally:
+            try:
+                pyperclip.copy(original_clipboard if isinstance(original_clipboard, str) else "")
+            except Exception:
+                restore_failed = True
+        return "text_pasted_clipboard_restore_failed" if restore_failed else "text_pasted_after_confirmation"
     return "blocked_unsupported_action"
 
 
