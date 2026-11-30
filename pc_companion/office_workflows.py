@@ -749,6 +749,7 @@ class OfficeWorkflow:
             # Persist the revision before sending it so a resumed run never reuses it.
             self._write_recovery(journal_path, journal)
             next_index = completed_steps + 1
+            display_next_step = active_step + 1 if active_step is not None else next_index
             outputs = [
                 {"step": item.get("step"), "operation": item.get("operation", ""),
                  "file_name": Path(str(item.get("output", ""))).name}
@@ -757,7 +758,7 @@ class OfficeWorkflow:
             snapshot = {
                 "status": status, "completed_steps": completed_steps,
                 "total_steps": len(steps), "remaining_steps": max(0, len(steps) - completed_steps),
-                "active_step": active_step, "next_step": next_index if next_index <= len(steps) else None,
+                "active_step": active_step, "next_step": display_next_step if display_next_step <= len(steps) else None,
                 "recoverable": status in {"interrupted", "cancelled", "needs_review"},
                 "revision": progress_revision,
                 "outputs": outputs,
