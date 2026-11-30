@@ -23,6 +23,27 @@ class RemoteWorkflowJournalTests(unittest.TestCase):
             recovered = journal.recover()
             self.assertEqual(recovered["workflow_1234567890"]["state"], "interrupted")
 
+    def test_uncertain_step_requires_explicit_reconciliation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            journal = RemoteWorkflowJournal(Path(directory) / "workflow.json")
+            journal.checkpoint("workflow_1234567890", "phone-1", "running", 1, 3, True)
+            journal.recover()
+            with self.assertRaises(ValueError):
+                journal.reconcile_uncertain("workflow_1234567890", "phone-1", "retry")
+            record = journal.reconcile_uncertain("workflow_1234567890", "phone-1", "completed")
+            self.assertEqual(record["state"], "paused")
+            self.assertEqual(record["next_index"], 2)
+            self.assertFalse(record["in_flight"])
+
+    def test_uncertain_step_can_be_marked_not_executed_without_running_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            journal = RemoteWorkflowJournal(Path(directory) / "workflow.json")
+            journal.checkpoint("workflow_1234567890", "phone-1", "running", 1, 3, True)
+            journal.recover()
+            record = journal.reconcile_uncertain("workflow_1234567890", "phone-1", "not_executed")
+            self.assertEqual(record["state"], "paused")
+            self.assertEqual(record["next_index"], 1)
+
     def test_rejects_invalid_checkpoint(self):
         with tempfile.TemporaryDirectory() as directory:
             journal = RemoteWorkflowJournal(Path(directory) / "workflow.json")
