@@ -1025,7 +1025,7 @@ class PcCompanionApp:
                                        {"ok": False, "result": "Local approval summary validation failed."},
                                        action_id, action_kind)
                 return
-            if action.get("kind") in {"akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow", "office_workflow", "office_workflow_resume", "website_operator"}:
+            if action.get("kind") in {"akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow", "office_workflow", "office_workflow_resume", "office_workflow_recoveries", "website_operator"}:
                 try:
                     self._invoke_on_ui_thread(
                         lambda: self._approve_and_execute_akkps_remote(action, peer_id, action_id, action_kind, approval_summary)
@@ -1740,6 +1740,19 @@ class PcCompanionApp:
                 self._send_e2e_message(peer_id, "remote_action_result", rejection, action_id, action_kind)
             return
         try:
+            if action_kind == "office_workflow_recoveries":
+                try:
+                    from .office_workflows_ui import OfficeWorkflowWindow
+                except ImportError:
+                    from office_workflows_ui import OfficeWorkflowWindow
+                OfficeWorkflowWindow(self.root, initial_recovery_list=True)
+                self.status_var.set("Office recovery list opened on Windows. Select a run to inspect its resume preview; no step will execute automatically.")
+                self._send_e2e_message(
+                    peer_id, "remote_action_result",
+                    {"ok": True, "result": "Windows Office recovery list opened. Select a workflow locally to inspect its resume preview; execution still requires a separate Windows approval."},
+                    action_id, action_kind
+                )
+                return
             if action_kind in {"office_workflow", "office_workflow_resume"}:
                 plan = json.loads(action["plan_json"]) if action_kind == "office_workflow" else None
                 recovery_id = action.get("recovery_id") if action_kind == "office_workflow_resume" else None
