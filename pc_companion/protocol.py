@@ -31,11 +31,14 @@ def _contains_secret_text(value):
     if _SECRET_TEXT.search(visible):
         return True
     tokens = re.findall(r"[a-z]+|[0-9]+", visible.casefold())
-    return any(
+    if any(
         "".join(tokens[index:index + count]) in _SECRET_COMPACT
         for index in range(len(tokens))
         for count in (1, 2, 3, 4)
-    )
+    ):
+        return True
+    compact_hindi = re.sub(r"[^\\u0900-\\u097F]", "", visible)
+    return bool(re.search(r"(?:पासवर्ड|पासकोड|ओटीपी|यूपीआईपिन|बैंकपिन|पिन|कैप्चा|सत्यापनकोड|सुरक्षाकोड|गुप्तकुंजी|रिकवरीकोड)", compact_hindi))
 
 
 
