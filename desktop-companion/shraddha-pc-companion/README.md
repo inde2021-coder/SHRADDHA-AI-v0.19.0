@@ -273,8 +273,10 @@ The Windows Independent Brain dispatcher now registers these typed adapters (the
 | `windows.files.move` | `source=relative-file`, `destination=relative-file` | Moves/renames a supported text/code/PDF/Office file; existing destination is never overwritten |
 | `office.pdf.read` | `path=relative-file.pdf` | Extracts bounded text from an unencrypted PDF |
 | `office.word.read/write` | `path=relative-file.docx`, writes also use `content:` | Reads or creates a Word document |
+| `office.word.header_footer` | `path=relative-file.docx`, optional `header=` and/or `footer=` | Updates headers and footers in all sections |
 | `office.excel.read/write` | `path=relative-file.xlsx`, `sheet=`, `range=`, writes also use `values:` | Reads formulas/values or writes bounded cell ranges |
-| `office.powerpoint.read/append_slide` | `path=relative-file.pptx`, writes also use `title=` and `body:` | Reads slide text or appends a new slide |
+| `office.excel.create_chart` | `path=relative-file.xlsx`, `sheet=`, `range=`, `chart_type=column/line/bar/pie`, `title=` | Creates a chart from a bounded range |
+| `office.powerpoint.read/append_slide/add_layout_slide` | `path=relative-file.pptx`, writes also use `title=`, `body:` and optional `layout=1..11` | Reads slide text or appends a slide with a chosen layout |
 | `whatsapp.send_text` | `to=E.164-number`, `text=message` | Sends a free-form message within the permitted WhatsApp service window |
 | `whatsapp.send_template` | `to=E.164-number`, `template=approved_name`, optional `language=en_US`, optional `params=value1|value2` | Sends a pre-approved WhatsApp message template |
 | `instagram.like_post` | `url=https://www.instagram.com/p/...` or `/reel/...` | Likes one explicit post through the visible, manually authenticated Edge UI; already-liked posts are not toggled |
