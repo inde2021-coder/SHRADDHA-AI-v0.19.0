@@ -95,6 +95,9 @@ def parse_android_command(raw):
         if len(name) > 80 or any(ch in name for ch in "\\\\/:") or ".." in name:
             raise ValueError("App name is invalid.")
         return {"kind": "open_app", "appName": name}
+    match = re.match(r"^(?:press|press key|दबाओ|कुंजी दबाओ)\s+(ctrl\+l|ctrl\+f|ctrl\+s|ctrl\+a|ctrl\+c|ctrl\+v|ctrl\+x|ctrl\+z|alt\+tab|alt\+left|alt\+right|shift\+tab|enter|escape|tab)$", command, re.I)
+    if match:
+        return {"kind": "key_press", "chord": match.group(1).lower()}
     match = re.match(r"^(?:type|लिखो|टाइप करो|लिख दो|टाइप)\s+(.+)$", command, re.I)
     if match:
         text = match.group(1)
