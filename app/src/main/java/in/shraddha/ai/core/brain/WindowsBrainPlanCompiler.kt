@@ -21,6 +21,10 @@ object WindowsBrainPlanCompiler {
         val text = goal.trim()
         if (text.isBlank()) return Result(null, "कृपया Windows पर करवाने वाला काम बताइए।")
         val lower = text.lowercase(Locale.ROOT)
+        if (listOf("do not send", "don't send", "do not publish", "don't publish", "do not submit", "don't submit",
+                "मत भेज", "भेजना नहीं", "पोस्ट मत", "जमा मत").any(lower::contains)) {
+            return Result(null, "निर्देश में इस कार्रवाई को न करने की बात है। कोई Windows या account action नहीं बनाया गया।")
+        }
         val isInstagram = lower.contains("instagram") || lower.contains("इंस्टाग्राम")
         val drafts = when {
             lower.contains("whatsapp") || lower.contains("व्हाट्सएप") ->
@@ -71,6 +75,8 @@ object WindowsBrainPlanCompiler {
     }
 
     private fun compileWhatsApp(text: String): List<Draft>? {
+        val lower = text.lowercase(Locale.ROOT)
+        if (listOf("do not send", "don't send", "मत भेज", "भेजना नहीं").any(lower::contains)) return null
         val to = field(text, "to") ?: Regex("(?<!\\w)(\\+?[1-9][0-9]{7,14})(?!\\w)").find(text)?.groupValues?.get(1)
         val message = afterMarker(text, listOf("text:", "text=", "message:", "message=", "संदेश:", "मैसेज:")) ?: field(text, "text")
         if (to == null) return null
@@ -91,14 +97,16 @@ object WindowsBrainPlanCompiler {
     private fun compileInstagram(text: String): List<Draft>? {
         val lower = text.lowercase(Locale.ROOT)
         val drafts = mutableListOf<Draft>()
-        if (lower.contains("like") || lower.contains("लाइक")) {
+        if ((lower.contains("like") || lower.contains("लाइक")) &&
+            !listOf("do not like", "don't like", "लाइक मत", "मत लाइक").any(lower::contains)) {
             val url = field(text, "post_url") ?: field(text, "url") ?:
                 Regex("https://(?:www\\.)?instagram\\.com/(?:p|reel)/[A-Za-z0-9_-]+/?", RegexOption.IGNORE_CASE).find(text)?.value
                 ?: return null
             drafts += Draft("instagram.like_post", "url=$url",
                 "Instagram Like state verified in the authenticated UI; already-liked posts are not toggled.")
         }
-        if (lower.contains("comment") || lower.contains("कमेंट")) {
+        if ((lower.contains("comment") || lower.contains("कमेंट")) &&
+            !listOf("do not comment", "don't comment", "कमेंट मत", "मत कमेंट").any(lower::contains)) {
             val media = field(text, "media_id") ?: Regex("(?:media[_ ]?id|मीडिया आईडी)[:= ]+([0-9]{5,40})", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)
             val comment = afterMarker(text, listOf("text:", "text=", "comment:", "comment=", "कमेंट:")) ?: field(text, "text")
             if (comment.isNullOrBlank()) return null
@@ -111,14 +119,16 @@ object WindowsBrainPlanCompiler {
                 drafts += Draft("instagram.comment_post", "url=$postUrl\ntext=$comment", "The exact comment text is visible under the explicit post.")
             }
         }
-        if (lower.contains("share") && (lower.contains("story") || lower.contains("स्टोरी"))) {
+        if (lower.contains("share") && (lower.contains("story") || lower.contains("स्टोरी")) &&
+            !listOf("do not share", "don't share", "शेयर मत", "मत शेयर").any(lower::contains)) {
             val postUrl = field(text, "post_url") ?: field(text, "url") ?:
                 Regex("https://(?:www\\.)?instagram\\.com/(?:p|reel)/[A-Za-z0-9_-]+/?", RegexOption.IGNORE_CASE).find(text)?.value
                 ?: return null
             drafts += Draft("instagram.share_to_story", "url=$postUrl",
                 "Instagram confirmed the post was shared to the connected account's story.")
         }
-        if (lower.contains("publish") || lower.contains("पोस्ट करो") || field(text, "image_url") != null) {
+        if ((lower.contains("publish") || lower.contains("पोस्ट करो") || field(text, "image_url") != null) &&
+            !listOf("do not publish", "don't publish", "पोस्ट मत", "मत पोस्ट").any(lower::contains)) {
             val url = field(text, "image_url") ?: return null
             val caption = field(text, "caption") ?: ""
             val type = if (lower.contains("story") || lower.contains("स्टोरी")) "STORIES" else "FEED"
@@ -128,6 +138,8 @@ object WindowsBrainPlanCompiler {
     }
 
     private fun compileEmail(text: String): List<Draft>? {
+        val lower = text.lowercase(Locale.ROOT)
+        if (listOf("do not send", "don't send", "मत भेज", "भेजना नहीं").any(lower::contains)) return null
         val to = field(text, "to") ?: Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE).find(text)?.value
         val subject = field(text, "subject") ?: afterMarker(text, listOf("subject:", "subject="))
         val body = afterMarker(text, listOf("body:", "body=", "message:", "संदेश:")) ?: field(text, "body")
