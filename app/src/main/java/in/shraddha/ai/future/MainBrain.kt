@@ -642,6 +642,7 @@ class MainBrain(
             MainBrainExecutionResult.Started(request.id, session, scheduler.snapshot())
         }.getOrElse { error ->
             scheduler.fail(request.id, (error.message ?: "Workflow could not start").take(500))
+            universalCommandJournals.remove(request.id)
             bridges.remove(request.id)
             activeWorkflowId = null
             audit("main_brain_queue", "failed", "workflow=${request.id}; reason=${error.message.orEmpty().take(160)}")
@@ -673,6 +674,7 @@ class MainBrain(
             MainBrainExecutionResult.ApprovalUpdated(id, session, scheduler.snapshot())
         }.getOrElse { error ->
             runCatching { scheduler.fail(id, (error.message ?: "Approval flow failed").take(500)) }
+            universalCommandJournals.remove(id)
             bridges.remove(id)
             activeWorkflowId = null
             MainBrainExecutionResult.Failed(id, error.message ?: "Approval flow failed", scheduler.snapshot())
