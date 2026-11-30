@@ -2086,7 +2086,7 @@ class PcCompanionApp:
                     result_text = "BROWSER_WORKFLOW:" + json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
                     sent = self._send_or_queue_office_result(
                         peer_id, action_id,
-                        {"ok": payload.get("status") in {"completed", "paused"}, "result": result_text},
+                        {"ok": payload.get("status") == "completed", "result": result_text},
                         action_kind
                     )
                     self.root.after(0, lambda: self.status_var.set(
