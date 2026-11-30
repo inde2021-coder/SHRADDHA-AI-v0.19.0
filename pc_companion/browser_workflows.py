@@ -348,8 +348,11 @@ class MultiSiteBrowserWorkflow:
                 index, "running", outputs, time.time(), self._safe_current_url())
             self.journal.save(checkpoint)
             self._emit_progress("STEP_STARTED", checkpoint, len(plan["steps"]), index + 1)
-            if op in {"click", "fill"}:
-                summary = f"{op.upper()} exact target on {urlparse(self._page.url).hostname}: {step.get('text', step.get('label'))}"
+            if op in {"click", "fill", "select"}:
+                target = step.get("text", step.get("label"))
+                if op == "select":
+                    target = f"{step['label']} → {step['option']}"
+                summary = f"{op.upper()} exact target on {urlparse(self._page.url).hostname}: {target}"
                 if not self.approval(summary):
                     checkpoint = WorkflowCheckpoint(checkpoint.run_id, checkpoint.revision + 1,
                         index, "paused", outputs, time.time(), self._safe_current_url())
