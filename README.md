@@ -30,7 +30,7 @@ The Android **AI Work Agent** is available from the Mobile Command Center. It co
 The Windows Companion now includes an **Office Documents** window for local files inside Documents, Downloads and Desktop:
 
 - Read and search PDF, DOCX, XLSX and PPTX documents (bounded extraction; scanned PDF OCR is not included in this stage).
-- Preview ordered workflows: copy/move/rename, extract PDF text to a new TXT file, append a Word paragraph into a new DOCX, update a named Excel cell into a new XLSX, or add a PowerPoint slide into a new PPTX.
+- Preview ordered workflows: copy/move/rename, extract text, merge PDFs, rotate selected PDF pages, append/replace Word text, update Excel cells or append rows, add PowerPoint slides, and replace slide/table text. Content edits and conversions create new output files; explicit move/rename operations relocate the original file.
 - All outputs use new filenames. Existing source files are preserved and overwrite is not exposed.
 - Workflows are capped at 12 steps, 20 MB source/output size and 180-second one-use approvals. Every step revalidates paths; the workflow stops on first failure.
 - Python dependencies: pypdf, python-docx, openpyxl and python-pptx.
