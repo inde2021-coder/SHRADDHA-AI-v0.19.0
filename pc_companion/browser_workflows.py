@@ -111,15 +111,20 @@ def validate_browser_plan(plan: dict) -> dict:
         item = {"op": op}
         if op == "navigate":
             raw_url = step["url"] if isinstance(step["url"], str) else ""
-            try:
-                parsed = urlparse(raw_url)
-                port = parsed.port
-            except ValueError as exc:
-                raise ValueError(f"Step {index + 1} has an invalid URL port.") from exc
-            host = (parsed.hostname or "").casefold().rstrip(".")
-            if (parsed.scheme != "https" or host not in normalized_hosts or
-                    port not in (None, 443) or parsed.username or parsed.password):
-                raise ValueError(f"Step {index + 1} must use credential-free HTTPS on an approved host and port.")
+            reference = _STEP_REFERENCE.fullmatch(raw_url)
+            if reference:
+                if int(reference.group(1)) > index:
+                    raise ValueError("A browser navigation may only consume a URL extracted by an earlier step.")
+            else:
+                try:
+                    parsed = urlparse(raw_url)
+                    port = parsed.port
+                except ValueError as exc:
+                    raise ValueError(f"Step {index + 1} has an invalid URL port.") from exc
+                host = (parsed.hostname or "").casefold().rstrip(".")
+                if (parsed.scheme != "https" or host not in normalized_hosts or
+                        port not in (None, 443) or parsed.username or parsed.password):
+                    raise ValueError(f"Step {index + 1} must use credential-free HTTPS on an approved host and port.")
             item["url"] = raw_url
         elif op in {"click", "extract"}:
             key = "text" if op == "click" else "label"
@@ -337,8 +342,15 @@ class MultiSiteBrowserWorkflow:
                     return checkpoint
             try:
                 if op == "navigate":
-                    _public_https_url(step["url"], self._approved_hosts)
-                    self._page.goto(step["url"], wait_until="domcontentloaded", timeout=45000)
+                    target_url = step["url"]
+                    reference = _STEP_REFERENCE.fullmatch(target_url)
+                    if reference:
+                        source_step = int(reference.group(1))
+                        target_url = outputs.get(f"step_{source_step}")
+                        if not isinstance(target_url, str) or len(target_url) > 2048:
+                            raise RuntimeError("Referenced browser navigation URL is unavailable or oversized.")
+                    _public_https_url(target_url, self._approved_hosts)
+                    self._page.goto(target_url, wait_until="domcontentloaded", timeout=45000)
                     # Redirects must stay on a host the user explicitly approved.
                     _public_https_url(self._page.url, self._approved_hosts)
                     result = f"Navigated to {urlparse(self._page.url).hostname}{urlparse(self._page.url).path[:160]}"
