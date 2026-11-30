@@ -120,6 +120,9 @@ def list_workspace(relative_folder="", home=None, limit=100):
         if len(roots) != 1:
             raise ValueError("Specify Documents, Downloads or Desktop as the folder.")
         folder = roots[0]
+    # Check the resolved target as well as the user-supplied alias: a benign
+    # symlink name must not expose a sensitive directory through its contents.
+    _ensure_non_sensitive_path(folder)
     if not folder.is_dir():
         raise ValueError("The selected path is not a folder.")
     items = []
