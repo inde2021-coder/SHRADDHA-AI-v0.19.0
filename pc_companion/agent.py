@@ -765,7 +765,7 @@ class PcCompanionApp:
                     acknowledgement = json.loads(plain.decode("utf-8"))
                     if not isinstance(acknowledgement, dict) or acknowledgement.get("received") is not True:
                         raise ValueError("Office result acknowledgement payload is invalid.")
-                    removed = self._ack_office_result(peer_id, action_id)
+                    removed = self._ack_office_result(peer_id, action_id, action_kind)
                     self.status_var.set("Android acknowledged the final Office workflow result." if removed else
                                         "Office result acknowledgement received; no matching pending result remained.")
                 except Exception as exc:
@@ -1496,7 +1496,7 @@ class PcCompanionApp:
             self._flush_office_result_outbox(peer_id)
         return queued
 
-    def _ack_office_result(self, peer_id, action_id):
+    def _ack_office_result(self, peer_id, action_id, action_kind):
         try:
             path = self._office_result_outbox_path()
             if not path.exists():
@@ -1505,7 +1505,7 @@ class PcCompanionApp:
             if not isinstance(items, list):
                 return False
             remaining = [item for item in items if not (
-                isinstance(item, dict) and item.get("peer_id") == peer_id and item.get("action_id") == action_id
+                isinstance(item, dict) and item.get("peer_id") == peer_id and item.get("action_id") == action_id and item.get("action_kind") == action_kind
             )]
             changed = len(remaining) != len(items)
             if changed:
