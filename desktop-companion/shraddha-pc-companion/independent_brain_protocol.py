@@ -70,6 +70,8 @@ class BrainEnvelope:
             raise ValueError("Invalid goal or intent")
         if self.created_at_epoch_ms <= 0 or len(self.steps) > 100:
             raise ValueError("Invalid timestamp or excessive step count")
+        if not self.steps and not self.requires_clarification:
+            raise ValueError("An executable plan must contain at least one step")
         if self.requires_clarification and not self.clarification:
             raise ValueError("Clarification text is required")
         seen: set[str] = set()
