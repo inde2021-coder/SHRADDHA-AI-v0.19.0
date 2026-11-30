@@ -557,11 +557,30 @@ class OfficeWorkflow:
                         writer.add_page(page)
                     with destination.open("xb") as out:
                         writer.write(out)
-                elif op in {"docx_append", "docx_replace_text"}:
+                elif op in {"docx_append", "docx_replace_text", "docx_format_paragraph", "docx_add_table"}:
                     from docx import Document
                     doc = Document(str(source))
                     if op == "docx_append":
                         doc.add_paragraph(step["text"])
+                    elif op == "docx_add_table":
+                        table = doc.add_table(rows=1, cols=len(step["headers"]))
+                        table.style = "Table Grid"
+                        for index, header in enumerate(step["headers"]):
+                            table.rows[0].cells[index].text = header
+                        for values in step["rows"]:
+                            cells = table.add_row().cells
+                            for index, value in enumerate(values):
+                                cells[index].text = "" if value is None else str(value)
+                    elif op == "docx_format_paragraph":
+                        if step["paragraph_index"] > len(doc.paragraphs):
+                            raise ValueError("Word paragraph index document में मौजूद नहीं है।")
+                        from docx.enum.text import WD_ALIGN_PARAGRAPH
+                        paragraph = doc.paragraphs[step["paragraph_index"] - 1]
+                        paragraph.style = step["style"]
+                        paragraph.alignment = {"left": WD_ALIGN_PARAGRAPH.LEFT, "center": WD_ALIGN_PARAGRAPH.CENTER, "right": WD_ALIGN_PARAGRAPH.RIGHT, "justify": WD_ALIGN_PARAGRAPH.JUSTIFY}[step["alignment"]]
+                        for run in paragraph.runs:
+                            run.bold = step["bold"]
+                            run.italic = step["italic"]
                     else:
                         for paragraph in doc.paragraphs:
                             if step["find"] in paragraph.text:
@@ -573,22 +592,50 @@ class OfficeWorkflow:
                                         if step["find"] in paragraph.text:
                                             _replace_paragraph_text_preserving_runs(paragraph, step["find"], step["replace"])
                     doc.save(str(destination))
-                elif op in {"xlsx_set_cell", "xlsx_append_row"}:
+                elif op in {"xlsx_set_cell", "xlsx_append_row", "xlsx_set_formula", "xlsx_add_sheet", "xlsx_rename_sheet", "xlsx_format_range"}:
                     from openpyxl import load_workbook
+                    from openpyxl.styles import Alignment, Font, PatternFill
                     book = load_workbook(source)
                     try:
-                        if step["sheet"] not in book.sheetnames:
-                            raise ValueError(f"Excel sheet नहीं मिली: {step['sheet']}")
-                        sheet = book[step["sheet"]]
-                        if op == "xlsx_set_cell":
-                            sheet[step["cell"]] = step["value"]
+                        if op == "xlsx_add_sheet":
+                            if step["sheet"] in book.sheetnames:
+                                raise ValueError("इस नाम की Excel sheet पहले से मौजूद है।")
+                            sheet = book.create_sheet(step["sheet"])
+                            for row in step["rows"]:
+                                sheet.append(row)
                         else:
-                            sheet.append(step["values"])
+                            if step["sheet"] not in book.sheetnames:
+                                raise ValueError(f"Excel sheet नहीं मिली: {step['sheet']}")
+                            sheet = book[step["sheet"]]
+                            if op == "xlsx_set_cell":
+                                sheet[step["cell"]] = step["value"]
+                            elif op == "xlsx_set_formula":
+                                sheet[step["cell"]] = step["formula"]
+                            elif op == "xlsx_append_row":
+                                sheet.append(step["values"])
+                            elif op == "xlsx_rename_sheet":
+                                if step["new_name"] in book.sheetnames:
+                                    raise ValueError("इस नाम की Excel sheet पहले से मौजूद है।")
+                                sheet.title = step["new_name"]
+                            else:
+                                for row in sheet[step["cell_range"]]:
+                                    cells = row if isinstance(row, tuple) else (row,)
+                                    for cell in cells:
+                                        style = step["style"]
+                                        old_font = cell.font
+                                        cell.font = Font(name=old_font.name, sz=style.get("font_size", old_font.sz), b=style.get("bold", old_font.bold), i=style.get("italic", old_font.italic), color=style.get("font_color", old_font.color))
+                                        if "number_format" in style:
+                                            cell.number_format = style["number_format"]
+                                        if "fill_color" in style:
+                                            cell.fill = PatternFill(fill_type="solid", fgColor=style["fill_color"])
+                                        if "horizontal" in style:
+                                            cell.alignment = Alignment(horizontal=style["horizontal"], vertical=cell.alignment.vertical, wrap_text=cell.alignment.wrap_text)
                         book.save(destination)
                     finally:
                         book.close()
-                elif op in {"pptx_add_slide", "pptx_replace_text"}:
+                elif op in {"pptx_add_slide", "pptx_replace_text", "pptx_add_text_box", "pptx_add_table", "pptx_set_notes"}:
                     from pptx import Presentation
+                    from pptx.util import Inches, Pt
                     deck = Presentation(str(source))
                     if op == "pptx_add_slide":
                         layout = deck.slide_layouts[1] if len(deck.slide_layouts) > 1 else deck.slide_layouts[0]
@@ -598,6 +645,28 @@ class OfficeWorkflow:
                         placeholders = [shape for shape in slide.placeholders if shape != slide.shapes.title]
                         if placeholders:
                             placeholders[0].text = step["body"]
+                    elif op == "pptx_add_text_box":
+                        if step["slide"] > len(deck.slides):
+                            raise ValueError("PowerPoint slide index मौजूद नहीं है।")
+                        shape = deck.slides[step["slide"] - 1].shapes.add_textbox(Inches(step["left"]), Inches(step["top"]), Inches(step["width"]), Inches(step["height"]))
+                        paragraph = shape.text_frame.paragraphs[0]
+                        paragraph.text = step["text"]
+                        for run in paragraph.runs:
+                            run.font.size = Pt(step["font_size"])
+                            run.font.bold = step["bold"]
+                    elif op == "pptx_add_table":
+                        if step["slide"] > len(deck.slides):
+                            raise ValueError("PowerPoint slide index मौजूद नहीं है।")
+                        rows = step["rows"]
+                        columns = max(len(row) for row in rows)
+                        table = deck.slides[step["slide"] - 1].shapes.add_table(len(rows), columns, Inches(step["left"]), Inches(step["top"]), Inches(step["width"]), Inches(step["height"])).table
+                        for row_index, row in enumerate(rows):
+                            for column_index, value in enumerate(row):
+                                table.cell(row_index, column_index).text = "" if value is None else str(value)
+                    elif op == "pptx_set_notes":
+                        if step["slide"] > len(deck.slides):
+                            raise ValueError("PowerPoint slide index मौजूद नहीं है।")
+                        deck.slides[step["slide"] - 1].notes_slide.notes_text_frame.text = step["notes"]
                     else:
                         for slide in deck.slides:
                             for shape in slide.shapes:
