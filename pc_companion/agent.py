@@ -30,9 +30,9 @@ from actions import execute_action
 from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_action_approval_summary, claim_remote_action_id, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 try:
-    from .workflow_sync_protocol import WorkflowSyncEnvelope, safe_progress_snapshot
+    from .workflow_sync_protocol import WorkflowSyncEnvelope, WorkflowSyncEvent, safe_progress_snapshot
 except ImportError:  # Running agent.py directly from the companion folder.
-    from workflow_sync_protocol import WorkflowSyncEnvelope, safe_progress_snapshot
+    from workflow_sync_protocol import WorkflowSyncEnvelope, WorkflowSyncEvent, safe_progress_snapshot
 from windows_hardware import get_hardware_status, execute_hardware_action
 from reconnect import reconnect_delay_ms
 try:
@@ -1767,6 +1767,29 @@ class PcCompanionApp:
                     from .office_workflows_ui import OfficeWorkflowWindow
                 except ImportError:
                     from office_workflows_ui import OfficeWorkflowWindow
+                progress_revision = {"value": -1}
+
+                def report_office_progress(event_name, progress_payload):
+                    run_id = str(progress_payload.get("run_id", "") or "")
+                    # The engine sends the run ID separately through its progress
+                    # payload after a checkpoint has been journaled.
+                    if not re.fullmatch(r"[a-f0-9]{64}", run_id):
+                        return
+                    try:
+                        event = WorkflowSyncEvent(str(event_name))
+                        safe_payload = safe_progress_snapshot(progress_payload)
+                        progress_revision["value"] += 1
+                        envelope = WorkflowSyncEnvelope.create(
+                            run_id=run_id, workflow_id=action_id,
+                            revision=progress_revision["value"], event=event,
+                            payload=safe_payload, now_millis=int(time.time() * 1000)
+                        )
+                        self._send_e2e_message(
+                            peer_id, "workflow_sync", envelope.to_dict(), envelope.message_id
+                        )
+                    except Exception as exc:
+                        self.events.put(("status", "Office progress sync delayed: " + str(exc)[:100]))
+
                 def report_office_result(outcome):
                     status = str(outcome.get("status", "unknown"))[:32]
                     completed = outcome.get("completed_steps", 0)
@@ -1824,7 +1847,7 @@ class PcCompanionApp:
                         "Final Office result queued for Android receipt confirmation." if sent else
                         "Office workflow finished, but its final result could not be saved for delivery."
                     ))
-                OfficeWorkflowWindow(self.root, initial_plan=plan, initial_recovery_id=recovery_id, on_result=report_office_result)
+                OfficeWorkflowWindow(self.root, initial_plan=plan, initial_recovery_id=recovery_id, on_result=report_office_result, on_progress=report_office_progress)
                 self.status_var.set(
                     "Office recovery loaded. Android result will be sent after continuation, cancellation or interruption."
                     if recovery_id else
