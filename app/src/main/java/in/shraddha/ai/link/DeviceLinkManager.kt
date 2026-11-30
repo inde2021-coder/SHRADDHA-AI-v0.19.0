@@ -338,6 +338,13 @@ object DeviceLinkManager {
                                     forwarded.put("automatic_retry", decision.automaticRetry)
                                     if (evidence != null) forwarded.put("evidence", payload.optJSONObject("evidence"))
                                     onPeerMessage?.invoke(forwarded)
+                                    if (actionKind == "office_workflow") {
+                                        sendEncryptedPeerMessage(
+                                            peerId, "remote_action_result_ack",
+                                            JSONObject().put("received", true),
+                                            actionId, -1, actionKind
+                                        )
+                                    }
                                 }
                                 "file_transfer_chunk" -> {
                                     payload.put("type", "file_transfer_chunk").put("fromDeviceId", peerId)
