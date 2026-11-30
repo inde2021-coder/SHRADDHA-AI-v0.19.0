@@ -155,6 +155,34 @@ object MainBrainProviderGateway {
         return directResult
     }
 
+    private const val ROUTING_PREFS = "shraddha_free_provider_routing"
+    private const val FREE_PROVIDER_KEY = "explicit_free_providers"
+
+    /** Persist only providers the user has personally verified as free-tier eligible. */
+    fun setFreeFailoverProviders(context: Context, providers: List<String>): Boolean {
+        val normalized = providers.map { it.trim().uppercase() }.distinct()
+        require(normalized.all { it in supportedProviders }) { "Unsupported provider in free-tier selection." }
+        return context.applicationContext.getSharedPreferences(ROUTING_PREFS, Context.MODE_PRIVATE)
+            .edit().putStringSet(FREE_PROVIDER_KEY, normalized.toSet()).commit()
+    }
+
+    fun freeFailoverProviders(context: Context): List<String> {
+        if (!OnlineAiConsent.isAllowed(context)) return emptyList()
+        val selected = context.applicationContext.getSharedPreferences(ROUTING_PREFS, Context.MODE_PRIVATE)
+            .getStringSet(FREE_PROVIDER_KEY, emptySet()).orEmpty()
+        val configured = configuredProviders(context).toSet()
+        return providerOrder.filter { it in selected && it in configured }
+    }
+
+    /** Uses the user's saved free-tier allow-list; paid/unselected providers are never added. */
+    fun replyWithConfiguredFreeFailover(
+        context: Context,
+        systemInstruction: String,
+        history: List<ChatTurn>
+    ): ChatReplyResult = replyWithFreeFailover(
+        context, freeFailoverProviders(context), systemInstruction, history
+    )
+
     /**
      * Attempts only providers explicitly supplied by the caller as free-tier eligible.
      * This method does not infer pricing from a saved API key or from provider availability.
