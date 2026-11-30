@@ -61,7 +61,6 @@ object IndependentReasoningEngine {
     private val destructive = Regex("(?i)\\b(delete|remove|erase|wipe|format|reset|drop|terminate|नष्ट|हटाओ|मिटाओ|डिलीट|फॉर्मेट)\\b")
     private val finance = Regex("(?i)\\b(pay|payment|transfer|purchase|buy|sell|refund|withdraw|deposit|भुगतान|पैसे भेज|खरीद|बेच|रिफंड)\\b")
     private val communication = Regex("(?i)\\b(send|message|email|whatsapp|post|publish|comment|share|भेजो|भेजें|संदेश|ईमेल|पोस्ट|शेयर)\\b")
-    private val approvalSignals = Regex("(?i)\\b(approve|confirm|i authorize|मेरी अनुमति|अनुमति देता|कन्फर्म करो|मंजूर)\\b")
     private val quotedTarget = Regex("[\\"“](.{1,100}?)[\\"”]")
     private val targetAfterTo = Regex("(?i)\\b(?:to|for|on|in|at)\\s+([\\p{L}0-9][\\p{L}0-9 ._@+-]{1,80})")
     private val sensitive = Regex("(?i)\\b(password|passcode|otp|one[- ]time code|upi pin|cvv|secret key)\\b|पासवर्ड|ओटीपी|यूपीआई पिन|गुप्त कुंजी")
@@ -91,7 +90,7 @@ object IndependentReasoningEngine {
         val decision = when {
             sensitive.containsMatchIn(normalized) -> IndependentDecision.REFUSE
             clarification != null -> IndependentDecision.CLARIFY
-            risk >= IndependentRisk.HIGH && !approvalSignals.containsMatchIn(lower) -> IndependentDecision.REQUIRE_APPROVAL
+            risk.ordinal >= IndependentRisk.HIGH.ordinal -> IndependentDecision.REQUIRE_APPROVAL
             else -> IndependentDecision.PLAN
         }
         val assumptions = buildList {
@@ -141,6 +140,8 @@ object IndependentReasoningEngine {
             add("Do not send or publish anything.")
         if (listOf("don't merge", "do not merge", "मर्ज मत").any(text::contains))
             add("Do not merge changes.")
+        if (listOf("don't split", "do not split", "small pieces", "छोटे छोटे टुकड़ों", "छोटे-छोटे हिस्सों").any(text::contains))
+            add("Deliver cohesive end-to-end coding and integration; avoid unnecessary micro-task fragmentation.")
     }
 
     private fun buildPlan(intent: IndependentIntent, decision: IndependentDecision): List<IndependentPlanStep> {
