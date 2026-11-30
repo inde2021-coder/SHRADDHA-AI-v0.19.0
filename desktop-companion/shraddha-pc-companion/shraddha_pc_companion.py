@@ -932,7 +932,7 @@ async def dispatch_ready_brain_steps(workflow_id: str, workflow, dispatcher, *,
             dispatcher.dispatch_one, workflow_id, str(ready.get("id", "")), True
         )
         snapshot = result.get("snapshot") if isinstance(result.get("snapshot"), dict) else snapshot
-        if result.get("status") == "CAPABILITY_UNAVAILABLE" and snapshot.get("status") == "RUNNING":
+        if result.get("status") in {"CAPABILITY_UNAVAILABLE", "STEP_DECLINED"} and snapshot.get("status") == "RUNNING":
             snapshot = workflow.pause(workflow_id)
         if ws is not None and peer_keys is not None and peer_id:
             await send_e2e_message(
