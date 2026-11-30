@@ -18,6 +18,8 @@ SECRET_PATTERNS = (
     re.compile(rb"\bxox[baprs]-[A-Za-z0-9-]{20,}\b"),
 )
 SKIP_DIRS = {".git", ".gradle", ".idea", "build", "node_modules", ".venv", "venv"}
+TEXT_SECRET_SCAN_SUFFIXES = {".kt", ".kts", ".java", ".py", ".js", ".ts", ".json", ".xml", ".properties", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".sh", ".ps1", ".bat", ".cmd", ".gradle", ".groovy", ".md", ".txt", ".env", ".pem", ".key"}
+SAFE_ENV_TEMPLATES = {".env.example", ".env.sample", ".env.template", ".env.dist"}
 
 
 def _secret_hits(data: bytes) -> list[str]:
@@ -85,9 +87,9 @@ def audit_repository(root: Path, apk: Path | None = None) -> list[str]:
                 errors.append(f"Release signing material is present in repository tree: {path.relative_to(root)}")
             if lower.startswith("service-account") and lower.endswith(".json"):
                 errors.append(f"Service-account credential file is present: {path.relative_to(root)}")
-            if lower == ".env":
-                errors.append(f"Unignored .env file is present: {path.relative_to(root)}")
-            if path.suffix.lower() in {".kt", ".kts", ".java", ".py", ".js", ".ts", ".json", ".xml", ".properties"}:
+            if (lower == ".env" or lower.startswith(".env.")) and lower not in SAFE_ENV_TEMPLATES:
+                errors.append(f"Unignored environment file is present: {path.relative_to(root)}")
+            if path.suffix.lower() in TEXT_SECRET_SCAN_SUFFIXES:
                 try:
                     data = path.read_bytes()
                 except OSError:
