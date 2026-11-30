@@ -501,7 +501,7 @@ class OfficeWorkflow:
             op = step["op"]
             destination = _path(Path(step["destination"]).relative_to(self.home).as_posix(), self.home, exists=False)
             source = resolve_execution_source(step["source"]) if "source" in step else None
-            created_output = False
+            created_output = op not in {"move", "rename"}
             try:
                 if op == "copy":
                     shutil.copy2(source, destination)
@@ -722,7 +722,6 @@ class OfficeWorkflow:
                     deck.save(destination)
                 else:
                     raise ValueError("Unknown operation blocked.")
-                created_output = op not in {"move", "rename"}
                 if not destination.is_file() or destination.stat().st_size > MAX_BYTES:
                     raise RuntimeError("Output verification failed or output exceeds 20 MB.")
                 step_outputs[index] = destination
@@ -734,6 +733,11 @@ class OfficeWorkflow:
                 if created_output and destination.exists():
                     try:
                         destination.unlink()
+                    except OSError:
+                        pass
+                elif op in {"move", "rename"} and source is not None and destination.exists() and not source.exists():
+                    try:
+                        destination.rename(source)
                     except OSError:
                         pass
                 raise
