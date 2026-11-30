@@ -104,7 +104,7 @@ object WindowsBrainPlanCompiler {
             if (media == null || comment.isNullOrBlank()) return null
             drafts += Draft("instagram.comment_on_media", "media_id=$media\\ntext=$comment", "Instagram comment ID returned by Graph API.")
         }
-        if (lower.contains("publish") || lower.contains("post") || lower.contains("share") || lower.contains("पोस्ट")) {
+        if (lower.contains("publish") || lower.contains("share") || lower.contains("पोस्ट करो") || field(text, "image_url") != null) {
             val url = field(text, "image_url") ?: return null
             val caption = field(text, "caption") ?: ""
             val type = if (lower.contains("story") || lower.contains("स्टोरी")) "STORIES" else "FEED"
