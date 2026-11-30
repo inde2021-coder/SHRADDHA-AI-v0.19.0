@@ -133,3 +133,22 @@ The gate reports only that a click was dispatched and whether the visible page c
 
 
 Both tools are also exposed as separate buttons in the main Windows PC Companion window: **Universal Website Reader** and **Windows File Workflows**. They run locally on the PC; they are not yet exposed as remote Android voice commands.
+
+
+## PDF, Word and Excel document workflows
+
+The approved Windows file workflow now supports `read_document` for PDF, DOCX and XLSX, and `create_document` for new PDF, DOCX and XLSX files. Both operations are part of the same preview-first, per-step approval workflow. Example read step:
+
+```json
+{"operation":"read_document","path":"Reports/quarterly.pdf"}
+```
+
+Example DOCX creation step:
+
+```json
+{"operation":"create_document","path":"Output/summary.docx","document":{"title":"Quarterly Summary","paragraphs":["Revenue increased during the quarter.","Next step: review regional costs."],"tables":[[["Metric","Value"],["Revenue","125000"]]]}}
+```
+
+For XLSX creation, provide `document.sheets` as a list of objects with `name` and `rows` (a list of row arrays). For PDF/DOCX, provide `title`, `paragraphs` and optional `tables`. Existing destinations are rejected; the tool creates new files only.
+
+PDF reading extracts embedded text only; scanned-image OCR is not included. Encrypted PDFs are rejected. XLSX formulas are returned as formula text and are not recalculated. Legacy DOC/XLS and macro-enabled formats are not supported. Document inspection is bounded to 25 MB, 100 PDF pages, 5,000 DOCX paragraphs and a limited number of XLSX sheets/rows/cells. This workflow does not upload documents to a cloud service. The content is processed locally on the Windows PC.
