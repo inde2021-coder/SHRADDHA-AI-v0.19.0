@@ -25,7 +25,7 @@ class OfficeWorkflowWindow:
     def _build(self):
         root = ttk.Frame(self.window, padding=12); root.pack(fill="both", expand=True)
         ttk.Label(root, text="PDF • WORD • EXCEL • POWERPOINT", font=("Segoe UI", 14, "bold")).pack(anchor="w")
-        ttk.Label(root, text="Read, search and prepare multi-step edits. Every output is a new file; existing files are never overwritten.", wraplength=900).pack(anchor="w", pady=(3,8))
+        ttk.Label(root, text="Read, search and prepare multi-step edits. Content edits create new files; move/rename relocate originals. Existing destinations are never overwritten.", wraplength=900).pack(anchor="w", pady=(3,8))
         row = ttk.Frame(root); row.pack(fill="x")
         self.folder = tk.StringVar(value="Documents"); self.query = tk.StringVar()
         ttk.Entry(row, textvariable=self.folder, width=25).pack(side="left")
@@ -37,7 +37,7 @@ class OfficeWorkflowWindow:
         ttk.Button(readrow, text="Read Document", command=self.read).pack(side="left", padx=6)
         ttk.Label(root, text="Workflow JSON • pdf_to_text / pdf_merge / pdf_rotate_pages / docx_append / docx_replace_text / xlsx_set_cell / xlsx_append_row / pptx_add_slide / pptx_replace_text / copy / move / rename").pack(anchor="w", pady=(8,3))
         self.plan = tk.Text(root, height=13, wrap="word"); self.plan.pack(fill="x")
-        self.plan.insert("1.0", json.dumps(initial_plan if initial_plan is not None else [{"op":"pdf_to_text","source":"Documents/source.pdf","destination":"Documents/source-text.txt"}], ensure_ascii=False, indent=2))
+        self.plan.insert("1.0", json.dumps([{"op":"pdf_to_text","source":"Documents/source.pdf","destination":"Documents/source-text.txt"}], ensure_ascii=False, indent=2))
         buttons = ttk.Frame(root); buttons.pack(fill="x", pady=7)
         ttk.Button(buttons, text="Preview Full Workflow", command=self.preview).pack(side="left")
         self.execute_button = ttk.Button(buttons, text="Execute After PC Approval", command=self.execute, state="disabled"); self.execute_button.pack(side="left", padx=6)
