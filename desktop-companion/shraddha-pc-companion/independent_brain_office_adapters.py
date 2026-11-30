@@ -80,6 +80,29 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
     if not root.is_dir():
         raise NotADirectoryError("--file-root must be a directory")
 
+    def pdf_read(step: Mapping[str, object]) -> AdapterResult:
+        fields = _fields(str(step.get("instruction", "")))
+        path = _path(root, fields.get("path", ""), ".pdf", True)
+        if path.stat().st_size > 50 * 1024 * 1024:
+            raise ValueError("PDF reading is limited to 50 MB")
+        try:
+            from pypdf import PdfReader
+        except ImportError as exc:
+            raise CapabilityNotConfigured("Install PDF reader dependency: py -m pip install -r requirements-office.txt") from exc
+        reader = PdfReader(str(path), strict=True)
+        if reader.is_encrypted:
+            raise PermissionError("Password-protected PDFs are not opened by the Independent Brain adapter")
+        if len(reader.pages) > 100:
+            raise ValueError("PDF reading is limited to 100 pages")
+        pages = []
+        for index, page in enumerate(reader.pages):
+            value = (page.extract_text() or "").strip()
+            if value:
+                pages.append(f"Page {index + 1}: {value[:3000]}")
+            if sum(len(item) for item in pages) >= 24000:
+                break
+        return AdapterResult("Read bounded PDF text", f"path={path.relative_to(root)}; sha256={_digest(path)}; pages={len(reader.pages)}; text=" + "\\n".join(pages)[:24000], True)
+
     def word_read(step: Mapping[str, object]) -> AdapterResult:
         fields = _fields(str(step.get("instruction", "")))
         path = _path(root, fields.get("path", ""), ".docx", True)
@@ -266,6 +289,7 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
         return AdapterResult("Appended PowerPoint slide", f"path={path.relative_to(root)}; title={title}; sha256={_digest(path)}", True)
 
     for capability, handler in (
+        ("office.pdf.read", pdf_read),
         ("office.word.read", word_read), ("office.word.write", word_write),
         ("office.excel.read", excel_read), ("office.excel.write", excel_write),
         ("office.powerpoint.read", powerpoint_read), ("office.powerpoint.append_slide", powerpoint_append_slide),
