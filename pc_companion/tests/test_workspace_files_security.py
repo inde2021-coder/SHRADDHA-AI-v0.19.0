@@ -1,0 +1,63 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from pc_companion.workspace_files import create_text_document, read_text_document
+
+
+class WorkspaceSensitivePathTests(unittest.TestCase):
+    def _home(self, directory):
+        home = Path(directory)
+        for folder in ("Documents", "Downloads", "Desktop"):
+            (home / folder).mkdir()
+        return home
+
+    def test_read_rejects_sensitive_parent_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = self._home(directory)
+            secret_dir = home / "Documents" / "passwords"
+            secret_dir.mkdir()
+            (secret_dir / "notes.txt").write_text("ordinary-looking note", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "sensitive paths"):
+                read_text_document("Documents/passwords/notes.txt", home=home)
+
+    def test_create_rejects_sensitive_parent_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = self._home(directory)
+            (home / "Documents" / "api_keys").mkdir()
+            with self.assertRaisesRegex(ValueError, "sensitive paths"):
+                create_text_document(
+                    "Documents/api_keys/notes.txt", "not a credential", home=home
+                )
+
+    def test_read_rejects_sensitive_leaf_filename(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = self._home(directory)
+            (home / "Documents" / "backup-secrets.txt").write_text("private", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "sensitive paths"):
+                read_text_document("Documents/backup-secrets.txt", home=home)
+
+    def test_windows_separators_are_checked_in_every_path_component(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = self._home(directory)
+            secret_dir = home / "Downloads" / "recovery_phrase"
+            secret_dir.mkdir()
+            (secret_dir / "readme.txt").write_text("ordinary-looking note", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "sensitive paths"):
+                read_text_document(r"Downloads\\recovery_phrase\\readme.txt", home=home)
+
+    def test_normal_workspace_document_remains_available(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = self._home(directory)
+            created = create_text_document(
+                "Documents/meeting-notes.txt", "Meeting at 10 AM", home=home
+            )
+            self.assertTrue(created["verified"])
+            self.assertEqual(
+                read_text_document("Documents/meeting-notes.txt", home=home),
+                "Meeting at 10 AM",
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
