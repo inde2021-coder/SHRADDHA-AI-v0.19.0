@@ -210,13 +210,24 @@ class CurriculumLearningActivity : Activity() {
     private fun showVerse(verse: JSONObject) {
         if (learningLocked) return showDailyLimitDialog()
         val ref = verse.getString("ref")
+        val speakerLabel = when (verse.optString("speaker").lowercase()) {
+            "krishna" -> "श्रीकृष्ण"
+            "arjuna" -> "अर्जुन"
+            "sanjaya" -> "संजय"
+            else -> "स्रोत में स्पष्ट नहीं"
+        }
         val text = buildString {
-            append("श्लोक $ref\n\n")
+            append("श्लोक $ref  •  वक्ता: $speakerLabel\n\n")
             append(verse.getString("sanskrit"))
             append("\n\nIAST / Transliteration\n")
             append(verse.getString("transliteration"))
             append("\n\nशब्दार्थ (स्रोत-प्रदत्त; विशेषज्ञ समीक्षा बाकी)\n")
             append(verse.getString("wordGloss"))
+            append("\n\nस्वयं समझने के प्रश्न\n")
+            append("1. इस श्लोक में कौन-सा मुख्य विचार दिखाई देता है?\n")
+            append("2. शब्दार्थ में दिए दो शब्दों का अर्थ अपने शब्दों में बताइए।\n")
+            append("3. इस विचार से जुड़ा एक रोज़मर्रा का उदाहरण सोचिए।\n")
+            append("\nये चिंतन-प्रश्न हैं, शास्त्रीय टीका या प्रमाणित उत्तर नहीं।")
         }
         AlertDialog.Builder(this)
             .setTitle("भगवद्गीता $ref")
