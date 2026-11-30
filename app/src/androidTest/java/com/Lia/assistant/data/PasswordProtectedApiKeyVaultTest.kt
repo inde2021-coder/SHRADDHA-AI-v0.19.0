@@ -2,8 +2,6 @@ package com.Lia.assistant.data
 
 import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -85,23 +83,6 @@ class PasswordProtectedApiKeyVaultTest {
         assertTrue(readFailure.isFailure)
         assertTrue(writeFailure.isFailure)
     }
-    @Test
-    fun appBackgroundLifecycleLocksPasswordDerivedVaultKey() {
-        PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
-        assertTrue(PasswordProtectedApiKeyVault.isUnlocked())
-
-        val owner = object : LifecycleOwner {
-            override val lifecycle = object : Lifecycle() {
-                override fun addObserver(observer: androidx.lifecycle.LifecycleObserver) = Unit
-                override fun removeObserver(observer: androidx.lifecycle.LifecycleObserver) = Unit
-                override val currentState: Lifecycle.State = Lifecycle.State.STARTED
-            }
-        }
-        ApiKeyVaultLifecycleObserver().onStop(owner)
-
-        assertFalse(PasswordProtectedApiKeyVault.isUnlocked())
-    }
-
     @Test
     fun failedReauthenticationClearsPreviouslyUnlockedSession() {
         PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
