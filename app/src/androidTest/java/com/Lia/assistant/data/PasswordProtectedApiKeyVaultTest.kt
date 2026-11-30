@@ -112,4 +112,13 @@ class PasswordProtectedApiKeyVaultTest {
         assertTrue(runCatching { PasswordProtectedApiKeyVault.get(context, "GEMINI") }.isFailure)
     }
 
+    @Test
+    fun incompleteEncryptedKeyRecordIsNotReportedAsMissingKey() {
+        PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
+        context.getSharedPreferences("shraddha_password_api_vault", Context.MODE_PRIVATE)
+            .edit().putString("iv_GEMINI", "orphaned-iv").commit()
+
+        assertTrue(runCatching { PasswordProtectedApiKeyVault.get(context, "GEMINI") }.isFailure)
+    }
+
 }
