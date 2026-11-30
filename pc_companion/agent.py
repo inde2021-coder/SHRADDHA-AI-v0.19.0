@@ -813,7 +813,35 @@ class PcCompanionApp:
                     if not same_run and not (envelope.event.value == "PLAN_SNAPSHOT" and envelope.revision == 0):
                         self.status_var.set("Blocked workflow run replacement without a fresh plan snapshot.")
                         return
-                self.workflow_sync_receipts[receipt_key] = {"runId": envelope.run_id, "revision": envelope.revision, "messageId": envelope.message_id, "event": envelope.event.value, "receivedAtMillis": envelope.created_at_millis}
+                # Persist a bounded, content-free progress snapshot as well as the
+                # replay receipt. Never mirror document text, cell values, formulas,
+                # tokens, or arbitrary payload fields from the phone to this config.
+                payload = envelope.payload
+                safe_payload = {}
+                for field in ("status", "completed_steps", "total_steps", "remaining_steps",
+                              "next_step", "active_step", "recoverable", "message"):
+                    value = payload.get(field)
+                    if field in {"completed_steps", "total_steps", "remaining_steps", "active_step"}:
+                        if type(value) is int and 0 <= value <= 30:
+                            safe_payload[field] = value
+                    elif field == "recoverable":
+                        if isinstance(value, bool):
+                            safe_payload[field] = value
+                    elif isinstance(value, str):
+                        safe_payload[field] = value[:500]
+                safe_payload["outputs"] = [
+                    {"step": item.get("step"), "operation": str(item.get("operation", ""))[:48],
+                     "file_name": Path(str(item.get("file_name", ""))).name[:180]}
+                    for item in payload.get("outputs", [])[:30]
+                    if isinstance(item, dict) and type(item.get("step")) is int
+                    and 1 <= item.get("step") <= 30
+                ] if isinstance(payload.get("outputs"), list) else []
+                self.workflow_sync_receipts[receipt_key] = {
+                    "runId": envelope.run_id, "revision": envelope.revision,
+                    "messageId": envelope.message_id, "event": envelope.event.value,
+                    "receivedAtMillis": envelope.created_at_millis,
+                    "snapshot": safe_payload,
+                }
                 self.config["workflowSyncReceipts"] = dict(list(self.workflow_sync_receipts.items())[-256:])
                 try:
                     self._save_config()
