@@ -21,7 +21,7 @@ object PcCommandInterpreter {
             "केवल valid public HTTPS website खोल सकते हैं।"
         }
         require(host != "localhost" && !host.endsWith(".local") && !host.endsWith(".internal") &&
-            !host.matches(Regex("\\d{1,3}(?:\\.\\d{1,3}){3}"))) {
+            (!host.matches(Regex("\\d{1,3}(?:\\.\\d{1,3}){3}") ) && !host.contains(":")) {
             "Private या literal IP website address blocked है।"
         }
         val sensitiveKeys = setOf("token", "access_token", "refresh_token", "id_token", "api_key",
