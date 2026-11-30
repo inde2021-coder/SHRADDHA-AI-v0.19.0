@@ -110,7 +110,7 @@ class OfficeWorkflowWindow:
         count = len(items)
         message = (
             f"{count} resumable Office workflow(s) मिले।\n\n"
-            f"Latest: {latest.get('recovery_id', '')[:12]}…\n"
+            f"Available run: {latest.get('recovery_id', '')[:12]}…\n"
             f"Status: {latest.get('state', 'unknown')} • "
             f"{latest.get('completed_steps', 0)}/{latest.get('total_steps', 0)} steps पूरे।\n\n"
             "क्या आप recovery list खोलकर workflow inspect करना चाहते हैं? "
