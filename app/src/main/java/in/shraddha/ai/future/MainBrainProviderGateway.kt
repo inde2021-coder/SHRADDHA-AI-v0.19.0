@@ -247,8 +247,12 @@ object MainBrainProviderGateway {
 
     internal fun isTransientProviderFailure(message: String): Boolean {
         val value = message.lowercase()
-        if (listOf("401", "403", "400", "invalid api key", "unauthorized", "forbidden",
-                "consent", "budget", "quota exhausted", "monthly api budget").any { it in value }) {
+        if (listOf(
+                "401", "403", "400", "402", "invalid api key", "unauthorized", "forbidden",
+                "consent", "budget", "quota exhausted", "quota exceeded", "exceeded your current quota",
+                "resource_exhausted", "insufficient_quota", "billing", "payment required",
+                "monthly api budget"
+            ).any { it in value }) {
             return false
         }
         return listOf("408", "425", "429", "500", "502", "503", "504",
