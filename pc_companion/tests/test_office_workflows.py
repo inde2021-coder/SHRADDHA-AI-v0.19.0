@@ -302,6 +302,29 @@ class OfficeWorkflowTests(unittest.TestCase):
 
 
 
+
+    def test_source_removed_after_preview_emits_interrupted_checkpoint(self):
+        source = self.home / "Documents/source.txt"
+        source.write_text("source", encoding="utf-8")
+        preview = self.workflow.preview([{
+            "op": "copy", "source": "Documents/source.txt",
+            "destination": "Documents/copied.txt",
+        }])
+        source.unlink()
+        events = []
+        with self.assertRaises(FileNotFoundError):
+            self.workflow.execute_approved(
+                preview["approval_id"], approved=True,
+                progress_callback=lambda event, payload: events.append((event, dict(payload))),
+            )
+        self.assertEqual(
+            [event for event, _ in events],
+            ["PLAN_SNAPSHOT", "STEP_STARTED", "CHECKPOINT"],
+        )
+        self.assertEqual(events[-1][1]["status"], "interrupted")
+        self.assertEqual(events[-1][1]["active_step"], 1)
+        self.assertTrue(events[-1][1]["recoverable"])
+
     def test_progress_callback_emits_monotonic_journaled_step_events(self):
         events = []
         preview = self.workflow.preview([{
