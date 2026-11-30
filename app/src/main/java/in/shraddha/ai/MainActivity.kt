@@ -613,12 +613,11 @@ class MainActivity : AppCompatActivity() {
             val memory = EditText(this@MainActivity).apply {
                 hint = "अपनी चुनी हुई AI memory / preferences यहाँ लिखें"; setHintTextColor(0xFF8291AA.toInt()); setTextColor(-1); textSize = 14f
                 minLines = 3; setPadding(dp(14), dp(12), dp(14), dp(12)); background = rounded(0xFF0B1220.toInt(), 14)
-                setText(getSharedPreferences("shraddha_local_memory", MODE_PRIVATE).getString("notes", ""))
+                setText(loadLocalAiMemory())
             }
             addView(memory)
-            addView(actionButton("Save Local AI Memory", "यह नोट केवल इसी फोन पर रहेगा; दूसरे डिवाइस पर auto-sync नहीं होगा") {
-                getSharedPreferences("shraddha_local_memory", MODE_PRIVATE).edit().putString("notes", memory.text.toString().take(8000)).apply()
-                status.text = "Local AI memory इस फोन पर save हुई।"
+            addView(actionButton("Save Local AI Memory", "यह नोट इसी फोन पर Android Keystore AES-GCM से encrypted रहेगा") {
+                status.text = saveLocalAiMemory(memory.text.toString())
             })
         }
     }
@@ -3604,6 +3603,56 @@ class MainActivity : AppCompatActivity() {
             if (cursor.moveToFirst()) cursor.getString(0) else null
         }
     }.getOrNull()
+
+    /**
+     * Loads local notes from the encrypted Keystore vault. The former plaintext
+     * SharedPreferences value is migrated only after the encrypted write succeeds.
+     */
+    private fun loadLocalAiMemory(): String {
+        val vault = `in`.shraddha.ai.brain.SecureMemoryVault(this)
+        val encrypted = vault.loadSlot("local_notes")
+        if (encrypted.isFailure) {
+            status.text = "Local AI memory vault could not be opened; existing data was preserved."
+            return ""
+        }
+        val current = encrypted.getOrThrow()
+        val legacyPrefs = getSharedPreferences("shraddha_local_memory", MODE_PRIVATE)
+        val legacy = legacyPrefs.getString("notes", null)
+        if (current.isNotEmpty()) {
+            if (legacy != null && !legacyPrefs.edit().remove("notes").commit()) {
+                status.text = "Encrypted local memory loaded, but the old plaintext copy could not be removed."
+            }
+            return current
+        }
+        if (legacy.isNullOrBlank()) {
+            legacyPrefs.edit().remove("notes").commit()
+            return ""
+        }
+        val migrated = vault.saveSlot("local_notes", legacy.take(8000))
+        if (migrated.isFailure) {
+            status.text = "Legacy local memory could not be encrypted; the original copy was preserved."
+            return legacy.take(8000)
+        }
+        if (!legacyPrefs.edit().remove("notes").commit()) {
+            status.text = "Encrypted copy saved; old plaintext cleanup failed and will be retried next time."
+        }
+        return legacy.take(8000)
+    }
+
+    private fun saveLocalAiMemory(raw: String): String {
+        val result = `in`.shraddha.ai.brain.SecureMemoryVault(this)
+            .saveSlot("local_notes", raw.take(8000))
+        if (result.isFailure) {
+            return "Local AI memory save failed safely: ${result.exceptionOrNull()?.localizedMessage ?: "secure vault unavailable"}"
+        }
+        val legacyRemoved = getSharedPreferences("shraddha_local_memory", MODE_PRIVATE)
+            .edit().remove("notes").commit()
+        return if (legacyRemoved) {
+            "Local AI memory encrypted and saved on this phone."
+        } else {
+            "Encrypted memory saved, but the old plaintext copy could not be removed; cleanup will be retried."
+        }
+    }
 
     private fun validRelay(url: String) = url.startsWith("https://") && !url.contains("your-domain")
     private fun edit(label: String, hint: String) = EditText(this).apply {
