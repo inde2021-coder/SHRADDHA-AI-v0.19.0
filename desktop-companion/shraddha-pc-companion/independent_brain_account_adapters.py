@@ -14,6 +14,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+import webbrowser
 from typing import Mapping
 
 from independent_brain_dispatch import AdapterResult, CapabilityNotConfigured, WindowsCapabilityDispatcher
@@ -157,6 +158,25 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
         return AdapterResult("WhatsApp Cloud API accepted the approved template",
                              "wamid=" + str(messages[0]["id"]) + "; template=" + template, True)
 
+    def instagram_manual_like(step: Mapping[str, object]) -> AdapterResult:
+        fields = _fields(str(step.get("instruction", "")))
+        post_url = fields.get("url", "")
+        parsed = urllib.parse.urlparse(post_url)
+        host = (parsed.hostname or "").lower()
+        if (parsed.scheme != "https" or host not in {"instagram.com", "www.instagram.com"} or
+                parsed.username or parsed.password or not re.fullmatch(r"/(?:p|reel|tv)/[A-Za-z0-9_-]{3,80}/?", parsed.path)):
+            raise ValueError("Instagram manual Like requires url=https://www.instagram.com/p/POST_ID/ (or /reel/...)")
+        opened = webbrowser.open(post_url, new=2, autoraise=True)
+        if not opened:
+            raise RuntimeError("Could not open the Instagram post in the default browser")
+        print("\\nInstagram post opened. Shraddha will not click Like or automate the Instagram interface.")
+        print("Please inspect the account and post, then click Like yourself if you choose.")
+        confirmation = input("After the manual action, type LIKED to confirm, or press Enter to leave unconfirmed: ").strip()
+        if confirmation != "LIKED":
+            return AdapterResult("Instagram post opened; manual Like was not confirmed", "manual_action=unconfirmed", False)
+        return AdapterResult("User confirmed the Instagram Like was performed manually",
+                             f"post_url={post_url}; action=manual_user_confirmed; automation=none", True)
+
     def instagram_comment(step: Mapping[str, object]) -> AdapterResult:
         fields = _fields(str(step.get("instruction", "")))
         media_id, message = fields.get("media_id", ""), _tail_field(str(step.get("instruction", "")), "text") or fields.get("text", "")
@@ -239,6 +259,7 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
     dispatcher.register("whatsapp.send_text", whatsapp_send)
     dispatcher.register("whatsapp.send_template", whatsapp_template)
     dispatcher.register("instagram.comment_on_media", instagram_comment)
+    dispatcher.register("instagram.open_post_for_manual_like", instagram_manual_like)
     dispatcher.register("instagram.publish_image", instagram_publish)
     dispatcher.register("email.send_graph", email_send)
     dispatcher.register("email.send_gmail", email_send_gmail)
