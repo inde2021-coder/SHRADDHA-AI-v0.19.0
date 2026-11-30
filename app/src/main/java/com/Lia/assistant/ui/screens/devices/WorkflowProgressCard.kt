@@ -67,16 +67,20 @@ fun WorkflowProgressCard(
             Text("Created outputs", color = colors.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             snapshot.outputNames.forEach { Text("• $it", color = colors.textSecondary, fontSize = 10.sp) }
         }
-        if (snapshot.recoverable) {
+        val isBrowserWorkflow = snapshot.workflowId == "browser-run"
+        if (snapshot.recoverable && isBrowserWorkflow) {
+            Text("Browser recovery checkpoint is saved on Windows. Repeat the same browser workflow request to reopen it; inspect the current page and approve each action locally.",
+                color = Color(0xFFFFB86B), fontSize = 10.sp)
+        } else if (snapshot.recoverable) {
             Text("Recovery checkpoint available on Windows. Resume requires a fresh Windows preview and local approval.",
                 color = Color(0xFFFFB86B), fontSize = 10.sp)
         }
-        if (snapshot.recoverable && onResume != null) {
+        if (!isBrowserWorkflow && snapshot.recoverable && onResume != null) {
             androidx.compose.material3.Button(onClick = onResume, modifier = Modifier.fillMaxWidth()) {
                 Text("Prepare Resume Command")
             }
         }
-        if (onOpenRecoveryList != null) {
+        if (!isBrowserWorkflow && onOpenRecoveryList != null) {
             androidx.compose.material3.OutlinedButton(onClick = onOpenRecoveryList, modifier = Modifier.fillMaxWidth()) {
                 Text("Prepare Recovery List Command")
             }
