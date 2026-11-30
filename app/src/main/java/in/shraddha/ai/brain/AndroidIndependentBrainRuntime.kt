@@ -76,7 +76,15 @@ object AndroidIndependentBrainRuntime {
             IndependentDecision.CLARIFY -> BrainDecision(null, analysis.clarification ?: "कृपया निर्देश स्पष्ट करें।", false)
             IndependentDecision.REFUSE -> BrainDecision(null, "यह अनुरोध स्थानीय सुरक्षा नीति के कारण रोका गया है।", false,
                 "Independent local safety reasoning refused the request.")
-            else -> brain.think(goal, brainContext)
+            else -> {
+                val planned = brain.think(goal, brainContext)
+                if (analysis.decision == IndependentDecision.REQUIRE_APPROVAL && planned.plan != null) {
+                    journal.get(planned.plan.id)?.let { entry ->
+                        journal.save(entry.copy(status = TaskStatus.WAITING_APPROVAL, updatedAtEpochMs = clock.nowEpochMs()))
+                    }
+                    planned.copy(approvalRequired = true)
+                } else planned
+            }
         }
         val plan = decision.plan
         val controller = IndependentBrainWorkflowController(
