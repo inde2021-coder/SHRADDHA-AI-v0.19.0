@@ -37,6 +37,13 @@ class RemoteActionRequestPolicyTest {
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_extract", "topics" to listOf("price"), "script" to "x")))
     }
 
+    @Test fun acceptsOnlySafeBrowserTextFieldEntry() {
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_fill", "label" to "Title", "value" to "Release notes")))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_fill", "label" to "Password", "value" to "secret")))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_fill", "label" to "Title", "value" to "OTP 123456")))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_fill", "label" to "Title", "value" to "x".repeat(2001))))
+    }
+
     @Test fun acceptsOnlyHttpsBrowserWorkspaceTargets() {
         assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_workspace", "url" to "https://github.com")))
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_workspace", "url" to "http://github.com")))
