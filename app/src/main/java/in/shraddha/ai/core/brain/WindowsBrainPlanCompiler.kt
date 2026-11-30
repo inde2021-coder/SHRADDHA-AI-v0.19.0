@@ -70,7 +70,18 @@ object WindowsBrainPlanCompiler {
     private fun compileWhatsApp(text: String): List<Draft>? {
         val to = field(text, "to") ?: Regex("(?<!\\w)(\\+?[1-9][0-9]{7,14})(?!\\w)").find(text)?.groupValues?.get(1)
         val message = afterMarker(text, listOf("text:", "text=", "message:", "message=", "संदेश:", "मैसेज:")) ?: field(text, "text")
-        if (to == null || message.isNullOrBlank()) return null
+        if (to == null) return null
+        val template = field(text, "template")
+        if (template != null) {
+            val language = field(text, "language") ?: "en_US"
+            val params = field(text, "params") ?: ""
+            return listOf(Draft(
+                "whatsapp.send_template",
+                "to=$to\ntemplate=$template\nlanguage=$language\nparams=$params",
+                "WhatsApp approved template API message ID received; delivery receipt is separate."
+            ))
+        }
+        if (message.isNullOrBlank()) return null
         return listOf(Draft("whatsapp.send_text", "to=$to\ntext=$message", "WhatsApp API message ID received; delivery receipt is separate."))
     }
 
