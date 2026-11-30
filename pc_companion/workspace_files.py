@@ -33,10 +33,10 @@ def _roots(home=None):
 def _resolve(relative_path, home=None, must_exist=True):
     if not isinstance(relative_path, str) or not relative_path.strip() or len(relative_path) > 260:
         raise ValueError("A valid relative workspace path is required.")
-    raw = relative_path.strip().replace("/", "\\\\")
-    if raw.startswith("\\\\\\\\") or re.match(r"^[A-Za-z]:", raw) or "\\x00" in raw:
+    raw = relative_path.strip().replace("/", chr(92))
+    if raw.startswith(chr(92) * 2) or re.match(r"^[A-Za-z]:", raw) or chr(0) in raw:
         raise ValueError("Absolute and network paths are not allowed.")
-    parts = [p for p in raw.split("\\\\") if p]
+    parts = [p for p in raw.split(chr(92)) if p]
     if not parts or any(p in {".", ".."} or ":" in p for p in parts):
         raise ValueError("Path traversal is not allowed.")
     roots = _roots(home)
