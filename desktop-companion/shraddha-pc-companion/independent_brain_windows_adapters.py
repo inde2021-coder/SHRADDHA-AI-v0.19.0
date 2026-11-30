@@ -250,10 +250,10 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher) -> None:
                     digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
                     return AdapterResult("Read visible browser page text",
                                          f"url={page.url[:500]}; title={title}; sha256={digest}; text={body}", True)
-                if not target or len(target) > 160:
-                    raise ValueError("An exact visible target= label is required")
-                locator = page.get_by_text(target, exact=True)
                 if operation == "click":
+                    if not target or len(target) > 160:
+                        raise ValueError("An exact visible target= label is required")
+                    locator = page.get_by_text(target, exact=True)
                     if locator.count() != 1:
                         raise ValueError("Exact visible text must resolve to one unique element")
                     locator.click(timeout=10000)
@@ -276,6 +276,8 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher) -> None:
                     if not field_pairs:
                         raise ValueError("At least one exact fieldN/valueN pair is required")
                 else:
+                    if not target or len(target) > 160:
+                        raise ValueError("An exact visible target= field label is required")
                     value = fields.get("value", "")
                     if len(value) > 4000:
                         raise ValueError("Browser field value exceeds 4000 characters")
