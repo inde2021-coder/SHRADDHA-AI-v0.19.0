@@ -1,0 +1,149 @@
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from docx import Document
+from openpyxl import load_workbook
+from pptx import Presentation
+
+from pc_companion.office_workflows import OfficeWorkflow, read_document
+
+
+class OfficeWorkflowTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.home = Path(self.temp.name)
+        for folder in ("Documents", "Downloads", "Desktop"):
+            (self.home / folder).mkdir()
+        self.workflow = OfficeWorkflow(self.home)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def approve(self, steps):
+        preview = self.workflow.preview(steps)
+        self.assertTrue(preview["requires_local_approval"])
+        result = self.workflow.execute_approved(preview["approval_id"], approved=True)
+        self.assertTrue(result["ok"])
+        return result
+
+    def test_preview_requires_local_approval_and_approval_is_one_use(self):
+        preview = self.workflow.preview([{
+            "op": "docx_create",
+            "destination": "Documents/approved.docx",
+            "title": "Approved",
+            "paragraphs": ["Created only after approval"],
+        }])
+        self.assertTrue(preview["requires_local_approval"])
+        self.assertFalse((self.home / "Documents/approved.docx").exists())
+        result = self.workflow.execute_approved(preview["approval_id"], approved=True)
+        self.assertTrue(result["ok"])
+        with self.assertRaises(PermissionError):
+            self.workflow.execute_approved(preview["approval_id"], approved=True)
+
+    def test_declined_approval_is_consumed_without_writing(self):
+        preview = self.workflow.preview([{
+            "op": "docx_create",
+            "destination": "Documents/declined.docx",
+            "title": "No",
+            "paragraphs": [],
+        }])
+        result = self.workflow.execute_approved(preview["approval_id"], approved=False)
+        self.assertTrue(result["cancelled"])
+        self.assertFalse((self.home / "Documents/declined.docx").exists())
+        with self.assertRaises(PermissionError):
+            self.workflow.execute_approved(preview["approval_id"], approved=True)
+
+    def test_path_traversal_and_absolute_paths_are_rejected(self):
+        for path in ("../outside.docx", "Documents/../../outside.docx", "/tmp/outside.docx", "C:/Windows/win.ini"):
+            with self.subTest(path=path):
+                with self.assertRaises((ValueError, FileNotFoundError)):
+                    self.workflow.preview([{
+                        "op": "docx_create",
+                        "destination": path,
+                        "title": "Blocked",
+                        "paragraphs": [],
+                    }])
+
+    def test_existing_destination_and_duplicate_destinations_are_rejected(self):
+        existing = self.home / "Documents/existing.docx"
+        existing.write_bytes(b"keep")
+        with self.assertRaises(FileExistsError):
+            self.workflow.preview([{
+                "op": "docx_create",
+                "destination": "Documents/existing.docx",
+                "title": "No overwrite",
+                "paragraphs": [],
+            }])
+        with self.assertRaises(ValueError):
+            self.workflow.preview([
+                {"op": "docx_create", "destination": "Documents/same.docx", "title": "A", "paragraphs": []},
+                {"op": "docx_create", "destination": "Documents/same.docx", "title": "B", "paragraphs": []},
+            ])
+        self.assertEqual(existing.read_bytes(), b"keep")
+
+    def test_plan_size_and_unknown_operations_are_rejected(self):
+        with self.assertRaises(ValueError):
+            self.workflow.preview([{"op": "unsupported"}])
+        with self.assertRaises(ValueError):
+            self.workflow.preview([
+                {"op": "docx_create", "destination": f"Documents/out-{i}.docx", "title": "x", "paragraphs": []}
+                for i in range(13)
+            ])
+
+    def test_word_create_and_readback(self):
+        self.approve([{
+            "op": "docx_create",
+            "destination": "Documents/report.docx",
+            "title": "Monthly report",
+            "paragraphs": ["Revenue summary", "Prepared locally"],
+        }])
+        result = read_document(self.home / "Documents/report.docx")
+        self.assertEqual(result["format"], "DOCX")
+        self.assertIn("Monthly report", result["text"])
+        self.assertIn("Revenue summary", result["text"])
+
+    def test_excel_create_then_update_created_workbook(self):
+        self.approve([
+            {
+                "op": "xlsx_create",
+                "destination": "Documents/sales.xlsx",
+                "sheet": "Sales",
+                "rows": [["Item", "Amount"], ["Tent", 100]],
+            },
+            {
+                "op": "xlsx_set_cell",
+                "source": "@step:1",
+                "destination": "Documents/sales-updated.xlsx",
+                "sheet": "Sales",
+                "cell": "B2",
+                "value": 250,
+            },
+        ])
+        book = load_workbook(self.home / "Documents/sales-updated.xlsx", data_only=True)
+        try:
+            self.assertEqual(book["Sales"]["B2"].value, 250)
+        finally:
+            book.close()
+
+    def test_powerpoint_create_and_readback(self):
+        self.approve([{
+            "op": "pptx_create",
+            "destination": "Documents/briefing.pptx",
+            "title": "Project briefing",
+            "slides": [{"title": "Status", "body": "All work is local"}],
+        }])
+        deck = Presentation(self.home / "Documents/briefing.pptx")
+        visible = " ".join(
+            shape.text for slide in deck.slides for shape in slide.shapes
+            if getattr(shape, "has_text_frame", False)
+        )
+        self.assertIn("Project briefing", visible)
+        self.assertIn("Status", visible)
+        self.assertIn("All work is local", visible)
+
+
+if __name__ == "__main__":
+    unittest.main()
