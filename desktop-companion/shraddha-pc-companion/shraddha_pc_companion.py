@@ -1685,8 +1685,14 @@ async def run_once(args) -> None:
                                 if saved.get("status") not in {"NEEDS_REVIEW", "PAUSED"} or saved.get("stop_requested"):
                                     continue
                                 item = workflow.snapshot(saved)
-                                item["goal"] = str(saved.get("goal", ""))[:300]
-                                recoverable.append(item)
+                                recoverable.append({
+                                    "request_id": item["request_id"],
+                                    "status": item["status"],
+                                    "goal": str(saved.get("goal", ""))[:300],
+                                    "review_steps": item["review_steps"],
+                                    "not_executed_steps": item["not_executed_steps"],
+                                    "pending_approval": item["pending_approval"],
+                                })
                                 if len(recoverable) >= 20:
                                     break
                             control_result = {"status": "OK", "workflows": recoverable, "count": len(recoverable)}
