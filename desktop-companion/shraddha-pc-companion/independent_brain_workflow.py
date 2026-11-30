@@ -209,9 +209,10 @@ class WindowsBrainWorkflow:
                 if all(s["receipt"] and s["receipt"]["status"] == "COMPLETED" for s in entry["steps"]):
                     entry["status"] = "COMPLETED"
             else:
-                step["receipt"] = {"status": "FAILED", "summary": "User inspection did not confirm completion",
+                # The local operator inspected the target and supplied evidence that the
+                # side effect did not occur. Keep this distinct from an unknown outcome.
+                step["receipt"] = {"status": "NOT_EXECUTED", "summary": "Manually inspected; action did not occur",
                                    "evidence": evidence[:2000]}
-                entry["status"] = "FAILED"
             self.store.write(data)
             return self.snapshot(entry)
 
@@ -222,8 +223,13 @@ class WindowsBrainWorkflow:
             data = self.store.read(); entry = self._get(data, workflow_id)
             if entry["status"] != "NEEDS_REVIEW" or entry["stop_requested"]:
                 raise RuntimeError("Workflow is not awaiting manual recovery")
-            if any(s["receipt"] is not None and s["receipt"]["status"] != "COMPLETED" for s in entry["steps"]):
-                raise RuntimeError("Every interrupted side effect must be reconciled before continuation")
+            receipts = [s["receipt"] for s in entry["steps"] if s["receipt"] is not None]
+            if any(receipt["status"] not in {"COMPLETED", "NOT_EXECUTED"} for receipt in receipts):
+                raise RuntimeError("Every uncertain side effect must be reconciled before continuation")
+            for step in entry["steps"]:
+                if step["receipt"] and step["receipt"]["status"] == "NOT_EXECUTED":
+                    step["receipt"] = None
+                    step["approved"] = False
             entry["status"] = "COMPLETED" if all(
                 s["receipt"] and s["receipt"]["status"] == "COMPLETED" for s in entry["steps"]
             ) else "RUNNING"
