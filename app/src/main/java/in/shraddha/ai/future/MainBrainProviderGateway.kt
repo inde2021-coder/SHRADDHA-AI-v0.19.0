@@ -159,11 +159,10 @@ object MainBrainProviderGateway {
 
     fun complete(context: Context, providerName: String, systemInstruction: String, prompt: String): String {
         OnlineAiConsent.requireAllowed(context)
-        VoiceGatewaySettings.executeAgent(context, providerName, "Assistant", systemInstruction, prompt)?.let { return it.text }
-        return when (val result = reply(context, providerName, systemInstruction, listOf(ChatTurn(true, prompt.take(8_000))))) {
-            is ChatReplyResult.Success -> result.text
-            is ChatReplyResult.Error -> error("$providerName provider error: ${result.message}")
-        }
+        val (text, usage) = completeWithUsage(context, providerName, systemInstruction, prompt)
+        if (usage != null) CouncilCostBudget.recordUsageAndEnforce(context, usage)
+        else CouncilCostBudget.stopIfUsageUnknown(context, providerName, null)
+        return text
     }
     
     /** Returns provider text and any token counters explicitly reported by the provider. */
