@@ -68,7 +68,7 @@ data class WorkflowProgressSnapshot(
             )
         }.getOrNull()
 
-        fun save(context: Context, snapshot: WorkflowProgressSnapshot) {
+        fun save(context: Context, snapshot: WorkflowProgressSnapshot): Boolean {
             val outputs = org.json.JSONArray().also { array -> snapshot.outputNames.take(8).forEach(array::put) }
             val json = JSONObject().put("runId", snapshot.runId).put("workflowId", snapshot.workflowId)
                 .put("revision", snapshot.revision).put("event", snapshot.event).put("status", snapshot.status)
@@ -76,8 +76,8 @@ data class WorkflowProgressSnapshot(
                 .put("remainingSteps", snapshot.remainingSteps).put("activeStep", snapshot.activeStep ?: -1)
                 .put("nextStep", snapshot.nextStep ?: -1).put("recoverable", snapshot.recoverable)
                 .put("outputNames", outputs).put("updatedAtMillis", snapshot.updatedAtMillis)
-            context.getSharedPreferences("workflow_progress_v1", Context.MODE_PRIVATE)
-                .edit().putString("latest", json.toString()).apply()
+            return context.getSharedPreferences("workflow_progress_v1", Context.MODE_PRIVATE)
+                .edit().putString("latest", json.toString()).commit()
         }
     }
 }
