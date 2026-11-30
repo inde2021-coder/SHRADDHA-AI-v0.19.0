@@ -48,6 +48,15 @@ class BrowserWorkflowPlanTests(unittest.TestCase):
             with self.subTest(plan=str(plan)[:60]), self.assertRaises(ValueError):
                 validate_browser_plan(plan)
 
+    def test_rejects_malformed_and_duplicate_approved_dns_hosts(self):
+        for hosts in (["example..com"], ["-bad.example"], ["example.com", "example.com"],
+                      ["localhost"], ["127.0.0.1"], ["example.c"]):
+            with self.subTest(hosts=hosts), self.assertRaises(ValueError):
+                validate_browser_plan({
+                    "hosts": hosts,
+                    "steps": [{"op": "navigate", "url": "https://example.com"}],
+                })
+
     def test_redacts_sensitive_page_lines_and_long_numbers(self):
         text = "Account overview\nOTP: 123456\n1234567890\nPublic status: Active"
         redacted = _redact_visible_text(text)
