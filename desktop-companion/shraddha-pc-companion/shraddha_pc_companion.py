@@ -765,7 +765,7 @@ async def send_file_chunks(ws, target: str, transfer_id: str, path: str, indexes
 
 def sanitize_clipboard_text(value: str) -> str:
     if not isinstance(value, str) or not value or len(value) > 20000: raise ValueError('Clipboard accepts 1–20,000 characters')
-    if re.search(r'(?i)password|passcode|otp|one.time.code|cvv|pin|recovery phrase|seed phrase|पासवर्ड|ओटीपी|पिन|गुप्त कोड', value): raise ValueError('Sensitive clipboard content blocked')
+    if re.search(r'(?i)password|passcode|otp|one.time.code|cvv|pin|recovery phrase|seed phrase|पासवर्ड|ओटीपी|पिन|गुप्त कोड|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|कार्ड|वॉलेट|सुरक्षित', value): raise ValueError('Sensitive clipboard content blocked')
     return value
 
 def build_clipboard_payload(value: str) -> dict:
