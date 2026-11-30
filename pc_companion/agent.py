@@ -30,9 +30,9 @@ from actions import execute_action
 from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_action_approval_summary, claim_remote_action_id, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 try:
-    from .workflow_sync_protocol import WorkflowSyncEnvelope, safe_progress_snapshot
+    from .workflow_sync_protocol import WorkflowSyncEnvelope, WorkflowSyncEvent, safe_progress_snapshot
 except ImportError:  # Running agent.py directly from the companion folder.
-    from workflow_sync_protocol import WorkflowSyncEnvelope, safe_progress_snapshot
+    from workflow_sync_protocol import WorkflowSyncEnvelope, WorkflowSyncEvent, safe_progress_snapshot
 from windows_hardware import get_hardware_status, execute_hardware_action
 from reconnect import reconnect_delay_ms
 try:
@@ -1747,6 +1747,58 @@ class PcCompanionApp:
                     from .office_workflows_ui import OfficeWorkflowWindow
                 except ImportError:
                     from office_workflows_ui import OfficeWorkflowWindow
+                def report_office_progress(progress):
+                    try:
+                        run_id = str(progress.get("run_id", ""))
+                        if not re.fullmatch(r"[a-f0-9]{64}", run_id):
+                            return
+                        raw_event = str(progress.get("event", ""))
+                        event_map = {
+                            "step_started": WorkflowSyncEvent.STEP_STARTED,
+                            "checkpoint": WorkflowSyncEvent.STEP_RESULT,
+                            "interrupted": WorkflowSyncEvent.RECOVERY_STATE,
+                            "completed": WorkflowSyncEvent.RECOVERY_STATE,
+                        }
+                        sync_event = event_map.get(raw_event)
+                        if sync_event is None:
+                            return
+                        completed = progress.get("completed_steps", 0)
+                        total = progress.get("total_steps", 0)
+                        active = progress.get("active_step")
+                        if type(completed) is not int or not 0 <= completed <= 30:
+                            return
+                        if type(total) is not int or not completed <= total <= 30:
+                            return
+                        if active is not None and (type(active) is not int or not 1 <= active <= total):
+                            active = None
+                        status = "completed" if raw_event == "completed" else (
+                            "interrupted" if raw_event == "interrupted" else "running"
+                        )
+                        next_step = (active + 1) if active is not None else min(total, completed + 1)
+                        payload = {
+                            "status": status,
+                            "completed_steps": completed,
+                            "total_steps": total,
+                            "remaining_steps": max(0, total - completed),
+                            "active_step": active,
+                            "next_step": next_step if 1 <= next_step <= 30 else None,
+                            "recoverable": raw_event in {"step_started", "checkpoint", "interrupted"},
+                        }
+                        envelope = WorkflowSyncEnvelope.create(
+                            run_id=run_id, workflow_id=action_id,
+                            revision=int(progress.get("revision", 0)), event=sync_event,
+                            payload=payload, now_millis=int(time.time() * 1000),
+                        )
+                        sent = self._send_e2e_message(
+                            peer_id, "workflow_sync", envelope.to_dict(), envelope.message_id
+                        )
+                        if not sent:
+                            self.root.after(0, lambda: self.status_var.set(
+                                "Live progress is saved locally; Android sync will retry after reconnection."
+                            ))
+                    except Exception as exc:
+                        self.events.put(("status", "Live workflow sync paused: " + str(exc)[:120]))
+
                 def report_office_result(outcome):
                     status = str(outcome.get("status", "unknown"))[:32]
                     completed = outcome.get("completed_steps", 0)
@@ -1804,7 +1856,7 @@ class PcCompanionApp:
                         "Final Office result queued for Android receipt confirmation." if sent else
                         "Office workflow finished, but its final result could not be saved for delivery."
                     ))
-                OfficeWorkflowWindow(self.root, initial_plan=plan, initial_recovery_id=recovery_id, on_result=report_office_result)
+                OfficeWorkflowWindow(self.root, initial_plan=plan, initial_recovery_id=recovery_id, on_result=report_office_result, on_progress=report_office_progress)
                 self.status_var.set(
                     "Office recovery loaded. Android result will be sent after continuation, cancellation or interruption."
                     if recovery_id else
