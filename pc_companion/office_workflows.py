@@ -964,7 +964,7 @@ class OfficeWorkflow:
                                 chart_class = {"bar": BarChart, "line": LineChart, "area": AreaChart, "pie": PieChart, "doughnut": DoughnutChart}[step["chart_type"]]
                                 chart = chart_class()
                                 chart.title = step["title"]
-                                chart.style = step["style"]; chart.width = step["width"]; chart.height = step["height"]
+                                chart.style = step["style"]
                                 if step["legend_position"] and chart.legend is not None:
                                     chart.legend.position = step["legend_position"]
                                 if step["x_axis_title"] and hasattr(chart, "x_axis"):
@@ -980,6 +980,10 @@ class OfficeWorkflow:
                                     chart.add_data(data_ref, titles_from_data=True)
                                     chart.set_categories(categories_ref)
                                 sheet.add_chart(chart, step["anchor"])
+                                # Set dimensions after the chart is fully populated and attached;
+                                # openpyxl may otherwise retain its default drawing extent.
+                                chart.width = step["width"]
+                                chart.height = step["height"]
                             elif op == "xlsx_configure_sheet":
                                 if step["freeze_panes"]:
                                     sheet.freeze_panes = step["freeze_panes"]
