@@ -46,7 +46,7 @@ object MainBrainProviderGateway {
         }.take(5)
     }
 
-    /** Secure realtime Gemini Live session token; raw provider credentials never enter the UI. */
+    /** Secure realtime Gemini Live token. This is Gemini-protocol-specific, not a text-provider failover route. */
     suspend fun fetchLiveVoiceToken(context: Context): String {
         OnlineAiConsent.requireAllowed(context)
         CouncilCostBudget.requireUsageCountersAvailable(context, "Gemini Live voice")
@@ -55,7 +55,11 @@ object MainBrainProviderGateway {
 
     data class StreamingTextResult(val httpCode: Int, val text: String, val finishReason: String?)
 
-    /** Streaming Gemini generation used by Website Forge; API keys and endpoint policy stay here. */
+    /**
+     * Gemini-specific SSE generation used by Website Forge. It intentionally does not rotate
+     * across text providers because their streaming protocols and tool/output contracts differ.
+     * API keys and endpoint policy stay inside this gateway.
+     */
     fun streamGemini(
         context: Context,
         systemPrompt: String,
