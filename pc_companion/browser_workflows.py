@@ -138,6 +138,8 @@ def validate_browser_plan(plan: dict) -> dict:
                 raise ValueError(f"Step {index + 1} has invalid field text.")
             item.update(label=label.strip(), value=value)
         clean_steps.append(item)
+    if clean_steps[0]["op"] != "navigate":
+        raise ValueError("The first browser workflow step must navigate to an explicitly approved HTTPS URL.")
     encoded = json.dumps({"hosts": normalized_hosts, "steps": clean_steps}, ensure_ascii=False)
     if len(encoded.encode("utf-8")) > _MAX_PLAN_BYTES:
         raise ValueError("Browser workflow plan exceeds its size limit.")
