@@ -182,14 +182,30 @@ fun DeviceCenterScreen(navController: NavController) {
                         if (officeResult != null) {
                             val officeStatus = officeResult.optString("status", "unknown")
                             val completed = officeResult.optInt("completed_steps", 0).coerceIn(0, 30)
+                            val total = officeResult.optInt("total_steps", completed).coerceIn(completed, 30)
+                            val remaining = officeResult.optInt("remaining_steps", (total - completed)).coerceIn(0, 30)
                             val recoveryId = officeResult.optString("recovery_id").take(64)
-                            val detail = officeResult.optString("message", "").take(900)
+                            val nextStep = officeResult.optString("next_step").take(64)
+                            val recoverable = officeResult.optBoolean("recoverable", officeStatus == "interrupted")
+                            val outputs = officeResult.optJSONArray("outputs")
+                            val outputNames = buildList {
+                                if (outputs != null) {
+                                    for (index in 0 until minOf(outputs.length(), 8)) {
+                                        val item = outputs.optJSONObject(index) ?: continue
+                                        val name = item.optString("file_name").take(100)
+                                        if (name.isNotBlank()) add(name + if (item.optBoolean("verified")) " ✓" else " • verify pending")
+                                    }
+                                }
+                            }
+                            val detail = officeResult.optString("message", "").take(700)
                             status = when (officeStatus) {
-                                "completed" -> "Windows Office workflow पूरा हुआ • $completed steps complete • outputs verified"
-                                "interrupted" -> "Windows Office workflow बीच में रुका • $completed steps पूरे • बाकी steps Windows Recovery से resume करें"
-                                "cancelled" -> "Windows Office workflow cancel हुआ • कोई completion claim नहीं"
-                                else -> "Windows Office workflow result received • status: $officeStatus"
-                            } + (if (recoveryId.isNotBlank()) " • Recovery ID: $recoveryId" else "") +
+                                "completed" -> "Windows Office workflow पूरा हुआ • $completed/$total steps complete • outputs verified"
+                                "interrupted" -> "Windows Office workflow रुका • $completed/$total steps पूरे • $remaining बाकी • Windows Recovery से resume करें"
+                                "cancelled" -> "Windows Office workflow cancel हुआ • $completed/$total steps पूरे • कोई completion claim नहीं"
+                                else -> "Windows Office workflow result received • status: $officeStatus • $completed/$total steps"
+                            } + (if (nextStep.isNotBlank()) " • अगला: $nextStep" else "") +
+                                (if (recoverable && recoveryId.isNotBlank()) " • Recovery ID: $recoveryId" else "") +
+                                (if (outputNames.isNotEmpty()) " • Outputs: " + outputNames.joinToString(", ") else "") +
                                 (if (detail.isNotBlank()) " • $detail" else "")
                         } else {
                             val companionEvidenceReceived = message.optJSONObject("evidence") != null
