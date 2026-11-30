@@ -280,7 +280,7 @@ class OfficeWorkflow:
             "xlsx_rename_sheet": {"source", "destination", "sheet", "new_name"},
             "xlsx_format_range": {"source", "destination", "sheet", "cell_range", "style"},
             "xlsx_configure_sheet": {"source", "destination", "sheet", "freeze_panes", "auto_filter", "column_widths", "hide_gridlines"},
-            "xlsx_add_chart": {"source", "destination", "sheet", "chart_type", "data_range", "categories_range", "anchor", "title"},
+            "xlsx_add_chart": {"source", "destination", "sheet", "chart_type", "data_range", "categories_range", "anchor", "title", "style", "width", "height", "legend_position", "x_axis_title", "y_axis_title"},
             "pptx_add_slide": {"source", "destination", "title", "body"},
             "pptx_add_layout_slide": {"source", "destination", "layout_index", "title", "body"}, "pptx_create": {"destination", "title", "slides"},
             "pptx_replace_text": {"source", "destination", "find", "replace"},
