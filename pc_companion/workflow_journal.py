@@ -39,7 +39,9 @@ class RemoteWorkflowJournal:
             state = item.get("state")
             index = item.get("next_index")
             total = item.get("total")
-            if (not isinstance(peer, str) or not peer or len(peer) > 100 or
+            if (not isinstance(peer, str) or
+                    re.fullmatch(r"[A-Za-z0-9_-]{1,100}", peer) is None or
+                    not isinstance(state, str) or
                     state not in {"running", "paused", "cancelled", "completed", "interrupted", "uncertain"} or
                     type(index) is not int or type(total) is not int or
                     not 0 <= index <= total <= 5):
@@ -100,7 +102,8 @@ class RemoteWorkflowJournal:
         if (not isinstance(workflow_id, str) or
                 re.fullmatch(r"[A-Za-z0-9_-]{12,64}", workflow_id) is None):
             raise ValueError("Invalid workflow journal ID.")
-        if state not in {"running", "paused", "cancelled", "completed", "interrupted", "uncertain"}:
+        if (not isinstance(state, str) or
+                state not in {"running", "paused", "cancelled", "completed", "interrupted", "uncertain"}):
             raise ValueError("Invalid workflow journal state.")
         if (not isinstance(peer_id, str) or
                 re.fullmatch(r"[A-Za-z0-9_-]{1,100}", peer_id) is None or
@@ -135,8 +138,14 @@ class RemoteWorkflowJournal:
         `completed` advances past the uncertain step; `not_executed` leaves the
         same step eligible for a deliberate manual restart. Neither path executes it.
         """
-        if resolution not in {"completed", "not_executed"}:
+        if (not isinstance(resolution, str) or
+                resolution not in {"completed", "not_executed"}):
             raise ValueError("Uncertain steps require completed or not_executed reconciliation.")
+        if (not isinstance(workflow_id, str) or
+                re.fullmatch(r"[A-Za-z0-9_-]{12,64}", workflow_id) is None or
+                not isinstance(peer_id, str) or
+                re.fullmatch(r"[A-Za-z0-9_-]{1,100}", peer_id) is None):
+            raise ValueError("Invalid workflow journal identity.")
         records = self._read()
         item = records.get(workflow_id)
         if not item or item["peer_id"] != peer_id or item["state"] != "uncertain":
