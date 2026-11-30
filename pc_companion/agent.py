@@ -176,6 +176,8 @@ class PcCompanionApp:
         ttk.Button(buttons, text="Set PC Brightness", command=lambda: self._set_local_hardware("set_brightness")).pack(side="left", padx=6)
         ttk.Button(buttons, text="Offline Language Lab", command=lambda: LanguageLabDialog(self.root)).pack(side="left", padx=6)
         ttk.Button(buttons, text="AKKPS Website Operator", command=self._open_akkps_browser).pack(side="left", padx=6)
+        ttk.Button(buttons, text="Universal Website Reader", command=self._open_universal_website_reader).pack(side="left", padx=6)
+        ttk.Button(buttons, text="Windows File Workflows", command=self._open_file_workflows).pack(side="left", padx=6)
         ttk.Separator(frame).pack(fill="x", pady=8)
         ttk.Checkbutton(frame, text="Allow paired-device PC + AKKPS actions (approve each request on this PC)",
                         variable=self.remote_var, command=self._publish_permissions).pack(anchor="w", pady=4)
@@ -209,6 +211,28 @@ class PcCompanionApp:
             AkkpsBrowserWindow(self.root, self.akkps_operator)
         except Exception as exc:
             messagebox.showerror("AKKPS Website Operator", str(exc), parent=self.root)
+
+    def _open_universal_website_reader(self):
+        try:
+            try:
+                from .universal_website_reader_ui import UniversalWebsiteReaderWindow
+            except ImportError:
+                from universal_website_reader_ui import UniversalWebsiteReaderWindow
+            window = tk.Toplevel(self.root)
+            UniversalWebsiteReaderWindow(window)
+        except Exception as exc:
+            messagebox.showerror("Universal Website Reader", str(exc), parent=self.root)
+
+    def _open_file_workflows(self):
+        try:
+            try:
+                from .approved_file_workflows_ui import ApprovedFileWorkflowWindow
+            except ImportError:
+                from approved_file_workflows_ui import ApprovedFileWorkflowWindow
+            window = tk.Toplevel(self.root)
+            ApprovedFileWorkflowWindow(window)
+        except Exception as exc:
+            messagebox.showerror("Windows File Workflows", str(exc), parent=self.root)
 
     def _set_local_hardware(self, kind):
         from tkinter import simpledialog

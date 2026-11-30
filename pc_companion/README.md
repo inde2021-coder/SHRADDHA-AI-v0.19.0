@@ -95,7 +95,7 @@ CI verification is run on the work branch for the companion's protocol/action un
 
 ## Universal Website Reader (read-only)
 
-The optional universal reader opens a visible Chromium browser for GitHub, Vercel and other public HTTPS websites. The account owner signs in manually in that browser. It can extract bounded page text, headings, visible links, visible buttons and HTML table rows for review. It does not click controls, submit forms, change repositories, create/edit PRs, trigger deployments, download files, or execute website actions.
+The optional universal reader opens a visible Chromium browser for GitHub, Vercel and other public HTTPS websites. The account owner signs in manually in that browser. It can extract bounded page text, headings, visible links, visible buttons and HTML table rows for review. A separate approval gate can click one exact, unique visible button only after a preview and a local Yes/No confirmation. Submit/form/high-impact buttons additionally require typing the exact `CONFIRM <button label>` phrase. The gate never retries a click automatically; an interrupted click is reported as uncertain and must be checked manually.
 
 Install the companion dependencies and Chromium once:
 
@@ -123,3 +123,32 @@ Choose one folder as the workflow root, enter a JSON list of up to 12 steps, pre
 The workflow rejects absolute paths, traversal, symlinks, paths outside the selected root, unsupported text formats and existing destinations. It does not expose delete, overwrite, arbitrary shell execution, program execution, network paths or remote file access. A source fingerprint is rechecked before each approved step, and a one-time expiring preview token prevents replay. A workflow stops when a step is declined or a source/destination changes. A completed step is not automatically retried.
 
 This first file workflow UI handles text-based documents and ordinary files; it does not yet parse or edit PDF, DOCX or XLSX contents. Existing Windows companion read-only file preview remains separately restricted to its configured approved folder.
+
+
+### Website action approval boundary
+
+The Website Reader window includes an **अनुमति-आधारित Website Action** section. Enter the exact visible button label and choose **Action Preview** first. The preview binds the approval token to the current page URL, button label and unique visible control. **Approve & Click** asks for a local confirmation. A button associated with a form, a submit button, or a label containing a high-impact operation (for example Create, Merge, Deploy, Publish, Delete, Payment or Send) requires an additional exact typed phrase. The one-time preview expires after three minutes and is consumed before the click to prevent replay.
+
+The gate reports only that a click was dispatched and whether the visible page changed. It does not claim that GitHub/Vercel accepted or completed the operation. After a click, manually inspect the resulting PR/deployment/status before treating the task as complete. If the click times out, the outcome is uncertain: do not retry until the website is checked. Never approve an action you did not request. Password, OTP, file upload and credential inputs are not read by the reader; the user continues to handle sign-in manually.
+
+
+Both tools are also exposed as separate buttons in the main Windows PC Companion window: **Universal Website Reader** and **Windows File Workflows**. They run locally on the PC; they are not yet exposed as remote Android voice commands.
+
+
+## PDF, Word and Excel document workflows
+
+The approved Windows file workflow now supports `read_document` for PDF, DOCX and XLSX, and `create_document` for new PDF, DOCX and XLSX files. Both operations are part of the same preview-first, per-step approval workflow. Example read step:
+
+```json
+{"operation":"read_document","path":"Reports/quarterly.pdf"}
+```
+
+Example DOCX creation step:
+
+```json
+{"operation":"create_document","path":"Output/summary.docx","document":{"title":"Quarterly Summary","paragraphs":["Revenue increased during the quarter.","Next step: review regional costs."],"tables":[[["Metric","Value"],["Revenue","125000"]]]}}
+```
+
+For XLSX creation, provide `document.sheets` as a list of objects with `name` and `rows` (a list of row arrays). For PDF/DOCX, provide `title`, `paragraphs` and optional `tables`. Existing destinations are rejected; the tool creates new files only.
+
+PDF reading extracts embedded text only; scanned-image OCR is not included. Encrypted PDFs are rejected. XLSX formulas are returned as formula text and are not recalculated. Legacy DOC/XLS and macro-enabled formats are not supported. Document inspection is bounded to 25 MB, 100 PDF pages, 5,000 DOCX paragraphs and a limited number of XLSX sheets/rows/cells. This workflow does not upload documents to a cloud service. The content is processed locally on the Windows PC.
