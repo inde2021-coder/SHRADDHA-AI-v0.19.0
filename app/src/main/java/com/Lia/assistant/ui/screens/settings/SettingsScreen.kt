@@ -115,6 +115,7 @@ private fun SettingsScreenContent(
     var memoryCloudEmail by remember { mutableStateOf("") }
     var memoryCloudPassword by remember { mutableStateOf("") }
     var memoryCloudStatus by remember { mutableStateOf<String?>(null) }
+    var memoryCloudBusy by remember { mutableStateOf(false) }
     var shareMemoryWithCloudAi by remember { mutableStateOf(PersistentChatMemory.isCloudPromptSharingEnabled(context)) }
     var showDeleteConversationCloudConfirm by remember { mutableStateOf(false) }
     var freeProviderSelection by remember {
@@ -412,20 +413,25 @@ private fun SettingsScreenContent(
                         NovaButton(
                             text = "SYNC",
                             modifier = Modifier.weight(1f),
-                            enabled = PersistentChatMemory.isEnabled(context) && memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
+                            enabled = !memoryCloudBusy && PersistentChatMemory.isEnabled(context) && memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
                             onClick = {
                                 val account = memoryCloudEmail.trim()
                                 val secret = memoryCloudPassword
+                                memoryCloudBusy = true
                                 memoryCloudStatus = "Uploading encrypted conversation recap…"
                                 settingsScope.launch {
-                                    val result = withContext(Dispatchers.IO) {
-                                        PersistentChatMemory.syncToCloud(context.applicationContext, true, account, secret)
+                                    try {
+                                        val result = withContext(Dispatchers.IO) {
+                                            PersistentChatMemory.syncToCloud(context.applicationContext, true, account, secret)
+                                        }
+                                        memoryCloudStatus = result.fold(
+                                            { "Conversation recap encrypted and saved to Firebase." },
+                                            { "Sync failed: ${it.localizedMessage ?: "unknown error"}" }
+                                        )
+                                    } finally {
+                                        memoryCloudBusy = false
+                                        memoryCloudPassword = ""
                                     }
-                                    memoryCloudStatus = result.fold(
-                                        { "Conversation recap encrypted and saved to Firebase." },
-                                        { "Sync failed: ${it.localizedMessage ?: "unknown error"}" }
-                                    )
-                                    memoryCloudPassword = ""
                                 }
                             }
                         )
@@ -437,16 +443,21 @@ private fun SettingsScreenContent(
                             onClick = {
                                 val account = memoryCloudEmail.trim()
                                 val secret = memoryCloudPassword
+                                memoryCloudBusy = true
                                 memoryCloudStatus = "Downloading and decrypting conversation recap…"
                                 settingsScope.launch {
-                                    val result = withContext(Dispatchers.IO) {
-                                        PersistentChatMemory.restoreFromCloud(context.applicationContext, true, account, secret)
+                                    try {
+                                        val result = withContext(Dispatchers.IO) {
+                                            PersistentChatMemory.restoreFromCloud(context.applicationContext, true, account, secret)
+                                        }
+                                        memoryCloudStatus = result.fold(
+                                            { found -> if (found) "Conversation recap restored to encrypted local memory." else "No conversation recap found for this Firebase account." },
+                                            { "Restore failed: ${it.localizedMessage ?: "unknown error"}" }
+                                        )
+                                    } finally {
+                                        memoryCloudBusy = false
+                                        memoryCloudPassword = ""
                                     }
-                                    memoryCloudStatus = result.fold(
-                                        { found -> if (found) "Conversation recap restored to encrypted local memory." else "No conversation recap found for this Firebase account." },
-                                        { "Restore failed: ${it.localizedMessage ?: "unknown error"}" }
-                                    )
-                                    memoryCloudPassword = ""
                                 }
                             }
                         )
@@ -455,21 +466,26 @@ private fun SettingsScreenContent(
                         text = "CREATE FIREBASE ACCOUNT",
                         type = NovaButtonType.SECONDARY,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                        enabled = memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
+                        enabled = !memoryCloudBusy && memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
                         onClick = {
                             val account = memoryCloudEmail.trim()
                             val secret = memoryCloudPassword
+                            memoryCloudBusy = true
                             memoryCloudStatus = "Creating Firebase account…"
                             settingsScope.launch {
-                                val result = withContext(Dispatchers.IO) {
-                                    `in`.shraddha.ai.cloud.FirebaseCloudVault(context.applicationContext)
-                                        .createAccount(account, secret)
+                                try {
+                                    val result = withContext(Dispatchers.IO) {
+                                        `in`.shraddha.ai.cloud.FirebaseCloudVault(context.applicationContext)
+                                            .createAccount(account, secret)
+                                    }
+                                    memoryCloudStatus = result.fold(
+                                        { "Firebase account created. You can now sync or restore this conversation recap." },
+                                        { "Account creation failed: ${it.localizedMessage ?: "unknown error"}" }
+                                    )
+                                } finally {
+                                    memoryCloudBusy = false
+                                    memoryCloudPassword = ""
                                 }
-                                memoryCloudStatus = result.fold(
-                                    { "Firebase account created. You can now sync or restore this conversation recap." },
-                                    { "Account creation failed: ${it.localizedMessage ?: "unknown error"}" }
-                                )
-                                memoryCloudPassword = ""
                             }
                         }
                     )
@@ -478,7 +494,7 @@ private fun SettingsScreenContent(
                         type = NovaButtonType.TEXT,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                         enabled = memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
-                        onClick = { showDeleteConversationCloudConfirm = true }
+                        onClick = { if (!memoryCloudBusy) showDeleteConversationCloudConfirm = true }
                     )
                     memoryCloudStatus?.let {
                         Text(it, color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
@@ -914,20 +930,26 @@ private fun SettingsScreenContent(
             confirmButton = {
                 NovaButton(
                     text = "Delete cloud copy",
+                    enabled = !memoryCloudBusy,
                     onClick = {
                         showDeleteConversationCloudConfirm = false
                         val account = memoryCloudEmail.trim()
                         val secret = memoryCloudPassword
+                        memoryCloudBusy = true
                         memoryCloudStatus = "Deleting only the encrypted Firebase conversation copy…"
                         settingsScope.launch {
-                            val result = withContext(Dispatchers.IO) {
-                                PersistentChatMemory.deleteCloudCopy(context.applicationContext, true, account, secret)
+                            try {
+                                val result = withContext(Dispatchers.IO) {
+                                    PersistentChatMemory.deleteCloudCopy(context.applicationContext, true, account, secret)
+                                }
+                                memoryCloudStatus = result.fold(
+                                    { deleted -> if (deleted) "Firebase conversation copy deleted. Local encrypted memory was not changed." else "No Firebase conversation copy was found." },
+                                    { "Cloud deletion failed: ${it.localizedMessage ?: "unknown error"}" }
+                                )
+                            } finally {
+                                memoryCloudBusy = false
+                                memoryCloudPassword = ""
                             }
-                            memoryCloudStatus = result.fold(
-                                { deleted -> if (deleted) "Firebase conversation copy deleted. Local encrypted memory was not changed." else "No Firebase conversation copy was found." },
-                                { "Cloud deletion failed: ${it.localizedMessage ?: "unknown error"}" }
-                            )
-                            memoryCloudPassword = ""
                         }
                     }
                 )
