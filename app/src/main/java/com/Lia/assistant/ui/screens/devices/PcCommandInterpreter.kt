@@ -126,6 +126,8 @@ object PcCommandInterpreter {
                 val url = if (name.startsWith("github")) "https://github.com" else "https://vercel.com"
                 JSONObject().put("kind", "browser_workspace").put("url", url)
             }
+            lower in setOf("read page", "read current page", "inspect page", "पेज पढ़ो", "इस पेज को पढ़ो", "पेज की जानकारी निकालो", "वेबसाइट पढ़ो") ->
+                JSONObject().put("kind", "browser_read")
             lower in setOf("open website workspace", "open browser workspace", "website workspace खोलो", "browser workspace खोलो", "वेबसाइट वर्कस्पेस खोलो", "ब्राउज़र खोलो") ->
                 JSONObject().put("kind", "browser_workspace").put("url", "https://github.com")
             lower in akkpsModules -> JSONObject().put("kind", "akkps_module").put("module", akkpsModules.getValue(lower))
