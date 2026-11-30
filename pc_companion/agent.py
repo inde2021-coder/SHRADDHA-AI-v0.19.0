@@ -29,6 +29,7 @@ from PIL import Image, ImageTk
 from actions import execute_action
 from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_action_approval_summary, claim_remote_action_id, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
+from workflow_sync_protocol import WorkflowSyncEnvelope
 from windows_hardware import get_hardware_status, execute_hardware_action
 from reconnect import reconnect_delay_ms
 try:
@@ -107,6 +108,7 @@ class PcCompanionApp:
         self.e2e_lock = threading.RLock()
         self.seen_remote_actions = {}
         self.seen_translation_requests = {}
+        self.workflow_sync_receipts = dict(self.config.get("workflowSyncReceipts", {}))
         self.translation_runtime = None
         self.translation_runtime_lock = threading.Lock()
         self.frame_window = None
@@ -770,6 +772,51 @@ class PcCompanionApp:
                                         "Office result acknowledgement received; no matching pending result remained.")
                 except Exception as exc:
                     self.status_var.set("Office result acknowledgement rejected: " + str(exc)[:120])
+                return
+            if message_kind == "workflow_sync":
+                request_id = str(msg.get("requestId", ""))
+                if not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", request_id):
+                    self.status_var.set("Blocked malformed workflow synchronization message ID.")
+                    return
+                with self.e2e_lock:
+                    state = self.peer_keys.get(peer_id)
+                    if not state or not state["local_confirmed"] or not state["remote_confirmed"]:
+                        state = None
+                    key = bytes(state["key"]) if state else None
+                if key is None:
+                    self.status_var.set("Blocked workflow sync from an unverified peer.")
+                    return
+                try:
+                    aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|workflow_sync|{request_id}".encode("utf-8")
+                    plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
+                    envelope = WorkflowSyncEnvelope.from_json(plain.decode("utf-8"))
+                    if envelope.message_id != request_id:
+                        raise ValueError("Message ID does not match encrypted relay correlation.")
+                except Exception as exc:
+                    self.status_var.set("Workflow sync rejected: " + str(exc)[:120])
+                    return
+                receipt_key = peer_id + "|" + envelope.workflow_id
+                previous = self.workflow_sync_receipts.get(receipt_key)
+                if previous:
+                    same_run = previous.get("runId") == envelope.run_id
+                    if same_run and envelope.revision <= int(previous.get("revision", -1)):
+                        self.status_var.set("Ignored duplicate or stale workflow checkpoint.")
+                        self._send_e2e_message(peer_id, "workflow_sync_ack", {"received": True, "runId": envelope.run_id, "workflowId": envelope.workflow_id, "revision": envelope.revision}, request_id)
+                        return
+                    if not same_run and not (envelope.event.value == "PLAN_SNAPSHOT" and envelope.revision == 0):
+                        self.status_var.set("Blocked workflow run replacement without a fresh plan snapshot.")
+                        return
+                self.workflow_sync_receipts[receipt_key] = {"runId": envelope.run_id, "revision": envelope.revision, "messageId": envelope.message_id, "event": envelope.event.value, "receivedAtMillis": envelope.created_at_millis}
+                self.config["workflowSyncReceipts"] = dict(list(self.workflow_sync_receipts.items())[-256:])
+                try:
+                    self._save_config()
+                except Exception:
+                    self.workflow_sync_receipts.pop(receipt_key, None)
+                    self.status_var.set("Workflow sync receipt could not be persisted; message not acknowledged.")
+                    return
+                ack = {"received": True, "runId": envelope.run_id, "workflowId": envelope.workflow_id, "revision": envelope.revision}
+                sent = self._send_e2e_message(peer_id, "workflow_sync_ack", ack, request_id)
+                self.status_var.set("Workflow checkpoint synchronized and persisted." if sent else "Workflow checkpoint persisted; acknowledgement delivery is pending.")
                 return
             if message_kind == "remote_action_result":
                 self._handle_phone_remote_action_result(msg, peer_id, action_id, action_kind)
@@ -1437,7 +1484,7 @@ class PcCompanionApp:
             "type": "e2e_message", "targetDeviceId": target_id, "messageKind": kind,
             "nonce": nonce, "ciphertext": ciphertext
         }
-        if kind in {"translation_response"}:
+        if kind in {"translation_response", "workflow_sync", "workflow_sync_ack"}:
             envelope["requestId"] = action_id
         else:
             envelope["actionId"] = action_id
