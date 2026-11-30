@@ -98,6 +98,15 @@ def _website_navigation_steps(command):
             raise ValueError
     except ValueError:
         raise ValueError("Only a valid public HTTPS website address can be opened.")
+    sensitive_query_keys = {
+        "token", "access_token", "refresh_token", "id_token", "api_key", "apikey",
+        "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
+        "authorization", "session", "sessionid", "signature", "sig"
+    }
+    if any(key.casefold() in sensitive_query_keys for key, _value in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)):
+        raise ValueError("Website address contains a credential or session parameter; open the site without it and sign in manually.")
+    if _contains_sensitive_input(parsed.query) or _contains_sensitive_input(parsed.fragment):
+        raise ValueError("Website address appears to contain sensitive credentials.")
     safe_url = urllib.parse.urlunsplit(parsed)
     if _contains_sensitive_input(safe_url):
         raise ValueError("Website address appears to contain sensitive credentials.")
