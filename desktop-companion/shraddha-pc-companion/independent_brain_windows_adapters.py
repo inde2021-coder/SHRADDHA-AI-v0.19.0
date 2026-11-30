@@ -228,7 +228,18 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher) -> None:
                 if field.count() != 1:
                     raise ValueError("Exact label or placeholder must resolve to one unique field")
                 field.fill(value, timeout=10000)
-                return AdapterResult("Filled one exact labelled browser field",
+                if operation == "submit":
+                    submit_text = fields.get("submit", "")
+                    if not submit_text or len(submit_text) > 120:
+                        raise ValueError("A separate exact submit= button label is required")
+                    button = page.get_by_role("button", name=submit_text, exact=True)
+                    if button.count() != 1:
+                        raise ValueError("Submit button label must resolve to one unique button")
+                    button.click(timeout=10000)
+                    page.wait_for_load_state("domcontentloaded", timeout=15000)
+                    return AdapterResult("Submitted one explicitly labelled browser form",
+                                         f"url={page.url[:500]}; field={target}; submit={submit_text}; title={page.title()[:200]}", True)
+                return AdapterResult("Filled one exact labelled browser field (not submitted)",
                                      f"url={page.url[:500]}; field={target}; value_length={len(value)}", True)
             finally:
                 browser.close()
@@ -237,6 +248,7 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher) -> None:
     dispatcher.register("browser.read_page", lambda step: browser_action(step, "read"))
     dispatcher.register("browser.click_text", lambda step: browser_action(step, "click"))
     dispatcher.register("browser.fill_field", lambda step: browser_action(step, "fill"))
+    dispatcher.register("browser.submit_form", lambda step: browser_action(step, "submit"))
 
 
 def register_builtin_windows_adapters(dispatcher: WindowsCapabilityDispatcher, file_root: str) -> None:
