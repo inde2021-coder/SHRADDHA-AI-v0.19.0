@@ -1666,7 +1666,7 @@ async def run_once(args) -> None:
                     expires_at = payload.get("expiresAt")
                     step_ids = payload.get("stepIds", [])
                     if (not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", workflow_id) or
-                        action not in {"START", "APPROVE", "PAUSE", "RESUME", "STOP", "RECONCILE", "RESUME_AFTER_REVIEW", "INSPECT"} or
+                        action not in {"START", "APPROVE", "PAUSE", "RESUME", "STOP", "RECONCILE", "RESUME_AFTER_REVIEW", "INSPECT", "LIST_RECOVERABLE", "RESUME_PREVIEW"} or
                         not isinstance(expires_at, (int, float)) or isinstance(expires_at, bool) or
                         not time.time() * 1000 < expires_at <= time.time() * 1000 + 5 * 60_000 or
                         not isinstance(step_ids, list) or len(step_ids) > 100 or
@@ -1678,7 +1678,21 @@ async def run_once(args) -> None:
                         prompt = "Paired Android device requested workflow action " + action + ".\\nWorkflow: " + workflow_id
                         if step_ids:
                             prompt += "\\nExact steps: " + ", ".join(step_ids)
-                        if action == "RECONCILE":
+                        if action == "LIST_RECOVERABLE":
+                            records = workflow.store.read()["workflows"]
+                            recoverable = []
+                            for saved in reversed(list(records.values())):
+                                if saved.get("status") not in {"NEEDS_REVIEW", "PAUSED"} or saved.get("stop_requested"):
+                                    continue
+                                item = workflow.snapshot(saved)
+                                item["goal"] = str(saved.get("goal", ""))[:300]
+                                recoverable.append(item)
+                                if len(recoverable) >= 20:
+                                    break
+                            control_result = {"status": "OK", "workflows": recoverable, "count": len(recoverable)}
+                        elif action == "RESUME_PREVIEW":
+                            control_result = workflow.preview_resume(workflow_id)
+                        elif action == "RECONCILE":
                             prompt += "\\nThe Windows operator must inspect the actual target. Android cannot assert completion."
                             approved = await asyncio.to_thread(confirm, prompt + "\\nStart local evidence-based recovery for exactly one step?")
                             if not approved:
