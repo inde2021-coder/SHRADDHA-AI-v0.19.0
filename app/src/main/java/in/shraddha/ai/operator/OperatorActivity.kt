@@ -645,6 +645,11 @@ class OperatorActivity : Activity() {
             log.text = "Accessibility सेवा चालू करें और target app खोलें।"
             return
         }
+        // Reuse a matching, user-taught workflow locally before asking an online planner.
+        // The current foreground package is an exact scope boundary; profiles for other apps
+        // are never considered for this command.
+        if (tryRunLearnedWorkflow(command, snapshot.packageName)) return
+
         val preferences = getSharedPreferences("universal_command_planner", MODE_PRIVATE)
         if (!preferences.getBoolean("cloud_screen_planning_consent", false)) {
             android.app.AlertDialog.Builder(this)
@@ -658,6 +663,82 @@ class OperatorActivity : Activity() {
             return
         }
         planUniversalCommand(command, snapshot)
+    }
+
+    /**
+     * Reuse an exact app-scoped trained workflow without cloud planning. Missing values are
+     * requested from the user instead of guessed. Returns true when this command was handled.
+     */
+    private fun tryRunLearnedWorkflow(command: String, currentPackage: String): Boolean {
+        val profiles = runCatching { AppProfileStore(this).all() }.getOrElse { error ->
+            log.text = "Encrypted learned workflows नहीं पढ़े जा सके। कोई action शुरू नहीं हुआ: ${error.message ?: "secure storage error"}"
+            return true
+        }
+        val profile = profiles.firstOrNull { it.packageName == currentPackage } ?: return false
+        val routed = NaturalLanguageWorkflowRouter.route(command, profile)
+        val route = routed.route
+        if (route == null) {
+            if (routed.message.contains("एक से अधिक Workflow") ||
+                routed.message.contains("कई अलग काम")) {
+                log.text = routed.message
+                return true
+            }
+            return false
+        }
+
+        val steps = route.profile.workflows[route.workflowName].orEmpty()
+        val requiredKeys = steps.asSequence()
+            .filter { it.action.equals("TYPE", true) || it.action.equals("SELECT_FILE", true) }
+            .map { it.inputTemplate.trim() }
+            .filter { it.isNotBlank() && it != "__file_folder" }
+            .distinct()
+            .filterNot { route.values.containsKey(it) }
+            .toList()
+        if (requiredKeys.isEmpty()) {
+            log.text = "सीखा हुआ Workflow मिला: ${route.workflowName} • स्थानीय रूप से चल रहा है।"
+            runLearned(route.profile, route.workflowName, route.values, resume = false)
+            return true
+        }
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val fields = linkedMapOf<String, EditText>()
+        requiredKeys.forEach { key ->
+            container.addView(TextView(this).apply {
+                text = key
+                setTextColor(0xFFD9EAF2.toInt())
+                textSize = 13f
+                setPadding(0, dp(8), 0, dp(4))
+            })
+            val valueField = field("$key का मान लिखें")
+            valueField.setSingleLine(true)
+            fields[key] = valueField
+            container.addView(valueField)
+        }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("सीखे हुए Workflow के लिए जानकारी")
+            .setMessage("कुछ मान कमांड में नहीं मिले। कृपया स्वयं भरें; Shraddha अनुमान नहीं लगाएगी।")
+            .setView(container)
+            .setNegativeButton("रद्द", null)
+            .setPositiveButton("Workflow चलाएँ", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val missing = fields.filterValues { it.text.toString().trim().isBlank() }.keys
+                if (missing.isNotEmpty()) {
+                    log.text = "इन मानों की आवश्यकता है: ${missing.joinToString()}"
+                    return@setOnClickListener
+                }
+                val values = route.values + fields.mapValues { it.value.text.toString().trim() }
+                dialog.dismiss()
+                log.text = "सीखा हुआ Workflow मिला: ${route.workflowName} • स्थानीय रूप से चल रहा है।"
+                runLearned(route.profile, route.workflowName, values, resume = false)
+            }
+        }
+        dialog.show()
+        return true
     }
 
     private fun planUniversalCommand(command: String, snapshot: ScreenSnapshot) {
