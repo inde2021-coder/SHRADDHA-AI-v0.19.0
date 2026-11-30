@@ -15,11 +15,12 @@ _SECRET_TEXT = re.compile(
     r"पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी|बैंक|बँक|भुगतान|पेमेंट|भरणा|यूपीआई|खाता|खाते|कार्ड|वॉलेट)"
 )
 
-_SECRET_COMPACT = re.compile(
-    r"(?i)(?:password|passcode|onetimepassword|onetimecode|otp|"
-    r"verificationcode|securitycode|secretkey|recoveryphrase|"
-    r"recoverycode|captcha|cvv|cvc|upipin|bankpin|bank|payment|upi|account|card|wallet)"
-)
+_SECRET_COMPACT = {
+    "password", "passcode", "onetimepassword", "onetimecode", "otp",
+    "verificationcode", "securitycode", "secretkey", "recoveryphrase",
+    "recoverycode", "captcha", "cvv", "cvc", "upipin", "bankpin",
+    "bank", "payment", "upi", "account", "card", "wallet"
+}
 
 
 def _contains_secret_text(value):
@@ -29,12 +30,9 @@ def _contains_secret_text(value):
     )
     if _SECRET_TEXT.search(visible):
         return True
-    compact = re.sub(r"[^a-z0-9]+", "", visible.casefold())
-    if _SECRET_COMPACT.search(compact):
-        return True
     tokens = re.findall(r"[a-z]+|[0-9]+", visible.casefold())
     return any(
-        "".join(tokens[index:index + count]) in {"pin", "upipin", "bankpin"}
+        "".join(tokens[index:index + count]) in _SECRET_COMPACT
         for index in range(len(tokens))
         for count in (1, 2, 3, 4)
     )
