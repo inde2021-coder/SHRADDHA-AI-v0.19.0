@@ -45,6 +45,8 @@ class OperatorEngine(
 
     fun isPaused(): Boolean = paused
 
+    fun isCancelled(): Boolean = cancelled
+
     fun cancel() {
         pauseLock.lock()
         try {
