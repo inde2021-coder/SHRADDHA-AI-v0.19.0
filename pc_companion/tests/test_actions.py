@@ -65,6 +65,20 @@ class ActionTests(unittest.TestCase):
                 self.assertEqual(self.gui.calls, [])
                 self.assertIsNone(self.clipboard.value)
 
+    def test_browser_field_entry_is_delegated_to_confirming_browser_handler(self):
+        action = {"kind": "browser_fill", "label": "Email address", "value": "alex@example.com"}
+        calls = []
+        def browser_handler(received):
+            calls.append(received)
+            return "Verified field by exact read-back; form not submitted."
+        ok, message = execute_action(
+            action, self.gui, self.clipboard, lambda _name: False,
+            browser_handler=browser_handler
+        )
+        self.assertTrue(ok)
+        self.assertIn("form not submitted", message)
+        self.assertEqual(calls, [action])
+
     def test_copy_and_move_use_approved_file_helper(self):
         with patch("pc_companion.actions.copy_or_move_user_file", return_value="Copied invoice.pdf") as copier:
             ok, message = execute_action({"kind": "copy_file", "source": "Downloads/invoice.pdf", "destination": "Documents/invoice.pdf"}, self.gui, self.clipboard, lambda _name: False)
