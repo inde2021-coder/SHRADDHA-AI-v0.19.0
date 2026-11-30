@@ -371,15 +371,16 @@ url=https://www.instagram.com/p/POST_CODE/
 ~~~
 
 ~~~text
-Instagram comment on one post
-url=https://www.instagram.com/p/POST_CODE/
+Instagram comment on permitted media
+media_id=123456789012345
 text:
-A thoughtful comment from my account.
+A thoughtful comment from my connected professional account.
 ~~~
 
 ~~~text
-Instagram share one post to my story
-url=https://www.instagram.com/p/POST_CODE/
+Instagram publish my image to story
+image_url=https://cdn.example.com/public-image.jpg
+caption=An update from today.
 ~~~
 
 ~~~text
