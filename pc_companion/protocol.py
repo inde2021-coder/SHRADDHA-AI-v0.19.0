@@ -244,7 +244,8 @@ def validate_remote_action(action):
             "authorization", "session", "sessionid", "signature", "sig"
         }
         if any(key.casefold() in sensitive_query_keys
-               for key, _value in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)):
+               for key, _value in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True) +
+               urllib.parse.parse_qsl(parsed.fragment, keep_blank_values=True)):
             return None
         if _contains_secret_text(parsed.query) or _contains_secret_text(parsed.fragment):
             return None
