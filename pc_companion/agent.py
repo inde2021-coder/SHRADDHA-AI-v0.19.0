@@ -126,7 +126,8 @@ class PcCompanionApp:
         self.remote_action_var = tk.StringVar(value="home")
         self.remote_value_var = tk.StringVar()
         self.config = self._load_config()
-        self.workflow_sync_receipts = dict(self.config.get("workflowSyncReceipts", {}))
+        saved_workflow_receipts = self.config.get("workflowSyncReceipts", {})
+        self.workflow_sync_receipts = dict(saved_workflow_receipts) if isinstance(saved_workflow_receipts, dict) else {}
         now_epoch = time.time()
         for item in self.config.get("remoteActionReceipts", []):
             try:
@@ -800,9 +801,12 @@ class PcCompanionApp:
                     return
                 receipt_key = peer_id + "|" + envelope.workflow_id
                 previous = self.workflow_sync_receipts.get(receipt_key)
-                if previous:
+                if previous is not None:
+                    if not isinstance(previous, dict) or not isinstance(previous.get("revision"), int) or isinstance(previous.get("revision"), bool):
+                        self.status_var.set("Blocked malformed local workflow sync receipt; manual recovery is required.")
+                        return
                     same_run = previous.get("runId") == envelope.run_id
-                    if same_run and envelope.revision <= int(previous.get("revision", -1)):
+                    if same_run and envelope.revision <= previous["revision"]:
                         self.status_var.set("Ignored duplicate or stale workflow checkpoint.")
                         self._send_e2e_message(peer_id, "workflow_sync_ack", {"received": True, "runId": envelope.run_id, "workflowId": envelope.workflow_id, "revision": envelope.revision}, request_id)
                         return
@@ -814,7 +818,11 @@ class PcCompanionApp:
                 try:
                     self._save_config()
                 except Exception:
-                    self.workflow_sync_receipts.pop(receipt_key, None)
+                    if previous is None:
+                        self.workflow_sync_receipts.pop(receipt_key, None)
+                    else:
+                        self.workflow_sync_receipts[receipt_key] = previous
+                    self.config["workflowSyncReceipts"] = dict(self.workflow_sync_receipts)
                     self.status_var.set("Workflow sync receipt could not be persisted; message not acknowledged.")
                     return
                 ack = {"received": True, "runId": envelope.run_id, "workflowId": envelope.workflow_id, "revision": envelope.revision}
