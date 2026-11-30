@@ -1029,8 +1029,28 @@ class PcCompanionApp:
         peer_id = plan_state["peer_id"]
         if plan_state.get("cancelled") or plan_state.get("paused") or plan_state.get("pause_requested"):
             return
-        index = plan_state["next_index"]
-        action = plan_state["actions"][index]
+        actions = plan_state.get("actions")
+        index = plan_state.get("next_index")
+        total = plan_state.get("total")
+        if (not isinstance(actions, list) or type(total) is not int or
+                total != len(actions) or not 1 <= total <= 5 or
+                type(index) is not int or not 0 <= index < total or
+                not isinstance(actions[index], dict) or
+                not isinstance(actions[index].get("kind"), str)):
+            self.active_remote_plan_peers.pop(peer_id, None)
+            plan_state["in_flight_action_id"] = None
+            try:
+                self.remote_workflow_journal.checkpoint(
+                    plan_state["workflow_id"], peer_id, "interrupted",
+                    index if type(index) is int and 0 <= index <= 5 else 0,
+                    total if type(total) is int and 0 <= total <= 5 else 0,
+                    False
+                )
+            except Exception:
+                pass
+            self.status_var.set("Workflow stopped: its saved step plan is inconsistent. No action was sent.")
+            return
+        action = actions[index]
         action_id = secrets.token_urlsafe(18).replace("-", "_")
         plan_state["in_flight_action_id"] = action_id
         try:
