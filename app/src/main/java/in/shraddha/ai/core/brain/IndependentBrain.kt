@@ -310,8 +310,14 @@ class IndependentBrain(
             return BrainDecision(plan, plan.clarification, false)
         }
 
-        val duplicate = plan.steps.firstOrNull()?.let { journal.findByIdempotencyKey(it.idempotencyKey) }
-        if (duplicate != null && duplicate.status in setOf(TaskStatus.RUNNING, TaskStatus.COMPLETED, TaskStatus.WAITING_APPROVAL)) {
+        val sideEffectIntent = refined.kind in setOf(
+            IntentKind.MESSAGE_SEND, IntentKind.SOCIAL_ACTION, IntentKind.FILE_OPERATION,
+            IntentKind.BROWSER_TASK, IntentKind.DEVICE_TASK
+        )
+        val duplicate = if (sideEffectIntent) {
+            plan.steps.firstOrNull()?.let { journal.findByIdempotencyKey(it.idempotencyKey) }
+        } else null
+        if (duplicate != null && duplicate.status in setOf(TaskStatus.RUNNING, TaskStatus.COMPLETED, TaskStatus.WAITING_APPROVAL, TaskStatus.NEEDS_REVIEW)) {
             return BrainDecision(
                 plan = duplicate.plan,
                 response = "यह अनुरोध पहले से दर्ज है। डुप्लीकेट कार्रवाई रोक दी गई है। वर्तमान स्थिति: ${duplicate.status}.",
