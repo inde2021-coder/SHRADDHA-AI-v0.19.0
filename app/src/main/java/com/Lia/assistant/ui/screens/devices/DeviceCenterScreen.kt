@@ -161,6 +161,7 @@ fun DeviceCenterScreen(navController: NavController) {
     var workflowReviewStepIds by remember { mutableStateOf(emptyList<String>()) }
     var workflowNotExecutedStepIds by remember { mutableStateOf(emptyList<String>()) }
     var recoverableWorkflows by remember { mutableStateOf(emptyList<JSONObject>()) }
+    var recoverableWorkflowPeerId by remember { mutableStateOf("") }
     var workflowResumePreview by remember { mutableStateOf("") }
     var workflowResumePreviewSafe by remember { mutableStateOf(false) }
     var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
@@ -311,6 +312,7 @@ fun DeviceCenterScreen(navController: NavController) {
                         val result = message.optJSONObject("result")
                         if (action == "LIST_RECOVERABLE" && result != null) {
                             val items = result.optJSONArray("workflows")
+                            recoverableWorkflowPeerId = responsePeerId
                             recoverableWorkflows = (0 until (items?.length() ?: 0)).mapNotNull { index ->
                                 items?.optJSONObject(index)?.takeIf {
                                     it.optString("request_id").matches(Regex("[A-Za-z0-9_-]{1,80}"))
@@ -600,7 +602,10 @@ fun DeviceCenterScreen(navController: NavController) {
                         NovaButton(
                             text = if (selectedPeerId == peer.id) "Selected" else "Select",
                             onClick = {
-                                if (selectedPeerId != peer.id) recoverableWorkflows = emptyList()
+                                if (selectedPeerId != peer.id) {
+                                    recoverableWorkflows = emptyList()
+                                    recoverableWorkflowPeerId = ""
+                                }
                                 selectedPeerId = peer.id
                             },
                             type = if (selectedPeerId == peer.id) NovaButtonType.PRIMARY else NovaButtonType.SECONDARY
@@ -716,7 +721,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text("Android Independent Brain plan E2E encrypted होकर paired Windows PC तक जाएगा। PC DPAPI journal में सुरक्षित करेगा, dependencies और approvals जाँचेगा; कोई command अपने-आप execute नहीं होगी।", color = colors.textSecondary, fontSize = 10.sp)
-                if (recoverableWorkflows.isNotEmpty()) {
+                if (recoverableWorkflows.isNotEmpty() && recoverableWorkflowPeerId == peer.id) {
                     Text("RECOVERABLE WINDOWS WORKFLOWS", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     recoverableWorkflows.forEach { item ->
                         val workflowId = item.optString("request_id")
