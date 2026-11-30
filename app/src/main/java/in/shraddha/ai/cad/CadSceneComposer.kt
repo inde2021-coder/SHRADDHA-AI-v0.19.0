@@ -31,24 +31,31 @@ object CadSceneComposer {
         require(vertexCount in 3..MAX_VERTICES) { "Combined CAD scene exceeds $MAX_VERTICES vertices." }
         require(triangleCount in 1..MAX_TRIANGLES) { "Combined CAD scene exceeds $MAX_TRIANGLES triangles." }
 
-        val worldCache = HashMap<String, CadObjectTransform>()
-        fun worldTransform(item: CadSceneObject): CadObjectTransform {
-            worldCache[item.id]?.let { return it }
-            val parent = item.parentId?.let(byId::get)?.let(::worldTransform)
-            val local = item.transform
-            val world = if (parent == null) local else CadObjectTransform(
-                positionX = parent.positionX + local.positionX,
-                positionY = parent.positionY + local.positionY,
-                positionZ = parent.positionZ + local.positionZ,
-                rotationX = parent.rotationX + local.rotationX,
-                rotationY = parent.rotationY + local.rotationY,
-                rotationZ = parent.rotationZ + local.rotationZ,
-                scaleX = parent.scaleX * local.scaleX,
-                scaleY = parent.scaleY * local.scaleY,
-                scaleZ = parent.scaleZ * local.scaleZ
+        fun transformPoint(item: CadSceneObject, point: CadVertex): CadVertex {
+            val t = item.transform
+            val x = point.x * t.scaleX
+            val y = point.y * t.scaleY
+            val z = point.z * t.scaleZ
+            val rx = Math.toRadians(t.rotationX)
+            val ry = Math.toRadians(t.rotationY)
+            val rz = Math.toRadians(t.rotationZ)
+            val cx = cos(rx); val sx = sin(rx)
+            val cy = cos(ry); val sy = sin(ry)
+            val cz = cos(rz); val sz = sin(rz)
+            // Euler order: X, then Y, then Z.
+            val x1 = x
+            val y1 = y * cx - z * sx
+            val z1 = y * sx + z * cx
+            val x2 = x1 * cy + z1 * sy
+            val y2 = y1
+            val z2 = -x1 * sy + z1 * cy
+            val local = CadVertex(
+                x2 * cz - y2 * sz + t.positionX,
+                x2 * sz + y2 * cz + t.positionY,
+                z2 + t.positionZ
             )
-            worldCache[item.id] = world
-            return world
+            val parent = item.parentId?.let(byId::get) ?: return local
+            return transformPoint(parent, local)
         }
 
         val vertices = ArrayList<CadVertex>(vertexCount)
@@ -56,13 +63,6 @@ object CadSceneComposer {
         val materials = ArrayList<CadMaterial>()
         val materialIndices = ArrayList<Int>(triangleCount)
         visible.forEach { item ->
-            val transform = worldTransform(item)
-            val rx = Math.toRadians(transform.rotationX)
-            val ry = Math.toRadians(transform.rotationY)
-            val rz = Math.toRadians(transform.rotationZ)
-            val cx = cos(rx); val sx = sin(rx)
-            val cy = cos(ry); val sy = sin(ry)
-            val cz = cos(rz); val sz = sin(rz)
             val vertexOffset = vertices.size
             val materialOffset = materials.size
             val remap = item.mesh.materials.map { material ->
@@ -74,24 +74,7 @@ object CadSceneComposer {
                 materials.lastIndex
             }
             item.mesh.vertices.forEach { vertex ->
-                val x = vertex.x * transform.scaleX
-                val y = vertex.y * transform.scaleY
-                val z = vertex.z * transform.scaleZ
-                // Euler order: X, then Y, then Z.
-                val x1 = x
-                val y1 = y * cx - z * sx
-                val z1 = y * sx + z * cx
-                val x2 = x1 * cy + z1 * sy
-                val y2 = y1
-                val z2 = -x1 * sy + z1 * cy
-                val x3 = x2 * cz - y2 * sz
-                val y3 = x2 * sz + y2 * cz
-                val z3 = z2
-                vertices.add(CadVertex(
-                    x3 + transform.positionX,
-                    y3 + transform.positionY,
-                    z3 + transform.positionZ
-                ))
+                vertices.add(transformPoint(item, vertex))
             }
             item.mesh.triangles.forEachIndexed { index, face ->
                 triangles.add(CadTriangle(face.a + vertexOffset, face.b + vertexOffset, face.c + vertexOffset))
