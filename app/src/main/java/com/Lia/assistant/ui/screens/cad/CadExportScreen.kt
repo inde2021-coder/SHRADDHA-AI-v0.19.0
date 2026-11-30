@@ -182,7 +182,19 @@ fun CadExportScreen(navController: NavController) {
         OutlinedTextField(value = modelName, onValueChange = { modelName = it.take(80) }, label = { Text("Model name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("1. Create primitive")
+                mesh?.let { current ->
+            Cad3dExport.measure(current).onSuccess { dimensions ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Live dimensions", style = MaterialTheme.typography.titleMedium)
+                        Text("Width: ${dimensions.width} • Height: ${dimensions.height} • Depth: ${dimensions.depth}")
+                        Text("Center: X ${dimensions.centerX} • Y ${dimensions.centerY} • Z ${dimensions.centerZ}")
+                        Text("Axis-aligned model-space bounds; update automatically after transforms.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+        Text("1. Create primitive")
                 Text("Dimensions: width/radius • height • depth (model units)")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(a, { a = it.take(16) }, label = { Text("A") }, modifier = Modifier.weight(1f), singleLine = true)
