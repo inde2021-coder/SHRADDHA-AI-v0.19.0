@@ -16,6 +16,10 @@ class SensitiveFieldDetectorTest {
         assertTrue(SensitiveFieldDetector.isSensitive(false, listOf("पेमेंट PIN")))
         assertTrue(SensitiveFieldDetector.isSensitive(false, listOf("कार्ड नंबर")))
         assertTrue(SensitiveFieldDetector.isSensitive(false, listOf("वॉलेट")))
+        assertTrue(SensitiveFieldDetector.isSensitive(false, listOf("API key")))
+        assertTrue(SensitiveFieldDetector.isSensitive(false, listOf("Bearer token")))
+        assertTrue(SensitiveFieldDetector.isSensitive(false, listOf("Recovery phrase")))
+        assertTrue(SensitiveFieldDetector.isSensitive(false, listOf("CAPTCHA")))
     }
 
 
