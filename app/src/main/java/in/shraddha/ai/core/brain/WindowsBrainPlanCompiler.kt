@@ -227,7 +227,9 @@ object WindowsBrainPlanCompiler {
                 !listOf("do not write", "don't write", "मत लिखो", "न लिखें").any(lower::contains) -> {
                     val body = afterMarker(text, listOf("content:", "content=", "सामग्री:")) ?: return null
                     val overwrite = if (field(text, "overwrite") == "yes") "\noverwrite=yes" else ""
-                    listOf(Draft("office.word.write", "path=$path$overwrite\ncontent:\n$body", "Word document saved and SHA-256 returned."))
+                    val steps = mutableListOf(Draft("office.word.write", "path=$path$overwrite\ncontent:\n$body", "Word document saved and SHA-256 returned."))
+                    if (shouldReadAfter) steps += Draft("office.word.read", "path=$path", "Written Word document text and digest returned.")
+                    steps
                 }
                 else -> null
             }
@@ -247,7 +249,9 @@ object WindowsBrainPlanCompiler {
                 lower.contains("write") || lower.contains("update") || lower.contains("formula") || lower.contains("लिखो") -> {
                     if (sheet == null || range == null) return null
                     val values = afterMarker(text, listOf("values:", "values=", "मान:")) ?: return null
-                    listOf(Draft("office.excel.write", "path=$path\nsheet=$sheet\nrange=$range\nvalues:\n$values", "Excel cell/formula update saved and workbook digest returned."))
+                    val steps = mutableListOf(Draft("office.excel.write", "path=$path\nsheet=$sheet\nrange=$range\nvalues:\n$values", "Excel cell/formula update saved and workbook digest returned."))
+                    if (shouldReadAfter) steps += Draft("office.excel.read", "path=$path\nsheet=$sheet\nrange=$range", "Written Excel values/formulas and digest returned.")
+                    steps
                 }
                 else -> null
             }
@@ -265,7 +269,9 @@ object WindowsBrainPlanCompiler {
                     if (layout != null) {
                         listOf(Draft("office.powerpoint.add_layout_slide", "path=$path\ntitle=$title\nlayout=$layout\nbody:\n$body", "PowerPoint layout slide saved and presentation digest returned."))
                     } else {
-                        listOf(Draft("office.powerpoint.append_slide", "path=$path\ntitle=$title\nbody:\n$body", "New PowerPoint slide saved and presentation digest returned."))
+                        val steps = mutableListOf(Draft("office.powerpoint.append_slide", "path=$path\ntitle=$title\nbody:\n$body", "New PowerPoint slide saved and presentation digest returned."))
+                        if (shouldReadAfter) steps += Draft("office.powerpoint.read", "path=$path", "Updated PowerPoint slide text and presentation digest returned.")
+                        steps
                     }
                 }
                 else -> null
