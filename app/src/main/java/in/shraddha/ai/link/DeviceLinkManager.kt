@@ -341,7 +341,7 @@ object DeviceLinkManager {
                                     forwarded.put("automatic_retry", decision.automaticRetry)
                                     if (evidence != null) forwarded.put("evidence", payload.optJSONObject("evidence"))
                                     onPeerMessage?.invoke(forwarded)
-                                    if (actionKind in setOf("office_workflow", "office_workflow_resume")) {
+                                    if (actionKind in setOf("office_workflow", "office_workflow_resume", "browser_workflow")) {
                                         sendEncryptedPeerMessage(
                                             peerId, "remote_action_result_ack",
                                             JSONObject().put("received", true),
