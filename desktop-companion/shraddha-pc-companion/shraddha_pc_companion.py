@@ -946,7 +946,7 @@ class PcActionJournal:
             return False
 
     def finish(self, sender_id: str, action_id: str, outcome_code: str) -> bool:
-        if not isinstance(outcome_code, str) or len(outcome_code) > 160:
+        if not isinstance(outcome_code, str) or not re.fullmatch(r"[A-Za-z0-9_:-]{1,160}", outcome_code):
             return False
         with closing(sqlite3.connect(self.path, timeout=5)) as db:
             cursor = db.execute(
@@ -1503,7 +1503,8 @@ async def run_once(args) -> None:
                             result = await execute_action(action, args.allow_typing, args.allow_ocr, args.file_root, offline_model)
                         except Exception as exc:
                             result = "action_error:" + type(exc).__name__
-                    pc_action_journal.finish(sender_id, action_id, result[:160])
+                    outcome_code = result if re.fullmatch(r"[A-Za-z0-9_:-]{1,160}", result or "") else "result_recorded"
+                    pc_action_journal.finish(sender_id, action_id, outcome_code)
                     print("Remote action:", action_kind, "=>", result[:500])
                     await send_e2e_message(ws, peer_keys, session_id, device_id, sender_id,
                                            "remote_action_result", action_id, {"result": result[:14000]},
