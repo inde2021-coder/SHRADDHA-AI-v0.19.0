@@ -519,7 +519,7 @@ class MainBrain(
                 actions.map { action ->
                     `in`.shraddha.ai.operator.CommandTaskStep(
                         id = action.id,
-                        capability = "android_accessibility",
+                        capability = "u_" + workflowId,
                         action = action.step.action.name
                     )
                 }
@@ -722,6 +722,22 @@ class MainBrain(
             )) return null
         val entry = journal.getResult(workflowId).getOrNull() ?: return null
         val request = decodeRequest(original.task.payload) ?: return null
+        // Universal commands also have a command-level journal. Reconcile its uncertain
+        // side effect only after the independent screen journal above has verified the
+        // interrupted step; then carry the same durable plan into the resumed workflow.
+        val commandJournal = appContext?.let(::`in`.shraddha.ai.operator.CommandExecutionJournal)
+        val commandCapability = "u_" + workflowId
+        val commandPlanId = commandJournal?.findPlanIdByCapability(commandCapability)
+        if (commandPlanId != null) {
+            if (!`in`.shraddha.ai.operator.CommandExecutionJournalStartup.isReady()) return null
+            val reconciled = commandJournal.reconcileForCapability(
+                commandCapability,
+                entry.stepId,
+                `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED,
+                "operator_screen_journal_verified"
+            ) ?: return null
+            if (reconciled.state != `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED) return null
+        }
         val completedIndex = request.actions.indexOfFirst { it.id == entry.stepId }
         if (completedIndex < 0) return null
         val remaining = request.actions.drop(completedIndex + 1)
@@ -742,6 +758,9 @@ class MainBrain(
             actions = safeRemaining,
             priority = request.priority
         )
+        if (commandPlanId != null && commandJournal != null) {
+            universalCommandJournals[resumed.id] = commandJournal to commandPlanId
+        }
         audit("operator_recovery", "resume_enqueued",
             "original=" + workflowId + "; verified_step=" + entry.stepId + "; remaining=" + safeRemaining.size)
         return enqueueOperatorWorkflow(resumed)
