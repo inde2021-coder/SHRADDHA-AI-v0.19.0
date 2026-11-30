@@ -207,7 +207,9 @@ object WindowsBrainPlanCompiler {
                     if (header.isBlank() && footer.isBlank()) return null
                     listOf(Draft("office.word.header_footer", "path=$path\nheader=$header\nfooter=$footer", "Word header/footer saved and document digest returned."))
                 }
-                lower.contains("read") || lower.contains("open") || lower.contains("खोल") || lower.contains("पढ़") ->
+                lower.contains("read") || lower.contains("पढ़") ||
+                    ((lower.contains("open") || lower.contains("खोल")) &&
+                        !lower.contains("write") && !lower.contains("edit") && !lower.contains("create")) ->
                     listOf(Draft("office.word.read", "path=$path", "Word document text and SHA-256 returned."))
                 (lower.contains("write") || lower.contains("create") || lower.contains("लिखो") || lower.contains("बनाओ")) &&
                 !listOf("do not write", "don't write", "मत लिखो", "न लिखें").any(lower::contains) -> {
