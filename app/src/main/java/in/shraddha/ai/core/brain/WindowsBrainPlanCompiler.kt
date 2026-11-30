@@ -274,6 +274,11 @@ object WindowsBrainPlanCompiler {
                 val folder = path ?: "."
                 listOf(Draft("windows.files.search", "path=$folder\nquery=$query", "Bounded search results returned."))
             }
+            lower.contains("delete") || lower.contains("remove") || lower.contains("recycle") ||
+                lower.contains("हटाओ") || lower.contains("मिटाओ") || lower.contains("डिलीट") -> {
+                val target = path ?: return null
+                listOf(Draft("windows.files.recycle", "path=$target", "Item moved to Windows Recycle Bin; original path recorded."))
+            }
             lower.contains("copy") || lower.contains("कॉपी") -> {
                 val sourcePath = field(text, "source") ?: return null
                 val destination = field(text, "destination") ?: return null
