@@ -460,7 +460,7 @@ fun DeviceCenterScreen(navController: NavController) {
                                     val prepared = AndroidIndependentBrainRuntime.prepare(
                                         context.applicationContext, goal, "android-pc-handoff", "hi-IN"
                                     )
-                                    require(prepared.decision.plan != null) {
+                                    require(prepared.decision.plan != null && prepared.decision.blockedReason == null) {
                                         prepared.decision.response ?: "Independent Brain requires clarification."
                                     }
                                     val envelope = requireNotNull(prepared.envelope)
