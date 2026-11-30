@@ -19,7 +19,7 @@ class FakeGui:
 
 
 class FakeClipboard:
-    def __init__(self): self.value = "previous clipboard"
+    def __init__(self): self.value = None
     def copy(self, value): self.value = value
     def paste(self): return self.value
 
@@ -56,10 +56,10 @@ class ActionTests(unittest.TestCase):
         self.assertIn(("mouseDown",), self.gui.calls)
         self.assertIn(("mouseUp",), self.gui.calls)
 
-    def test_type_uses_clipboard_paste(self):
+    def test_type_uses_clipboard_paste_and_clears_when_no_previous_clipboard(self):
         ok, _ = execute_action({"kind": "type", "text": "नमस्ते"}, self.gui, self.clipboard, lambda _name: False)
         self.assertTrue(ok)
-        self.assertEqual(self.clipboard.value, "नमस्ते")
+        self.assertEqual(self.clipboard.value, "")
         self.assertIn(("hotkey", ("ctrl", "v")), self.gui.calls)
 
     def test_remote_input_fails_closed_for_unknown_and_sensitive_windows(self):
