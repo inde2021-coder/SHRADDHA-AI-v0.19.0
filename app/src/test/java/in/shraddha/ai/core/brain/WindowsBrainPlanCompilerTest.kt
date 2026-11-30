@@ -64,6 +64,39 @@ class WindowsBrainPlanCompilerTest {
         assertTrue(steps[1].instruction.contains("range=A1:B3"))
     }
 
+    @Test fun wordCreateThenApplyHeaderFooterThenReadIsAnOrderedChain() {
+        val result = WindowsBrainPlanCompiler.compile(
+            "path=letter.docx\\nheader=Shraddha AI\\nfooter=Confidential\\nwrite content:\\nMeeting summary\\nthen read",
+            sourcePlan()
+        )
+        val steps = result.plan!!.steps
+        assertEquals(
+            listOf("office.word.write", "office.word.header_footer", "office.word.read"),
+            steps.map { it.capability }
+        )
+        assertEquals(setOf(steps[0].id), steps[1].dependsOn)
+        assertEquals(setOf(steps[1].id), steps[2].dependsOn)
+        assertTrue(steps[1].instruction.contains("header=Shraddha AI"))
+        assertTrue(steps[1].instruction.contains("footer=Confidential"))
+    }
+
+    @Test fun excelWriteThenCreateChartThenReadUsesSameWorkbook() {
+        val result = WindowsBrainPlanCompiler.compile(
+            "path=sales.xlsx\\nsheet=Sales\\nrange=A1:B3\\nchart_type=column\\ntitle=Revenue\\nwrite chart values:\\nMonth\\tRevenue\\nJan\\t100\\nthen read",
+            sourcePlan()
+        )
+        val steps = result.plan!!.steps
+        assertEquals(
+            listOf("office.excel.write", "office.excel.create_chart", "office.excel.read"),
+            steps.map { it.capability }
+        )
+        assertEquals(setOf(steps[0].id), steps[1].dependsOn)
+        assertEquals(setOf(steps[1].id), steps[2].dependsOn)
+        assertTrue(steps[1].instruction.contains("path=sales.xlsx"))
+        assertTrue(steps[1].instruction.contains("range=A1:B3"))
+        assertTrue(steps[2].instruction.contains("path=sales.xlsx"))
+    }
+
     @Test fun powerpointAppendThenReadUsesUpdatedPresentation() {
         val result = WindowsBrainPlanCompiler.compile(
             "path=briefing.pptx\ntitle=Quarterly results\nslide body:\nRevenue grew 12 percent\nthen read",
