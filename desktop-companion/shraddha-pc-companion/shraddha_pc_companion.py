@@ -128,7 +128,8 @@ async def send_e2e_message(ws, peer_keys: dict, session_id: str, sender_id: str,
                 "ciphertext": base64.b64encode(ciphertext).decode("ascii")}
     if kind == "file_transfer_chunk":
         envelope.update({"transferId": correlation, "index": index})
-    elif kind in {"clipboard_payload", "task_handoff", "task_handoff_response", "translation_request", "translation_response"}:
+    elif kind in {"clipboard_payload", "task_handoff", "task_handoff_response", "translation_request", "translation_response",
+                   "brain_workflow_control", "brain_workflow_control_response"}:
         envelope.update({"requestId": correlation})
     elif kind == "data_share_payload":
         envelope.update({"requestId": correlation, "category": category})
@@ -150,7 +151,8 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
     index = int(message.get("index", -1))
     if kind == "file_transfer_chunk":
         correlation = f"{transfer_id}:{index}"
-    elif kind in {"clipboard_payload", "data_share_payload", "task_handoff", "task_handoff_response", "translation_request", "translation_response"}:
+    elif kind in {"clipboard_payload", "data_share_payload", "task_handoff", "task_handoff_response", "translation_request", "translation_response",
+                   "brain_workflow_control", "brain_workflow_control_response"}:
         correlation = str(message.get("requestId", ""))
         if kind == "data_share_payload":
             correlation += "|" + str(message.get("category", ""))
@@ -179,7 +181,7 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
     elif kind == "data_share_payload":
         normalized.update({"type": "data_share_payload", "category": str(message.get("category", "")),
                            "requestId": str(message.get("requestId", ""))})
-    elif kind in {"task_handoff", "task_handoff_response"}:
+    elif kind in {"task_handoff", "task_handoff_response", "brain_workflow_control", "brain_workflow_control_response"}:
         normalized.update({"type": kind, "requestId": str(message.get("requestId", ""))})
     else:
         raise ValueError("Unsupported encrypted message kind")
