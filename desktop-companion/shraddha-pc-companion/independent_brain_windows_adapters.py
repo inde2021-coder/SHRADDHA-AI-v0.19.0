@@ -343,7 +343,7 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
                     button.click(timeout=10000)
                     page.wait_for_load_state("domcontentloaded", timeout=15000)
                     expected = str(step.get("expected_outcome", "")).strip()
-                    confirmed = bool(expected) and page.get_by_text(expected, exact=False).count() > 0
+                    confirmed = expected_visible(page, expected)
                     evidence = f"source={source.relative_to(approved_root)}; submit={submit_text}; expected_outcome={expected[:300]}; observed={confirmed}"
                     return AdapterResult("Uploaded approved file and submitted the labelled form",
                                          evidence, confirmed)
@@ -392,7 +392,7 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
                     button.click(timeout=10000)
                     page.wait_for_load_state("domcontentloaded", timeout=15000)
                     expected = str(step.get("expected_outcome", "")).strip()
-                    confirmed = bool(expected) and page.get_by_text(expected, exact=False).count() > 0
+                    confirmed = expected_visible(page, expected)
                     evidence = f"url={page.url[:500]}; fields={[label for label, _ in field_pairs]}; submit={submit_text}; expected_outcome={expected[:300]}; observed={confirmed}"
                     return AdapterResult("Submitted explicitly labelled browser form fields",
                                          evidence, confirmed)
