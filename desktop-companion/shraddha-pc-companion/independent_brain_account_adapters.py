@@ -230,8 +230,16 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
         image_url, caption = fields.get("image_url", ""), fields.get("caption", "")
         media_type = fields.get("media_type", "FEED").upper()
         parsed = urllib.parse.urlparse(image_url)
-        if parsed.scheme != "https" or not parsed.hostname or len(caption) > 2200 or media_type not in {"FEED", "STORIES"}:
-            raise ValueError("Instagram publish requires a public HTTPS image_url, optional caption, and media_type=FEED or STORIES")
+        try:
+            safe_image_url = (
+                parsed.scheme == "https" and bool(parsed.hostname) and
+                parsed.username is None and parsed.password is None and
+                parsed.port in (None, 443) and not parsed.fragment
+            )
+        except ValueError:
+            safe_image_url = False
+        if not safe_image_url or len(caption) > 2200 or media_type not in {"FEED", "STORIES"}:
+            raise ValueError("Instagram publish requires a public HTTPS image_url without credentials, custom ports or fragments, optional caption, and media_type=FEED or STORIES")
         user_id = _secret("ShraddhaAI-Instagram", "ig_user_id")
         token = _secret("ShraddhaAI-Instagram", "access_token")
         media_payload = {"image_url": image_url, "caption": caption}
@@ -242,6 +250,25 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
         creation_id = created.get("id")
         if not creation_id:
             raise RuntimeError("Instagram media container creation failed")
+        # Meta processes image containers asynchronously; publish only after FINISHED.
+        container_state = {}
+        for attempt in range(15):
+            container_state = _get(
+                f"{graph_root}/{urllib.parse.quote(str(creation_id), safe='')}?{urllib.parse.urlencode({'fields': 'status_code,status'})}",
+                token
+            )
+            state = str(container_state.get("status_code", "")).upper()
+            if state == "FINISHED":
+                break
+            if state in {"ERROR", "EXPIRED"}:
+                detail = str(container_state.get("status", ""))[:240]
+                raise RuntimeError(f"Instagram media container processing ended as {state}: {detail}")
+            if state != "IN_PROGRESS":
+                raise RuntimeError("Instagram media container returned an unknown processing state; inspect it before retrying")
+            if attempt < 14:
+                time.sleep(2)
+        else:
+            raise RuntimeError("Instagram media container did not reach FINISHED within 30 seconds; inspect it before retrying")
         published = _request(f"{graph_root}/{urllib.parse.quote(user_id, safe='')}/media_publish",
                              token, {"creation_id": creation_id})
         media_id = published.get("id")
@@ -255,7 +282,7 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
         recipient, subject = fields.get("to", ""), fields.get("subject", "")
         body = _tail_field(str(step.get("instruction", "")), "body") or fields.get("body", "")
         if (not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", recipient) or not subject or
-                len(subject) > 255 or "\\r" in subject or "\\n" in subject or not body or len(body) > 100_000):
+                len(subject) > 255 or "\r" in subject or "\n" in subject or not body or len(body) > 100_000):
             raise ValueError("Email instruction requires to=, subject= and body= fields")
         tenant = os.environ.get("SHRADDHA_GRAPH_TENANT", "common")
         if not re.fullmatch(r"[A-Za-z0-9.-]{1,80}", tenant):
@@ -276,7 +303,7 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
         recipient, subject = fields.get("to", ""), fields.get("subject", "")
         body = _tail_field(str(step.get("instruction", "")), "body") or fields.get("body", "")
         if (not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", recipient) or not subject or
-                len(subject) > 255 or "\\r" in subject or "\\n" in subject or not body or len(body) > 100_000):
+                len(subject) > 255 or "\r" in subject or "\n" in subject or not body or len(body) > 100_000):
             raise ValueError("Gmail instruction requires to=, subject= and body= fields")
         token = _oauth_access_token("ShraddhaAI-Gmail", "https://oauth2.googleapis.com/token")
         mail = EmailMessage()
