@@ -110,7 +110,10 @@ def _resolve(relative_path, home=None, must_exist=True):
     return candidates[0]
 
 def list_workspace(relative_folder="", home=None, limit=100):
+    if not isinstance(relative_folder, str):
+        raise ValueError("A valid workspace folder is required.")
     if relative_folder.strip():
+        _ensure_non_sensitive_path(relative_folder)
         folder = _resolve(relative_folder, home)
     else:
         roots = _roots(home)
@@ -120,11 +123,13 @@ def list_workspace(relative_folder="", home=None, limit=100):
     if not folder.is_dir():
         raise ValueError("The selected path is not a folder.")
     items = []
-    for item in sorted(folder.iterdir(), key=lambda p: p.name.casefold())[:max(1, min(int(limit), 100))]:
+    for item in sorted(folder.iterdir(), key=lambda p: p.name.casefold()):
         try:
-            if item.is_symlink():
+            if item.is_symlink() or _SENSITIVE_PATH.search(item.name):
                 continue
             items.append({"name": item.name[:180], "kind": "folder" if item.is_dir() else "file"})
+            if len(items) >= max(1, min(int(limit), 100)):
+                break
         except OSError:
             continue
     return items
