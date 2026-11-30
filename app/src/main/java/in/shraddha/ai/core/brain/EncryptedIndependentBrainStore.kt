@@ -14,18 +14,22 @@ import java.security.MessageDigest
 class EncryptedIndependentBrainStore(context: Context) : TaskJournal, StepApprovalLedger {
     private val store = EncryptedFeatureStore(context.applicationContext)
 
-    override fun get(planId: String): TaskJournalEntry? = runCatching {
-        val raw = store.get(planKey(planId)).getOrThrow()
-        if (raw.isBlank()) null else decodeEntry(raw)
-    }.getOrNull()
+    override fun get(planId: String): TaskJournalEntry? = synchronized(GLOBAL_LOCK) {
+        runCatching {
+            val raw = store.get(planKey(planId)).getOrThrow()
+            if (raw.isBlank()) null else decodeEntry(raw)
+        }.getOrNull()
+    }
 
-    override fun findByIdempotencyKey(key: String): TaskJournalEntry? = runCatching {
-        val planId = store.get(idempotencyKey(key)).getOrThrow().takeIf { it.isNotBlank() } ?: return@runCatching null
-        get(planId)
-    }.getOrNull()
+    override fun findByIdempotencyKey(key: String): TaskJournalEntry? = synchronized(GLOBAL_LOCK) {
+        runCatching {
+            val planId = store.get(idempotencyKey(key)).getOrThrow().takeIf { it.isNotBlank() } ?: return@runCatching null
+            val raw = store.get(planKey(planId)).getOrThrow()
+            if (raw.isBlank()) null else decodeEntry(raw)
+        }.getOrNull()
+    }
 
-    @Synchronized
-    override fun save(entry: TaskJournalEntry) {
+    override fun save(entry: TaskJournalEntry) = synchronized(GLOBAL_LOCK) {
         val plan = entry.plan
         require(plan.id.isNotBlank() && plan.id.length <= 64)
         require(plan.steps.size <= 100)
@@ -38,8 +42,7 @@ class EncryptedIndependentBrainStore(context: Context) : TaskJournal, StepApprov
     }
 
     /** Fail-closed process recovery: interrupted RUNNING tasks become NEEDS_REVIEW, never replayed. */
-    @Synchronized
-    fun recoverAfterProcessRestart(): Result<Int> = runCatching {
+    fun recoverAfterProcessRestart(): Result<Int> = synchronized(GLOBAL_LOCK) { runCatching {
         val records = store.getAllWithPrefixes(setOf("ibj_")).getOrThrow()
         val updates = linkedMapOf<String, String>()
         val interruptedPlanIds = mutableListOf<String>()
@@ -74,20 +77,21 @@ class EncryptedIndependentBrainStore(context: Context) : TaskJournal, StepApprov
             check(store.remove(approvalKey(id))) { "Could not revoke interrupted workflow approval." }
         }
         interruptedPlanIds.size
-    }
+    } }
 
-    fun listNeedingReview(): Result<List<TaskJournalEntry>> = runCatching {
-        store.getAllWithPrefixes(setOf("ibj_")).getOrThrow().values
-            .map(::decodeEntry)
-            .filter { it.status == TaskStatus.NEEDS_REVIEW }
-            .sortedByDescending { it.updatedAtEpochMs }
+    fun listNeedingReview(): Result<List<TaskJournalEntry>> = synchronized(GLOBAL_LOCK) {
+        runCatching {
+            store.getAllWithPrefixes(setOf("ibj_")).getOrThrow().values
+                .map(::decodeEntry)
+                .filter { it.status == TaskStatus.NEEDS_REVIEW }
+                .sortedByDescending { it.updatedAtEpochMs }
+        }
     }
 
     override fun isApproved(planId: String, stepId: String): Boolean =
         runCatching { readApprovals(planId).contains(stepId) }.getOrDefault(false)
 
-    @Synchronized
-    override fun approve(planId: String, stepIds: Set<String>) {
+    override fun approve(planId: String, stepIds: Set<String>) = synchronized(GLOBAL_LOCK) {
         require(stepIds.isNotEmpty() && stepIds.size <= 100)
         val entry = requireNotNull(get(planId)) { "Unknown workflow: $planId" }
         val allowed = entry.plan.steps.filter { it.approval != ApprovalPolicy.BLOCK }.map { it.id }.toSet()
@@ -96,8 +100,7 @@ class EncryptedIndependentBrainStore(context: Context) : TaskJournal, StepApprov
         store.put(approvalKey(planId), JSONArray(merged.sorted()).toString()).getOrThrow()
     }
 
-    @Synchronized
-    override fun revokePlan(planId: String) {
+    override fun revokePlan(planId: String) = synchronized(GLOBAL_LOCK) {
         check(store.remove(approvalKey(planId))) { "Could not revoke persisted workflow approvals." }
     }
 
@@ -193,6 +196,7 @@ class EncryptedIndependentBrainStore(context: Context) : TaskJournal, StepApprov
         .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
     companion object {
+        private val GLOBAL_LOCK = Any()
         private const val SCHEMA = 1
         private const val MAX_RECORD_CHARS = 90_000
     }
