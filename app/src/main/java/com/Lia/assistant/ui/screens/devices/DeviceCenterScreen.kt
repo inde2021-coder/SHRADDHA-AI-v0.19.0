@@ -176,7 +176,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     }
                     "remote_action_result" -> {
                         val rawResult = message.optString("result")
-                        val officeResult = if (message.optString("actionKind") == "office_workflow") {
+                        val officeResult = if (message.optString("actionKind") in setOf("office_workflow", "office_workflow_resume")) {
                             runCatching { org.json.JSONObject(rawResult) }.getOrNull()
                         } else null
                         if (officeResult != null) {
