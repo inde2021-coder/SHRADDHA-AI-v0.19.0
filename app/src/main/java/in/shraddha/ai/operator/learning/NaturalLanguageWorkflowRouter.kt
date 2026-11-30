@@ -32,7 +32,15 @@ object NaturalLanguageWorkflowRouter {
             return Result(message = "यह Delete/Payment/Publish जैसा high-impact काम है। पहले अलग से स्पष्ट पुष्टि लें; सीखे हुए Workflow को अपने-आप चलाया नहीं गया।")
         }
         val hasMultipleIntents = containsMultipleActionIntents(normalized)
-        val ranked = profile.workflows.keys.map { name -> name to score(normalized, normalize(name)) }.sortedByDescending { it.second }
+        // Multi-action commands may run only when the user explicitly trained a composite workflow.
+        // A high similarity to one single-action workflow must never swallow the other requested action.
+        val candidateWorkflows = if (hasMultipleIntents) {
+            profile.workflows.keys.filter { containsMultipleActionIntents(normalize(it)) }
+        } else profile.workflows.keys
+        if (hasMultipleIntents && candidateWorkflows.isEmpty()) {
+            return Result(message = "इस निर्देश में कई अलग काम हैं। पहले Training Lab में इन्हीं कामों का संयुक्त Workflow सिखाएँ या निर्देश अलग-अलग दें।")
+        }
+        val ranked = candidateWorkflows.map { name -> name to score(normalized, normalize(name)) }.sortedByDescending { it.second }
         val best = ranked.firstOrNull() ?: return Result(message = "इस ऐप के लिए कोई सिखाया हुआ Workflow नहीं है।")
         if (best.second < .22f) return Result(message = "इस निर्देश से मिलता हुआ सीखा Workflow नहीं मिला। पहले Training Lab में यह काम सिखाएँ।")
         if (hasMultipleIntents && (best.second < .55f ||
