@@ -1036,7 +1036,7 @@ object DeviceLinkManager {
         observedCompleted: Boolean? = null,
         evidence: String? = null
     ): Boolean {
-        val allowed = setOf("START", "APPROVE", "PAUSE", "RESUME", "STOP", "RECONCILE", "RESUME_AFTER_REVIEW", "INSPECT")
+        val allowed = setOf("START", "APPROVE", "PAUSE", "RESUME", "STOP", "RECONCILE", "RESUME_AFTER_REVIEW", "INSPECT", "LIST_RECOVERABLE", "RESUME_PREVIEW")
         if (targetDeviceId.isBlank() || workflowId.isBlank() || workflowId.length > 80 || action !in allowed) return false
         if (exactStepIds.size > 100 || exactStepIds.any { it.isBlank() || it.length > 80 }) return false
         if (action == "APPROVE" && exactStepIds.isEmpty()) return false
