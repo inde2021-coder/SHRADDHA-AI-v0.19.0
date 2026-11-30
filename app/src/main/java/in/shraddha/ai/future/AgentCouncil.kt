@@ -49,6 +49,12 @@ object AgentCouncil {
         require(goal.isNotBlank()) { "Describe the goal first" }
         val boundedGoal = goal.trim().take(4000)
         val localAnalysis = IndependentReasoningEngine.analyze(boundedGoal)
+        require(localAnalysis.decision != IndependentDecision.REFUSE) {
+            "Local safety analysis refused this request: sensitive credential or secret handling is not permitted."
+        }
+        require(localAnalysis.decision != IndependentDecision.CLARIFY) {
+            localAnalysis.clarification ?: "The request needs clarification before planning."
+        }
         return CouncilPlan(boundedGoal, roles, listOf(
             "Each role runs through the configured provider; no fictitious external agents are contacted.",
             "A failed provider call stops the pipeline; partial output is labelled incomplete.",
