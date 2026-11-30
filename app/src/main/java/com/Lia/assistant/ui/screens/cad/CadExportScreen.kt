@@ -258,7 +258,7 @@ fun CadExportScreen(navController: NavController) {
                 result.onSuccess {
                     undo.clear(); mesh = it; modelName = it.name
                     sceneObjects.clear()
-                    val id = "object${objectCounter++}"
+                    val id = nextObjectId()
                     sceneObjects.add(CadSceneObject(id, it.name.ifBlank { "Imported Model" }, it))
                     selectedObjectId = id
                     status = "CAD project loaded as a scene object: ${it.vertices.size} vertices, ${it.triangles.size} triangles."
