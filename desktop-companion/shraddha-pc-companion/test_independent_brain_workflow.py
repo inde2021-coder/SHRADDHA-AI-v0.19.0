@@ -130,6 +130,19 @@ class WindowsBrainWorkflowTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.workflow.resume_after_review("workflow-1", explicit=True)
 
+    def test_completed_workflow_cannot_be_rewritten_as_cancelled(self):
+        self.workflow.submit(make_envelope(approvals=("AUTO",)))
+        self.workflow.start("workflow-1")
+        snapshot = self.workflow.record_result("workflow-1", "step-1", "Saved", "sha256=abc", True)
+        self.assertEqual(snapshot["status"], "COMPLETED")
+
+        with self.assertRaises(RuntimeError):
+            self.workflow.stop("workflow-1")
+        self.assertEqual(
+            self.workflow.inspect if False else self.store.read()["workflows"]["workflow-1"]["status"],
+            "COMPLETED",
+        )
+
     def test_cancelled_workflow_cannot_be_reconciled_or_resumed(self):
         self.workflow.submit(make_envelope())
         self.workflow.start("workflow-1")
