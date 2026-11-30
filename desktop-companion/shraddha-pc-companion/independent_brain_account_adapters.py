@@ -56,7 +56,10 @@ def _oauth_access_token(service: str, token_url: str) -> str:
     refresh = keyring.get_password(service, "refresh_token") or ""
     client_id = keyring.get_password(service, "client_id") or ""
     client_secret = keyring.get_password(service, "client_secret") or ""
-    expires_at = float(keyring.get_password(service, "expires_at") or "0")
+    try:
+        expires_at = float(keyring.get_password(service, "expires_at") or "0")
+    except ValueError as exc:
+        raise CapabilityNotConfigured(f"Invalid expires_at value in Credential Manager for {service}") from exc
     if not refresh or not client_id:
         if access:
             return access
