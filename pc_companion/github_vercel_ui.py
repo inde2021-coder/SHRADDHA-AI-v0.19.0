@@ -49,7 +49,7 @@ class WebsiteOperatorWindow:
         row = ttk.Frame(read); row.pack(fill="x")
         ttk.Entry(row, textvariable=self.repo, width=28).pack(side="left")
         ttk.Combobox(row, textvariable=self.read_kind, state="readonly",
-                     values=("repository", "issues", "pull_requests", "workflows", "deployments", "releases"),
+                     values=("repository", "issues", "pull_requests", "branches", "workflows", "deployments", "releases"),
                      width=18).pack(side="left", padx=6)
         ttk.Button(row, text="Read GitHub", command=self.read_github).pack(side="left")
         self.vercel_kind = tk.StringVar(value="projects")
