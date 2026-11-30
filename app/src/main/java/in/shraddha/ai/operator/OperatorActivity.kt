@@ -690,16 +690,23 @@ class OperatorActivity : Activity() {
         }
 
         val steps = route.profile.workflows[route.workflowName].orEmpty()
+        val routeValues = route.values.toMutableMap()
+        val previousFile = CommandFollowUpContextRuntime.resolve(command, CommandReferenceType.FILE)
+        if (previousFile is CommandReferenceResolution.Resolved &&
+            steps.any { it.action.equals("SELECT_FILE", true) }) {
+            val fileKey = steps.first { it.action.equals("SELECT_FILE", true) }.inputTemplate.trim()
+            if (fileKey.isNotBlank()) routeValues.putIfAbsent(fileKey, previousFile.reference.displayLabel)
+        }
         val requiredKeys = steps.asSequence()
             .filter { it.action.equals("TYPE", true) || it.action.equals("SELECT_FILE", true) }
             .map { it.inputTemplate.trim() }
             .filter { it.isNotBlank() && it != "__file_folder" }
             .distinct()
-            .filterNot { route.values.containsKey(it) }
+            .filterNot { routeValues.containsKey(it) }
             .toList()
         if (requiredKeys.isEmpty()) {
             log.text = "सीखा हुआ Workflow मिला: ${route.workflowName} • स्थानीय रूप से चल रहा है।"
-            runLearned(route.profile, route.workflowName, route.values, resume = false)
+            runLearned(route.profile, route.workflowName, routeValues, resume = false)
             return true
         }
 
@@ -734,7 +741,7 @@ class OperatorActivity : Activity() {
                     log.text = "इन मानों की आवश्यकता है: ${missing.joinToString()}"
                     return@setOnClickListener
                 }
-                val values = route.values + fields.mapValues { it.value.text.toString().trim() }
+                val values = routeValues + fields.mapValues { it.value.text.toString().trim() }
                 dialog.dismiss()
                 log.text = "सीखा हुआ Workflow मिला: ${route.workflowName} • स्थानीय रूप से चल रहा है।"
                 runLearned(route.profile, route.workflowName, values, resume = false)
