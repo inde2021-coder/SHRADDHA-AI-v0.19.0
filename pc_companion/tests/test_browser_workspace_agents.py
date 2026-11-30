@@ -1,10 +1,11 @@
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from pc_companion.workspace_files import create_text_document, read_text_document, list_workspace
 from pc_companion.web_page_reader import validate_page_url, _clean_text
-from pc_companion.general_browser_ui import is_safe_click_label
+from pc_companion.general_browser_ui import is_safe_click_label, GeneralBrowserWindow
 
 
 class WorkspaceFilesTests(unittest.TestCase):
@@ -51,6 +52,51 @@ class WorkspaceFilesTests(unittest.TestCase):
     def test_list_folder(self):
         (self.home / "Downloads" / "x.txt").write_text("x")
         self.assertEqual(list_workspace("Downloads", home=self.home)[0]["name"], "x.txt")
+
+
+class BrowserFieldFillTests(unittest.TestCase):
+    class FakeField:
+        def __init__(self, mismatch=False):
+            self.value = ""
+            self.mismatch = mismatch
+        def count(self):
+            return 1
+        @property
+        def first(self):
+            return self
+        def is_visible(self):
+            return True
+        def is_enabled(self):
+            return True
+        def evaluate(self, _script):
+            return {"tag": "input", "type": "text", "readOnly": False, "disabled": False}
+        def fill(self, value, timeout=0):
+            self.value = value
+        def input_value(self, timeout=0):
+            return "wrong" if self.mismatch else self.value
+
+    class FakePage:
+        def __init__(self, field):
+            self.field = field
+        def get_by_label(self, label, exact=False):
+            return self.field
+
+    def test_field_fill_requires_exact_readback_and_never_submits(self):
+        window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
+        window.page = self.FakePage(self.FakeField())
+        window._show = lambda _value: None
+        with patch("pc_companion.general_browser_ui.messagebox.askyesno", return_value=True):
+            result = window.fill_exact_text_field("Title", "Release notes")
+        self.assertIn("Verified field", result)
+        self.assertEqual(window.page.field.value, "Release notes")
+
+    def test_field_fill_reports_unverified_when_readback_differs(self):
+        window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
+        window.page = self.FakePage(self.FakeField(mismatch=True))
+        window._show = lambda _value: None
+        with patch("pc_companion.general_browser_ui.messagebox.askyesno", return_value=True):
+            with self.assertRaisesRegex(RuntimeError, "unverified"):
+                window.fill_exact_text_field("Title", "Release notes")
 
 
 class WebPageReaderTests(unittest.TestCase):
