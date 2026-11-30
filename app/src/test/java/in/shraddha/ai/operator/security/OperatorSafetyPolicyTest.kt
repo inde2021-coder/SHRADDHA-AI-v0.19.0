@@ -59,6 +59,17 @@ class OperatorSafetyPolicyTest {
     }
 
 
+    @Test fun blocksGenericCodeFieldLabelsEvenWithoutAValue() {
+        assertEquals(
+            OperatorSafetyPolicy.Risk.BLOCK,
+            OperatorSafetyPolicy.assess("TYPE", "Code", "").risk
+        )
+        assertEquals(
+            OperatorSafetyPolicy.Risk.BLOCK,
+            OperatorSafetyPolicy.assess("TYPE", "Verification Code", "").risk
+        )
+    }
+
     @Test fun blocksAlternateOneTimeCodeLabelsAndSensitivePostconditions() {
         assertEquals("generic Code label", OperatorSafetyPolicy.Risk.BLOCK, OperatorSafetyPolicy.assess("TYPE", "Code", "123456", "Enter one time code").risk)
         assertEquals("one-time password postcondition", OperatorSafetyPolicy.Risk.BLOCK, OperatorSafetyPolicy.assess("CLICK", "Continue", "", "Enter one-time password").risk)
