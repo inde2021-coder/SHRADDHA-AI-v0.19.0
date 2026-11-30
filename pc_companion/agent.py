@@ -179,6 +179,7 @@ class PcCompanionApp:
         browser_row = ttk.Frame(frame)
         browser_row.pack(fill="x", pady=(0, 4))
         ttk.Button(browser_row, text="Browser Reader • Read-only", command=self._open_browser_reader).pack(side="left")
+        ttk.Button(browser_row, text="GitHub / Vercel Operator", command=self._open_website_operator).pack(side="left", padx=8)
         ttk.Button(browser_row, text="Windows File Workflows", command=self._open_file_workflows).pack(side="left", padx=8)
         ttk.Separator(frame).pack(fill="x", pady=8)
         ttk.Checkbutton(frame, text="Allow paired-device PC + AKKPS actions (approve each request on this PC)",
@@ -213,6 +214,16 @@ class PcCompanionApp:
             FileWorkflowWindow(self.root)
         except Exception as exc:
             messagebox.showerror("Windows File Workflows", str(exc), parent=self.root)
+
+    def _open_website_operator(self):
+        try:
+            try:
+                from .github_vercel_ui import WebsiteOperatorWindow
+            except ImportError:
+                from github_vercel_ui import WebsiteOperatorWindow
+            WebsiteOperatorWindow(self.root)
+        except Exception as exc:
+            messagebox.showerror("GitHub / Vercel Operator", str(exc), parent=self.root)
 
     def _open_browser_reader(self):
         try:
