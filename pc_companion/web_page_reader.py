@@ -5,6 +5,7 @@ submits forms, reads input values, accesses cookies, or extracts credentials.
 """
 import re
 import ipaddress
+import socket
 from urllib.parse import urlsplit, parse_qsl, unquote_plus, unquote
 
 _SECRET = re.compile(
@@ -17,7 +18,7 @@ _TOKEN = re.compile(r"(?i)\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9
 _ALLOWED_SCHEMES = {"https"}
 
 
-def validate_page_url(url):
+def validate_page_url(url, resolve_host=True):
     parsed = urlsplit(str(url or ""))
     if (parsed.scheme not in _ALLOWED_SCHEMES or not parsed.hostname
             or parsed.username or parsed.password):
@@ -43,6 +44,19 @@ def validate_page_url(url):
         address = None
     if address is not None and not address.is_global:
         raise ValueError("Private/local IP addresses cannot be inspected.")
+    if address is None and resolve_host:
+        # Validate DNS answers before Chromium is allowed to request a host.
+        # Reject mixed public/private answers rather than trusting only one.
+        try:
+            answers = socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
+            resolved = {
+                ipaddress.ip_address(answer[4][0].split("%", 1)[0])
+                for answer in answers
+            }
+        except (OSError, ValueError):
+            raise ValueError("Website host could not be verified as publicly routable.")
+        if not resolved or any(not item.is_global for item in resolved):
+            raise ValueError("Website host resolves to a private or non-public network address.")
     return parsed
 
 
@@ -88,7 +102,7 @@ def inspect_page(page):
     safe_links = []
     for link in data.get("links", []):
         try:
-            parsed = validate_page_url(link.get("href", ""))
+            parsed = validate_page_url(link.get("href", ""), resolve_host=False)
             safe_links.append({
                 "text": _clean_text(link.get("text", ""), 180),
                 "url": parsed._replace(query="", fragment="").geturl()[:1000],
