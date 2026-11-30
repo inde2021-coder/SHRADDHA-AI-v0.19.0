@@ -129,6 +129,9 @@ object AndroidIndependentBrainRuntime {
         session.workflowId, exactStepId, observedCompleted, targetSideEvidence, explicitlyConfirmed
     )
 
+    fun resumeAfterManualReview(session: RecoverySession, explicitlyConfirmed: Boolean): WorkflowGateSnapshot =
+        session.controller.resumeAfterReview(session.workflowId, explicitlyConfirmed)
+
     fun start(prepared: Prepared): WorkflowGateSnapshot =
         prepared.controller.start(requireNotNull(prepared.envelope).requestId)
 
