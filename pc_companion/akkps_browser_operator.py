@@ -28,7 +28,11 @@ RUNNER_MODULES = {
 }
 SENSITIVE_TYPES = {"password", "hidden", "file"}
 UNFILLABLE_TYPES = {"button", "submit", "reset", "image"}
-SENSITIVE_LABEL = re.compile(r"\b(password|passcode|otp|one.?time|pin|cvv|cvc|captcha|verification|security.?code|secret.?key|recovery.?phrase)\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|गुप्त कुंजी|सत्यापन कोड", re.I)
+SENSITIVE_LABEL = re.compile(
+    r"\b(password|passcode|otp|one.?time|pin|cvv|cvc|captcha|verification|security.?code|secret.?key|recovery.?phrase|bank|payment|upi|account|card|wallet)\b|"
+    r"पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|गुप्त कुंजी|सत्यापन कोड|"
+    r"बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|खाते|कार्ड|वॉलेट|सुरक्षित", re.I
+)
 
 
 def _repeater_row_shape_unchanged(actual_count: int, expected_count: int) -> bool:
