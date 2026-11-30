@@ -1593,6 +1593,13 @@ async def run_once(args) -> None:
                                         workflow_note = "Local user declined this step. No action was executed."
                             else:
                                 workflow_note = "Plan journaled with status " + workflow_status + ". No Windows action was executed."
+                            if (workflow_status == "RUNNING" and isinstance(workflow_snapshot, dict)
+                                    and workflow_snapshot.get("ready_step") and
+                                    workflow_note.startswith("One typed step was dispatched")):
+                                workflow_snapshot = await dispatch_ready_brain_steps(
+                                    envelope.request_id, workflow, get_brain_dispatcher(args.file_root)
+                                )
+                                workflow_status = str(workflow_snapshot.get("status", workflow_status))
                         except Exception as exc:
                             workflow_status = "BLOCKED"
                             workflow_note = "Independent Brain handoff rejected: " + str(exc)[:240]
