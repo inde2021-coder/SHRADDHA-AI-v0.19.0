@@ -43,8 +43,10 @@ def _safe_path(raw: str, *, must_exist: bool, kind: str | None = None,
     if value.startswith("\\") or ":" in value or "\x00" in value:
         raise ValueError("Absolute path, drive path और network share अनुमति-प्राप्त नहीं हैं।")
     parts = [p for p in value.split("\\") if p]
-    if len(parts) < 2 or parts[0].casefold() not in {x.casefold() for x in ROOT_NAMES}:
+    if not parts or parts[0].casefold() not in {x.casefold() for x in ROOT_NAMES}:
         raise ValueError("Path की शुरुआत Documents, Downloads या Desktop से होनी चाहिए।")
+    if len(parts) == 1 and kind != "folder":
+        raise ValueError("इस operation के लिए user folder के अंदर का path आवश्यक है।")
     if any(p in {".", ".."} or p.endswith((" ", ".")) for p in parts):
         raise ValueError("Path traversal या ambiguous path segment अस्वीकार है।")
     roots = _root_map(home)
