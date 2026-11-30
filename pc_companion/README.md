@@ -77,6 +77,30 @@ The Windows companion includes an optional **Browser Reader** for user-directed,
 
 This is a read-only browser assistant, not a general website automation or account-action tool. GitHub/Vercel changes, publishing and other state-changing operations still require their own explicitly reviewed workflows.
 
+## Windows file workflows and website action approval
+
+The companion now has a **Windows File Workflows** window for bounded, multi-step work inside the current user's Documents, Downloads and Desktop folders:
+
+- Search filenames and read bounded UTF-8 text documents (TXT, MD, CSV, JSON, LOG, XML and YAML).
+- Preview ordered copy, move, rename, create-folder and new-text-file steps as one plan.
+- Require a separate local Windows Yes/No approval before execution; approvals are short-lived, one-use and bound to the exact preview.
+- Re-check paths immediately before each step; refuse path traversal, symlink/junction escapes, network/absolute paths and existing destinations. No delete or overwrite operation is exposed.
+- Stop the sequence on the first failure and report the outcome of each completed step.
+
+The website_action_gate.py module adds a separate approval boundary for future GitHub/Vercel adapters. It creates a short-lived, one-use approval for an exact action, HTTPS target and payload; it rejects credentials/secrets in payloads and requires the adapter caller to pass the local approval result. It does not itself sign in, deploy, merge, publish or mutate an account. The existing general Browser Reader remains read-only. Provider-specific GitHub/Vercel mutation adapters must be separately integrated before those actions become available.
+
+Example file plan JSON:
+
+```json
+[
+  {"op":"copy","source":"Documents/report.md","destination":"Documents/report-copy.md"},
+  {"op":"create_folder","path":"Documents/Archive"},
+  {"op":"move","source":"Documents/report-copy.md","destination":"Documents/Archive/report-copy.md"}
+]
+```
+
+The file workflow engine is implemented as a local Windows companion capability. It is not yet an Android voice-command integration; that requires a separately reviewed command contract and physical PC approval path. Tests/builds remain deferred until the coding phase is complete.
+
 ## PC hardware agent
 
 The Windows companion includes a separate, allowlisted hardware adapter:
