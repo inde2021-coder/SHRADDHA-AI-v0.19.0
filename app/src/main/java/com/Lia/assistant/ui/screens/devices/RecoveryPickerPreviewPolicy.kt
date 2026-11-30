@@ -6,7 +6,7 @@ import org.json.JSONObject
 object RecoveryPickerPreviewPolicy {
     private const val PREVIEW_PREFIX = "RECOVERY_PREVIEW:"
 
-    fun summarize(result: String): String {
+    fun isFinalResponse(result: String): Boolean {\n        if (result.length > 1_200) return result.startsWith(PREVIEW_PREFIX)\n        if (result.startsWith(PREVIEW_PREFIX)) return true\n        return runCatching { JSONObject(result).optString("status") == "empty" }.getOrDefault(false)\n    }\n\n    fun summarize(result: String): String {
         if (result.length > 1_200) return invalid()
         val jsonText = if (result.startsWith(PREVIEW_PREFIX)) {
             result.removePrefix(PREVIEW_PREFIX)
