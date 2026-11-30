@@ -1835,28 +1835,10 @@ class PcCompanionApp:
                     from .office_workflows_ui import OfficeWorkflowWindow
                 except ImportError:
                     from office_workflows_ui import OfficeWorkflowWindow
-                progress_revision = {"value": -1}
-
                 def report_office_progress(event_name, progress_payload):
-                    run_id = str(progress_payload.get("run_id", "") or "")
-                    # The engine sends the run ID separately through its progress
-                    # payload after a checkpoint has been journaled.
-                    if not re.fullmatch(r"[a-f0-9]{64}", run_id):
-                        return
-                    try:
-                        event = WorkflowSyncEvent(str(event_name))
-                        safe_payload = safe_progress_snapshot(progress_payload)
-                        progress_revision["value"] += 1
-                        envelope = WorkflowSyncEnvelope.create(
-                            run_id=run_id, workflow_id=action_id,
-                            revision=progress_revision["value"], event=event,
-                            payload=safe_payload, now_millis=int(time.time() * 1000)
-                        )
-                        self._send_e2e_message(
-                            peer_id, "workflow_sync", envelope.to_dict(), envelope.message_id
-                        )
-                    except Exception as exc:
-                        self.events.put(("status", "Office progress sync delayed: " + str(exc)[:100]))
+                    # The engine persists a monotonic revision in the recovery
+                    # journal before each callback. Reuse it across reconnects.
+                    self._send_workflow_progress(peer_id, event_name, progress_payload)
 
                 def report_office_result(outcome):
                     status = str(outcome.get("status", "unknown"))[:32]
