@@ -177,6 +177,13 @@ object ActionExecutor {
                             }
                         }
                     }
+                    "office_workflow_resume" -> {
+                        val recoveryId = args.optString("recovery_id").trim()
+                        if (!recoveryId.matches(Regex("[a-f0-9]{64}"))) {
+                            return result.put("status", "error").put("message", "Resume के लिए exact 64-character recovery ID आवश्यक है।")
+                        }
+                        action.put("recovery_id", recoveryId)
+                    }
                     "office_workflow" -> {
                         val rawPlan = args.optString("plan_json")
                         if (rawPlan.length !in 2..48000) return result.put("status", "error").put("message", "Office plan JSON 1–48,000 characters होना चाहिए।")
