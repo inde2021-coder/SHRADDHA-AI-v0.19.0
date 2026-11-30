@@ -100,7 +100,9 @@ class OfficeWorkflowWindow:
                 if not items:
                     missing_id = self.initial_recovery_id
                     self.initial_recovery_id = None
-                    self._notify_result({"status": "unavailable", "completed_steps": 0, "recovery_id": missing_id,
+                    self._notify_result({"status": "unavailable", "completed_steps": 0, "total_steps": 0,
+                                         "remaining_steps": 0, "run_id": missing_id, "recovery_id": missing_id,
+                                         "recoverable": False,
                                          "message": "The requested recovery ID is not present in the local Windows recovery journal."})
                     messagebox.showerror("Office Recovery", "यह exact recovery ID इस PC पर उपलब्ध नहीं है।", parent=self.window)
                     return
@@ -162,7 +164,10 @@ class OfficeWorkflowWindow:
             self.execute_button.configure(state="disabled"); self.status.set("Workflow रद्द किया गया।")
             resume_info = self.pending_resume_info or {}
             self._notify_result({"status": "cancelled", "completed_steps": resume_info.get("completed_steps", 0),
-                                 "recovery_id": resume_info.get("recovery_id", ""),
+                                 "total_steps": resume_info.get("total_steps", 0),
+                                 "remaining_steps": max(0, resume_info.get("total_steps", 0) - resume_info.get("completed_steps", 0)),
+                                 "run_id": resume_info.get("recovery_id", ""), "recovery_id": resume_info.get("recovery_id", ""),
+                                 "recoverable": bool(resume_info.get("recovery_id")),
                                  "message": "Windows PC user cancelled before continuing; no remaining Office steps were run."})
             return
         token,self.pending_id=self.pending_id,None; self.execute_button.configure(state="disabled")
