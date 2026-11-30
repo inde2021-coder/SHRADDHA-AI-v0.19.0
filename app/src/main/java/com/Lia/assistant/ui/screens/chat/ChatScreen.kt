@@ -58,6 +58,7 @@ import com.Lia.assistant.ui.theme.depthSurface
 import com.Lia.assistant.ui.theme.nightSky
 import com.Lia.assistant.voice.ChatPromptBuilder
 import `in`.shraddha.ai.brain.PersonMemoryStore
+import `in`.shraddha.ai.brain.AndroidIndependentBrainRuntime
 import `in`.shraddha.ai.vision.LiveEyesCameraService
 import `in`.shraddha.ai.vision.VisualContextSharingPolicy
 import `in`.shraddha.ai.future.OnlineAiConsent
@@ -134,13 +135,44 @@ fun ChatScreen(
         // Call the selected AI provider
         isTyping = true
         scope.launch(Dispatchers.IO) {
+            val brainPrepared = runCatching {
+                AndroidIndependentBrainRuntime.prepare(context.applicationContext, trimmed, "chat-main")
+            }.getOrElse { error ->
+                withContext(Dispatchers.Main) {
+                    isTyping = false
+                    messages.add(ChatMessage(
+                        text = "Shraddha का सुरक्षित Independent Brain अभी उपलब्ध नहीं है। कोई कार्य शुरू नहीं किया गया। ${error.localizedMessage ?: "Encrypted planning unavailable."}",
+                        isUser = false,
+                        isError = true
+                    ))
+                }
+                return@launch
+            }
+            if (brainPrepared.decision.plan == null) {
+                withContext(Dispatchers.Main) {
+                    isTyping = false
+                    messages.add(ChatMessage(
+                        text = brainPrepared.decision.response ?: "कृपया निर्देश स्पष्ट करें।",
+                        isUser = false
+                    ))
+                }
+                return@launch
+            }
             // Persistent memory is opt-in and encrypted locally. If disabled, no recap is read or saved.
             PersistentChatMemory.record(context, "User", trimmed)
             val systemInstruction = ChatPromptBuilder.build(
                 personality = appState.personality,
                 language = appState.language,
                 assistantName = appState.assistantName
-            )
+            ) + buildString {
+                appendLine("\\n\\nSHRADDHA INDEPENDENT BRAIN PLAN (advisory only; not execution authorization):")
+                brainPrepared.envelope?.steps?.forEachIndexed { index, step ->
+                    appendLine("${index + 1}. [${step.capability}] ${step.instruction} | risk=${step.risk} | approval=${step.approval}")
+                }
+                if (brainPrepared.decision.approvalRequired) {
+                    appendLine("This plan contains actions requiring explicit user approval. Do not imply they were executed.")
+                }
+            }
             val memoryRecap = PersistentChatMemory.recap(context)
             val relevantMemory = memoryRecap?.let { recap ->
                 LocalKnowledgeBase.search(recap, trimmed, limit = 4).map { it.text }
