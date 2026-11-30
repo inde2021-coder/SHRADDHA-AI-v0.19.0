@@ -82,6 +82,9 @@ def audit_repository(root: Path, apk: Path | None = None) -> list[str]:
     for path in root.rglob("*"):
         if any(part in SKIP_DIRS for part in path.parts):
             continue
+        if path.is_symlink():
+            errors.append(f"Symbolic link requires manual target audit; target was not followed: {path.relative_to(root)}")
+            continue
         if path.is_file():
             lower = path.name.lower()
             if lower.endswith((".jks", ".keystore", ".p12", ".pfx")):
