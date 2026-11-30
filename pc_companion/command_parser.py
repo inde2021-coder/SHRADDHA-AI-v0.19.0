@@ -120,7 +120,7 @@ def parse_android_command_plan(raw, max_steps=5):
         raise ValueError("Type a command first.")
     if len(command) > 1200:
         raise ValueError("Workflow command is too long.")
-    parts = re.split(r"\s*(?:\band\s+then\b|\bthen\b|\bafter that\b|\bnext\b|\band\s+(?=(?:open|launch|press|press key|type|click|click text|click button|read|scroll|go to|visit|home|back|खोलो|खोल|दबाओ|कुंजी दबाओ|लिखो|लिखें|टाइप करो|बटन दबाओ|स्क्रीन|ऊपर|नीचे))|;|फिर|उसके बाद|और फिर|इसके बाद|इसके बाद में|फिर से)\s*", command, flags=re.I)
+    parts = re.split(r"\s*(?:\band\s+then\b|\bthen\b|\bafter that\b|\bnext\b|\band\s+(?=(?:open|launch|press|press key|type|click|click text|click button|read|scroll|go to|visit|home|back|find (?:a )?file|search for file|copy(?: file)?|move(?: file)?|list|show|फ़ाइल ढूंढो|फाइल खोजो|फाइल कॉपी करो|फ़ाइल कॉपी करो|फाइल स्थानांतरित करो|फ़ाइल स्थानांतरित करो|फाइल ले जाओ|डाउनलोड्स|डाउनलोड|डॉक्यूमेंट्स|दस्तावेज़|डेस्कटॉप|खोलो|खोल|दबाओ|कुंजी दबाओ|लिखो|लिखें|टाइप करो|बटन दबाओ|स्क्रीन|ऊपर|नीचे))|;|फिर|उसके बाद|और फिर|इसके बाद|इसके बाद में|फिर से)\s*", command, flags=re.I)
     if len(parts) < 2:
         website_steps = _website_navigation_steps(command)
         return website_steps if website_steps is not None else [parse_android_command(command)]
@@ -144,6 +144,14 @@ def parse_android_command_plan(raw, max_steps=5):
     if len(replay_sensitive) != len(set(replay_sensitive)):
         raise ValueError("A repeated typing or click action was blocked to prevent duplicate side effects.")
     return actions
+
+def _clean_file_path(value):
+    """Remove one matching pair of surrounding quotes without altering path text."""
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in {"\\"", "'"}:
+        value = value[1:-1].strip()
+    return value
+
 
 def parse_android_command(raw):
     command = _normalise_command(raw)
@@ -183,10 +191,16 @@ def parse_android_command(raw):
         return {"kind": "find_file", "name": name}
     match = re.match(r"^(?:copy|copy file|फाइल कॉपी करो|फ़ाइल कॉपी करो)\s+(.+?)\s+(?:to|में|से)\s+(.+)$", command, re.I)
     if match:
-        return {"kind": "copy_file", "source": match.group(1).strip(), "destination": match.group(2).strip()}
+        source, destination = _clean_file_path(match.group(1)), _clean_file_path(match.group(2))
+        if not source or not destination:
+            raise ValueError("Both source and destination paths are required.")
+        return {"kind": "copy_file", "source": source, "destination": destination}
     match = re.match(r"^(?:move|move file|फाइल स्थानांतरित करो|फ़ाइल स्थानांतरित करो|फाइल ले जाओ)\s+(.+?)\s+(?:to|में|से)\s+(.+)$", command, re.I)
     if match:
-        return {"kind": "move_file", "source": match.group(1).strip(), "destination": match.group(2).strip()}
+        source, destination = _clean_file_path(match.group(1)), _clean_file_path(match.group(2))
+        if not source or not destination:
+            raise ValueError("Both source and destination paths are required.")
+        return {"kind": "move_file", "source": source, "destination": destination}
     match = re.match(r"^(?:list|show) (?:files in )?(downloads|documents|desktop)$", command, re.I)
     if not match:
         match = re.match(r"^(downloads|documents|desktop|डाउनलोड्स|डाउनलोड|डॉक्यूमेंट्स|दस्तावेज़|डेस्कटॉप) (?:दिखाओ|की फाइलें दिखाओ|की files दिखाओ)$", command, re.I)
