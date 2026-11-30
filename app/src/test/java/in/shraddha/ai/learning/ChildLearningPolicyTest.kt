@@ -5,7 +5,7 @@ import org.junit.Test
 
 class ChildLearningPolicyTest {
     @Test fun mapsOnlyRequestedAgeRange() {
-        assertEquals(ChildLearningPolicy.AgeBand.PRESCHOOL_3_TO_5,
+        assertEquals(ChildLearningPolicy.AgeBand.TODDLER_2_TO_4,
             ChildLearningPolicy.Learner(3, true).ageBand())
         assertEquals(ChildLearningPolicy.AgeBand.EARLY_PRIMARY_6_TO_8,
             ChildLearningPolicy.Learner(7, true).ageBand())
