@@ -234,26 +234,46 @@ class OfficeWorkflow:
         os.replace(temporary, path)
 
     def list_recoverable(self) -> list[dict[str, Any]]:
+        """Return only structurally valid, identity-bound recovery entries.
+
+        This is a metadata-only index: it never exposes document contents or paths.
+        Full digest/path/output validation is repeated by prepare_resume before preview.
+        """
         items = []
         for path in self.recovery_dir.glob("*.json"):
             try:
+                recovery_id = path.stem
+                if not re.fullmatch(r"[a-f0-9]{64}", recovery_id):
+                    continue
                 journal = json.loads(path.read_text(encoding="utf-8"))
-                steps = journal.get("steps", [])
-                completed = int(journal.get("completed_steps", 0))
+                if not isinstance(journal, dict) or journal.get("state") not in {"running", "interrupted", "needs_review"}:
+                    continue
+                steps = journal.get("steps")
+                if not isinstance(steps, list) or not 1 <= len(steps) <= MAX_STEPS:
+                    continue
+                digest = hashlib.sha256(json.dumps(steps, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+                if digest != journal.get("digest") or journal.get("run_id", digest) != recovery_id:
+                    continue
+                completed = journal.get("completed_steps", 0)
                 active = journal.get("active_step")
-                if journal.get("state") not in {"running", "interrupted", "needs_review"}:
+                if type(completed) is not int or not 0 <= completed <= len(steps):
+                    continue
+                if active is not None and (type(active) is not int or not completed < active <= len(steps)):
                     continue
                 next_step = steps[completed] if completed < len(steps) else {}
+                if not isinstance(next_step, dict):
+                    continue
                 items.append({
-                    "recovery_id": path.stem, "state": journal.get("state"),
+                    "recovery_id": recovery_id, "state": journal["state"],
                     "completed_steps": completed, "total_steps": len(steps),
-                    "active_step": active, "next_operation": next_step.get("op", ""),
+                    "remaining_steps": len(steps) - completed,
+                    "active_step": active, "next_operation": str(next_step.get("op", ""))[:48],
                     "error": str(journal.get("error", ""))[:240],
                     "requires_inspection": active is not None,
                 })
             except (OSError, ValueError, TypeError):
                 continue
-        return sorted(items, key=lambda item: item["recovery_id"])
+        return sorted(items, key=lambda item: item["recovery_id"], reverse=True)
 
     def prepare_resume(self, recovery_id: str, *, retry_interrupted_step: bool = False) -> dict[str, Any]:
         if not isinstance(recovery_id, str) or not re.fullmatch(r"[a-f0-9]{64}", recovery_id):
