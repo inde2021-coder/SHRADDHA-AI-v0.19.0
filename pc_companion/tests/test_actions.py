@@ -40,7 +40,7 @@ class ActionTests(unittest.TestCase):
         self.assertIn(("mouseUp",), self.gui.calls)
 
     def test_type_uses_clipboard_paste(self):
-        ok, _ = execute_action({"kind": "type", "text": "नमस्ते"}, self.gui, self.clipboard, lambda _name: False)
+        ok, _ = execute_action({"kind": "type", "text": "नमस्ते"}, self.gui, self.clipboard, lambda _name: False, focus_guard=lambda: False)
         self.assertTrue(ok)
         self.assertEqual(self.clipboard.value, "नमस्ते")
         self.assertIn(("hotkey", ("ctrl", "v")), self.gui.calls)
@@ -64,6 +64,16 @@ class ActionTests(unittest.TestCase):
                         self.assertIn("blocked window", message)
                 self.assertEqual(self.gui.calls, [])
                 self.assertIsNone(self.clipboard.value)
+
+    def test_type_is_blocked_when_focused_control_is_sensitive_or_unverified(self):
+        ok, message = execute_action(
+            {"kind": "type", "text": "123456"}, self.gui, self.clipboard,
+            lambda _name: False, focus_guard=lambda: True
+        )
+        self.assertFalse(ok)
+        self.assertIn("focused control is sensitive", message)
+        self.assertIsNone(self.clipboard.value)
+        self.assertEqual(self.gui.calls, [])
 
     def test_open_app_uses_only_resolver(self):
         ok, _ = execute_action({"kind": "open_app", "appName": "Notepad"}, self.gui, self.clipboard, lambda name: name == "Notepad")
