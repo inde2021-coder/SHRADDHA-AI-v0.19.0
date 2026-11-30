@@ -668,10 +668,10 @@ private fun SettingsScreenContent(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     onClick = {
                         runCatching {
-                            `in`.shraddha.ai.future.MainBrainProviderGateway.setFreeFailoverProviders(
+                            check(`in`.shraddha.ai.future.MainBrainProviderGateway.setFreeFailoverProviders(
                                 context,
                                 freeProviderSelection.toList()
-                            )
+                            )) { "Could not save provider routing preferences." }
                         }.onSuccess {
                             freeProviderStatus = if (freeProviderSelection.isEmpty()) {
                                 "Free provider failover is off."
