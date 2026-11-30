@@ -230,8 +230,22 @@ class OfficeWorkflow:
         encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True)
         if len(encoded.encode("utf-8")) > 2 * 1024 * 1024:
             raise ValueError("Workflow recovery journal 2 MB से बड़ा है; resume journal नहीं लिखा गया।")
-        temporary.write_text(encoded, encoding="utf-8")
+        # Flush journal bytes before the atomic replace so a sudden Windows
+        # process/OS restart is less likely to leave a zero-length checkpoint.
+        with temporary.open("w", encoding="utf-8", newline="") as stream:
+            stream.write(encoded)
+            stream.flush()
+            os.fsync(stream.fileno())
         os.replace(temporary, path)
+        try:
+            directory_fd = os.open(str(path.parent), os.O_RDONLY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+        except OSError:
+            # Directory fsync is not supported by every Windows filesystem.
+            pass
 
     def list_recoverable(self) -> list[dict[str, Any]]:
         """Return only structurally valid, identity-bound recovery entries.
