@@ -8,6 +8,7 @@ env:
 on:
   push:
     branches:
+      - main
       - feature/complete-pending-shraddha-features
       - integration/shraddha-complete-coding-v2
     paths:
@@ -23,6 +24,22 @@ on:
       - "render.yaml"
       - ".github/workflows/android-ci.yml"
       - ".github/workflows/pc-hardware-agent-ci.yml"
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "app/**"
+      - "pc_companion/**"
+      - "backend/**"
+      - "firebase/**"
+      - "firebase.json"
+      - "voice-engine/**"
+      - "desktop-companion/**"
+      - "reference/lia-app-recording/**"
+      - "scripts/create_reference_storyboard.py"
+      - "render.yaml"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
@@ -30,7 +47,8 @@ permissions:
 
 concurrency:
   group: android-ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Keep in-flight full audits alive; rapid commits must not cancel the test run.
+  cancel-in-progress: false
 
 jobs:
   changes:
@@ -65,6 +83,7 @@ jobs:
               - 'firebase.json'
             windows:
               - 'pc_companion/**'
+              - 'desktop-companion/**'
               - 'desktop-companion/**'
               - 'app/src/main/java/com/Lia/assistant/action/ActionExecutor.kt'
               - 'app/src/main/java/com/Lia/assistant/voice/LiaToolCatalog.kt'
@@ -122,7 +141,7 @@ jobs:
 
   android-emulator:
     name: Android emulator instrumentation and launch validation
-    if: needs.changes.outputs.validation == 'true'
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.android == 'true' || needs.changes.outputs.validation == 'true'
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 45
