@@ -313,6 +313,16 @@ class AkkpsProtocolTests(unittest.TestCase):
         self.assertFalse(valid_remote_action_evidence(evidence, evidence["action_id"], "akkps_workflow"))
 
 
+    def test_office_recovery_resume_requires_exact_lowercase_sha256_id(self):
+        recovery_id = "a" * 64
+        self.assertEqual(
+            validate_remote_action({"kind": "office_workflow_resume", "recovery_id": recovery_id}),
+            {"kind": "office_workflow_resume", "recovery_id": recovery_id},
+        )
+        for invalid in ("", "a" * 63, "A" * 64, "../" + "a" * 62, "g" * 64):
+            self.assertIsNone(validate_remote_action({"kind": "office_workflow_resume", "recovery_id": invalid}))
+        self.assertIsNone(validate_remote_action({"kind": "office_workflow_resume", "recovery_id": recovery_id, "plan_json": "[]"}))
+
     def test_akkps_map_activation_is_uncertain_after_interrupted_dispatch(self):
         self.assertTrue(remote_action_requires_uncertain_recovery("akkps_workflow", "activate_map_tool"))
         self.assertTrue(remote_action_requires_uncertain_recovery("akkps_workflow", "upload_boundary_kml"))
