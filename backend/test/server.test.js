@@ -1040,6 +1040,13 @@ test('workflow sync checkpoints require a matching one-time encrypted acknowledg
       requestId, nonce, ciphertext }));
     const [checkpoint] = await checkpointPromise;
     assert.equal(JSON.parse(checkpoint.toString()).requestId, requestId);
+    const retryPromise = nextWsMessage(receiver, data => {
+      try { const msg = JSON.parse(data.toString()); return msg.type === 'e2e_message' && msg.messageKind === 'workflow_sync'; } catch { return false; }
+    });
+    sender.send(JSON.stringify({ type: 'e2e_message', targetDeviceId: member.deviceId, messageKind: 'workflow_sync',
+      requestId, nonce, ciphertext }));
+    const [retriedCheckpoint] = await retryPromise;
+    assert.equal(JSON.parse(retriedCheckpoint.toString()).requestId, requestId, 'same message ID may be retried after a lost acknowledgement');
     const ackPromise = nextWsMessage(sender, data => {
       try { const msg = JSON.parse(data.toString()); return msg.type === 'e2e_message' && msg.messageKind === 'workflow_sync_ack'; } catch { return false; }
     });
