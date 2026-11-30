@@ -19,6 +19,9 @@ class AndroidCommandParserTests(unittest.TestCase):
         self.assertEqual(parse_android_command("बटन दबाओ Submit"), {"kind": "click_text", "text": "Submit"})
         self.assertEqual(parse_android_command("press ctrl+l"), {"kind": "key_press", "chord": "ctrl+l"})
         self.assertEqual(parse_android_command("दबाओ Enter"), {"kind": "key_press", "chord": "enter"})
+        self.assertEqual(parse_android_command("फाइल खोजो invoice"), {"kind": "find_file", "name": "invoice"})
+        self.assertEqual(parse_android_command("list downloads"), {"kind": "list_folder", "folder": "Downloads"})
+        self.assertEqual(parse_android_command("डेस्कटॉप की फाइलें दिखाओ"), {"kind": "list_folder", "folder": "Desktop"})
 
     def test_bounded_multi_step_command_plans(self):
         from pc_companion.command_parser import parse_android_command_plan
