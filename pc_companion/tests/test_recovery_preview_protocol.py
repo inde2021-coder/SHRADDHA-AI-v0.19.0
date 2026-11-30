@@ -14,7 +14,7 @@ class RecoveryPreviewProtocolTests(unittest.TestCase):
         }
         result = safe_recovery_preview(
             item,
-            {"recovery_id": "recovery_1234567890", "completed_steps": 2, "total_steps": 5},
+            {"recovery_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "completed_steps": 2, "total_steps": 5},
         )
         self.assertEqual(result["remaining_steps"], 3)
         self.assertFalse(result["execution_approved"])
@@ -24,9 +24,9 @@ class RecoveryPreviewProtocolTests(unittest.TestCase):
 
     def test_rejects_invalid_ids_and_step_counts(self):
         with self.assertRaises(ValueError):
-            safe_recovery_preview({}, {"recovery_id": "../unsafe", "completed_steps": 0, "total_steps": 1})
+            safe_recovery_preview({}, {"recovery_id": "../aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "completed_steps": 0, "total_steps": 1})
         with self.assertRaises(ValueError):
-            safe_recovery_preview({}, {"recovery_id": "recovery_1234567890", "completed_steps": 4, "total_steps": 2})
+            safe_recovery_preview({}, {"recovery_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "completed_steps": 4, "total_steps": 2})
 
 
 if __name__ == "__main__":
