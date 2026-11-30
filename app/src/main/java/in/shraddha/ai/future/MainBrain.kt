@@ -867,6 +867,13 @@ class MainBrain(
             }
             WorkflowStatus.FAILED, WorkflowStatus.CANCELLED -> {
                 scheduler.fail(id, "Operator workflow ended with $status")
+                // A user stop must persist untouched future steps as skipped. Keep any
+                // already completed or uncertain step unchanged so retry protection remains.
+                if (status == WorkflowStatus.CANCELLED) {
+                    universalCommandJournals[id]?.let { (journal, planId) ->
+                        journal.cancelPending(planId)
+                    }
+                }
                 universalCommandJournals.remove(id)
                 bridges.remove(id)
                 activeWorkflowId = null
