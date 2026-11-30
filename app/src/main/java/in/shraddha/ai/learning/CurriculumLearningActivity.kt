@@ -103,11 +103,11 @@ class CurriculumLearningActivity : Activity() {
             LanguageModelCapabilityCatalog.State.COMMUNITY_DATA_REQUIRED -> "स्थानीय समुदाय के सत्यापित data की जरूरत"
         }
         root.addView(TextView(this).apply {
-            text = "भाषा मॉडल स्थिति\\n" + LanguageModelCapabilityCatalog.languages.joinToString("\\n\\n") {
-                "${it.name}\\nASR: ${it.asrCandidate} — ${capabilityStatus(it.asrState)}" +
-                    "\\nTTS: ${it.ttsCandidate} — ${capabilityStatus(it.ttsState)}" +
-                    "\\nअनुवाद: ${it.translationCandidate} — ${capabilityStatus(it.translationState)}" +
-                    "\\n${it.note}"
+            text = "भाषा मॉडल स्थिति\n" + LanguageModelCapabilityCatalog.languages.joinToString("\n\n") {
+                "${it.name}\nASR: ${it.asrCandidate} — ${capabilityStatus(it.asrState)}" +
+                    "\nTTS: ${it.ttsCandidate} — ${capabilityStatus(it.ttsState)}" +
+                    "\nअनुवाद: ${it.translationCandidate} — ${capabilityStatus(it.translationState)}" +
+                    "\n${it.note}"
             }
             textSize = 11f
             setTextColor(0xFFB8C9D8.toInt())
