@@ -271,6 +271,8 @@ def remote_action_approval_summary(action: dict) -> str:
         "tap": lambda: f"Position: ({normalize_point(action.get('x')):.2f}, {normalize_point(action.get('y')):.2f})",
         "swipe": lambda: f"From ({normalize_point(action.get('x1')):.2f}, {normalize_point(action.get('y1')):.2f}) to ({normalize_point(action.get('x2')):.2f}, {normalize_point(action.get('y2')):.2f})",
         "scroll": lambda: f"Scroll amount: {action.get('amount', -3)}",
+        "home": lambda: "Show the Windows desktop.",
+        "back": lambda: "Send the Back shortcut to the active window.",
         "key_press": lambda: "Keyboard shortcut: " + str(action.get("chord", ""))[:40],
         "type": lambda: "Text to type: " + (redact_ocr_text(str(action.get("text", "")))[:180] or "[empty or sensitive text]"),
         "click_text": lambda: "Visible control label: " + redact_ocr_text(str(action.get("label", action.get("text", ""))))[:120],
