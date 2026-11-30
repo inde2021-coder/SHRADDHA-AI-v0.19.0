@@ -14,6 +14,7 @@ class AndroidCommandParserTests(unittest.TestCase):
         self.assertEqual(parse_android_command("वेबपेज पढ़ो"), {"kind": "browser_read"})
         self.assertEqual(parse_android_command("इस पेज से कीमत और तारीख निकालो"), {"kind": "browser_extract", "topics": ["price", "date"]})
         self.assertEqual(parse_android_command("find contact details from page"), {"kind": "browser_extract", "topics": ["contact"]})
+        self.assertEqual(parse_android_command("इस पेज का सार बताओ"), {"kind": "browser_extract", "topics": ["summary"]})
         self.assertEqual(parse_android_command("स्क्रीन पढ़ो"), {"kind": "ocr"})
         self.assertEqual(parse_android_command("स्क्रीन पर क्या लिखा है"), {"kind": "ocr"})
         self.assertEqual(parse_android_command("  ＨＯＭＥ  "), {"kind": "home"})
