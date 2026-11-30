@@ -107,7 +107,8 @@ object ActionExecutor {
                 if (!peer.online) return result.put("status", "error").put("message", "${peer.name} अभी offline है; कोई PC command नहीं भेजी गई।")
                 val action = JSONObject().put("kind", kind)
                 when (kind) {
-                    "hardware_status", "back", "home", "akkps_open", "akkps_runner", "akkps_inspect" -> Unit
+                    "hardware_status", "back", "home", "akkps_open", "akkps_runner", "akkps_inspect",
+                    "office_workflow_recoveries" -> Unit
                     "akkps_module" -> {
                         val module = args.optString("module").trim().lowercase()
                         if (module !in setOf("farmers", "plots", "awd reports", "profile", "data sync")) return result.put("status", "error").put("message", "Unknown AKKPS Runner module.")
