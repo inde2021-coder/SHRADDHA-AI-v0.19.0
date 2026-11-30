@@ -17,10 +17,9 @@ import javax.crypto.spec.SecretKeySpec
  *
  * Provider keys are encrypted with AES-256-GCM. PBKDF2-HMAC-SHA256 derives the
  * wrapping key from the user's password; no password or plaintext key is persisted.
- * The derived key exists only for the unlocked session and is zeroed by lock().
- *
- * Callers must explicitly lock this vault on app background and must migrate existing
- * provider stores before routing production reads/writes through this class.
+ * The derived key exists only for the current app process and is zeroed by explicit lock().
+ * It remains available across background/foreground transitions to avoid unexpected
+ * credential lockouts; the user can lock it manually, and process death clears the session.
  */
 object PasswordProtectedApiKeyVault {
     private const val PREFS = "shraddha_password_api_vault"
