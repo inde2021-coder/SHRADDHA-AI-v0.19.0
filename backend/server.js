@@ -1317,16 +1317,19 @@ wss.on('connection', (ws, ctx) => {
             !/^[A-Za-z0-9_-]{12,64}$/.test(actionId) ||
             !ALLOWED_REMOTE_ACTION_KINDS.has(actionKind)) return;
         if (actionKind === 'office_workflow') {
-          device.pendingOfficeResultAcks ||= new Map();
-          for (const [id, receipt] of device.pendingOfficeResultAcks) {
-            if (receipt.expiresAt <= Date.now()) device.pendingOfficeResultAcks.delete(id);
+          device.pendingOfficeResultActions ||= new Map();
+          for (const [id, receipt] of device.pendingOfficeResultActions) {
+            if (receipt.expiresAt <= Date.now()) device.pendingOfficeResultActions.delete(id);
           }
-          if (device.pendingOfficeResultAcks.size >= 32) return;
+          if (device.pendingOfficeResultActions.size >= 32) return;
         }
         target.pendingRemoteActions ||= new Map();
         if (target.pendingRemoteActions.size >= 32 || target.pendingRemoteActions.has(actionId)) return;
         const lifetimeMs = actionKind === 'office_workflow' ? 24 * 60 * 60_000 : 60_000;
         target.pendingRemoteActions.set(actionId, { requesterId: deviceId, actionKind, expiresAt: Date.now() + lifetimeMs });
+        if (actionKind === 'office_workflow') {
+          device.pendingOfficeResultActions.set(actionId, { targetDeviceId: targetId, expiresAt: Date.now() + lifetimeMs });
+        }
       } else if (messageKind === 'remote_action_result') {
         const actionId = String(msg.actionId || '');
         const actionKind = String(msg.actionKind || '');
@@ -1342,7 +1345,7 @@ wss.on('connection', (ws, ctx) => {
           for (const [id, receipt] of target.pendingOfficeResultAcks) {
             if (receipt.expiresAt <= Date.now()) target.pendingOfficeResultAcks.delete(id);
           }
-          if (target.pendingOfficeResultAcks.size < 32) {
+          if (target.pendingOfficeResultAcks.size < 32 || target.pendingOfficeResultAcks.has(actionId)) {
             target.pendingOfficeResultAcks.set(actionId, {
               fromDeviceId: deviceId, actionKind, expiresAt: Date.now() + 24 * 60 * 60_000
             });
@@ -1355,6 +1358,7 @@ wss.on('connection', (ws, ctx) => {
         if (actionKind !== 'office_workflow' || !pending || pending.fromDeviceId !== targetId ||
             pending.actionKind !== actionKind || pending.expiresAt <= Date.now()) return;
         device.pendingOfficeResultAcks.delete(actionId);
+        device.pendingOfficeResultActions?.delete(actionId);
         target.pendingRemoteActions?.delete(actionId);
       } else if (messageKind === 'file_transfer_chunk') {
         const transfer = target.incomingTransfers?.get(String(msg.transferId || ''));
