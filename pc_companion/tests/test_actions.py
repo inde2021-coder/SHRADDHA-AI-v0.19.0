@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from pc_companion.actions import execute_action, redact_ocr_text, _SENSITIVE_WINDOW
+from pc_companion.actions import execute_action, redact_ocr_text, _SENSITIVE_WINDOW, paste_text_preserving_clipboard
 
 
 class FakeGui:
@@ -19,14 +19,31 @@ class FakeGui:
 
 
 class FakeClipboard:
-    def __init__(self): self.value = None
+    def __init__(self): self.value = "previous clipboard"
     def copy(self, value): self.value = value
+    def paste(self): return self.value
 
 
 class ActionTests(unittest.TestCase):
     def setUp(self):
         self.gui = FakeGui()
         self.clipboard = FakeClipboard()
+
+
+    def test_approved_typing_restores_previous_clipboard(self):
+        self.clipboard.value = "user's previous clipboard"
+        message = paste_text_preserving_clipboard("approved text", self.gui, self.clipboard, delay_seconds=0)
+        self.assertEqual("user's previous clipboard", self.clipboard.value)
+        self.assertIn("previous clipboard restored", message)
+        self.assertIn(("hotkey", ("ctrl", "v")), self.gui.calls)
+
+    def test_typing_fails_closed_when_clipboard_cannot_be_read(self):
+        class BrokenClipboard:
+            def paste(self): raise OSError("clipboard unavailable")
+            def copy(self, _value): raise AssertionError("must not overwrite unreadable clipboard")
+        with self.assertRaises(RuntimeError):
+            paste_text_preserving_clipboard("approved text", self.gui, BrokenClipboard(), delay_seconds=0)
+        self.assertEqual([], self.gui.calls)
 
     def test_tap_maps_normalized_coordinates(self):
         ok, _ = execute_action({"kind": "tap", "x": 0.5, "y": 1.0}, self.gui, self.clipboard, lambda _name: False)
