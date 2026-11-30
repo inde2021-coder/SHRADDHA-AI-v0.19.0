@@ -111,6 +111,17 @@ private fun SettingsScreenContent(
     val settingsScope = rememberCoroutineScope()
     var voiceMemoryEnabled by remember { mutableStateOf(PersistentChatMemory.isEnabled(context) || ConversationMemory.isPersistenceEnabled(context)) }
     var voiceMemoryError by remember { mutableStateOf<String?>(null) }
+    var memoryCloudConsent by remember { mutableStateOf(false) }
+    var memoryCloudEmail by remember { mutableStateOf("") }
+    var memoryCloudPassword by remember { mutableStateOf("") }
+    var memoryCloudStatus by remember { mutableStateOf<String?>(null) }
+    var freeProviderSelection by remember {
+        mutableStateOf(
+            context.getSharedPreferences("shraddha_free_provider_routing", android.content.Context.MODE_PRIVATE)
+                .getStringSet("explicit_free_providers", emptySet()).orEmpty().toSet()
+        )
+    }
+    var freeProviderStatus by remember { mutableStateOf<String?>(null) }
     val voiceActionJournal = remember { VoiceToolActionJournal(context) }
     val initialVoiceAction = remember { voiceActionJournal.latestResult() }
     var voiceActionEntry by remember { mutableStateOf(initialVoiceAction.getOrNull()) }
@@ -129,6 +140,12 @@ private fun SettingsScreenContent(
     }
     var screenOcrEnabled by remember { mutableStateOf(context.getSharedPreferences("shraddha_privacy", android.content.Context.MODE_PRIVATE).getBoolean("on_device_screen_ocr", false)) }
     var allowOnlineAi by remember { mutableStateOf(`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            memoryCloudPassword = ""
+        }
+    }
 
     var expandedSettingsGroup by remember { mutableStateOf<String?>(null) }
     var showHomeDesignDialog by remember { mutableStateOf(false) }
@@ -320,6 +337,87 @@ private fun SettingsScreenContent(
                 voiceMemoryError?.let { error ->
                     Text(error, color = colors.error, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                 }
+                Text(
+                    "Firebase backup for conversation recap",
+                    color = colors.textPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 12.dp, top = 10.dp, end = 12.dp)
+                )
+                NovaSettingsRow(
+                    title = "Allow conversation cloud sync",
+                    subtitle = "Separate permission • manual upload/restore only • no background sync",
+                    icon = Icons.Default.Security,
+                    switch = memoryCloudConsent,
+                    onCheckedChange = {
+                        memoryCloudConsent = it
+                        if (!it) memoryCloudPassword = ""
+                    }
+                )
+                if (memoryCloudConsent) {
+                    NovaTextField(
+                        value = memoryCloudEmail,
+                        onValueChange = { memoryCloudEmail = it.take(254) },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        placeholder = "Firebase account email"
+                    )
+                    NovaTextField(
+                        value = memoryCloudPassword,
+                        onValueChange = { memoryCloudPassword = it.take(128) },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        placeholder = "Firebase account password",
+                        secret = true
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        NovaButton(
+                            text = "SYNC",
+                            modifier = Modifier.weight(1f),
+                            enabled = voiceMemoryEnabled && memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
+                            onClick = {
+                                val account = memoryCloudEmail.trim()
+                                val secret = memoryCloudPassword
+                                memoryCloudStatus = "Uploading encrypted conversation recap…"
+                                settingsScope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        PersistentChatMemory.syncToCloud(context.applicationContext, true, account, secret)
+                                    }
+                                    memoryCloudStatus = result.fold(
+                                        { "Conversation recap encrypted and saved to Firebase." },
+                                        { "Sync failed: ${it.localizedMessage ?: "unknown error"}" }
+                                    )
+                                    memoryCloudPassword = ""
+                                }
+                            }
+                        )
+                        NovaButton(
+                            text = "RESTORE",
+                            modifier = Modifier.weight(1f),
+                            type = NovaButtonType.SECONDARY,
+                            enabled = voiceMemoryEnabled && memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
+                            onClick = {
+                                val account = memoryCloudEmail.trim()
+                                val secret = memoryCloudPassword
+                                memoryCloudStatus = "Downloading and decrypting conversation recap…"
+                                settingsScope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        PersistentChatMemory.restoreFromCloud(context.applicationContext, true, account, secret)
+                                    }
+                                    memoryCloudStatus = result.fold(
+                                        { found -> if (found) "Conversation recap restored to encrypted local memory." else "No conversation recap found for this Firebase account." },
+                                        { "Restore failed: ${it.localizedMessage ?: "unknown error"}" }
+                                    )
+                                    memoryCloudPassword = ""
+                                }
+                            }
+                        )
+                    }
+                    memoryCloudStatus?.let {
+                        Text(it, color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                    }
+                }
                 NovaSettingsRow(
                     title = "Chat History",
                     subtitle = "Review saved conversations",
@@ -454,6 +552,53 @@ private fun SettingsScreenContent(
                         android.widget.Toast.makeText(context, "AI provider: $nextProvider", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 )
+                Text(
+                    "Free API failover",
+                    color = colors.textPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp)
+                )
+                Text(
+                    "Select only providers whose free quota you have personally verified. Paid providers are never added automatically.",
+                    color = colors.textSecondary,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+                listOf("GEMINI", "GROQ", "OPENAI", "CLAUDE", "PERPLEXITY").forEach { provider ->
+                    NovaSettingsRow(
+                        title = provider,
+                        subtitle = if (provider in freeProviderSelection) "Eligible for user-approved transient-failure fallback" else "Not selected for free fallback",
+                        switch = provider in freeProviderSelection,
+                        onCheckedChange = { enabled ->
+                            freeProviderSelection = if (enabled) freeProviderSelection + provider else freeProviderSelection - provider
+                            freeProviderStatus = null
+                        }
+                    )
+                }
+                NovaButton(
+                    text = "SAVE FREE PROVIDER SELECTION",
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    onClick = {
+                        runCatching {
+                            `in`.shraddha.ai.future.MainBrainProviderGateway.setFreeFailoverProviders(
+                                context,
+                                freeProviderSelection.toList()
+                            )
+                        }.onSuccess {
+                            freeProviderStatus = if (freeProviderSelection.isEmpty()) {
+                                "Free provider failover is off."
+                            } else {
+                                "Saved: ${freeProviderSelection.sorted().joinToString()}. Only configured selected providers can be used."
+                            }
+                        }.onFailure {
+                            freeProviderStatus = "Could not save provider selection: ${it.localizedMessage}"
+                        }
+                    }
+                )
+                freeProviderStatus?.let {
+                    Text(it, color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                }
                 NovaSettingsRow(
                     title = "Allow Online AI",
                     subtitle = "Off by default. When enabled, cloud AI features may send the content needed for that feature to the configured provider. Provider pricing and quotas vary; this is consent, not a spending cap.",
