@@ -102,9 +102,10 @@ fun DeviceCenterScreen(navController: NavController) {
     var taskSteps by remember { mutableStateOf("") }
     var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
     var workflowProgress by remember { mutableStateOf(WorkflowProgressSnapshot.load(context)) }
-    var recoveryPickerStatus by remember { mutableStateOf("Recovery list अभी request नहीं की गई है।") }
-    var pendingRecoveryActionId by remember { mutableStateOf("") }
-    var pendingRecoveryPeerId by remember { mutableStateOf("") }
+    val recoveryPrefs = remember(context) { context.getSharedPreferences("office_recovery_picker_v1", Context.MODE_PRIVATE) }
+    var recoveryPickerStatus by remember { mutableStateOf(recoveryPrefs.getString("status", "Recovery list अभी request नहीं की गई है।") ?: "Recovery list अभी request नहीं की गई है।") }
+    var pendingRecoveryActionId by remember { mutableStateOf(recoveryPrefs.getString("action_id", "").orEmpty()) }
+    var pendingRecoveryPeerId by remember { mutableStateOf(recoveryPrefs.getString("peer_id", "").orEmpty()) }
 
     DisposableEffect(context) {
         DeviceLinkManager.initialize(context)
@@ -113,9 +114,15 @@ fun DeviceCenterScreen(navController: NavController) {
                 status = message
                 if (message.contains("Secure relay connected", ignoreCase = true) ||
                     message.startsWith("Connected •")) connected = true
-                if (message.startsWith("Disconnected") ||
-                    message.startsWith("Relay error") ||
-                    message.contains("User disconnected", ignoreCase = true)) connected = false
+                if (message.startsWith("Disconnected") || message.startsWith("Relay error") || message.contains("User disconnected", ignoreCase = true)) {
+                    connected = false
+                    if (pendingRecoveryActionId.isNotBlank()) {
+                        recoveryPickerStatus = "Connection टूटने के कारण acknowledgement नहीं मिला। परिणाम अनिश्चित है; Windows PC पर recovery list जाँचें और बिना जाँच request दोबारा न भेजें।"
+                        recoveryPrefs.edit().remove("action_id").remove("peer_id").putString("status", recoveryPickerStatus).apply()
+                        pendingRecoveryActionId = ""
+                        pendingRecoveryPeerId = ""
+                    }
+                }
             }
         }
         DeviceLinkManager.onPeerMessage = { message ->
@@ -204,6 +211,7 @@ fun DeviceCenterScreen(navController: NavController) {
                                 recoveryPickerStatus = if (message.optBoolean("ok", false)) "Windows पर Recovery list खुल गई है। सूची और resume-preview Windows पर ही दिखेंगे; आगे बढ़ने के लिए वहाँ अलग local approval जरूरी है।" else "Windows recovery list नहीं खुली: $detail"
                                 pendingRecoveryActionId = ""
                                 pendingRecoveryPeerId = ""
+                                recoveryPrefs.edit().remove("action_id").remove("peer_id").putString("status", recoveryPickerStatus).apply()
                                 status = recoveryPickerStatus
                             }
                             return@post
@@ -511,12 +519,14 @@ fun DeviceCenterScreen(navController: NavController) {
                                     pendingRecoveryActionId = actionId
                                     pendingRecoveryPeerId = peer.id
                                     recoveryPickerStatus = "Windows PC को सुरक्षित request भेजी जा रही है…"
+                                    recoveryPrefs.edit().putString("action_id", actionId).putString("peer_id", peer.id).putString("status", recoveryPickerStatus).commit()
                                 }
                                 val sent = DeviceLinkManager.sendActionWithId(peer.id, actionId, action)
                                 if (!sent && isRecoveryList) {
                                     pendingRecoveryActionId = ""
                                     pendingRecoveryPeerId = ""
                                     recoveryPickerStatus = "Request भेजने में विफल। Connection और trusted pairing जाँचें।"
+                                    recoveryPrefs.edit().remove("action_id").remove("peer_id").putString("status", recoveryPickerStatus).apply()
                                 }
                                 status = if (sent) {
                                     if (isRecoveryList) "Recovery list request भेजी गई। Windows acknowledgement की प्रतीक्षा है।"
