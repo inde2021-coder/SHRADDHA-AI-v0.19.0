@@ -104,11 +104,6 @@ def _website_navigation_steps(command):
 def parse_android_command_plan(raw, max_steps=5):
     """Parse a bounded sequence of allow-listed Android actions."""
     command = _normalise_command(raw)
-    website_steps = _website_navigation_steps(command)
-    if website_steps is not None:
-        if len(website_steps) > max_steps:
-            raise ValueError(f"A workflow must contain 2-{max_steps} clear steps.")
-        return website_steps
     if not command:
         raise ValueError("Type a command first.")
     if len(command) > 1200:
@@ -118,7 +113,16 @@ def parse_android_command_plan(raw, max_steps=5):
         return [parse_android_command(command)]
     if len(parts) > max_steps or any(not part.strip() for part in parts):
         raise ValueError(f"A workflow must contain 2-{max_steps} clear steps.")
-    actions = [parse_android_command(part.strip()) for part in parts]
+    actions = []
+    for part in parts:
+        segment = part.strip()
+        website_steps = _website_navigation_steps(segment)
+        if website_steps is not None:
+            actions.extend(website_steps)
+        else:
+            actions.append(parse_android_command(segment))
+        if len(actions) > max_steps:
+            raise ValueError(f"A workflow must contain 2-{max_steps} clear steps.")
     replay_sensitive = [
         repr(sorted(action.items()))
         for action in actions
