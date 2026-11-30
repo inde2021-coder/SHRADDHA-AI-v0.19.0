@@ -141,7 +141,7 @@ class IndependentIntentInterpreter : ReasoningProvider {
             containsAny(normalized, "forget", "भूल जाओ", "हटा दो", "विसर") -> IntentKind.FORGET
             containsAny(normalized, "whatsapp", "email", "gmail", "message", "ईमेल", "मेल भेज", "संदेश भेज", "मैसेज भेज", "पाठवा") -> IntentKind.MESSAGE_SEND
             containsAny(normalized, "instagram", "like", "comment", "share", "follow", "पोस्ट करो") -> IntentKind.SOCIAL_ACTION
-            containsAny(normalized, "file", "folder", "document", "फाइल", "फोल्डर", "दस्तावेज") -> IntentKind.FILE_OPERATION
+            containsAny(normalized, "file", "folder", "document", "pdf", "docx", "xlsx", "pptx", "फाइल", "फोल्डर", "दस्तावेज") -> IntentKind.FILE_OPERATION
             containsAny(normalized, "browser", "website", "वेबसाइट", "वेब पेज", "खोलो", "open website", "open github", "open vercel", "visit website") ||
                 normalized.contains("https://") -> IntentKind.BROWSER_TASK
             containsAny(normalized, "windows", "pc", "computer", "कंप्यूटर", "लैपटॉप") -> IntentKind.DEVICE_TASK
