@@ -1666,6 +1666,8 @@ async def run_once(args) -> None:
                     expires_at = payload.get("expiresAt")
                     step_ids = payload.get("stepIds", [])
                     if (not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", workflow_id) or
+                        (action == "LIST_RECOVERABLE" and workflow_id != "list") or
+                        (action != "LIST_RECOVERABLE" and workflow_id == "list") or
                         action not in {"START", "APPROVE", "PAUSE", "RESUME", "STOP", "RECONCILE", "RESUME_AFTER_REVIEW", "INSPECT", "LIST_RECOVERABLE", "RESUME_PREVIEW"} or
                         not isinstance(expires_at, (int, float)) or isinstance(expires_at, bool) or
                         not time.time() * 1000 < expires_at <= time.time() * 1000 + 5 * 60_000 or
