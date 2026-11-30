@@ -67,6 +67,7 @@ import `in`.shraddha.ai.brain.PersistentChatMemory
 import `in`.shraddha.ai.brain.LocalKnowledgeBase
 import `in`.shraddha.ai.brain.LocalKnowledgeDocumentStore
 import `in`.shraddha.ai.brain.LocalKnowledgeAnswer
+import `in`.shraddha.ai.brain.LocalOfflineLlm
 import com.Lia.assistant.voice.ChatReplyResult
 import com.Lia.assistant.voice.ChatTurn
 import com.Lia.assistant.voice.NovaOrbState
@@ -179,10 +180,30 @@ fun ChatScreen(
                 LocalKnowledgeDocumentStore(context.applicationContext).search(trimmed, limit = 8).getOrThrow()
             }.getOrDefault(emptyList())
             val localKnowledgeAnswer = LocalKnowledgeAnswer.build(trimmed, localKnowledgeHits)
-            val result = if (localKnowledgeAnswer != null) {
-                ChatReplyResult.Success(localKnowledgeAnswer.text)
-            } else {
-                `in`.shraddha.ai.future.MainBrainProviderGateway.reply(
+            val offlineModelPrefs = context.getSharedPreferences("shraddha_offline_model", Context.MODE_PRIVATE)
+            val preferLocalModel = offlineModelPrefs.getBoolean("prefer_local_model_in_chat", true)
+            val localModelPath = offlineModelPrefs.getString("active_model_path", "").orEmpty()
+            val hasImportedLocalModel = preferLocalModel && localModelPath.isNotBlank() && java.io.File(localModelPath).isFile
+            val result = when {
+                localKnowledgeAnswer != null -> ChatReplyResult.Success(localKnowledgeAnswer.text)
+                hasImportedLocalModel -> {
+                    // Offline-first: an imported local model is tried before any provider.
+                    // If local inference fails, do not silently upload the same prompt to cloud.
+                    val localPrompt = buildString {
+                        append(boundedInstruction.take(1_400))
+                        append("\\n\\nRecent conversation:\\n")
+                        append(historySnapshot.takeLast(8).joinToString("\\n") { turn ->
+                            (if (turn.isUser) "User: " else "Assistant: ") + turn.text
+                        }.take(4_500))
+                    }.take(6_000)
+                    runCatching {
+                        LocalOfflineLlm.generate(context.applicationContext, localModelPath, localPrompt)
+                    }.fold(
+                        onSuccess = { ChatReplyResult.Success(it) },
+                        onFailure = { ChatReplyResult.Error("Offline model failed. No cloud fallback was attempted: ${it.localizedMessage ?: it.javaClass.simpleName}") }
+                    )
+                }
+                else -> `in`.shraddha.ai.future.MainBrainProviderGateway.reply(
                     context, appState.aiProvider, boundedInstruction, historySnapshot
                 )
             }
