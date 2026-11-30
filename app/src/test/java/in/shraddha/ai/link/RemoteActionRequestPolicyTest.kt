@@ -16,6 +16,20 @@ class RemoteActionRequestPolicyTest {
         assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "open_app", "appName" to "Chrome")))
     }
 
+    @Test fun acceptsOnlyScopedWindowsWorkspaceActions() {
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "workspace_list", "path" to "Downloads")))
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "workspace_read", "path" to "Documents/notes.txt")))
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "workspace_create", "path" to "Documents/new.txt", "content" to "नमस्ते")))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "workspace_read", "path" to "../secret.txt")))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "workspace_create", "path" to "C:/Windows/x.txt", "content" to "x")))
+    }
+
+    @Test fun acceptsOnlyHttpsBrowserWorkspaceTargets() {
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_workspace", "url" to "https://github.com")))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_workspace", "url" to "http://github.com")))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_workspace", "url" to "https://user@github.com")))
+    }
+
     @Test fun rejectsUnsupportedKindsAndUnknownFields() {
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "power", "operation" to "shutdown")))
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "shell", "command" to "whoami")))
