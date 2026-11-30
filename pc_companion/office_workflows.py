@@ -242,7 +242,7 @@ class OfficeWorkflow:
             step: dict[str, Any] = {"op": op}
             source = None
             source_ref = None
-            if op in {"copy", "move", "rename", "pdf_to_text", "pdf_rotate_pages", "pdf_extract_pages", "docx_append", "docx_replace_text", "xlsx_set_cell", "xlsx_append_row", "pptx_add_slide", "pptx_replace_text"}:
+            if op in {"copy", "move", "rename", "pdf_to_text", "pdf_rotate_pages", "pdf_extract_pages", "docx_append", "docx_replace_text", "docx_format_paragraph", "docx_add_table", "xlsx_set_cell", "xlsx_append_row", "xlsx_set_formula", "xlsx_add_sheet", "xlsx_rename_sheet", "xlsx_format_range", "pptx_add_slide", "pptx_replace_text", "pptx_add_text_box", "pptx_add_table", "pptx_set_notes"}:
                 source, source_ref = resolve_preview_source(raw["source"], index)
                 expected = {
                     "pdf_to_text": ".pdf", "pdf_rotate_pages": ".pdf", "pdf_extract_pages": ".pdf",
