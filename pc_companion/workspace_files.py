@@ -30,9 +30,15 @@ _TOKEN_VALUE = re.compile(
 )
 
 
-def _ensure_non_sensitive_path(path):
-    if _SENSITIVE_PATH.search(path.name):
-        raise ValueError("Credential and secret-named files cannot be read or created remotely.")
+def _ensure_non_sensitive_path(path, relative_path):
+    # Check every user-selected component, not only the leaf filename. A
+    # harmless-looking note inside a "passwords" or ".env-backups" directory
+    # can still contain credentials and must not be exposed remotely.
+    raw_parts = [part for part in relative_path.strip().replace("\\\\", "/").split("/") if part]
+    if raw_parts and raw_parts[0].casefold() in {name.casefold() for name in APPROVED_ROOTS}:
+        raw_parts = raw_parts[1:]
+    if any(_SENSITIVE_PATH.search(part) for part in raw_parts):
+        raise ValueError("Credential and secret-named paths cannot be read or created remotely.")
 
 
 def _redact_document_text(raw):
