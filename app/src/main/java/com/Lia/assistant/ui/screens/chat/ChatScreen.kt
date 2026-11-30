@@ -170,6 +170,12 @@ fun ChatScreen(
                 brainPrepared.envelope?.steps?.forEachIndexed { index, step ->
                     appendLine("${index + 1}. [${step.capability}] ${step.instruction} | risk=${step.risk} | approval=${step.approval}")
                 }
+                brainPrepared.decision.response?.takeIf { it.isNotBlank() }?.let {
+                    appendLine("Independent Brain gate result: " + it)
+                }
+                brainPrepared.decision.blockedReason?.takeIf { it.isNotBlank() }?.let {
+                    appendLine("Independent Brain block: " + it)
+                }
                 if (brainPrepared.decision.approvalRequired) {
                     appendLine("This plan contains actions requiring explicit user approval. Do not imply they were executed.")
                 }
