@@ -207,8 +207,10 @@ fun ChatScreen(
                     val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
                     val activeNetwork = connectivity?.activeNetwork
                     val networkCapabilities = activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
-                    val hasInternet = networkCapabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
-                        networkCapabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    val hasInternet = networkCapabilities?.let {
+                        it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                            it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    } == true
                     if (!hasInternet) {
                         ChatReplyResult.Error("You are offline and no matching local knowledge or imported offline model is available. Connect to the internet or import a compatible .litertlm model.")
                     } else {
