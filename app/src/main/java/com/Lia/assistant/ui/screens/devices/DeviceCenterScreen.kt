@@ -77,6 +77,13 @@ private data class IncomingTaskHandoff(
 )
 
 private fun extractWhatsAppCloudMessageId(snapshot: JSONObject): String {
+    val savedIds = snapshot.optJSONArray("whatsapp_message_ids")
+    if (savedIds != null) {
+        for (index in savedIds.length() - 1 downTo 0) {
+            val candidate = savedIds.optString(index)
+            if (candidate.matches(Regex("wamid\\.[A-Za-z0-9._-]{8,200}"))) return candidate
+        }
+    }
     val results = snapshot.optJSONArray("step_results") ?: return ""
     for (index in results.length() - 1 downTo 0) {
         val evidence = results.optJSONObject(index)?.optString("evidence").orEmpty()
