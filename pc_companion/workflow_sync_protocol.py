@@ -17,6 +17,63 @@ VERSION = 1
 MAX_PAYLOAD_BYTES = 64 * 1024
 MAX_ENVELOPE_BYTES = MAX_PAYLOAD_BYTES + 2_048
 
+_ALLOWED_PROGRESS_STATES = {
+    "queued", "running", "completed", "interrupted", "cancelled",
+    "unavailable", "needs_review", "failed",
+}
+
+
+def safe_progress_snapshot(payload: dict[str, Any]) -> dict[str, Any]:
+    """Return a bounded, content-free workflow progress view for local persistence."""
+    if not isinstance(payload, dict):
+        return {}
+    aliases = {
+        "status": ("status",),
+        "completed_steps": ("completed_steps", "completedSteps"),
+        "total_steps": ("total_steps", "totalSteps"),
+        "remaining_steps": ("remaining_steps", "remainingSteps"),
+        "next_step": ("next_step", "nextStep"),
+        "active_step": ("active_step", "activeStep"),
+        "recoverable": ("recoverable",),
+    }
+    snapshot: dict[str, Any] = {}
+    for field, names in aliases.items():
+        value = next((payload[name] for name in names if name in payload), None)
+        if field == "status":
+            if isinstance(value, str) and value in _ALLOWED_PROGRESS_STATES:
+                snapshot[field] = value
+        elif field in {"completed_steps", "total_steps", "remaining_steps", "active_step", "next_step"}:
+            if type(value) is int and 0 <= value <= 30:
+                snapshot[field] = value
+        elif field == "recoverable" and isinstance(value, bool):
+            snapshot[field] = value
+
+    raw_outputs = payload.get("outputs", [])
+    safe_outputs = []
+    if isinstance(raw_outputs, list):
+        for item in raw_outputs[:8]:
+            if not isinstance(item, dict):
+                continue
+            step = item.get("step")
+            if type(step) is not int or not 1 <= step <= 30:
+                continue
+            raw_name = item.get("file_name", item.get("fileName", ""))
+            if not isinstance(raw_name, str):
+                raw_name = ""
+            # Treat both Windows and POSIX separators as separators, regardless
+            # of which platform receives the checkpoint.
+            file_name = raw_name.replace("\\\\", "/").rsplit("/", 1)[-1][:120]
+            operation = item.get("operation", "")
+            if not isinstance(operation, str):
+                operation = ""
+            safe_outputs.append({
+                "step": step,
+                "operation": re.sub(r"[^a-zA-Z0-9_-]", "", operation)[:48],
+                "file_name": file_name,
+            })
+    snapshot["outputs"] = safe_outputs
+    return snapshot
+
 
 class WorkflowSyncEvent(str, Enum):
     PLAN_SNAPSHOT = "PLAN_SNAPSHOT"
