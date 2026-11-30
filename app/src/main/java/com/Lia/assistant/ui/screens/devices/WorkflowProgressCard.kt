@@ -28,7 +28,7 @@ fun WorkflowProgressCard(
     val colors = LocalNovaColors.current
     NovaGlassCard(cornerRadius = 22.dp, elevation = 6.dp) {
         Text("LIVE WORKFLOW", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-        Text(if (relayConnected) "Windows relay connected" else "Relay disconnected • waiting for automatic reconnect",
+        Text(if (relayConnected) "Secure relay connected" else "Relay disconnected • waiting for automatic reconnect",
             color = if (relayConnected) Color(0xFF58D6A5) else Color(0xFFFFB86B), fontSize = 10.sp)
         if (snapshot == null) {
             Text("Windows workflow शुरू होने पर यहाँ live progress, step updates और recovery status दिखाई देंगे。",
@@ -73,12 +73,12 @@ fun WorkflowProgressCard(
         }
         if (snapshot.recoverable && onResume != null) {
             androidx.compose.material3.Button(onClick = onResume, modifier = Modifier.fillMaxWidth()) {
-                Text("Review & Resume on Windows")
+                Text("Prepare Resume Command")
             }
         }
         if (onOpenRecoveryList != null) {
             androidx.compose.material3.OutlinedButton(onClick = onOpenRecoveryList, modifier = Modifier.fillMaxWidth()) {
-                Text("Open Windows Recovery List")
+                Text("Prepare Recovery List Command")
             }
         }
         Text("Updated ${java.text.DateFormat.getTimeInstance().format(java.util.Date(snapshot.updatedAtMillis))}",
