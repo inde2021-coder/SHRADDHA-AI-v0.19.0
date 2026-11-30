@@ -24,6 +24,7 @@ _ALLOWED_EXTENSIONS = {
     ".toml", ".ini", ".log"
 }
 _MAX_FILE_BYTES = 256_000
+_COPYABLE_EXTENSIONS = _ALLOWED_EXTENSIONS | {".pdf", ".docx", ".xlsx", ".pptx"}
 
 
 def _fields(instruction: str) -> dict[str, str]:
@@ -171,10 +172,11 @@ def register_windows_file_adapters(dispatcher: WindowsCapabilityDispatcher, file
         destination = _safe_path(root, fields.get("destination", ""))
         if not source.is_file() or source.is_symlink():
             raise ValueError("Copy source must be a regular file")
-        _text_file(source)
+        if source.suffix.lower() not in _COPYABLE_EXTENSIONS or source.stat().st_size > 100 * 1024 * 1024:
+            raise ValueError("Copy source must be an approved file type no larger than 100 MB")
         if destination.exists():
             raise FileExistsError("Copy destination already exists; overwrite is not supported")
-        if destination.suffix.lower() not in _ALLOWED_EXTENSIONS:
+        if destination.suffix.lower() not in _COPYABLE_EXTENSIONS:
             raise ValueError("Destination extension is not enabled")
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, destination)
@@ -188,10 +190,11 @@ def register_windows_file_adapters(dispatcher: WindowsCapabilityDispatcher, file
         destination = _safe_path(root, fields.get("destination", ""))
         if not source.is_file() or source.is_symlink():
             raise ValueError("Move source must be a regular file")
-        _text_file(source)
+        if source.suffix.lower() not in _COPYABLE_EXTENSIONS or source.stat().st_size > 100 * 1024 * 1024:
+            raise ValueError("Move source must be an approved file type no larger than 100 MB")
         if destination.exists():
             raise FileExistsError("Move destination already exists; overwrite is not supported")
-        if destination.suffix.lower() not in _ALLOWED_EXTENSIONS:
+        if destination.suffix.lower() not in _COPYABLE_EXTENSIONS:
             raise ValueError("Destination extension is not enabled")
         destination.parent.mkdir(parents=True, exist_ok=True)
         os.replace(source, destination)
