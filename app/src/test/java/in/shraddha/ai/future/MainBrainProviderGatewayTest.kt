@@ -6,7 +6,7 @@ import org.junit.Test
 
 class MainBrainProviderGatewayTest {
     @Test fun transientHttpFailuresAllowFreeProviderRotation() {
-        listOf("HTTP 429 rate limit", "HTTP 503 service unavailable", "network timeout", "connection reset", "UnknownHostException", "unable to resolve host").forEach {
+        listOf("HTTP 429 rate limit", "HTTP 503 service unavailable", "network timeout", "connection reset", "connection refused", "SocketTimeoutException", "EOFException", "HTTP 502 bad gateway", "gateway timeout", "UnknownHostException", "unable to resolve host", "temporary failure in name resolution").forEach {
             assertTrue(it, MainBrainProviderGateway.isTransientProviderFailure(it))
         }
     }
@@ -23,6 +23,7 @@ class MainBrainProviderGatewayTest {
             "Monthly API budget blocked this request",
             "quota exhausted",
             "HTTP 429 RESOURCE_EXHAUSTED: exceeded your current quota",
+            "HTTP 429 quota limit reached",
             "insufficient_quota",
             "billing hard limit reached",
             "HTTP 402 payment required"
