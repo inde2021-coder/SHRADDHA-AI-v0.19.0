@@ -89,6 +89,23 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsNone(validate_remote_action({"kind": "open_app", "appName": "..\\evil.exe"}))
         self.assertIsNone(validate_remote_action({"kind": "open_app", "appName": "cmd /c"}))
 
+    def test_workspace_actions_are_scoped_and_bounded(self):
+        self.assertEqual(
+            validate_remote_action({"kind": "workspace_list", "path": "Downloads"}),
+            {"kind": "workspace_list", "path": "Downloads"}
+        )
+        self.assertEqual(
+            validate_remote_action({"kind": "workspace_read", "path": "Documents/notes.txt"}),
+            {"kind": "workspace_read", "path": "Documents/notes.txt"}
+        )
+        self.assertEqual(
+            validate_remote_action({"kind": "workspace_create", "path": "Documents/new.txt", "content": "hello"}),
+            {"kind": "workspace_create", "path": "Documents/new.txt", "content": "hello"}
+        )
+        for path in ("../secret.txt", "C:/Windows/win.ini", "Network/share", "Documents/../outside.txt"):
+            self.assertIsNone(validate_remote_action({"kind": "workspace_read", "path": path}))
+        self.assertIsNone(validate_remote_action({"kind": "workspace_create", "path": "Documents/new.txt", "content": "x" * 128001}))
+
     def test_browser_workspace_requires_public_https_url(self):
         self.assertEqual(
             validate_remote_action({"kind": "browser_workspace", "url": "https://github.com"}),
