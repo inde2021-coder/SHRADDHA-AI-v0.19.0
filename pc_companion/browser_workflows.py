@@ -181,6 +181,7 @@ class BrowserWorkflowJournal:
             "version": 1, "run_id": checkpoint.run_id, "revision": checkpoint.revision,
             "next_step": checkpoint.next_step, "status": checkpoint.status,
             "outputs": outputs, "updated_at": checkpoint.updated_at,
+            "current_url": checkpoint.current_url,
         }
         self.path.parent.mkdir(parents=True, exist_ok=True)
         fd, temp_name = tempfile.mkstemp(prefix=self.path.name + ".", dir=str(self.path.parent))
