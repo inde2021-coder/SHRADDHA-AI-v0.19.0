@@ -1629,6 +1629,8 @@ async def run_once(args) -> None:
                                 )
                                 workflow_status = str(workflow_snapshot.get("status", workflow_status))
                         except Exception as exc:
+                            workflow_id = ""
+                            workflow_snapshot = None
                             workflow_status = "BLOCKED"
                             workflow_note = "Independent Brain handoff rejected: " + str(exc)[:240]
                             print(workflow_note)
