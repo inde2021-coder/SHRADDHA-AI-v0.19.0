@@ -76,8 +76,14 @@ object IndependentReasoningEngine {
         val lower = normalized.lowercase(Locale.ROOT)
         val constraints = extractConstraints(lower)
         val memory = if (sensitive.containsMatchIn(memoryContext)) "" else normalize(memoryContext).take(2_000)
+        val structuredTarget = Regex(
+            "(?im)^\\s*(?:to|recipient|media_id|image_url|url|path|file)\\s*[:=]\\s*([^\\s]+)"
+        ).find(normalized)?.groupValues?.getOrNull(1)?.trim()
         val target = quotedTarget.find(normalized)?.groupValues?.getOrNull(1)?.trim()
+            ?: structuredTarget
             ?: targetAfterTo.find(normalized)?.groupValues?.getOrNull(1)?.trim()
+            ?: Regex("[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}", RegexOption.IGNORE_CASE).find(normalized)?.value
+            ?: Regex("\\+?[1-9][0-9]{7,14}").find(normalized)?.value
             ?: targetAfterVerb.find(normalized)?.let { match ->
                 (match.groupValues.getOrNull(1)?.takeIf { it.isNotBlank() }
                     ?: match.groupValues.getOrNull(2))?.trim()
