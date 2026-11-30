@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -130,6 +131,36 @@ class PersistentChatMemoryConsentInstrumentedTest {
             PersistentChatMemory.setEnabled(context, true)
             assertFalse("A fresh local-memory consent must not restore old cloud prompt consent",
                 PersistentChatMemory.isCloudPromptSharingEnabled(context))
+        } finally {
+            if (previousPayload == null) vaultPrefs.edit().remove("slot_memory").commit()
+            else vaultPrefs.edit().putString("slot_memory", previousPayload).commit()
+            prefs.edit()
+                .putBoolean("remember_conversations", previousConsent)
+                .putBoolean("conversation_memory_clear_pending", previousPending)
+                .putBoolean("share_conversation_memory_with_cloud_ai", previousCloudSharing)
+                .commit()
+        }
+    }
+
+    @Test fun cloudPromptRecapIsUnavailableUntilSeparateConsentAndAfterRevocation() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("nova_prefs", Context.MODE_PRIVATE)
+        val vaultPrefs = context.getSharedPreferences("shraddha_secure_vault", Context.MODE_PRIVATE)
+        val previousConsent = prefs.getBoolean("remember_conversations", false)
+        val previousPending = prefs.getBoolean("conversation_memory_clear_pending", false)
+        val previousCloudSharing = prefs.getBoolean("share_conversation_memory_with_cloud_ai", false)
+        val previousPayload = vaultPrefs.getString("slot_memory", null)
+        try {
+            PersistentChatMemory.setEnabled(context, false)
+            PersistentChatMemory.setEnabled(context, true)
+            assertTrue(PersistentChatMemory.record(context, "User", "approved local recap").isSuccess)
+
+            assertNull(PersistentChatMemory.cloudPromptRecap(context))
+            assertTrue(PersistentChatMemory.setCloudPromptSharingEnabled(context, true))
+            assertEquals("User: approved local recap", PersistentChatMemory.cloudPromptRecap(context))
+
+            assertTrue(PersistentChatMemory.setCloudPromptSharingEnabled(context, false))
+            assertNull(PersistentChatMemory.cloudPromptRecap(context))
         } finally {
             if (previousPayload == null) vaultPrefs.edit().remove("slot_memory").commit()
             else vaultPrefs.edit().putString("slot_memory", previousPayload).commit()
