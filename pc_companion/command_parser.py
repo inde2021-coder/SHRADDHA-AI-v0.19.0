@@ -185,7 +185,7 @@ def parse_android_command(raw):
         return {"kind": "scroll", "amount": -5}
     match = re.match(r"^(?:find (?:a )?file|search for file|file ढूंढो|फ़ाइल ढूंढो|फाइल खोजो|फ़ाइल खोजो)\s+(.+)$", command, re.I)
     if match:
-        name = match.group(1).strip().strip("\"'")
+        name = _clean_file_path(match.group(1))
         if not name or len(name) > 120 or _contains_sensitive_input(name):
             raise ValueError("File search name is invalid or sensitive.")
         return {"kind": "find_file", "name": name}
