@@ -84,16 +84,28 @@ class MainBrain(
             context: Context? = null
         ): Pair<CouncilPlan, ShraddhaIntegrationHub.Session> {
             val council = AgentCouncil.plan(goal, localMemoryContext(context, goal))
-            val actions = council.roles.mapIndexed { index, role ->
-                ShraddhaIntegrationHub.Action(
-                    id = role.name.lowercase().replace(Regex("[^a-z0-9_-]"), "_"),
-                    title = role.responsibility,
-                    dependsOn = if (index == 0) emptySet() else setOf(
-                        council.roles[index - 1].name.lowercase().replace(Regex("[^a-z0-9_-]"), "_")
-                    ),
-                    priority = if (role.name == "Verifier" || role.name == "Critic") 1 else 2,
-                    estimatedMinutes = 10
-                )
+            val localDecision = council.reasoning?.decision
+            val actions = if (localDecision == IndependentDecision.CLARIFY || localDecision == IndependentDecision.REFUSE) {
+                listOf(ShraddhaIntegrationHub.Action(
+                    id = if (localDecision == IndependentDecision.CLARIFY) "clarification_required" else "local_safety_block",
+                    title = council.reasoning?.clarification
+                        ?: "Independent local safety reasoning requires this request to stop.",
+                    dependsOn = emptySet(),
+                    priority = 1,
+                    estimatedMinutes = 1
+                ))
+            } else {
+                council.roles.mapIndexed { index, role ->
+                    ShraddhaIntegrationHub.Action(
+                        id = role.name.lowercase().replace(Regex("[^a-z0-9_-]"), "_"),
+                        title = role.responsibility,
+                        dependsOn = if (index == 0) emptySet() else setOf(
+                            council.roles[index - 1].name.lowercase().replace(Regex("[^a-z0-9_-]"), "_")
+                        ),
+                        priority = if (role.name == "Verifier" || role.name == "Critic") 1 else 2,
+                        estimatedMinutes = 10
+                    )
+                }
             }
             val session = ShraddhaIntegrationHub(context = context).createPlan(
                 workflowId = workflowId,
