@@ -91,5 +91,15 @@ class ReleaseSecurityAuditTests(unittest.TestCase):
             self.assertEqual([], audit_repository(root))
 
 
+    def test_firebase_client_api_key_is_not_misclassified_as_a_private_secret(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self.make_repo(root)
+            config = root / "app/src/main/java/FirebaseConfig.kt"
+            config.parent.mkdir(parents=True)
+            config.write_text('val apiKey = "AIza' + "A" * 35 + '"', encoding="utf-8")
+            self.assertEqual([], audit_repository(root))
+
+
 if __name__ == "__main__":
     unittest.main()
