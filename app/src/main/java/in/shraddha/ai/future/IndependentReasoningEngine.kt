@@ -64,6 +64,7 @@ object IndependentReasoningEngine {
     private val communication = Regex("(?i)\\b(send|message|email|whatsapp|post|publish|comment|share|भेजो|भेजें|संदेश|ईमेल|पोस्ट|शेयर)\\b")
     private val quotedTarget = Regex("""["“](.{1,100}?)[”"]""")
     private val targetAfterTo = Regex("(?i)\\b(?:to|for|on|in|at)\\s+([\\p{L}0-9][\\p{L}0-9 ._@+-]{1,80})")
+    private val targetAfterVerb = Regex("(?i)\\b(?:delete|remove|erase|open|send|pay|download|upload|edit|click|call)\\s+(?:the\\s+)?([\\p{L}0-9][\\p{L}0-9 ._@/+-]{1,100})|(?:हटाओ|मिटाओ|खोलो|भेजो|डिलीट करो)\\s+([\\p{L}0-9][\\p{L}0-9 ._@/+-]{1,100})")
     private val sensitive = Regex("(?i)\\b(password|passcode|otp|one[- ]time code|upi pin|cvv|secret key)\\b|पासवर्ड|ओटीपी|यूपीआई पिन|गुप्त कुंजी")
 
     fun analyze(goal: String, memoryContext: String = ""): IndependentBrainAnalysis {
@@ -75,6 +76,10 @@ object IndependentReasoningEngine {
         val memory = if (sensitive.containsMatchIn(memoryContext)) "" else normalize(memoryContext).take(2_000)
         val target = quotedTarget.find(normalized)?.groupValues?.getOrNull(1)?.trim()
             ?: targetAfterTo.find(normalized)?.groupValues?.getOrNull(1)?.trim()
+            ?: targetAfterVerb.find(normalized)?.let { match ->
+                (match.groupValues.getOrNull(1)?.takeIf { it.isNotBlank() }
+                    ?: match.groupValues.getOrNull(2))?.trim()
+            }
         val detectedIntents = detectIntents(lower)
         val intent = detectedIntents.first()
         val risk = classifyRisk(lower, detectedIntents)
