@@ -2,11 +2,17 @@ package `in`.shraddha.ai.learning
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -137,6 +143,11 @@ class CurriculumLearningActivity : Activity() {
                 "$done / $count श्लोक पूरे"
             ) { showChapter(chapter) })
         }
+        root.addView(sectionTitle("बच्चों के इंटरैक्टिव अभ्यास"))
+        root.addView(actionButton("वर्कशीट बनाएँ", "उम्र और विषय के अनुसार ऑफलाइन प्रश्न") { openWorksheetMaker() })
+        root.addView(actionButton("कहानी से सीखें", "हिंदी कहानी, समझ और चर्चा के प्रश्न") { openStoryLearning() })
+        root.addView(actionButton("वर्चुअल अबेकस", "इकाई और दहाई के मोती जोड़ें/घटाएँ") { openAbacusBoard() })
+        root.addView(actionButton("ड्रॉइंग टीचर", "स्क्रीन पर चित्र बनाएँ और अभ्यास करें") { openDrawingTeacher() })
         root.addView(sectionTitle("अन्य पाठ्यक्रम"))
         TrainingCurriculumInstaller.catalog
             .filterNot { it.id.startsWith("curriculum_gita_chapter_") }
@@ -283,6 +294,165 @@ class CurriculumLearningActivity : Activity() {
             }
             .setNegativeButton("बंद", null)
             .show()
+    }
+
+
+    private fun openWorksheetMaker() {
+        if (learningLocked) return showDailyLimitDialog()
+        val age = EditText(this).apply { hint = "उम्र 3–10"; inputType = InputType.TYPE_CLASS_NUMBER; setText("6") }
+        val topics = arrayOf("गणित", "हिंदी भाषा", "English", "विज्ञान")
+        var topic = 0
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(20, 8, 20, 0)
+            addView(TextView(this@CurriculumLearningActivity).apply { text = "बच्चे की उम्र"; setTextColor(Color.WHITE) })
+            addView(age)
+            addView(android.widget.Spinner(this@CurriculumLearningActivity).apply {
+                adapter = android.widget.ArrayAdapter(this@CurriculumLearningActivity, android.R.layout.simple_spinner_dropdown_item, topics)
+                onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                    override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+                    override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { topic = position }
+                }
+            })
+        }
+        AlertDialog.Builder(this).setTitle("ऑफलाइन वर्कशीट").setView(form)
+            .setNegativeButton("रद्द", null).setPositiveButton("बनाएँ") { _, _ ->
+                val years = age.text.toString().toIntOrNull()
+                if (years == null || years !in 3..10) showMessage("उम्र जाँचें", "उम्र 3 से 10 वर्ष चुनें।")
+                else showGeneratedWorksheet(years, topic)
+            }.show()
+    }
+
+    private fun showGeneratedWorksheet(age: Int, topic: Int) {
+        val level = if (age <= 5) 0 else if (age <= 8) 1 else 2
+        val heading = arrayOf("गणित", "हिंदी भाषा", "English", "विज्ञान")[topic]
+        val sets = arrayOf(
+            arrayOf(
+                arrayOf("1. एक और एक कितने होते हैं?", "2. तीन तक गिनकर दिखाएँ।", "3. दो खिलौनों में एक और जोड़ें तो कितने?"),
+                arrayOf("1. 28 + 15 = ?", "2. 52 − 18 = ?", "3. 347 का विस्तारित रूप लिखें।"),
+                arrayOf("1. 3/4 और 2/4 में कौन बड़ा है?", "2. 12.50 + 3.25 = ?", "3. 48 का 25% कितना है?")
+            ),
+            arrayOf(
+                arrayOf("1. 'माँ' शब्द पहचानें।", "2. 'फल' का नाम बताइए।", "3. अपना पसंदीदा रंग बताइए।"),
+                arrayOf("1. वाक्य में कौन पढ़ता है: सीमा किताब पढ़ती है?", "2. 'पानी' से वाक्य बनाएँ।", "3. 'खुशी' का समानार्थी लिखें।"),
+                arrayOf("1. पसंदीदा त्योहार पर पाँच वाक्य लिखें।", "2. संज्ञा और क्रिया का उदाहरण दें।", "3. मुख्य विचार कैसे पहचानेंगे?")
+            ),
+            arrayOf(
+                arrayOf("1. Name one animal.", "2. Point to something green.", "3. Say hello."),
+                arrayOf("1. Use 'plant' in a sentence.", "2. Plural of 'child'?", "3. Ravi waters a plant. What does Ravi water?"),
+                arrayOf("1. Write about clean water.", "2. Find the adjective: bright sun.", "3. Give a synonym for careful.")
+            ),
+            arrayOf(
+                arrayOf("1. दिन में आसमान में क्या दिखता है?", "2. एक पक्षी का नाम बताइए।", "3. पौधे को पानी कौन देता है?"),
+                arrayOf("1. पौधे को बढ़ने के लिए तीन चीज़ें?", "2. अवलोकन और अनुमान में अंतर?", "3. पानी के चक्र का एक चरण?"),
+                arrayOf("1. निष्पक्ष प्रयोग में एक समय में एक चीज़ क्यों बदलते हैं?", "2. वाष्पीकरण क्या है?", "3. निष्कर्ष की एक सीमा बताइए।")
+            )
+        )
+        val q = sets[topic][level].joinToString("\n\n")
+        val answer = when (topic) {
+            0 -> arrayOf("संकेत: 2; तीन वस्तुएँ; 3.", "43; 34; 300 + 40 + 7.", "3/4; ₹15.75; 12.")[level]
+            1 -> "उत्तर खुले हैं; बच्चे के अपने शब्द और क्षेत्रीय भाषा भी स्वीकार करें।"
+            2 -> "Possible answers: an animal; a green object; hello. Accept appropriate alternatives."
+            else -> "उदाहरण: पानी, हवा, प्रकाश; अवलोकन प्रत्यक्ष तथ्य है, अनुमान संभावित व्याख्या; वाष्पीकरण।"
+        }
+        val body = TextView(this).apply {
+            text = "उम्र: " + age + " वर्ष  •  विषय: " + heading + "\n\n" + q +
+                "\n\nयह अभ्यास है, परीक्षा नहीं। मौखिक, लिखित या इशारे से उत्तर स्वीकार करें।"
+            textSize = 16f; setTextColor(0xFFEAF4FF.toInt()); setPadding(20, 20, 20, 20)
+        }
+        AlertDialog.Builder(this).setTitle(heading + " • अभ्यास पत्र")
+            .setView(ScrollView(this).apply { addView(body) })
+            .setNeutralButton("उत्तर संकेत") { _, _ -> showMessage("उत्तर संकेत", answer) }
+            .setPositiveButton("पूरा", null).show()
+    }
+
+    private fun openStoryLearning() {
+        if (learningLocked) return showDailyLimitDialog()
+        val titles = arrayOf("नीम का नन्हा पौधा", "ईमानदार छोटी चिड़िया", "मिलकर बना सुरक्षित रास्ता")
+        val stories = arrayOf(
+            "मीरा ने देखा कि आँगन का नन्हा पौधा झुक रहा है। उसने दादी को बुलाया। दोनों ने मिट्टी देखी और जरूरत के अनुसार पानी दिया। अगले दिन मीरा ने नई पत्ती देखी।",
+            "एक छोटी चिड़िया को रास्ते में सिक्का मिला। उसने उसे दुकानदार को दिखाया ताकि मालिक को लौटाया जा सके। चिड़िया ने सीखा कि ईमानदारी से भरोसा बढ़ता है।",
+            "बारिश के बाद रास्ते में पानी भर गया। बच्चों ने अकेले पार करने के बजाय बड़े व्यक्ति को बुलाया। सबने मिलकर सुरक्षित रास्ता चुना।"
+        )
+        val qs = arrayOf(
+            "1. पौधा कैसा दिख रहा था?\\n2. मीरा ने किससे मदद ली?\\n3. पौधे की देखभाल कैसे करें?",
+            "1. चिड़िया को क्या मिला?\\n2. उसने दुकानदार को क्यों बताया?\\n3. ईमानदारी का उदाहरण दें।",
+            "1. रास्ते में क्या हुआ?\\n2. बच्चों ने बड़े व्यक्ति को क्यों बुलाया?\\n3. सुरक्षित निर्णय का उदाहरण दें।"
+        )
+        AlertDialog.Builder(this).setTitle("कहानी चुनें").setItems(titles) { _, i ->
+            val body = TextView(this).apply {
+                text = stories[i] + "\n\nसोचें और बताइए\n" + qs[i] +
+                    "\n\nकोई एक सही उत्तर जरूरी नहीं। बच्चे को अपने शब्दों में जवाब देने दें।"
+                textSize = 16f; setTextColor(0xFFEAF4FF.toInt()); setPadding(20, 20, 20, 20)
+            }
+            AlertDialog.Builder(this).setTitle(titles[i])
+                .setView(ScrollView(this).apply { addView(body) })
+                .setPositiveButton("अच्छा लगा", null).show()
+        }.setNegativeButton("बंद", null).show()
+    }
+
+    private fun openAbacusBoard() {
+        if (learningLocked) return showDailyLimitDialog()
+        var tens = 0; var ones = 0
+        val display = TextView(this).apply { textSize = 28f; gravity = Gravity.CENTER; setTextColor(0xFF77DDE8.toInt()); setPadding(12, 20, 12, 20) }
+        val detail = TextView(this).apply { textSize = 15f; gravity = Gravity.CENTER; setTextColor(0xFFEAF4FF.toInt()); setPadding(8, 8, 8, 12) }
+        fun refresh() {
+            display.text = "संख्या: " + (tens * 10 + ones)
+            detail.text = "दहाई: " + "●".repeat(tens) + " (" + tens + ")\\nइकाई: " + "●".repeat(ones) + " (" + ones + ")"
+        }
+        fun row(label: String, change: (Int) -> Unit) = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            addView(TextView(this@CurriculumLearningActivity).apply { text = label; setTextColor(Color.WHITE) },
+                LinearLayout.LayoutParams(0, -2, 1f))
+            addView(Button(this@CurriculumLearningActivity).apply { text = "−"; setOnClickListener { change(-1); refresh() } })
+            addView(Button(this@CurriculumLearningActivity).apply { text = "+"; setOnClickListener { change(1); refresh() } })
+        }
+        val board = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(20, 8, 20, 8)
+            addView(display); addView(detail)
+            addView(row("दहाई के मोती") { tens = (tens + it).coerceIn(0, 9) })
+            addView(row("इकाई के मोती") { ones = (ones + it).coerceIn(0, 9) })
+            addView(Button(this@CurriculumLearningActivity).apply { text = "रीसेट"; setOnClickListener { tens = 0; ones = 0; refresh() } })
+        }
+        refresh()
+        AlertDialog.Builder(this).setTitle("वर्चुअल अबेकस • 0–99").setView(board).setPositiveButton("बंद", null).show()
+    }
+
+    private fun openDrawingTeacher() {
+        if (learningLocked) return showDailyLimitDialog()
+        val prompt = TextView(this).apply {
+            text = "आज का चित्र: एक पौधा बनाएँ।\\n1. मिट्टी की रेखा बनाएँ।\\n2. तना और पत्तियाँ जोड़ें।\\n3. फूल या फल अपनी कल्पना से बनाएँ।\\n\\nकोई एक सही चित्र नहीं।"
+            textSize = 15f; setTextColor(0xFFEAF4FF.toInt()); setPadding(12, 12, 12, 12)
+        }
+        val pad = LearningDrawingPad()
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; addView(prompt)
+            addView(pad, LinearLayout.LayoutParams(-1, 480))
+            addView(Button(this@CurriculumLearningActivity).apply { text = "चित्र साफ़ करें"; setOnClickListener { pad.clearDrawing() } })
+        }
+        AlertDialog.Builder(this).setTitle("ड्रॉइंग टीचर")
+            .setView(ScrollView(this).apply { addView(controls) }).setPositiveButton("पूरा", null).show()
+    }
+
+    private inner class LearningDrawingPad : View(this@CurriculumLearningActivity) {
+        private val strokes = mutableListOf<Path>()
+        private var current = Path()
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF38C8D4.toInt(); style = Paint.Style.STROKE; strokeWidth = 7f
+            strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+        }
+        init { setBackgroundColor(0xFF102131.toInt()) }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas); strokes.forEach { canvas.drawPath(it, paint) }; canvas.drawPath(current, paint)
+        }
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> { current = Path().apply { moveTo(event.x, event.y) }; invalidate(); return true }
+                MotionEvent.ACTION_MOVE -> { current.lineTo(event.x, event.y); invalidate(); return true }
+                MotionEvent.ACTION_UP -> { current.lineTo(event.x, event.y); strokes.add(current); current = Path(); invalidate(); return true }
+            }
+            return true
+        }
+        fun clearDrawing() { strokes.clear(); current.reset(); invalidate() }
     }
 
     private fun openGuardianControls() {
