@@ -32,6 +32,20 @@ class UnifiedCommandIntentRouterTest {
         assertFalse(noAction.needsClarification)
     }
 
+    @Test fun routesGmailAndOutlookAsEmailServices() {
+        assertEquals(
+            UnifiedCommandDomain.EMAIL,
+            UnifiedCommandIntentRouter.classify("Gmail से Alex को report भेजो").domain
+        )
+        assertEquals(
+            UnifiedCommandDomain.EMAIL,
+            UnifiedCommandIntentRouter.classify("Outlook email send करो").domain
+        )
+        assertTrue(
+            UnifiedCommandIntentRouter.hasConflictingDestinations("WhatsApp और Gmail दोनों पर भेजो")
+        )
+    }
+
     @Test fun explicitAppDomainWinsOverGenericPhoneChannel() {
         val result = UnifiedCommandIntentRouter.classify("call on WhatsApp")
         assertEquals(UnifiedCommandDomain.WHATSAPP, result.domain)
