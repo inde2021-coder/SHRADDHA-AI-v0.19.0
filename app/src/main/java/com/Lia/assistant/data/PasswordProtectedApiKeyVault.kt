@@ -65,8 +65,8 @@ object PasswordProtectedApiKeyVault {
         validatePassword(password)
         val salt = ByteArray(16).also(random::nextBytes)
         val key = derive(password, salt)
+        val encryptedCheck = encrypt(key, CHECK_TEXT.toByteArray(Charsets.UTF_8), "vault-check")
         try {
-            val encryptedCheck = encrypt(key, CHECK_TEXT.toByteArray(Charsets.UTF_8), "vault-check")
             check(prefs(context).edit()
                 .putString(SALT, encode(salt))
                 .putString(CHECK, encode(encryptedCheck.first))
@@ -74,6 +74,8 @@ object PasswordProtectedApiKeyVault {
                 .commit()) { "Could not create the API-key vault." }
             sessionKey = key.copyOf()
         } finally {
+            encryptedCheck.first.fill(0)
+            encryptedCheck.second.fill(0)
             key.fill(0)
             salt.fill(0)
         }
@@ -94,7 +96,14 @@ object PasswordProtectedApiKeyVault {
             return false
         }
         return try {
-            val clear = decrypt(key, decode(checkText), decode(ivText), "vault-check")
+            val encrypted = decode(checkText)
+            val iv = decode(ivText)
+            val clear = try {
+                decrypt(key, encrypted, iv, "vault-check")
+            } finally {
+                encrypted.fill(0)
+                iv.fill(0)
+            }
             try {
                 if (!MessageDigest.isEqual(clear, CHECK_TEXT.toByteArray(Charsets.UTF_8))) return false
                 sessionKey?.fill(0)
@@ -192,7 +201,14 @@ object PasswordProtectedApiKeyVault {
         require(!cipherText.isNullOrBlank() && !ivText.isNullOrBlank()) {
             "Saved $id key metadata is incomplete; existing data was preserved."
         }
-        val clear = decrypt(key, decode(cipherText), decode(ivText), id)
+        val encrypted = decode(cipherText)
+        val iv = decode(ivText)
+        val clear = try {
+            decrypt(key, encrypted, iv, id)
+        } finally {
+            encrypted.fill(0)
+            iv.fill(0)
+        }
         return try {
             String(clear, Charsets.UTF_8)
         } finally {
@@ -213,28 +229,45 @@ object PasswordProtectedApiKeyVault {
             val providers = store.all.keys.filter { it.startsWith("key_") }
                 .map { it.removePrefix("key_") }
             providers.forEach { id ->
-                val cipherText = store.getString("key_$id", null) ?: return@forEach
-                val ivText = store.getString("iv_$id", null) ?: error("Incomplete key record: $id")
-                val clear = decrypt(oldKey, decode(cipherText), decode(ivText), id)
+                val cipherText = store.getString("key_$id", null)
+                val ivText = store.getString("iv_$id", null)
+                if (cipherText == null && ivText == null) return@forEach
+                require(!cipherText.isNullOrBlank() && !ivText.isNullOrBlank()) {
+                    "Incomplete encrypted key record: $id"
+                }
+                val encrypted = decode(cipherText)
+                val iv = decode(ivText)
+                val clear = try {
+                    decrypt(oldKey, encrypted, iv, id)
+                } finally {
+                    encrypted.fill(0)
+                    iv.fill(0)
+                }
                 try {
-                    val encrypted = encrypt(newKey, clear, id)
-                    editor.putString("key_$id", encode(encrypted.first))
-                        .putString("iv_$id", encode(encrypted.second))
-                    encrypted.first.fill(0)
-                    encrypted.second.fill(0)
+                    val replacement = encrypt(newKey, clear, id)
+                    try {
+                        editor.putString("key_$id", encode(replacement.first))
+                            .putString("iv_$id", encode(replacement.second))
+                    } finally {
+                        replacement.first.fill(0)
+                        replacement.second.fill(0)
+                    }
                 } finally {
                     clear.fill(0)
                 }
             }
             val checkRecord = encrypt(newKey, CHECK_TEXT.toByteArray(Charsets.UTF_8), "vault-check")
-            editor.putString(SALT, encode(newSalt))
-                .putString(CHECK, encode(checkRecord.first))
-                .putString(CHECK_IV, encode(checkRecord.second))
-            check(editor.commit()) { "Could not update the vault password." }
-            sessionKey?.fill(0)
-            sessionKey = newKey.copyOf()
-            checkRecord.first.fill(0)
-            checkRecord.second.fill(0)
+            try {
+                editor.putString(SALT, encode(newSalt))
+                    .putString(CHECK, encode(checkRecord.first))
+                    .putString(CHECK_IV, encode(checkRecord.second))
+                check(editor.commit()) { "Could not update the vault password." }
+                sessionKey?.fill(0)
+                sessionKey = newKey.copyOf()
+            } finally {
+                checkRecord.first.fill(0)
+                checkRecord.second.fill(0)
+            }
         } finally {
             oldKey.fill(0)
             newKey.fill(0)
