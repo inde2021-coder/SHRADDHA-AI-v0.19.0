@@ -840,6 +840,28 @@ test('Office workflow results remain correlated until Android receipt acknowledg
     const [ack] = await ackPromise;
     assert.equal(JSON.parse(ack.toString()).messageKind, 'remote_action_result_ack');
 
+    const resumeActionId = 'office_resume_action_12345';
+    const resumeActionPromise = waitType(memberSocket, 'e2e_message');
+    ownerSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: member.deviceId, messageKind: 'remote_action',
+      actionId: resumeActionId, actionKind: 'office_workflow_resume', nonce, ciphertext
+    }));
+    await resumeActionPromise;
+    const resumeResultPromise = waitType(ownerSocket, 'e2e_message');
+    memberSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: owner.deviceId, messageKind: 'remote_action_result',
+      actionId: resumeActionId, actionKind: 'office_workflow_resume', nonce, ciphertext
+    }));
+    const [resumeResult] = await resumeResultPromise;
+    assert.equal(JSON.parse(resumeResult.toString()).actionId, resumeActionId);
+    const resumeAckPromise = waitType(memberSocket, 'e2e_message');
+    ownerSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: member.deviceId, messageKind: 'remote_action_result_ack',
+      actionId: resumeActionId, actionKind: 'office_workflow_resume', nonce, ciphertext
+    }));
+    const [resumeAck] = await resumeAckPromise;
+    assert.equal(JSON.parse(resumeAck.toString()).actionKind, 'office_workflow_resume');
+
     const rejectedReplay = nextWsMessage(ownerSocket, data => {
       try { return JSON.parse(data.toString()).type === 'e2e_message'; } catch { return false; }
     }, 300);
