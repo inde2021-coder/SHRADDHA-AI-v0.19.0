@@ -25,7 +25,7 @@ object ConversationMemory {
     private const val IV = "history_iv"
     private const val KEY_ALIAS = "shraddha_voice_history_aes_v1"
     private val sensitiveContent = Regex(
-        """(?i)\b(password|passcode|pass word|otp|one[- ]time (?:code|password)|pin|cvv|cvc|card number|account number|upi pin|bank|payment|upi|account|card|wallet)\b|पासवर्ड|पासकोड|ओटीपी|ओ टी पी|पिन|सीवीवी|गुप्त कोड|सत्यापन कोड|सुरक्षा कोड|बैंक|बँक|भुगतान|पेमेंट|भरणा|यूपीआई|खाता|खाते|कार्ड|वॉलेट"""
+        """(?i)\b(password|passcode|pass word|otp|one[- ]time (?:code|password)|pin|cvv|cvc|security code|verification code|secret key|recovery phrase|seed phrase|private key|api key|access token|bearer token|card number|account number|upi pin|bank|payment|upi|account|card|wallet)\b|पासवर्ड|पासकोड|ओटीपी|ओ टी पी|पिन|सीवीवी|गुप्त कोड|सत्यापन कोड|सुरक्षा कोड|बैंक|बँक|भुगतान|पेमेंट|भरणा|यूपीआई|खाता|खाते|कार्ड|वॉलेट"""
     )
     private val longNumber = Regex("(?<!\\d)\\d{4,20}(?!\\d)")
     private val turns = mutableListOf<MemoryTurn>()
