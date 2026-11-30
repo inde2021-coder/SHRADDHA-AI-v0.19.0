@@ -1,6 +1,7 @@
 """Safe open-file/open-folder helpers restricted to standard user folders."""
 import os
 import re
+import hashlib
 from pathlib import Path
 
 APPROVED_ROOTS = ("Documents", "Downloads", "Desktop")
@@ -177,23 +178,39 @@ def copy_or_move_user_file(source, destination, move=False, home=None):
 
     created = False
     try:
+        source_digest = hashlib.sha256()
         with source_path.open("rb") as src:
             before = os.fstat(src.fileno())
             with target.open("xb") as dst:
                 created = True
-                shutil.copyfileobj(src, dst, length=1024 * 1024)
+                while True:
+                    chunk = src.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    source_digest.update(chunk)
+                    dst.write(chunk)
                 dst.flush()
                 os.fsync(dst.fileno())
             after = os.fstat(src.fileno())
         target_stat = target.stat()
+        target_digest = hashlib.sha256()
+        with target.open("rb") as copied:
+            for chunk in iter(lambda: copied.read(1024 * 1024), b""):
+                target_digest.update(chunk)
         if (before.st_size != after.st_size or before.st_mtime_ns != after.st_mtime_ns or
-                before.st_size != target_stat.st_size):
-            raise OSError("Source changed during transfer or copied file verification failed.")
+                before.st_ino != after.st_ino or before.st_size != target_stat.st_size or
+                source_digest.digest() != target_digest.digest()):
+            raise OSError("Source changed during transfer or copied file SHA-256 verification failed.")
         if move:
-            # Re-check that the source path still names the opened file before unlinking it.
+            # Re-check that the source path still names the exact bytes copied before unlinking it.
             current = source_path.stat()
-            if (current.st_ino, current.st_size, current.st_mtime_ns) != (
-                    after.st_ino, after.st_size, after.st_mtime_ns):
+            current_digest = hashlib.sha256()
+            with source_path.open("rb") as current_source:
+                for chunk in iter(lambda: current_source.read(1024 * 1024), b""):
+                    current_digest.update(chunk)
+            if ((current.st_ino, current.st_size, current.st_mtime_ns) !=
+                    (after.st_ino, after.st_size, after.st_mtime_ns) or
+                    current_digest.digest() != source_digest.digest()):
                 raise OSError("Source changed before move could be finalized.")
             source_path.unlink()
         return ("Moved " if move else "Copied ") + source_path.name + " to " + dest_root + "/" + "/".join(dest_parts)
