@@ -28,6 +28,15 @@ test('bounded JSON reader rejects declared oversized bodies before buffering', a
   );
 });
 
+test('bounded JSON reader rejects null, arrays and scalar JSON values', async () => {
+  for (const value of ['null', '[]', '"text"', '42', 'true']) {
+    await assert.rejects(
+      () => readJsonBody(request([Buffer.from(value)]), 32),
+      error => error.statusCode === 400 && /JSON object/i.test(error.message)
+    );
+  }
+});
+
 test('bounded JSON reader reports malformed JSON', async () => {
   await assert.rejects(
     () => readJsonBody(request([Buffer.from('{broken}')]), 32),
