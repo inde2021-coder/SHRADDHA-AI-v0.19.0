@@ -69,6 +69,14 @@ class GeneralBrowserWindow:
         self.output.insert("end", str(value)[:18000])
         self.output.configure(state="disabled")
 
+    def _guard_request(self, route, request):
+        try:
+            validate_page_url(request.url)
+        except Exception:
+            route.abort()
+            return
+        route.continue_()
+
     def open_page(self, show_errors=True):
         try:
             target = self.url.get().strip()
@@ -83,6 +91,9 @@ class GeneralBrowserWindow:
                     user_data_dir=str(profile), channel="msedge", headless=False,
                     args=["--disable-features=msEdgeSidebarV2"]
                 )
+                # Validate every navigation/resource request, including redirects,
+                # so a public page cannot redirect the browser into a private LAN.
+                self.context.route("**/*", self._guard_request)
                 self.page = self.context.pages[0] if self.context.pages else self.context.new_page()
             self.page.goto(target, wait_until="domcontentloaded", timeout=45000)
             validate_page_url(self.page.url)
