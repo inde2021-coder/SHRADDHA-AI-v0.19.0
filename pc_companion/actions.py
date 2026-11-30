@@ -220,10 +220,11 @@ def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=N
         if kind == "key_press":
             pyautogui.hotkey(*action["chord"].split("+"))
             return True, "Keyboard shortcut " + action["chord"] + " completed."
-        if kind == "type":
+        if kind in {"type", "key_press"}:
             unsafe_focus = focus_guard() if focus_guard else focused_control_is_sensitive()
             if unsafe_focus:
-                return False, "Typing blocked: the focused control is sensitive or could not be verified as safe."
+                return False, "Keyboard input blocked: the focused control is sensitive or could not be verified as safe."
+        if kind == "type":
             return True, paste_text_preserving_clipboard(action["text"], pyautogui, clipboard)
         if kind == "open_app":
             return (True, "Application shortcut opened.") if open_shortcut(action["appName"]) else (False, "No matching Start Menu shortcut found.")
