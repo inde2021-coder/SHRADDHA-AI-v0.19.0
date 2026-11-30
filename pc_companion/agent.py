@@ -466,6 +466,7 @@ class PcCompanionApp:
     def _on_open(self, _ws):
         self.reconnect_attempts = 0
         self.events.put(("opened", None))
+        self._flush_office_result_outbox()
 
     def _on_message(self, _ws, message):
         if isinstance(message, (bytes, bytearray)):
@@ -722,6 +723,7 @@ class PcCompanionApp:
                     trusted = False
             if trusted:
                 self.status_var.set("Peer fingerprint confirmed. Mutual trust: READY")
+                self._flush_office_result_outbox(peer_id)
             elif state and state["fingerprint"] == msg.get("fingerprint"):
                 self.status_var.set("Peer fingerprint confirmed; waiting for local confirmation.")
             else:
