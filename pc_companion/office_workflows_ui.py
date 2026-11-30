@@ -17,6 +17,9 @@ class OfficeWorkflowWindow:
         self.engine = OfficeWorkflow()
         self.pending_id = None
         self._build()
+        if isinstance(initial_plan, list):
+            self.plan.delete("1.0", "end")
+            self.plan.insert("1.0", json.dumps(initial_plan, ensure_ascii=False, indent=2))
         self.window.protocol("WM_DELETE_WINDOW", self.close)
 
     def _build(self):
