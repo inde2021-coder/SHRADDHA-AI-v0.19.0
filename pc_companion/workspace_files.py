@@ -4,6 +4,7 @@ Operations are restricted to Documents, Downloads and Desktop. No shell,
 arbitrary paths, deletion, overwrite, or automatic upload is supported.
 """
 from pathlib import Path
+import hashlib
 import re
 
 try:
@@ -131,11 +132,28 @@ def create_text_document(relative_path, content, home=None):
         raise ValueError("Only TXT, Markdown, CSV, JSON, LOG and INI files can be created.")
     if not isinstance(content, str) or len(content.encode("utf-8")) > MAX_WRITE_BYTES:
         raise ValueError("Document content exceeds the 128 KB limit.")
+    if _SENSITIVE_LINE.search(content) or _TOKEN_VALUE.search(content):
+        raise ValueError("Credential-like or sensitive content cannot be written through the remote workspace.")
     if path.exists():
         raise FileExistsError("The file already exists; overwrite is disabled.")
     if not path.parent.is_dir():
         raise FileNotFoundError("The destination folder must already exist.")
+    encoded = content.encode("utf-8")
+    expected_digest = hashlib.sha256(encoded).hexdigest()
     with path.open("x", encoding="utf-8", newline="") as handle:
         handle.write(content)
         handle.flush()
-    return {"created": True, "name": path.name, "bytes": path.stat().st_size}
+    observed = path.read_bytes()
+    if observed != encoded or hashlib.sha256(observed).hexdigest() != expected_digest:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        raise OSError("Created document failed exact content read-back verification.")
+    return {
+        "created": True,
+        "name": path.name,
+        "bytes": len(observed),
+        "sha256": expected_digest,
+        "verified": True,
+    }
