@@ -71,4 +71,11 @@ class IndependentReasoningEngineTest {
         assertEquals("Rahul Patel", fullName.target)
     }
 
+    @Test fun messagingChannelIsNotMistakenForARecipient() {
+        val result = IndependentReasoningEngine.analyze("Send a WhatsApp message on WhatsApp")
+        assertEquals(IndependentIntent.COMMUNICATION, result.intent)
+        assertNull(result.target)
+        assertEquals(IndependentDecision.CLARIFY, result.decision)
+    }
+
 }
