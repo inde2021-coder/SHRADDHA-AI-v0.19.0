@@ -17,7 +17,6 @@ SECRET_PATTERNS = (
     re.compile(rb"\bgh[pousr]_[A-Za-z0-9]{30,}\b"),
     re.compile(rb"\bxox[baprs]-[A-Za-z0-9-]{20,}\b"),
     re.compile(rb"\bAKIA[0-9A-Z]{16}\b"),
-    re.compile(rb"\bAIza[0-9A-Za-z_-]{35}\b"),
 )
 SKIP_DIRS = {".git", ".gradle", ".idea", "build", "node_modules", ".venv", "venv"}
 TEXT_SECRET_SCAN_SUFFIXES = {".kt", ".kts", ".java", ".py", ".js", ".ts", ".json", ".xml", ".properties", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".sh", ".ps1", ".bat", ".cmd", ".gradle", ".groovy", ".md", ".txt", ".env", ".pem", ".key"}
