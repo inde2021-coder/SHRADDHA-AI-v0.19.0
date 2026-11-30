@@ -106,6 +106,8 @@ fun DeviceCenterScreen(navController: NavController) {
     var activeBrainWorkflowId by remember { mutableStateOf("") }
     var activeBrainWorkflowPeerId by remember { mutableStateOf("") }
     var workflowProgress by remember { mutableStateOf("अभी कोई Windows workflow snapshot उपलब्ध नहीं है।") }
+    var workflowPendingApprovalIds by remember { mutableStateOf(emptyList<String>()) }
+    var workflowReviewStepIds by remember { mutableStateOf(emptyList<String>()) }
     var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
 
     DisposableEffect(context) {
@@ -180,7 +182,13 @@ fun DeviceCenterScreen(navController: NavController) {
                         activeBrainWorkflowPeerId = message.optString("fromDeviceId").take(80)
                         message.optJSONObject("workflowSnapshot")?.let { snapshot ->
                             val ready = snapshot.optJSONObject("ready_step")?.optString("id").orEmpty()
-                            workflowProgress = "Windows: ${snapshot.optString("status")} • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${snapshot.optJSONArray("pending_approval")?.length() ?: 0} • blocked: ${snapshot.optJSONArray("blocked_steps")?.length() ?: 0}"
+                            workflowPendingApprovalIds = snapshot.optJSONArray("pending_approval")?.let { array ->
+                                (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
+                            } ?: emptyList()
+                            workflowReviewStepIds = snapshot.optJSONArray("review_steps")?.let { array ->
+                                (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
+                            } ?: emptyList()
+                            workflowProgress = "Windows: ${snapshot.optString("status")} • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${workflowPendingApprovalIds.size} • recovery steps: ${workflowReviewStepIds.size}"
                         }
                         status = if (message.optBoolean("accepted")) {
                             "Paired device ने task handoff स्वीकार किया: " + message.optString("note").take(300) +
@@ -192,7 +200,13 @@ fun DeviceCenterScreen(navController: NavController) {
                     "brain_workflow_control_response" -> {
                         message.optJSONObject("result")?.let { snapshot ->
                             val ready = snapshot.optJSONObject("ready_step")?.optString("id").orEmpty()
-                            workflowProgress = "Windows: ${snapshot.optString("status", message.optString("status"))} • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${snapshot.optJSONArray("pending_approval")?.length() ?: 0} • blocked: ${snapshot.optJSONArray("blocked_steps")?.length() ?: 0}"
+                            workflowPendingApprovalIds = snapshot.optJSONArray("pending_approval")?.let { array ->
+                                (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
+                            } ?: emptyList()
+                            workflowReviewStepIds = snapshot.optJSONArray("review_steps")?.let { array ->
+                                (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
+                            } ?: emptyList()
+                            workflowProgress = "Windows: ${snapshot.optString("status", message.optString("status"))} • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${workflowPendingApprovalIds.size} • recovery steps: ${workflowReviewStepIds.size}"
                         }
                         status = "Windows workflow " + message.optString("action") + ": " +
                             message.optString("status") + " • " + message.optString("message", "").take(300)
@@ -505,6 +519,17 @@ fun DeviceCenterScreen(navController: NavController) {
                     Text(workflowProgress, color = colors.textSecondary, fontSize = 10.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         NovaButton(
+                            text = "Approve",
+                            onClick = {
+                                val sent = DeviceLinkManager.sendIndependentBrainControl(
+                                    peer.id, activeBrainWorkflowId, "APPROVE", workflowPendingApprovalIds
+                                )
+                                status = if (sent) "Windows पर exact pending steps की approval भेजी गई।" else "Approval request नहीं भेजी गई।"
+                            },
+                            enabled = connected && peer.online && peerTrusted && workflowPendingApprovalIds.isNotEmpty(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        NovaButton(
                             text = "Pause",
                             onClick = {
                                 val sent = DeviceLinkManager.sendIndependentBrainControl(peer.id, activeBrainWorkflowId, "PAUSE")
@@ -531,6 +556,32 @@ fun DeviceCenterScreen(navController: NavController) {
                             enabled = connected && peer.online && peerTrusted,
                             modifier = Modifier.weight(1f)
                         )
+                    }
+                    if (workflowReviewStepIds.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            NovaButton(
+                                text = "Reconcile",
+                                onClick = {
+                                    val sent = DeviceLinkManager.sendIndependentBrainControl(
+                                        peer.id, activeBrainWorkflowId, "RECONCILE", listOf(workflowReviewStepIds.first())
+                                    )
+                                    status = if (sent) "Windows पर local evidence-based recovery अनुरोध भेजा गया।" else "Recovery request नहीं भेजी गई।"
+                                },
+                                enabled = connected && peer.online && peerTrusted,
+                                modifier = Modifier.weight(1f)
+                            )
+                            NovaButton(
+                                text = "Continue",
+                                onClick = {
+                                    val sent = DeviceLinkManager.sendIndependentBrainControl(
+                                        peer.id, activeBrainWorkflowId, "RESUME_AFTER_REVIEW"
+                                    )
+                                    status = if (sent) "Windows पर reviewed workflow resume अनुरोध भेजा गया।" else "Resume request नहीं भेजी गई।"
+                                },
+                                enabled = connected && peer.online && peerTrusted,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
                 Text("OFFLINE TRANSLATION • WINDOWS PC", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
