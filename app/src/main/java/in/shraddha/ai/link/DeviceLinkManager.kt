@@ -1040,8 +1040,7 @@ object DeviceLinkManager {
         if (targetDeviceId.isBlank() || workflowId.isBlank() || workflowId.length > 80 || action !in allowed) return false
         if (exactStepIds.size > 100 || exactStepIds.any { it.isBlank() || it.length > 80 }) return false
         if (action == "APPROVE" && exactStepIds.isEmpty()) return false
-        if (action == "RECONCILE" && (exactStepIds.size != 1 || observedCompleted == null ||
-                evidence.isNullOrBlank() || evidence.length > 2_000)) return false
+        if (action == "RECONCILE" && exactStepIds.size != 1) return false
         val payload = JSONObject()
             .put("workflowId", workflowId)
             .put("action", action)
