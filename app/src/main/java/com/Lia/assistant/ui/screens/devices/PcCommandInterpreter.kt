@@ -213,8 +213,8 @@ object PcCommandInterpreter {
                 require(label.length <= 100 && value.length <= 2000) { "Field label या value बहुत लंबा है।" }
                 JSONObject().put("kind", "browser_fill").put("label", label).put("value", value)
             }
-            Regex("^(?:extract|find|निकालो|खोजकर निकालो)\\s+(price|date|contact|links|headings)(?:\\s+(?:from|on)\\s+(?:this\\s+)?page)?$", RegexOption.IGNORE_CASE).find(command) != null -> {
-                val topic = Regex("^(?:extract|find|निकालो|खोजकर निकालो)\\s+(price|date|contact|links|headings)(?:\\s+(?:from|on)\\s+(?:this\\s+)?page)?$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1].lowercase()
+            Regex("^(?:extract|find|निकालो|खोजकर निकालो)\\s+(price|date|contact|links|headings|summary)(?:\\s+(?:from|on)\\s+(?:this\\s+)?page)?$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val topic = Regex("^(?:extract|find|निकालो|खोजकर निकालो)\\s+(price|date|contact|links|headings|summary)(?:\\s+(?:from|on)\\s+(?:this\\s+)?page)?$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1].lowercase()
                 JSONObject().put("kind", "browser_extract").put("topics", org.json.JSONArray().put(topic))
             }
             lower in setOf("extract page details", "पेज से जानकारी निकालो", "इस पेज से कीमत तारीख और संपर्क निकालो") ->
