@@ -43,6 +43,10 @@ class MainBrain(
     )
 
     companion object {
+        /** Local-only analysis entry point; does not call a provider or perform external actions. */
+        fun analyzeLocally(goal: String): IndependentBrainAnalysis =
+            IndependentReasoningEngine.analyze(goal)
+
         /** Shared voice/text planning entry point; the resulting plan is still non-executable. */
         fun createCouncilPlan(
             goal: String,
