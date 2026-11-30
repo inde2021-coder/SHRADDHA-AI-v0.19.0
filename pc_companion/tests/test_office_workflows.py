@@ -301,6 +301,46 @@ class OfficeWorkflowTests(unittest.TestCase):
         self.assertEqual(deck.slides[-1].slide_layout.name, "Title Only")
 
 
+
+    def test_progress_callback_emits_monotonic_journaled_step_events(self):
+        events = []
+        preview = self.workflow.preview([{
+            "op": "docx_create",
+            "destination": "Documents/progress.docx",
+            "title": "Progress",
+            "paragraphs": ["Checkpoint test"],
+        }])
+        result = self.workflow.execute_approved(
+            preview["approval_id"], approved=True,
+            progress_callback=lambda event, payload: events.append((event, dict(payload))),
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(
+            [event for event, _ in events],
+            ["PLAN_SNAPSHOT", "STEP_STARTED", "STEP_RESULT", "CHECKPOINT"],
+        )
+        revisions = [payload["revision"] for _, payload in events]
+        self.assertEqual(revisions, sorted(revisions))
+        self.assertEqual(len(revisions), len(set(revisions)))
+        self.assertEqual(events[-1][1]["status"], "completed")
+        self.assertEqual(events[-1][1]["completed_steps"], 1)
+        self.assertEqual(events[-1][1]["next_step"], None)
+        self.assertTrue(all(payload["run_id"] == result["run_id"] for _, payload in events))
+
+    def test_progress_callback_failure_never_interrupts_local_workflow(self):
+        preview = self.workflow.preview([{
+            "op": "docx_create",
+            "destination": "Documents/progress-safe.docx",
+            "title": "Progress safe",
+            "paragraphs": ["Local execution must continue"],
+        }])
+        result = self.workflow.execute_approved(
+            preview["approval_id"], approved=True,
+            progress_callback=lambda _event, _payload: (_ for _ in ()).throw(RuntimeError("relay offline")),
+        )
+        self.assertTrue(result["ok"])
+        self.assertTrue((self.home / "Documents/progress-safe.docx").exists())
+
     def test_recovery_journal_is_atomically_written_and_flushes_file(self):
         import json
         journal = {
