@@ -181,6 +181,11 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
                     }
             ))
             if (!inFlightSaved) return fail("इस चरण का encrypted recovery checkpoint save नहीं हुआ; सुरक्षा के लिए action execute नहीं किया गया।")
+            if (stopped) {
+                checkpoints.save(WorkflowCheckpoint(profile.packageName, workflowName, stepsHash, index, steps.size, "PAUSED"))
+                emit(OperatorEvent(OperatorTaskState.CANCELLED, "चरण शुरू होने से पहले रोक दिया गया; इसे सुरक्षित रूप से resume किया जा सकता है।", before))
+                return false
+            }
             audit.append("operator_step", "started", "${profile.packageName}:${step.action}")
             emit(OperatorEvent(OperatorTaskState.EXECUTING, "${index + 1}/${steps.size}: ${step.action}", before))
             val anchor = profile.anchors.firstOrNull { it.role.equals(step.targetRole, true) && (step.targetLabel.isBlank() || it.label.equals(step.targetLabel, true)) }
