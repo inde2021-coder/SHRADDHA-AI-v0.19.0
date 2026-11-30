@@ -60,12 +60,12 @@ class BrowserWorkflowPlanTests(unittest.TestCase):
             with self.subTest(label=label), self.assertRaises(ValueError):
                 validate_browser_plan({
                     "hosts": ["example.com"],
-                    "steps": [{"op": "extract", "label": label}],
+                    "steps": [{"op": "navigate", "url": "https://example.com"}, {"op": "extract", "label": label}],
                 })
 
     def test_rejects_sensitive_fields_and_control_text(self):
         for label in ("Password", "OTP code", "UPI PIN", "CAPTCHA", "सत्यापन कोड"):
-            plan = {"hosts": ["example.com"], "steps": [{"op": "fill", "label": label, "value": "123456"}]}
+            plan = {"hosts": ["example.com"], "steps": [{"op": "navigate", "url": "https://example.com"}, {"op": "fill", "label": label, "value": "123456"}]}
             with self.subTest(label=label), self.assertRaises(ValueError):
                 validate_browser_plan(plan)
         plan = {"hosts": ["example.com"], "steps": [{"op": "fill", "label": "Name", "value": "bad\x00value"}]}
