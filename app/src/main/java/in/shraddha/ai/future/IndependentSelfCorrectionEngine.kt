@@ -16,7 +16,6 @@ data class IndependentQualityReview(
 object IndependentSelfCorrectionEngine {
     private val testSuccessClaim = Regex("(?i)\\b(tests? (passed|pass)|tested successfully|build passed|all checks passed)\\b|टेस्ट पास|सभी टेस्ट पास")
     private val sideEffectClaim = Regex("(?i)\\b(message sent|email sent|payment completed|money transferred|deleted successfully|published successfully|deployed successfully|action completed)\\b|संदेश भेज दिया|भुगतान हो गया|डिलीट कर दिया|प्रकाशित कर दिया")
-    private val uncertainty = Regex("(?i)\\b(not tested|not verified|unverified|could not verify|pending|uncertain|needs approval)\\b|टेस्ट नहीं|सत्यापित नहीं|अनिश्चित|अनुमति बाकी")
 
     fun review(analysis: IndependentBrainAnalysis, answer: String, hasFreshExternalEvidence: Boolean = false): IndependentQualityReview {
         val issues = mutableListOf<String>()
