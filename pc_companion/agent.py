@@ -828,11 +828,11 @@ class PcCompanionApp:
                         if isinstance(value, bool):
                             safe_payload[field] = value
                     elif isinstance(value, str):
-                        safe_payload[field] = value[:500]
+                        safe_payload[field] = value[:240]
                 safe_payload["outputs"] = [
                     {"step": item.get("step"), "operation": str(item.get("operation", ""))[:48],
-                     "file_name": Path(str(item.get("file_name", ""))).name[:180]}
-                    for item in payload.get("outputs", [])[:30]
+                     "file_name": Path(str(item.get("file_name", ""))).name[:120]}
+                    for item in payload.get("outputs", [])[:8]
                     if isinstance(item, dict) and type(item.get("step")) is int
                     and 1 <= item.get("step") <= 30
                 ] if isinstance(payload.get("outputs"), list) else []
