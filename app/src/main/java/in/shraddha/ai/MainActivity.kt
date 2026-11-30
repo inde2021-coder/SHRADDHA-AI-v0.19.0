@@ -698,6 +698,7 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         appendLine("Independent Brain: " + analysis.intent)
                         appendLine("Detected intents: " + analysis.detectedIntents.joinToString())
+                        appendLine("Language: " + analysis.responseLanguage)
                         appendLine("Decision: " + analysis.decision + " • Risk: " + analysis.risk)
                         analysis.clarification?.let { appendLine("Clarification: " + it) }
                         if (analysis.plan.isNotEmpty()) {
