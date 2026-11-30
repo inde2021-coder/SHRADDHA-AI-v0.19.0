@@ -186,6 +186,12 @@ object WindowsBrainPlanCompiler {
         }
         if (extension == "docx") {
             return when {
+                lower.contains("header") || lower.contains("footer") -> {
+                    val header = field(text, "header") ?: ""
+                    val footer = field(text, "footer") ?: ""
+                    if (header.isBlank() && footer.isBlank()) return null
+                    listOf(Draft("office.word.header_footer", "path=$path\nheader=$header\nfooter=$footer", "Word header/footer saved and document digest returned."))
+                }
                 lower.contains("read") || lower.contains("पढ़") ->
                     listOf(Draft("office.word.read", "path=$path", "Word document text and SHA-256 returned."))
                 lower.contains("write") || lower.contains("create") || lower.contains("लिखो") || lower.contains("बनाओ") -> {
@@ -198,6 +204,12 @@ object WindowsBrainPlanCompiler {
         }
         if (extension == "xlsx") {
             return when {
+                lower.contains("chart") || lower.contains("graph") || lower.contains("चार्ट") -> {
+                    if (sheet == null || range == null) return null
+                    val chartType = field(text, "chart_type") ?: "column"
+                    val title = field(text, "title") ?: "Shraddha AI chart"
+                    listOf(Draft("office.excel.create_chart", "path=$path\nsheet=$sheet\nrange=$range\nchart_type=$chartType\ntitle=$title", "Excel chart saved and workbook digest returned."))
+                }
                 lower.contains("read") || lower.contains("पढ़") ->
                     if (sheet == null) null else listOf(Draft("office.excel.read", "path=$path\nsheet=$sheet\nrange=${range ?: "A1:Z50"}", "Excel values/formulas and workbook digest returned."))
                 lower.contains("write") || lower.contains("update") || lower.contains("formula") || lower.contains("लिखो") -> {
@@ -210,6 +222,22 @@ object WindowsBrainPlanCompiler {
         }
         if (extension == "pptx") {
             return when {
+                lower.contains("read") || lower.contains("पढ़") ->
+                    listOf(Draft("office.powerpoint.read", "path=$path", "PowerPoint slide text and presentation digest returned."))
+                lower.contains("slide") || lower.contains("स्लाइड") || lower.contains("add") || lower.contains("जोड़") -> {
+                    val title = field(text, "title") ?: return null
+                    val body = afterMarker(text, listOf("body:", "body=", "विवरण:")) ?: return null
+                    val layout = field(text, "layout")
+                    if (layout != null) {
+                        listOf(Draft("office.powerpoint.add_layout_slide", "path=$path\ntitle=$title\nlayout=$layout\nbody:\n$body", "PowerPoint layout slide saved and presentation digest returned."))
+                    } else {
+                        listOf(Draft("office.powerpoint.append_slide", "path=$path\ntitle=$title\nbody:\n$body", "New PowerPoint slide saved and presentation digest returned."))
+                    }
+                }
+                else -> null
+            }
+        }
+        return when {
                 lower.contains("read") || lower.contains("पढ़") ->
                     listOf(Draft("office.powerpoint.read", "path=$path", "PowerPoint slide text and presentation digest returned."))
                 lower.contains("slide") || lower.contains("स्लाइड") || lower.contains("add") || lower.contains("जोड़") -> {
