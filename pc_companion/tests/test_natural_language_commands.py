@@ -37,6 +37,17 @@ class NaturalLanguageCommandRegressionTests(unittest.TestCase):
             ]
         )
 
+    def test_browser_navigation_can_follow_app_launch_in_one_workflow(self):
+        self.assertEqual(
+            parse_android_command_plan("open Chrome then visit example.com"),
+            [
+                {"kind": "open_app", "appName": "Chrome"},
+                {"kind": "key_press", "chord": "ctrl+l"},
+                {"kind": "type", "text": "https://example.com"},
+                {"kind": "key_press", "chord": "enter"},
+            ]
+        )
+
     def test_website_navigation_rejects_insecure_and_private_destinations(self):
         for command in (
             "visit http://example.com",
