@@ -20,6 +20,8 @@ class WebsiteOperatorWindow:
         self.operator = GitHubVercelOperator()
         self.pending_id = None
         self._build()
+        if isinstance(initial_request, dict):
+            self._apply_initial_request(initial_request)
         self.window.protocol("WM_DELETE_WINDOW", self.close)
 
     def _apply_initial_request(self, request):
