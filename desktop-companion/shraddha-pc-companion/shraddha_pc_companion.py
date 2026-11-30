@@ -395,8 +395,9 @@ def redact_ocr_text(raw: str) -> str:
         return ""
     sensitive = re.compile(
         r"(?i)password|passcode|one[ -]?time|otp|pin|cvv|security code|verification code|"
-        r"account number|card number|expiry|expiration|पासवर्ड|ओटीपी|पिन|गुप्त कोड|"
-        r"सत्यापन कोड|खाता संख्या|कार्ड नंबर|यूपीआई"
+        r"account number|card number|expiry|expiration|secret key|recovery phrase|seed phrase|"
+        r"पासवर्ड|ओटीपी|पिन|गुप्त कोड|सत्यापन कोड|खाता संख्या|कार्ड नंबर|यूपीआई|"
+        r"बैंक|बँक|भुगतान|पेमेंट|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|बँक खाते"
     )
     long_number = re.compile(r"(?<!\d)(?:\d[ -]?){4,}(?!\d)")
     output = []
