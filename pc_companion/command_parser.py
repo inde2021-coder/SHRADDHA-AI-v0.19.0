@@ -66,7 +66,7 @@ def parse_android_command_plan(raw, max_steps=5):
         raise ValueError("Type a command first.")
     if len(command) > 1200:
         raise ValueError("Workflow command is too long.")
-    parts = re.split(r"\s*(?:\band\s+then\b|\bthen\b|;|फिर|उसके बाद)\s*", command, flags=re.I)
+    parts = re.split(r"\s*(?:\band\s+then\b|\bthen\b|\band\b|;|फिर|उसके बाद|और फिर|इसके बाद)\s*", command, flags=re.I)
     if len(parts) < 2:
         return [parse_android_command(command)]
     if len(parts) > max_steps or any(not part.strip() for part in parts):
@@ -111,7 +111,9 @@ def parse_android_command(raw):
         return {"kind": "scroll", "amount": 5}
     if lower in {"scroll down", "नीचे scroll", "नीचे स्क्रॉल"}:
         return {"kind": "scroll", "amount": -5}
-    match = re.match(r"^(?:open|launch|खोलो|खोल)\s+(.+)$", command, re.I)
+    match = re.match(r"^(?:open|launch|खोलो|खोल|चालू करो|शुरू करो)\s+(.+)$", command, re.I)
+    if not match:
+        match = re.match(r"^(.+?)\s+(?:खोलो|खोल दें|खोल दो|चालू करो)$", command, re.I)
     if match:
         name = match.group(1).strip()
         if len(name) > 80 or any(ch in name for ch in "\\\\/:") or ".." in name:
@@ -120,7 +122,7 @@ def parse_android_command(raw):
     match = re.match(r"^(?:press|press key|दबाओ|कुंजी दबाओ)\s+(ctrl\+l|ctrl\+f|ctrl\+s|ctrl\+a|ctrl\+c|ctrl\+v|ctrl\+x|ctrl\+z|alt\+tab|alt\+left|alt\+right|shift\+tab|enter|escape|tab)$", command, re.I)
     if match:
         return {"kind": "key_press", "chord": match.group(1).lower()}
-    match = re.match(r"^(?:type|लिखो|टाइप करो|लिख दो|टाइप)\s+(.+)$", command, re.I)
+    match = re.match(r"^(?:type|लिखो|लिखें|टाइप करो|लिख दो|टाइप|टाइप करें)\s+(.+)$", command, re.I)
     if match:
         text = match.group(1)
         if _contains_sensitive_input(text):
