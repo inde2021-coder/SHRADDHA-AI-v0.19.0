@@ -32,9 +32,13 @@ class GeneralBrowserWindow:
         self.window.minsize(680, 480)
         self.context = None
         self.page = None
+        self.last_error = ""
         self._build()
-        self.window.after(150, self.open_page)
         self.window.protocol("WM_DELETE_WINDOW", self.close)
+        if not self.open_page(show_errors=False):
+            error = self.last_error or "The browser did not confirm navigation."
+            self.close()
+            raise RuntimeError(error)
 
     def _build(self):
         root = ttk.Frame(self.window, padding=12)
@@ -63,7 +67,7 @@ class GeneralBrowserWindow:
         self.output.insert("end", str(value)[:18000])
         self.output.configure(state="disabled")
 
-    def open_page(self):
+    def open_page(self, show_errors=True):
         try:
             target = self.url.get().strip()
             validate_page_url(target)
@@ -79,9 +83,15 @@ class GeneralBrowserWindow:
                 )
                 self.page = self.context.pages[0] if self.context.pages else self.context.new_page()
             self.page.goto(target, wait_until="domcontentloaded", timeout=45000)
+            validate_page_url(self.page.url)
+            self.last_error = ""
             self._show("Opened: " + self.page.url + "\nSign in manually if needed, then choose Read current page.")
+            return True
         except Exception as exc:
-            messagebox.showerror("Website could not be opened", str(exc)[:500], parent=self.window)
+            self.last_error = str(exc)[:500]
+            if show_errors:
+                messagebox.showerror("Website could not be opened", self.last_error, parent=self.window)
+            return False
 
     def inspect(self):
         try:
