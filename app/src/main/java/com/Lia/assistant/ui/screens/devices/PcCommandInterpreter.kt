@@ -30,8 +30,14 @@ object PcCommandInterpreter {
             return text
         }
 
+        val officeResumePrefix = "office workflow resume "
         val officePrefix = "office workflow "
         val websitePrefix = "website request "
+        if (rawCommand.startsWith(officeResumePrefix, ignoreCase = true)) {
+            val recoveryId = rawCommand.substring(officeResumePrefix.length).trim()
+            require(recoveryId.matches(Regex("[a-f0-9]{64}"))) { "Exact 64-character Office recovery ID आवश्यक है।" }
+            return@runCatching JSONObject().put("kind", "office_workflow_resume").put("recovery_id", recoveryId)
+        }
         if (rawCommand.startsWith(officePrefix, ignoreCase = true)) {
             val json = rawCommand.substring(officePrefix.length).trim()
             val plan = JSONArray(json)
