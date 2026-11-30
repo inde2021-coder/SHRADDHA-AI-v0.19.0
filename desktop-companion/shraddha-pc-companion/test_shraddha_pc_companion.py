@@ -39,6 +39,8 @@ class RemoteInputWindowSafetyTests(unittest.TestCase):
         blocked = build_remote_action_result_payload("type", "blocked_unknown_or_sensitive_window")
         self.assertFalse(blocked["ok"])
         self.assertEqual(blocked["action_kind"], "type")
+        failed_launch = build_remote_action_result_payload("open_app", "app_launch_failed:OSError")
+        self.assertFalse(failed_launch["ok"])
 
 
 class DeviceE2ECryptoTests(unittest.TestCase):
