@@ -37,6 +37,7 @@ The Windows Companion now includes an **Office Documents** window for local file
 - Android receives a final correlated result only after the Windows workflow completes, is cancelled, or is interrupted; loading the preview is not reported as completion.
 - After an interrupted result, the user can say `office workflow resume <exact-recovery-id>`. Android, the relay and Windows validate the 64-character ID; Windows opens only that matching recovery run, still requires inspection of any in-flight step, a fresh preview and local approval. The voice planner must never invent a recovery ID.
 - Final Office results are stored in a bounded local outbox until Android acknowledges receipt over the mutually verified encrypted peer channel. Pending results are retried after relay reconnect and peer re-verification; duplicate delivery uses the original action ID. The phone shows completed-step count and recovery ID for interrupted/resumable work.
+- Windows also persists a bounded, content-free progress checkpoint for Android workflow sync and exposes an **Office Sync / Recovery Status** viewer after reconnect. It shows run/revision/event, step counts, next/active step, recovery availability and output filenames; a shared sanitizer rejects unknown states and invalid counters, strips path components, and excludes document text, spreadsheet values/formulas and credentials. The viewer is a receipt of synchronized progress, not proof that a file still exists.
 - Python dependencies: pypdf, python-docx, openpyxl and python-pptx.
 
 ## Android voice-to-Windows workflows
