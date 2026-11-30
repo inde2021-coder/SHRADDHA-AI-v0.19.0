@@ -18,6 +18,7 @@ import `in`.shraddha.ai.cad.Cad3dExport
 import `in`.shraddha.ai.cad.CadProjectCodec
 import `in`.shraddha.ai.cad.CadExportFormat
 import `in`.shraddha.ai.cad.CadMesh
+import `in`.shraddha.ai.cad.CadMaterial
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -40,6 +41,10 @@ fun CadExportScreen(navController: NavController) {
     var lockMoveY by remember { mutableStateOf(false) }
     var lockMoveZ by remember { mutableStateOf(false) }
     var cameraYaw by remember { mutableStateOf(45f) }
+    var materialName by remember { mutableStateOf("Default Material") }
+    var materialColor by remember { mutableStateOf("FF75C9FF") }
+    var materialMetallic by remember { mutableStateOf("0.0") }
+    var materialRoughness by remember { mutableStateOf("0.7") }
     var status by remember { mutableStateOf("Create Box, Cylinder, Sphere or Cone primitives, or import an OBJ model. Geometry stays on this device.") }
 
     fun applyEdit(result: Result<CadMesh>) {
@@ -65,6 +70,23 @@ fun CadExportScreen(navController: NavController) {
             return null
         }
         return Triple(x, y, z)
+    }
+
+    fun applyMaterial() {
+        val selected = mesh ?: run { status = "Create or import a model first."; return }
+        val color = materialColor.trim().removePrefix("#").toLongOrNull(16)
+        val metallic = materialMetallic.toDoubleOrNull()
+        val roughness = materialRoughness.toDoubleOrNull()
+        if (color == null || materialColor.trim().removePrefix("#").length != 8 ||
+            metallic == null || roughness == null) {
+            status = "Enter an 8-digit ARGB color and valid metallic/roughness values."
+            return
+        }
+        val material = CadMaterial(materialName.trim(), color, metallic, roughness)
+        applyEdit(Result.success(selected.copy(
+            materials = listOf(material),
+            faceMaterialIndices = List(selected.triangles.size) { 0 }
+        )))
     }
 
     val openProject = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -258,8 +280,38 @@ fun CadExportScreen(navController: NavController) {
             }
         }
         Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("3. Material editor")
+                Text("Set the surface appearance for every face of the selected mesh.")
+                OutlinedTextField(
+                    value = materialName, onValueChange = { materialName = it.take(64) },
+                    label = { Text("Material name") }, modifier = Modifier.fillMaxWidth(), singleLine = true
+                )
+                OutlinedTextField(
+                    value = materialColor, onValueChange = { materialColor = it.filter { ch -> ch.isDigit() || ch.lowercaseChar() in 'a'..'f' }.take(8).uppercase() },
+                    label = { Text("ARGB color (8 hex digits)") }, modifier = Modifier.fillMaxWidth(), singleLine = true
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = materialMetallic, onValueChange = { materialMetallic = it.take(8) },
+                        label = { Text("Metallic 0–1") }, modifier = Modifier.weight(1f), singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = materialRoughness, onValueChange = { materialRoughness = it.take(8) },
+                        label = { Text("Roughness 0–1") }, modifier = Modifier.weight(1f), singleLine = true
+                    )
+                }
+                Button(onClick = { applyMaterial() }, enabled = mesh != null && !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text("Apply material to model")
+                }
+                mesh?.let { current ->
+                    Text("Materials: ${current.materials.size} • Assigned faces: ${current.faceMaterialIndices.count { it >= 0 }}")
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("3. Model inspection")
+                Text("4. Model inspection")
                 val current = mesh
                 if (current == null) Text("No model loaded.")
                 else {
@@ -278,7 +330,7 @@ fun CadExportScreen(navController: NavController) {
         }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("4. Export")
+                Text("5. Export")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     CadExportFormat.values().forEach { format ->
                         if (pendingFormat == format) Button(onClick = { pendingFormat = format }, enabled = !busy) { Text(format.extension.uppercase()) }
