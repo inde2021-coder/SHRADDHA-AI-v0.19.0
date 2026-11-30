@@ -1582,8 +1582,12 @@ class PcCompanionApp:
     def _run_windows_file_workflow(self, command):
         """Run one Android voice/text instruction through the local preview and approval workflow."""
         from tkinter import filedialog, messagebox
-        from .approved_file_workflows import ApprovedWindowsFileWorkflow
-        from .protocol import _contains_secret_text
+        try:
+            from .approved_file_workflows import ApprovedWindowsFileWorkflow
+            from .protocol import _contains_secret_text
+        except ImportError:
+            from approved_file_workflows import ApprovedWindowsFileWorkflow
+            from protocol import _contains_secret_text
 
         plan = plan_workflow_commands(command)
         selected_root = filedialog.askdirectory(
