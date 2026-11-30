@@ -172,8 +172,9 @@ class WindowsBrainWorkflow:
     def snapshot(self, entry: dict[str, Any]) -> dict[str, Any]:
         return {"request_id": entry["request_id"], "status": entry["status"],
             "ready_step": self.next_ready(entry),
-            "pending_approval": [s["id"] for s in entry["steps"] if s["approval"] == "BLOCK" or
-                (s["approval"] != "AUTO" and not s["approved"])],
+            "pending_approval": [s["id"] for s in entry["steps"]
+                if s["approval"] not in {"AUTO", "BLOCK"} and not s["approved"]],
+            "blocked_steps": [s["id"] for s in entry["steps"] if s["approval"] == "BLOCK"],
             "stop_requested": entry["stop_requested"]}
 
     def reconcile_interrupted(self, workflow_id: str, step_id: str, observed_completed: bool,
