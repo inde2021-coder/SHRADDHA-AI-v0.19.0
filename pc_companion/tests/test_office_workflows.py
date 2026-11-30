@@ -276,6 +276,28 @@ class OfficeWorkflowTests(unittest.TestCase):
         self.assertEqual(deck.slides[-1].slide_layout.name, deck.slide_layouts[5].name)
         self.assertEqual(deck.slides[-1].slide_layout.name, "Title Only")
 
+    def test_recovery_index_ignores_corrupt_or_identity_mismatched_journals(self):
+        import json
+        import hashlib
+
+        self.workflow.recovery_dir.mkdir(parents=True, exist_ok=True)
+        valid_steps = [{"op": "docx_create", "destination": "Documents/ignored.docx", "title": "Ignored", "paragraphs": []}]
+        digest = hashlib.sha256(json.dumps(valid_steps, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+        valid_journal = {
+            "state": "interrupted", "steps": valid_steps, "completed_steps": 0,
+            "active_step": None, "digest": digest, "run_id": digest,
+        }
+        (self.workflow.recovery_dir / (digest + ".json")).write_text(json.dumps(valid_journal), encoding="utf-8")
+        (self.workflow.recovery_dir / ("a" * 64 + ".json")).write_text(
+            json.dumps({**valid_journal, "run_id": "b" * 64}), encoding="utf-8"
+        )
+        (self.workflow.recovery_dir / ("bad-id.json")).write_text(json.dumps(valid_journal), encoding="utf-8")
+        (self.workflow.recovery_dir / ("c" * 64 + ".json")).write_text("{broken", encoding="utf-8")
+
+        items = self.workflow.list_recoverable()
+        self.assertEqual([item["recovery_id"] for item in items], [digest])
+        self.assertEqual(items[0]["remaining_steps"], 1)
+
     def test_recovery_resumes_only_unfinished_steps_with_unique_run_id(self):
         from unittest.mock import patch
         import pc_companion.office_workflows as office_module
