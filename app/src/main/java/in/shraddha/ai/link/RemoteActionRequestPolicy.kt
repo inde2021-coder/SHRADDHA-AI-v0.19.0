@@ -15,6 +15,7 @@ object RemoteActionRequestPolicy {
         "type" to setOf("kind", "text"),
         "click_text" to setOf("kind", "text"),
         "open_app" to setOf("kind", "appName"),
+        "browser_workspace" to setOf("kind", "url"),
         "home" to setOf("kind"),
         "back" to setOf("kind"),
         "scroll" to setOf("kind"),
@@ -38,6 +39,13 @@ object RemoteActionRequestPolicy {
             "swipe" -> listOf("x1", "y1", "x2", "y2").all { normalized(action[it]) }
             "type" -> safeText(action["text"], 2000, rejectSensitive = true)
             "click_text" -> safeText(action["text"], 120, rejectSensitive = false)
+            "browser_workspace" -> {
+                val url = action["url"] as? String ?: return false
+                url.length <= 1500 && url.startsWith("https://") &&
+                    !url.contains("@") && !url.contains(" ") &&
+                    !url.substringAfter("https://").substringBefore("/").endsWith(".local") &&
+                    !url.substringAfter("https://").substringBefore("/").endsWith(".internal")
+            }
             "open_app" -> {
                 val name = action["appName"] as? String
                 name != null && name.isNotBlank() && name.length <= 80 &&
