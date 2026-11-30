@@ -32,6 +32,37 @@ class PersonMemoryStoreInstrumentedTest {
         }
     }
 
+    @Test fun onlineAiContextDoesNotExposeEmailOrPrivateNumberStoredAsName() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = PersonMemoryStore(context)
+        try {
+            store.clear().getOrThrow()
+            store.save(
+                name = "asha.private@example.com",
+                relationship = "Friend",
+                notes = "Email asha.private@example.com",
+                explicitConsent = true,
+                id = "person-email-0001",
+                now = 1_800_000_000_000L
+            ).getOrThrow()
+            store.save(
+                name = "123456789012",
+                relationship = "Relative",
+                notes = "Normal family note",
+                explicitConsent = true,
+                id = "person-number-0002",
+                now = 1_800_000_100_000L
+            ).getOrThrow()
+            store.setOnlineAiContextConsent(true).getOrThrow()
+            val summary = store.onlineAiContextSummary().getOrThrow()
+            assertFalse(summary.contains("asha.private@example.com"))
+            assertFalse(summary.contains("123456789012"))
+            assertFalse(summary.contains("Normal family note"))
+        } finally {
+            store.clear().getOrThrow()
+        }
+    }
+
     @Test fun requiresConsentEncryptsRecordsAndSupportsDeletion() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val preferences = context.getSharedPreferences("shraddha_feature_store", Context.MODE_PRIVATE)
