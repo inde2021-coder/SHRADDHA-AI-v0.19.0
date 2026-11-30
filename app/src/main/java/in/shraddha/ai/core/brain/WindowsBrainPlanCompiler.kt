@@ -309,6 +309,8 @@ object WindowsBrainPlanCompiler {
             }
         }
         return when {
+            lower.contains("create folder") || lower.contains("new folder") || lower.contains("फोल्डर बनाओ") ->
+                listOf(Draft("windows.files.create_folder", "path=$path", "Folder created under the approved Windows root."))
             lower.contains("list") || lower.contains("सूची") || lower.contains("दिखाओ") -> {
                 val folder = path ?: return null
                 listOf(Draft("windows.files.list", "path=$folder", "Directory entries returned from the configured approved root."))
