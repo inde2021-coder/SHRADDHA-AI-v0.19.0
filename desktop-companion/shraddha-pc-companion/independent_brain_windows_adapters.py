@@ -165,10 +165,46 @@ def register_windows_file_adapters(dispatcher: WindowsCapabilityDispatcher, file
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         return AdapterResult("Wrote approved text file atomically", f"path={path.relative_to(root)}; sha256={digest}; bytes={path.stat().st_size}", True)
 
+    def copy_file(step: Mapping[str, object]) -> AdapterResult:
+        fields = _fields(str(step.get("instruction", "")))
+        source = _safe_path(root, fields.get("source", ""), must_exist=True)
+        destination = _safe_path(root, fields.get("destination", ""))
+        if not source.is_file() or source.is_symlink():
+            raise ValueError("Copy source must be a regular file")
+        _text_file(source)
+        if destination.exists():
+            raise FileExistsError("Copy destination already exists; overwrite is not supported")
+        if destination.suffix.lower() not in _ALLOWED_EXTENSIONS:
+            raise ValueError("Destination extension is not enabled")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
+        digest = hashlib.sha256(destination.read_bytes()).hexdigest()
+        return AdapterResult("Copied approved text file",
+                             f"source={source.relative_to(root)}; destination={destination.relative_to(root)}; sha256={digest}", True)
+
+    def move_file(step: Mapping[str, object]) -> AdapterResult:
+        fields = _fields(str(step.get("instruction", "")))
+        source = _safe_path(root, fields.get("source", ""), must_exist=True)
+        destination = _safe_path(root, fields.get("destination", ""))
+        if not source.is_file() or source.is_symlink():
+            raise ValueError("Move source must be a regular file")
+        _text_file(source)
+        if destination.exists():
+            raise FileExistsError("Move destination already exists; overwrite is not supported")
+        if destination.suffix.lower() not in _ALLOWED_EXTENSIONS:
+            raise ValueError("Destination extension is not enabled")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(source, destination)
+        digest = hashlib.sha256(destination.read_bytes()).hexdigest()
+        return AdapterResult("Moved approved text file",
+                             f"source={source.relative_to(root)}; destination={destination.relative_to(root)}; sha256={digest}", True)
+
     dispatcher.register("windows.files.list", list_files)
     dispatcher.register("windows.files.read", read_file)
     dispatcher.register("windows.files.search", search_files)
     dispatcher.register("windows.files.write", write_file)
+    dispatcher.register("windows.files.copy", copy_file)
+    dispatcher.register("windows.files.move", move_file)
 
 
 def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher) -> None:
