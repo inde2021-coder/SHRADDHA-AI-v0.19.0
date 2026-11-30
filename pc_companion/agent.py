@@ -974,6 +974,13 @@ class PcCompanionApp:
             state = self.peer_keys.get(peer_id)
             key = bytes(state["key"]) if state and state["local_confirmed"] and state["remote_confirmed"] else None
         if key is None:
+            plan_state = self.pending_remote_plans.pop(action_id, None)
+            if plan_state is not None:
+                plan_state["in_flight_action_id"] = None
+                self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
+                self.status_var.set(
+                    "Workflow stopped: the paired-device trust state was unavailable, so the step result could not be verified. Inspect the device before starting a new command."
+                )
             return
         try:
             aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|remote_action_result|{action_id}".encode("utf-8")
@@ -1011,7 +1018,15 @@ class PcCompanionApp:
             else:
                 self.status_var.set(f"Android {action_kind}: {outcome} — {result['result'][:220]}")
         except Exception as exc:
-            self.status_var.set(f"Could not verify Android action result: {str(exc)[:120]}")
+            plan_state = self.pending_remote_plans.pop(action_id, None)
+            if plan_state is not None:
+                plan_state["in_flight_action_id"] = None
+                self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
+                self.status_var.set(
+                    "Workflow stopped: the step result was not authenticated/verified. Its outcome is uncertain; inspect the device before issuing a new command."
+                )
+            else:
+                self.status_var.set(f"Could not verify Android action result: {str(exc)[:120]}")
 
     def _pc_transfer_state_path(self):
         return CONFIG_PATH.parent / "incoming-transfers.json"
@@ -1831,6 +1846,13 @@ class PcCompanionApp:
         self.phone_control_grant_until = 0
         self.phone_control_peer = None
         self.remote_target_var.set("")
+        # Never resume or replay an in-flight remote workflow after relay disconnect.
+        # The last step may have executed even if its authenticated result was lost.
+        for plan_state in self.active_remote_plan_peers.values():
+            plan_state["cancelled"] = True
+            plan_state["in_flight_action_id"] = None
+        self.pending_remote_plans.clear()
+        self.active_remote_plan_peers.clear()
         self._send_json({"type": "permission_update", "permissions": {"remote_control": False, "screen": False}})
         ws = self.ws_app
         if ws:
