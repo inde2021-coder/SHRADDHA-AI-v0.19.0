@@ -98,6 +98,15 @@ class PcCommandInterpreterTest {
         assertEquals("browser_workspace", workspace.getString("kind"))
     }
 
+    @Test fun routesGitHubRepositorySectionsFromEnglishAndHindiCommands() {
+        val base = "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0"
+        assertEquals(base, PcCommandInterpreter.parse("open GitHub repo").getOrThrow().getString("url"))
+        assertEquals("$base/issues", PcCommandInterpreter.parse("GitHub issues खोलो").getOrThrow().getString("url"))
+        assertEquals("$base/pulls", PcCommandInterpreter.parse("open GitHub pull requests").getOrThrow().getString("url"))
+        assertEquals("$base/branches", PcCommandInterpreter.parse("branches खोलो").getOrThrow().getString("url"))
+        assertEquals("$base/actions", PcCommandInterpreter.parse("GitHub actions खोलो").getOrThrow().getString("url"))
+    }
+
     @Test fun parsesPairedAkkpsWorkflowCommands() {
         val inspect = PcCommandInterpreter.parse("akkps map inspect").getOrThrow()
         assertEquals("akkps_workflow", inspect.getString("kind"))
