@@ -99,7 +99,7 @@ Example file plan JSON:
 ]
 ```
 
-The file workflow engine is implemented as a local Windows companion capability with an Android paired-device voice entry point. Recovery-list opening and a bounded metadata-only resume preview are wired through the encrypted peer channel; actual resume still requires a separate Windows approval. Physical paired-device end-to-end verification remains pending. Tests/builds remain deferred until the coding phase is complete.
+The file workflow engine is implemented in the Windows companion with an Android paired-device voice entry point. Recovery-list opening, metadata-only resume preview, encrypted progress snapshots and final-result receipt acknowledgements are wired through the peer channel. Physical paired-device end-to-end verification remains pending.
 
 ## GitHub and Vercel operator
 
@@ -112,7 +112,7 @@ The **GitHub / Vercel Operator** window adds bounded provider API access:
 - Preview Vercel Preview or Production deployment from a GitHub repo ID and ref. Production is never selected implicitly.
 - Mutation approvals are one-use, short-lived and bound to the exact target/payload. Provider API errors are surfaced; after an uncertain response, reopen the provider page before retrying to avoid duplicates.
 
-The general Browser Reader remains read-only. These API operations do not bypass provider permissions, branch protections, required reviews, Vercel project access or deployment protections. The current UI does not implement GitHub merge/delete, repository settings, Vercel project settings, rollback or arbitrary website form automation. GitHub/Vercel tokens remain local to Windows; do not sync them to Firebase or Android. No tests/builds have been run in this coding phase.
+The general Browser Reader remains read-only. A separate **Multi-site Browser Workflow** accepts a user-reviewed plan of up to 30 ordered steps across 1–12 exact HTTPS hostnames: navigate, inspect visible page text, extract an exact label, fill a reviewed non-sensitive field, and click exact visible text. Later steps may consume earlier outputs with `@step:N`; forward references are rejected. Every click/fill requires a fresh local Windows approval. Checkpoints persist after each step, the current safe page URL is restored on resume, and content-free progress events plus final results are synchronized to Android with receipt acknowledgement. Sensitive authentication/payment labels and long number strings are redacted or blocked. Login, OTP, CAPTCHA, file uploads/downloads, arbitrary JavaScript, browser extensions, GitHub merge/delete, repository settings, Vercel project settings and rollback are not automated. The user must sign in manually in the visible Edge profile. GitHub/Vercel tokens remain local to Windows; do not sync them to Firebase or Android. CI validation is in progress; paired physical-device E2E testing remains pending.
 
 ## PC hardware agent
 
