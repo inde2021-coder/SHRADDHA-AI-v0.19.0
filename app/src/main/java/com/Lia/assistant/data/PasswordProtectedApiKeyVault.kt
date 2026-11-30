@@ -44,6 +44,21 @@ object PasswordProtectedApiKeyVault {
     @Synchronized
     fun isUnlocked(): Boolean = sessionKey != null
 
+    /** Reports whether encrypted key material exists without decrypting or unlocking it. */
+    @Synchronized
+    fun has(context: Context, provider: String): Boolean {
+        val id = providerId(provider)
+        check(isConfigured(context)) { "API-key vault is not configured." }
+        val store = prefs(context)
+        val ciphertext = store.getString("key_$id", null)
+        val iv = store.getString("iv_$id", null)
+        if (ciphertext == null && iv == null) return false
+        require(!ciphertext.isNullOrBlank() && !iv.isNullOrBlank()) {
+            "Saved $id key metadata is incomplete; existing data was preserved."
+        }
+        return true
+    }
+
     @Synchronized
     fun create(context: Context, password: CharArray) {
         require(!isConfigured(context)) { "API-key vault is already configured." }
