@@ -84,9 +84,18 @@ def _start_com(progid: str):
     except ImportError as exc:
         raise CapabilityNotConfigured("Install Office adapter dependency: py -m pip install -r requirements-office.txt") from exc
     pythoncom.CoInitialize()
+    app = None
     try:
-        return pythoncom, win32com.client.DispatchEx(progid)
+        app = win32com.client.DispatchEx(progid)
+        if hasattr(app, "DisplayAlerts"):
+            if hasattr(app, "AutomationSecurity"):
+            return pythoncom, app
     except Exception:
+        if app is not None:
+            try:
+                app.Quit()
+            except Exception:
+                pass
         pythoncom.CoUninitialize()
         raise
 
