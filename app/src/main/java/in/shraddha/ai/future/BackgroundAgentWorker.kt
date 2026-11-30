@@ -268,9 +268,9 @@ class BackgroundAgentWorker(
                                 attempt = attempt,
                                 providerUsage = usageSnapshot
                             ).getOrThrow()
-                            // Persist evidence first, then enforce the user's monthly cost ceiling.
-                            // Throwing here stops the council before it can start another provider call.
-                            CouncilCostBudget.recordUsageAndEnforce(applicationContext, usage)
+                            // MainBrainProviderGateway and its direct provider adapters have
+                            // already accounted for this response before returning. This callback
+                            // persists recovery evidence only; charging again here would double-count.
                         }
                     }
                 )
