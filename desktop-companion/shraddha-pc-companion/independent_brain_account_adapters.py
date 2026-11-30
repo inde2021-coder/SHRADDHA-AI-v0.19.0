@@ -16,7 +16,7 @@ import urllib.parse
 import urllib.request
 from typing import Mapping
 
-from independent_brain_dispatch import AdapterResult, WindowsCapabilityDispatcher
+from independent_brain_dispatch import AdapterResult, CapabilityNotConfigured, WindowsCapabilityDispatcher
 
 
 def _secret(service: str, account: str) -> str:
@@ -26,7 +26,7 @@ def _secret(service: str, account: str) -> str:
         raise RuntimeError("Install keyring to use account integrations: pip install keyring") from exc
     value = keyring.get_password(service, account)
     if not value:
-        raise RuntimeError(f"Account integration is not configured in Windows Credential Manager: {service}/{account}")
+        raise CapabilityNotConfigured(f"Account integration is not configured in Windows Credential Manager: {service}/{account}")
     return value
 
 
