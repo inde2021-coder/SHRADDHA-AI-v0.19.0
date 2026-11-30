@@ -177,6 +177,56 @@ object ActionExecutor {
                             }
                         }
                     }
+                    "office_workflow" -> {
+                        val rawPlan = args.optString("plan_json")
+                        if (rawPlan.length !in 2..16000) return result.put("status", "error").put("message", "Office plan JSON 1–16,000 characters होना चाहिए।")
+                        val secret = Regex("(?i)(password|passcode|otp|one[- ]time|pin|cvv|cvc|captcha|authorization|secret|api[_-]?key|पासवर्ड|ओटीपी|पिन|कैप्चा)")
+                        if (secret.containsMatchIn(rawPlan)) return result.put("status", "error").put("message", "Office plan में credential/secret जैसे शब्द हैं; सुरक्षित रूप से भेजना रोका गया।")
+                        val plan = runCatching { org.json.JSONArray(rawPlan) }.getOrNull()
+                            ?: return result.put("status", "error").put("message", "Office plan valid JSON array होना चाहिए।")
+                        if (plan.length() !in 1..12) return result.put("status", "error").put("message", "Office plan में 1–12 steps होने चाहिए।")
+                        val allowedOps = setOf("copy", "move", "rename", "pdf_to_text", "pdf_merge", "pdf_rotate_pages", "pdf_extract_pages", "docx_append", "docx_replace_text", "docx_create", "xlsx_set_cell", "xlsx_append_row", "xlsx_create", "pptx_add_slide", "pptx_replace_text", "pptx_create")
+                        for (index in 0 until plan.length()) {
+                            val step = plan.optJSONObject(index) ?: return result.put("status", "error").put("message", "हर Office step JSON object होना चाहिए।")
+                            if (step.optString("op") !in allowedOps) return result.put("status", "error").put("message", "Office operation allow-list में नहीं है।")
+                            val keys = step.keys()
+                            while (keys.hasNext()) {
+                                val key = keys.next().lowercase()
+                                if (key in setOf("token", "password", "authorization", "secret", "api_key", "apikey")) {
+                                    return result.put("status", "error").put("message", "Credential field वाले Office step को रोका गया।")
+                                }
+                            }
+                        }
+                        action.put("plan_json", plan.toString())
+                    }
+                    "website_operator" -> {
+                        val rawRequest = args.optString("request_json")
+                        if (rawRequest.length !in 2..10000) return result.put("status", "error").put("message", "Website request JSON 1–10,000 characters होना चाहिए।")
+                        val secret = Regex("(?i)(password|passcode|otp|one[- ]time|pin|cvv|cvc|captcha|authorization|secret|api[_-]?key|token|पासवर्ड|ओटीपी|पिन|कैप्चा)")
+                        if (secret.containsMatchIn(rawRequest)) return result.put("status", "error").put("message", "Website request में credential/secret जैसे शब्द हैं; request रोकी गई।")
+                        val request = runCatching { JSONObject(rawRequest) }.getOrNull()
+                            ?: return result.put("status", "error").put("message", "Website request valid JSON object होना चाहिए।")
+                        val provider = request.optString("provider")
+                        val operation = request.optString("action")
+                        if (provider == "github") {
+                            if (operation !in setOf("create_issue", "create_pull_request", "comment")) return result.put("status", "error").put("message", "GitHub action allow-list में नहीं है।")
+                            val repo = request.optString("repo")
+                            if (!repo.matches(Regex("[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}"))) return result.put("status", "error").put("message", "Exact GitHub owner/repository आवश्यक है।")
+                            if (request.optJSONObject("payload") == null) return result.put("status", "error").put("message", "GitHub action payload object आवश्यक है।")
+                        } else if (provider == "vercel") {
+                            if (operation != "deploy" || listOf("project_id", "repo_id", "ref").any { request.optString(it).isBlank() } ||
+                                request.optString("target", "preview") !in setOf("preview", "production")) {
+                                return result.put("status", "error").put("message", "Vercel deployment के लिए exact project_id, repo_id, ref और preview/production target आवश्यक हैं।")
+                            }
+                        } else return result.put("status", "error").put("message", "Provider github या vercel होना चाहिए।")
+                        val keys = request.keys()
+                        while (keys.hasNext()) {
+                            if (keys.next().lowercase() in setOf("token", "authorization", "password", "secret", "api_key", "apikey")) {
+                                return result.put("status", "error").put("message", "Credential field वाली website request रोकी गई।")
+                            }
+                        }
+                        action.put("request_json", request.toString())
+                    }
                     "set_volume", "set_brightness" -> {
                         val percent = args.optInt("percent", -1)
                         if (percent !in 0..100) return result.put("status", "error").put("message", "PC percent 0 से 100 के बीच होना चाहिए।")
