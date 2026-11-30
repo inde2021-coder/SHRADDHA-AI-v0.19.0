@@ -16,8 +16,12 @@ import javax.crypto.spec.GCMParameterSpec
  * Persists pairing credentials as AES-GCM ciphertext. The AES key is non-exportable
  * and protected by Android Keystore; preferences never contain the bearer token in cleartext.
  */
-internal class DeviceCredentialStore(context: Context) {
-    private val preferences = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+internal class DeviceCredentialStore(
+    context: Context,
+    preferencesName: String = PREFS,
+    private val keyAlias: String = keyAlias
+) {
+    private val preferences = context.applicationContext.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
 
     @Synchronized fun save(sessionId: String, deviceId: String, token: String, baseUrl: String) {
         require(sessionId.isNotBlank() && sessionId.length <= 128)
@@ -66,7 +70,7 @@ internal class DeviceCredentialStore(context: Context) {
             require(iv.size == 12) { "Invalid credential IV; encrypted data was preserved." }
             require(payload.size >= 16) { "Invalid credential ciphertext; encrypted data was preserved." }
             val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-            val existingKey = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+            val existingKey = keyStore.getKey(keyAlias, null) as? SecretKey
                 ?: error("Device pairing encryption key is missing; saved credentials were preserved.")
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, existingKey, GCMParameterSpec(128, iv))
@@ -98,16 +102,19 @@ internal class DeviceCredentialStore(context: Context) {
         }
         // Delete the Keystore key only after the ciphertext removal is durable.
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        if (store.containsAlias(KEY_ALIAS)) {
-            store.deleteEntry(KEY_ALIAS)
+        if (store.containsAlias(keyAlias)) {
+            store.deleteEntry(keyAlias)
         }
     }
 
     private fun getOrCreateKey(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        (store.getKey(keyAlias, null) as? SecretKey)?.let { return it }
+        require(!preferences.contains("iv") && !preferences.contains("payload")) {
+            "Device pairing encryption key is missing; refusing to replace existing encrypted credentials."
+        }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        generator.init(KeyGenParameterSpec.Builder(KEY_ALIAS,
+        generator.init(KeyGenParameterSpec.Builder(keyAlias,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
@@ -120,7 +127,7 @@ internal class DeviceCredentialStore(context: Context) {
 
     private companion object {
         const val PREFS = "device_link_credentials_v1"
-        const val KEY_ALIAS = "shraddha_device_link_aes_v1"
+        const val keyAlias = "shraddha_device_link_aes_v1"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
     }
 }
