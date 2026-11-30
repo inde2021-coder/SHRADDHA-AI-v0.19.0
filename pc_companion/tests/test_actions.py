@@ -101,6 +101,16 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(calls, [("akkps_module", "farmers")])
         self.assertEqual(message, "Farmers opened")
 
+    def test_browser_extract_action_is_routed_to_active_browser(self):
+        calls = []
+        ok, message = execute_action(
+            {"kind": "browser_extract", "topics": ["price"]}, self.gui, self.clipboard, lambda _name: False,
+            browser_handler=lambda action: calls.append(action) or '{"extracted":{"price":["₹500"]}}'
+        )
+        self.assertTrue(ok)
+        self.assertIn("₹500", message)
+        self.assertEqual(calls, [{"kind": "browser_extract", "topics": ["price"]}])
+
     def test_browser_read_action_returns_active_browser_page_data(self):
         calls = []
         ok, message = execute_action(
