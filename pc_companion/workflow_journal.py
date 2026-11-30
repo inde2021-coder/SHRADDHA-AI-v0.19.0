@@ -104,6 +104,24 @@ class RemoteWorkflowJournal:
             self._write(records)
         return records
 
+    def reconcile_uncertain(self, workflow_id, peer_id, resolution):
+        """Resolve a crash-ambiguous step only after a human inspected the target device.
+
+        `completed` advances past the uncertain step; `not_executed` leaves the
+        same step eligible for a deliberate manual restart. Neither path executes it.
+        """
+        if resolution not in {"completed", "not_executed"}:
+            raise ValueError("Uncertain steps require completed or not_executed reconciliation.")
+        records = self._read()
+        item = records.get(workflow_id)
+        if not item or item["peer_id"] != peer_id or item["state"] != "uncertain":
+            raise ValueError("No matching uncertain workflow is available for reconciliation.")
+        next_index = item["next_index"] + (1 if resolution == "completed" else 0)
+        state = "paused" if next_index < item["total"] else "completed"
+        item.update(state=state, next_index=next_index, in_flight=False, updated_at=time.time())
+        self._write(records)
+        return dict(item)
+
     def clear(self, workflow_id):
         records = self._read()
         if workflow_id in records:
