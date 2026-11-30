@@ -72,6 +72,8 @@ class BrainEnvelope:
             raise ValueError("Invalid timestamp or excessive step count")
         if not self.steps and not self.requires_clarification:
             raise ValueError("An executable plan must contain at least one step")
+        if self.approval_required != any(step.approval != "AUTO" for step in self.steps):
+            raise ValueError("Plan-level and step-level approval gates do not agree")
         if self.requires_clarification and not self.clarification:
             raise ValueError("Clarification text is required")
         seen: set[str] = set()
