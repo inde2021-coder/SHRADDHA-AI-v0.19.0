@@ -128,6 +128,45 @@ object WindowsBrainPlanCompiler {
     private fun compileFiles(text: String): List<Draft>? {
         val lower = text.lowercase(Locale.ROOT)
         val path = field(text, "path") ?: field(text, "file") ?: field(text, "folder")
+        val extension = path?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)
+        val sheet = field(text, "sheet")
+        val range = field(text, "range")
+        if (extension == "docx") {
+            return when {
+                lower.contains("read") || lower.contains("पढ़") ->
+                    listOf(Draft("office.word.read", "path=$path", "Word document text and SHA-256 returned."))
+                lower.contains("write") || lower.contains("create") || lower.contains("लिखो") || lower.contains("बनाओ") -> {
+                    val body = afterMarker(text, listOf("content:", "content=", "सामग्री:")) ?: return null
+                    val overwrite = if (field(text, "overwrite") == "yes") "\\noverwrite=yes" else ""
+                    listOf(Draft("office.word.write", "path=$path$overwrite\\ncontent:\\n$body", "Word document saved and SHA-256 returned."))
+                }
+                else -> null
+            }
+        }
+        if (extension == "xlsx") {
+            return when {
+                lower.contains("read") || lower.contains("पढ़") ->
+                    if (sheet == null) null else listOf(Draft("office.excel.read", "path=$path\\nsheet=$sheet\\nrange=${range ?: "A1:Z50"}", "Excel values/formulas and workbook digest returned."))
+                lower.contains("write") || lower.contains("update") || lower.contains("formula") || lower.contains("लिखो") -> {
+                    if (sheet == null || range == null) return null
+                    val values = afterMarker(text, listOf("values:", "values=", "मान:")) ?: return null
+                    listOf(Draft("office.excel.write", "path=$path\\nsheet=$sheet\\nrange=$range\\nvalues:\\n$values", "Excel cell/formula update saved and workbook digest returned."))
+                }
+                else -> null
+            }
+        }
+        if (extension == "pptx") {
+            return when {
+                lower.contains("read") || lower.contains("पढ़") ->
+                    listOf(Draft("office.powerpoint.read", "path=$path", "PowerPoint slide text and presentation digest returned."))
+                lower.contains("slide") || lower.contains("स्लाइड") || lower.contains("add") || lower.contains("जोड़") -> {
+                    val title = field(text, "title") ?: return null
+                    val body = afterMarker(text, listOf("body:", "body=", "विवरण:")) ?: return null
+                    listOf(Draft("office.powerpoint.append_slide", "path=$path\\ntitle=$title\\nbody:\\n$body", "New PowerPoint slide saved and presentation digest returned."))
+                }
+                else -> null
+            }
+        }
         return when {
             lower.contains("list") || lower.contains("सूची") || lower.contains("दिखाओ") -> {
                 val folder = path ?: return null
