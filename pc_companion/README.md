@@ -37,6 +37,8 @@ The PC device token is stored in Windows Credential Manager only after the relay
 
 The Android Device Center can route Hindi/English PC commands through the paired, mutually verified encrypted companion link:
 - `GitHub kholo`, `open Vercel`, or `website workspace खोलो` opens the visible General Website Workspace at the selected public HTTPS site.
+- Repository navigation: `open GitHub repo`, `GitHub issues खोलो`, `open GitHub pull requests`, `branches खोलो` and `GitHub actions खोलो` open the corresponding pages of the configured Shraddha AI repository.
+- Vercel navigation: `Vercel dashboard खोलो` and `open Vercel projects` open the signed-in Vercel dashboard entry point. Select the intended project manually before inspecting its deployments or settings.
 - `पेज पढ़ो` / `read current page` returns a bounded, redacted summary of the current visible page (title, headings, text, safe links and visible controls). It does not read passwords, OTPs, cookies, browser storage, hidden content or form values.
 - `list files in Downloads` lists one approved workspace folder; `read document Documents/notes.txt` reads supported text formats; `create document Documents/new.txt content ...` creates a new small text document.
 - These actions run as sequential, individually approved PC actions and their authenticated results return to Android. A missing/uncertain result stops the workflow; it is not automatically replayed.
