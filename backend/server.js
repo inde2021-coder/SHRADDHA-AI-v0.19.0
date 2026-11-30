@@ -1364,9 +1364,15 @@ wss.on('connection', (ws, ctx) => {
         const requestId = String(msg.requestId || '');
         if (!/^[A-Za-z0-9_-]{12,64}$/.test(requestId)) return;
         target.pendingWorkflowSync ||= new Map();
+        target.completedWorkflowSync ||= new Map();
         for (const [id, pending] of target.pendingWorkflowSync) {
           if (pending.expiresAt <= Date.now()) target.pendingWorkflowSync.delete(id);
         }
+        for (const [id, expiresAt] of target.completedWorkflowSync) {
+          if (expiresAt <= Date.now()) target.completedWorkflowSync.delete(id);
+        }
+        const receiptKey = deviceId + ':' + requestId;
+        if (target.completedWorkflowSync.has(receiptKey)) return;
         const existing = target.pendingWorkflowSync.get(requestId);
         if (existing && existing.fromDeviceId !== deviceId) return;
         if (!existing && target.pendingWorkflowSync.size >= 256) return;
