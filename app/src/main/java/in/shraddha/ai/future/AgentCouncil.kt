@@ -300,7 +300,7 @@ object AgentCouncil {
                 }
                 text
             }
-        }, onProgress, shouldContinue, assistantName, onStageCompleted, resumeStages, budget, onProviderCall, localMemoryContext)
+        }, onProgress, shouldContinue, assistantName, onStageCompleted, resumeStages, budget, onProviderCall, localMemoryContext.ifBlank { loadLocalReasoningContext(context, goal) })
         return execution.map { report -> report.copy(tokenUsage = capturedUsage.toList()) }
     }
 
@@ -310,6 +310,22 @@ object AgentCouncil {
         require(roles.isNotEmpty()) { "At least one agent role is required" }
         return AgentProviderPolicy.assign(roles, providers)
     }
+
+    private fun loadLocalReasoningContext(context: Context, goal: String): String = runCatching {
+        val recap = `in`.shraddha.ai.brain.PersistentChatMemory.recap(context).orEmpty()
+        val hits = `in`.shraddha.ai.brain.LocalKnowledgeDocumentStore(context)
+            .search(goal.take(300), limit = 4).getOrThrow()
+        buildString {
+            if (recap.isNotBlank()) appendLine("CONSENTED ENCRYPTED CONVERSATION RECAP:\\n" + recap.take(2_000))
+            if (hits.isNotEmpty()) {
+                appendLine("LOCAL KNOWLEDGE RETRIEVAL:")
+                hits.forEach { hit ->
+                    appendLine("- " + hit.title + " | " + hit.sourceLabel + " | " + hit.citation)
+                    appendLine(hit.excerpt.take(700))
+                }
+            }
+        }.take(4_000)
+    }.getOrDefault("")
 
     private fun getAssistantName(context: Context): String =
         NovaPreferences.getString(context, NovaPreferences.Keys.ASSISTANT_NAME, AssistantBrand.FULL_NAME)
