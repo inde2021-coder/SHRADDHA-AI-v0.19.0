@@ -149,6 +149,29 @@ class WindowsBrainWorkflow:
                 (s["approval"] != "AUTO" and not s["approved"])],
             "stop_requested": entry["stop_requested"]}
 
+    def reconcile_interrupted(self, workflow_id: str, step_id: str, observed_completed: bool,
+                              evidence: str, explicit: bool) -> dict[str, Any]:
+        if not explicit or not evidence.strip() or len(evidence) > 2000:
+            raise PermissionError("Explicit confirmation and target-side evidence are required")
+        with self.lock:
+            data = self.store.read(); entry = self._get(data, workflow_id)
+            if entry["status"] != "NEEDS_REVIEW" or entry["stop_requested"]:
+                raise RuntimeError("Only an interrupted workflow awaiting review can be reconciled")
+            step = next((s for s in entry["steps"] if s["id"] == step_id), None)
+            if step is None or (step["receipt"] is not None and step["receipt"]["status"] != "NEEDS_REVIEW"):
+                raise ValueError("Unknown step or step already has a final receipt")
+            if observed_completed:
+                step["receipt"] = {"status": "COMPLETED", "summary": "Manually inspected and confirmed complete",
+                                   "evidence": evidence[:2000]}
+                if all(s["receipt"] and s["receipt"]["status"] == "COMPLETED" for s in entry["steps"]):
+                    entry["status"] = "COMPLETED"
+            else:
+                step["receipt"] = {"status": "FAILED", "summary": "User inspection did not confirm completion",
+                                   "evidence": evidence[:2000]}
+                entry["status"] = "FAILED"
+            self.store.write(data)
+            return self.snapshot(entry)
+
     def recover_after_restart(self) -> None:
         with self.lock:
             data = self.store.read(); changed = False
