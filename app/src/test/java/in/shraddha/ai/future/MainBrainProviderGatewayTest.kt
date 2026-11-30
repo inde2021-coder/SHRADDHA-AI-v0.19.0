@@ -18,7 +18,11 @@ class MainBrainProviderGatewayTest {
             "HTTP 403 forbidden",
             "Online AI consent was revoked",
             "Monthly API budget blocked this request",
-            "quota exhausted"
+            "quota exhausted",
+            "HTTP 429 RESOURCE_EXHAUSTED: exceeded your current quota",
+            "insufficient_quota",
+            "billing hard limit reached",
+            "HTTP 402 payment required"
         ).forEach {
             assertFalse(it, MainBrainProviderGateway.isTransientProviderFailure(it))
         }
