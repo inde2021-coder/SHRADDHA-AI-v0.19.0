@@ -13,7 +13,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** Transparent multi-role orchestration. Every role is a real provider call, not a simulated agent. */
 data class CouncilRole(val name: String, val responsibility: String, val output: String)
-data class CouncilPlan(val goal: String, val roles: List<CouncilRole>, val guardrails: List<String>)
+data class CouncilPlan(val goal: String, val roles: List<CouncilRole>, val guardrails: List<String>, val reasoning: IndependentBrainAnalysis? = null)
 data class CouncilStageResult(val role: String, val output: String)
 data class CouncilSavedStage(val provider: String, val output: String)
 data class CouncilProviderUsage(val provider: String, val calls: Int)
@@ -45,13 +45,16 @@ object AgentCouncil {
 
     fun plan(goal: String): CouncilPlan {
         require(goal.isNotBlank()) { "Describe the goal first" }
+        val independent = IndependentReasoningEngine.analyze(goal)
         return CouncilPlan(goal.trim().take(4000), roles, listOf(
+            "The local IndependentReasoningEngine is the first-pass reasoning authority for intent, constraints, ambiguity and risk.",
+            "A non-PLAN decision (CLARIFY, REQUIRE_APPROVAL or REFUSE) must never be weakened by a provider response.",
             "Each role runs through the configured provider; no fictitious external agents are contacted.",
             "A failed provider call stops the pipeline; partial output is labelled incomplete.",
             "Research claims must carry sources supplied by the research tool/provider; do not invent citations.",
             "No message, payment, deletion, publishing or device action without explicit user approval.",
             "Verifier must distinguish code/output review from actual runtime or physical-device testing."
-        ))
+        ), independent)
     }
 
     /**
@@ -82,6 +85,7 @@ object AgentCouncil {
             val previous = outputs.joinToString("\n\n") { "### ${it.role}\n${it.output.take(5000)}" }
             val prompt = buildString {
                 append("USER GOAL:\n").append(plan.goal).append("\n\n")
+                plan.reasoning?.let { append(it.promptContext()).append("\n\n") }
                 append("YOUR ROLE: ").append(role.name).append("\n")
                 append("RESPONSIBILITY: ").append(role.responsibility).append("\n")
                 append("EXPECTED OUTPUT: ").append(role.output).append("\n\n")
@@ -158,6 +162,7 @@ object AgentCouncil {
 
         fun promptFor(role: CouncilRole, prior: List<CouncilStageResult>): String = buildString {
             append("USER GOAL:\n").append(plan.goal).append("\n\n")
+            plan.reasoning?.let { append(it.promptContext()).append("\n\n") }
             append("ROLE: ").append(role.name).append("\nRESPONSIBILITY: ").append(role.responsibility).append("\n")
             if (prior.isNotEmpty()) {
                 append("\nSHARED EVIDENCE AND PRIOR OUTPUTS (verify; do not assume true):\n")
