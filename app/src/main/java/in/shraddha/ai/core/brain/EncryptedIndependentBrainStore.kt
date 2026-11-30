@@ -46,8 +46,23 @@ class EncryptedIndependentBrainStore(context: Context) : TaskJournal, StepApprov
         records.forEach { (key, raw) ->
             val entry = decodeEntry(raw)
             if (entry.status == TaskStatus.RUNNING) {
+                val completedIds = entry.receipts.values.filter { it.status == TaskStatus.COMPLETED }.map { it.stepId }.toSet()
+                val approvedIds = readApprovals(entry.plan.id)
+                val interrupted = entry.plan.steps.firstOrNull { step ->
+                    step.id !in entry.receipts &&
+                        step.dependsOn.all { it in completedIds } &&
+                        (step.approval == ApprovalPolicy.AUTO || step.id in approvedIds)
+                } ?: entry.plan.steps.firstOrNull { it.id !in entry.receipts }
+                val receipts = if (interrupted == null) entry.receipts else entry.receipts + (
+                    interrupted.id to StepReceipt(
+                        interrupted.id, TaskStatus.NEEDS_REVIEW,
+                        "Process stopped while this step may have been in flight.",
+                        null, "External outcome is uncertain; inspect the target before continuation.", 1
+                    )
+                )
                 val recovered = entry.copy(
                     status = TaskStatus.NEEDS_REVIEW,
+                    receipts = receipts,
                     updatedAtEpochMs = System.currentTimeMillis()
                 )
                 updates[key] = encodeEntry(recovered)
