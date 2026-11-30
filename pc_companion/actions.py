@@ -56,11 +56,13 @@ def _active_window():
     return active, title, bounds
 
 
-def focused_control_is_sensitive():
+def focused_control_is_sensitive(desktop_factory=None):
     """Fail closed when UIA cannot prove the focused control is safe for text entry."""
     try:
-        from pywinauto import Desktop
-        root = Desktop(backend="uia").get_active()
+        if desktop_factory is None:
+            from pywinauto import Desktop
+            desktop_factory = Desktop
+        root = desktop_factory(backend="uia").get_active()
         if not root:
             return True
         controls = [root] + root.descendants()[:1500]
