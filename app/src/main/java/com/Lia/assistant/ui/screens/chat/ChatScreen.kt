@@ -203,9 +203,20 @@ fun ChatScreen(
                         onFailure = { ChatReplyResult.Error("Offline model failed. No cloud fallback was attempted: ${it.localizedMessage ?: it.javaClass.simpleName}") }
                     )
                 }
-                else -> `in`.shraddha.ai.future.MainBrainProviderGateway.reply(
-                    context, appState.aiProvider, boundedInstruction, historySnapshot
-                )
+                else -> {
+                    val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                    val activeNetwork = connectivity?.activeNetwork
+                    val networkCapabilities = activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
+                    val hasInternet = networkCapabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+                        networkCapabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    if (!hasInternet) {
+                        ChatReplyResult.Error("You are offline and no matching local knowledge or imported offline model is available. Connect to the internet or import a compatible .litertlm model.")
+                    } else {
+                        `in`.shraddha.ai.future.MainBrainProviderGateway.reply(
+                            context, appState.aiProvider, boundedInstruction, historySnapshot
+                        )
+                    }
+                }
             }
 
             if (result is ChatReplyResult.Success) {
