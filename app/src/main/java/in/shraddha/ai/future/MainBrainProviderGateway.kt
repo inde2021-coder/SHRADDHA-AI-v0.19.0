@@ -133,8 +133,8 @@ object MainBrainProviderGateway {
     ): ChatReplyResult {
         val requested = providerName.trim().uppercase()
         val eligible = freeFailoverProviders(context)
-        if (requested in eligible && eligible.size > 1) {
-            val ordered = listOf(requested) + eligible.filterNot { it == requested }
+        val ordered = orderFreeProviderCandidates(requested, eligible)
+        if (ordered.size > 1) {
             return replyWithFreeFailover(context, ordered, systemInstruction, history)
         }
         return replySingle(context, providerName, systemInstruction, history)
@@ -194,6 +194,17 @@ object MainBrainProviderGateway {
         }
         if (!OnlineAiConsent.isAllowed(context)) return ChatReplyResult.Error("Online AI consent was revoked. The response was discarded.")
         return directResult
+    }
+
+    internal fun orderFreeProviderCandidates(
+        requestedProvider: String,
+        eligibleFreeProviders: List<String>
+    ): List<String> {
+        val selected = eligibleFreeProviders.map { it.trim().uppercase() }
+            .filter { it in supportedProviders }.toSet()
+        val requested = requestedProvider.trim().uppercase()
+        if (requested !in selected) return emptyList()
+        return listOf(requested) + providerOrder.filter { it in selected && it != requested }
     }
 
     private const val ROUTING_PREFS = "shraddha_free_provider_routing"
