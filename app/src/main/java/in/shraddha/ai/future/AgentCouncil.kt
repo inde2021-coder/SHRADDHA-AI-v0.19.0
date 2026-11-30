@@ -127,7 +127,8 @@ object AgentCouncil {
             outputs += CouncilStageResult(role.name, result.take(9000))
         }
         val final = outputs.last().output
-        CouncilExecutionReport(plan.goal, provider.uppercase(), outputs.toList(), true, final)
+        val (completed, finalAnswer) = applyFinalQualityGate(localAnalysis, final)
+        CouncilExecutionReport(plan.goal, provider.uppercase(), outputs.toList(), completed, finalAnswer)
     }
 
 
@@ -276,12 +277,13 @@ object AgentCouncil {
             val usage = providerCounts.entries
                 .map { CouncilProviderUsage(it.key, it.value.get()) }
                 .sortedBy { it.provider }
+            val (completed, finalAnswer) = applyFinalQualityGate(localAnalysis, results.last().output)
             Result.success(CouncilExecutionReport(
                 goal = plan.goal,
                 provider = providerLabel,
                 stages = results,
-                completed = true,
-                finalAnswer = results.last().output,
+                completed = completed,
+                finalAnswer = finalAnswer,
                 providerUsage = usage,
                 elapsedMs = elapsedMs()
             ))
@@ -353,6 +355,19 @@ object AgentCouncil {
     fun assignProviders(roles: List<CouncilRole>, providers: List<String>): Map<String, String> {
         require(roles.isNotEmpty()) { "At least one agent role is required" }
         return AgentProviderPolicy.assign(roles, providers)
+    }
+
+    private fun applyFinalQualityGate(
+        analysis: IndependentBrainAnalysis,
+        answer: String
+    ): Pair<Boolean, String> {
+        val review = IndependentSelfCorrectionEngine.review(analysis, answer)
+        if (review.issues.isEmpty()) return true to answer
+        return false to buildString {
+            append(answer)
+            append("\\n\\nLOCAL VERIFICATION GATE — NOT COMPLETE\\n")
+            append(review.correctionInstruction)
+        }
     }
 
     private fun getAssistantName(context: Context): String =
