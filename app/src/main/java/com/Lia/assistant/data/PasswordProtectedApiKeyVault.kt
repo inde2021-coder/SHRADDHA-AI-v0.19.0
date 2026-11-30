@@ -201,9 +201,6 @@ object PasswordProtectedApiKeyVault {
     }
 
     @Synchronized
-    fun has(context: Context, provider: String): Boolean = get(context, provider).isNotEmpty()
-
-    @Synchronized
     fun changePassword(context: Context, currentPassword: CharArray, newPassword: CharArray) {
         require(unlock(context, currentPassword)) { "Current vault password is incorrect." }
         validatePassword(newPassword)
