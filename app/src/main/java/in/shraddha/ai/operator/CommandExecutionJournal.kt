@@ -98,6 +98,27 @@ class CommandExecutionJournal(context: Context) {
     @Synchronized
     fun get(planId: String): CommandTaskPlan? = loadAll().firstOrNull { it.id == planId }
 
+    /** Finds the unique plan tagged to a universal workflow for safe process-restart recovery. */
+    @Synchronized
+    fun findPlanIdByCapability(capability: String): String? {
+        if (!safeIdentifier(capability, 60)) return null
+        val matches = loadAll().filter { plan -> plan.steps.any { it.capability == capability } }
+        return matches.singleOrNull()?.id
+    }
+
+    /** Reconciles one interrupted universal step only after the separate Operator journal verified it. */
+    @Synchronized
+    fun reconcileForCapability(
+        capability: String,
+        stepId: String,
+        verifiedState: CommandStepState,
+        evidenceCode: String
+    ): CommandTaskStep? {
+        if (!safeIdentifier(capability, 60)) return null
+        val planId = findPlanIdByCapability(capability) ?: return null
+        return reconcile(planId, stepId, verifiedState, evidenceCode)
+    }
+
     @Synchronized
     fun hasUnresolvedSideEffects(): Boolean = loadAll().any { plan ->
         plan.steps.any { it.state == CommandStepState.RUNNING || it.state == CommandStepState.UNCERTAIN }
