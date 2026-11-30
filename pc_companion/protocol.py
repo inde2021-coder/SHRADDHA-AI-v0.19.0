@@ -153,9 +153,9 @@ def validate_remote_action(action):
         def valid_scoped_path(value):
             if not isinstance(value, str) or not value.strip() or len(value) > 260:
                 return False
-            normalized = value.strip().replace("\\\\", "/")
+            normalized = value.strip().replace("\\", "/")
             parts = normalized.split("/")
-            return (len(parts) >= 2 and parts[0] in {"Documents", "Downloads", "Desktop"}
+            return (len(parts) >= 2 and parts[0].casefold() in {"documents", "downloads", "desktop"}
                     and all(part and part not in {".", ".."} and ":" not in part
                             and not any(ord(ch) < 32 for ch in part) for part in parts))
         source, destination = action.get("source"), action.get("destination")
@@ -163,7 +163,12 @@ def validate_remote_action(action):
             return None
         if source == destination:
             return None
-        clean.update(source=source.strip(), destination=destination.strip())
+        def canonical_scoped_path(value):
+            normalized = value.strip().replace("\\", "/")
+            parts = normalized.split("/")
+            roots = {"documents": "Documents", "downloads": "Downloads", "desktop": "Desktop"}
+            return "/".join([roots[parts[0].casefold()]] + parts[1:])
+        clean.update(source=canonical_scoped_path(source), destination=canonical_scoped_path(destination))
     elif kind == "list_folder":
         folder = action.get("folder")
         if folder not in {"Documents", "Downloads", "Desktop"}:
