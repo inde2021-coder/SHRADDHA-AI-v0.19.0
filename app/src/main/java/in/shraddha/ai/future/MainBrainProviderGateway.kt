@@ -226,14 +226,19 @@ object MainBrainProviderGateway {
         return providerOrder.filter { it in selected && it in configured }
     }
 
-    /** Uses the user's saved free-tier allow-list; paid/unselected providers are never added. */
+    /** Uses the user's saved allow-list and still requires the requested provider to be selected. */
     fun replyWithConfiguredFreeFailover(
         context: Context,
+        requestedProvider: String,
         systemInstruction: String,
         history: List<ChatTurn>
-    ): ChatReplyResult = replyWithFreeFailover(
-        context, freeFailoverProviders(context), systemInstruction, history
-    )
+    ): ChatReplyResult {
+        val candidates = orderFreeProviderCandidates(requestedProvider, freeFailoverProviders(context))
+        if (candidates.isEmpty()) {
+            return ChatReplyResult.Error("Select the current AI Provider in the verified Free API allow-list before enabling failover.")
+        }
+        return replyWithFreeFailover(context, candidates, systemInstruction, history)
+    }
 
     /**
      * Attempts only providers explicitly supplied by the caller as free-tier eligible.
