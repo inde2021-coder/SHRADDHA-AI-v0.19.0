@@ -1729,7 +1729,7 @@ class PcCompanionApp:
             self.events.put(("status", "Workflow sync outbox retry failed: " + str(exc)[:100]))
             return 0
 
-    def _send_workflow_progress(self, peer_id, event, snapshot):
+    def _send_workflow_progress(self, peer_id, event, snapshot, workflow_id="office-run"):
         """Persist and send one content-free, encrypted Windows workflow checkpoint."""
         try:
             if not isinstance(snapshot, dict):
@@ -1741,7 +1741,7 @@ class PcCompanionApp:
             if not isinstance(revision, int) or isinstance(revision, bool):
                 return False
             envelope = WorkflowSyncEnvelope.create(
-                run_id=run_id, workflow_id="office-run", revision=revision,
+                run_id=run_id, workflow_id=workflow_id, revision=revision,
                 event=WorkflowSyncEvent(str(event)),
                 payload=safe_progress_snapshot(snapshot),
                 now_millis=int(time.time() * 1000),
@@ -2094,8 +2094,16 @@ class PcCompanionApp:
                         "Browser workflow finished; encrypted Android result delivery failed."
                     ))
 
-                BrowserWorkflowWindow(self.root, initial_plan=request, on_result=report_browser_result)
-                self.status_var.set("Multi-site browser workflow preview opened. No browser action runs until the local Start approval.")
+                def report_browser_progress(event_name, progress_payload):
+                    self._send_workflow_progress(
+                        peer_id, event_name, progress_payload, workflow_id="browser-run"
+                    )
+
+                BrowserWorkflowWindow(
+                    self.root, initial_plan=request,
+                    on_result=report_browser_result, on_progress=report_browser_progress
+                )
+                self.status_var.set("Multi-site browser workflow preview opened. Per-step progress sync is enabled; no browser action runs until local Start approval.")
                 return
             elif action_kind == "website_operator":
                 request = json.loads(action["request_json"])
