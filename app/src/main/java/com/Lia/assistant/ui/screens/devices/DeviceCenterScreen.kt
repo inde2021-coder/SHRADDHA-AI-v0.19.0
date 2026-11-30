@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,8 +53,6 @@ import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import `in`.shraddha.ai.link.DeviceLinkManager
-import `in`.shraddha.ai.link.WorkflowProgressSnapshot
-import `in`.shraddha.ai.link.WorkflowSyncEnvelope
 import kotlinx.coroutines.launch
 
 private data class LinkedPeer(
@@ -102,17 +99,6 @@ fun DeviceCenterScreen(navController: NavController) {
     var taskDescription by remember { mutableStateOf("") }
     var taskSteps by remember { mutableStateOf("") }
     var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
-    var workflowProgress by remember { mutableStateOf(WorkflowProgressSnapshot.load(context)) }
-    var officeRunId by remember { mutableStateOf("") }
-    var officeRunStatus by remember { mutableStateOf("") }
-    var officeCompleted by remember { mutableStateOf(0) }
-    var officeTotal by remember { mutableStateOf(0) }
-    var officeRemaining by remember { mutableStateOf(0) }
-    var officeNextStep by remember { mutableStateOf("") }
-    var officeRecoverable by remember { mutableStateOf(false) }
-    var officeOutputs by remember { mutableStateOf(emptyList<String>()) }
-    var officeUpdatedAt by remember { mutableStateOf(0L) }
-    var officeRevision by remember { mutableStateOf(-1L) }
 
     DisposableEffect(context) {
         DeviceLinkManager.initialize(context)
@@ -188,65 +174,6 @@ fun DeviceCenterScreen(navController: NavController) {
                             "Paired device ने task handoff अस्वीकार किया: " + message.optString("note").take(300)
                         }
                     }
-                    "workflow_sync" -> {
-                        val sender = message.optString("fromDeviceId")
-                        val parsed = runCatching { WorkflowSyncEnvelope.parse(message.toString()) }.getOrNull()
-                        if (sender.isNotBlank() && DeviceLinkManager.isE2ETrusted(sender) && parsed != null) {
-                            val next = runCatching { WorkflowProgressSnapshot.fromEnvelope(parsed) }.getOrNull()
-                            val current = workflowProgress
-                            if (next != null && (current == null || next.runId != current.runId || next.revision > current.revision)) {
-                                workflowProgress = next
-                                WorkflowProgressSnapshot.save(context, next)
-                                status = "Windows workflow update received • ${next.completedSteps}/${next.totalSteps} steps • ${next.status}"
-                            }
-                        } else {
-                            status = "Untrusted or malformed workflow progress update ignored."
-                        }
-                    }
-                    "workflow_sync" -> {
-                        val envelope = runCatching {
-                            `in`.shraddha.ai.link.WorkflowSyncEnvelope.parse(message.toString())
-                        }.getOrNull()
-                        if (envelope == null || envelope.messageId != message.optString("requestId") ||
-                            envelope.revision <= officeRevision && envelope.runId == officeRunId) {
-                            status = "Stale या malformed workflow progress update रोका गया।"
-                        } else {
-                            val snapshot = envelope.payload
-                            val completed = snapshot.optInt("completed_steps", snapshot.optInt("completedSteps", 0)).coerceIn(0, 30)
-                            val total = snapshot.optInt("total_steps", snapshot.optInt("totalSteps", completed)).coerceIn(completed, 30)
-                            val remaining = snapshot.optInt("remaining_steps", snapshot.optInt("remainingSteps", total - completed)).coerceIn(0, 30)
-                            val next = snapshot.optString("next_step", snapshot.optString("nextStep", "")).take(64)
-                            val state = snapshot.optString("status", envelope.event.name.lowercase()).take(32)
-                            val recovery = snapshot.optBoolean("recoverable", false)
-                            val rawOutputs = snapshot.optJSONArray("outputs")
-                            val names = buildList {
-                                if (rawOutputs != null) for (index in 0 until minOf(rawOutputs.length(), 8)) {
-                                    val item = rawOutputs.optJSONObject(index) ?: continue
-                                    val name = item.optString("file_name", item.optString("fileName")).take(100)
-                                    if (name.isNotBlank() && !name.contains('/') && !name.contains('\\')) add(name)
-                                }
-                            }
-                            if (envelope.runId != officeRunId) officeRevision = -1L
-                            officeRunId = envelope.runId
-                            officeRevision = envelope.revision
-                            officeRunStatus = state
-                            officeCompleted = completed
-                            officeTotal = total
-                            officeRemaining = remaining
-                            officeNextStep = next
-                            officeRecoverable = recovery
-                            officeOutputs = names
-                            officeUpdatedAt = envelope.createdAtMillis
-                            status = "Windows workflow sync: ${envelope.event.name} • revision ${envelope.revision} • $completed/$total"
-                        }
-                    }
-                    "workflow_sync_ack" -> {
-                        val ackRunId = message.optString("runId")
-                        val ackRevision = message.optLong("revision", -1L)
-                        if (ackRunId.matches(Regex("[a-f0-9]{64}")) && ackRevision >= 0L) {
-                            status = "Windows ने workflow checkpoint revision $ackRevision receive किया।"
-                        }
-                    }
                     "remote_action_result" -> {
                         val rawResult = message.optString("result")
                         val officeResult = if (message.optString("actionKind") in setOf("office_workflow", "office_workflow_resume")) {
@@ -271,15 +198,6 @@ fun DeviceCenterScreen(navController: NavController) {
                                 }
                             }
                             val detail = officeResult.optString("message", "").take(700)
-                            officeRunId = recoveryId
-                            officeRunStatus = officeStatus
-                            officeCompleted = completed
-                            officeTotal = total
-                            officeRemaining = remaining
-                            officeNextStep = nextStep
-                            officeRecoverable = recoverable && recoveryId.matches(Regex("[a-f0-9]{64}"))
-                            officeOutputs = outputNames
-                            officeUpdatedAt = System.currentTimeMillis()
                             status = when (officeStatus) {
                                 "completed" -> "Windows Office workflow पूरा हुआ • $completed/$total steps complete • outputs verified"
                                 "interrupted" -> "Windows Office workflow रुका • $completed/$total steps पूरे • $remaining बाकी • Windows Recovery से resume करें"
@@ -388,44 +306,6 @@ fun DeviceCenterScreen(navController: NavController) {
             )
         }
 
-        if (officeRunStatus.isNotBlank()) {
-            NovaGlassCard(cornerRadius = 22.dp, elevation = 6.dp) {
-                Text("LIVE OFFICE WORKFLOW", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(officeRunStatus.uppercase(), color = when (officeRunStatus) {
-                        "completed" -> Color(0xFF58D6A5)
-                        "interrupted", "failed", "unavailable" -> Color(0xFFFFB15C)
-                        else -> colors.textPrimary
-                    }, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.weight(1f))
-                    Text("$officeCompleted/$officeTotal", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                }
-                LinearProgressIndicator(
-                    progress = { if (officeTotal > 0) officeCompleted.toFloat() / officeTotal.toFloat() else 0f },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = colors.accent,
-                    trackColor = colors.textTertiary.copy(alpha = 0.22f)
-                )
-                Text("$officeRemaining steps बाकी • \${if (officeRecoverable) "Recovery उपलब्ध" else "Recovery pending नहीं"}",
-                    color = colors.textSecondary, fontSize = 11.sp)
-                if (officeNextStep.isNotBlank()) Text("अगला step: $officeNextStep", color = colors.textPrimary, fontSize = 12.sp)
-                if (officeOutputs.isNotEmpty()) Text("Outputs: " + officeOutputs.joinToString(", "), color = colors.textSecondary, fontSize = 11.sp)
-                if (officeRunId.isNotBlank()) Text("Run ID: \${officeRunId.take(16)}…", color = colors.textTertiary, fontSize = 9.sp)
-                if (officeUpdatedAt > 0L) Text("Last result received: " + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(officeUpdatedAt)),
-                    color = colors.textTertiary, fontSize = 9.sp)
-                if (officeRecoverable) {
-                    NovaButton(text = "Review & Resume on Windows", onClick = {
-                        commandText = "office workflow resume $officeRunId"
-                        status = "Exact recovery ID command तैयार है। Send command दबाने पर Windows recovery preview खुलेगा; local approval आवश्यक रहेगा।"
-                    }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.PRIMARY)
-                }
-                NovaButton(text = "Open Windows Recovery List", onClick = {
-                    commandText = "office workflow recoveries"
-                    status = "Recovery list command तैयार है। इसे भेजने पर Windows पर local recovery list खुलेगी।"
-                }, modifier = Modifier.fillMaxWidth(), type = NovaButtonType.SECONDARY)
-            }
-        }
-
         NovaGlassCard {
             Text("PAIR OR JOIN A DEVICE", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             NovaTextField(value = baseUrl, onValueChange = { baseUrl = it.trim() }, modifier = Modifier.fillMaxWidth(), placeholder = "https://your-secure-relay.example.com")
@@ -508,8 +388,6 @@ fun DeviceCenterScreen(navController: NavController) {
                 type = NovaButtonType.SECONDARY
             )
         }
-
-        WorkflowProgressCard(workflowProgress, connected)
 
         NovaGlassCard {
             Text("PAIRED DEVICES", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
