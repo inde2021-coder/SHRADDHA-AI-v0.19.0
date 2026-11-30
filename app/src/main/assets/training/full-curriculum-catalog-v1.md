@@ -1,7 +1,7 @@
 # Shraddha AI — Complete Training & Learning Curriculum Catalogue
 
 Date: 2026-11-26
-Status: Curriculum scope and structured syllabus specification. Twenty-seven versioned curriculum packs (nine foundational packs plus eighteen Gita chapter packs) are bundled in the APK and indexed into the encrypted offline Knowledge Library at first Chat use. The catalogue is broader than the current lesson corpus; specialist review, additional authored lessons, and separate speech/model integrations remain required.
+Status: Curriculum scope and structured syllabus specification. Twenty-eight versioned curriculum packs (ten foundational packs plus eighteen Gita chapter packs) are bundled in the APK and indexed into the encrypted offline Knowledge Library at first Chat use. The catalogue is broader than the current lesson corpus; specialist review, additional authored lessons, and separate speech/model integrations remain required.
 
 ## Product-wide training rules
 
@@ -47,6 +47,8 @@ Status: Curriculum scope and structured syllabus specification. Twenty-seven ver
 - Safety: choking and burn prevention awareness, safe sleep, bathing supervision, car-seat awareness, poison prevention and emergency escalation education. In an emergency, contact local emergency/medical services; the app is not a medical device.
 
 ### C2. Toddler Learning (2–4 years)
+A dedicated Hindi-first/English-support offline starter pack is bundled as `kids-toddler-hi-en-2-4`. It includes supervised object naming, early number sense, matching, movement, shared reading, feelings vocabulary and safe play. It requires guardian presence and early-childhood/safeguarding review; it is not a developmental screening tool.
+
 - ABC and phonics readiness; Hindi letters/sounds; vocabulary and naming.
 - Numbers, counting, shapes, colours, sizes, sorting and simple patterns.
 - Animals, fruits, vegetables, body parts, family/community helpers and everyday objects.
