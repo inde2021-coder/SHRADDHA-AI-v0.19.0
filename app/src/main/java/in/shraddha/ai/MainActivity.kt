@@ -3580,6 +3580,9 @@ class MainActivity : AppCompatActivity() {
                     JSONObject().put("kind", "website_workflow").put("command", "website open " + spoken.substringAfter("वेबसाइट खोलो ").trim())
                 normalized.startsWith("वेबसाइट बटन दबाओ ") ->
                     JSONObject().put("kind", "website_workflow").put("command", "website click " + spoken.substringAfter("वेबसाइट बटन दबाओ ").trim())
+                normalized.matches(Regex("^(?:resume|continue) file workflow [A-Za-z0-9_-]{16,64}$")) ||
+                    normalized.matches(Regex("^फाइल workflow जारी रखो [A-Za-z0-9_-]{16,64}$")) ->
+                    JSONObject().put("kind", "windows_file_workflow").put("command", spoken.take(1200))
                 normalized.matches(Regex("^(?:फाइल पढ़ो|फ़ाइल पढ़ो|दस्तावेज पढ़ो|दस्तावेज़ पढ़ो|फाइल बनाओ|फ़ाइल बनाओ|फोल्डर बनाओ|फ़ोल्डर बनाओ|कॉपी करो|कॉपी|फाइल का नाम बदलो|फ़ाइल का नाम बदलो)\\s+.{1,900}$")) ||
                     normalized.matches(Regex("^(?:read file|read document|inspect document|create file|write file|create folder|make folder|copy file|move file|rename file)\\s+.{1,900}$")) ->
                     JSONObject().put("kind", "windows_file_workflow").put("command", spoken.take(1200))
