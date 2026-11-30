@@ -103,6 +103,7 @@ fun DeviceCenterScreen(navController: NavController) {
     var taskDescription by remember { mutableStateOf("") }
     var taskSteps by remember { mutableStateOf("") }
     var brainHandoffBusy by remember { mutableStateOf(false) }
+    var activeBrainWorkflowId by remember { mutableStateOf("") }
     var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
 
     DisposableEffect(context) {
@@ -173,12 +174,17 @@ fun DeviceCenterScreen(navController: NavController) {
                         }
                     }
                     "task_handoff_response" -> {
+                        activeBrainWorkflowId = message.optString("workflowId").take(80)
                         status = if (message.optBoolean("accepted")) {
                             "Paired device ने task handoff स्वीकार किया: " + message.optString("note").take(300) +
                                 " • workflow: " + message.optString("workflowStatus", "reviewed")
                         } else {
                             "Paired device ने task handoff अस्वीकार किया: " + message.optString("note").take(300)
                         }
+                    }
+                    "brain_workflow_control_response" -> {
+                        status = "Windows workflow " + message.optString("action") + ": " +
+                            message.optString("status") + " • " + message.optString("message", message.optString("result")).take(300)
                     }
                     "remote_action_result" -> {
                         val companionEvidenceReceived = message.optJSONObject("evidence") != null
@@ -483,6 +489,38 @@ fun DeviceCenterScreen(navController: NavController) {
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text("Android Independent Brain plan E2E encrypted होकर paired Windows PC तक जाएगा। PC DPAPI journal में सुरक्षित करेगा, dependencies और approvals जाँचेगा; कोई command अपने-आप execute नहीं होगी।", color = colors.textSecondary, fontSize = 10.sp)
+                if (activeBrainWorkflowId.isNotBlank()) {
+                    Text("WINDOWS WORKFLOW • " + activeBrainWorkflowId.take(16), color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        NovaButton(
+                            text = "Pause",
+                            onClick = {
+                                val sent = DeviceLinkManager.sendIndependentBrainControl(peer.id, activeBrainWorkflowId, "PAUSE")
+                                status = if (sent) "Windows से pause confirmation माँगी गई।" else "Workflow control request नहीं भेजी गई।"
+                            },
+                            enabled = connected && peer.online && peerTrusted,
+                            modifier = Modifier.weight(1f)
+                        )
+                        NovaButton(
+                            text = "Resume",
+                            onClick = {
+                                val sent = DeviceLinkManager.sendIndependentBrainControl(peer.id, activeBrainWorkflowId, "RESUME")
+                                status = if (sent) "Windows से resume confirmation माँगी गई।" else "Workflow control request नहीं भेजी गई।"
+                            },
+                            enabled = connected && peer.online && peerTrusted,
+                            modifier = Modifier.weight(1f)
+                        )
+                        NovaButton(
+                            text = "Stop",
+                            onClick = {
+                                val sent = DeviceLinkManager.sendIndependentBrainControl(peer.id, activeBrainWorkflowId, "STOP")
+                                status = if (sent) "Windows से stop confirmation माँगी गई।" else "Workflow control request नहीं भेजी गई।"
+                            },
+                            enabled = connected && peer.online && peerTrusted,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
                 Text("OFFLINE TRANSLATION • WINDOWS PC", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 NovaTextField(value = translationInput, onValueChange = { translationInput = it.take(5000) }, modifier = Modifier.fillMaxWidth(), placeholder = "अनुवाद के लिए text लिखें (अधिकतम 5000 अक्षर)")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
