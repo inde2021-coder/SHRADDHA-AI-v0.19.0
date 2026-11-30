@@ -210,42 +210,26 @@ fun DeviceCenterScreen(navController: NavController) {
                                     pendingRecoveryActionId, pendingRecoveryPeerId, resultActionId, resultPeerId
                                 )) {
                                 val detail = message.optString("result").take(1200)
-                                if (message.optBoolean("ok", false) && detail.startsWith("RECOVERY_PREVIEW:")) {
-                                    val preview = runCatching { org.json.JSONObject(detail.removePrefix("RECOVERY_PREVIEW:")) }.getOrNull()
-                                    val recoveryId = preview?.optString("recovery_id").orEmpty()
-                                    val stateName = preview?.optString("state").orEmpty().take(24)
-                                    val completedRaw = preview?.opt("completed_steps")
-                                    val totalRaw = preview?.opt("total_steps")
-                                    val remainingRaw = preview?.opt("remaining_steps")
-                                    val completed = completedRaw as? Int ?: -1
-                                    val total = totalRaw as? Int ?: -1
-                                    val remaining = remainingRaw as? Int ?: -1
-                                    val operation = preview?.optString("next_operation").orEmpty().take(48)
-                                    val inspection = preview?.optBoolean("requires_inspection", false) == true
-                                    val valid = preview != null && recoveryId.matches(Regex("[a-f0-9]{64}")) &&
-                                        completed in 0..30 && total in completed..30 && remaining == total - completed &&
-                                        operation.matches(Regex("[a-z0-9_]{0,48}")) &&
-                                        preview.optBoolean("execution_approved", true).not()
-                                    recoveryPickerStatus = if (valid) {
-                                        "Resume preview • $stateName\n$completed/$total steps पूरे • $remaining बाकी\nअगला operation: ${operation.ifBlank { "—" }}\n" +
-                                            (if (inspection) "रुके हुए step का manual inspection जरूरी है।\n" else "") +
-                                            "यह केवल preview है। Windows पर अलग approval के बिना कोई step execute नहीं होगा।"
-                                    } else if (preview?.optString("status") == "empty" && preview.optBoolean("execution_approved", true).not()) {
-                                        "Windows पर कोई recoverable Office workflow नहीं मिला।"
+                                if (message.optBoolean("ok", false)) {
+                                    val summary = RecoveryPickerPreviewPolicy.summarize(detail)
+                                    recoveryPickerStatus = summary
+                                    val terminal = summary.startsWith("Resume preview") ||
+                                        summary == "Windows पर कोई recoverable Office workflow नहीं मिला।" ||
+                                        summary.startsWith("Windows से आया recovery preview अमान्य था")
+                                    if (terminal) {
+                                        pendingRecoveryActionId = ""
+                                        pendingRecoveryPeerId = ""
+                                        recoveryPrefs.edit().remove("action_id").remove("peer_id")
+                                            .putString("status", recoveryPickerStatus).apply()
                                     } else {
-                                        "Windows से आया recovery preview अमान्य था; इसे स्वीकार नहीं किया गया।"
+                                        recoveryPrefs.edit().putString("status", recoveryPickerStatus).apply()
                                     }
-                                    pendingRecoveryActionId = ""
-                                    pendingRecoveryPeerId = ""
-                                    recoveryPrefs.edit().remove("action_id").remove("peer_id").putString("status", recoveryPickerStatus).apply()
-                                } else if (message.optBoolean("ok", false)) {
-                                    recoveryPickerStatus = "Windows पर Recovery list खुल गई है। वहाँ workflow चुनें; चयनित preview आने तक प्रतीक्षा करें।"
-                                    recoveryPrefs.edit().putString("status", recoveryPickerStatus).apply()
                                 } else {
                                     recoveryPickerStatus = "Windows recovery list नहीं खुली: $detail"
                                     pendingRecoveryActionId = ""
                                     pendingRecoveryPeerId = ""
-                                    recoveryPrefs.edit().remove("action_id").remove("peer_id").putString("status", recoveryPickerStatus).apply()
+                                    recoveryPrefs.edit().remove("action_id").remove("peer_id")
+                                        .putString("status", recoveryPickerStatus).apply()
                                 }
                                 status = recoveryPickerStatus
                             }
