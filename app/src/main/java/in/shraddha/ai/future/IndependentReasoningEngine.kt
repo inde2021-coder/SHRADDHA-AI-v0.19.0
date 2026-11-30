@@ -3,6 +3,7 @@ package `in`.shraddha.ai.future
 import java.text.Normalizer
 import java.util.Locale
 
+enum class IndependentLanguage { HINDI, ENGLISH, MARATHI, SANSKRIT, MIXED, UNKNOWN }
 enum class IndependentIntent {
     CODING, RESEARCH, LEARNING, WRITING, BROWSER, FILES, COMMUNICATION,
     DEVICE_CONTROL, FINANCE, DESTRUCTIVE_CHANGE, GENERAL
@@ -31,11 +32,12 @@ data class IndependentBrainAnalysis(
     val plan: List<IndependentPlanStep>,
     val acceptanceCriteria: List<String>,
     val memoryContext: String,
-    val detectedIntents: List<IndependentIntent> = listOf(intent)
+    val detectedIntents: List<IndependentIntent> = listOf(intent),
+    val responseLanguage: IndependentLanguage = IndependentLanguage.UNKNOWN
 ) {
     fun promptContext(): String = buildString {
         appendLine("INDEPENDENT LOCAL ANALYSIS (deterministic; not external evidence):")
-        appendLine("Primary intent: " + intent + "; detected intents: " + detectedIntents.joinToString() +
+        appendLine("Response language: " + responseLanguage + "; primary intent: " + intent + "; detected intents: " + detectedIntents.joinToString() +
             "; risk: " + risk + "; decision: " + decision +
             "; confidence: " + String.format(Locale.ROOT, "%.2f", confidence))
         target?.let { appendLine("Detected target: " + it) }
@@ -112,7 +114,7 @@ object IndependentReasoningEngine {
         return IndependentBrainAnalysis(
             normalized, intent, decision, risk, confidence(normalized, intent, target, clarification),
             target, constraints, assumptions, clarification, buildPlan(detectedIntents, decision),
-            acceptanceCriteria(detectedIntents), memory, detectedIntents
+            acceptanceCriteria(detectedIntents), memory, detectedIntents, detectLanguage(normalized)
         )
     }
 
@@ -253,6 +255,20 @@ object IndependentReasoningEngine {
         if (intents.any { it in setOf(IndependentIntent.WRITING, IndependentIntent.FILES, IndependentIntent.GENERAL) })
             add("The output directly satisfies the requested deliverable.")
     }.distinct()
+
+    private fun detectLanguage(text: String): IndependentLanguage {
+        val hasLatin = Regex("[A-Za-z]").containsMatchIn(text)
+        val hasDevanagari = Regex("[\\u0900-\\u097F]").containsMatchIn(text)
+        if (hasLatin && hasDevanagari) return IndependentLanguage.MIXED
+        if (hasLatin) return IndependentLanguage.ENGLISH
+        if (!hasDevanagari) return IndependentLanguage.UNKNOWN
+        val lower = text.lowercase(Locale.ROOT)
+        if (listOf("अस्ति", "भवति", "कुरु", "प्रेषय", "अध्यापय", "अन्वेषय", "नमः", "तत्", "एव").any(lower::contains))
+            return IndependentLanguage.SANSKRIT
+        if (listOf("आहे", "आहात", "माझे", "तुम्ही", "पाठवा", "सांगा", "काढा", "कृपया", "मला").any(lower::contains))
+            return IndependentLanguage.MARATHI
+        return IndependentLanguage.HINDI
+    }
 
     private fun confidence(goal: String, intent: IndependentIntent, target: String?, clarification: String?): Double {
         var score = 0.52
