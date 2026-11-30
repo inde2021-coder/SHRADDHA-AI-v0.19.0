@@ -69,11 +69,7 @@ def _website_navigation_steps(command):
         if not query or len(query) > 300 or _contains_sensitive_input(query):
             raise ValueError("Search text is empty, too long, or contains sensitive information.")
         url = "https://www.google.com/search?q=" + urllib.parse.quote_plus(query)
-        return [
-            {"kind": "key_press", "chord": "ctrl+l"},
-            {"kind": "type", "text": url},
-            {"kind": "key_press", "chord": "enter"},
-        ]
+        return [{"kind": "browser_workspace", "url": url}]
     match = re.match(
         r"^(?:go to|visit|open website|open url|website kholo|वेबसाइट खोलो|इस वेबसाइट पर जाओ|ब्राउज़र में खोलो|browser me kholo|browser mein kholo)\s+(.+)$",
         command, re.I
@@ -105,11 +101,7 @@ def _website_navigation_steps(command):
     safe_url = urllib.parse.urlunsplit(parsed)
     if _contains_sensitive_input(safe_url):
         raise ValueError("Website address appears to contain sensitive credentials.")
-    return [
-        {"kind": "key_press", "chord": "ctrl+l"},
-        {"kind": "type", "text": safe_url},
-        {"kind": "key_press", "chord": "enter"},
-    ]
+    return [{"kind": "browser_workspace", "url": safe_url}]
 
 
 def parse_android_command_plan(raw, max_steps=5):
