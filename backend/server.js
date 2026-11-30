@@ -1364,14 +1364,19 @@ wss.on('connection', (ws, ctx) => {
         const requestId = String(msg.requestId || '');
         if (!/^[A-Za-z0-9_-]{12,64}$/.test(requestId)) return;
         target.pendingWorkflowSync ||= new Map();
+        target.completedWorkflowSync ||= new Map();
         for (const [id, pending] of target.pendingWorkflowSync) {
           if (pending.expiresAt <= Date.now()) target.pendingWorkflowSync.delete(id);
         }
+        for (const [id, expiresAt] of target.completedWorkflowSync) {
+          if (expiresAt <= Date.now()) target.completedWorkflowSync.delete(id);
+        }
+        const receiptKey = deviceId + ':' + requestId;
         const existing = target.pendingWorkflowSync.get(requestId);
-        if (existing && existing.fromDeviceId !== deviceId) return;
-        if (!existing && target.pendingWorkflowSync.size >= 256) return;
-        // Same sender may retry the exact message ID after a lost acknowledgement.
-        // The Windows receipt store deduplicates it and safely emits the acknowledgement again.
+        if (target.completedWorkflowSync.has(receiptKey) ||
+            (existing && existing.fromDeviceId !== deviceId) ||
+            (!existing && target.pendingWorkflowSync.size >= 256)) return;
+        // Retries are permitted only while the exact checkpoint remains unacknowledged.
         target.pendingWorkflowSync.set(requestId, { fromDeviceId: deviceId, expiresAt: Date.now() + 10 * 60_000 });
       } else if (messageKind === 'workflow_sync_ack') {
         const requestId = String(msg.requestId || '');
@@ -1422,26 +1427,6 @@ wss.on('connection', (ws, ctx) => {
         }
         if (target.pendingTranslationRequests.size >= 20 || target.pendingTranslationRequests.has(requestId)) return;
         target.pendingTranslationRequests.set(requestId, { fromDeviceId: deviceId, expiresAt: Date.now() + 10 * 60_000 });
-      } else if (messageKind === 'workflow_sync') {
-        const requestId = String(msg.requestId || '');
-        if (!/^[A-Za-z0-9_-]{12,64}$/.test(requestId)) return;
-        target.pendingWorkflowSync ||= new Map();
-        target.completedWorkflowSync ||= new Map();
-        for (const [id, pending] of target.pendingWorkflowSync) {
-          if (pending.expiresAt <= Date.now()) target.pendingWorkflowSync.delete(id);
-        }
-        for (const [id, expiresAt] of target.completedWorkflowSync) {
-          if (expiresAt <= Date.now()) target.completedWorkflowSync.delete(id);
-        }
-        const receiptKey = deviceId + ':' + requestId;
-        if (target.pendingWorkflowSync.size >= 256 || target.pendingWorkflowSync.has(requestId) || target.completedWorkflowSync.has(receiptKey)) return;
-        target.pendingWorkflowSync.set(requestId, { fromDeviceId: deviceId, expiresAt: Date.now() + 10 * 60_000 });
-      } else if (messageKind === 'workflow_sync_ack') {
-        const requestId = String(msg.requestId || '');
-        const pending = device.pendingWorkflowSync?.get(requestId);
-        if (!/^[A-Za-z0-9_-]{12,64}$/.test(requestId) || !pending ||
-            pending.fromDeviceId !== targetId || pending.expiresAt <= Date.now()) return;
-        device.pendingWorkflowSync.delete(requestId);
       } else if (messageKind === 'translation_response') {
         const requestId = String(msg.requestId || '');
         const pending = device.pendingTranslationRequests?.get(requestId);
