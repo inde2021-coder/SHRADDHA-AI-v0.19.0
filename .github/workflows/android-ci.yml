@@ -30,6 +30,7 @@ on:
   pull_request:
     branches:
       - main
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "app/**"
       - "pc_companion/**"
@@ -41,8 +42,7 @@ on:
       - "reference/lia-app-recording/**"
       - "scripts/create_reference_storyboard.py"
       - "render.yaml"
-      - ".github/workflows/android-ci.yml"
-      - ".github/workflows/pc-hardware-agent-ci.yml"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
@@ -50,7 +50,7 @@ permissions:
 
 concurrency:
   group: android-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   changes:
