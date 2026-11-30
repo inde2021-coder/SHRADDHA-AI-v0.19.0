@@ -176,6 +176,7 @@ object WindowsBrainPlanCompiler {
                 drafts += Draft("browser.click_text", "url=$url\ntarget=$target", expected)
             }
             (lower.contains("fill") || lower.contains("भर")) &&
+                !lower.contains("submit") && !lower.contains("जमा") && !lower.contains("भेज") &&
                 !listOf("do not fill", "don't fill", "मत भरो", "न भरें").any(lower::contains) ->
                 (field(text, "target") ?: field(text, "field"))?.let { target ->
                     val value = field(text, "value") ?: return null
