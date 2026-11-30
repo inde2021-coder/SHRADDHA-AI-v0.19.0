@@ -175,20 +175,37 @@ fun DeviceCenterScreen(navController: NavController) {
                         }
                     }
                     "remote_action_result" -> {
-                        val companionEvidenceReceived = message.optJSONObject("evidence") != null
-                        val outcome = message.optString("outcome").take(80)
-                        val retry = message.optBoolean("automatic_retry", false)
-                        val state = when {
-                            companionEvidenceReceived && outcome == "REVIEW_REQUIRED" ->
-                                "Companion evidence received • REVIEW REQUIRED • not independently verified"
-                            companionEvidenceReceived ->
-                                "Companion evidence received • not independently verified"
-                            message.optBoolean("ok") -> "Action result accepted"
-                            outcome == "UNCERTAIN_TIMEOUT" -> "Outcome unknown • inspect target app • do not resend"
-                            else -> "Failed / unverified; do not assume completion"
+                        val rawResult = message.optString("result")
+                        val officeResult = if (message.optString("actionKind") == "office_workflow") {
+                            runCatching { org.json.JSONObject(rawResult) }.getOrNull()
+                        } else null
+                        if (officeResult != null) {
+                            val officeStatus = officeResult.optString("status", "unknown")
+                            val completed = officeResult.optInt("completed_steps", 0).coerceIn(0, 30)
+                            val recoveryId = officeResult.optString("recovery_id").take(64)
+                            val detail = officeResult.optString("message", "").take(900)
+                            status = when (officeStatus) {
+                                "completed" -> "Windows Office workflow पूरा हुआ • $completed steps complete • outputs verified"
+                                "interrupted" -> "Windows Office workflow बीच में रुका • $completed steps पूरे • बाकी steps Windows Recovery से resume करें"
+                                "cancelled" -> "Windows Office workflow cancel हुआ • कोई completion claim नहीं"
+                                else -> "Windows Office workflow result received • status: $officeStatus"
+                            } + (if (recoveryId.isNotBlank()) " • Recovery ID: $recoveryId" else "") +
+                                (if (detail.isNotBlank()) " • $detail" else "")
+                        } else {
+                            val companionEvidenceReceived = message.optJSONObject("evidence") != null
+                            val outcome = message.optString("outcome").take(80)
+                            val retry = message.optBoolean("automatic_retry", false)
+                            val state = when {
+                                companionEvidenceReceived && outcome == "REVIEW_REQUIRED" ->
+                                    "Companion evidence received • REVIEW REQUIRED • not independently verified"
+                                companionEvidenceReceived ->
+                                    "Companion evidence received • not independently verified"
+                                message.optBoolean("ok") -> "Action result accepted"
+                                outcome == "UNCERTAIN_TIMEOUT" -> "Outcome unknown • inspect target app • do not resend"
+                                else -> "Failed / unverified; do not assume completion"
+                            }
+                            status = "$state • outcome: $outcome • automatic retry: $retry • " + rawResult.take(4000)
                         }
-                        status = "$state • outcome: $outcome • automatic retry: $retry • " +
-                            message.optString("result").take(4000)
                     }
                     "control_mode" -> {
                         val granted = message.optBoolean("enabled",
