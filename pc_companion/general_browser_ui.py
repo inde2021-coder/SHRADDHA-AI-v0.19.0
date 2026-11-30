@@ -168,7 +168,10 @@ class GeneralBrowserWindow:
             raise ValueError("Sensitive or high-impact field labels are blocked.")
         if not isinstance(value, str) or not value.strip() or len(value) > 2000:
             raise ValueError("Field text must contain 1-2000 characters.")
-        from .web_page_reader import _SECRET, _TOKEN
+        try:
+            from .web_page_reader import _SECRET, _TOKEN
+        except ImportError:
+            from web_page_reader import _SECRET, _TOKEN
         if _SECRET.search(value) or _TOKEN.search(value):
             raise ValueError("Credential-like text cannot be entered through the browser workspace.")
         matches = self.page.get_by_label(label, exact=True)
