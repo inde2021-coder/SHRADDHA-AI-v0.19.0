@@ -110,7 +110,8 @@ def parse_android_command_plan(raw, max_steps=5):
         raise ValueError("Workflow command is too long.")
     parts = re.split(r"\s*(?:\band\s+then\b|\bthen\b|\band\b|;|फिर|उसके बाद|और फिर|इसके बाद)\s*", command, flags=re.I)
     if len(parts) < 2:
-        return [parse_android_command(command)]
+        website_steps = _website_navigation_steps(command)
+        return website_steps if website_steps is not None else [parse_android_command(command)]
     if len(parts) > max_steps or any(not part.strip() for part in parts):
         raise ValueError(f"A workflow must contain 2-{max_steps} clear steps.")
     actions = []
