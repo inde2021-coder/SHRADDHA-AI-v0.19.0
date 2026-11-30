@@ -2,8 +2,6 @@ package in.shraddha.ai.brain
 
 import android.content.Context
 import in.shraddha.ai.core.brain.*
-import in.shraddha.ai.future.KnowledgeEdge
-import in.shraddha.ai.future.KnowledgeGraph
 import in.shraddha.ai.future.KnowledgeNode
 import in.shraddha.ai.future.PersistentKnowledgeGraph
 import in.shraddha.ai.future.MainBrain
@@ -11,7 +9,6 @@ import in.shraddha.ai.future.IndependentDecision
 import in.shraddha.ai.future.IndependentBrainAnalysis
 import in.shraddha.ai.learning.CurriculumProgressStore
 import java.security.MessageDigest
-import java.util.UUID
 
 /**
  * Android composition root for Shraddha's independent brain.
