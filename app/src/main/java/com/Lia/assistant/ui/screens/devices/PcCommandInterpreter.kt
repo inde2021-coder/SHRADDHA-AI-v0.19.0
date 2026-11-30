@@ -1,6 +1,7 @@
 package com.Lia.assistant.ui.screens.devices
 
-import org.json.JSONObject\nimport org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONArray
 
 /** Small, allow-listed Hindi/English command parser for the paired Windows companion. */
 object PcCommandInterpreter {
