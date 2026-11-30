@@ -18,14 +18,14 @@ class WorkspaceSensitivePathTests(unittest.TestCase):
             secret_dir = home / "Documents" / "passwords"
             secret_dir.mkdir()
             (secret_dir / "notes.txt").write_text("ordinary-looking note", encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "sensitive paths"):
+            with self.assertRaisesRegex(ValueError, "secret-named paths"):
                 read_text_document("Documents/passwords/notes.txt", home=home)
 
     def test_create_rejects_sensitive_parent_directory(self):
         with tempfile.TemporaryDirectory() as directory:
             home = self._home(directory)
             (home / "Documents" / "api_keys").mkdir()
-            with self.assertRaisesRegex(ValueError, "sensitive paths"):
+            with self.assertRaisesRegex(ValueError, "secret-named paths"):
                 create_text_document(
                     "Documents/api_keys/notes.txt", "not a credential", home=home
                 )
@@ -34,7 +34,7 @@ class WorkspaceSensitivePathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             home = self._home(directory)
             (home / "Documents" / "backup-secrets.txt").write_text("private", encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "sensitive paths"):
+            with self.assertRaisesRegex(ValueError, "secret-named paths"):
                 read_text_document("Documents/backup-secrets.txt", home=home)
 
     def test_windows_separators_are_checked_in_every_path_component(self):
@@ -43,7 +43,7 @@ class WorkspaceSensitivePathTests(unittest.TestCase):
             secret_dir = home / "Downloads" / "recovery_phrase"
             secret_dir.mkdir()
             (secret_dir / "readme.txt").write_text("ordinary-looking note", encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "sensitive paths"):
+            with self.assertRaisesRegex(ValueError, "secret-named paths"):
                 read_text_document(r"Downloads\recovery_phrase\readme.txt", home=home)
 
     def test_listing_hides_sensitive_entries(self):
@@ -61,7 +61,7 @@ class WorkspaceSensitivePathTests(unittest.TestCase):
             home = self._home(directory)
             secret_dir = home / "Documents" / "bank-records"
             secret_dir.mkdir()
-            with self.assertRaisesRegex(ValueError, "sensitive paths"):
+            with self.assertRaisesRegex(ValueError, "secret-named paths"):
                 list_workspace("Documents/bank-records", home=home)
 
     def test_normal_workspace_document_remains_available(self):
