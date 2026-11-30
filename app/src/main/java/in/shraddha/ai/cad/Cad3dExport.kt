@@ -19,13 +19,32 @@ enum class CadExportFormat(val extension: String, val mimeType: String) {
 
 data class CadExportResult(val file: File, val format: CadExportFormat, val vertexCount: Int, val triangleCount: Int)
 
-object Cad3dExport {
+data class CadDimensions(val width: Double, val height: Double, val depth: Double, val centerX: Double, val centerY: Double, val centerZ: Double)\n\nobject Cad3dExport {
     private const val MAX_VERTICES = 250_000
     private const val MAX_TRIANGLES = 500_000
     private const val MAX_OUTPUT_BYTES = 64L * 1024L * 1024L
     private const val MAX_OBJ_LINE_LENGTH = 1_048_576
     private const val MAX_OBJ_LINES = 1_000_000
     private const val MAX_FACE_VERTICES = 4_096
+
+    /** Exact axis-aligned model-space dimensions and center, suitable for a live CAD dimension readout. */
+    fun measure(mesh: CadMesh): Result<CadDimensions> = runCatching {
+        validate(mesh).getOrThrow()
+        val minX = mesh.vertices.minOf { it.x }
+        val maxX = mesh.vertices.maxOf { it.x }
+        val minY = mesh.vertices.minOf { it.y }
+        val maxY = mesh.vertices.maxOf { it.y }
+        val minZ = mesh.vertices.minOf { it.z }
+        val maxZ = mesh.vertices.maxOf { it.z }
+        CadDimensions(
+            width = maxX - minX,
+            height = maxY - minY,
+            depth = maxZ - minZ,
+            centerX = (minX + maxX) / 2.0,
+            centerY = (minY + maxY) / 2.0,
+            centerZ = (minZ + maxZ) / 2.0
+        )
+    }
 
     fun validate(mesh: CadMesh): Result<Unit> = runCatching {
         require(mesh.name.isNotBlank() && mesh.name.length <= 80 && mesh.name.none { it.isISOControl() }) {
