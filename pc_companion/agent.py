@@ -146,6 +146,7 @@ class PcCompanionApp:
         self.screen_thread = threading.Thread(target=self._screen_loop, daemon=True)
         self.screen_thread.start()
         self.root.after(120, self._drain_events)
+        self.root.after(30000, self._retry_office_result_outbox)
         # Reconnect saved pair automatically after app launch; no LAN discovery is required.
         self.root.after(1500, self._auto_connect_saved_pair)
         self.root.bind("<F12>", lambda _event: self.disconnect(emergency=True))
@@ -1444,6 +1445,12 @@ class PcCompanionApp:
             envelope["actionKind"] = action_kind
         return self._send_json(envelope)
 
+    def _retry_office_result_outbox(self):
+        if self.stop_event.is_set():
+            return
+        self._flush_office_result_outbox()
+        self.root.after(30000, self._retry_office_result_outbox)
+
     def _office_result_outbox_path(self):
         return CONFIG_PATH.parent / "office-result-outbox.json"
 
@@ -1618,8 +1625,8 @@ class PcCompanionApp:
                         {"ok": status == "completed", "result": payload_text}
                     )
                     self.root.after(0, lambda: self.status_var.set(
-                        "Final Office result sent securely to Android." if sent else
-                        "Office workflow finished, but its final encrypted result could not be delivered."
+                        "Final Office result queued for Android receipt confirmation." if sent else
+                        "Office workflow finished, but its final result could not be saved for delivery."
                     ))
                 OfficeWorkflowWindow(self.root, initial_plan=plan, on_result=report_office_result)
                 self.status_var.set("Office workflow loaded. Android result will be sent only after completion, cancellation or interruption.")
