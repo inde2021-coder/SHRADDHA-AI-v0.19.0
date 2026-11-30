@@ -221,6 +221,7 @@ class OfficeWorkflow:
             "docx_append": {"source", "destination", "text"}, "docx_replace_text": {"source", "destination", "find", "replace"}, "docx_create": {"destination", "title", "paragraphs"},
             "docx_format_paragraph": {"source", "destination", "paragraph_index", "style", "bold", "italic", "alignment"},
             "docx_add_table": {"source", "destination", "headers", "rows"},
+            "docx_set_page_layout": {"source", "destination", "orientation", "page_size", "margin_top", "margin_bottom", "margin_left", "margin_right"},
             "xlsx_set_cell": {"source", "destination", "sheet", "cell", "value"}, "xlsx_create": {"destination", "sheet", "rows"},
             "xlsx_append_row": {"source", "destination", "sheet", "values"},
             "xlsx_set_formula": {"source", "destination", "sheet", "cell", "formula"},
@@ -245,11 +246,11 @@ class OfficeWorkflow:
             step: dict[str, Any] = {"op": op}
             source = None
             source_ref = None
-            if op in {"copy", "move", "rename", "pdf_to_text", "pdf_rotate_pages", "pdf_extract_pages", "docx_append", "docx_replace_text", "docx_format_paragraph", "docx_add_table", "xlsx_set_cell", "xlsx_append_row", "xlsx_set_formula", "xlsx_add_sheet", "xlsx_rename_sheet", "xlsx_format_range", "xlsx_configure_sheet", "pptx_add_slide", "pptx_replace_text", "pptx_add_text_box", "pptx_add_table", "pptx_set_notes", "pptx_format_text", "pptx_add_image"}:
+            if op in {"copy", "move", "rename", "pdf_to_text", "pdf_rotate_pages", "pdf_extract_pages", "docx_append", "docx_replace_text", "docx_format_paragraph", "docx_add_table", "docx_set_page_layout", "xlsx_set_cell", "xlsx_append_row", "xlsx_set_formula", "xlsx_add_sheet", "xlsx_rename_sheet", "xlsx_format_range", "xlsx_configure_sheet", "pptx_add_slide", "pptx_replace_text", "pptx_add_text_box", "pptx_add_table", "pptx_set_notes", "pptx_format_text", "pptx_add_image"}:
                 source, source_ref = resolve_preview_source(raw["source"], index)
                 expected = {
                     "pdf_to_text": ".pdf", "pdf_rotate_pages": ".pdf", "pdf_extract_pages": ".pdf",
-                    "docx_append": ".docx", "docx_replace_text": ".docx", "docx_format_paragraph": ".docx", "docx_add_table": ".docx",
+                    "docx_append": ".docx", "docx_replace_text": ".docx", "docx_format_paragraph": ".docx", "docx_add_table": ".docx", "docx_set_page_layout": ".docx",
                     "xlsx_set_cell": ".xlsx", "xlsx_append_row": ".xlsx", "xlsx_set_formula": ".xlsx", "xlsx_add_sheet": ".xlsx", "xlsx_rename_sheet": ".xlsx", "xlsx_format_range": ".xlsx", "xlsx_configure_sheet": ".xlsx",
                     "pptx_add_slide": ".pptx", "pptx_replace_text": ".pptx", "pptx_add_text_box": ".pptx", "pptx_add_table": ".pptx", "pptx_set_notes": ".pptx", "pptx_format_text": ".pptx", "pptx_add_image": ".pptx",
                 }.get(op)
@@ -311,6 +312,12 @@ class OfficeWorkflow:
                 if not isinstance(paragraph_index, int) or isinstance(paragraph_index, bool) or paragraph_index < 1 or not isinstance(style, str) or style not in {"Normal", "Title", "Subtitle", "Heading 1", "Heading 2", "Heading 3", "Quote", "Intense Quote", "List Bullet", "List Number"} or not isinstance(bold, bool) or not isinstance(italic, bool) or not isinstance(alignment, str) or alignment not in {"left", "center", "right", "justify"}:
                     raise ValueError("Word paragraph formatting options अमान्य हैं।")
                 step.update(paragraph_index=paragraph_index, style=style, bold=bold, italic=italic, alignment=alignment)
+            elif op == "docx_set_page_layout":
+                orientation, page_size = raw["orientation"], raw["page_size"]
+                margins = [raw[k] for k in ("margin_top", "margin_bottom", "margin_left", "margin_right")]
+                if orientation not in {"portrait", "landscape"} or page_size not in {"A4", "A3", "Letter", "Legal"} or any(not isinstance(v, (int, float)) or not 0.1 <= v <= 3 for v in margins):
+                    raise ValueError("Word page layout orientation, size या margins अमान्य हैं।")
+                step.update(orientation=orientation, page_size=page_size, margin_top=margins[0], margin_bottom=margins[1], margin_left=margins[2], margin_right=margins[3])
             elif op == "docx_add_table":
                 headers, rows = raw["headers"], raw["rows"]
                 if not isinstance(headers, list) or not 1 <= len(headers) <= 20 or any(not isinstance(v, str) or len(v) > 200 for v in headers) or not isinstance(rows, list) or len(rows) > 100:
@@ -587,10 +594,22 @@ class OfficeWorkflow:
                         writer.add_page(page)
                     with destination.open("xb") as out:
                         writer.write(out)
-                elif op in {"docx_append", "docx_replace_text", "docx_format_paragraph", "docx_add_table"}:
+                elif op in {"docx_append", "docx_replace_text", "docx_format_paragraph", "docx_add_table", "docx_set_page_layout"}:
                     from docx import Document
                     doc = Document(str(source))
-                    if op == "docx_append":
+                    if op == "docx_set_page_layout":
+                        from docx.shared import Inches, Mm
+                        from docx.enum.section import WD_ORIENT
+                        sizes = {"A4": (Mm(210), Mm(297)), "A3": (Mm(297), Mm(420)), "Letter": (Inches(8.5), Inches(11)), "Legal": (Inches(8.5), Inches(14))}
+                        width, height = sizes[step["page_size"]]
+                        for section in doc.sections:
+                            section.orientation = WD_ORIENT.LANDSCAPE if step["orientation"] == "landscape" else WD_ORIENT.PORTRAIT
+                            section.page_width, section.page_height = (height, width) if step["orientation"] == "landscape" else (width, height)
+                            section.top_margin = Inches(step["margin_top"])
+                            section.bottom_margin = Inches(step["margin_bottom"])
+                            section.left_margin = Inches(step["margin_left"])
+                            section.right_margin = Inches(step["margin_right"])
+                    elif op == "docx_append":
                         doc.add_paragraph(step["text"])
                     elif op == "docx_add_table":
                         table = doc.add_table(rows=1, cols=len(step["headers"]))
