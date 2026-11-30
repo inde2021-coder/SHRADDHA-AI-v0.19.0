@@ -170,6 +170,18 @@ class WindowsBrainWorkflow:
             self.store.write(data); return self.snapshot(entry)
 
     def snapshot(self, entry: dict[str, Any]) -> dict[str, Any]:
+        results = []
+        for step in entry["steps"]:
+            receipt = step.get("receipt")
+            if receipt is None:
+                continue
+            results.append({
+                "step_id": step["id"],
+                "capability": step["capability"],
+                "status": receipt.get("status", "UNKNOWN"),
+                "summary": str(receipt.get("summary", ""))[:1000],
+                "evidence": str(receipt.get("evidence", ""))[:2000],
+            })
         return {"request_id": entry["request_id"], "status": entry["status"],
             "ready_step": self.next_ready(entry),
             "pending_approval": [s["id"] for s in entry["steps"]
@@ -177,6 +189,7 @@ class WindowsBrainWorkflow:
             "blocked_steps": [s["id"] for s in entry["steps"] if s["approval"] == "BLOCK"],
             "review_steps": [s["id"] for s in entry["steps"]
                 if s["receipt"] is not None and s["receipt"]["status"] == "NEEDS_REVIEW"],
+            "step_results": results[-50:],
             "stop_requested": entry["stop_requested"]}
 
     def reconcile_interrupted(self, workflow_id: str, step_id: str, observed_completed: bool,
