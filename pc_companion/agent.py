@@ -1802,8 +1802,8 @@ class PcCompanionApp:
                     self._paused_file_workflows.pop(oldest, None)
                 resume_token = secrets.token_urlsafe(18)
                 self._paused_file_workflows[resume_token] = {
-                "root": selected_root,
-                "remaining_plan": remaining_plan,
+                    "root": selected_root,
+                    "remaining_plan": remaining_plan,
                     "expires_at": time.monotonic() + 1800,
                 }
         state = "paused" if resume_token else ("stopped" if result.get("stopped") else "completed")
