@@ -240,6 +240,23 @@ object PcCommandInterpreter {
                 JSONObject().put("kind", "scroll").put("amount", -5)
             lower in setOf("hardware status", "pc status", "कंप्यूटर की स्थिति") ->
                 JSONObject().put("kind", "hardware_status")
+            Regex("^(copy|move) file\\s+(.+?)\\s+to\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null ||
+                Regex("^फाइल\\s+(.+?)\\s+को\\s+(.+?)\\s+में\\s+(कॉपी करो|मूव करो)$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val english = Regex("^(copy|move) file\\s+(.+?)\\s+to\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)
+                val hindi = Regex("^फाइल\\s+(.+?)\\s+को\\s+(.+?)\\s+में\\s+(कॉपी करो|मूव करो)$", RegexOption.IGNORE_CASE).find(command)
+                val operation = if (english != null) english.groupValues[1].lowercase() else if (hindi!!.groupValues[3] == "मूव करो") "move" else "copy"
+                val source = safeWorkflowText(english?.groupValues?.get(2) ?: hindi!!.groupValues[1])
+                val destination = safeWorkflowText(english?.groupValues?.get(3) ?: hindi!!.groupValues[2])
+                val scopedFile = Regex("(?:Documents|Downloads|Desktop)/[A-Za-z0-9 _.-]+(?:/[A-Za-z0-9 _.-]+)*")
+                require(source.length <= 260 && destination.length <= 260 &&
+                    scopedFile.matches(source) && scopedFile.matches(destination) &&
+                    source.split("/").none { it == "." || it == ".." } &&
+                    destination.split("/").none { it == "." || it == ".." }) {
+                    "Copy/move के लिए Documents, Downloads या Desktop के अंदर exact relative file paths दें।"
+                }
+                JSONObject().put("kind", if (operation == "move") "move_file" else "copy_file")
+                    .put("source", source).put("destination", destination)
+            }
             Regex("^(open file|file open|फ़ाइल खोलो|फाइल खोलो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val path = Regex("^(open file|file open|फ़ाइल खोलो|फाइल खोलो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[2].trim()
                 require(path.length <= 260 && path.matches(Regex("[A-Za-z0-9 _.-]+(?:/[A-Za-z0-9 _.-]+)*")) && path.split("/").none { it == "." || it == ".." }) {
