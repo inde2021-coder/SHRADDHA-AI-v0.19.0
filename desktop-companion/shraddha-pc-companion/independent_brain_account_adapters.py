@@ -39,6 +39,11 @@ def _fields(instruction: str) -> dict[str, str]:
     return result
 
 
+def _tail_field(instruction: str, name: str) -> str:
+    match = re.search(r"(?im)^\\s*" + re.escape(name) + r"\\s*[:=]\\s*", instruction)
+    return instruction[match.end():].strip() if match else ""
+
+
 def _request(url: str, token: str, payload: dict) -> dict:
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     request = urllib.request.Request(
@@ -63,7 +68,7 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
 
     def whatsapp_send(step: Mapping[str, object]) -> AdapterResult:
         fields = _fields(str(step.get("instruction", "")))
-        recipient, message = fields.get("to", ""), fields.get("text", "")
+        recipient, message = fields.get("to", ""), _tail_field(str(step.get("instruction", "")), "text") or fields.get("text", "")
         if not re.fullmatch(r"\+?[1-9][0-9]{7,14}", recipient) or not message or len(message) > 4096:
             raise ValueError("WhatsApp instruction requires to=E.164-number and text=message")
         phone_id = _secret("ShraddhaAI-WhatsApp", "phone_number_id")
@@ -81,7 +86,7 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
 
     def instagram_comment(step: Mapping[str, object]) -> AdapterResult:
         fields = _fields(str(step.get("instruction", "")))
-        media_id, message = fields.get("media_id", ""), fields.get("text", "")
+        media_id, message = fields.get("media_id", ""), _tail_field(str(step.get("instruction", "")), "text") or fields.get("text", "")
         if not re.fullmatch(r"[0-9]{5,40}", media_id) or not message or len(message) > 2200:
             raise ValueError("Instagram comment requires media_id=owned-media-id and text=comment")
         user_id = _secret("ShraddhaAI-Instagram", "ig_user_id")
@@ -121,7 +126,8 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
 
     def email_send(step: Mapping[str, object]) -> AdapterResult:
         fields = _fields(str(step.get("instruction", "")))
-        recipient, subject, body = fields.get("to", ""), fields.get("subject", ""), fields.get("body", "")
+        recipient, subject = fields.get("to", ""), fields.get("subject", "")
+        body = _tail_field(str(step.get("instruction", "")), "body") or fields.get("body", "")
         if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", recipient) or not subject or len(subject) > 255 or not body or len(body) > 100_000:
             raise ValueError("Email instruction requires to=, subject= and body= fields")
         token = _secret("ShraddhaAI-MicrosoftGraph", "access_token")
