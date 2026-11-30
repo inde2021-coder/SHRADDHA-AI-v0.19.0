@@ -261,9 +261,12 @@ object MainBrainProviderGateway {
             ).any { it in value }) {
             return false
         }
-        return listOf("408", "425", "429", "500", "502", "503", "504",
+        return listOf(
+            "408", "425", "429", "500", "502", "503", "504",
             "timeout", "timed out", "network", "connection", "temporarily unavailable",
-            "service unavailable").any { it in value }
+            "service unavailable", "unknownhostexception", "unknown host",
+            "unable to resolve host", "dns lookup", "socketexception"
+        ).any { it in value }
     }
 
     fun complete(context: Context, providerName: String, systemInstruction: String, prompt: String): String {
