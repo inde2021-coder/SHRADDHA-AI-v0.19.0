@@ -107,6 +107,8 @@ class PcCompanionApp:
         except ImportError:
             from akkps_browser_operator import AkkpsBrowserOperator
         self.akkps_operator = AkkpsBrowserOperator(Path.home() / "AppData" / "Local" / "ShraddhaAI" / "AKKPSBrowserProfile")
+        self.remote_website_reader = None
+        self.remote_website_gate = None
         self.peer_keys = {}
         self.e2e_lock = threading.RLock()
         self.seen_remote_actions = {}
@@ -1470,6 +1472,10 @@ class PcCompanionApp:
                 result = self._run_windows_file_workflow(action["command"])
                 ok = result.get("status") == "completed"
                 message = json.dumps(result, ensure_ascii=False)[:12000]
+            elif action.get("kind") == "website_workflow":
+                result = self._run_website_workflow(action["command"])
+                ok = result.get("status") in {"started", "already_open", "opened", "read", "click_dispatched"}
+                message = json.dumps(result, ensure_ascii=False)[:12000]
             elif action.get("kind") == "akkps_workflow":
                 result = self._run_akkps_workflow(action)
                 operation = action.get("operation")
@@ -1578,6 +1584,78 @@ class PcCompanionApp:
                     result_payload["operation"] = str(action.get("operation", ""))[:64]
                 self._send_e2e_message(peer_id, "remote_action_result",
                                        result_payload, action_id, action.get("kind", ""))
+
+    def _ensure_remote_website_reader(self):
+        if self.remote_website_reader is not None:
+            return self.remote_website_reader, self.remote_website_gate
+        try:
+            from .universal_website_reader import UniversalWebsiteReader
+            from .approved_website_actions import WebsiteActionApprovalGate
+        except ImportError:
+            from universal_website_reader import UniversalWebsiteReader
+            from approved_website_actions import WebsiteActionApprovalGate
+        profile = Path.home() / "AppData" / "Local" / "ShraddhaAI" / "RemoteWebsiteProfile"
+        self.remote_website_reader = UniversalWebsiteReader(profile)
+        self.remote_website_gate = WebsiteActionApprovalGate(self.remote_website_reader)
+        return self.remote_website_reader, self.remote_website_gate
+
+    def _run_website_workflow(self, command):
+        """Run a narrow Android voice command through the visible public-HTTPS browser."""
+        from dataclasses import asdict
+        from tkinter import messagebox, simpledialog
+        reader, gate = self._ensure_remote_website_reader()
+        normalized = " ".join(str(command).strip().split())
+
+        match = re.fullmatch(r"(?:website|browser)\\s+(?:open|go to)\\s+(.+)", normalized, re.I)
+        if match:
+            result = reader.open(match.group(1))
+            return {"status": "opened", **result,
+                    "note": "Visible browser only. Sign in manually; passwords and OTPs are not read."}
+
+        if re.fullmatch(r"(?:website|browser)\\s+(?:start|open browser)|ब्राउज़र खोलो|वेबसाइट शुरू करो", normalized, re.I):
+            return reader.start()
+
+        if re.fullmatch(r"(?:website|page)\\s+(?:read|inspect)|पेज पढ़ो|वेबसाइट पढ़ो|वेबसाइट जांचो", normalized, re.I):
+            report = asdict(reader.inspect())
+            report["text"] = str(report.get("text", ""))[:8000]
+            report["links"] = report.get("links", [])[:40]
+            report["tables"] = report.get("tables", [])[:8]
+            return {"status": "read", "page": report,
+                    "note": "Visible page text was read only. No button was clicked and no form values were collected."}
+
+        match = re.fullmatch(r"(?:website|page)\\s+click\\s+(.+)", normalized, re.I)
+        if match:
+            preview = gate.preview_button(match.group(1))
+            token = preview["approval_token"]
+            visible = {key: value for key, value in preview.items() if key != "approval_token"}
+            if not messagebox.askyesno(
+                "Shraddha AI • Website action preview",
+                "Exact visible website action:\\n\\n" +
+                json.dumps(visible, ensure_ascii=False, indent=2)[:5000] +
+                "\\n\\nक्या इस button action को अनुमति देते हैं?",
+                parent=self.root
+            ):
+                return {"status": "cancelled_by_user", "clicked": False, "automatic_retry": False}
+            typed = ""
+            phrase = preview.get("confirmation_phrase")
+            if phrase:
+                typed = simpledialog.askstring(
+                    "Website action • दूसरी पुष्टि",
+                    "High-impact/submit action के लिए exact phrase लिखें:\\n" + phrase,
+                    parent=self.root
+                ) or ""
+            result = gate.execute(
+                token,
+                lambda _details: True,
+                typed
+            )
+            result["note"] = str(result.get("note", "")) + " Verify GitHub/Vercel status manually; a dispatched click is not proof of server-side success."
+            return result
+
+        raise ValueError(
+            "Website command समझ नहीं आया। उदाहरण: website start, website open https://github.com, "
+            "website read, website click Sign in."
+        )
 
     def _run_windows_file_workflow(self, command):
         """Run one Android voice/text instruction through the local preview and approval workflow."""
@@ -1845,6 +1923,11 @@ class PcCompanionApp:
         self.status_var.set("Emergency stop: permissions revoked." if emergency else "Disconnected. Permissions revoked.")
 
     def _close(self):
+        if self.remote_website_reader is not None:
+            try:
+                self.remote_website_reader.close()
+            except Exception:
+                pass
         self.disconnect()
         try:
             self.akkps_operator.close()
