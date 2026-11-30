@@ -141,18 +141,28 @@ const clientIp = req => {
 const readBody = (req, limit = MAX_BODY) => readJsonBody(req, limit);
 
 async function readRawBody(req, limit = 16 * 1024) {
+  const maxBytes = Number.isSafeInteger(limit) && limit >= 0 ? limit : 16 * 1024;
+  const declared = Number(req.headers?.['content-length']);
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    req.resume?.();
+    const error = new Error('Request body is too large');
+    error.statusCode = 413;
+    throw error;
+  }
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
-    size += chunk.length;
-    if (size > limit) {
+    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
+    if (bytes.byteLength > maxBytes - size) {
+      req.resume?.();
       const error = new Error('Request body is too large');
       error.statusCode = 413;
       throw error;
     }
-    chunks.push(Buffer.from(chunk));
+    size += bytes.byteLength;
+    chunks.push(bytes);
   }
-  return Buffer.concat(chunks).toString('utf8');
+  return Buffer.concat(chunks, size).toString('utf8');
 }
 
 function validTwilioStatusSignature(req, rawBody) {
