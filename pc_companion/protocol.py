@@ -106,6 +106,7 @@ def validate_remote_action(action):
         "akkps_module": {"kind", "module"},
         "akkps_workflow": {"kind", "operation", "section", "button", "values", "field", "query", "option", "tool", "record_id"},
         "browser_workspace": {"kind", "url"},
+        "browser_read": {"kind"},
         "workspace_list": {"kind", "path"},
         "workspace_read": {"kind", "path"},
         "workspace_create": {"kind", "path", "content"},
@@ -159,7 +160,7 @@ def validate_remote_action(action):
         if any(part in {".", ".."} for part in path.split("/")):
             return None
         clean["path"] = path
-    elif kind in {"workspace_list", "workspace_read", "workspace_create"}:
+    elif kind in {"workspace_list", "workspace_read", "workspace_create", "browser_read"}:
         path = action.get("path", "")
         if not isinstance(path, str) or not path.strip() or len(path) > 260:
             return None
