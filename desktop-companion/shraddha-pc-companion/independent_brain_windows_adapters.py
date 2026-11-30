@@ -145,7 +145,11 @@ def register_windows_file_adapters(dispatcher: WindowsCapabilityDispatcher, file
         path.parent.mkdir(parents=True, exist_ok=True)
         if path.exists():
             backup_dir = root / ".shraddha-backups"
+            if backup_dir.is_symlink():
+                raise PermissionError("Backup directory symlinks are not allowed")
             backup_dir.mkdir(exist_ok=True)
+            if backup_dir.resolve(strict=True).parent != root:
+                raise PermissionError("Backup directory must remain directly under the approved root")
             backup = backup_dir / (path.name + "." + str(__import__("time").time_ns()) + ".bak")
             shutil.copy2(path, backup)
         fd, temp_name = tempfile.mkstemp(prefix=".shraddha-", dir=str(path.parent))
