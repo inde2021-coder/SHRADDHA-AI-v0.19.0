@@ -430,7 +430,7 @@ class OfficeWorkflow:
                 step.update(slide=raw["slide"], notes=raw["notes"])
             elif op == "pptx_format_text":
                 import re
-                if not isinstance(raw["slide"], int) or isinstance(raw["slide"], bool) or raw["slide"] < 1 or not isinstance(raw["shape_index"], int) or isinstance(raw["shape_index"], bool) or raw["shape_index"] < 1 or not isinstance(raw["font_size"], (int, float)) or not 6 <= raw["font_size"] <= 96 or not isinstance(raw["bold"], bool) or not isinstance(raw["italic"], bool) or not re.fullmatch(r"[0-9A-Fa-f]{6}", raw["color"]) if isinstance(raw["color"], str) else True:
+                if not isinstance(raw["slide"], int) or isinstance(raw["slide"], bool) or raw["slide"] < 1 or not isinstance(raw["shape_index"], int) or isinstance(raw["shape_index"], bool) or raw["shape_index"] < 1 or not isinstance(raw["font_size"], (int, float)) or not 6 <= raw["font_size"] <= 96 or not isinstance(raw["bold"], bool) or not isinstance(raw["italic"], bool) or not isinstance(raw["color"], str) or not re.fullmatch(r"[0-9A-Fa-f]{6}", raw["color"]):
                     raise ValueError("PowerPoint text formatting values अमान्य हैं।")
                 if raw["alignment"] not in {"left", "center", "right", "justify"}:
                     raise ValueError("PowerPoint text alignment अमान्य है।")
