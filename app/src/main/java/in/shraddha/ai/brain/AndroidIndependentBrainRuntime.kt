@@ -59,7 +59,11 @@ object AndroidIndependentBrainRuntime {
         val enabled = setOf(
             "conversation.respond", "content.plan", "content.write", "content.review",
             "content.read", "content.summarize", "learning.assess", "learning.explain",
-            "learning.recall", "web.search", "web.cross_check", "web.synthesize"
+            "learning.recall", "web.search", "web.cross_check", "web.synthesize",
+            "browser.observe", "browser.resolve_target", "browser.act", "browser.verify",
+            "messaging.resolve_recipient", "messaging.compose", "messaging.send", "messaging.verify",
+            "files.locate", "files.inspect", "files.manage", "files.verify",
+            "social.observe", "social.resolve_target", "social.action", "social.verify"
         )
         val brainContext = BrainContext(
             conversationId = conversationId.take(120),
@@ -99,16 +103,44 @@ object AndroidIndependentBrainRuntime {
                 } else planned
             }
         }
-        val plan = decision.plan
+        // Compile remote Windows/account work into the exact typed adapters available on the PC.
+        // Unsupported or ambiguous instructions are converted into a clarification, never a guessed action.
+        val outboundDecision = if (platform == "ANDROID" && decision.plan?.intent?.kind in setOf(
+                IntentKind.BROWSER_TASK, IntentKind.MESSAGE_SEND, IntentKind.SOCIAL_ACTION, IntentKind.FILE_OPERATION
+            )) {
+            val originalPlan = requireNotNull(decision.plan)
+            val compiled = WindowsBrainPlanCompiler.compile(goal, originalPlan)
+            if (compiled.plan == null) {
+                decision.copy(
+                    plan = null,
+                    response = compiled.clarification ?: "कृपया निर्देश स्पष्ट करें।",
+                    approvalRequired = false,
+                    blockedReason = "WINDOWS_PLAN_NEEDS_CLARIFICATION"
+                )
+            } else {
+                val typedPlan = requireNotNull(compiled.plan)
+                val needsApproval = typedPlan.steps.any { it.approval != ApprovalPolicy.AUTO }
+                val entry = journal.get(originalPlan.id)
+                if (entry != null && entry.status in setOf(TaskStatus.PLANNED, TaskStatus.WAITING_APPROVAL)) {
+                    journal.save(entry.copy(
+                        plan = typedPlan,
+                        status = if (needsApproval) TaskStatus.WAITING_APPROVAL else TaskStatus.PLANNED,
+                        updatedAtEpochMs = clock.nowEpochMs()
+                    ))
+                }
+                decision.copy(plan = typedPlan, approvalRequired = needsApproval)
+            }
+        } else decision
+        val plan = outboundDecision.plan
         val controller = IndependentBrainWorkflowController(
             brain = brain,
             journal = journal,
             approvals = journal,
             clock = clock
         )
-        val envelope = plan?.let { BrainInteropEnvelope.from(it, decision.approvalRequired, platform, locale) }
+        val envelope = plan?.let { BrainInteropEnvelope.from(it, outboundDecision.approvalRequired, platform, locale) }
         envelope?.validate()?.getOrThrow()
-        return Prepared(analysis, decision, envelope, controller)
+        return Prepared(analysis, outboundDecision, envelope, controller)
     }
 
     /** Lists interrupted workflows after the process-recovery gate has run. */
