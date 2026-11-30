@@ -29,7 +29,10 @@ from PIL import Image, ImageTk
 from actions import execute_action
 from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_action_approval_summary, claim_remote_action_id, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
-from workflow_sync_protocol import WorkflowSyncEnvelope
+try:
+    from .workflow_sync_protocol import WorkflowSyncEnvelope
+except ImportError:  # Running agent.py directly from the companion folder.
+    from workflow_sync_protocol import WorkflowSyncEnvelope
 from windows_hardware import get_hardware_status, execute_hardware_action
 from reconnect import reconnect_delay_ms
 try:
