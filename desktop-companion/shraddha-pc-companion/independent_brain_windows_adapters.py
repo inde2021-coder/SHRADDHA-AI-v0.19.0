@@ -95,6 +95,13 @@ def register_windows_file_adapters(dispatcher: WindowsCapabilityDispatcher, file
         evidence = "folder=" + str(folder.relative_to(root)) + "; entries=" + str(len(names))
         return AdapterResult("Listed approved-folder entries", evidence + "; names=" + " | ".join(names), True)
 
+    def create_folder(step: Mapping[str, object]) -> AdapterResult:
+        fields = _fields(str(step.get("instruction", "")))
+        folder = _safe_path(root, fields.get("path", ""))
+        folder.mkdir(parents=True, exist_ok=False)
+        return AdapterResult("Created folder under the approved Windows root",
+                             f"path={folder.relative_to(root)}", True)
+
     def read_file(step: Mapping[str, object]) -> AdapterResult:
         fields = _fields(str(step.get("instruction", "")))
         path = _safe_path(root, fields.get("path", ""), must_exist=True)
@@ -227,6 +234,7 @@ def register_windows_file_adapters(dispatcher: WindowsCapabilityDispatcher, file
                              f"source={source.relative_to(root)}; destination={destination.relative_to(root)}; sha256={digest}", True)
 
     dispatcher.register("windows.files.list", list_files)
+    dispatcher.register("windows.files.create_folder", create_folder)
     dispatcher.register("windows.files.read", read_file)
     dispatcher.register("windows.files.search", search_files)
     dispatcher.register("windows.files.write", write_file)
