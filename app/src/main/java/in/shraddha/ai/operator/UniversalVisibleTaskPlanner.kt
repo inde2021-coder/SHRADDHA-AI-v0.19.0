@@ -33,11 +33,9 @@ object UniversalVisibleTaskPlanner {
 
         val serviceRequirement = explicitServiceRequirement(userCommand)
         if (serviceRequirement != null && snapshot.packageName !in serviceRequirement.packages) {
-            val opensRequestedService = (0 until array.length()).any { index ->
-                val item = array.optJSONObject(index)
-                item?.optString("action") == "OPEN_APP" &&
-                    item.optString("target").equals(serviceRequirement.appName, ignoreCase = true)
-            }
+            val firstStep = array.optJSONObject(0)
+            val opensRequestedService = firstStep?.optString("action") == "OPEN_APP" &&
+                firstStep.optString("target").equals(serviceRequirement.appName, ignoreCase = true)
             if (!opensRequestedService) {
                 return Result(error = serviceRequirement.appName + " command दिया गया है, लेकिन foreground app " +
                     snapshot.packageName + " है। पहले सही app खोलें; दूसरे app में Like/Send/Comment/Share नहीं किया जाएगा।")
