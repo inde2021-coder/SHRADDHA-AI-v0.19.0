@@ -709,9 +709,45 @@ fun DeviceCenterScreen(navController: NavController) {
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text("Android Independent Brain plan E2E encrypted होकर paired Windows PC तक जाएगा। PC DPAPI journal में सुरक्षित करेगा, dependencies और approvals जाँचेगा; कोई command अपने-आप execute नहीं होगी।", color = colors.textSecondary, fontSize = 10.sp)
+                if (recoverableWorkflows.isNotEmpty()) {
+                    Text("RECOVERABLE WINDOWS WORKFLOWS", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    recoverableWorkflows.forEach { item ->
+                        val workflowId = item.optString("request_id")
+                        Text(
+                            item.optString("goal").ifBlank { "Windows workflow" } +
+                                " • " + item.optString("status") + " • " + workflowId.take(16),
+                            color = colors.textSecondary, fontSize = 10.sp
+                        )
+                        NovaButton(
+                            text = "Preview safe resume",
+                            onClick = {
+                                activeBrainWorkflowId = workflowId
+                                activeBrainWorkflowPeerId = peer.id
+                                workflowResumePreview = "Windows से read-only resume preview माँगा जा रहा है…"
+                                workflowResumePreviewSafe = false
+                                val sent = DeviceLinkManager.sendIndependentBrainControl(
+                                    peer.id, workflowId, "RESUME_PREVIEW"
+                                )
+                                status = if (sent) "Read-only resume preview माँगा गया। कोई step execute नहीं होगा।"
+                                    else "Resume preview request नहीं भेजी गई।"
+                            },
+                            enabled = connected && peer.online && peerTrusted,
+                            modifier = Modifier.fillMaxWidth(),
+                            type = NovaButtonType.SECONDARY
+                        )
+                    }
+                }
                 if (activeBrainWorkflowId.isNotBlank() && activeBrainWorkflowPeerId == peer.id) {
                     Text("WINDOWS WORKFLOW • " + activeBrainWorkflowId.take(16), color = colors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text(workflowProgress, color = colors.textSecondary, fontSize = 10.sp)
+                    if (workflowResumePreview.isNotBlank()) {
+                        Text(
+                            "RESUME PREVIEW • " + workflowResumePreview +
+                                if (workflowResumePreviewSafe) " • Safe after explicit local confirmation" else " • Resume blocked until review is complete",
+                            color = if (workflowResumePreviewSafe) Color(0xFF58D6A5) else colors.textSecondary,
+                            fontSize = 10.sp
+                        )
+                    }
                     if (workflowLastResult.isNotBlank()) {
                         Text("Latest Windows result: $workflowLastResult", color = colors.textSecondary, fontSize = 10.sp)
                     }
@@ -807,7 +843,7 @@ fun DeviceCenterScreen(navController: NavController) {
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    if (workflowStatus == "NEEDS_REVIEW" && workflowReviewStepIds.isEmpty()) {
+                    if (workflowStatus == "NEEDS_REVIEW" && workflowReviewStepIds.isEmpty() && workflowResumePreviewSafe) {
                         NovaButton(
                             text = "Continue after review",
                             onClick = {
