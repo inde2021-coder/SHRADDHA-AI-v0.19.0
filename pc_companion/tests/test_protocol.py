@@ -142,6 +142,9 @@ class ProtocolTests(unittest.TestCase):
         valid = {"kind": "browser_fill", "label": "Title", "value": "Release notes"}
         self.assertEqual(validate_remote_action(valid), valid)
         self.assertIsNone(validate_remote_action({"kind": "browser_fill", "label": "Password", "value": "secret"}))
+        for label in ("Code", "Verification code", "Security token", "Bank reference"):
+            with self.subTest(label=label):
+                self.assertIsNone(validate_remote_action({"kind": "browser_fill", "label": label, "value": "123456"}))
         self.assertIsNone(validate_remote_action({"kind": "browser_fill", "label": "Title", "value": "OTP 123456"}))
         self.assertIsNone(validate_remote_action({"kind": "browser_fill", "label": "Title", "value": "x" * 2001}))
         self.assertIsNone(validate_remote_action({"kind": "browser_fill", "label": "Title", "value": "hello", "script": "x"}))
