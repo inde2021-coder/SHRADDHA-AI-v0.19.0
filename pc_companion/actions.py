@@ -2,7 +2,7 @@
 try:
     from .approved_paths import open_user_path
 except ImportError:
-    from approved_paths import open_user_path
+    from approved_paths import open_user_path, list_user_folder, find_user_files
 import re
 
 
@@ -150,6 +150,12 @@ def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=N
             return (True, "Application shortcut opened.") if open_shortcut(action["appName"]) else (False, "No matching Start Menu shortcut found.")
         if kind in {"open_file", "open_folder"}:
             return True, open_user_path(action["path"], "file" if kind == "open_file" else "folder")
+        if kind == "list_folder":
+            entries = list_user_folder(action["folder"])
+            return True, ("Folder is empty." if not entries else "\n".join(entries))[:12000]
+        if kind == "find_file":
+            matches = find_user_files(action["name"])
+            return True, ("No matching file found in approved folders." if not matches else "\n".join(matches))[:12000]
         if kind == "home":
             pyautogui.hotkey("win", "d")
             return True, "Desktop shown."
