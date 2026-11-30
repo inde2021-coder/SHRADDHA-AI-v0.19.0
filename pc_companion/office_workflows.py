@@ -60,6 +60,56 @@ def _replace_paragraph_text_preserving_runs(paragraph, find: str, replacement: s
         search_from = start + len(replacement)
 
 
+def _verify_output_file(path: Path) -> dict[str, Any]:
+    if not path.is_file() or path.stat().st_size <= 0 or path.stat().st_size > MAX_BYTES:
+        raise RuntimeError("Output verification failed or output exceeds 20 MB.")
+    suffix = path.suffix.casefold()
+    if suffix == ".pdf":
+        from pypdf import PdfReader
+        reader = PdfReader(str(path), strict=True)
+        if not reader.pages:
+            raise RuntimeError("Generated PDF में कोई page नहीं है।")
+        return {"format": "pdf", "pages": len(reader.pages)}
+    if suffix == ".docx":
+        from zipfile import ZipFile
+        from docx import Document
+        with ZipFile(path) as archive:
+            if archive.testzip() is not None:
+                raise RuntimeError("Generated Word archive corrupt है।")
+        document = Document(str(path))
+        return {"format": "docx", "paragraphs": len(document.paragraphs), "tables": len(document.tables)}
+    if suffix == ".xlsx":
+        from zipfile import ZipFile
+        from openpyxl import load_workbook
+        with ZipFile(path) as archive:
+            if archive.testzip() is not None:
+                raise RuntimeError("Generated Excel archive corrupt है।")
+        book = load_workbook(path, read_only=True, data_only=False)
+        try:
+            return {"format": "xlsx", "sheets": list(book.sheetnames)}
+        finally:
+            book.close()
+    if suffix == ".pptx":
+        from zipfile import ZipFile
+        from pptx import Presentation
+        with ZipFile(path) as archive:
+            if archive.testzip() is not None:
+                raise RuntimeError("Generated PowerPoint archive corrupt है।")
+        deck = Presentation(str(path))
+        return {"format": "pptx", "slides": len(deck.slides)}
+    if suffix in {".png", ".jpg", ".jpeg", ".bmp"}:
+        with path.open("rb") as stream:
+            header = stream.read(8)
+        valid = (suffix == ".png" and header.startswith(b"\\x89PNG\\r\\n\\x1a\\n")) or (suffix in {".jpg", ".jpeg"} and header.startswith(b"\\xff\\xd8")) or (suffix == ".bmp" and header.startswith(b"BM"))
+        if not valid:
+            raise RuntimeError("Image output signature अमान्य है।")
+        return {"format": suffix.lstrip("."), "bytes": path.stat().st_size}
+    if suffix in {".txt", ".csv"}:
+        path.read_text(encoding="utf-8")
+        return {"format": suffix.lstrip("."), "bytes": path.stat().st_size}
+    return {"format": suffix.lstrip("."), "bytes": path.stat().st_size}
+
+
 def _roots(home: Path) -> dict[str, Path]:
     result = {}
     base = home.resolve(strict=True)
@@ -776,13 +826,12 @@ class OfficeWorkflow:
                     deck.save(destination)
                 else:
                     raise ValueError("Unknown operation blocked.")
-                if not destination.is_file() or destination.stat().st_size > MAX_BYTES:
-                    raise RuntimeError("Output verification failed or output exceeds 20 MB.")
+                verification = _verify_output_file(destination)
                 step_outputs[index] = destination
                 if step.get("source", "").startswith("@step:") and op in {"move", "rename"}:
                     prior_index = int(step["source"].split(":", 1)[1])
                     step_outputs[prior_index] = destination
-                results.append({"step": index, "operation": op, "output": str(destination), "verified": True})
+                results.append({"step": index, "operation": op, "output": str(destination), "verified": True, "verification": verification})
             except Exception:
                 if created_output and destination.exists():
                     try:
