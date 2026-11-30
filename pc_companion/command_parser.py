@@ -150,7 +150,7 @@ def parse_android_command_plan(raw, max_steps=5):
 def _clean_file_path(value):
     """Remove one matching pair of surrounding quotes without altering path text."""
     value = value.strip()
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in {"\\"", "'"}:
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
         value = value[1:-1].strip()
     return value
 
