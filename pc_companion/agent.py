@@ -1946,7 +1946,34 @@ class PcCompanionApp:
                     from .office_workflows_ui import OfficeWorkflowWindow
                 except ImportError:
                     from office_workflows_ui import OfficeWorkflowWindow
-                OfficeWorkflowWindow(self.root, initial_recovery_list=True)
+                def report_recovery_preview(metadata):
+                    # Only bounded journal metadata crosses the encrypted peer link.
+                    # Document contents, paths, error text and approval tokens stay local.
+                    allowed = {
+                        "recovery_id": str(metadata.get("recovery_id", ""))[:64],
+                        "state": str(metadata.get("state", ""))[:24],
+                        "completed_steps": metadata.get("completed_steps", 0),
+                        "total_steps": metadata.get("total_steps", 0),
+                        "remaining_steps": metadata.get("remaining_steps", 0),
+                        "next_operation": str(metadata.get("next_operation", ""))[:48],
+                        "requires_inspection": metadata.get("requires_inspection") is True,
+                        "execution_approved": False,
+                    }
+                    if metadata.get("status") == "empty":
+                        allowed = {"status": "empty", "execution_approved": False}
+                    preview_text = "RECOVERY_PREVIEW:" + json.dumps(allowed, ensure_ascii=False, separators=(",", ":"))
+                    sent = self._send_e2e_message(
+                        peer_id, "remote_action_result",
+                        {"ok": True, "result": preview_text}, action_id, action_kind
+                    )
+                    self.root.after(0, lambda: self.status_var.set(
+                        "Selected recovery preview metadata sent securely to Android." if sent else
+                        "Recovery preview is ready locally; encrypted Android metadata delivery failed."
+                    ))
+                OfficeWorkflowWindow(
+                    self.root, initial_recovery_list=True,
+                    on_recovery_preview=report_recovery_preview
+                )
                 self.status_var.set("Office recovery list opened on Windows. Select a run to inspect its resume preview; no step will execute automatically.")
                 self._send_e2e_message(
                     peer_id, "remote_action_result",
