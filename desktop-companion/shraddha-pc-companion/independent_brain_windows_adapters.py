@@ -352,6 +352,7 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
                     if len(value) > 4000:
                         raise ValueError("Browser field value exceeds 4000 characters")
                     field_pairs = [(target, value)]
+                filled_fields = []
                 for field_label, field_value in field_pairs:
                     field = page.get_by_label(field_label, exact=True)
                     if field.count() != 1:
@@ -359,6 +360,13 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
                     if field.count() != 1:
                         raise ValueError("Exact label or placeholder must resolve to one unique field")
                     field.fill(field_value, timeout=10000)
+                    try:
+                        observed_value = field.input_value(timeout=5000)
+                    except Exception:
+                        observed_value = field.get_attribute("value") or ""
+                    if observed_value != field_value:
+                        raise RuntimeError("Browser field read-back did not match the requested value")
+                    filled_fields.append(field_label)
                 if operation == "submit":
                     submit_text = fields.get("submit", "")
                     if not submit_text or len(submit_text) > 120:
@@ -374,7 +382,7 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
                     return AdapterResult("Submitted explicitly labelled browser form fields",
                                          evidence, confirmed)
                 return AdapterResult("Filled exact labelled browser field (not submitted)",
-                                     f"url={page.url[:500]}; field={target}; value_length={len(fields.get('value', ''))}", True)
+                                     f"url={page.url[:500]}; field={target}; readback=matched; value_length={len(fields.get('value', ''))}", True)
             finally:
                 browser.close()
 
