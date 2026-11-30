@@ -40,8 +40,13 @@ def _safe_path(root: Path, relative: str, *, must_exist: bool = False) -> Path:
     if not relative or len(relative) > 500:
         raise ValueError("A bounded relative path is required")
     candidate = Path(relative)
-    if candidate.is_absolute() or any(part in {"..", ""} for part in candidate.parts):
-        raise ValueError("Absolute paths and parent traversal are blocked")
+    reserved = {"CON", "PRN", "AUX", "NUL"} | {f"COM{i}" for i in range(1, 10)} | {f"LPT{i}" for i in range(1, 10)}
+    if candidate.is_absolute() or any(
+        part in {"..", ""} or ":" in part or part.endswith((".", " ")) or
+        part.split(".")[0].upper() in reserved
+        for part in candidate.parts
+    ):
+        raise ValueError("Absolute paths, alternate data streams, reserved names and parent traversal are blocked")
     resolved_root = root.resolve(strict=True)
     target = (resolved_root / candidate).resolve(strict=must_exist)
     if target != resolved_root and resolved_root not in target.parents:
