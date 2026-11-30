@@ -43,9 +43,9 @@ object AgentCouncil {
         CouncilRole("Verifier", "Original goal ke against output verify karna; unverified claims ko clearly mark karna", "Acceptance report and final answer")
     )
 
-    fun plan(goal: String): CouncilPlan {
+    fun plan(goal: String, localMemoryContext: String = ""): CouncilPlan {
         require(goal.isNotBlank()) { "Describe the goal first" }
-        val independent = IndependentReasoningEngine.analyze(goal)
+        val independent = IndependentReasoningEngine.analyze(goal, localMemoryContext)
         return CouncilPlan(goal.trim().take(4000), roles, listOf(
             "The local IndependentReasoningEngine is the first-pass reasoning authority for intent, constraints, ambiguity and risk.",
             "A non-PLAN decision (CLARIFY, REQUIRE_APPROVAL or REFUSE) must never be weakened by a provider response.",
@@ -68,9 +68,10 @@ object AgentCouncil {
         executor: (role: CouncilRole, system: String, prompt: String) -> String,
         onProgress: (role: String, index: Int, total: Int) -> Unit = { _, _, _ -> },
         shouldContinue: () -> Boolean = { true },
-        assistantName: String = AssistantBrand.FULL_NAME
+        assistantName: String = AssistantBrand.FULL_NAME,
+        localMemoryContext: String = ""
     ): Result<CouncilExecutionReport> = runCatching {
-        val plan = plan(goal)
+        val plan = plan(goal, localMemoryContext)
         val localDecision = plan.reasoning?.decision
         require(localDecision != IndependentDecision.CLARIFY && localDecision != IndependentDecision.REFUSE) {
             plan.reasoning?.clarification ?: "Independent local reasoning blocked this request."
@@ -133,10 +134,11 @@ object AgentCouncil {
         onStageCompleted: (role: String, provider: String, output: String) -> Unit = { _, _, _ -> },
         resumeStages: Map<String, CouncilSavedStage> = emptyMap(),
         budget: CouncilExecutionBudget = CouncilExecutionBudget(),
-        onProviderCall: (provider: String, providerCalls: Int, totalCalls: Int, elapsedMs: Long) -> Unit = { _, _, _, _ -> }
+        onProviderCall: (provider: String, providerCalls: Int, totalCalls: Int, elapsedMs: Long) -> Unit = { _, _, _, _ -> },
+        localMemoryContext: String = ""
     ): Result<CouncilExecutionReport> {
         require(specialistCount in 1..5) { "Run between one and five specialist agents" }
-        val plan = plan(goal)
+        val plan = plan(goal, localMemoryContext)
         val localDecision = plan.reasoning?.decision
         if (localDecision == IndependentDecision.CLARIFY || localDecision == IndependentDecision.REFUSE) {
             return Result.failure(IllegalArgumentException(
@@ -275,7 +277,8 @@ object AgentCouncil {
         resumeStages: Map<String, CouncilSavedStage> = emptyMap(),
         budget: CouncilExecutionBudget = CouncilExecutionBudget(),
         onProviderCall: (provider: String, providerCalls: Int, totalCalls: Int, elapsedMs: Long) -> Unit = { _, _, _, _ -> },
-        onTokenUsage: (com.Lia.assistant.voice.ProviderTokenUsage) -> Unit = { }
+        onTokenUsage: (com.Lia.assistant.voice.ProviderTokenUsage) -> Unit = { },
+        localMemoryContext: String = ""
     ): Result<CouncilExecutionReport> {
         val configured = runCatching { MainBrainProviderGateway.configuredProviders(context) }
             .getOrElse { error ->
@@ -297,7 +300,7 @@ object AgentCouncil {
                 }
                 text
             }
-        }, onProgress, shouldContinue, assistantName, onStageCompleted, resumeStages, budget, onProviderCall)
+        }, onProgress, shouldContinue, assistantName, onStageCompleted, resumeStages, budget, onProviderCall, localMemoryContext)
         return execution.map { report -> report.copy(tokenUsage = capturedUsage.toList()) }
     }
 
