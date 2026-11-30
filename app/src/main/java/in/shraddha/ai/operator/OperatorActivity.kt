@@ -767,9 +767,22 @@ Rules:
             val vars = field("Variable values: customer_name=Rahul, phone=...")
             val container = LinearLayout(this).apply { setPadding(24, 12, 24, 0); addView(vars) }
             val checkpoint = AdaptiveWorkflowRunner(this) { }.resumableCheckpoint(profile, name)
+            val checkpointSummary = checkpoint?.let { saved ->
+                when {
+                    saved.nextStep >= saved.totalSteps ->
+                        "\n\nसभी ${saved.totalSteps} चरण पहले ही सत्यापित हैं। Resume करने पर केवल workflow checkpoint finalize होगा; कोई पुराना action दोबारा नहीं चलेगा।"
+                    else -> {
+                        val stateLabel = when (saved.state) {
+                            "PAUSED" -> "रुका हुआ"
+                            "WAITING_CONFIRMATION" -> "पुष्टि प्रतीक्षित"
+                            else -> "सुरक्षित"
+                        }
+                        "\n\n$stateLabel checkpoint: चरण ${saved.nextStep + 1}/${saved.totalSteps} से आगे बढ़ सकते हैं।"
+                    }
+                }
+            }.orEmpty()
             val dialog = android.app.AlertDialog.Builder(this).setTitle("Workflow: $name")
-                .setMessage("ऐप: ${profile.displayName}\nचरण: ${steps.size}\nहर चरण पर स्क्रीन दोबारा पढ़ी जाएगी। संवेदनशील/पासवर्ड फ़ील्ड ब्लॉक रहेंगे।" +
-                    if (checkpoint != null) "\n\nसुरक्षित checkpoint: चरण ${checkpoint.nextStep + 1}/${checkpoint.totalSteps} से आगे बढ़ सकते हैं।" else "")
+                .setMessage("ऐप: ${profile.displayName}\nचरण: ${steps.size}\nहर चरण पर स्क्रीन दोबारा पढ़ी जाएगी। संवेदनशील/पासवर्ड फ़ील्ड ब्लॉक रहेंगे।" + checkpointSummary)
                 .setView(container)
                 .setNegativeButton("रद्द", null)
                 .setPositiveButton("शुरू से चलाएँ") { _, _ ->
