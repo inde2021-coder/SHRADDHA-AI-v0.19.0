@@ -901,6 +901,37 @@ def confirm(prompt: str) -> bool:
     return answer in {"y", "yes"}
 
 
+async def dispatch_ready_brain_steps(workflow_id: str, workflow, dispatcher, max_steps: int = 100) -> dict:
+    """Advance only ordered, currently-ready steps; every external effect gets its own local consent."""
+    snapshot = workflow.snapshot(workflow._get(workflow.store.read(), workflow_id))
+    for _ in range(max_steps):
+        ready = snapshot.get("ready_step")
+        if not isinstance(ready, dict):
+            break
+        capability = str(ready.get("capability", ""))
+        if capability not in dispatcher.available_capabilities():
+            print("Independent Brain capability unavailable:", capability)
+            break
+        approved = await asyncio.to_thread(
+            confirm,
+            "Independent Brain next step (" + capability + "):\\n" +
+            str(ready.get("instruction", ""))[:1200] +
+            "\\n\\nExecute this exact step on Windows? Each step is separately confirmed."
+        )
+        if not approved:
+            print("Independent Brain step declined locally; workflow remains paused/planned.")
+            break
+        result = await asyncio.to_thread(
+            dispatcher.dispatch_one, workflow_id, str(ready.get("id", "")), True
+        )
+        snapshot = result.get("snapshot") if isinstance(result.get("snapshot"), dict) else snapshot
+        if result.get("status") != "RUNNING" and result.get("status") != "COMPLETED":
+            break
+        if result.get("status") == "COMPLETED":
+            break
+    return snapshot
+
+
 def control_grant_allows(approved: bool, expires_at: float, now: float,
                          approved_device_id: str, sender_device_id: str) -> bool:
     """A temporary local approval is bound to one paired requester, never the whole session."""
@@ -1627,6 +1658,10 @@ async def run_once(args) -> None:
                             else:
                                 data = workflow.store.read()
                                 control_result = workflow.snapshot(workflow._get(data, workflow_id))
+                            if action in {"START", "APPROVE", "RESUME", "RESUME_AFTER_REVIEW"} and control_result.get("status") == "RUNNING":
+                                control_result = await dispatch_ready_brain_steps(
+                                    workflow_id, workflow, get_brain_dispatcher(args.file_root)
+                                )
                         if isinstance(control_result, dict):
                             control_status = str(control_result.get("status", "UPDATED"))
                         else:
