@@ -197,6 +197,11 @@ class ActionTests(unittest.TestCase):
         self.assertNotIn("123456", safe)
         self.assertIn("सामान्य नोट", safe)
 
+    def test_ocr_redacts_api_tokens_and_recovery_secrets(self):
+        safe = redact_ocr_text("API key\\nsecret-value\\nNormal note")
+        self.assertNotIn("secret-value", safe)
+        self.assertIn("Normal note", safe)
+
     def test_ocr_redacts_secret_lines_and_long_numbers(self):
         safe = redact_ocr_text("Invoice total 42\nOTP: 123456\n654321\nAmount 900")
         self.assertIn("Invoice total 42", safe)
