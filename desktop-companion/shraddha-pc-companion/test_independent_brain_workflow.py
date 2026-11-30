@@ -81,7 +81,6 @@ class WindowsBrainWorkflowTests(unittest.TestCase):
 
     def test_restart_marks_only_potentially_in_flight_step_and_revokes_later_approvals(self):
         self.workflow.submit(make_envelope(approvals=("AUTO", "ASK_BEFORE_EXECUTION")))
-        self.workflow.start("workflow-1")
         self.workflow.approve("workflow-1", {"step-2"}, explicit=True)
 
         recovered = WindowsBrainWorkflow(self.store).snapshot(
@@ -93,7 +92,6 @@ class WindowsBrainWorkflowTests(unittest.TestCase):
 
     def test_confirmed_not_executed_step_requires_fresh_approval_after_recovery(self):
         self.workflow.submit(make_envelope(approvals=("ASK_BEFORE_EXECUTION", "AUTO")))
-        self.workflow.start("workflow-1")
         self.workflow.approve("workflow-1", {"step-1"}, explicit=True)
         self.workflow.record_result("workflow-1", "step-1", "Interrupted", "", False)
 
