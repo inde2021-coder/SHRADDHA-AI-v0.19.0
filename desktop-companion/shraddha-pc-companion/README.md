@@ -212,3 +212,14 @@ The Device Center can send a versioned Shraddha Independent Brain plan over the 
 The companion asks the PC owner to accept the handoff and separately confirm any non-AUTO steps. Approval only makes the next typed step eligible; this handoff handler does not execute shell commands or arbitrary plan text. A Windows Operator adapter must map an allow-listed capability to a typed local action, perform its own per-action confirmation, and report evidence before the workflow can advance. Interrupted RUNNING workflows become NEEDS_REVIEW and are never replayed automatically.
 
 The Android and Windows protocol schema is version 1. Keep independent_brain_protocol.py synchronized with app/src/main/java/in/shraddha/ai/core/brain/BrainInteropProtocol.kt. DPAPI is required; the Windows workflow store refuses plaintext fallback.
+
+
+## Independent Brain Android ↔ Windows handoff
+
+The Windows companion now accepts the version-1 Independent Brain envelope only inside the authenticated end-to-end encrypted task-handoff message. It validates the shared schema, journals plans with Windows DPAPI, enforces ordered dependencies and exact-step approval, and recovers interrupted workflows to manual review rather than replaying an uncertain side effect.
+
+The typed capability boundary is in `independent_brain_dispatch.py`. It intentionally has no shell, eval, or arbitrary-command fallback. A capability is dispatchable only after the application explicitly registers a handler for that exact capability, the step is currently ready, and the local Windows user confirms that exact step. No Windows capability adapters are registered by default yet, so a received plan is safely journaled and reported as unavailable instead of being falsely marked executed.
+
+Workflow lifecycle and recovery are available in `independent_brain_workflow.py`: start, approve, pause, resume, stop, reconcile interrupted side effects with target-side evidence, and resume only after manual review. The current Android/Windows transport sends plans and reports the receiver's workflow status; a future protocol revision can expose the complete remote lifecycle controls.
+
+**Important:** this is implementation work, not a claim of production completion. Android build, Python packaging, real paired-device E2E, DPAPI-on-Windows, and adapter-specific outcome verification have not been run in this coding phase. Keep real device/account testing for the final validation phase.
