@@ -944,9 +944,15 @@ class OfficeWorkflow:
                         slide = deck.slides.add_slide(layout)
                         if slide.shapes.title:
                             slide.shapes.title.text = step["title"]
-                        placeholders = [shape for shape in slide.placeholders if shape != slide.shapes.title]
+                        elif step["title"]:
+                            title_box = slide.shapes.add_textbox(Inches(0.5), Inches(0.25), Inches(9), Inches(0.8))
+                            title_box.text_frame.text = step["title"]
+                        placeholders = [shape for shape in slide.placeholders if shape != slide.shapes.title and getattr(shape, "has_text_frame", False)]
                         if placeholders:
                             placeholders[0].text = step["body"]
+                        elif step["body"]:
+                            body_box = slide.shapes.add_textbox(Inches(0.7), Inches(1.35), Inches(8.6), Inches(5.2))
+                            body_box.text_frame.text = step["body"]
                     elif op == "pptx_add_text_box":
                         if step["slide"] > len(deck.slides):
                             raise ValueError("PowerPoint slide index मौजूद नहीं है।")
