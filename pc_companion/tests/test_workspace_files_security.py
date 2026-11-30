@@ -56,6 +56,19 @@ class WorkspaceSensitivePathTests(unittest.TestCase):
             names = {item["name"] for item in list_workspace("Documents", home=home)}
             self.assertEqual(names, {"meeting-notes.txt"})
 
+    def test_listing_rejects_benign_symlink_to_sensitive_folder(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = self._home(directory)
+            secret_dir = home / "Documents" / "passwords"
+            secret_dir.mkdir()
+            alias = home / "Documents" / "shared"
+            try:
+                alias.symlink_to(secret_dir, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("Directory symlinks are unavailable.")
+            with self.assertRaisesRegex(ValueError, "secret-named paths"):
+                list_workspace("Documents/shared", home=home)
+
     def test_listing_rejects_sensitive_parent_folder(self):
         with tempfile.TemporaryDirectory() as directory:
             home = self._home(directory)
