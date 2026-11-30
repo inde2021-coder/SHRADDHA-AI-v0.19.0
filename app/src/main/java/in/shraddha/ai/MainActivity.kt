@@ -37,6 +37,7 @@ import kotlinx.coroutines.tasks.await
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
+import `in`.shraddha.ai.accessibility.SensitiveFieldDetector
 import `in`.shraddha.ai.brain.SecureMemoryVault
 import `in`.shraddha.ai.brain.OfflineCommandEngine
 import `in`.shraddha.ai.brain.LocalOfflineLlm
