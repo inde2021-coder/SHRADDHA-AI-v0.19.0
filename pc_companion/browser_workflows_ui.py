@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import time
 import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
@@ -69,7 +71,22 @@ class BrowserWorkflowWindow:
             return
         import os
         profile = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "ShraddhaAI" / "BrowserWorkflowProfile"
-        journal = BrowserWorkflowJournal(profile.parent / "browser-workflow-checkpoint.json")
+        plan_bytes = json.dumps(self.plan, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        plan_key = hashlib.sha256(plan_bytes).hexdigest()[:20]
+        journal = BrowserWorkflowJournal(profile.parent / f"browser-workflow-{plan_key}.json")
+        resume = journal.load()
+        if resume and resume.status in {"paused", "failed"}:
+            detail = (
+                "The previous action may have partially completed. Inspect the visible website state first; "
+                "the same step will only be retried after a fresh local approval."
+                if resume.status == "failed" else
+                "Continue from the next uncompleted step?"
+            )
+            if not messagebox.askyesno("Resume browser workflow", detail, parent=self.window):
+                resume = None
+        elif resume and resume.status == "completed":
+            journal = BrowserWorkflowJournal(profile.parent / f"browser-workflow-{plan_key}-{int(time.time())}.json")
+            resume = None
 
         def approve(summary):
             return messagebox.askyesno("Approve exact browser action", summary + "\n\nAllow this one action?", parent=self.window)
@@ -78,7 +95,7 @@ class BrowserWorkflowWindow:
         try:
             self.status.set("Running in visible Microsoft Edge…")
             self.window.update_idletasks()
-            checkpoint = self.operator.run(self.plan)
+            checkpoint = self.operator.run(self.plan, resume=resume)
             self.status.set(f"Workflow {checkpoint.status} • step {checkpoint.next_step}/{len(self.plan['steps'])}")
             self.output.delete("1.0", "end")
             self.output.insert("1.0", json.dumps({
