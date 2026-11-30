@@ -101,6 +101,16 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(calls, [("akkps_module", "farmers")])
         self.assertEqual(message, "Farmers opened")
 
+    def test_browser_read_action_returns_active_browser_page_data(self):
+        calls = []
+        ok, message = execute_action(
+            {"kind": "browser_read"}, self.gui, self.clipboard, lambda _name: False,
+            browser_handler=lambda action: calls.append(action) or '{"title":"Example","visible_text":"Hello"}'
+        )
+        self.assertTrue(ok)
+        self.assertIn('"visible_text":"Hello"', message)
+        self.assertEqual(calls, [{"kind": "browser_read"}])
+
     def test_ocr_action_returns_local_reader_result(self):
         ok, message = execute_action(
             {"kind": "ocr"}, self.gui, self.clipboard, lambda _name: False,
