@@ -306,7 +306,10 @@ class OfficeWorkflow:
         }
         return {
             "approval_id": approval_id, "recovery_id": recovery_id,
-            "completed_steps": completed, "remaining_steps": len(steps) - completed,
+            "completed_steps": completed, "total_steps": len(steps),
+            "remaining_steps": len(steps) - completed,
+            "active_step": active,
+            "next_operation": next((step.get("op") for index, step in enumerate(steps, 1) if index > completed), None),
             "steps": [f"{i}. {step.get('op')} → {Path(step.get('destination', '')).name}" for i, step in enumerate(steps, 1) if i > completed],
             "requires_local_approval": True,
             "warning": "Resume केवल शेष steps चलाएगा; पहले पूरे हुए steps दोबारा execute नहीं होंगे।",
