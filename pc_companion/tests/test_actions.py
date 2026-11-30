@@ -110,7 +110,7 @@ class ActionTests(unittest.TestCase):
     def test_ocr_action_returns_local_reader_result(self):
         ok, message = execute_action(
             {"kind": "ocr"}, self.gui, self.clipboard, lambda _name: False,
-            ocr_reader=lambda: "OCR • Notepad\\nNamaste Shraddha"
+            ocr_reader=lambda: "OCR • Notepad\nNamaste Shraddha"
         )
         self.assertTrue(ok)
         self.assertIn("Namaste Shraddha", message)
@@ -128,7 +128,7 @@ class ActionTests(unittest.TestCase):
         self.assertIsNone(_SENSITIVE_WINDOW.search("Shipping Dashboard"))
 
     def test_ocr_redacts_spaced_hindi_security_labels(self):
-        safe = redact_ocr_text("ओ टी पी\\n123456\\nसामान्य नोट")
+        safe = redact_ocr_text("ओ टी पी\n123456\nसामान्य नोट")
         self.assertNotIn("123456", safe)
         self.assertIn("सामान्य नोट", safe)
 
