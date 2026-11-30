@@ -126,6 +126,30 @@ class OfficeWorkflowTests(unittest.TestCase):
                 },
             ])
 
+    def test_execution_emits_monotonic_content_free_progress_checkpoints(self):
+        preview = self.workflow.preview([{
+            "op": "docx_create",
+            "destination": "Documents/progress.docx",
+            "title": "Progress",
+            "paragraphs": ["Local output"],
+        }])
+        events = []
+        result = self.workflow.execute_approved(
+            preview["approval_id"], approved=True,
+            progress_callback=lambda event, snapshot: events.append((event, dict(snapshot))),
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(
+            ["PLAN_SNAPSHOT", "STEP_STARTED", "STEP_RESULT", "CHECKPOINT"],
+            [event for event, _ in events],
+        )
+        revisions = [snapshot["revision"] for _, snapshot in events]
+        self.assertEqual([0, 1, 2, 3], revisions)
+        self.assertTrue(all(len(snapshot["run_id"]) == 64 for _, snapshot in events))
+        self.assertEqual("completed", events[-1][1]["status"])
+        self.assertEqual("progress.docx", events[-1][1]["outputs"][0]["file_name"])
+        self.assertNotIn("paragraphs", events[-1][1])
+
     def test_word_create_and_readback(self):
         self.approve([{
             "op": "docx_create",
