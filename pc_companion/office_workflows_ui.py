@@ -37,7 +37,7 @@ class OfficeWorkflowWindow:
         ttk.Button(readrow, text="Read Document", command=self.read).pack(side="left", padx=6)
         ttk.Label(root, text="Workflow JSON • chained sources: @step:N • PDF extract/merge/rotate/text • Word create/append/replace/format/table • Excel create/cell/formula/sheets/range formatting • PowerPoint create/slide/text/table/notes • copy/move/rename").pack(anchor="w", pady=(8,3))
         self.plan = tk.Text(root, height=13, wrap="word"); self.plan.pack(fill="x")
-        self.plan.insert("1.0", json.dumps([{"op":"pdf_to_text","source":"Documents/source.pdf","destination":"Documents/source-text.txt"}], ensure_ascii=False, indent=2))
+        self.plan.insert("1.0", json.dumps([{"op":"pdf_extract_pages","source":"Documents/source.pdf","destination":"Documents/extracted.pdf","pages":[1]},{"op":"pdf_to_text","source":"@step:1","destination":"Documents/extracted-text.txt"}], ensure_ascii=False, indent=2))
         buttons = ttk.Frame(root); buttons.pack(fill="x", pady=7)
         ttk.Button(buttons, text="Preview Full Workflow", command=self.preview).pack(side="left")
         self.execute_button = ttk.Button(buttons, text="Execute After PC Approval", command=self.execute, state="disabled"); self.execute_button.pack(side="left", padx=6)
