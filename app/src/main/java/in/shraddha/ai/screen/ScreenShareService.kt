@@ -125,7 +125,15 @@ class ScreenShareService : Service() {
                     out.close()
                 }
                 bitmap.recycle(); if (cropped !== bitmap) cropped.recycle()
-            } catch (_: Exception) { /* A dropped frame is safer than stopping the share session. */ }
+            } catch (_: Exception) {
+                // Capture, encode or relay failures make the sharing route uncertain.
+                // Stop projection immediately rather than continuing to capture private content.
+                runCatching {
+                    `in`.shraddha.ai.future.LocalAuditTrail(applicationContext)
+                        .append("screen_share_frame", "failed", "screen_share_stopped_on_exception")
+                }
+                stopSelf()
+            }
             finally {
                 if (cropped != null && cropped !== bitmap && !cropped.isRecycled) cropped.recycle()
                 if (bitmap != null && !bitmap.isRecycled) bitmap.recycle()
