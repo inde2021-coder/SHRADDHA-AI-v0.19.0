@@ -63,6 +63,46 @@ class UniversalVisibleTaskPlannerTest {
         assertEquals("Rahul", result.steps.last().requiredContextText)
     }
 
+    @Test fun emailSendRequiresTheExactNamedRecipientAndBody() {
+        val emailScreen = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "recipient", "alex@example.com", "", "TextView", Rect(0,100,100,140), true, false, false, false
+        ))
+        val plan = """{"steps":[
+            {"action":"CLICK_TEXT","target":"alex@example.com","expectedVisibleText":"New message"},
+            {"action":"TYPE_TEXT","target":"Message body","value":"The report is ready"},
+            {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"The report is ready"}
+        ]}"""
+        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "Send email to alex@example.com: The report is ready", emailScreen
+        )
+        assertNull(accepted.error)
+        assertTrue(accepted.steps.last().explicitlyAuthorizedByUser)
+        assertEquals("alex@example.com", accepted.steps.last().requiredContextText)
+
+        val missingBody = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan.replace("The report is ready", "The report is ready"),
+            "Send email to alex@example.com", emailScreen
+        )
+        assertNotNull(missingBody.error)
+    }
+
+    @Test fun InstagramFollowNeedsExplicitIntentAndFollowingPostcondition() {
+        val socialScreen = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "follow", "Follow", "", "Button", Rect(0,100,100,140), true, false, false, false
+        ))
+        val plan = """{"steps":[{"action":"CLICK_TEXT","target":"Follow","expectedVisibleText":"Following"}]}"""
+        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "Instagram पर this account को follow करो", socialScreen
+        )
+        assertNull(accepted.error)
+        assertFalse(accepted.steps.single().explicitlyAuthorizedByUser)
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(
+                plan, "Instagram पर this account देखो", socialScreen
+            ).error
+        )
+    }
+
     @Test fun alternateSendLabelsStillRequireRecipientContext() {
         val screen = snapshot.copy(elements = snapshot.elements + ScreenElement(
             "rahul", "Rahul", "", "TextView", Rect(0,100,100,140), true, false, false, false
