@@ -130,7 +130,7 @@ object LiaToolCatalog {
                 params = mapOf(
                     "target_device_id" to "Exact paired Windows device ID shown in Device Universe",
                     "kind" to "One of hardware_status, set_volume, set_brightness, power, open_app, back, home, scroll, akkps_open, akkps_runner, akkps_inspect, akkps_module, akkps_workflow, office_workflow, website_operator",
-                    "plan_json" to "For office_workflow: JSON array with 1–12 ordered operations; only relative Documents/Downloads/Desktop paths; outputs must use new filenames",
+                    "plan_json" to "For office_workflow: JSON array with 1–12 ordered operations; only relative Documents/Downloads/Desktop paths; outputs must use new filenames; use @step:N to pass an earlier step output to a later step",
                     "request_json" to "For website_operator: exact JSON object for GitHub issue/PR/comment or Vercel deployment; never include provider tokens or credentials",
                     "operation" to "For power: shutdown/restart/sleep; for akkps_workflow: inspect_map, verify_map_layers, add_awd_row, fill_awd_row, autocomplete, activate_map_tool, attach_document, upload_document, attach_boundary_kml, upload_boundary_kml, reopen_plot_after_boundary_upload",
                     "section" to "Exact AWD repeated section label for add_awd_row",
