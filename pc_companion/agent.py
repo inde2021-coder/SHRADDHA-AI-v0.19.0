@@ -750,7 +750,7 @@ class PcCompanionApp:
                 self._handle_incoming_file_chunk(msg, peer_id)
                 return
             if message_kind == "remote_action_result_ack":
-                if (action_kind != "office_workflow" or not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id)):
+                if (action_kind not in {"office_workflow", "office_workflow_resume"} or not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id)):
                     self.status_var.set("Blocked malformed Office result acknowledgement.")
                     return
                 with self.e2e_lock:
@@ -1466,7 +1466,7 @@ class PcCompanionApp:
         temporary.write_text(encoded, encoding="utf-8")
         os.replace(temporary, path)
 
-    def _queue_office_result(self, peer_id, action_id, payload):
+    def _queue_office_result(self, peer_id, action_id, payload, action_kind="office_workflow"):
         if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", str(peer_id)) or not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", str(action_id)):
             return False
         try:
@@ -1478,7 +1478,9 @@ class PcCompanionApp:
                 "ok": bool(payload.get("ok")),
                 "result": str(payload.get("result", ""))[:12500],
             }
-            item = {"peer_id": peer_id, "action_id": action_id, "action_kind": "office_workflow", "payload": clean_payload}
+            if action_kind not in {"office_workflow", "office_workflow_resume"}:
+                return False
+            item = {"peer_id": peer_id, "action_id": action_id, "action_kind": action_kind, "payload": clean_payload}
             key = (peer_id, action_id)
             items = [entry for entry in items if not (isinstance(entry, dict) and (entry.get("peer_id"), entry.get("action_id")) == key)]
             items.append(item)
@@ -1488,8 +1490,8 @@ class PcCompanionApp:
             self.events.put(("status", "Office result could not be queued safely: " + str(exc)[:120]))
             return False
 
-    def _send_or_queue_office_result(self, peer_id, action_id, payload):
-        queued = self._queue_office_result(peer_id, action_id, payload)
+    def _send_or_queue_office_result(self, peer_id, action_id, payload, action_kind="office_workflow"):
+        queued = self._queue_office_result(peer_id, action_id, payload, action_kind)
         if queued:
             self._flush_office_result_outbox(peer_id)
         return queued
@@ -1531,7 +1533,7 @@ class PcCompanionApp:
                 payload = item.get("payload")
                 if (not isinstance(target, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", target) or
                         not isinstance(action_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) or
-                        kind != "office_workflow" or not isinstance(payload, dict) or
+                        kind not in {"office_workflow", "office_workflow_resume"} or not isinstance(payload, dict) or
                         not isinstance(payload.get("result"), str) or len(payload["result"]) > 12500 or
                         not isinstance(payload.get("ok"), bool)):
                     continue
@@ -1593,7 +1595,7 @@ class PcCompanionApp:
             self.status_var.set("Android workflow request rejected locally.")
             rejection = {"ok": False, "result": "Rejected by local Windows user."}
             if action_kind in {"office_workflow", "office_workflow_resume"}:
-                self._send_or_queue_office_result(peer_id, action_id, rejection)
+                self._send_or_queue_office_result(peer_id, action_id, rejection, action_kind)
             else:
                 self._send_e2e_message(peer_id, "remote_action_result", rejection, action_id, action_kind)
             return
@@ -1625,7 +1627,8 @@ class PcCompanionApp:
                         payload_text = json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
                     sent = self._send_or_queue_office_result(
                         peer_id, action_id,
-                        {"ok": status == "completed", "result": payload_text}
+                        {"ok": status == "completed", "result": payload_text},
+                        action_kind
                     )
                     self.root.after(0, lambda: self.status_var.set(
                         "Final Office result queued for Android receipt confirmation." if sent else
@@ -1657,7 +1660,7 @@ class PcCompanionApp:
             self.status_var.set(result)
             failure = {"ok": False, "result": result}
             if action_kind in {"office_workflow", "office_workflow_resume"}:
-                self._send_or_queue_office_result(peer_id, action_id, failure)
+                self._send_or_queue_office_result(peer_id, action_id, failure, action_kind)
             else:
                 self._send_e2e_message(peer_id, "remote_action_result", failure, action_id, action_kind)
 
