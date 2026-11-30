@@ -130,6 +130,7 @@ class PcCompanionApp:
         saved_workflow_receipts = self.config.get("workflowSyncReceipts", {})
         self.workflow_sync_receipts = dict(saved_workflow_receipts) if isinstance(saved_workflow_receipts, dict) else {}
         self.pending_workflow_sync = {}
+        self.workflow_sync_outbox_lock = threading.RLock()
         now_epoch = time.time()
         for item in self.config.get("remoteActionReceipts", []):
             try:
@@ -872,15 +873,18 @@ class PcCompanionApp:
                         raise ValueError("Workflow sync acknowledgement payload is invalid.")
                     pending_key = (peer_id, request_id)
                     pending = self.pending_workflow_sync.get(pending_key)
-                    if not isinstance(pending, dict) or (
-                        pending.get("runId") != acknowledgement.get("runId") or
-                        pending.get("workflowId") != acknowledgement.get("workflowId") or
-                        pending.get("revision") != acknowledgement.get("revision")
-                    ):
-                        raise ValueError("Workflow sync acknowledgement does not match a pending checkpoint.")
+                    expected = {
+                        "runId": acknowledgement.get("runId"),
+                        "workflowId": acknowledgement.get("workflowId"),
+                        "revision": acknowledgement.get("revision"),
+                    }
+                    if pending is not None and any(pending.get(key) != value for key, value in expected.items()):
+                        raise ValueError("Workflow sync acknowledgement does not match the pending checkpoint.")
+                    if not self._ack_workflow_sync(peer_id, request_id, expected=expected):
+                        raise ValueError("Workflow sync acknowledgement could not be committed to the durable outbox.")
                     self.pending_workflow_sync.pop(pending_key, None)
-                    self._ack_workflow_sync(peer_id, request_id)
-                    self.status_var.set("Android received the live Windows workflow checkpoint.")
+                    self.status_var.set("Duplicate workflow checkpoint acknowledgement safely ignored." if pending is None else
+                                        "Android received the live Windows workflow checkpoint.")
                 except Exception as exc:
                     self.status_var.set("Workflow sync acknowledgement rejected: " + str(exc)[:120])
                 return
@@ -1637,20 +1641,33 @@ class PcCompanionApp:
             os.fsync(stream.fileno())
         os.replace(temporary, path)
 
-    def _ack_workflow_sync(self, peer_id, message_id):
+    def _ack_workflow_sync(self, peer_id, message_id, expected=None):
+        """Idempotently remove one authenticated checkpoint from the durable outbox."""
         try:
-            path = self._workflow_sync_outbox_path()
-            if not path.exists():
-                return False
-            items = json.loads(path.read_text(encoding="utf-8"))
-            if not isinstance(items, list):
-                raise ValueError("Workflow sync outbox format is invalid.")
-            kept = [item for item in items if not (
-                isinstance(item, dict) and item.get("peer_id") == peer_id and
-                isinstance(item.get("envelope"), dict) and item["envelope"].get("messageId") == message_id
-            )]
-            self._persist_workflow_sync_outbox(kept)
-            return len(kept) != len(items)
+            with self.workflow_sync_outbox_lock:
+                path = self._workflow_sync_outbox_path()
+                if not path.exists():
+                    return True
+                items = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(items, list):
+                    raise ValueError("Workflow sync outbox format is invalid.")
+                kept = []
+                matched = False
+                for item in items:
+                    envelope = item.get("envelope") if isinstance(item, dict) else None
+                    same_message = (
+                        isinstance(item, dict) and item.get("peer_id") == peer_id and
+                        isinstance(envelope, dict) and envelope.get("messageId") == message_id
+                    )
+                    if same_message:
+                        if expected and any(envelope.get(key) != value for key, value in expected.items()):
+                            raise ValueError("Acknowledgement metadata does not match the durable checkpoint.")
+                        matched = True
+                    else:
+                        kept.append(item)
+                if matched:
+                    self._persist_workflow_sync_outbox(kept)
+                return True
         except Exception as exc:
             self.events.put(("status", "Workflow sync acknowledgement could not update outbox: " + str(exc)[:100]))
             return False
