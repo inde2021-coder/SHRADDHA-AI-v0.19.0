@@ -1,0 +1,128 @@
+"""General-purpose visible browser workspace for ordinary HTTPS websites."""
+import tkinter as tk
+from tkinter import ttk, messagebox
+from pathlib import Path
+import re
+
+try:
+    from .web_page_reader import inspect_page, validate_page_url
+except ImportError:
+    from web_page_reader import inspect_page, validate_page_url
+
+_SENSITIVE = re.compile(r"(?i)password|otp|captcha|payment|checkout|delete|remove|publish|deploy|merge|transfer|पासवर्ड|ओटीपी|भुगतान|हटाएं|डिलीट|प्रकाशित|डिप्लॉय|मर्ज")
+
+
+class GeneralBrowserWindow:
+    def __init__(self, parent):
+        self.window = tk.Toplevel(parent)
+        self.window.title("Shraddha AI • Website Workspace")
+        self.window.geometry("920x700")
+        self.window.minsize(680, 480)
+        self.context = None
+        self.page = None
+        self._build()
+        self.window.protocol("WM_DELETE_WINDOW", self.close)
+
+    def _build(self):
+        root = ttk.Frame(self.window, padding=12)
+        root.pack(fill="both", expand=True)
+        ttk.Label(root, text="WEBSITE WORKSPACE", font=("Segoe UI", 14, "bold")).pack(anchor="w")
+        ttk.Label(root, text="GitHub • Vercel • dashboards • other HTTPS websites").pack(anchor="w", pady=(2, 8))
+        row = ttk.Frame(root)
+        row.pack(fill="x")
+        self.url = tk.StringVar(value="https://github.com")
+        ttk.Entry(row, textvariable=self.url).pack(side="left", fill="x", expand=True)
+        ttk.Button(row, text="Open website", command=self.open_page).pack(side="left", padx=(6, 0))
+        controls = ttk.Frame(root)
+        controls.pack(fill="x", pady=8)
+        ttk.Button(controls, text="Read current page", command=self.inspect).pack(side="left")
+        ttk.Button(controls, text="Click exact button/link", command=self.click_target).pack(side="left", padx=6)
+        ttk.Button(controls, text="Close browser", command=self.close_browser).pack(side="left")
+        ttk.Label(root, text="Sign in manually in the browser. Shraddha AI does not read passwords, OTPs, cookies or form values.").pack(anchor="w", pady=(0, 6))
+        self.output = tk.Text(root, wrap="word", height=28)
+        self.output.pack(fill="both", expand=True)
+        self.output.insert("end", "Open a public HTTPS website. Page reading is read-only. Every click requires confirmation.\n")
+        self.output.configure(state="disabled")
+
+    def _show(self, value):
+        self.output.configure(state="normal")
+        self.output.delete("1.0", "end")
+        self.output.insert("end", str(value)[:18000])
+        self.output.configure(state="disabled")
+
+    def open_page(self):
+        try:
+            target = self.url.get().strip()
+            validate_page_url(target)
+            from playwright.sync_api import sync_playwright
+            if not hasattr(self, "_playwright"):
+                self._playwright = sync_playwright().start()
+            if self.context is None:
+                profile = Path.home() / "AppData" / "Local" / "ShraddhaAI" / "GeneralBrowserProfile"
+                profile.mkdir(parents=True, exist_ok=True)
+                self.context = self._playwright.chromium.launch_persistent_context(
+                    user_data_dir=str(profile), channel="msedge", headless=False,
+                    args=["--disable-features=msEdgeSidebarV2"]
+                )
+                self.page = self.context.pages[0] if self.context.pages else self.context.new_page()
+            self.page.goto(target, wait_until="domcontentloaded", timeout=45000)
+            self._show("Opened: " + self.page.url + "\nSign in manually if needed, then choose Read current page.")
+        except Exception as exc:
+            messagebox.showerror("Website could not be opened", str(exc)[:500], parent=self.window)
+
+    def inspect(self):
+        try:
+            if self.page is None:
+                raise RuntimeError("Open a website first.")
+            data = inspect_page(self.page)
+            lines = [data["title"], data["url"], "", "HEADINGS"]
+            lines.extend("• " + item for item in data["headings"])
+            lines.extend(["", "VISIBLE PAGE TEXT", data["text"], "", "SAFE LINKS"])
+            lines.extend(f'• {item["text"]} — {item["url"]}' for item in data["links"])
+            lines.extend(["", "VISIBLE CONTROLS"])
+            lines.extend(f'• {item["type"]}: {item["label"]}' for item in data["controls"])
+            lines.extend(["", data["notice"]])
+            self._show("\n".join(lines))
+        except Exception as exc:
+            messagebox.showerror("Page reading failed", str(exc)[:500], parent=self.window)
+
+    def click_target(self):
+        try:
+            if self.page is None:
+                raise RuntimeError("Open a website first.")
+            from tkinter import simpledialog
+            label = simpledialog.askstring("Exact visible control", "Enter the exact button or link text:", parent=self.window)
+            if not label:
+                return
+            if _SENSITIVE.search(label):
+                raise ValueError("Sensitive or high-impact control labels are blocked in this generic click flow.")
+            matches = self.page.get_by_role("button", name=label, exact=True)
+            count = matches.count()
+            role = "button"
+            if count == 0:
+                matches = self.page.get_by_role("link", name=label, exact=True)
+                count = matches.count()
+                role = "link"
+            if count != 1:
+                raise RuntimeError("The exact label must match exactly one visible button or link.")
+            if not messagebox.askyesno("Confirm website action", f'Click this exact {role}?\n\n{label}\n\nReview the page before confirming.', parent=self.window):
+                return
+            matches.click(timeout=10000)
+            self._show(f"Clicked {role}: {label}\nRe-read the page to verify the result. No success is assumed.")
+        except Exception as exc:
+            messagebox.showerror("Website action blocked/failed", str(exc)[:500], parent=self.window)
+
+    def close_browser(self):
+        if self.context is not None:
+            self.context.close()
+            self.context = None
+            self.page = None
+        self._show("Browser session closed.")
+
+    def close(self):
+        try:
+            self.close_browser()
+            if hasattr(self, "_playwright"):
+                self._playwright.stop()
+        finally:
+            self.window.destroy()
