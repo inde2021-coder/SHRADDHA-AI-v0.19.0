@@ -13,9 +13,9 @@ object PersistentChatMemory {
     private const val MAX_TURNS = 12
     private const val MAX_TURN_CHARS = 1_000
     private val sensitiveContent = Regex(
-        "(?i)\\b(password|passcode|otp|one[- ]time code|pin|cvv|cvc|card number|account number|upi pin)\\b|पासवर्ड|पासकोड|ओटीपी|ओ टी पी|वन टाइम पासवर्ड|सुरक्षा कोड|यूपीआई पिन|पिन|सीवीवी"
+        """(?i)\\b(password|passcode|otp|one[- ]time (?:code|password)|pin|cvv|cvc|card number|account number|upi pin|bank|payment|upi|account|card|wallet)\\b|पासवर्ड|पासकोड|ओटीपी|ओ टी पी|वन टाइम पासवर्ड|सुरक्षा कोड|यूपीआई पिन|पिन|सीवीवी|गुप्त कोड|सत्यापन कोड|बैंक|बँक|भुगतान|पेमेंट|भरणा|यूपीआई|खाता|खाते|कार्ड|वॉलेट"""
     )
-    private val longNumber = Regex("(?<!\\d)\\d{4,16}(?!\\d)")
+    private val longNumber = Regex("(?<!\\d)\\d{4,20}(?!\\d)")
 
     private val lock = Any()
 
@@ -95,6 +95,13 @@ object PersistentChatMemory {
             require(isEnabled(context)) { "Turn on Encrypted Conversation Memory before restoring a recap." }
             val safe = recap.trim()
             require(safe.isNotEmpty() && safe.length <= 12_000) { "Restored recap must contain 1–12,000 characters." }
+            require(!sensitiveContent.containsMatchIn(safe) && !longNumber.containsMatchIn(safe)) {
+                "Restored recap contains credentials, financial identifiers or long numeric IDs excluded from memory."
+            }
+            val lines = safe.lines().filter { it.isNotBlank() }
+            require(lines.size <= MAX_TURNS && lines.all {
+                (it.startsWith("User: ") || it.startsWith("Assistant: ")) && it.none(Char::isISOControl)
+            }) { "Restored recap has an invalid role format or too many turns." }
             SecureMemoryVault(context.applicationContext).save(safe).getOrThrow()
         }
     }
