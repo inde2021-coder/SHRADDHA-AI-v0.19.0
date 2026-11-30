@@ -204,6 +204,8 @@ def parse_android_command(raw):
         if _contains_sensitive_input(text):
             raise ValueError("Sensitive password, OTP, PIN or security text cannot be typed remotely.")
         return {"kind": "type", "text": text}
+    if lower in {"read page", "read current page", "read website", "extract page text", "वेबपेज पढ़ो", "वेबसाइट पढ़ो", "पेज का टेक्स्ट निकालो", "इस पेज को पढ़ो"}:
+        return {"kind": "browser_read"}
     if lower in {
         "read screen", "read this screen", "screen ocr", "ocr",
         "स्क्रीन पढ़ो", "स्क्रीन का टेक्स्ट पढ़ो", "स्क्रीन से टेक्स्ट निकालो",
@@ -220,4 +222,4 @@ def parse_android_command(raw):
         return {"kind": "tap", "x": 0.5, "y": 0.5}
     if lower in {"swipe up", "ऊपर swipe"}:
         return {"kind": "swipe", "x1": 0.5, "y1": 0.75, "x2": 0.5, "y2": 0.25}
-    raise ValueError("Command not understood. Try: home, back, open Settings, read screen, click text Save, scroll down, type Hello.")
+    raise ValueError("Command not understood. Try: home, back, open Settings, read screen, read page, click text Save, scroll down, type Hello.")
