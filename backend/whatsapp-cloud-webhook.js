@@ -46,11 +46,12 @@ export function shouldApplyWhatsAppStatus(current, incoming) {
   if (!incoming || !Object.hasOwn(STATUS_RANK, incoming.status)) return false;
   if (!current) return true;
   const oldTimestamp = Number(current.providerTimestamp) || 0;
-  if (incoming.timestamp > oldTimestamp) {
-    // A read receipt is definitive; a later duplicate failure must not downgrade it.
-    if (current.status === 'read' && incoming.status !== 'read') return false;
-    return true;
-  }
   if (incoming.timestamp < oldTimestamp) return false;
-  return STATUS_RANK[incoming.status] > (STATUS_RANK[current.status] || 0);
+  const currentRank = STATUS_RANK[current.status] || 0;
+  const incomingRank = STATUS_RANK[incoming.status];
+  // Provider callbacks can be retried or arrive out of order. Never move a
+  // message backwards in its lifecycle, even when a stale state has a newer clock.
+  if (incomingRank < currentRank) return false;
+  if (incomingRank === currentRank) return false;
+  return true;
 }
