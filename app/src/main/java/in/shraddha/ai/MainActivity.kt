@@ -2347,7 +2347,6 @@ class MainActivity : AppCompatActivity() {
             val consent = CheckBox(this@MainActivity).apply { text = "मैं इस private memory note को अपने Firebase खाते में encrypted रूप में sync/restore करने की अनुमति देता/देती हूँ।"; setTextColor(0xFFE4E9F5.toInt()) }
             val result = TextView(this@MainActivity).apply { setTextColor(0xFFBFE8D2.toInt()); textSize = 13f }
             addView(email); addView(password); addView(note); addView(consent); addView(result)
-
             val pushConsent = CheckBox(this@MainActivity).apply {
                 text = "मैं इस device पर $assistantDisplayName के non-sensitive push notifications प्राप्त करने की अनुमति देता/देती हूँ।"
                 isChecked = EncryptedFeatureStore(this@MainActivity).get("firebase_push_consent").getOrDefault("false") == "true"
