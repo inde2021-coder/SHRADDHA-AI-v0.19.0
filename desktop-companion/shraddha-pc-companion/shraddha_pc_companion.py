@@ -1606,6 +1606,9 @@ async def run_once(args) -> None:
                                         )
                                         workflow_status = str(result.get("status", workflow_status))
                                         workflow_snapshot = result.get("snapshot", snapshot)
+                                        if workflow_status == "CAPABILITY_UNAVAILABLE" and snapshot.get("status") == "RUNNING":
+                                            workflow_snapshot = workflow.pause(envelope.request_id)
+                                            workflow_status = str(workflow_snapshot.get("status", "PAUSED"))
                                         workflow_note = str(result.get("message", "One typed step was dispatched; inspect its recorded result."))[:500]
                                     else:
                                         workflow_note = "Local user declined this step. No action was executed."
