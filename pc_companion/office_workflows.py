@@ -386,7 +386,10 @@ class OfficeWorkflow:
             if not isinstance(raw, dict):
                 raise ValueError("हर step JSON object होना चाहिए।")
             op = raw.get("op")
-            if op not in fields or set(raw) - ({"op"} | fields[op]) or not fields[op].issubset(raw):
+            required_fields = fields.get(op, set())
+            if op == "xlsx_add_chart":
+                required_fields = required_fields - {"style", "width", "height", "legend_position", "x_axis_title", "y_axis_title"}
+            if op not in fields or set(raw) - ({"op"} | fields[op]) or not required_fields.issubset(raw):
                 raise ValueError(f"Step {index}: operation के fields missing या unsupported हैं।")
             step: dict[str, Any] = {"op": op}
             source = None
@@ -395,7 +398,7 @@ class OfficeWorkflow:
                 source, source_ref = resolve_preview_source(raw["source"], index)
                 expected = {
                     "pdf_to_text": ".pdf", "pdf_rotate_pages": ".pdf", "pdf_extract_pages": ".pdf",
-                    "docx_append": ".docx", "docx_replace_text": ".docx", "docx_format_paragraph": ".docx", "docx_add_table": ".docx", "docx_set_page_layout": ".docx", "docx_set_header_footer": ".docx", "docx_set_header_footer": ".docx",
+                    "docx_append": ".docx", "docx_replace_text": ".docx", "docx_format_paragraph": ".docx", "docx_add_table": ".docx", "docx_set_page_layout": ".docx", "docx_set_header_footer": ".docx",
                     "xlsx_set_cell": ".xlsx", "xlsx_append_row": ".xlsx", "xlsx_set_formula": ".xlsx", "xlsx_add_sheet": ".xlsx", "xlsx_rename_sheet": ".xlsx", "xlsx_format_range": ".xlsx", "xlsx_configure_sheet": ".xlsx", "xlsx_add_chart": ".xlsx",
                     "pptx_add_slide": ".pptx", "pptx_add_layout_slide": ".pptx", "pptx_replace_text": ".pptx", "pptx_add_text_box": ".pptx", "pptx_add_table": ".pptx", "pptx_set_notes": ".pptx", "pptx_set_slide_background": ".pptx", "pptx_add_layout_slide": ".pptx", "pptx_format_text": ".pptx", "pptx_add_image": ".pptx",
                 }.get(op)
@@ -557,7 +560,7 @@ class OfficeWorkflow:
                 sheet, chart_type = raw["sheet"], raw["chart_type"]
                 data_range, categories_range, anchor, title = raw["data_range"], raw["categories_range"], raw["anchor"], raw["title"]
                 range_pattern = r"\$?[A-Z]{1,3}\$?[1-9][0-9]{0,6}:\$?[A-Z]{1,3}\$?[1-9][0-9]{0,6}"
-                if not isinstance(sheet, str) or not sheet or len(sheet) > 31 or not isinstance(chart_type, str) or chart_type not in {"bar", "line", "area", "pie", "doughnut", "scatter"} or not isinstance(data_range, str) or not re.fullmatch(range_pattern, data_range.upper()) or not isinstance(categories_range, str) or not re.fullmatch(range_pattern, categories_range.upper()) or not isinstance(anchor, str) or not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,6}", anchor.upper()) or not isinstance(title, str) or len(title) > 200:
+                if not isinstance(sheet, str) or not sheet or len(sheet) > 31 or not isinstance(chart_type, str) or chart_type not in {"bar", "line", "area", "pie", "doughnut"} or not isinstance(data_range, str) or not re.fullmatch(range_pattern, data_range.upper()) or not isinstance(categories_range, str) or not re.fullmatch(range_pattern, categories_range.upper()) or not isinstance(anchor, str) or not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,6}", anchor.upper()) or not isinstance(title, str) or len(title) > 200:
                     raise ValueError("Excel chart type, range, anchor या title अमान्य है।")
                 style, width, height = raw.get("style", 10), raw.get("width", 15), raw.get("height", 8)
                 legend, x_title, y_title = raw.get("legend_position", "r"), raw.get("x_axis_title", ""), raw.get("y_axis_title", "")
@@ -877,8 +880,8 @@ class OfficeWorkflow:
                             elif op == "xlsx_append_row":
                                 sheet.append(step["values"])
                             elif op == "xlsx_add_chart":
-                                from openpyxl.chart import BarChart, LineChart, AreaChart, PieChart, DoughnutChart, ScatterChart, Reference
-                                chart_class = {"bar": BarChart, "line": LineChart, "area": AreaChart, "pie": PieChart, "doughnut": DoughnutChart, "scatter": ScatterChart}[step["chart_type"]]
+                                from openpyxl.chart import BarChart, LineChart, AreaChart, PieChart, DoughnutChart, Reference
+                                chart_class = {"bar": BarChart, "line": LineChart, "area": AreaChart, "pie": PieChart, "doughnut": DoughnutChart}[step["chart_type"]]
                                 chart = chart_class()
                                 chart.title = step["title"]
                                 chart.style = step["style"]; chart.width = step["width"]; chart.height = step["height"]
