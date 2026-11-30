@@ -9,6 +9,10 @@ class RemoteInputWindowSafetyTests(unittest.TestCase):
         self.assertFalse(active_window_allows_remote_input("Bank - secure payment"))
         self.assertFalse(active_window_allows_remote_input("Enter OTP"))
         self.assertFalse(active_window_allows_remote_input("Password Manager"))
+        self.assertFalse(active_window_allows_remote_input("बैंक भुगतान • यूपीआई"))
+        self.assertFalse(active_window_allows_remote_input("पासवर्ड दर्ज करें"))
+        self.assertFalse(active_window_allows_remote_input("ओटीपी सत्यापन"))
+        self.assertFalse(active_window_allows_remote_input("बँक पेमेंट"))
         self.assertTrue(active_window_allows_remote_input("Notepad"))
         self.assertTrue(active_window_allows_remote_input("Chrome - documentation"))
 
