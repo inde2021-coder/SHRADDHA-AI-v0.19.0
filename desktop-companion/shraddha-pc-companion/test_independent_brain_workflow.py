@@ -94,11 +94,19 @@ class WindowsBrainWorkflowTests(unittest.TestCase):
         self.workflow.submit(make_envelope(approvals=("ASK_BEFORE_EXECUTION", "ASK_BEFORE_EXECUTION")))
         self.workflow.approve("workflow-1", {"step-1", "step-2"}, explicit=True)
         self.workflow.record_result("workflow-1", "step-1", "Interrupted", "", False)
+        blocked_preview = self.workflow.preview_resume("workflow-1")
+        self.assertFalse(blocked_preview["safe_to_resume"])
+        self.assertEqual(blocked_preview["review_steps"], ["step-1"])
 
         self.workflow.reconcile_interrupted(
             "workflow-1", "step-1", False,
             "Inspected destination; no document change exists.", explicit=True,
         )
+        preview = self.workflow.preview_resume("workflow-1")
+        self.assertTrue(preview["safe_to_resume"])
+        self.assertEqual(preview["not_executed_steps"], ["step-1"])
+        self.assertEqual(preview["pending_approval"], ["step-1", "step-2"])
+
         snapshot = self.workflow.resume_after_review("workflow-1", explicit=True)
 
         self.assertEqual(snapshot["status"], "RUNNING")
