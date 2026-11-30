@@ -258,6 +258,7 @@ class PcCompanionApp:
             if not hasattr(self, "general_browser_windows"):
                 self.general_browser_windows = []
             self.general_browser_windows.append(window)
+            self._general_browser_window = window
         except Exception as exc:
             messagebox.showerror("Website Workspace", str(exc), parent=self.root)
 
