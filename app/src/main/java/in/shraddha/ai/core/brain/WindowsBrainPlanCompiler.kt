@@ -200,7 +200,7 @@ object WindowsBrainPlanCompiler {
                 "pdf" -> Draft("office.pdf.read", "path=$targetPath", "Bounded PDF page text and SHA-256 returned.")
                 "docx" -> Draft("office.word.read", "path=$targetPath", "Word document text and SHA-256 returned.")
                 "xlsx" -> {
-                    if (sheet == null) null else Draft("office.excel.read", "path=$targetPath\\nsheet=$sheet\\nrange=${range ?: "A1:Z50"}", "Excel values/formulas returned.")
+                    if (sheet == null) null else Draft("office.excel.read", "path=$targetPath\nsheet=$sheet\nrange=${range ?: "A1:Z50"}", "Excel values/formulas returned.")
                 }
                 "pptx" -> Draft("office.powerpoint.read", "path=$targetPath", "PowerPoint slide text returned.")
                 else -> Draft("windows.files.read", "path=$targetPath", "Text file content preview and SHA-256 returned.")
