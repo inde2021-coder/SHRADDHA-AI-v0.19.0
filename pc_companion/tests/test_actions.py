@@ -116,7 +116,7 @@ class ActionTests(unittest.TestCase):
         for title in ("बँक पेमेंट", "यूपीआई खाता", "कार्ड वॉलेट"):
             with self.subTest(title=title):
                 self.assertIsNotNone(_SENSITIVE_WINDOW.search(title))
-        safe = redact_ocr_text("बँक खाते\\n987654321012\\nसामान्य नोट")
+        safe = redact_ocr_text("बँक खाते\n987654321012\nसामान्य नोट")
         self.assertNotIn("बँक खाते", safe)
         self.assertNotIn("987654321012", safe)
         self.assertIn("सामान्य नोट", safe)
