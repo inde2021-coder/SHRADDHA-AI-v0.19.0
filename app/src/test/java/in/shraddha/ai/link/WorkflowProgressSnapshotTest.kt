@@ -2,6 +2,7 @@ package `in`.shraddha.ai.link
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -20,6 +21,25 @@ class WorkflowProgressSnapshotTest {
         assertEquals(3, snapshot.activeStep)
         assertEquals(listOf("report.xlsx"), snapshot.outputNames)
         assertEquals("running", snapshot.status)
+    }
+
+
+    @Test fun delayedCheckpointFromOlderRunCannotReplaceNewerProgress() {
+        val newer = WorkflowProgressSnapshot(
+            runId = "b".repeat(64), workflowId = "office-run", revision = 2,
+            event = "STEP_RESULT", status = "running", completedSteps = 1,
+            totalSteps = 3, remainingSteps = 2, activeStep = null, nextStep = 2,
+            recoverable = false, outputNames = emptyList(), updatedAtMillis = 2_000L
+        )
+        val delayedOldRun = WorkflowProgressSnapshot(
+            runId = "a".repeat(64), workflowId = "office-run", revision = 9,
+            event = "STEP_RESULT", status = "running", completedSteps = 2,
+            totalSteps = 3, remainingSteps = 1, activeStep = null, nextStep = 3,
+            recoverable = false, outputNames = emptyList(), updatedAtMillis = 1_000L
+        )
+        val newerRevision = newer.copy(revision = 3, updatedAtMillis = 2_100L)
+        assertFalse(delayedOldRun.supersedes(newer))
+        assertEquals(true, newerRevision.supersedes(newer))
     }
 
     @Test fun clampsInvalidCountersAndDoesNotExposeUnapprovedStatus() {
