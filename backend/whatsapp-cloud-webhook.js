@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-const STATUS_RANK = Object.freeze({ sent: 1, failed: 2, delivered: 3, read: 4 });
+const STATUS_RANK = Object.freeze({ sent: 1, failed: 2, delivered: 2, read: 3 });
 
 export function verifyMetaWebhookSignature(rawBody, signatureHeader, appSecret) {
   if (typeof rawBody !== 'string' || !appSecret || typeof signatureHeader !== 'string') return false;
@@ -47,11 +47,12 @@ export function shouldApplyWhatsAppStatus(current, incoming) {
   if (!current) return true;
   const oldTimestamp = Number(current.providerTimestamp) || 0;
   if (incoming.timestamp < oldTimestamp) return false;
-  const currentRank = STATUS_RANK[current.status] || 0;
-  const incomingRank = STATUS_RANK[incoming.status];
-  // Provider callbacks can be retried or arrive out of order. Never move a
-  // message backwards in its lifecycle, even when a stale state has a newer clock.
-  if (incomingRank < currentRank) return false;
-  if (incomingRank === currentRank) return false;
-  return true;
+
+  const currentStatus = current.status;
+  // Failed and read are terminal outcomes. A later callback cannot turn a
+  // failed send into a delivered one, or move a read receipt backwards.
+  if (currentStatus === 'failed' || currentStatus === 'read') return false;
+  if (currentStatus === 'delivered') return incoming.status === 'read';
+  if (currentStatus !== 'sent') return false;
+  return ['failed', 'delivered', 'read'].includes(incoming.status);
 }
