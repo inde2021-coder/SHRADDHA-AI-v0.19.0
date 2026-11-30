@@ -275,6 +275,9 @@ object ActionExecutor {
                                 "click" -> setOf("op", "text")
                                 "fill" -> setOf("op", "label", "value")
                                 "extract" -> setOf("op", "label")
+                                "extract_link" -> setOf("op", "text")
+                                "select" -> setOf("op", "label", "option")
+                                "wait_for" -> setOf("op", "text", "timeout_ms")
                                 else -> return result.put("status", "error").put("message", "Browser operation allow-list में नहीं है।")
                             }
                             val actual = mutableSetOf<String>()
@@ -293,11 +296,22 @@ object ActionExecutor {
                                         return result.put("status", "error").put("message", "Navigation केवल approved host के credential-free HTTPS URL पर हो सकती है।")
                                     }
                                 }
-                            } else if (op == "click" || op == "extract") {
-                                val key = if (op == "click") "text" else "label"
+                            } else if (op in setOf("click", "extract", "extract_link", "wait_for")) {
+                                val key = if (op in setOf("click", "extract_link", "wait_for")) "text" else "label"
                                 val label = step.optString(key)
                                 if (label.isBlank() || label.length > 160 || Regex("(?i)(password|passcode|otp|one.?time|pin|cvv|cvc|captcha|verification|security.?code|secret.?key|recovery.?phrase)|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन").containsMatchIn(label)) {
                                     return result.put("status", "error").put("message", "Empty, oversized या sensitive browser label रोका गया।")
+                                }
+                                if (op == "wait_for" && step.optInt("timeout_ms", -1) !in 250..15000) {
+                                    return result.put("status", "error").put("message", "wait_for timeout 250–15,000 ms होना चाहिए।")
+                                }
+                            } else if (op == "select") {
+                                val label = step.optString("label")
+                                val option = step.optString("option")
+                                val sensitive = Regex("(?i)(password|passcode|otp|one.?time|pin|cvv|cvc|captcha|verification|security.?code|secret.?key|recovery.?phrase)|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन")
+                                if (label.isBlank() || option.isBlank() || label.length > 160 || option.length > 160 ||
+                                    sensitive.containsMatchIn(label) || sensitive.containsMatchIn(option)) {
+                                    return result.put("status", "error").put("message", "Sensitive या invalid dropdown selection रोका गया।")
                                 }
                             } else if (op == "fill") {
                                 val label = step.optString("label")
