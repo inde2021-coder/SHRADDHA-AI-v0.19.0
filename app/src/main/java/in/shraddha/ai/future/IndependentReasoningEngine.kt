@@ -59,9 +59,9 @@ data class IndependentBrainAnalysis(
  */
 object IndependentReasoningEngine {
     private const val MAX_GOAL_CHARS = 4_000
-    private val destructive = Regex("(?i)\\b(delete|remove|erase|wipe|format|reset|drop|terminate|नष्ट|हटाओ|मिटाओ|डिलीट|फॉर्मेट)\\b")
-    private val finance = Regex("(?i)\\b(pay|payment|transfer|purchase|buy|sell|refund|withdraw|deposit|भुगतान|पैसे भेज|खरीद|बेच|रिफंड)\\b")
-    private val communication = Regex("(?i)\\b(send|message|email|whatsapp|post|publish|comment|share|भेजो|भेजें|संदेश|ईमेल|पोस्ट|शेयर)\\b")
+    private val destructive = Regex("(?i)\\b(delete|remove|erase|wipe|format|reset|drop|terminate|नष्ट|हटाओ|मिटाओ|डिलीट|फॉर्मेट|काढा|पुसा|हटवा|मिटवा|लोपय|नाशय)\\b")
+    private val finance = Regex("(?i)\\b(pay|payment|transfer|purchase|buy|sell|refund|withdraw|deposit|भुगतान|पैसे भेज|खरीद|बेच|रिफंड|देयक|पैसे पाठवा|पैसे द्या|विक्री|क्रीण|धनं प्रेषय)\\b")
+    private val communication = Regex("(?i)\\b(send|message|email|whatsapp|post|publish|comment|share|भेजो|भेजें|संदेश|ईमेल|पोस्ट|शेयर|पाठवा|संदेश पाठवा|ईमेल पाठवा|सामायिक करा|प्रेषय|प्रेषयतु)\\b")
     private val quotedTarget = Regex("""["“](.{1,100}?)[”"]""")
     private val targetAfterTo = Regex("(?i)\\b(?:to|for|on|in|at)\\s+([\\p{L}0-9][\\p{L}0-9 ._@+-]{1,80})")
     private val targetAfterVerb = Regex("(?i)\\b(?:delete|remove|erase|open|send|pay|download|upload|edit|click|call)\\s+(?:the\\s+)?([\\p{L}0-9][\\p{L}0-9 ._@/+-]{1,100})|(?:हटाओ|मिटाओ|खोलो|भेजो|डिलीट करो)\\s+([\\p{L}0-9][\\p{L}0-9 ._@/+-]{1,100})")
@@ -126,13 +126,13 @@ object IndependentReasoningEngine {
         addWhen(destructive.containsMatchIn(text) && !negatesDestructive, IndependentIntent.DESTRUCTIVE_CHANGE)
         addWhen(finance.containsMatchIn(text) && !negatesFinance, IndependentIntent.FINANCE)
         addWhen(communication.containsMatchIn(text) && !negatesCommunication, IndependentIntent.COMMUNICATION)
-        addWhen(listOf("call", "open app", "click", "scroll", "device", "फोन", "ऐप खोल", "क्लिक").any(text::contains), IndependentIntent.DEVICE_CONTROL)
-        addWhen(listOf("code", "coding", "program", "bug", "repository", "github", "build", "develop", "implement", "कोड", "प्रोग्राम").any(text::contains), IndependentIntent.CODING)
-        addWhen(listOf("browser", "website", "web page", "search online", "ब्राउज़र", "वेबसाइट").any(text::contains), IndependentIntent.BROWSER)
-        addWhen(listOf("file", "folder", "document", "pdf", "xlsx", "फाइल", "फ़ाइल", "फोल्डर", "दस्तावेज").any(text::contains), IndependentIntent.FILES)
-        addWhen(listOf("research", "find out", "compare", "latest", "खोज", "रिसर्च", "तुलना", "जानकारी").any(text::contains), IndependentIntent.RESEARCH)
-        addWhen(listOf("learn", "teach", "lesson", "study", "गीता", "श्लोक", "सीख", "पढ़").any(text::contains), IndependentIntent.LEARNING)
-        addWhen(listOf("write", "draft", "rewrite", "लिख", "ड्राफ्ट").any(text::contains), IndependentIntent.WRITING)
+        addWhen(listOf("call", "open app", "click", "scroll", "device", "फोन", "ऐप खोल", "क्लिक", "उघडा", "क्लिक करा", "उद्घाटय").any(text::contains), IndependentIntent.DEVICE_CONTROL)
+        addWhen(listOf("code", "coding", "program", "bug", "repository", "github", "build", "develop", "implement", "कोड", "प्रोग्राम", "विकसित करा", "तयार करा").any(text::contains), IndependentIntent.CODING)
+        addWhen(listOf("browser", "website", "web page", "search online", "ब्राउज़र", "वेबसाइट", "ब्राउझर", "संकेतस्थळ", "वेबपृष्ठ").any(text::contains), IndependentIntent.BROWSER)
+        addWhen(listOf("file", "folder", "document", "pdf", "xlsx", "फाइल", "फ़ाइल", "फोल्डर", "दस्तावेज", "संचिका", "कागदपत्र", "दस्तऐवज").any(text::contains), IndependentIntent.FILES)
+        addWhen(listOf("research", "find out", "compare", "latest", "खोज", "रिसर्च", "तुलना", "जानकारी", "संशोधन", "शोधा", "अन्वेषय", "अनुसन्धान").any(text::contains), IndependentIntent.RESEARCH)
+        addWhen(listOf("learn", "teach", "lesson", "study", "गीता", "श्लोक", "सीख", "पढ़", "शिका", "शिकवा", "अभ्यास", "अध्यापय", "पठ").any(text::contains), IndependentIntent.LEARNING)
+        addWhen(listOf("write", "draft", "rewrite", "लिख", "ड्राफ्ट", "लिहा", "मसुदा", "रचय").any(text::contains), IndependentIntent.WRITING)
         if (found.isEmpty()) found += IndependentIntent.GENERAL
         return found
     }
