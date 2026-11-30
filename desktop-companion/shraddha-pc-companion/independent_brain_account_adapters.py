@@ -23,7 +23,7 @@ def _secret(service: str, account: str) -> str:
     try:
         import keyring
     except ImportError as exc:
-        raise RuntimeError("Install keyring to use account integrations: pip install keyring") from exc
+        raise CapabilityNotConfigured("Install keyring to use account integrations: pip install keyring") from exc
     value = keyring.get_password(service, account)
     if not value:
         raise CapabilityNotConfigured(f"Account integration is not configured in Windows Credential Manager: {service}/{account}")
