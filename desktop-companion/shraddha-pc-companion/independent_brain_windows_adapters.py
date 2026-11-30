@@ -322,66 +322,18 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
                 title = page.title()[:200]
                 if sensitive.search(title) or sensitive.search(page.url):
                     raise PermissionError("Browser automation is blocked on sign-in, payment or credential pages")
-                if operation == "instagram_comment_post":
-                    parsed = urlparse(page.url)
-                    if parsed.hostname not in {"instagram.com", "www.instagram.com"} or not re.fullmatch(r"/(?:p|reel)/[A-Za-z0-9_-]+/?", parsed.path):
-                        raise PermissionError("Commenting is limited to one explicit Instagram post/reel URL")
-                    comment = _tail_field(str(step.get("instruction", "")), "text") or fields.get("text", "")
-                    if not comment or len(comment) > 2200:
-                        raise ValueError("Instagram comment must contain 1-2,200 characters")
-                    existing = page.get_by_text(comment, exact=True)
-                    if existing.count() > 0:
-                        return AdapterResult("The exact comment text is already visible; no duplicate was submitted",
-                                             f"url={page.url[:500]}; state=comment_already_visible", True)
-                    textbox = page.get_by_role("textbox", name=re.compile(r"add a comment", re.I))
-                    if textbox.count() != 1:
-                        textbox = page.get_by_placeholder(re.compile(r"add a comment", re.I))
-                    if textbox.count() != 1:
-                        raise RuntimeError("Could not identify one unambiguous Instagram comment field")
-                    textbox.fill(comment, timeout=10000)
-                    post_button = page.get_by_role("button", name="Post", exact=True)
-                    if post_button.count() != 1:
-                        raise RuntimeError("Could not identify one unambiguous Instagram Post button")
-                    post_button.click(timeout=10000)
-                    posted = page.get_by_text(comment, exact=True)
-                    posted.first.wait_for(state="visible", timeout=15000)
-                    return AdapterResult("Instagram comment submitted through the visible authenticated Edge UI",
-                                         f"url={page.url[:500]}; comment_visible=true", True)
-                if operation == "instagram_share_story":
-                    parsed = urlparse(page.url)
-                    if parsed.hostname not in {"instagram.com", "www.instagram.com"} or not re.fullmatch(r"/(?:p|reel)/[A-Za-z0-9_-]+/?", parsed.path):
-                        raise PermissionError("Story sharing is limited to one explicit Instagram post/reel URL")
-                    share_button = page.get_by_role("button", name="Share", exact=True)
-                    if share_button.count() != 1:
-                        raise RuntimeError("Could not identify one unambiguous Share control")
-                    share_button.click(timeout=10000)
-                    add_story = page.get_by_text(re.compile(r"^Add to (your )?story$", re.I), exact=True)
-                    if add_story.count() != 1:
-                        raise RuntimeError("Instagram did not show one unambiguous Add to story option")
-                    add_story.click(timeout=10000)
-                    final_share = page.get_by_role("button", name=re.compile(r"^Share$", re.I), exact=True)
-                    if final_share.count() != 1:
-                        raise RuntimeError("Instagram story composer did not show one unambiguous Share button")
-                    final_share.click(timeout=10000)
-                    confirmation = page.get_by_text(re.compile(r"(added to your story|shared to your story)", re.I))
-                    confirmation.first.wait_for(state="visible", timeout=15000)
-                    return AdapterResult("Shared the explicit Instagram post to the connected account's story",
-                                         f"url={page.url[:500]}; confirmation=story_share_visible", True)
                 if operation == "instagram_like":
                     parsed = urlparse(page.url)
                     if parsed.hostname not in {"instagram.com", "www.instagram.com"} or not re.fullmatch(r"/(?:p|reel)/[A-Za-z0-9_-]+/?", parsed.path):
-                        raise PermissionError("Like is limited to one explicitly supplied Instagram post/reel URL")
-                    like_button = page.get_by_role("button", name="Like", exact=True)
-                    unlike_button = page.get_by_role("button", name="Unlike", exact=True)
-                    if unlike_button.count() == 1 and like_button.count() == 0:
-                        return AdapterResult("Instagram post was already liked; no toggle was performed",
-                                             f"url={page.url[:500]}; state=already_liked", True)
-                    if like_button.count() != 1 or unlike_button.count() != 0:
-                        raise RuntimeError("Could not identify one unambiguous Like control; no action was taken")
-                    like_button.click(timeout=10000)
-                    unlike_button.wait_for(state="visible", timeout=10000)
-                    return AdapterResult("Instagram post liked through the visible authenticated Edge UI",
-                                         f"url={page.url[:500]}; state=Unlike_visible", True)
+                        raise PermissionError("Like confirmation is limited to one explicit Instagram post/reel URL")
+                    answer = input("Instagram post opened in the authenticated Edge profile. Click Like manually if you want, then type LIKED; type ALREADY_LIKED if it was already liked; anything else cancels: ").strip().upper()
+                    if answer == "ALREADY_LIKED":
+                        return AdapterResult("Instagram post was already liked; no action was performed",
+                                             f"url={page.url[:500]}; operator_confirmed=already_liked", True)
+                    if answer != "LIKED":
+                        raise RuntimeError("Instagram Like was not confirmed by the Windows operator; no automated action was taken")
+                    return AdapterResult("Windows operator manually confirmed the Instagram Like",
+                                         f"url={page.url[:500]}; operator_confirmed=LIKED", True)
                 target = fields.get("target", "")
                 if operation == "read":
                     body = page.locator("body").inner_text(timeout=10000)[:12000]
@@ -502,8 +454,6 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
 
     dispatcher.register("browser.open_url", open_url)
     dispatcher.register("instagram.like_post", lambda step: browser_action(step, "instagram_like"))
-    dispatcher.register("instagram.comment_post", lambda step: browser_action(step, "instagram_comment_post"))
-    dispatcher.register("instagram.share_to_story", lambda step: browser_action(step, "instagram_share_story"))
     dispatcher.register("browser.login_setup", browser_login_setup)
     dispatcher.register("browser.read_page", lambda step: browser_action(step, "read"))
     dispatcher.register("browser.click_text", lambda step: browser_action(step, "click"))
