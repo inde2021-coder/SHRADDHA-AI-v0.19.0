@@ -660,6 +660,18 @@ class OperatorActivity : Activity() {
             log.text = "Accessibility सेवा चालू करें और target app खोलें।"
             return
         }
+        if (intent.domain == UnifiedCommandDomain.EMAIL &&
+            !command.contains("gmail", ignoreCase = true) &&
+            !command.contains("outlook", ignoreCase = true) &&
+            snapshot.packageName !in setOf(
+                "com.google.android.gm",
+                "com.microsoft.office.outlook",
+                "com.samsung.android.email.provider",
+                "com.android.email"
+            )) {
+            log.text = "Email भेजने के लिए कौन सा app इस्तेमाल करना है—Gmail या Outlook? कृपया वही app खोलें या command में उसका नाम बताएं। कोई email नहीं भेजा गया।"
+            return
+        }
         // Reuse a matching, user-taught workflow locally before asking an online planner.
         // The current foreground package is an exact scope boundary; profiles for other apps
         // are never considered for this command.
