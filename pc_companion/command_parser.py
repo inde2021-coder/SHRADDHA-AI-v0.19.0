@@ -83,11 +83,10 @@ def _website_navigation_steps(command):
         # Block loopback, private, link-local, and reserved literal IP destinations.
         try:
             address = ipaddress.ip_address(host)
-            if not address.is_global:
-                raise ValueError
-        except ValueError as exc:
-            if str(exc):
-                raise
+        except ValueError:
+            address = None
+        if address is not None and not address.is_global:
+            raise ValueError
         if not re.fullmatch(r"[A-Za-z0-9.-]+", host) or host.startswith(".") or host.endswith(".") or ".." in host:
             raise ValueError
     except ValueError:
