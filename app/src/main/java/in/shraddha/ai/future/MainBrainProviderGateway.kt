@@ -58,8 +58,8 @@ object MainBrainProviderGateway {
         while (true) {
             val next = reader.read()
             if (next < 0) return if (line.isEmpty()) null else line.toString()
-            if (next == '\\n'.code) return line.toString()
-            if (next != '\\r'.code) line.append(next.toChar())
+            if (next == '\n'.code) return line.toString()
+            if (next != '\r'.code) line.append(next.toChar())
             if (line.length > maxChars) throw java.io.IOException("Gemini stream event exceeded the safety limit.")
         }
     }
