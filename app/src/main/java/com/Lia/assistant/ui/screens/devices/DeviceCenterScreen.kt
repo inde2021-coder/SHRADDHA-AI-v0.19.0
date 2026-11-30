@@ -57,6 +57,9 @@ import `in`.shraddha.ai.brain.AndroidIndependentBrainRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import in.shraddha.ai.core.brain.EncryptedRemoteBrainWorkflowMirror
+import in.shraddha.ai.core.brain.RemoteBrainWorkflowLink
 
 private data class LinkedPeer(
     val id: String,
@@ -110,6 +113,27 @@ fun DeviceCenterScreen(navController: NavController) {
     var workflowPendingApprovalIds by remember { mutableStateOf(emptyList<String>()) }
     var workflowReviewStepIds by remember { mutableStateOf(emptyList<String>()) }
     var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
+
+    LaunchedEffect(context) {
+        val savedLink = withContext(Dispatchers.IO) {
+            EncryptedRemoteBrainWorkflowMirror(context.applicationContext).load().getOrNull()
+        }
+        if (savedLink != null) {
+            activeBrainWorkflowId = savedLink.workflowId
+            activeBrainWorkflowPeerId = savedLink.peerId
+            workflowStatus = savedLink.status
+            runCatching { JSONObject(savedLink.snapshotJson) }.getOrNull()?.let { snapshot ->
+                workflowPendingApprovalIds = snapshot.optJSONArray("pending_approval")?.let { array ->
+                    (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
+                } ?: emptyList()
+                workflowReviewStepIds = snapshot.optJSONArray("review_steps")?.let { array ->
+                    (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
+                } ?: emptyList()
+                val ready = snapshot.optJSONObject("ready_step")?.optString("id").orEmpty()
+                workflowProgress = "Windows: $workflowStatus • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${workflowPendingApprovalIds.size} • recovery steps: ${workflowReviewStepIds.size} • restored"
+            }
+        }
+    }
 
     DisposableEffect(context) {
         DeviceLinkManager.initialize(context)
@@ -190,7 +214,14 @@ fun DeviceCenterScreen(navController: NavController) {
                             workflowReviewStepIds = snapshot.optJSONArray("review_steps")?.let { array ->
                                 (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
                             } ?: emptyList()
-                            workflowProgress = "Windows: ${snapshot.optString("status")} • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${workflowPendingApprovalIds.size} • recovery steps: ${workflowReviewStepIds.size}"
+                            workflowProgress = "Windows: $workflowStatus • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${workflowPendingApprovalIds.size} • recovery steps: ${workflowReviewStepIds.size}"
+                            val workflowId = activeBrainWorkflowId
+                            val workflowPeerId = activeBrainWorkflowPeerId
+                            scope.launch(Dispatchers.IO) {
+                                EncryptedRemoteBrainWorkflowMirror(context.applicationContext).save(
+                                    RemoteBrainWorkflowLink(workflowId, workflowPeerId, workflowStatus, snapshot.toString(), System.currentTimeMillis())
+                                )
+                            }
                         }
                         status = if (message.optBoolean("accepted")) {
                             "Paired device ने task handoff स्वीकार किया: " + message.optString("note").take(300) +
@@ -209,7 +240,15 @@ fun DeviceCenterScreen(navController: NavController) {
                             workflowReviewStepIds = snapshot.optJSONArray("review_steps")?.let { array ->
                                 (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
                             } ?: emptyList()
-                            workflowProgress = "Windows: ${snapshot.optString("status", message.optString("status"))} • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${workflowPendingApprovalIds.size} • recovery steps: ${workflowReviewStepIds.size}"
+                            workflowProgress = "Windows: $workflowStatus • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${workflowPendingApprovalIds.size} • recovery steps: ${workflowReviewStepIds.size}"
+                            val workflowId = activeBrainWorkflowId
+                            val workflowPeerId = message.optString("fromDeviceId").ifBlank { activeBrainWorkflowPeerId }
+                            activeBrainWorkflowPeerId = workflowPeerId
+                            scope.launch(Dispatchers.IO) {
+                                EncryptedRemoteBrainWorkflowMirror(context.applicationContext).save(
+                                    RemoteBrainWorkflowLink(workflowId, workflowPeerId, workflowStatus, snapshot.toString(), System.currentTimeMillis())
+                                )
+                            }
                         }
                         status = "Windows workflow " + message.optString("action") + ": " +
                             message.optString("status") + " • " + message.optString("message", "").take(300)
