@@ -81,7 +81,9 @@ object AndroidIndependentBrainRuntime {
                 val planned = brain.think(goal, brainContext)
                 if (analysis.decision == IndependentDecision.REQUIRE_APPROVAL && planned.plan != null) {
                     journal.get(planned.plan.id)?.let { entry ->
-                        journal.save(entry.copy(status = TaskStatus.WAITING_APPROVAL, updatedAtEpochMs = clock.nowEpochMs()))
+                        if (entry.status in setOf(TaskStatus.PLANNED, TaskStatus.WAITING_APPROVAL)) {
+                            journal.save(entry.copy(status = TaskStatus.WAITING_APPROVAL, updatedAtEpochMs = clock.nowEpochMs()))
+                        }
                     }
                     planned.copy(approvalRequired = true)
                 } else planned
