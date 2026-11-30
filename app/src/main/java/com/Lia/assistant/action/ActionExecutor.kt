@@ -245,6 +245,77 @@ object ActionExecutor {
                         }
                         action.put("request_json", request.toString())
                     }
+                    "browser_workflow" -> {
+                        val rawPlan = args.optString("request_json")
+                        if (rawPlan.length !in 2..40000) return result.put("status", "error").put("message", "Browser workflow JSON 2–40,000 characters होना चाहिए।")
+                        val plan = runCatching { JSONObject(rawPlan) }.getOrNull()
+                            ?: return result.put("status", "error").put("message", "Browser workflow valid JSON object होना चाहिए।")
+                        val topKeys = mutableSetOf<String>()
+                        val topIterator = plan.keys()
+                        while (topIterator.hasNext()) topKeys.add(topIterator.next())
+                        if (topKeys != setOf("hosts", "steps")) return result.put("status", "error").put("message", "Browser plan में केवल hosts और steps होने चाहिए।")
+                        val hostsJson = plan.optJSONArray("hosts") ?: return result.put("status", "error").put("message", "Approved website hosts की सूची आवश्यक है।")
+                        if (hostsJson.length() !in 1..12) return result.put("status", "error").put("message", "1–12 website hosts approve करें।")
+                        val hosts = mutableSetOf<String>()
+                        for (i in 0 until hostsJson.length()) {
+                            val host = hostsJson.optString(i).lowercase().trimEnd('.')
+                            if (!host.matches(Regex("(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}")) || !hosts.add(host)) {
+                                return result.put("status", "error").put("message", "Website host invalid या duplicate है।")
+                            }
+                        }
+                        val steps = plan.optJSONArray("steps") ?: return result.put("status", "error").put("message", "Ordered browser steps आवश्यक हैं।")
+                        if (steps.length() !in 1..30) return result.put("status", "error").put("message", "Browser workflow में 1–30 steps होने चाहिए।")
+                        val reference = Regex("^@step:([1-9][0-9]?)$")
+                        for (index in 0 until steps.length()) {
+                            val step = steps.optJSONObject(index) ?: return result.put("status", "error").put("message", "हर browser step JSON object होना चाहिए।")
+                            val op = step.optString("op")
+                            val expected = when (op) {
+                                "navigate" -> setOf("op", "url")
+                                "inspect" -> setOf("op")
+                                "click" -> setOf("op", "text")
+                                "fill" -> setOf("op", "label", "value")
+                                "extract" -> setOf("op", "label")
+                                else -> return result.put("status", "error").put("message", "Browser operation allow-list में नहीं है।")
+                            }
+                            val actual = mutableSetOf<String>()
+                            val iterator = step.keys()
+                            while (iterator.hasNext()) actual.add(iterator.next())
+                            if (actual != expected) return result.put("status", "error").put("message", "Browser step में missing या अतिरिक्त fields हैं।")
+                            if (op == "navigate") {
+                                val target = step.optString("url")
+                                val ref = reference.matchEntire(target)
+                                if (ref != null) {
+                                    if (ref.groupValues[1].toInt() > index) return result.put("status", "error").put("message", "केवल पिछले step का URL output उपयोग किया जा सकता है।")
+                                } else {
+                                    val uri = runCatching { java.net.URI(target) }.getOrNull()
+                                    val host = uri?.host?.lowercase()?.trimEnd('.')
+                                    if (uri == null || uri.scheme != "https" || uri.userInfo != null || uri.port !in setOf(-1, 443) || host !in hosts || target.length > 2048) {
+                                        return result.put("status", "error").put("message", "Navigation केवल approved host के credential-free HTTPS URL पर हो सकती है।")
+                                    }
+                                }
+                            } else if (op == "click" || op == "extract") {
+                                val key = if (op == "click") "text" else "label"
+                                val label = step.optString(key)
+                                if (label.isBlank() || label.length > 160 || Regex("(?i)(password|passcode|otp|one.?time|pin|cvv|cvc|captcha|verification|security.?code|secret.?key|recovery.?phrase)|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन").containsMatchIn(label)) {
+                                    return result.put("status", "error").put("message", "Empty, oversized या sensitive browser label रोका गया।")
+                                }
+                            } else if (op == "fill") {
+                                val label = step.optString("label")
+                                val value = step.optString("value")
+                                if (label.isBlank() || label.length > 160 || value.length > 2000 ||
+                                    Regex("(?i)(password|passcode|otp|one.?time|pin|cvv|cvc|captcha|verification|security.?code|secret.?key|recovery.?phrase)|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन").containsMatchIn(label) ||
+                                    value.any { it.code < 32 && it != '\\t' && it != '\\n' }) {
+                                    return result.put("status", "error").put("message", "Sensitive label या invalid browser field value रोकी गई।")
+                                }
+                                val ref = reference.matchEntire(value)
+                                if (ref != null && ref.groupValues[1].toInt() > index) return result.put("status", "error").put("message", "केवल पिछले step का output fill में उपयोग किया जा सकता है।")
+                            }
+                            if (containsCredentialField(step)) return result.put("status", "error").put("message", "Credential field वाला browser step रोका गया।")
+                        }
+                        if (steps.optJSONObject(0)?.optString("op") != "navigate") return result.put("status", "error").put("message", "पहला browser step approved HTTPS navigation होना चाहिए।")
+                        if (containsCredentialField(plan)) return result.put("status", "error").put("message", "Browser plan में credential fields स्वीकार नहीं हैं।")
+                        action.put("request_json", plan.toString())
+                    }
                     "set_volume", "set_brightness" -> {
                         val percent = args.optInt("percent", -1)
                         if (percent !in 0..100) return result.put("status", "error").put("message", "PC percent 0 से 100 के बीच होना चाहिए।")
