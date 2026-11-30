@@ -837,6 +837,23 @@ fun DeviceCenterScreen(navController: NavController) {
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    if (workflowStatus in setOf("NEEDS_REVIEW", "PAUSED")) {
+                        NovaButton(
+                            text = "Preview safe resume",
+                            onClick = {
+                                workflowResumePreview = "Windows से read-only resume preview माँगा जा रहा है…"
+                                workflowResumePreviewSafe = false
+                                val sent = DeviceLinkManager.sendIndependentBrainControl(
+                                    peer.id, activeBrainWorkflowId, "RESUME_PREVIEW"
+                                )
+                                status = if (sent) "Read-only resume preview माँगा गया। कोई step execute नहीं होगा।"
+                                    else "Resume preview request नहीं भेजी गई।"
+                            },
+                            enabled = connected && peer.online && peerTrusted,
+                            modifier = Modifier.fillMaxWidth(),
+                            type = NovaButtonType.SECONDARY
+                        )
+                    }
                     if (workflowReviewStepIds.isNotEmpty()) {
                         NovaButton(
                             text = "Reconcile interrupted step",
