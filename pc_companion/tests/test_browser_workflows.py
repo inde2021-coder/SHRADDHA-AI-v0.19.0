@@ -72,6 +72,17 @@ class BrowserWorkflowPlanTests(unittest.TestCase):
                     "steps": [{"op": "navigate", "url": "https://example.com"}, {"op": "extract", "label": label}],
                 })
 
+    def test_browser_fill_values_reject_credential_markers_and_long_secret_numbers(self):
+        for value in ("OTP: 123456", "password is abc123", "123456789012"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                validate_browser_plan({
+                    "hosts": ["example.com"],
+                    "steps": [
+                        {"op": "navigate", "url": "https://example.com"},
+                        {"op": "fill", "label": "Search", "value": value},
+                    ],
+                })
+
     def test_browser_plan_rejects_forward_step_references(self):
         invalid_plans = [
             {
