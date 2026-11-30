@@ -3,7 +3,7 @@ package `in`.shraddha.ai.brain
 import android.app.Activity
 import android.os.Bundle
 import android.widget.*
-import `in`.shraddha.ai.future.Risk
+import `in`.shraddha.ai.future.MainBrain
 import `in`.shraddha.ai.future.ShraddhaIntegrationHub
 
 /** Human-readable plan preview. This screen does not execute external actions. */
@@ -19,26 +19,17 @@ class TaskPlanPreviewActivity : Activity() {
         root.addView(Button(this).apply {
             text = "योजना बनाएँ"; isAllCaps = false
             setOnClickListener {
-                val plan = runCatching { AutonomousTaskPlanner.createPlan(instruction.text.toString()) }.getOrElse {
-                    preview.text = it.message ?: "निर्देश समझा नहीं जा सका."; return@setOnClickListener
-                }
-                val persisted = runCatching {
-                    val hub = ShraddhaIntegrationHub(context = this@TaskPlanPreviewActivity)
-                    hub.createPlan(
-                        workflowId = plan.id.take(64),
-                        title = plan.originalInstruction.take(120),
-                        actions = plan.steps.map { step ->
-                            ShraddhaIntegrationHub.Action(
-                                id = step.id,
-                                title = step.instruction.take(120),
-                                dependsOn = step.dependsOn.toSet(),
-                                priority = if (step.requiresApproval) 1 else 2,
-                                risk = if (step.requiresApproval) Risk.SENSITIVE else Risk.READ_ONLY,
-                                requiresApproval = step.requiresApproval
-                            )
-                        }
+                val planned = runCatching {
+                    MainBrain.createUniversalTaskPlan(
+                        context = this@TaskPlanPreviewActivity,
+                        instruction = instruction.text.toString()
                     )
+                }.getOrElse {
+                    preview.text = it.message ?: "निर्देश समझा नहीं जा सका।"
+                    return@setOnClickListener
                 }
+                val plan = planned.first
+                val persisted = runCatching { planned.second }
                 preview.text = buildString {
                     append("Plan ID: ").append(plan.id).append("\nकुल चरण: ").append(plan.steps.size).append("\n")
                     persisted.onSuccess { session ->
