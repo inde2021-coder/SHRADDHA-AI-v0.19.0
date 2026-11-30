@@ -55,6 +55,17 @@ class PcCommandInterpreterTest {
         assertEquals("browser_read", PcCommandInterpreter.parse("read current page").getOrThrow().getString("kind"))
     }
 
+    @Test fun parsesHindiAndEnglishGuardedBrowserFieldEntry() {
+        val english = PcCommandInterpreter.parse("fill field Title with Deployment notes").getOrThrow()
+        assertEquals("browser_fill", english.getString("kind"))
+        assertEquals("Title", english.getString("label"))
+        assertEquals("Deployment notes", english.getString("value"))
+        val hindi = PcCommandInterpreter.parse("फील्ड Title में मेरी रिपोर्ट भरो").getOrThrow()
+        assertEquals("browser_fill", hindi.getString("kind"))
+        assertEquals("मेरी रिपोर्ट", hindi.getString("value"))
+        assertFalse(PcCommandInterpreter.parse("fill field Password with secret").isSuccess)
+    }
+
     @Test fun parsesNaturalLanguageVisiblePageFactExtraction() {
         val price = PcCommandInterpreter.parse("extract price from page").getOrThrow()
         assertEquals("browser_extract", price.getString("kind"))
