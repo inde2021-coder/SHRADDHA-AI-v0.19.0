@@ -1655,10 +1655,21 @@ async def run_once(args) -> None:
                         if step_ids:
                             prompt += "\\nExact steps: " + ", ".join(step_ids)
                         if action == "RECONCILE":
-                            prompt += "\\nThe PC user must inspect the target and provide evidence in the local companion; remote completion claims are not accepted."
-                            print(prompt)
-                            await asyncio.to_thread(confirm, prompt + "\\nA remote reconciliation request cannot supply trusted target-side evidence. Keep workflow in manual review.")
-                            control_result = {"status": "NEEDS_REVIEW", "message": "Remote reconciliation is not accepted without local target-side evidence."}
+                            prompt += "\\nThe Windows operator must inspect the actual target. Android cannot assert completion."
+                            approved = await asyncio.to_thread(confirm, prompt + "\\nStart local evidence-based recovery for exactly one step?")
+                            if not approved:
+                                control_result = {"status": "DECLINED", "message": "Local Windows user declined recovery."}
+                            elif len(step_ids) != 1:
+                                control_result = {"status": "ERROR", "message": "Recovery requires exactly one step ID."}
+                            else:
+                                observed = await asyncio.to_thread(input, "After inspecting the target, is this step definitely complete? [y/N]: ")
+                                evidence = await asyncio.to_thread(input, "Enter target-side evidence (visible result/reference; max 2000 chars): ")
+                                if not evidence.strip() or len(evidence) > 2000:
+                                    raise ValueError("Local target-side evidence is required and must be at most 2000 characters")
+                                control_result = workflow.reconcile_interrupted(
+                                    workflow_id, step_ids[0], observed.strip().lower() in {"y", "yes"},
+                                    evidence.strip(), explicit=True
+                                )
                         else:
                             approved = await asyncio.to_thread(confirm, prompt + "\\nAllow this workflow state change? No external action is executed by this approval.")
                             if not approved:
