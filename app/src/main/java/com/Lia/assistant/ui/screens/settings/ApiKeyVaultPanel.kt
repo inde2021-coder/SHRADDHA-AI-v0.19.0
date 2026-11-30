@@ -211,7 +211,7 @@ fun ApiKeyVaultPanel(context: Context, onAccessChanged: (Boolean) -> Unit) {
                         unlocked = false
                         password = ""
                         message = "Vault reset. All saved API keys were deleted; add them again."
-                        onAccessChanged(true)
+                        onAccessChanged(false)
                     }.onFailure {
                         message = it.message ?: "Could not reset the vault."
                     }
