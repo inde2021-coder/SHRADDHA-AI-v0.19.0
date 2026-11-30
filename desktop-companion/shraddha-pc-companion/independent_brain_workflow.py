@@ -203,6 +203,29 @@ class WindowsBrainWorkflow:
             "whatsapp_message_ids": whatsapp_message_ids[-10:],
             "stop_requested": entry["stop_requested"]}
 
+    def list_recoverable(self, limit: int = 20) -> list[dict[str, Any]]:
+        """List paused/interrupted workflows without mutating or dispatching them."""
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError("Recoverable workflow list limit must be between 1 and 100")
+        with self.lock:
+            records = self.store.read()["workflows"]
+            result = []
+            for entry in reversed(list(records.values())):
+                if entry.get("status") not in {"NEEDS_REVIEW", "PAUSED"} or entry.get("stop_requested"):
+                    continue
+                snapshot = self.snapshot(entry)
+                result.append({
+                    "request_id": snapshot["request_id"],
+                    "status": snapshot["status"],
+                    "goal": str(entry.get("goal", ""))[:300],
+                    "review_steps": snapshot["review_steps"],
+                    "not_executed_steps": snapshot["not_executed_steps"],
+                    "pending_approval": snapshot["pending_approval"],
+                })
+                if len(result) >= limit:
+                    break
+            return result
+
     def preview_resume(self, workflow_id: str) -> dict[str, Any]:
         """Return a read-only recovery preview; never changes workflow state or runs a step."""
         with self.lock:
