@@ -9,6 +9,7 @@ import in.shraddha.ai.future.PersistentKnowledgeGraph
 import in.shraddha.ai.future.MainBrain
 import in.shraddha.ai.future.IndependentDecision
 import in.shraddha.ai.future.IndependentBrainAnalysis
+import in.shraddha.ai.learning.CurriculumProgressStore
 import java.security.MessageDigest
 import java.util.UUID
 
@@ -129,6 +130,42 @@ object AndroidIndependentBrainRuntime {
         val graph = PersistentKnowledgeGraph(context.applicationContext).load().getOrThrow()
         val id = "learning-" + digest(title.lowercase() + "|" + content).take(32)
         graph.upsert(KnowledgeNode(id, title.trim(), "Learning", content.trim(), System.currentTimeMillis()))
+        PersistentKnowledgeGraph(context.applicationContext).save(graph).getOrThrow()
+        id
+    }
+
+    /** Mirrors a user-marked completed curriculum pack into the encrypted local knowledge graph. */
+    fun syncCompletedCurriculumPack(context: Context, packId: String, title: String): Result<String> = runCatching {
+        require(`in`.shraddha.ai.brain.TrainingCurriculumInstaller.isBundledPackId(packId)) { "Unknown curriculum pack." }
+        require(packId in CurriculumProgressStore(context.applicationContext).snapshot().completedPacks) {
+            "The curriculum pack must be marked complete before it is added to long-term learning memory."
+        }
+        val graph = PersistentKnowledgeGraph(context.applicationContext).load().getOrThrow()
+        val id = "curriculum-pack-" + digest(packId).take(28)
+        graph.upsert(KnowledgeNode(
+            id, title.trim().take(160), "LearningProgress",
+            "User-marked completed curriculum pack: $packId", System.currentTimeMillis()
+        ))
+        PersistentKnowledgeGraph(context.applicationContext).save(graph).getOrThrow()
+        id
+    }
+
+    /** Keeps one bounded encrypted progress node per Gita chapter rather than 700 separate records. */
+    fun syncGitaChapterProgress(context: Context, verseReference: String): Result<String> = runCatching {
+        val parts = verseReference.split(".")
+        val chapter = parts.getOrNull(0)?.toIntOrNull() ?: error("Invalid Gita verse reference.")
+        require(parts.size == 2 && parts.getOrNull(1)?.toIntOrNull() != null && chapter in 1..18)
+        val snapshot = CurriculumProgressStore(context.applicationContext).snapshot()
+        require(verseReference in snapshot.completedVerses) { "Verse must be marked complete first." }
+        val counts = listOf(47, 72, 43, 42, 29, 47, 30, 28, 34, 42, 55, 20, 34, 27, 20, 24, 28, 78)
+        val completed = snapshot.completedVerses.filter { it.startsWith("$chapter.") }.sorted()
+        val graph = PersistentKnowledgeGraph(context.applicationContext).load().getOrThrow()
+        val id = "curriculum-gita-chapter-$chapter"
+        graph.upsert(KnowledgeNode(
+            id, "भगवद्गीता अध्याय $chapter प्रगति", "LearningProgress",
+            "Completed ${completed.size}/${counts[chapter - 1]} verses. References: ${completed.joinToString(", ")}",
+            System.currentTimeMillis()
+        ))
         PersistentKnowledgeGraph(context.applicationContext).save(graph).getOrThrow()
         id
     }
