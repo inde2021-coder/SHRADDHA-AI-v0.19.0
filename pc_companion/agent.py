@@ -122,6 +122,25 @@ class PcCompanionApp:
         self.remote_action_var = tk.StringVar(value="home")
         self.remote_value_var = tk.StringVar()
         self.config = self._load_config()
+        self.legacy_remote_actions = set()
+        for item in self.config.get("remoteActionReceiptsLegacy", []):
+            try:
+                peer, action_id = item
+                if (isinstance(peer, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", peer) and
+                        isinstance(action_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id)):
+                    self.legacy_remote_actions.add((peer, action_id))
+            except (TypeError, ValueError):
+                continue
+        for item in self.config.get("remoteActionReceipts", []):
+            try:
+                peer, action_id, claimed_at = item
+                if (isinstance(peer, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", peer) and
+                        isinstance(action_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) and
+                        isinstance(claimed_at, (int, float)) and not isinstance(claimed_at, bool) and
+                        claimed_at > 0):
+                    self.legacy_remote_actions.add((peer, action_id))
+            except (TypeError, ValueError):
+                continue
         for item in self.config.get("remoteActionReceiptsV2", []):
             try:
                 peer, fingerprint, action_id = item
@@ -266,6 +285,8 @@ class PcCompanionApp:
             return None
 
     def _claim_remote_action(self, peer_id, action_id, fingerprint):
+        if (peer_id, action_id) in self.legacy_remote_actions:
+            return False
         if not claim_remote_action_id_for_key_epoch(
                 self.seen_remote_actions, peer_id, fingerprint, action_id, max_entries=4096):
             return False
@@ -275,6 +296,9 @@ class PcCompanionApp:
             [peer, key_fingerprint, action]
             for (peer, key_fingerprint, action) in self.seen_remote_actions
         ]
+        self.config["remoteActionReceiptsLegacy"] = [
+            [peer, action_id] for peer, action_id in sorted(self.legacy_remote_actions)
+        ][-4096:]
         self.config.pop("remoteActionReceipts", None)
         try:
             self._save_config()
