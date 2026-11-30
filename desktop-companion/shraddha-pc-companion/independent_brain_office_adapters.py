@@ -88,8 +88,10 @@ def _start_com(progid: str):
     try:
         app = win32com.client.DispatchEx(progid)
         if hasattr(app, "DisplayAlerts"):
-            if hasattr(app, "AutomationSecurity"):
-            return pythoncom, app
+            app.DisplayAlerts = 0
+        if hasattr(app, "AutomationSecurity"):
+            app.AutomationSecurity = 3
+        return pythoncom, app
     except Exception:
         if app is not None:
             try:
