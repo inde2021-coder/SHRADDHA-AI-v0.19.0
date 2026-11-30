@@ -159,11 +159,11 @@ class OfficeWorkflow:
         fields = {
             "copy": {"source", "destination"}, "move": {"source", "destination"},
             "rename": {"source", "new_name"}, "pdf_to_text": {"source", "destination"},
-            "pdf_merge": {"sources", "destination"}, "pdf_rotate_pages": {"source", "destination", "pages", "degrees"},
-            "docx_append": {"source", "destination", "text"}, "docx_replace_text": {"source", "destination", "find", "replace"},
-            "xlsx_set_cell": {"source", "destination", "sheet", "cell", "value"},
+            "pdf_merge": {"sources", "destination"}, "pdf_rotate_pages": {"source", "destination", "pages", "degrees"}, "pdf_extract_pages": {"source", "destination", "pages"},
+            "docx_append": {"source", "destination", "text"}, "docx_replace_text": {"source", "destination", "find", "replace"}, "docx_create": {"destination", "title", "paragraphs"},
+            "xlsx_set_cell": {"source", "destination", "sheet", "cell", "value"}, "xlsx_create": {"destination", "sheet", "rows"},
             "xlsx_append_row": {"source", "destination", "sheet", "values"},
-            "pptx_add_slide": {"source", "destination", "title", "body"},
+            "pptx_add_slide": {"source", "destination", "title", "body"}, "pptx_create": {"destination", "title", "slides"},
             "pptx_replace_text": {"source", "destination", "find", "replace"},
         }
         for index, raw in enumerate(steps, 1):
@@ -177,7 +177,7 @@ class OfficeWorkflow:
             if op in {"copy", "move", "rename", "pdf_to_text", "pdf_rotate_pages", "docx_append", "docx_replace_text", "xlsx_set_cell", "xlsx_append_row", "pptx_add_slide", "pptx_replace_text"}:
                 source = _path(raw["source"], self.home, exists=True, directory=False)
                 expected = {
-                    "pdf_to_text": ".pdf", "pdf_rotate_pages": ".pdf",
+                    "pdf_to_text": ".pdf", "pdf_rotate_pages": ".pdf", "pdf_extract_pages": ".pdf",
                     "docx_append": ".docx", "docx_replace_text": ".docx",
                     "xlsx_set_cell": ".xlsx", "xlsx_append_row": ".xlsx",
                     "pptx_add_slide": ".pptx", "pptx_replace_text": ".pptx",
@@ -210,7 +210,7 @@ class OfficeWorkflow:
                 destination = _path(raw["destination"], self.home, exists=False)
 
             expected_dest = {
-                "pdf_to_text": ".txt", "pdf_merge": ".pdf", "pdf_rotate_pages": ".pdf",
+                "pdf_to_text": ".txt", "pdf_merge": ".pdf", "pdf_rotate_pages": ".pdf", "pdf_extract_pages": ".pdf",
                 "docx_append": ".docx", "docx_replace_text": ".docx",
                 "xlsx_set_cell": ".xlsx", "xlsx_append_row": ".xlsx",
                 "pptx_add_slide": ".pptx", "pptx_replace_text": ".pptx",
@@ -225,6 +225,30 @@ class OfficeWorkflow:
             destinations.add(key)
             step["destination"] = str(destination)
 
+            if op == "pdf_extract_pages":
+                pages = raw["pages"]
+                if not isinstance(pages, list) or not 1 <= len(pages) <= 200 or any(not isinstance(n, int) or isinstance(n, bool) or n < 1 for n in pages):
+                    raise ValueError("PDF extract में 1–200 valid page numbers दें।")
+                step["pages"] = sorted(set(pages))
+            elif op == "docx_create":
+                title, paragraphs = raw["title"], raw["paragraphs"]
+                if not isinstance(title, str) or len(title) > 200 or not isinstance(paragraphs, list) or len(paragraphs) > 100 or any(not isinstance(x, str) or len(x) > 20000 for x in paragraphs):
+                    raise ValueError("Word create में title और अधिकतम 100 text paragraphs दें।")
+                step.update(title=title, paragraphs=paragraphs)
+            elif op == "xlsx_create":
+                sheet, rows = raw["sheet"], raw["rows"]
+                if not isinstance(sheet, str) or not sheet or len(sheet) > 31 or not isinstance(rows, list) or not 1 <= len(rows) <= 100:
+                    raise ValueError("Excel create में sheet name और 1–100 rows दें।")
+                if any(not isinstance(row, list) or not 1 <= len(row) <= 30 or any(not isinstance(v, (str, int, float, bool, type(None))) or (isinstance(v, str) and len(v) > 10000) for v in row) for row in rows):
+                    raise ValueError("Excel rows में 1–30 scalar values प्रति row दें।")
+                step.update(sheet=sheet, rows=rows)
+            elif op == "pptx_create":
+                title, slides = raw["title"], raw["slides"]
+                if not isinstance(title, str) or not title.strip() or len(title) > 200 or not isinstance(slides, list) or not 1 <= len(slides) <= 20:
+                    raise ValueError("PowerPoint create में title और 1–20 slides दें।")
+                if any(not isinstance(slide, dict) or set(slide) != {"title", "body"} or not isinstance(slide["title"], str) or len(slide["title"]) > 200 or not isinstance(slide["body"], str) or len(slide["body"]) > 10000 for slide in slides):
+                    raise ValueError("हर PowerPoint slide में title और body text आवश्यक हैं।")
+                step.update(title=title, slides=slides)
             if op == "pdf_rotate_pages":
                 pages, degrees = raw["pages"], raw["degrees"]
                 if not isinstance(pages, list) or not 1 <= len(pages) <= 200 or any(not isinstance(n, int) or isinstance(n, bool) or n < 1 for n in pages) or degrees not in {90, 180, 270}:
@@ -272,6 +296,14 @@ class OfficeWorkflow:
                 descriptions.append(f"{index}. {len(step['sources'])} PDF merge करें → {destination.name}")
             elif op == "pdf_rotate_pages":
                 descriptions.append(f"{index}. {len(step['pages'])} PDF pages rotate करें → {destination.name}")
+            elif op == "pdf_extract_pages":
+                descriptions.append(f"{index}. PDF से {len(step['pages'])} pages निकालें → {destination.name}")
+            elif op == "docx_create":
+                descriptions.append(f"{index}. नया Word document बनाएँ → {destination.name}")
+            elif op == "xlsx_create":
+                descriptions.append(f"{index}. नई Excel workbook बनाएँ → {destination.name}")
+            elif op == "pptx_create":
+                descriptions.append(f"{index}. नई PowerPoint presentation बनाएँ → {destination.name}")
             elif op.startswith("docx_"):
                 descriptions.append(f"{index}. Word {op.removeprefix('docx_')}: {source.name} → {destination.name}")
             elif op.startswith("xlsx_"):
@@ -310,6 +342,44 @@ class OfficeWorkflow:
                     shutil.copy2(source, destination)
                 elif op in {"move", "rename"}:
                     source.rename(destination)
+                elif op == "pdf_extract_pages":
+                    from pypdf import PdfReader, PdfWriter
+                    reader, writer = PdfReader(str(source)), PdfWriter()
+                    if any(number > len(reader.pages) for number in step["pages"]):
+                        raise ValueError("PDF में मांगा गया page number मौजूद नहीं है।")
+                    for number in step["pages"]:
+                        writer.add_page(reader.pages[number - 1])
+                    with destination.open("xb") as out:
+                        writer.write(out)
+                elif op == "docx_create":
+                    from docx import Document
+                    doc = Document()
+                    if step["title"]:
+                        doc.add_heading(step["title"], 0)
+                    for paragraph in step["paragraphs"]:
+                        doc.add_paragraph(paragraph)
+                    doc.save(str(destination))
+                elif op == "xlsx_create":
+                    from openpyxl import Workbook
+                    book = Workbook()
+                    sheet = book.active
+                    sheet.title = step["sheet"]
+                    for row in step["rows"]:
+                        sheet.append(row)
+                    book.save(destination)
+                    book.close()
+                elif op == "pptx_create":
+                    from pptx import Presentation
+                    deck = Presentation()
+                    for item in step["slides"]:
+                        layout = deck.slide_layouts[1] if len(deck.slide_layouts) > 1 else deck.slide_layouts[0]
+                        slide = deck.slides.add_slide(layout)
+                        if slide.shapes.title:
+                            slide.shapes.title.text = item["title"]
+                        placeholders = [shape for shape in slide.placeholders if shape != slide.shapes.title]
+                        if placeholders:
+                            placeholders[0].text = item["body"]
+                    deck.save(destination)
                 elif op == "pdf_to_text":
                     with destination.open("x", encoding="utf-8") as out:
                         out.write(_load_pdf(source))
