@@ -1472,8 +1472,38 @@ class PcCompanionApp:
                     from .office_workflows_ui import OfficeWorkflowWindow
                 except ImportError:
                     from office_workflows_ui import OfficeWorkflowWindow
-                OfficeWorkflowWindow(self.root, initial_plan=plan)
-                result = "Office workflow loaded. Review its preview and approve execution in the Windows window."
+                def report_office_result(outcome):
+                    status = str(outcome.get("status", "unknown"))[:32]
+                    completed = outcome.get("completed_steps", 0)
+                    if type(completed) is not int or not 0 <= completed <= 30:
+                        completed = 0
+                    summary = {
+                        "status": status,
+                        "completed_steps": completed,
+                        "recovery_id": str(outcome.get("recovery_id", ""))[:64],
+                        "message": str(outcome.get("message", ""))[:900],
+                    }
+                    if status == "completed":
+                        summary["results"] = outcome.get("results", [])[:30]
+                    if status == "interrupted":
+                        summary["error"] = str(outcome.get("error", ""))[:900]
+                    payload_text = json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
+                    if len(payload_text) > 12500:
+                        summary.pop("results", None)
+                        summary["message"] = "Workflow completed; detailed per-step output is available in the Windows Office window."
+                        payload_text = json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
+                    sent = self._send_e2e_message(
+                        peer_id, "remote_action_result",
+                        {"ok": status == "completed", "result": payload_text},
+                        action_id, action_kind
+                    )
+                    self.root.after(0, lambda: self.status_var.set(
+                        "Final Office result sent securely to Android." if sent else
+                        "Office workflow finished, but its final encrypted result could not be delivered."
+                    ))
+                OfficeWorkflowWindow(self.root, initial_plan=plan, on_result=report_office_result)
+                self.status_var.set("Office workflow loaded. Android result will be sent only after completion, cancellation or interruption.")
+                return
             elif action_kind == "website_operator":
                 request = json.loads(action["request_json"])
                 try:
