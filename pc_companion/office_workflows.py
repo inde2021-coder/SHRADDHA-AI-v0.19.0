@@ -250,7 +250,7 @@ class OfficeWorkflow:
                     "pdf_to_text": ".pdf", "pdf_rotate_pages": ".pdf", "pdf_extract_pages": ".pdf",
                     "docx_append": ".docx", "docx_replace_text": ".docx", "docx_format_paragraph": ".docx", "docx_add_table": ".docx",
                     "xlsx_set_cell": ".xlsx", "xlsx_append_row": ".xlsx", "xlsx_set_formula": ".xlsx", "xlsx_add_sheet": ".xlsx", "xlsx_rename_sheet": ".xlsx", "xlsx_format_range": ".xlsx",
-                    "pptx_add_slide": ".pptx", "pptx_replace_text": ".pptx", "pptx_add_text_box": ".pptx", "pptx_add_table": ".pptx", "pptx_set_notes": ".pptx", "pptx_format_text": ".pptx", "pptx_add_image": ".pptx",
+                    "pptx_add_slide": ".pptx", "pptx_replace_text": ".pptx", "pptx_add_text_box": ".pptx", "pptx_add_table": ".pptx", "pptx_set_notes": ".pptx", "pptx_format_text": ".pptx", "pptx_add_image": ".pptx", "pptx_format_text": ".pptx", "pptx_add_image": ".pptx",
                 }.get(op)
                 if expected and source.suffix.casefold() != expected:
                     raise ValueError(f"{op} के लिए source {expected} होना चाहिए।")
@@ -307,7 +307,7 @@ class OfficeWorkflow:
                 step["pages"] = sorted(set(pages))
             elif op == "docx_format_paragraph":
                 paragraph_index, style, bold, italic, alignment = raw["paragraph_index"], raw["style"], raw["bold"], raw["italic"], raw["alignment"]
-                if not isinstance(paragraph_index, int) or isinstance(paragraph_index, bool) or paragraph_index < 1 or style not in {"Normal", "Title", "Subtitle", "Heading 1", "Heading 2", "Heading 3", "Quote", "Intense Quote", "List Bullet", "List Number"} or not isinstance(bold, bool) or not isinstance(italic, bool) or alignment not in {"left", "center", "right", "justify"}:
+                if not isinstance(paragraph_index, int) or isinstance(paragraph_index, bool) or paragraph_index < 1 or not isinstance(style, str) or style not in {"Normal", "Title", "Subtitle", "Heading 1", "Heading 2", "Heading 3", "Quote", "Intense Quote", "List Bullet", "List Number"} or not isinstance(bold, bool) or not isinstance(italic, bool) or not isinstance(alignment, str) or alignment not in {"left", "center", "right", "justify"}:
                     raise ValueError("Word paragraph formatting options अमान्य हैं।")
                 step.update(paragraph_index=paragraph_index, style=style, bold=bold, italic=italic, alignment=alignment)
             elif op == "docx_add_table":
@@ -432,7 +432,7 @@ class OfficeWorkflow:
                 import re
                 if not isinstance(raw["slide"], int) or isinstance(raw["slide"], bool) or raw["slide"] < 1 or not isinstance(raw["shape_index"], int) or isinstance(raw["shape_index"], bool) or raw["shape_index"] < 1 or not isinstance(raw["font_size"], (int, float)) or not 6 <= raw["font_size"] <= 96 or not isinstance(raw["bold"], bool) or not isinstance(raw["italic"], bool) or not isinstance(raw["color"], str) or not re.fullmatch(r"[0-9A-Fa-f]{6}", raw["color"]):
                     raise ValueError("PowerPoint text formatting values अमान्य हैं।")
-                if raw["alignment"] not in {"left", "center", "right", "justify"}:
+                if not isinstance(raw["alignment"], str) or raw["alignment"] not in {"left", "center", "right", "justify"}:
                     raise ValueError("PowerPoint text alignment अमान्य है।")
                 step.update({k: raw[k] for k in ("slide", "shape_index", "font_size", "bold", "italic", "color", "alignment")})
             elif op == "pptx_add_image":
