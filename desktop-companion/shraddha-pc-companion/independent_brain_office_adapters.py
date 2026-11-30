@@ -289,10 +289,115 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
             _stop_com(pythoncom, app)
         return AdapterResult("Appended PowerPoint slide", f"path={path.relative_to(root)}; title={title}; sha256={_digest(path)}", True)
 
+    def word_header_footer(step: Mapping[str, object]) -> AdapterResult:
+        instruction = str(step.get("instruction", ""))
+        fields = _fields(instruction)
+        path = _path(root, fields.get("path", ""), ".docx", True)
+        header = _body(instruction, "header:") if "header:\\n" in instruction else fields.get("header", "")
+        footer = _body(instruction, "footer:") if "footer:\\n" in instruction else fields.get("footer", "")
+        if len(header) > 2000 or len(footer) > 2000 or (not header and not footer):
+            raise ValueError("Provide header: and/or footer: text, each up to 2,000 characters")
+        _backup(path)
+        pythoncom, app = _start_com("Word.Application")
+        app.Visible = False
+        app.DisplayAlerts = 0
+        app.AutomationSecurity = 3
+        doc = None
+        try:
+            doc = app.Documents.Open(str(path), ReadOnly=False, AddToRecentFiles=False, ConfirmConversions=False)
+            for section in doc.Sections:
+                if header:
+                    section.Headers(1).Range.Text = header
+                if footer:
+                    section.Footers(1).Range.Text = footer
+            doc.Save()
+            doc.Close(False)
+            doc = None
+        finally:
+            if doc is not None:
+                doc.Close(False)
+            _stop_com(pythoncom, app)
+        return AdapterResult("Updated Word headers and footers",
+                             f"path={path.relative_to(root)}; header_chars={len(header)}; footer_chars={len(footer)}; sha256={_digest(path)}", True)
+
+    def excel_create_chart(step: Mapping[str, object]) -> AdapterResult:
+        fields = _fields(str(step.get("instruction", "")))
+        path = _path(root, fields.get("path", ""), ".xlsx", True)
+        sheet, address = fields.get("sheet", ""), fields.get("range", "")
+        chart_type = fields.get("chart_type", "column").lower()
+        title = fields.get("title", "Shraddha AI chart")
+        chart_types = {"column": 51, "line": 4, "bar": 57, "pie": 5}
+        if not re.fullmatch(r"[A-Za-z0-9_ ]{1,31}", sheet) or not re.fullmatch(r"[A-Za-z]{1,3}[1-9][0-9]{0,6}:[A-Za-z]{1,3}[1-9][0-9]{0,6}", address):
+            raise ValueError("Excel chart requires sheet= and range=A1:B10")
+        if chart_type not in chart_types or not title or len(title) > 160:
+            raise ValueError("chart_type must be column, line, bar or pie; title max 160 characters")
+        _backup(path)
+        pythoncom, app = _start_com("Excel.Application")
+        app.Visible = False
+        app.DisplayAlerts = False
+        app.AutomationSecurity = 3
+        book = None
+        try:
+            book = app.Workbooks.Open(str(path), UpdateLinks=0, ReadOnly=False, IgnoreReadOnlyRecommended=True)
+            worksheet = book.Worksheets(sheet)
+            source = worksheet.Range(address)
+            if source.Rows.Count < 2 or source.Columns.Count < 2 or source.Rows.Count > 201 or source.Columns.Count > 51:
+                raise ValueError("Chart source range must contain headers plus data, within 200 rows and 50 columns")
+            chart_object = worksheet.ChartObjects().Add(Left=300, Top=20, Width=520, Height=320)
+            chart = chart_object.Chart
+            chart.SetSourceData(Source=source)
+            chart.ChartType = chart_types[chart_type]
+            chart.HasTitle = True
+            chart.ChartTitle.Text = title
+            book.Save()
+            book.Close(True)
+            book = None
+        finally:
+            if book is not None:
+                book.Close(False)
+            _stop_com(pythoncom, app)
+        return AdapterResult("Created Excel chart", f"path={path.relative_to(root)}; sheet={sheet}; range={address}; chart_type={chart_type}; title={title}; sha256={_digest(path)}", True)
+
+    def powerpoint_add_layout_slide(step: Mapping[str, object]) -> AdapterResult:
+        instruction = str(step.get("instruction", ""))
+        fields = _fields(instruction)
+        path = _path(root, fields.get("path", ""), ".pptx", True)
+        title, body = fields.get("title", ""), _body(instruction, "body:")
+        try:
+            layout = int(fields.get("layout", "2"))
+        except ValueError as exc:
+            raise ValueError("PowerPoint layout must be an integer from 1 to 11") from exc
+        if not 1 <= layout <= 11 or not title or len(title) > 200 or len(body) > 8000:
+            raise ValueError("PowerPoint slide requires layout=1..11, title= and body: (max 8 KB)")
+        _backup(path)
+        pythoncom, app = _start_com("PowerPoint.Application")
+        app.Visible = False
+        presentation = None
+        try:
+            presentation = app.Presentations.Open(str(path), ReadOnly=False, Untitled=False, WithWindow=False)
+            slide = presentation.Slides.Add(presentation.Slides.Count + 1, layout)
+            try:
+                slide.Shapes.Title.TextFrame.TextRange.Text = title
+            except Exception:
+                pass
+            try:
+                slide.Shapes.Placeholders(2).TextFrame.TextRange.Text = body
+            except Exception:
+                slide.Shapes.AddTextbox(1, 60, 130, 600, 300).TextFrame.TextRange.Text = body
+            presentation.Save()
+            presentation.Close()
+            presentation = None
+        finally:
+            if presentation is not None:
+                presentation.Close()
+            _stop_com(pythoncom, app)
+        return AdapterResult("Added PowerPoint slide with requested layout",
+                             f"path={path.relative_to(root)}; layout={layout}; title={title}; sha256={_digest(path)}", True)
+
     for capability, handler in (
         ("office.pdf.read", pdf_read),
-        ("office.word.read", word_read), ("office.word.write", word_write),
-        ("office.excel.read", excel_read), ("office.excel.write", excel_write),
-        ("office.powerpoint.read", powerpoint_read), ("office.powerpoint.append_slide", powerpoint_append_slide),
+        ("office.word.read", word_read), ("office.word.write", word_write), ("office.word.header_footer", word_header_footer),
+        ("office.excel.read", excel_read), ("office.excel.write", excel_write), ("office.excel.create_chart", excel_create_chart),
+        ("office.powerpoint.read", powerpoint_read), ("office.powerpoint.append_slide", powerpoint_append_slide), ("office.powerpoint.add_layout_slide", powerpoint_add_layout_slide),
     ):
         dispatcher.register(capability, handler)
