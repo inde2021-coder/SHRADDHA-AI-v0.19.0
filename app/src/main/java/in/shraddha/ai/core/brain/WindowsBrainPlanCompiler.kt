@@ -150,8 +150,20 @@ object WindowsBrainPlanCompiler {
     private fun compileBrowser(text: String): List<Draft>? {
         val url = field(text, "url") ?: Regex("https://[^\\s]+", RegexOption.IGNORE_CASE).find(text)?.value ?: return null
         if (!url.startsWith("https://", true)) return null
-        val drafts = mutableListOf(Draft("browser.open_url", "url=$url", "Windows default browser accepted the HTTPS navigation request."))
         val lower = text.lowercase(Locale.ROOT)
+        val actionRequested = lower.contains("sign in") || lower.contains("login") || lower.contains("लॉगिन") ||
+            lower.contains("read") || lower.contains("पढ़") || lower.contains("जानकारी निकाल") ||
+            ((lower.contains("click") || lower.contains("क्लिक")) &&
+                !listOf("do not click", "don't click", "क्लिक मत", "मत क्लिक").any(lower::contains)) ||
+            ((lower.contains("fill") || lower.contains("भर")) &&
+                !listOf("do not fill", "don't fill", "मत भरो", "न भरें").any(lower::contains)) ||
+            ((lower.contains("download") || lower.contains("डाउनलोड")) &&
+                !listOf("do not download", "don't download", "डाउनलोड मत").any(lower::contains)) ||
+            ((lower.contains("upload") || lower.contains("अपलोड")) &&
+                !listOf("do not upload", "don't upload", "अपलोड मत").any(lower::contains)) ||
+            lower.contains("submit") || lower.contains("भेज") || lower.contains("जमा")
+        val drafts = mutableListOf<Draft>()
+        if (!actionRequested) drafts += Draft("browser.open_url", "url=$url", "Windows default browser accepted the HTTPS navigation request.")
         when {
             lower.contains("sign in") || lower.contains("login") || lower.contains("लॉगिन") ->
                 drafts += Draft("browser.login_setup", "url=$url", "User completed manual sign-in in the dedicated Edge profile.")
