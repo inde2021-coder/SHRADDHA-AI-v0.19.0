@@ -256,16 +256,17 @@ object MainBrainProviderGateway {
                 "401", "403", "400", "402", "invalid api key", "api key not valid", "api_key_invalid",
                 "invalid credential", "authentication failed", "unauthorized", "forbidden", "permission denied",
                 "invalid_argument", "invalid request", "bad request", "unsupported model",
-                "consent", "budget", "quota exhausted", "quota exceeded", "exceeded your current quota",
-                "resource_exhausted", "insufficient_quota", "billing", "payment required", "monthly api budget"
+                "consent", "budget", "quota", "resource_exhausted", "insufficient_quota", "billing", "payment required", "monthly api budget", "out of credits", "credit balance"
             ).any { it in value }) {
             return false
         }
         return listOf(
             "408", "425", "429", "500", "502", "503", "504",
-            "timeout", "timed out", "network", "connection", "temporarily unavailable",
-            "service unavailable", "unknownhostexception", "unknown host",
-            "unable to resolve host", "dns lookup", "socketexception"
+            "timeout", "timed out", "sockettimeoutexception", "eofexception", "network", "connection",
+            "connection refused", "connection aborted", "connection reset by peer", "temporarily",
+            "service unavailable", "gateway timeout", "bad gateway", "internal server error",
+            "unknownhostexception", "unknown host", "unable to resolve host", "dns lookup",
+            "temporary failure in name resolution", "socketexception", "try again"
         ).any { it in value }
     }
 
