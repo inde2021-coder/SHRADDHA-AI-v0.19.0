@@ -74,6 +74,25 @@ class RemoteWorkflowJournalTests(unittest.TestCase):
             if os.name == "posix":
                 self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
 
+    def test_extreme_timestamp_does_not_break_recovery(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "workflow.json"
+            path.write_text(
+                '{"version":1,"workflows":{"workflow_1234567890":'
+                '{"peer_id":"phone-1","state":"paused","next_index":0,'
+                '"total":1,"in_flight":false,"updated_at":' + ("9" * 400) + '}}}',
+                encoding="utf-8",
+            )
+            recovered = RemoteWorkflowJournal(path).recover()
+            self.assertEqual(recovered["workflow_1234567890"]["state"], "interrupted")
+            self.assertEqual(recovered["workflow_1234567890"]["updated_at"] > 0, True)
+
+    def test_rejects_non_string_state_without_type_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            journal = RemoteWorkflowJournal(Path(directory) / "workflow.json")
+            with self.assertRaises(ValueError):
+                journal.checkpoint("workflow_1234567890", "phone-1", [], 0, 1, False)
+
     def test_rejects_invalid_checkpoint(self):
         with tempfile.TemporaryDirectory() as directory:
             journal = RemoteWorkflowJournal(Path(directory) / "workflow.json")
