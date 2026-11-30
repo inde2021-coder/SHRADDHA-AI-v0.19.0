@@ -285,7 +285,7 @@ class OfficeWorkflow:
                 "pdf_to_text": ".txt", "pdf_merge": ".pdf", "pdf_rotate_pages": ".pdf", "pdf_extract_pages": ".pdf",
                 "docx_append": ".docx", "docx_replace_text": ".docx", "docx_format_paragraph": ".docx", "docx_add_table": ".docx",
                 "xlsx_set_cell": ".xlsx", "xlsx_append_row": ".xlsx", "xlsx_set_formula": ".xlsx", "xlsx_add_sheet": ".xlsx", "xlsx_rename_sheet": ".xlsx", "xlsx_format_range": ".xlsx",
-                "pptx_add_slide": ".pptx", "pptx_replace_text": ".pptx", "pptx_add_text_box": ".pptx", "pptx_add_table": ".pptx", "pptx_set_notes": ".pptx",
+                "pptx_add_slide": ".pptx", "pptx_replace_text": ".pptx", "pptx_add_text_box": ".pptx", "pptx_add_table": ".pptx", "pptx_set_notes": ".pptx", "pptx_format_text": ".pptx", "pptx_add_image": ".pptx",
             }.get(op)
             if expected_dest and destination.suffix.casefold() != expected_dest:
                 raise ValueError(f"{op} का output {expected_dest} होना चाहिए।")
