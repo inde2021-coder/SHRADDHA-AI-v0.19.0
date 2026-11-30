@@ -725,7 +725,7 @@ class MainBrain(
         // Universal commands also have a command-level journal. Reconcile its uncertain
         // side effect only after the independent screen journal above has verified the
         // interrupted step; then carry the same durable plan into the resumed workflow.
-        val commandJournal = appContext?.let(::`in`.shraddha.ai.operator.CommandExecutionJournal)
+        val commandJournal = appContext?.let { context -> `in`.shraddha.ai.operator.CommandExecutionJournal(context) }
         val commandCapability = "u_" + workflowId
         val commandPlanId = commandJournal?.findPlanIdByCapability(commandCapability)
         if (commandPlanId != null) {
