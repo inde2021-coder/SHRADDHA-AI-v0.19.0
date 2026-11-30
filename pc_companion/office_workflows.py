@@ -220,6 +220,7 @@ class OfficeWorkflow:
         self.home = Path(home or Path.home()).resolve()
         self.pending: dict[str, tuple[str, float, list[dict[str, Any]]]] = {}
         self.resume_context: dict[str, dict[str, Any]] = {}
+        self.last_run_id: str | None = None
         local_root = Path(os.environ.get("LOCALAPPDATA", str(self.home / ".shraddha-ai")))
         self.recovery_dir = local_root / "ShraddhaAI" / "office-workflows"
         self.recovery_dir.mkdir(parents=True, exist_ok=True)
@@ -681,12 +682,14 @@ class OfficeWorkflow:
         resume = self.resume_context.pop(str(approval_id), None)
         if resume:
             journal_path = Path(resume["journal_path"])
+            self.last_run_id = str(resume["recovery_id"])
             completed_steps = int(resume["completed_steps"])
             results = list(resume["results"])
             step_outputs: dict[int, Path] = {int(k): Path(v) for k, v in resume["step_outputs"].items()}
             journal = resume["journal"]
         else:
             run_id = secrets.token_hex(32)
+            self.last_run_id = run_id
             journal_path = self.recovery_dir / (run_id + ".json")
             completed_steps = 0
             results = []
@@ -1053,4 +1056,4 @@ class OfficeWorkflow:
             journal_path.unlink()
         except OSError:
             pass
-        return {"ok": True, "completed_steps": len(results), "results": results}
+        return {"ok": True, "completed_steps": len(results), "results": results, "recovery_id": str(journal.get("run_id", self.last_run_id or ""))}
