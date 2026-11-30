@@ -217,13 +217,13 @@ def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=N
             finally:
                 pyautogui.mouseUp()
             return True, "Mouse drag completed."
-        if kind == "key_press":
-            pyautogui.hotkey(*action["chord"].split("+"))
-            return True, "Keyboard shortcut " + action["chord"] + " completed."
         if kind in {"type", "key_press"}:
             unsafe_focus = focus_guard() if focus_guard else focused_control_is_sensitive()
             if unsafe_focus:
                 return False, "Keyboard input blocked: the focused control is sensitive or could not be verified as safe."
+        if kind == "key_press":
+            pyautogui.hotkey(*action["chord"].split("+"))
+            return True, "Keyboard shortcut " + action["chord"] + " completed."
         if kind == "type":
             return True, paste_text_preserving_clipboard(action["text"], pyautogui, clipboard)
         if kind == "open_app":
