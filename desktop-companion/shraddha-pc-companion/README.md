@@ -62,6 +62,12 @@ py shraddha_pc_companion.py --forget-pairing
 
 Text entry enable करना हो तो `--allow-typing` जोड़ें। Text paste के लिए हर बार PC पर अलग confirmation आएगा।
 
+## Durable remote-action replay protection
+
+Each encrypted remote-action ID is claimed in a local SQLite journal under the current Windows user's Shraddha AI application-data folder before the companion asks for per-action confirmation or dispatches a desktop effect. The journal stores only the paired sender ID, opaque action ID, action kind, state and a bounded outcome code; it does not store command text, passwords, screen contents or typed values.
+
+A claimed ID remains non-replayable after a companion restart, including when the process stopped while an action was running and its final outcome is uncertain. In that case Shraddha must inspect/reconcile the visible PC state and issue a new, explicitly authorized command rather than replaying the old ID. The compact journal is retained locally so old action IDs cannot become valid again through cache eviction. Removing the companion's local app data also removes this local replay history.
+
 ## Consent & limits
 - PC user के स्पष्ट Yes के बिना remote-control permission enable नहीं होगी।
 - हर remote-control session के लिए PC पर अलग approval dialog आएगा; approval अधिकतम 5 मिनट का है।
