@@ -473,6 +473,24 @@ def valid_phone_remote_action_result(payload, action_kind):
     )
 
 
+def remote_workflow_result_matches(plan_state, peer_id, action_kind, result):
+    """Bind an authenticated phone result to its exact pending workflow step."""
+    if not isinstance(plan_state, dict) or plan_state.get("peer_id") != peer_id:
+        return False
+    actions = plan_state.get("actions")
+    index = plan_state.get("next_index")
+    if (not isinstance(actions, list) or type(index) is not int or
+            not 0 <= index < len(actions) or not isinstance(actions[index], dict)):
+        return False
+    expected_kind = actions[index].get("kind")
+    return (
+        isinstance(expected_kind, str)
+        and expected_kind == action_kind
+        and isinstance(result, dict)
+        and result.get("action_kind") == expected_kind
+    )
+
+
 def remote_action_approval_summary(peer_id, action):
     """Build the exact bounded action summary shown before local PC approval."""
     if not isinstance(peer_id, str) or not peer_id.strip() or len(peer_id) > 80:
