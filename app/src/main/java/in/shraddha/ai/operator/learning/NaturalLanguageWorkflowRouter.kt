@@ -8,20 +8,20 @@ object NaturalLanguageWorkflowRouter {
     data class Route(val profile: AppTrainingProfile, val workflowName: String, val confidence: Float, val values: Map<String, String>, val note: String)
     data class Result(val route: Route? = null, val message: String)
 
-    private val stopWords = setOf("please", "karo", "kar", "do", "folder", "from", "in", "inside", "se", "ko", "mein", "में", "से", "को", "करो", "कर", "दो", "फोल्डर", "downloads", "pictures", "picture", "documents", "document", "dcim")
+    private val stopWords = setOf("please", "karo", "kar", "karna", "do", "dena", "de", "ka", "ki", "ke", "ko", "mein", "me", "se", "par", "mujhe", "mera", "meri", "mere", "chahiye", "zara", "ab", "phir", "aur", "then", "after", "before", "the", "a", "an", "to", "for", "on", "at", "with", "folder", "from", "in", "inside", "में", "से", "को", "करो", "कर", "करना", "दो", "देना", "दे", "का", "की", "के", "मुझे", "मेरा", "मेरी", "मेरे", "चाहिए", "जरा", "अब", "फिर", "और", "फोल्डर", "downloads", "pictures", "picture", "documents", "document", "dcim")
     private val synonymGroups = listOf(
-        setOf("add", "create", "new", "जोड़", "बनाओ", "बनाना", "नया"),
-        setOf("customer", "client", "contact", "ग्राहक", "कस्टमर"),
-        setOf("upload", "attach", "select", "अपलोड", "लगाओ", "जोड़ो"),
-        setOf("file", "फ़ाइल", "फाइल", "document", "दस्तावेज़", "दस्तावेज", "photo", "image", "फ़ोटो", "तस्वीर"),
-        setOf("invoice", "bill", "receipt", "इनवॉइस", "इनवॉयस", "चालान", "बिल"),
-        setOf("search", "find", "lookup", "खोज", "ढूंढ", "सर्च"),
-        setOf("save", "submit", "done", "सेव", "जमा", "सबमिट", "सहेज"),
-        setOf("delete", "remove", "erase", "trash", "हटाओ", "हटाना", "मिटाओ", "डिलीट"),
-        setOf("update", "edit", "change", "modify", "अपडेट", "बदलना", "बदलो", "संशोधन"),
-        setOf("send", "share", "forward", "message", "भेजो", "भेजना", "सेंड", "साझा"),
-        setOf("download", "fetch", "export", "डाउनलोड", "उतारो", "निकालो"),
-        setOf("report", "रिपोर्ट", "विवरण", "प्रतिवेदन"),
+        setOf("add", "create", "new", "जोड़", "बनाओ", "बनाना", "नया", "banao", "banana", "jodo", "jodna", "jod"),
+        setOf("customer", "client", "contact", "ग्राहक", "कस्टमर", "grahak", "grahak"),
+        setOf("upload", "attach", "select", "अपलोड", "लगाओ", "जोड़ो", "upload", "lagao", "lagana", "attach karo"),
+        setOf("file", "फ़ाइल", "फाइल", "document", "दस्तावेज़", "दस्तावेज", "photo", "image", "फ़ोटो", "तस्वीर", "tasveer", "dastavez", "file"),
+        setOf("invoice", "bill", "receipt", "इनवॉइस", "इनवॉयस", "चालान", "बिल", "rasid", "raseed", "bill"),
+        setOf("search", "find", "lookup", "खोज", "ढूंढ", "सर्च", "khojo", "dhundo", "dhoondo", "talash", "search"),
+        setOf("save", "submit", "done", "सेव", "जमा", "सबमिट", "सहेज", "save", "jama", "jama karo"),
+        setOf("delete", "remove", "erase", "trash", "हटाओ", "हटाना", "मिटाओ", "डिलीट", "hatao", "hatana", "mitao", "mitana"),
+        setOf("update", "edit", "change", "modify", "अपडेट", "बदलना", "बदलो", "संशोधन", "badlo", "badal", "badalna"),
+        setOf("send", "share", "forward", "message", "भेजो", "भेजना", "सेंड", "साझा", "bhejo", "bhejna", "bhej", "sajha"),
+        setOf("download", "fetch", "export", "डाउनलोड", "उतारो", "निकालो", "nikalo", "nikaalo", "download"),
+        setOf("report", "रिपोर्ट", "विवरण", "प्रतिवेदन", "vivaran", "report"),
         setOf("upload", "attach", "select", "अपलोड", "लगाओ", "संलग्न")
     )
 
@@ -88,7 +88,16 @@ object NaturalLanguageWorkflowRouter {
         "अपडेट" to "update", "बदलो" to "update", "बदलना" to "update",
         "भेजो" to "send", "भेजना" to "send", "सेंड" to "send",
         "डाउनलोड" to "download", "उतारो" to "download",
-        "रिपोर्ट" to "report", "इनवॉइस" to "invoice", "इनवॉयस" to "invoice",
+        "रिपोर्ट" to "report",
+        "grahak" to "customer", "jodo" to "add", "jodna" to "add", "jod" to "add",
+        "banao" to "create", "banana" to "create", "naya" to "new",
+        "khojo" to "search", "dhundo" to "search", "dhoondo" to "search", "talash" to "search",
+        "bhejo" to "send", "bhejna" to "send", "bhej" to "send", "sajha" to "share",
+        "badlo" to "update", "badal" to "update", "badalna" to "update",
+        "hatao" to "delete", "hatana" to "delete", "hata" to "delete",
+        "mitao" to "delete", "mitana" to "delete", "nikalo" to "download", "nikaalo" to "download",
+        "jama" to "submit", "lagao" to "upload", "lagana" to "upload",
+        "tasveer" to "photo", "dastavez" to "document", "raseed" to "receipt", "इनवॉइस" to "invoice", "इनवॉयस" to "invoice",
         "सेव" to "save", "सहेज" to "save", "जमा" to "submit",
         "अपलोड" to "upload", "दस्तावेज़" to "document", "दस्तावेज" to "document"
     )
