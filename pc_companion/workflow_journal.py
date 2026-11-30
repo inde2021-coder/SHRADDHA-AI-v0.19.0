@@ -1,0 +1,108 @@
+"""Crash-safe metadata journal for PC Companion remote workflows.
+
+Only execution metadata is persisted. Action payloads (which may contain user text)
+are deliberately kept in memory and never written to this journal.
+"""
+import json
+import os
+import re
+import tempfile
+import time
+from pathlib import Path
+
+
+class RemoteWorkflowJournal:
+    VERSION = 1
+    MAX_RECORDS = 40
+
+    def __init__(self, path):
+        self.path = Path(path)
+
+    def _read(self):
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            return {}
+        if not isinstance(raw, dict) or raw.get("version") != self.VERSION:
+            return {}
+        records = raw.get("workflows")
+        if not isinstance(records, dict):
+            return {}
+        clean = {}
+        for workflow_id, item in records.items():
+            if (not isinstance(workflow_id, str) or
+                    re.fullmatch(r"[A-Za-z0-9_-]{12,64}", workflow_id) is None or
+                    not isinstance(item, dict)):
+                continue
+            peer = item.get("peer_id")
+            state = item.get("state")
+            index = item.get("next_index")
+            total = item.get("total")
+            if (not isinstance(peer, str) or not peer or len(peer) > 100 or
+                    state not in {"running", "paused", "cancelled", "completed", "interrupted", "uncertain"} or
+                    type(index) is not int or type(total) is not int or
+                    not 0 <= index <= total <= 5):
+                continue
+            clean[workflow_id] = {
+                "peer_id": peer, "state": state, "next_index": index,
+                "total": total, "in_flight": bool(item.get("in_flight")),
+                "updated_at": float(item.get("updated_at", 0) or 0),
+            }
+        return clean
+
+    def _write(self, records):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        payload = json.dumps(
+            {"version": self.VERSION, "workflows": records},
+            ensure_ascii=False, separators=(",", ":")
+        )
+        fd, temporary = tempfile.mkstemp(prefix=self.path.name + ".", dir=str(self.path.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, self.path)
+        finally:
+            try:
+                if os.path.exists(temporary):
+                    os.unlink(temporary)
+            except OSError:
+                pass
+
+    def checkpoint(self, workflow_id, peer_id, state, next_index, total, in_flight=False):
+        if (not isinstance(workflow_id, str) or
+                re.fullmatch(r"[A-Za-z0-9_-]{12,64}", workflow_id) is None):
+            raise ValueError("Invalid workflow journal ID.")
+        if state not in {"running", "paused", "cancelled", "completed", "uncertain"}:
+            raise ValueError("Invalid workflow journal state.")
+        if (not isinstance(peer_id, str) or not peer_id or len(peer_id) > 100 or
+                type(next_index) is not int or type(total) is not int or
+                not 0 <= next_index <= total <= 5):
+            raise ValueError("Invalid workflow journal checkpoint.")
+        records = self._read()
+        records[workflow_id] = {
+            "peer_id": peer_id, "state": state, "next_index": next_index,
+            "total": total, "in_flight": bool(in_flight), "updated_at": time.time()
+        }
+        records = dict(sorted(records.items(), key=lambda pair: pair[1]["updated_at"], reverse=True)[:self.MAX_RECORDS])
+        self._write(records)
+
+    def recover(self):
+        """Never auto-replay an in-flight action after restart; mark it uncertain."""
+        records = self._read()
+        changed = False
+        for item in records.values():
+            if item["state"] in {"running", "paused"}:
+                item["state"] = "uncertain" if item["in_flight"] else "interrupted"
+                item["updated_at"] = time.time()
+                changed = True
+        if changed:
+            self._write(records)
+        return records
+
+    def clear(self, workflow_id):
+        records = self._read()
+        if workflow_id in records:
+            del records[workflow_id]
+            self._write(records)
