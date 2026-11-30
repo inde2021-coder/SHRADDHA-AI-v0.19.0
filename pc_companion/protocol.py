@@ -110,6 +110,7 @@ def validate_remote_action(action):
         "browser_workspace": {"kind", "url"},
         "browser_read": {"kind"},
         "browser_extract": {"kind", "topics"},
+        "browser_fill": {"kind", "label", "value"},
         "workspace_list": {"kind", "path"},
         "workspace_read": {"kind", "path"},
         "workspace_create": {"kind", "path", "content"},
@@ -180,6 +181,16 @@ def validate_remote_action(action):
         clean["path"] = path
     elif kind == "browser_read":
         clean["kind"] = kind
+    elif kind == "browser_fill":
+        label, value = action.get("label"), action.get("value")
+        if (not isinstance(label, str) or not label.strip() or len(label.strip()) > 100 or
+                _contains_secret_text(label) or
+                re.search(r"(?i)(password|passcode|otp|captcha|secret|token|authorization|payment|card|cvv|pin|पासवर्ड|ओटीपी|कैप्चा|भुगतान)", label)):
+            return None
+        if (not isinstance(value, str) or not value.strip() or len(value) > 2000 or
+                _contains_secret_text(value)):
+            return None
+        clean.update(label=label.strip(), value=value)
     elif kind == "browser_extract":
         topics = action.get("topics")
         allowed_topics = {"price", "date", "contact", "links", "headings", "summary"}
