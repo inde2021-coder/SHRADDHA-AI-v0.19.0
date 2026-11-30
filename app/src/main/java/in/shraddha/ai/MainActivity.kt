@@ -3198,8 +3198,8 @@ class MainActivity : AppCompatActivity() {
                 val description = when (kind) {
                     "tap" -> "Tap at (${action.optDouble("x").toInt()}, ${action.optDouble("y").toInt()})"
                     "swipe" -> "Swipe gesture"
-                    "type" -> "Type text: " + action.optString("text").take(120)
-                    "click_text" -> "Click visible text: " + action.optString("text").take(120)
+                    "type" -> "Type text: " + safeRemoteActionPreview(action.optString("text"))
+                    "click_text" -> "Click visible text: " + safeRemoteActionPreview(action.optString("text"))
                     "open_app" -> "Open app: " + action.optString("appName").take(80)
                     "home" -> "Go to Home screen"
                     "back" -> "Go Back"
@@ -3604,6 +3604,13 @@ class MainActivity : AppCompatActivity() {
             if (cursor.moveToFirst()) cursor.getString(0) else null
         }
     }.getOrNull()
+
+    private fun safeRemoteActionPreview(value: String): String {
+        val bounded = value.take(500)
+        val sensitive = SensitiveFieldDetector.isSensitive(false, listOf(bounded)) ||
+            SensitiveFieldDetector.containsPrivateIdentifier(bounded)
+        return if (sensitive) "[sensitive text hidden]" else bounded.take(120)
+    }
 
     private fun validRelay(url: String) = url.startsWith("https://") && !url.contains("your-domain")
     private fun edit(label: String, hint: String) = EditText(this).apply {
