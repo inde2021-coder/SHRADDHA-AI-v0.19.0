@@ -20,12 +20,12 @@ _SENSITIVE_PATH = re.compile(
 )
 _SENSITIVE_LINE = re.compile(
     r"(?i)(password|passwd|passcode|otp|one[- ]time|secret|credential|api[_ -]?key|"
-    r"access[_ -]?token|refresh[_ -]?token|private key|authorization|bearer\\s+|"
+    r"access[_ -]?token|refresh[_ -]?token|private key|authorization|bearer\s+|"
     r"aws_access_key|client_secret|recovery phrase|पासवर्ड|ओटीपी|गुप्त कुंजी|यूपीआई)"
 )
 _TOKEN_VALUE = re.compile(
-    r"(?i)\\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
-    r"sk_(?:live|test)_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{16,})\\b"
+    r"(?i)\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
+    r"sk_(?:live|test)_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{16,})\b"
 )
 
 
@@ -41,7 +41,7 @@ def _redact_document_text(raw):
             safe_lines.append("[sensitive document line omitted]")
         else:
             safe_lines.append(line[:4000])
-    return "\\n".join(safe_lines)[:MAX_READ_BYTES]
+    return "\n".join(safe_lines)[:MAX_READ_BYTES]
 
 
 def _roots(home=None):
