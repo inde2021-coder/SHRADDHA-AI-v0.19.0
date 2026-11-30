@@ -292,7 +292,7 @@ object ActionExecutor {
                                 } else {
                                     val uri = runCatching { java.net.URI(target) }.getOrNull()
                                     val host = uri?.host?.lowercase()?.trimEnd('.')
-                                    if (uri == null || uri.scheme != "https" || uri.userInfo != null || uri.port !in setOf(-1, 443) || host !in hosts || target.length > 2048) {
+                                    if (uri == null || host == null || uri.scheme != "https" || uri.userInfo != null || uri.port !in setOf(-1, 443) || host !in hosts || target.length > 2048) {
                                         return result.put("status", "error").put("message", "Navigation केवल approved host के credential-free HTTPS URL पर हो सकती है।")
                                     }
                                 }
