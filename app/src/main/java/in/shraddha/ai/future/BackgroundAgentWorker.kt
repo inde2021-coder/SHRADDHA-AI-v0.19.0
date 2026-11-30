@@ -339,31 +339,53 @@ class BackgroundAgentWorker(
         return try {
             result.fold(
             onSuccess = { report ->
-                val saved = evidence.saveStatus(
-                    schedulerTaskId,
-                    "COMPLETED",
-                    "Planner, Researcher, Specialists, Critic and Verifier finished. Final answer saved.",
-                    finalAnswer = report.finalAnswer,
-                    attempt = attempt,
-                    providerUsage = JSONObject()
-                        .put("calls", report.providerUsage.joinToString(",") { "${it.provider}:${it.calls}" })
-                        .put("tokens", JSONArray(tokenUsageRecords.map { usage ->
-                            JSONObject()
-                                .put("provider", usage.provider)
-                                .put("model", usage.model)
-                                .put("inputTokens", usage.inputTokens)
-                                .put("outputTokens", usage.outputTokens)
-                        })).toString(),
-                    elapsedMs = report.elapsedMs
-                )
-                if (saved.isFailure) {
-                    val message = "Council finished, but its final evidence status could not be saved securely."
+                val providerUsage = JSONObject()
+                    .put("calls", report.providerUsage.joinToString(",") { "${it.provider}:${it.calls}" })
+                    .put("tokens", JSONArray(tokenUsageRecords.map { usage ->
+                        JSONObject()
+                            .put("provider", usage.provider)
+                            .put("model", usage.model)
+                            .put("inputTokens", usage.inputTokens)
+                            .put("outputTokens", usage.outputTokens)
+                    })).toString()
+                if (!report.completed) {
+                    val message = "Local verification gate rejected the final answer. The task is not complete; review the saved report and evidence before continuing."
+                    val saved = evidence.saveStatus(
+                        schedulerTaskId,
+                        "NEEDS_REVIEW",
+                        message,
+                        finalAnswer = report.finalAnswer,
+                        attempt = attempt,
+                        providerUsage = providerUsage,
+                        elapsedMs = report.elapsedMs
+                    )
                     scheduler.fail(schedulerTaskId, message)
-                    Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message))
+                    if (saved.isFailure) {
+                        Result.failure(workDataOf(
+                            BackgroundTaskQueue.KEY_ERROR to "Final answer failed verification and its review evidence could not be saved."
+                        ))
+                    } else {
+                        Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message))
+                    }
                 } else {
-                    scheduler.complete(schedulerTaskId)
-                    // WorkManager Data is limited to 10 KB; keep only a short verifier report.
-                    Result.success(workDataOf(BackgroundTaskQueue.KEY_FINAL_REPORT to report.finalAnswer.take(1800)))
+                    val saved = evidence.saveStatus(
+                        schedulerTaskId,
+                        "COMPLETED",
+                        "Planner, Researcher, Specialists, Critic and Verifier finished. Final answer saved.",
+                        finalAnswer = report.finalAnswer,
+                        attempt = attempt,
+                        providerUsage = providerUsage,
+                        elapsedMs = report.elapsedMs
+                    )
+                    if (saved.isFailure) {
+                        val message = "Council finished, but its final evidence status could not be saved securely."
+                        scheduler.fail(schedulerTaskId, message)
+                        Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message))
+                    } else {
+                        scheduler.complete(schedulerTaskId)
+                        // WorkManager Data is limited to 10 KB; keep only a short verifier report.
+                        Result.success(workDataOf(BackgroundTaskQueue.KEY_FINAL_REPORT to report.finalAnswer.take(1800)))
+                    }
                 }
             },
             onFailure = { error ->
