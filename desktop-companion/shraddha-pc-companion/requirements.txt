@@ -1,3 +1,4 @@
 websockets==13.1
 keyring>=25.0.0
 cryptography>=43.0.0
+send2trash>=1.8.3
