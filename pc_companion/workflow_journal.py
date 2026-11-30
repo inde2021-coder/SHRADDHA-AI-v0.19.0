@@ -43,10 +43,13 @@ class RemoteWorkflowJournal:
                     type(index) is not int or type(total) is not int or
                     not 0 <= index <= total <= 5):
                 continue
+            timestamp = item.get("updated_at", 0)
+            if isinstance(timestamp, bool) or not isinstance(timestamp, (int, float)):
+                timestamp = 0
             clean[workflow_id] = {
                 "peer_id": peer, "state": state, "next_index": index,
                 "total": total, "in_flight": bool(item.get("in_flight")),
-                "updated_at": float(item.get("updated_at", 0) or 0),
+                "updated_at": float(timestamp),
             }
         return clean
 
