@@ -21,11 +21,11 @@ object WindowsBrainPlanCompiler {
         val text = goal.trim()
         if (text.isBlank()) return Result(null, "कृपया Windows पर करवाने वाला काम बताइए।")
         val lower = text.lowercase(Locale.ROOT)
+        val isInstagram = lower.contains("instagram") || lower.contains("इंस्टाग्राम")
         val drafts = when {
             lower.contains("whatsapp") || lower.contains("व्हाट्सएप") ->
                 compileWhatsApp(text)
-            lower.contains("instagram") || lower.contains("इंस्टाग्राम") ->
-                compileInstagram(text)
+            isInstagram -> compileInstagram(text)
             lower.contains("email") || lower.contains("gmail") || lower.contains("ईमेल") ->
                 compileEmail(text)
             lower.contains("browser") || lower.contains("website") || lower.contains("वेबसाइट") ||
@@ -33,7 +33,11 @@ object WindowsBrainPlanCompiler {
             lower.contains("file") || lower.contains("folder") || lower.contains("फाइल") ||
                 lower.contains("फोल्डर") || lower.contains("दस्तावेज") -> compileFiles(text)
             else -> null
-        } ?: return Result(null, "इस काम के लिए स्पष्ट target या structured details चाहिए। उदाहरण: WhatsApp to=+919876543210 और text=नमस्ते; Email में to/subject/body; Browser में url/target; Files में approved folder का relative path।")
+        } ?: return Result(null, if (isInstagram && (lower.contains("like") || lower.contains("लाइक"))) {
+            "Instagram के official Graph API से दूसरे लोगों की posts पर सामान्य Like action उपलब्ध नहीं है। कोई Like नहीं किया गया। अनुमत professional account पर comment या अपना post/story publish किया जा सकता है।"
+        } else {
+            "इस काम के लिए स्पष्ट target या structured details चाहिए। उदाहरण: WhatsApp to=+919876543210 और text: संदेश; Email में to/subject/body; Browser में url/target; Files में approved folder का relative path।"
+        })
 
         if (drafts.isEmpty()) return Result(null, "निर्देश अधूरा है। कृपया प्राप्तकर्ता, URL, लक्ष्य या फाइल पथ स्पष्ट करें।")
         val steps = drafts.mapIndexed { index, draft ->
@@ -64,7 +68,7 @@ object WindowsBrainPlanCompiler {
 
     private fun compileWhatsApp(text: String): List<Draft>? {
         val to = field(text, "to") ?: Regex("(?<!\\w)(\\+?[1-9][0-9]{7,14})(?!\\w)").find(text)?.groupValues?.get(1)
-        val message = field(text, "text") ?: afterMarker(text, listOf("message:", "message=", "संदेश:", "मैसेज:"))
+        val message = afterMarker(text, listOf("text:", "text=", "message:", "message=", "संदेश:", "मैसेज:")) ?: field(text, "text")
         if (to == null || message.isNullOrBlank()) return null
         return listOf(Draft("whatsapp.send_text", "to=$to\ntext=$message", "WhatsApp API message ID received; delivery receipt is separate."))
     }
@@ -73,7 +77,7 @@ object WindowsBrainPlanCompiler {
         val lower = text.lowercase(Locale.ROOT)
         if (lower.contains("comment") || lower.contains("कमेंट")) {
             val media = field(text, "media_id") ?: Regex("(?:media[_ ]?id|मीडिया आईडी)[:= ]+([0-9]{5,40})", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)
-            val comment = field(text, "text") ?: afterMarker(text, listOf("comment:", "comment=", "कमेंट:"))
+            val comment = afterMarker(text, listOf("text:", "text=", "comment:", "comment=", "कमेंट:")) ?: field(text, "text")
             if (media == null || comment.isNullOrBlank()) return null
             return listOf(Draft("instagram.comment_on_media", "media_id=$media\ntext=$comment", "Instagram comment ID returned by Graph API."))
         }
@@ -90,7 +94,7 @@ object WindowsBrainPlanCompiler {
     private fun compileEmail(text: String): List<Draft>? {
         val to = field(text, "to") ?: Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE).find(text)?.value
         val subject = field(text, "subject") ?: afterMarker(text, listOf("subject:", "subject="))
-        val body = field(text, "body") ?: afterMarker(text, listOf("body:", "body=", "message:", "संदेश:"))
+        val body = afterMarker(text, listOf("body:", "body=", "message:", "संदेश:")) ?: field(text, "body")
         if (to == null || subject.isNullOrBlank() || body.isNullOrBlank()) return null
         val capability = if (text.contains("gmail", true)) "email.send_gmail" else "email.send_graph"
         return listOf(Draft(capability, "to=$to\nsubject=$subject\nbody=$body", "Provider API accepted the send request and returned success."))
