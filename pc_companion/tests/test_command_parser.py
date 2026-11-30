@@ -10,6 +10,8 @@ class AndroidCommandParserTests(unittest.TestCase):
         self.assertEqual(parse_android_command("open Settings"), {"kind": "open_app", "appName": "Settings"})
         self.assertEqual(parse_android_command("type नमस्ते"), {"kind": "type", "text": "नमस्ते"})
         self.assertEqual(parse_android_command("read screen"), {"kind": "ocr"})
+        self.assertEqual(parse_android_command("read page"), {"kind": "browser_read"})
+        self.assertEqual(parse_android_command("वेबपेज पढ़ो"), {"kind": "browser_read"})
         self.assertEqual(parse_android_command("स्क्रीन पढ़ो"), {"kind": "ocr"})
         self.assertEqual(parse_android_command("स्क्रीन पर क्या लिखा है"), {"kind": "ocr"})
         self.assertEqual(parse_android_command("  ＨＯＭＥ  "), {"kind": "home"})
