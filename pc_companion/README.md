@@ -33,6 +33,16 @@ The PC device token is stored in Windows Credential Manager only after the relay
 - PyAutoGUI's top-left fail-safe is enabled.
 - File transfer is bidirectional: use **Send File to Phone** on Windows or **CHOOSE FILE & SEND** on Android. The receiving device must approve the transfer and choose its save location; chunks are E2E encrypted and the final file is SHA-256 verified. The Android transfer screen stores chunk checkpoints and offers Resume / Retry after reconnect.\n- The companion does not capture microphone audio, read files, or silently send messages.
 
+## Android voice control for websites and Windows documents
+
+The Android Device Center can route Hindi/English PC commands through the paired, mutually verified encrypted companion link:
+- `GitHub kholo`, `open Vercel`, or `website workspace खोलो` opens the visible General Website Workspace at the selected public HTTPS site.
+- `पेज पढ़ो` / `read current page` returns a bounded, redacted summary of the current visible page (title, headings, text, safe links and visible controls). It does not read passwords, OTPs, cookies, browser storage, hidden content or form values.
+- `list files in Downloads` lists one approved workspace folder; `read document Documents/notes.txt` reads supported text formats; `create document Documents/new.txt content ...` creates a new small text document.
+- These actions run as sequential, individually approved PC actions and their authenticated results return to Android. A missing/uncertain result stops the workflow; it is not automatically replayed.
+
+The generic browser agent is currently a guarded website workspace, not an unrestricted GitHub/Vercel API operator. It can inspect visible page content and click one exact unique non-sensitive button/link after local confirmation. It does not yet create GitHub issues/branches/PRs, edit repository files, change Vercel settings, or deploy. Windows document actions are limited to Documents, Downloads and Desktop; only TXT, Markdown, CSV, JSON, LOG and INI are supported for reading/creation. Existing files cannot be overwritten or deleted. A user must sign in manually in Edge.
+
 ## General website workspace
 
 The Windows companion also provides a visible **General Website Workspace** for public HTTPS sites such as GitHub, Vercel and other dashboards. Open it from the companion window, navigate to the site, and sign in manually in Microsoft Edge. **Read current page** extracts visible page text, headings, safe links and visible control labels; it does not read form values, passwords, OTPs, cookies, hidden content or browser storage. **Click exact button/link** requires one unique exact visible label and a separate local confirmation. Sensitive and high-impact labels (including payment, delete, publish, deploy and merge) are blocked in this generic click flow. Re-read the page after an action; a click is not proof that a server-side change succeeded. The browser profile is local under the current Windows user's AppData. This general workspace is currently read/inspect plus guarded exact click; it does not yet provide unrestricted website form editing, repository operations, deployment or merge automation.
