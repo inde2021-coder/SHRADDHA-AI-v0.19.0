@@ -5,7 +5,7 @@ submits forms, reads input values, accesses cookies, or extracts credentials.
 """
 import re
 import ipaddress
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qsl, unquote_plus, unquote
 
 _SECRET = re.compile(
     r"(?i)password|passcode|otp|one[- ]time|verification|security code|"
@@ -31,10 +31,10 @@ def validate_page_url(url):
         "authorization", "session", "sessionid", "signature", "sig"
     }
     if any(key.casefold() in sensitive_query_keys
-           for key, _value in __import__("urllib.parse", fromlist=["parse_qsl"]).parse_qsl(parsed.query, keep_blank_values=True)):
+           for key, _value in parse_qsl(parsed.query, keep_blank_values=True)):
         raise ValueError("Credential/session URL parameters cannot be inspected.")
-    decoded_query = __import__("urllib.parse", fromlist=["unquote_plus"]).unquote_plus(parsed.query)
-    decoded_fragment = __import__("urllib.parse", fromlist=["unquote"]).unquote(parsed.fragment)
+    decoded_query = unquote_plus(parsed.query)
+    decoded_fragment = unquote(parsed.fragment)
     if _SECRET.search(decoded_query) or _TOKEN.search(decoded_query) or _SECRET.search(decoded_fragment) or _TOKEN.search(decoded_fragment):
         raise ValueError("Credential-like URL values cannot be inspected.")
     try:
