@@ -46,7 +46,10 @@ def _tail_field(instruction: str, name: str) -> str:
 
 def _oauth_access_token(service: str, token_url: str) -> str:
     import time
-    import keyring
+    try:
+        import keyring
+    except ImportError as exc:
+        raise CapabilityNotConfigured("Install keyring to use account integrations: pip install keyring") from exc
 
     access = keyring.get_password(service, "access_token") or ""
     refresh = keyring.get_password(service, "refresh_token") or ""
