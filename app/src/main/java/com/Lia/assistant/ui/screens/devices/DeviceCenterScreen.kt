@@ -106,6 +106,7 @@ fun DeviceCenterScreen(navController: NavController) {
     var activeBrainWorkflowId by remember { mutableStateOf("") }
     var activeBrainWorkflowPeerId by remember { mutableStateOf("") }
     var workflowProgress by remember { mutableStateOf("अभी कोई Windows workflow snapshot उपलब्ध नहीं है।") }
+    var workflowStatus by remember { mutableStateOf("") }
     var workflowPendingApprovalIds by remember { mutableStateOf(emptyList<String>()) }
     var workflowReviewStepIds by remember { mutableStateOf(emptyList<String>()) }
     var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
@@ -181,6 +182,7 @@ fun DeviceCenterScreen(navController: NavController) {
                         activeBrainWorkflowId = message.optString("workflowId").take(80)
                         activeBrainWorkflowPeerId = message.optString("fromDeviceId").take(80)
                         message.optJSONObject("workflowSnapshot")?.let { snapshot ->
+                            workflowStatus = snapshot.optString("status")
                             val ready = snapshot.optJSONObject("ready_step")?.optString("id").orEmpty()
                             workflowPendingApprovalIds = snapshot.optJSONArray("pending_approval")?.let { array ->
                                 (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
@@ -199,6 +201,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     }
                     "brain_workflow_control_response" -> {
                         message.optJSONObject("result")?.let { snapshot ->
+                            workflowStatus = snapshot.optString("status", message.optString("status"))
                             val ready = snapshot.optJSONObject("ready_step")?.optString("id").orEmpty()
                             workflowPendingApprovalIds = snapshot.optJSONArray("pending_approval")?.let { array ->
                                 (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
@@ -519,6 +522,15 @@ fun DeviceCenterScreen(navController: NavController) {
                     Text(workflowProgress, color = colors.textSecondary, fontSize = 10.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         NovaButton(
+                            text = "Inspect",
+                            onClick = {
+                                val sent = DeviceLinkManager.sendIndependentBrainControl(peer.id, activeBrainWorkflowId, "INSPECT")
+                                status = if (sent) "Windows workflow का ताज़ा status माँगा गया।" else "Inspect request नहीं भेजी गई।"
+                            },
+                            enabled = connected && peer.online && peerTrusted,
+                            modifier = Modifier.weight(1f)
+                        )
+                        NovaButton(
                             text = "Approve",
                             onClick = {
                                 val sent = DeviceLinkManager.sendIndependentBrainControl(
@@ -578,7 +590,8 @@ fun DeviceCenterScreen(navController: NavController) {
                                     )
                                     status = if (sent) "Windows पर reviewed workflow resume अनुरोध भेजा गया।" else "Resume request नहीं भेजी गई।"
                                 },
-                                enabled = connected && peer.online && peerTrusted,
+                                enabled = connected && peer.online && peerTrusted &&
+                                    workflowStatus == "NEEDS_REVIEW" && workflowReviewStepIds.isEmpty(),
                                 modifier = Modifier.weight(1f)
                             )
                         }
