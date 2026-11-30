@@ -87,7 +87,8 @@ object RemoteActionRequestPolicy {
                     "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
                     "authorization", "session", "sessionid", "signature", "sig"
                 )
-                val queryKeys = uri.rawQuery.orEmpty().split("&").filter { it.isNotBlank() }
+                val queryKeys = (uri.rawQuery.orEmpty() + "&" + uri.rawFragment.orEmpty())
+                    .split("&").filter { it.isNotBlank() }
                     .map { part ->
                         runCatching {
                             URLDecoder.decode(part.substringBefore("="), StandardCharsets.UTF_8.name())
