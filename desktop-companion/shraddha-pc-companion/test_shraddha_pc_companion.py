@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, list_safe_files, read_safe_text_file, write_safe_text_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame
+from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, list_safe_files, read_safe_text_file, write_safe_text_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary
 
 
 class RemoteInputWindowSafetyTests(unittest.TestCase):
@@ -15,6 +15,20 @@ class RemoteInputWindowSafetyTests(unittest.TestCase):
         self.assertFalse(active_window_allows_remote_input("बँक पेमेंट"))
         self.assertTrue(active_window_allows_remote_input("Notepad"))
         self.assertTrue(active_window_allows_remote_input("Chrome - documentation"))
+
+    def test_remote_action_approval_summary_shows_details_and_redacts_secrets(self):
+        typed = remote_action_approval_summary({"kind": "type", "text": "Enter OTP: 123456"})
+        self.assertIn("Action: type", typed)
+        self.assertIn("Text to type", typed)
+        self.assertNotIn("123456", typed)
+        self.assertIn("संवेदनशील OCR", typed)
+
+        write = remote_action_approval_summary({
+            "kind": "file_write", "path": "notes.txt", "content": "UPI PIN 4321", "overwrite": True
+        })
+        self.assertIn("notes.txt", write)
+        self.assertIn("overwrite=True", write)
+        self.assertNotIn("4321", write)
 
 
 class DeviceE2ECryptoTests(unittest.TestCase):
