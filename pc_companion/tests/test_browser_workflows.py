@@ -63,6 +63,17 @@ class BrowserWorkflowPlanTests(unittest.TestCase):
                     "steps": [{"op": "navigate", "url": "https://example.com"}, {"op": "extract", "label": label}],
                 })
 
+    def test_browser_plan_rejects_forward_step_references(self):
+        with self.assertRaises(ValueError):
+            validate_browser_plan({
+                "hosts": ["example.com"],
+                "steps": [
+                    {"op": "navigate", "url": "https://example.com"},
+                    {"op": "fill", "label": "Search query", "value": "@step:3"},
+                    {"op": "extract", "label": "Reference"},
+                ],
+            })
+
     def test_rejects_sensitive_fields_and_control_text(self):
         for label in ("Password", "OTP code", "UPI PIN", "CAPTCHA", "सत्यापन कोड"):
             plan = {"hosts": ["example.com"], "steps": [{"op": "navigate", "url": "https://example.com"}, {"op": "fill", "label": label, "value": "123456"}]}
@@ -185,7 +196,7 @@ class BrowserWorkflowExecutionTests(unittest.TestCase):
                     {"op": "navigate", "url": "https://example.com/start"},
                     {"op": "inspect"},
                     {"op": "extract", "label": "Reference"},
-                    {"op": "fill", "label": "Search query", "value": "reviewed"},
+                    {"op": "fill", "label": "Search query", "value": "@step:3"},
                     {"op": "click", "text": "Search"},
                 ],
             }
@@ -193,6 +204,7 @@ class BrowserWorkflowExecutionTests(unittest.TestCase):
             self.assertEqual(result.status, "completed")
             self.assertEqual(result.next_step, 5)
             self.assertEqual(result.outputs["step_3"], "Extracted value")
+            self.assertEqual(runner._page.label.filled, "Extracted value")
             self.assertEqual(len(approvals), 2)
             self.assertEqual(journal.load(), result)
             self.assertEqual(
