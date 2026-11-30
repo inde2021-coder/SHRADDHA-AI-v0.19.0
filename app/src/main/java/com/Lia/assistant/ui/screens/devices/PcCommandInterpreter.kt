@@ -138,6 +138,8 @@ object PcCommandInterpreter {
                 val url = if (name.startsWith("github")) "https://github.com" else "https://vercel.com/dashboard"
                 JSONObject().put("kind", "browser_workspace").put("url", url)
             }
+            lower in setOf("vercel dashboard खोलो", "vercel projects खोलो", "open vercel dashboard", "open vercel projects", "vercel deployment dashboard खोलो") ->
+                JSONObject().put("kind", "browser_workspace").put("url", "https://vercel.com/dashboard")
             lower in setOf("github repo खोलो", "github repository खोलो", "repository खोलो", "repo खोलो", "open my github repo", "open shraddha ai repository") ->
                 JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0")
             lower in setOf("github issues खोलो", "issues खोलो", "open github issues") ->
