@@ -34,14 +34,16 @@ class BrowserWorkflowWindow:
         ttk.Label(root, text="MULTI-SITE BROWSER WORKFLOW", font=("Segoe UI", 14, "bold")).pack(anchor="w")
         ttk.Label(
             root,
-            text="Visible Edge session • exact-label actions • no scripts • local approval before each click/fill",
+            text="Visible Edge session • exact-label actions • no scripts • local approval before each click/fill/dropdown change",
             wraplength=840,
         ).pack(anchor="w", pady=(4, 8))
         summary = {
             "approved_hosts": self.plan["hosts"],
             "ordered_steps": [
                 {"step": i + 1, "operation": item["op"],
-                 "target": item.get("url", item.get("label", item.get("text", "")))}
+                 "target": (f"{item['label']} → {item['option']}" if item["op"] == "select"
+                            else item.get("url", item.get("label", item.get("text", "")))),
+                 **({"timeout_ms": item["timeout_ms"]} if item["op"] == "wait_for" else {})}
                 for i, item in enumerate(self.plan["steps"])
             ],
         }
@@ -66,7 +68,7 @@ class BrowserWorkflowWindow:
         if not messagebox.askyesno(
             "Confirm browser workflow",
             "Start the visible browser workflow with the exact hosts and steps shown? "
-            "Every click and form fill will ask for a separate local approval. "
+            "Every click, form fill and dropdown change will ask for a separate local approval. "
             "Passwords, OTPs, CAPTCHA and payment secrets are not supported.",
             parent=self.window,
         ):
