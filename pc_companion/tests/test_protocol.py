@@ -368,7 +368,7 @@ class GenericBrowserWorkflowProtocolTests(unittest.TestCase):
         invalid_plans = [
             {"hosts": ["example.com"], "steps": [{"op": "script", "code": "alert(1)"}]},
             {"hosts": ["example.com"], "steps": [{"op": "navigate", "url": "https://evil.example"}]},
-            {"hosts": ["example.com"], "steps": [{"op": "fill", "label": "Password", "value": "secret"}]},
+            {"hosts": ["example.com"], "steps": [{"op": "navigate", "url": "https://example.com"}, {"op": "fill", "label": "Password", "value": "secret"}]},
         ]
         for plan in invalid_plans:
             with self.subTest(plan=plan):
