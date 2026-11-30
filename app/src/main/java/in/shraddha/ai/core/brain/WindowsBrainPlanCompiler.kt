@@ -109,8 +109,15 @@ object WindowsBrainPlanCompiler {
             !listOf("do not comment", "don't comment", "कमेंट मत", "मत कमेंट").any(lower::contains)) {
             val media = field(text, "media_id") ?: Regex("(?:media[_ ]?id|मीडिया आईडी)[:= ]+([0-9]{5,40})", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)
             val comment = afterMarker(text, listOf("text:", "text=", "comment:", "comment=", "कमेंट:")) ?: field(text, "text")
-            if (media == null || comment.isNullOrBlank()) return null
-            drafts += Draft("instagram.comment_on_media", "media_id=$media\ntext=$comment", "Instagram comment ID returned by official Graph API.")
+            if (comment.isNullOrBlank()) return null
+            if (media != null) {
+                drafts += Draft("instagram.comment_on_media", "media_id=$media\ntext=$comment", "Instagram comment ID returned by official Graph API.")
+            } else {
+                val postUrl = field(text, "post_url") ?: field(text, "url") ?:
+                    Regex("https://(?:www\\.)?instagram\\.com/(?:p|reel)/[A-Za-z0-9_-]+/?", RegexOption.IGNORE_CASE).find(text)?.value
+                    ?: return null
+                drafts += Draft("instagram.comment_on_owned_url", "url=$postUrl\ntext=$comment", "Instagram Graph API comment ID returned for media owned by the connected account.")
+            }
         }
         val storyShare = lower.contains("share") && (lower.contains("story") || lower.contains("स्टोरी"))
         if ((storyShare || lower.contains("publish") || lower.contains("पोस्ट करो" ) || field(text, "image_url") != null) &&
