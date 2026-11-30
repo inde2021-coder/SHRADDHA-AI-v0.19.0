@@ -99,7 +99,7 @@ class MainBrain(
                     ).trim().ifBlank { answer }
                     val finalReview = IndependentSelfCorrectionEngine.review(analysis, revised)
                     if (finalReview.status == IndependentReviewStatus.CLEAR) revised
-                    else revised + "\\n\\nIndependent local self-correction remains unresolved: " + finalReview.correctionInstruction
+                    else revised + System.lineSeparator() + System.lineSeparator() + "Independent local self-correction remains unresolved: " + finalReview.correctionInstruction
                 }
             }
         }
