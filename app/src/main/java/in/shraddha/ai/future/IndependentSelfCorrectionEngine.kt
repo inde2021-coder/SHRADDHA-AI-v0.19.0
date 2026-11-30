@@ -37,8 +37,16 @@ object IndependentSelfCorrectionEngine {
                 "The answer claims tests/builds passed without fresh test-run evidence."
             }
         }
+        val consequentialIntent = analysis.intent in setOf(
+            IndependentIntent.FINANCE,
+            IndependentIntent.DESTRUCTIVE_CHANGE,
+            IndependentIntent.COMMUNICATION,
+            IndependentIntent.DEVICE_CONTROL,
+            IndependentIntent.BROWSER,
+            IndependentIntent.FILES
+        )
         if ((analysis.decision == IndependentDecision.REQUIRE_APPROVAL ||
-                analysis.risk.ordinal >= IndependentRisk.HIGH.ordinal) &&
+                analysis.risk.ordinal >= IndependentRisk.HIGH.ordinal || consequentialIntent) &&
             sideEffectClaim.containsMatchIn(answer) && !hasFreshExternalEvidence) {
             issues += "The answer claims a consequential external action without fresh target-side evidence."
         }
