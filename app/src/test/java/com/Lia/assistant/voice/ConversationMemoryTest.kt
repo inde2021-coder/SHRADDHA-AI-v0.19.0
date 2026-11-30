@@ -52,6 +52,7 @@ class ConversationMemoryTest {
         ConversationMemory.clear()
         ConversationMemory.recordTurn(MemoryRole.USER, "बँक खाते 123456789012")
         ConversationMemory.recordTurn(MemoryRole.USER, "पेमेंट PIN 1234")
+        ConversationMemory.recordTurn(MemoryRole.USER, "My API key is private")
         ConversationMemory.recordTurn(MemoryRole.USER, "ordinary meeting note")
         assertEquals(1, ConversationMemory.size())
         assertTrue(ConversationMemory.recap()!!.contains("ordinary meeting note"))
