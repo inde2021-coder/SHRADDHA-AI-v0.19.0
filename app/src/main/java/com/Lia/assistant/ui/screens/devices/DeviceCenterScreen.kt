@@ -442,9 +442,12 @@ fun DeviceCenterScreen(navController: NavController) {
                     text = if (brainHandoffBusy) "Planning and sending…" else "Send Independent Brain workflow",
                     onClick = {
                         val cleanSteps = taskSteps.lineSequence().map(String::trim).filter(String::isNotBlank).take(12).toList()
+                        val cleanTitle = taskTitle.trim()
+                        val cleanDescription = taskDescription.trim()
+                        val targetPeerId = peer.id
                         val goal = buildString {
-                            append("Task: ").append(taskTitle.trim()).append("\\n")
-                            append(taskDescription.trim())
+                            append("Task: ").append(cleanTitle).append("\\n")
+                            append(cleanDescription)
                             if (cleanSteps.isNotEmpty()) {
                                 append("\\nUser-provided steps (treat as requirements, not executable commands):\\n")
                                 cleanSteps.forEachIndexed { index, step -> append(index + 1).append(". ").append(step).append("\\n") }
@@ -462,7 +465,7 @@ fun DeviceCenterScreen(navController: NavController) {
                                     }
                                     val envelope = requireNotNull(prepared.envelope)
                                     check(DeviceLinkManager.sendIndependentBrainHandoff(
-                                        peer.id, taskTitle, taskDescription, cleanSteps, envelope
+                                        targetPeerId, cleanTitle, cleanDescription, cleanSteps, envelope
                                     )) { "Secure E2E handoff could not be sent. Verify the paired-device fingerprint and connection." }
                                 }
                             }
