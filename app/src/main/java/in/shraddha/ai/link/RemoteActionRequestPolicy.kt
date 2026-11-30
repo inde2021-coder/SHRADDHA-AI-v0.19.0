@@ -2,6 +2,9 @@ package `in`.shraddha.ai.link
 
 import java.text.Normalizer
 import java.util.Locale
+import java.net.URI
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 
 /**
  * Strict Android-side allowlist for actions received from a paired Windows device.
@@ -71,11 +74,28 @@ object RemoteActionRequestPolicy {
                     safeText(value, 2000, rejectSensitive = true)
             }
             "browser_workspace" -> {
-                val url = action["url"] as? String ?: return false
-                url.length <= 1500 && url.startsWith("https://") &&
-                    !url.contains("@") && !url.contains(" ") &&
-                    !url.substringAfter("https://").substringBefore("/").endsWith(".local") &&
-                    !url.substringAfter("https://").substringBefore("/").endsWith(".internal")
+                val raw = action["url"] as? String ?: return false
+                if (raw.length !in 1..1500 || raw.any { it.isWhitespace() }) return false
+                val uri = runCatching { URI(raw) }.getOrNull() ?: return false
+                val host = uri.host?.lowercase(Locale.ROOT) ?: return false
+                if (!uri.scheme.equals("https", true) || uri.userInfo != null ||
+                    uri.port !in listOf(-1, 443) || host == "localhost" ||
+                    host.endsWith(".local") || host.endsWith(".internal") ||
+                    host.matches(Regex("\\d{1,3}(?:\\.\\d{1,3}){3}")) || host.contains(":")) return false
+                val sensitiveKeys = setOf(
+                    "token", "access_token", "refresh_token", "id_token", "api_key", "apikey",
+                    "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
+                    "authorization", "session", "sessionid", "signature", "sig"
+                )
+                val queryKeys = uri.rawQuery.orEmpty().split("&").filter { it.isNotBlank() }
+                    .map { part ->
+                        runCatching {
+                            URLDecoder.decode(part.substringBefore("="), StandardCharsets.UTF_8.name())
+                                .lowercase(Locale.ROOT)
+                        }.getOrDefault("")
+                    }
+                queryKeys.none { it in sensitiveKeys } &&
+                    !containsSensitiveText(uri.toString())
             }
             "open_app" -> {
                 val name = action["appName"] as? String
