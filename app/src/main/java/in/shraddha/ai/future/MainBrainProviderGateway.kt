@@ -196,6 +196,14 @@ object MainBrainProviderGateway {
         return directResult
     }
 
+    internal fun isCurrentProviderSelected(
+        currentProvider: String,
+        selectedProviders: List<String>
+    ): Boolean {
+        val selected = selectedProviders.map { it.trim().uppercase() }.filter { it in supportedProviders }.toSet()
+        return currentProvider.trim().uppercase() in selected
+    }
+
     internal fun orderFreeProviderCandidates(
         requestedProvider: String,
         eligibleFreeProviders: List<String>
@@ -227,7 +235,7 @@ object MainBrainProviderGateway {
         ).trim().uppercase()
         // Keep Settings' promise consistent across Chat and Agent Council: failover stays
         // completely disabled unless the app's current provider is in the verified allow-list.
-        if (currentProvider !in selected) return emptyList()
+        if (!isCurrentProviderSelected(currentProvider, selected.toList())) return emptyList()
         val configured = runCatching { configuredProviders(context).toSet() }.getOrDefault(emptySet())
         return providerOrder.filter { it in selected && it in configured }
     }
