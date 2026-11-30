@@ -91,3 +91,20 @@ The Windows GitHub Actions workflow builds and publishes the EXE as a separate a
 
 
 CI verification is run on the work branch for the companion's protocol/action unit tests and Windows executable packaging; this does not replace paired physical-device testing.
+
+
+## Universal Website Reader (read-only)
+
+The optional universal reader opens a visible Chromium browser for GitHub, Vercel and other public HTTPS websites. The account owner signs in manually in that browser. It can extract bounded page text, headings, visible links, visible buttons and HTML table rows for review. It does not click controls, submit forms, change repositories, create/edit PRs, trigger deployments, download files, or execute website actions.
+
+Install the companion dependencies and Chromium once:
+
+```powershell
+py -3.12 -m pip install -r pc_companion/requirements.txt
+py -3.12 -m playwright install chromium
+py -3.12 -m pc_companion.universal_website_reader_ui
+```
+
+Paste a public HTTPS URL such as `https://github.com` or `https://vercel.com`, sign in yourself if required, then choose **पेज पढ़ें**. Browser profile data remains under the current Windows user's local AppData. The reader does not collect form input values, cookies or browser storage. Local/private-network addresses, non-HTTPS URLs, custom ports and credentials embedded in URLs are blocked; each browser request is checked again to reduce redirect-based access to private hosts. Page output is bounded and common token patterns and email addresses are redacted. Redaction is defensive, not a guarantee that every sensitive value can be detected.
+
+This is a read-only first phase. A separate permission-gated action workflow is required before any GitHub write, Vercel deployment, file upload, form submission or other external mutation can be performed.
