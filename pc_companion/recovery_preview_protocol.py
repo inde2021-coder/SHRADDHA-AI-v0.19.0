@@ -10,7 +10,7 @@ def safe_recovery_preview(item, prepared):
     recovery_id = prepared.get("recovery_id")
     completed = prepared.get("completed_steps")
     total = prepared.get("total_steps", item.get("total_steps", 0))
-    if not isinstance(recovery_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", recovery_id):
+    if not isinstance(recovery_id, str) or not re.fullmatch(r"[a-f0-9]{64}", recovery_id):
         raise ValueError("Invalid recovery identifier.")
     if type(completed) is not int or type(total) is not int or not 0 <= completed <= total <= 30:
         raise ValueError("Invalid recovery step counts.")
