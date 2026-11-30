@@ -160,6 +160,44 @@ class GeneralBrowserWindow:
         except Exception as exc:
             messagebox.showerror("Website action blocked/failed", str(exc)[:500], parent=self.window)
 
+    def fill_exact_text_field(self, label, value):
+        """Fill one exact visible, non-sensitive text field; never submit the form."""
+        if self.page is None:
+            raise RuntimeError("Open a website first.")
+        if not isinstance(label, str) or not is_safe_click_label(label):
+            raise ValueError("Sensitive or high-impact field labels are blocked.")
+        if not isinstance(value, str) or not value.strip() or len(value) > 2000:
+            raise ValueError("Field text must contain 1-2000 characters.")
+        from .web_page_reader import _SECRET, _TOKEN
+        if _SECRET.search(value) or _TOKEN.search(value):
+            raise ValueError("Credential-like text cannot be entered through the browser workspace.")
+        matches = self.page.get_by_label(label, exact=True)
+        count = matches.count()
+        if count != 1:
+            raise RuntimeError("The exact accessible label must match exactly one field.")
+        field = matches.first
+        if not field.is_visible() or not field.is_enabled():
+            raise RuntimeError("The requested field is hidden or disabled.")
+        metadata = field.evaluate("""el => ({
+          tag: el.tagName.toLowerCase(),
+          type: (el.getAttribute('type') || 'text').toLowerCase(),
+          readOnly: !!el.readOnly,
+          disabled: !!el.disabled
+        })""")
+        if (metadata["tag"] not in {"input", "textarea"} or
+                metadata["type"] not in {"text", "search", "email", "url"} or
+                metadata["readOnly"] or metadata["disabled"]):
+            raise RuntimeError("Only visible editable text/search/email/url fields and textareas are supported.")
+        if not messagebox.askyesno(
+            "Confirm field entry",
+            f"Fill this exact field?\n\n{label}\n\n{value[:500]}\n\nThe form will NOT be submitted.",
+            parent=self.window
+        ):
+            return "Field entry cancelled by the PC user."
+        field.fill(value, timeout=10000)
+        self._show(f"Filled the exact field labelled: {label}\nThe form was not submitted. Review it and submit manually if intended.")
+        return f"Filled field '{label}'. Form submission was not performed."
+
     def close_browser(self):
         if self.context is not None:
             self.context.close()
