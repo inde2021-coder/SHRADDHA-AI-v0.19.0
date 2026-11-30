@@ -115,4 +115,46 @@ class PcCommandInterpreterTest {
         assertEquals("profile", PcCommandInterpreter.parse("open AKKPS Profile").getOrThrow().getString("module"))
         assertEquals("data sync", PcCommandInterpreter.parse("open AKKPS Data Sync").getOrThrow().getString("module"))
     }
+
+    @Test fun parsesOfficeWorkflowAndPreservesPlanJson() {
+        val plan = """[{"op":"docx_create","destination":"Documents/report.docx","title":"Report","paragraphs":["Summary"]}]"""
+        val parsed = PcCommandInterpreter.parse("office workflow $plan").getOrThrow()
+        assertEquals("office_workflow", parsed.getString("kind"))
+        assertEquals(plan, parsed.getString("plan_json"))
+    }
+
+    @Test fun rejectsInvalidOfficeWorkflowOperationsAndCredentialFields() {
+        assertFalse(PcCommandInterpreter.parse("office workflow [{\"op\":\"run_shell\"}]").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("office workflow [{\"op\":\"docx_create\",\"token\":\"secret\"}]").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("office workflow [{\"op\":\"xlsx_create\",\"metadata\":{\"api_key\":\"secret\"}}]").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("office workflow []").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("office workflow {bad json}").isSuccess)
+    }
+
+    @Test fun parsesGitHubAndVercelWebsiteRequestsWithoutCredentials() {
+        val github = PcCommandInterpreter.parse(
+            """website request {"provider":"github","action":"create_issue","repo":"owner/repo","payload":{"title":"Bug","body":"Details"}}"""
+        ).getOrThrow()
+        assertEquals("website_operator", github.getString("kind"))
+        assertTrue(github.getString("request_json").contains("\"create_issue\""))
+
+        val vercel = PcCommandInterpreter.parse(
+            """website request {"provider":"vercel","action":"deploy","project_id":"prj_123","repo_id":"12345","ref":"main","target":"preview"}"""
+        ).getOrThrow()
+        assertEquals("website_operator", vercel.getString("kind"))
+        assertTrue(vercel.getString("request_json").contains("\"preview\""))
+    }
+
+    @Test fun rejectsUnsupportedWebsiteProvidersAndEmbeddedSecrets() {
+        assertFalse(PcCommandInterpreter.parse(
+            """website request {"provider":"instagram","action":"like"}"""
+        ).isSuccess)
+        assertFalse(PcCommandInterpreter.parse(
+            """website request {"provider":"github","action":"create_issue","repo":"owner/repo","token":"do-not-send"}"""
+        ).isSuccess)
+        assertFalse(PcCommandInterpreter.parse(
+            """website request {"provider":"vercel","action":"deploy","project_id":"p","repo_id":"123","ref":"main","api_key":"hidden"}"""
+        ).isSuccess)
+    }
+
 }
