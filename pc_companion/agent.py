@@ -2074,8 +2074,8 @@ class PcCompanionApp:
                             "revision": int(outcome.revision),
                             "next_step": int(outcome.next_step),
                             "outputs": {
-                                str(key)[:16]: str(value)[:1200]
-                                for key, value in list(outcome.outputs.items())[:50]
+                                str(key)[:16]: str(value)[:700]
+                                for key, value in list(outcome.outputs.items())[-10:]
                             },
                         }
                     else:
