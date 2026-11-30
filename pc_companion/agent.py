@@ -1420,6 +1420,79 @@ class PcCompanionApp:
             envelope["actionKind"] = action_kind
         return self._send_json(envelope)
 
+    def _office_result_outbox_path(self):
+        return CONFIG_PATH.parent / "office-result-outbox.json"
+
+    def _persist_office_result_outbox(self, items):
+        if len(items) > 100:
+            raise ValueError("Office result outbox is full; pending results were not discarded.")
+        path = self._office_result_outbox_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
+        encoded = json.dumps(items, ensure_ascii=False, separators=(",", ":"))
+        if len(encoded.encode("utf-8")) > 256 * 1024:
+            raise ValueError("Office result outbox exceeded its size limit.")
+        temporary.write_text(encoded, encoding="utf-8")
+        os.replace(temporary, path)
+
+    def _queue_office_result(self, peer_id, action_id, payload):
+        if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", str(peer_id)) or not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", str(action_id)):
+            return False
+        try:
+            path = self._office_result_outbox_path()
+            items = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+            if not isinstance(items, list):
+                raise ValueError("Office result outbox format is invalid.")
+            clean_payload = {
+                "ok": bool(payload.get("ok")),
+                "result": str(payload.get("result", ""))[:12500],
+            }
+            item = {"peer_id": peer_id, "action_id": action_id, "action_kind": "office_workflow", "payload": clean_payload}
+            key = (peer_id, action_id)
+            items = [entry for entry in items if not (isinstance(entry, dict) and (entry.get("peer_id"), entry.get("action_id")) == key)]
+            items.append(item)
+            self._persist_office_result_outbox(items)
+            return True
+        except Exception as exc:
+            self.events.put(("status", "Office result could not be queued safely: " + str(exc)[:120]))
+            return False
+
+    def _send_or_queue_office_result(self, peer_id, action_id, payload):
+        if self._send_e2e_message(peer_id, "remote_action_result", payload, action_id, "office_workflow"):
+            return True
+        return self._queue_office_result(peer_id, action_id, payload)
+
+    def _flush_office_result_outbox(self, peer_id=None):
+        path = self._office_result_outbox_path()
+        if not path.exists():
+            return
+        try:
+            items = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(items, list):
+                raise ValueError("Office result outbox format is invalid.")
+            remaining = []
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                target = item.get("peer_id")
+                action_id = item.get("action_id")
+                kind = item.get("action_kind")
+                payload = item.get("payload")
+                if (not isinstance(target, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", target) or
+                        not isinstance(action_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) or
+                        kind != "office_workflow" or not isinstance(payload, dict) or
+                        not isinstance(payload.get("result"), str) or len(payload["result"]) > 12500 or
+                        not isinstance(payload.get("ok"), bool)):
+                    continue
+                if peer_id and target != peer_id:
+                    remaining.append(item)
+                    continue
+                if not self._send_e2e_message(target, "remote_action_result", payload, action_id, kind):
+                    remaining.append(item)
+            self._persist_office_result_outbox(remaining)
+        except Exception as exc:
+            self.events.put(("status", "Office result retry paused: " + str(exc)[:120]))
+
     def _invoke_on_ui_thread(self, callback, timeout_seconds=180):
         """Run browser/Tk work on the thread that created the Tk root and Playwright session."""
         if threading.get_ident() == self.ui_thread_id:
@@ -1483,8 +1556,6 @@ class PcCompanionApp:
                         "recovery_id": str(outcome.get("recovery_id", ""))[:64],
                         "message": str(outcome.get("message", ""))[:900],
                     }
-                    if status == "completed":
-                        summary["results"] = outcome.get("results", [])[:30]
                     if status == "interrupted":
                         summary["error"] = str(outcome.get("error", ""))[:900]
                     payload_text = json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
@@ -1492,10 +1563,9 @@ class PcCompanionApp:
                         summary.pop("results", None)
                         summary["message"] = "Workflow completed; detailed per-step output is available in the Windows Office window."
                         payload_text = json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
-                    sent = self._send_e2e_message(
-                        peer_id, "remote_action_result",
-                        {"ok": status == "completed", "result": payload_text},
-                        action_id, action_kind
+                    sent = self._send_or_queue_office_result(
+                        peer_id, action_id,
+                        {"ok": status == "completed", "result": payload_text}
                     )
                     self.root.after(0, lambda: self.status_var.set(
                         "Final Office result sent securely to Android." if sent else
