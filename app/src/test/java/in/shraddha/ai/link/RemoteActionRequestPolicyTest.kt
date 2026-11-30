@@ -44,10 +44,22 @@ class RemoteActionRequestPolicyTest {
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_fill", "label" to "Title", "value" to "x".repeat(2001))))
     }
 
-    @Test fun acceptsOnlyHttpsBrowserWorkspaceTargets() {
+    @Test fun acceptsOnlyPublicCredentialFreeHttpsBrowserWorkspaceTargets() {
         assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_workspace", "url" to "https://github.com")))
-        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_workspace", "url" to "http://github.com")))
-        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_workspace", "url" to "https://user@github.com")))
+        for (url in listOf(
+            "http://github.com",
+            "https://user@github.com",
+            "https://127.0.0.1",
+            "https://[::1]",
+            "https://localhost",
+            "https://printer.local",
+            "https://example.com/?access_token=secret",
+            "https://example.com/?code=secret",
+            "https://example.com/?session=secret"
+        )) {
+            assertFalse("Should reject unsafe browser URL: $url",
+                RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_workspace", "url" to url)))
+        }
     }
 
     @Test fun rejectsUnsupportedKindsAndUnknownFields() {
