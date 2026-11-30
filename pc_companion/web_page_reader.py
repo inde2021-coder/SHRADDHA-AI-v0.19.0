@@ -25,6 +25,18 @@ def validate_page_url(url):
     host = parsed.hostname.casefold()
     if host in {"localhost"} or host.endswith((".local", ".internal")):
         raise ValueError("Private/local website pages cannot be inspected.")
+    sensitive_query_keys = {
+        "token", "access_token", "refresh_token", "id_token", "api_key", "apikey",
+        "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
+        "authorization", "session", "sessionid", "signature", "sig"
+    }
+    if any(key.casefold() in sensitive_query_keys
+           for key, _value in __import__("urllib.parse", fromlist=["parse_qsl"]).parse_qsl(parsed.query, keep_blank_values=True)):
+        raise ValueError("Credential/session URL parameters cannot be inspected.")
+    decoded_query = __import__("urllib.parse", fromlist=["unquote_plus"]).unquote_plus(parsed.query)
+    decoded_fragment = __import__("urllib.parse", fromlist=["unquote"]).unquote(parsed.fragment)
+    if _SECRET.search(decoded_query) or _TOKEN.search(decoded_query) or _SECRET.search(decoded_fragment) or _TOKEN.search(decoded_fragment):
+        raise ValueError("Credential-like URL values cannot be inspected.")
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
