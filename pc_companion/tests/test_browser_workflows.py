@@ -202,7 +202,6 @@ class BrowserWorkflowExecutionTests(unittest.TestCase):
                 [event for event, _payload in events],
             )
             self.assertEqual(64, len(events[0][1]["run_id"]))
-            self.assertEqual("browser-run", "browser-run")
 
     @patch("pc_companion.browser_workflows._public_https_url", side_effect=lambda url, hosts: url)
     def test_pause_and_resume_starts_at_uncompleted_step(self, _guard):
