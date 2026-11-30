@@ -90,6 +90,19 @@ def _oauth_access_token(service: str, token_url: str) -> str:
     return new_access
 
 
+def _get(url: str, token: str) -> dict:
+    request = urllib.request.Request(
+        url, headers={"Authorization": "Bearer " + token, "Accept": "application/json"}, method="GET"
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            raw = response.read(256_000).decode("utf-8", "replace")
+            return json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as exc:
+        detail = exc.read(4000).decode("utf-8", "replace")
+        raise CapabilityNotConfigured(f"Official account API lookup failed (HTTP {exc.code}): {detail}") from exc
+
+
 def _request(url: str, token: str, payload: dict) -> dict:
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     request = urllib.request.Request(
@@ -197,6 +210,41 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
         return AdapterResult("Instagram Graph API created a comment",
                              f"ig_user_id={user_id}; media_id={media_id}; comment_id={comment_id}", True)
 
+    def instagram_comment_on_owned_url(step: Mapping[str, object]) -> AdapterResult:
+        instruction = str(step.get("instruction", ""))
+        fields = _fields(instruction)
+        post_url = fields.get("url", "")
+        comment = _tail_field(instruction, "text") or fields.get("text", "")
+        parsed = urllib.parse.urlparse(post_url)
+        if (parsed.scheme != "https" or parsed.hostname not in {"instagram.com", "www.instagram.com"} or
+                not re.fullmatch(r"/(?:p|reel)/[A-Za-z0-9_-]+/?", parsed.path) or not comment or len(comment) > 2200):
+            raise ValueError("Instagram URL comment requires one explicit post/reel URL and 1-2,200 character text")
+        user_id = _secret("ShraddhaAI-Instagram", "ig_user_id")
+        token = _secret("ShraddhaAI-Instagram", "access_token")
+        cursor = ""
+        media_id = ""
+        for _ in range(5):
+            query = urllib.parse.urlencode({"fields": "id,permalink", "limit": "100", **({"after": cursor} if cursor else {})})
+            page = _get(f"{graph_root}/{urllib.parse.quote(user_id, safe='')}/media?{query}", token)
+            for item in page.get("data", []):
+                if str(item.get("permalink", "")).rstrip("/") == post_url.rstrip("/"):
+                    media_id = str(item.get("id", ""))
+                    break
+            if media_id:
+                break
+            cursor = str(page.get("paging", {}).get("cursors", {}).get("after", ""))
+            if not cursor:
+                break
+        if not media_id:
+            raise CapabilityNotConfigured("The explicit Instagram URL was not found among media owned by the connected professional account; no comment was sent.")
+        result = _request(f"{graph_root}/{urllib.parse.quote(media_id, safe='')}/comments", token,
+                          {"message": comment})
+        comment_id = result.get("id")
+        if not comment_id:
+            raise RuntimeError("Instagram Graph API did not return a comment ID; inspect the post before retrying")
+        return AdapterResult("Instagram Graph API commented on the connected account's owned media",
+                             f"media_id={media_id}; comment_id={comment_id}; permalink={post_url}", True)
+
     def instagram_publish(step: Mapping[str, object]) -> AdapterResult:
         fields = _fields(str(step.get("instruction", "")))
         image_url, caption = fields.get("image_url", ""), fields.get("caption", "")
@@ -264,6 +312,7 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
     dispatcher.register("whatsapp.send_text", whatsapp_send)
     dispatcher.register("whatsapp.send_template", whatsapp_template)
     dispatcher.register("instagram.comment_on_media", instagram_comment)
+    dispatcher.register("instagram.comment_on_owned_url", instagram_comment_on_owned_url)
     dispatcher.register("instagram.open_post_for_manual_like", instagram_manual_like)
     dispatcher.register("instagram.publish_image", instagram_publish)
     dispatcher.register("email.send_graph", email_send)
