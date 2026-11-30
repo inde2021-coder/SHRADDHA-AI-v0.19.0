@@ -50,6 +50,11 @@ class PcCommandInterpreterTest {
         assertEquals("Submit", PcCommandInterpreter.parse("बटन दबाओ Submit").getOrThrow().getString("text"))
     }
 
+    @Test fun parsesBrowserPageReadCommand() {
+        assertEquals("browser_read", PcCommandInterpreter.parse("पेज पढ़ो").getOrThrow().getString("kind"))
+        assertEquals("browser_read", PcCommandInterpreter.parse("read current page").getOrThrow().getString("kind"))
+    }
+
     @Test fun parsesWindowsWorkspaceListReadAndCreateCommands() {
         val list = PcCommandInterpreter.parse("list files in Downloads").getOrThrow()
         assertEquals("workspace_list", list.getString("kind"))
