@@ -26,7 +26,7 @@ TEXT_EXTENSIONS = {
     ".css", ".ini", ".toml"
 }
 SUPPORTED_OPERATIONS = {
-    "read_text", "read_document", "create_text", "copy_file", "move_file", "rename_file", "make_directory"
+    "read_text", "read_document", "create_document", "create_text", "copy_file", "move_file", "rename_file", "make_directory"
 }
 
 
@@ -86,7 +86,17 @@ class ApprovedWindowsFileWorkflow:
         if operation not in SUPPORTED_OPERATIONS:
             raise ValueError("Unsupported operation. Allowed: " + ", ".join(sorted(SUPPORTED_OPERATIONS)))
         normalized: dict[str, Any] = {"operation": operation}
-        if operation == "create_text":
+        if operation == "create_document":
+            target = self._path(step.get("path", ""))
+            document = step.get("document")
+            if target.suffix.casefold() not in {".pdf", ".docx", ".xlsx"}:
+                raise ValueError("Document creation supports PDF, DOCX and XLSX only.")
+            if not isinstance(document, dict) or len(json.dumps(document, ensure_ascii=False).encode("utf-8")) > MAX_TEXT_BYTES:
+                raise ValueError("Document structure must be a JSON object up to 256 KB.")
+            if target.exists():
+                raise FileExistsError("Overwrite is blocked; choose a new destination filename.")
+            normalized.update(path=step["path"], document=document)
+        elif operation == "create_text":
             target = self._path(step.get("path", ""))
             text = step.get("content")
             if not isinstance(text, str) or len(text.encode("utf-8")) > MAX_TEXT_BYTES:
@@ -139,7 +149,7 @@ class ApprovedWindowsFileWorkflow:
                 source = self._path(step["path"] if operation in {"read_text", "read_document"} else step["source"], must_exist=True)
                 item.update(source=str(source.relative_to(self.root)), source_sha256=_sha256(source),
                             source_size=source.stat().st_size)
-            if operation in {"create_text", "make_directory"}:
+            if operation in {"create_text", "create_document", "make_directory"}:
                 item["destination"] = step["path"]
             elif operation in {"copy_file", "move_file"}:
                 item["destination"] = step["destination"]
@@ -148,6 +158,11 @@ class ApprovedWindowsFileWorkflow:
             if operation == "create_text":
                 item["content_sha256"] = hashlib.sha256(step["content"].encode("utf-8")).hexdigest()
                 item["content_bytes"] = len(step["content"].encode("utf-8"))
+            elif operation == "create_document":
+                encoded = json.dumps(step["document"], ensure_ascii=False, sort_keys=True).encode("utf-8")
+                item["content_sha256"] = hashlib.sha256(encoded).hexdigest()
+                item["content_bytes"] = len(encoded)
+                item["format"] = Path(step["path"]).suffix.upper()
             preview.append(item)
         token = secrets.token_urlsafe(24)
         self._pending[token] = PendingWorkflow(token, normalized, preview, time.monotonic())
@@ -174,7 +189,7 @@ class ApprovedWindowsFileWorkflow:
                 if _sha256(source) != preview["source_sha256"]:
                     raise RuntimeError("A source file changed after preview; workflow stopped. Preview again.")
             destination_value = (
-                step.get("path") if operation in {"create_text", "make_directory"} else
+                step.get("path") if operation in {"create_text", "create_document", "make_directory"} else
                 step.get("destination") if operation in {"copy_file", "move_file"} else
                 step.get("new_path") if operation == "rename_file" else None
             )
@@ -193,6 +208,11 @@ class ApprovedWindowsFileWorkflow:
                 from .document_inspector import inspect_document
                 source = self._path(step["path"], must_exist=True)
                 completed.append({"step": preview["step"], "status": "inspected", "path": step["path"], "document": inspect_document(source)})
+            elif operation == "create_document":
+                from .document_creator import create_document
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                result = create_document(destination, step["document"])
+                completed.append({"step": preview["step"], "status": "created", **result})
             elif operation == "create_text":
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 # Exclusive create guarantees an existing destination is never replaced.
