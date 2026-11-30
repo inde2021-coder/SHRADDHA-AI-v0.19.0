@@ -12,12 +12,13 @@ class PageFactExtractionTests(unittest.TestCase):
             "headings": ["Event details"],
             "links": [{"text": "Register", "url": "https://example.com/register"}],
         }
-        result = extract_page_facts(page, ["price", "date", "contact", "links", "headings"])
+        result = extract_page_facts(page, ["price", "date", "contact", "links", "headings", "summary"])
         self.assertIn("₹1,250", result["extracted"]["price"])
         self.assertIn("30/11/2026", result["extracted"]["date"])
         self.assertIn("info@example.com", result["extracted"]["contact"])
         self.assertEqual(result["extracted"]["links"], page["links"])
         self.assertEqual(result["extracted"]["headings"], page["headings"])
+        self.assertIn("Ticket price", result["extracted"]["summary"])
 
     def test_rejects_unknown_or_unbounded_topics(self):
         with self.assertRaises(ValueError):
