@@ -30,7 +30,7 @@ data class UnifiedCommandIntent(
 object UnifiedCommandIntentRouter {
     private val domainTerms = linkedMapOf(
         UnifiedCommandDomain.AKKPS to listOf("akkps", "farmer", "किसान", "खेत", "plot", "awd"),
-        UnifiedCommandDomain.WHATSAPP to listOf("whatsapp", "व्हाट्सएप"),
+        UnifiedCommandDomain.WHATSAPP to listOf("whatsapp", "व्हाट्सएप", "व्हाट्सऐप"),
         UnifiedCommandDomain.EMAIL to listOf("email", "e-mail", "mail", "ईमेल"),
         UnifiedCommandDomain.PHONE to listOf("phone", "फोन", "call", "कॉल", "sms", "सms", "संदेश"),
         UnifiedCommandDomain.PC to listOf("pc", "computer", "laptop", "windows", "कंप्यूटर", "लैपटॉप"),
@@ -74,10 +74,19 @@ object UnifiedCommandIntentRouter {
         val actionMatches = actionTerms.entries.mapNotNull { (action, terms) ->
             val position = terms.map { term -> termPosition(normalized, term) }
                 .filter { it >= 0 }.minOrNull()
-            position?.let { it to action }
+            position?.takeUnless { isNegated(normalized, it) }?.let { it to action }
         }.sortedBy { it.first }
 
         val explicitDomainMatches = domainMatches.filter { it.second != UnifiedCommandDomain.PHONE }
+        // Two named destinations in one request are not a routing preference.
+        // "Send by WhatsApp and email" must be clarified instead of silently
+        // choosing whichever brand happened to be mentioned first.
+        if (explicitDomainMatches.map { it.second }.distinct().size > 1) {
+            return unknown(raw).copy(
+                needsClarification = true,
+                originalCommand = raw
+            )
+        }
         val domain = when {
             // An explicit Windows/PC destination controls the domain even when the object
             // is a file; "file on Windows PC" must route to the PC adapter.
@@ -115,6 +124,21 @@ object UnifiedCommandIntentRouter {
             requiresHighImpactApproval = highImpact,
             originalCommand = raw
         )
+    }
+
+    private fun isNegated(text: String, actionStart: Int): Boolean {
+        val prefix = text.substring(0, actionStart).trimEnd()
+        val tail = prefix.split(Regex("\\s+")).takeLast(3)
+        val negative = setOf(
+            "not", "don't", "dont", "never", "no",
+            "मत", "नहीं", "ना", "न", "मतलब"
+        )
+        if (tail.any { it in negative }) return true
+        // Common Hindi/Hinglish negative constructions where the negation is
+        // attached to a verb phrase or separated by a short auxiliary.
+        val recent = tail.joinToString(" ")
+        return recent.endsWith("mat") || recent.endsWith("nahi") ||
+            recent.endsWith("nahin") || recent.endsWith("na")
     }
 
     private fun termPosition(text: String, term: String): Int {
