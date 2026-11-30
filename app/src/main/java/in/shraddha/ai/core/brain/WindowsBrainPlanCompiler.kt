@@ -104,7 +104,14 @@ object WindowsBrainPlanCompiler {
             if (media == null || comment.isNullOrBlank()) return null
             drafts += Draft("instagram.comment_on_media", "media_id=$media\\ntext=$comment", "Instagram comment ID returned by Graph API.")
         }
-        if (lower.contains("publish") || lower.contains("share") || lower.contains("पोस्ट करो") || field(text, "image_url") != null) {
+        if (lower.contains("share") && (lower.contains("story") || lower.contains("स्टोरी"))) {
+            val postUrl = field(text, "post_url") ?: field(text, "url") ?:
+                Regex("https://(?:www\\.)?instagram\\.com/(?:p|reel)/[A-Za-z0-9_-]+/?", RegexOption.IGNORE_CASE).find(text)?.value
+                ?: return null
+            drafts += Draft("instagram.share_to_story", "url=$postUrl",
+                "Instagram confirmed the post was shared to the connected account's story.")
+        }
+        if (lower.contains("publish") || lower.contains("पोस्ट करो") || field(text, "image_url") != null) {
             val url = field(text, "image_url") ?: return null
             val caption = field(text, "caption") ?: ""
             val type = if (lower.contains("story") || lower.contains("स्टोरी")) "STORIES" else "FEED"
