@@ -255,7 +255,7 @@ For account APIs, install the optional Credential Manager integration if it is n
 py -m pip install keyring
 ~~~
 
-Store the API values in Windows Credential Manager using Python `keyring.set_password(service, account, secret)` (never put tokens in the task plan, source code, command-line arguments, or Android messages):
+Run `py configure_account_integrations.py` to store provider values in Windows Credential Manager; token entry is hidden and values are never printed (never put tokens in the task plan, source code, command-line arguments, or Android messages):
 
 - WhatsApp: service `ShraddhaAI-WhatsApp`, accounts `phone_number_id` and `access_token`
 - Instagram: service `ShraddhaAI-Instagram`, accounts `ig_user_id` and `access_token`
