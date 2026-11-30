@@ -1,8 +1,8 @@
 """Allowlisted Windows UI actions. No shell execution or arbitrary process launch."""
 try:
-    from .approved_paths import open_user_path, list_user_folder, find_user_files
+    from .approved_paths import open_user_path, list_user_folder, find_user_files, copy_or_move_user_file
 except ImportError:
-    from approved_paths import open_user_path, list_user_folder, find_user_files
+    from approved_paths import open_user_path, list_user_folder, find_user_files, copy_or_move_user_file
 import re
 
 
@@ -150,6 +150,9 @@ def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=N
             return (True, "Application shortcut opened.") if open_shortcut(action["appName"]) else (False, "No matching Start Menu shortcut found.")
         if kind in {"open_file", "open_folder"}:
             return True, open_user_path(action["path"], "file" if kind == "open_file" else "folder")
+        if kind in {"copy_file", "move_file"}:
+            message = copy_or_move_user_file(action["source"], action["destination"], move=(kind == "move_file"))
+            return True, message
         if kind == "list_folder":
             entries = list_user_folder(action["folder"])
             return True, ("Folder is empty." if not entries else "\n".join(entries))[:12000]
