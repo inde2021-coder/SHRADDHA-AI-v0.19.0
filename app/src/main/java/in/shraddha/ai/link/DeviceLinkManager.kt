@@ -127,6 +127,9 @@ object DeviceLinkManager {
     private val pendingRemoteActions = ConcurrentHashMap<String, PendingRemoteAction>()
     private data class PendingTranslation(val peerId: String, val createdAt: Long, val source: String, val target: String)
     private val pendingTranslations = ConcurrentHashMap<String, PendingTranslation>()
+    private data class PendingWorkflowSync(val peerId: String, val runId: String, val workflowId: String, val revision: Long, val createdAtMillis: Long)
+    private val pendingWorkflowSync = ConcurrentHashMap<String, PendingWorkflowSync>()
+
 
     data class PairedDeviceSnapshot(val id: String, val name: String, val online: Boolean, val platform: String)
     private val pairedDeviceSnapshots = ConcurrentHashMap<String, PairedDeviceSnapshot>()
@@ -380,10 +383,15 @@ object DeviceLinkManager {
                                 }
                                 "workflow_sync_ack" -> {
                                     val syncRequestId = msg.optString("requestId")
-                                    if (!syncRequestId.matches(Regex("[A-Za-z0-9_-]{12,64}")) || !payload.optBoolean("received", false) ||
-                                        !payload.optString("runId").matches(Regex("[a-f0-9]{64}")) ||
-                                        payload.optString("workflowId").isBlank() || payload.optLong("revision", -1L) < 0L) {
-                                        onStatus?.invoke("Blocked malformed workflow synchronization acknowledgement.")
+                                    val pending = pendingWorkflowSync[syncRequestId]
+                                    val ackMatches = syncRequestId.matches(Regex("[A-Za-z0-9_-]{12,64}")) &&
+                                        payload.optBoolean("received", false) &&
+                                        pending != null && pending.peerId == peerId &&
+                                        pending.runId == payload.optString("runId") &&
+                                        pending.workflowId == payload.optString("workflowId") &&
+                                        pending.revision == payload.optLong("revision", -1L)
+                                    if (!ackMatches || pending == null || !pendingWorkflowSync.remove(syncRequestId, pending)) {
+                                        onStatus?.invoke("Unmatched, replayed, or malformed workflow synchronization acknowledgement blocked.")
                                         return
                                     }
                                     payload.put("type", "workflow_sync_ack").put("fromDeviceId", peerId)
@@ -1001,9 +1009,16 @@ object DeviceLinkManager {
     fun sendWorkflowSyncEnvelope(targetDeviceId: String, envelope: WorkflowSyncEnvelope): Boolean {
         return runCatching {
             envelope.validate()
-            sendEncryptedPeerMessage(targetDeviceId, "workflow_sync", envelope.toJson(), envelope.messageId)
+            val now = System.currentTimeMillis()
+            pendingWorkflowSync.entries.removeIf { now - it.value.createdAtMillis > 10 * 60_000L }
+            require(pendingWorkflowSync.size < 128) { "Too many workflow sync acknowledgements are pending." }
+            val pending = PendingWorkflowSync(targetDeviceId, envelope.runId, envelope.workflowId, envelope.revision, now)
+            require(pendingWorkflowSync.putIfAbsent(envelope.messageId, pending) == null) { "Duplicate workflow sync message ID." }
+            val sent = sendEncryptedPeerMessage(targetDeviceId, "workflow_sync", envelope.toJson(), envelope.messageId)
+            if (!sent) pendingWorkflowSync.remove(envelope.messageId, pending)
+            sent
         }.getOrElse {
-            onStatus?.invoke("Workflow synchronization message rejected.")
+            onStatus?.invoke("Workflow synchronization message rejected: " + (it.message ?: "invalid message"))
             false
         }
     }
