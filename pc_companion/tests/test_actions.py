@@ -127,6 +127,11 @@ class ActionTests(unittest.TestCase):
         self.assertEqual("Shipping update for today", redact_ocr_text("Shipping update for today"))
         self.assertIsNone(_SENSITIVE_WINDOW.search("Shipping Dashboard"))
 
+    def test_ocr_redacts_spaced_hindi_security_labels(self):
+        safe = redact_ocr_text("ओ टी पी\\n123456\\nसामान्य नोट")
+        self.assertNotIn("123456", safe)
+        self.assertIn("सामान्य नोट", safe)
+
     def test_ocr_redacts_secret_lines_and_long_numbers(self):
         safe = redact_ocr_text("Invoice total 42\nOTP: 123456\n654321\nAmount 900")
         self.assertIn("Invoice total 42", safe)
