@@ -25,8 +25,8 @@ class PersistentChatMemoryTest {
     }
 
     @Test fun recapPreservesRoleAndSanitizesWhitespace() {
-        val recap = PersistentChatMemory.mergeRecap("User: hello", "Assistant", "  answer  ")
-        assertEquals("User: hello\nAssistant: answer", recap)
+        val recap = PersistentChatMemory.mergeRecap("User: hello", "Assistant", "  answer  \\n line  ")
+        assertEquals("User: hello\nAssistant: answer line", recap)
     }
 
     @Test fun recapDoesNotAppendAnImmediatelyRepeatedTurn() {
