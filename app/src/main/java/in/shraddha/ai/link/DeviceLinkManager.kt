@@ -374,9 +374,30 @@ object DeviceLinkManager {
                                         onStatus?.invoke("Blocked malformed workflow synchronization message.")
                                         return
                                     }
+                                    val context = appContext
+                                    if (context == null) {
+                                        onStatus?.invoke("Workflow progress could not be persisted; receipt withheld.")
+                                        return
+                                    }
+                                    val snapshot = runCatching { WorkflowProgressSnapshot.fromEnvelope(envelope) }.getOrNull()
+                                    val current = WorkflowProgressSnapshot.load(context)
+                                    val alreadyPersisted = snapshot != null && current?.runId == snapshot.runId &&
+                                        current.revision >= snapshot.revision
+                                    if (snapshot == null || (!snapshot.supersedes(current) && !alreadyPersisted)) {
+                                        onStatus?.invoke("Stale or malformed workflow progress ignored; receipt withheld.")
+                                        return
+                                    }
+                                    if (!alreadyPersisted && !WorkflowProgressSnapshot.save(context, snapshot)) {
+                                        onStatus?.invoke("Workflow progress could not be saved locally; receipt withheld.")
+                                        return
+                                    }
                                     payload.put("type", "workflow_sync").put("fromDeviceId", peerId).put("requestId", envelope.messageId)
-                                    // The UI acknowledges only after its content-free snapshot is durably saved.
                                     onPeerMessage?.invoke(payload)
+                                    val acknowledged = sendEncryptedPeerMessage(peerId, "workflow_sync_ack",
+                                        JSONObject().put("received", true).put("runId", envelope.runId)
+                                            .put("workflowId", envelope.workflowId).put("revision", envelope.revision),
+                                        envelope.messageId)
+                                    if (!acknowledged) onStatus?.invoke("Workflow progress saved; delivery receipt is pending.")
                                 }
                                 "workflow_sync_ack" -> {
                                     val syncRequestId = msg.optString("requestId")
@@ -1003,21 +1024,6 @@ object DeviceLinkManager {
             actionId, -1, actionKind
         )
     }
-    fun acknowledgeWorkflowSyncEnvelope(targetDeviceId: String, envelope: WorkflowSyncEnvelope): Boolean {
-        return runCatching {
-            envelope.validate()
-            sendEncryptedPeerMessage(
-                targetDeviceId, "workflow_sync_ack",
-                JSONObject().put("received", true).put("runId", envelope.runId)
-                    .put("workflowId", envelope.workflowId).put("revision", envelope.revision),
-                envelope.messageId
-            )
-        }.getOrElse {
-            onStatus?.invoke("Workflow progress receipt could not be acknowledged.")
-            false
-        }
-    }
-
     fun sendWorkflowSyncEnvelope(targetDeviceId: String, envelope: WorkflowSyncEnvelope): Boolean {
         return runCatching {
             envelope.validate()
