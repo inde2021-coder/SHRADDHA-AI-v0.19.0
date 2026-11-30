@@ -25,7 +25,7 @@ _SECRET_LABEL = re.compile(
     r"पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|गुप्त कुंजी|सत्यापन"
 )
 _ALLOWED_OPS = {"navigate", "inspect", "click", "fill", "extract"}
-_MAX_STEPS = 50
+_MAX_STEPS = 30
 _MAX_TEXT = 12000
 _MAX_PLAN_BYTES = 40000
 
@@ -92,7 +92,7 @@ def validate_browser_plan(plan: dict) -> dict:
             raise ValueError("Website host list contains a duplicate or invalid host.")
         normalized_hosts.append(host)
     if not isinstance(steps, list) or not 1 <= len(steps) <= _MAX_STEPS:
-        raise ValueError("A browser workflow must contain 1–50 steps.")
+        raise ValueError("A browser workflow must contain 1–30 steps.")
     clean_steps = []
     for index, step in enumerate(steps):
         if not isinstance(step, dict) or step.get("op") not in _ALLOWED_OPS:
@@ -163,7 +163,7 @@ class BrowserWorkflowJournal:
     def save(self, checkpoint: WorkflowCheckpoint) -> None:
         if not re.fullmatch(r"[a-f0-9]{64}", checkpoint.run_id):
             raise ValueError("Invalid browser workflow run ID.")
-        if type(checkpoint.revision) is not int or checkpoint.revision < 1:
+        if type(checkpoint.revision) is not int or checkpoint.revision < 0:
             raise ValueError("Invalid workflow revision.")
         if type(checkpoint.next_step) is not int or not 0 <= checkpoint.next_step <= _MAX_STEPS:
             raise ValueError("Invalid next step.")
@@ -302,7 +302,7 @@ class MultiSiteBrowserWorkflow:
             self.start()
         self._approved_hosts = set(plan["hosts"])
         checkpoint = resume or WorkflowCheckpoint(
-            hashlib.sha256(uuid.uuid4().bytes).hexdigest(), 1, 0, "running", {}, time.time()
+            hashlib.sha256(uuid.uuid4().bytes).hexdigest(), 0, 0, "running", {}, time.time()
         )
         if checkpoint.status == "completed":
             raise ValueError("Completed workflows cannot be resumed.")
