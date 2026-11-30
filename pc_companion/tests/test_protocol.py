@@ -118,6 +118,14 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsNone(validate_remote_action({"kind": "browser_extract", "topics": "price"}))
         self.assertIsNone(validate_remote_action({"kind": "browser_extract", "topics": ["price", "price"]}))
 
+    def test_browser_fill_accepts_only_bounded_non_sensitive_text_fields(self):
+        valid = {"kind": "browser_fill", "label": "Title", "value": "Release notes"}
+        self.assertEqual(validate_remote_action(valid), valid)
+        self.assertIsNone(validate_remote_action({"kind": "browser_fill", "label": "Password", "value": "secret"}))
+        self.assertIsNone(validate_remote_action({"kind": "browser_fill", "label": "Title", "value": "OTP 123456"}))
+        self.assertIsNone(validate_remote_action({"kind": "browser_fill", "label": "Title", "value": "x" * 2001}))
+        self.assertIsNone(validate_remote_action({"kind": "browser_fill", "label": "Title", "value": "hello", "script": "x"}))
+
     def test_browser_read_action_is_read_only_and_has_no_payload(self):
         self.assertEqual(validate_remote_action({"kind": "browser_read"}), {"kind": "browser_read"})
         self.assertIsNone(validate_remote_action({"kind": "browser_read", "script": "anything"}))
