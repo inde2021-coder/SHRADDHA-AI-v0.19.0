@@ -168,18 +168,75 @@ def register_windows_file_adapters(dispatcher: WindowsCapabilityDispatcher, file
 
 
 def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher) -> None:
-    def open_url(step: Mapping[str, object]) -> AdapterResult:
-        fields = _fields(str(step.get("instruction", "")))
+    sensitive = re.compile(r"password|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential", re.I)
+
+    def validated_url(fields: dict[str, str]) -> str:
         url = fields.get("url", "")
         parsed = urlparse(url)
         if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
             raise ValueError("Browser adapter accepts only an explicit HTTPS url=... instruction")
+        return url
+
+    def open_url(step: Mapping[str, object]) -> AdapterResult:
+        url = validated_url(_fields(str(step.get("instruction", ""))))
         if not webbrowser.open(url, new=2, autoraise=True):
             raise RuntimeError("Windows did not accept the browser-open request")
         return AdapterResult("Opened HTTPS page in the default browser",
-                             f"host={parsed.hostname}; url={url[:500]}; browser_open_request=accepted", True)
+                             f"host={urlparse(url).hostname}; browser_open_request=accepted", True)
+
+    def browser_action(step: Mapping[str, object], operation: str) -> AdapterResult:
+        fields = _fields(str(step.get("instruction", "")))
+        url = validated_url(fields)
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError as exc:
+            raise RuntimeError("Install browser automation pack: py -m pip install -r requirements-browser.txt") from exc
+        local_root = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
+        profile = local_root / "ShraddhaAI" / "BrowserProfile"
+        profile.mkdir(parents=True, exist_ok=True)
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch_persistent_context(
+                user_data_dir=str(profile), headless=False, channel="msedge"
+            )
+            try:
+                page = browser.pages[0] if browser.pages else browser.new_page()
+                page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                title = page.title()[:200]
+                if sensitive.search(title) or sensitive.search(page.url):
+                    raise PermissionError("Browser automation is blocked on sign-in, payment or credential pages")
+                target = fields.get("target", "")
+                if operation == "read":
+                    body = page.locator("body").inner_text(timeout=10000)[:12000]
+                    digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
+                    return AdapterResult("Read visible browser page text",
+                                         f"url={page.url[:500]}; title={title}; sha256={digest}; text={body}", True)
+                if not target or len(target) > 160:
+                    raise ValueError("An exact visible target= label is required")
+                locator = page.get_by_text(target, exact=True)
+                if operation == "click":
+                    if locator.count() != 1:
+                        raise ValueError("Exact visible text must resolve to one unique element")
+                    locator.click(timeout=10000)
+                    return AdapterResult("Clicked one exact visible browser text target",
+                                         f"url={page.url[:500]}; target={target}; title={page.title()[:200]}", True)
+                value = fields.get("value", "")
+                if len(value) > 4000:
+                    raise ValueError("Browser field value exceeds 4000 characters")
+                field = page.get_by_label(target, exact=True)
+                if field.count() != 1:
+                    field = page.get_by_placeholder(target, exact=True)
+                if field.count() != 1:
+                    raise ValueError("Exact label or placeholder must resolve to one unique field")
+                field.fill(value, timeout=10000)
+                return AdapterResult("Filled one exact labelled browser field",
+                                     f"url={page.url[:500]}; field={target}; value_length={len(value)}", True)
+            finally:
+                browser.close()
 
     dispatcher.register("browser.open_url", open_url)
+    dispatcher.register("browser.read_page", lambda step: browser_action(step, "read"))
+    dispatcher.register("browser.click_text", lambda step: browser_action(step, "click"))
+    dispatcher.register("browser.fill_field", lambda step: browser_action(step, "fill"))
 
 
 def register_builtin_windows_adapters(dispatcher: WindowsCapabilityDispatcher, file_root: str) -> None:
