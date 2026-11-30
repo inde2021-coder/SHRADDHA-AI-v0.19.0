@@ -15,6 +15,7 @@ import os
 import sys
 import time
 import subprocess
+import sqlite3
 import webbrowser
 import html
 from pathlib import Path
@@ -892,6 +893,78 @@ def claim_remote_action_id(seen: dict, sender_id: str, action_id: str, limit: in
     return True
 
 
+def default_pc_action_journal_path() -> Path:
+    """Keep only action IDs and bounded outcome codes in the current user's app-data folder."""
+    base = Path(os.environ.get("APPDATA") or (Path.home() / ".local" / "share"))
+    folder = base / "ShraddhaAI"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / "pc_action_journal.sqlite3"
+
+
+class PcActionJournal:
+    """Crash-safe, cross-process replay protection for paired-PC side effects.
+
+    The action ID is claimed before any UI/desktop effect. A process restart therefore
+    cannot replay an action whose outcome may be uncertain. We intentionally retain
+    the compact ID ledger instead of evicting old IDs and reopening a replay window.
+    """
+    def __init__(self, path):
+        self.path = str(path)
+        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        with sqlite3.connect(self.path, timeout=5) as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS pc_actions (
+                    sender_id TEXT NOT NULL,
+                    action_id TEXT NOT NULL,
+                    action_kind TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    outcome_code TEXT NOT NULL DEFAULT '',
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL,
+                    PRIMARY KEY(sender_id, action_id)
+                )
+            """)
+            db.commit()
+
+    def claim(self, sender_id: str, action_id: str, action_kind: str) -> bool:
+        if (not isinstance(sender_id, str) or not 1 <= len(sender_id) <= 80 or
+                not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id or "") or
+                not isinstance(action_kind, str) or not 1 <= len(action_kind) <= 32):
+            return False
+        now = int(time.time())
+        try:
+            with sqlite3.connect(self.path, timeout=5) as db:
+                db.execute(
+                    "INSERT INTO pc_actions(sender_id,action_id,action_kind,state,created_at,updated_at) VALUES(?,?,?,'running',?,?)",
+                    (sender_id, action_id, action_kind, now, now)
+                )
+                db.commit()
+            return True
+        except sqlite3.IntegrityError:
+            return False
+
+    def finish(self, sender_id: str, action_id: str, outcome_code: str) -> bool:
+        if not isinstance(outcome_code, str) or len(outcome_code) > 160:
+            return False
+        with sqlite3.connect(self.path, timeout=5) as db:
+            cursor = db.execute(
+                "UPDATE pc_actions SET state='finished', outcome_code=?, updated_at=? "
+                "WHERE sender_id=? AND action_id=? AND state='running'",
+                (outcome_code, int(time.time()), sender_id, action_id)
+            )
+            db.commit()
+            return cursor.rowcount == 1
+
+    def get(self, sender_id: str, action_id: str):
+        with sqlite3.connect(self.path, timeout=5) as db:
+            row = db.execute(
+                "SELECT action_kind,state,outcome_code FROM pc_actions WHERE sender_id=? AND action_id=?",
+                (sender_id, action_id)
+            ).fetchone()
+        return None if row is None else {"action_kind": row[0], "state": row[1], "outcome_code": row[2]}
+
+
 async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = False, file_root: str = "", offline_model=None) -> str:
     if not validate_action(action, allow_typing, allow_ocr, file_root, offline_model):
         return "blocked_unsupported_or_invalid_action"
@@ -1326,6 +1399,7 @@ async def run_once(args) -> None:
         approved_until = 0.0
         approved_device_id = ""
         seen_remote_actions = {}
+        pc_action_journal = PcActionJournal(default_pc_action_journal_path())
         seen_visual_sequences = {}
         screen_task = asyncio.create_task(share_screen_loop(ws, args.screen_fps, args.screen_target, peer_keys, session_id, device_id)) if share_screen else None
         try:
@@ -1413,14 +1487,15 @@ async def run_once(args) -> None:
                         continue
                     sender_id = str(message.get("fromDeviceId", ""))
                     action_id = str(message.get("actionId", ""))
-                    if message.get("requiresPerActionApproval") is not True or not claim_remote_action_id(seen_remote_actions, sender_id, action_id):
-                        print("Blocked remote action: invalid or replayed action ID, or missing per-action approval requirement.")
-                        continue
-                    if not control_grant_allows(allow_control, approved_until, time.time(), approved_device_id, sender_id):
-                        print("Blocked remote action: no active grant for this exact paired requester.")
-                        continue
                     action = message.get("action") or {}
                     action_kind = str(action.get("kind", "unknown"))[:32]
+                    if message.get("requiresPerActionApproval") is not True or not pc_action_journal.claim(sender_id, action_id, action_kind):
+                        print("Blocked remote action: invalid or previously claimed action ID, or missing per-action approval requirement.")
+                        continue
+                    if not control_grant_allows(allow_control, approved_until, time.time(), approved_device_id, sender_id):
+                        pc_action_journal.finish(sender_id, action_id, "blocked_no_active_control_grant")
+                        print("Blocked remote action: no active grant for this exact paired requester.")
+                        continue
                     if not await asyncio.to_thread(confirm, f"Allow this remote action ({action_kind}) from paired device {sender_id}?"):
                         result = "denied_by_local_user"
                     else:
@@ -1428,6 +1503,7 @@ async def run_once(args) -> None:
                             result = await execute_action(action, args.allow_typing, args.allow_ocr, args.file_root, offline_model)
                         except Exception as exc:
                             result = "action_error:" + type(exc).__name__
+                    pc_action_journal.finish(sender_id, action_id, result[:160])
                     print("Remote action:", action_kind, "=>", result[:500])
                     await send_e2e_message(ws, peer_keys, session_id, device_id, sender_id,
                                            "remote_action_result", action_id, {"result": result[:14000]},
