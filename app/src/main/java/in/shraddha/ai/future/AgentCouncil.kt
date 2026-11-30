@@ -108,7 +108,11 @@ object AgentCouncil {
             outputs += CouncilStageResult(role.name, result.take(9000))
         }
         val final = outputs.last().output
-        CouncilExecutionReport(plan.goal, provider.uppercase(), outputs.toList(), true, final)
+        val quality = plan.reasoning?.let { IndependentSelfCorrectionEngine.review(it, final) }
+        val checkedFinal = if (quality == null || quality.status == IndependentReviewStatus.CLEAR) final else {
+            final + "\n\n### Independent local self-correction review\n" + quality.correctionInstruction
+        }
+        CouncilExecutionReport(plan.goal, provider.uppercase(), outputs.toList(), true, checkedFinal)
     }
 
 
@@ -237,12 +241,17 @@ object AgentCouncil {
             val usage = providerCounts.entries
                 .map { CouncilProviderUsage(it.key, it.value.get()) }
                 .sortedBy { it.provider }
+            val final = results.last().output
+            val quality = plan.reasoning?.let { IndependentSelfCorrectionEngine.review(it, final) }
+            val checkedFinal = if (quality == null || quality.status == IndependentReviewStatus.CLEAR) final else {
+                final + "\n\n### Independent local self-correction review\n" + quality.correctionInstruction
+            }
             Result.success(CouncilExecutionReport(
                 goal = plan.goal,
                 provider = providerLabel,
                 stages = results,
                 completed = true,
-                finalAnswer = results.last().output,
+                finalAnswer = checkedFinal,
                 providerUsage = usage,
                 elapsedMs = elapsedMs()
             ))
