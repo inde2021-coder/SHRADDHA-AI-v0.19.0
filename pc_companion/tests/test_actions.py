@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from pc_companion.actions import execute_action, redact_ocr_text
+from pc_companion.actions import execute_action, redact_ocr_text, SENSITIVE_WINDOW
 
 
 class FakeGui:
@@ -111,6 +111,15 @@ class ActionTests(unittest.TestCase):
         self.assertIn("[संवेदनशील OCR पंक्ति छिपाई गई]", safe)
         self.assertIn("[संवेदनशील जानकारी छिपाई गई]", safe)
         self.assertNotIn("654321", safe)
+
+    def test_marathi_financial_windows_and_ocr_labels_are_sensitive(self):
+        for title in ("बँक पेमेंट", "यूपीआई खाता", "कार्ड वॉलेट"):
+            with self.subTest(title=title):
+                self.assertIsNotNone(SENSITIVE_WINDOW.search(title))
+        safe = redact_ocr_text("बँक खाते\\n987654321012\\nसामान्य नोट")
+        self.assertNotIn("बँक खाते", safe)
+        self.assertNotIn("987654321012", safe)
+        self.assertIn("सामान्य नोट", safe)
 
 
     def test_approved_path_resolver_rejects_traversal_and_outside_symlink(self):
