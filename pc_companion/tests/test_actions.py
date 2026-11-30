@@ -29,7 +29,7 @@ class ActionTests(unittest.TestCase):
         self.clipboard = FakeClipboard()
         # Unit tests verify action mapping, not the live desktop focus guard.
         self.active_window = patch("pc_companion.actions._active_window",
-                                   return_value=(None, "Test Window", (0, 0, 1000, 500)))
+                                   return_value=(object(), "Test Window", (0, 0, 1000, 500)))
         self.active_window.start()
         self.addCleanup(self.active_window.stop)
 
