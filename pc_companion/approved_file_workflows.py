@@ -173,7 +173,7 @@ class ApprovedWindowsFileWorkflow:
             destination = self._path(destination_value) if destination_value else None
             if destination is not None and destination.exists():
                 raise FileExistsError("A destination appeared after preview; overwrite is blocked.")
-            if operation != "read_text" and not approve_step(preview):
+            if not approve_step(preview):
                 completed.append({"step": preview["step"], "status": "skipped_by_user", "operation": operation})
                 stopped = True
                 break
