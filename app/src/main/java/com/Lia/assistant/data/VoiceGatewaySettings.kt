@@ -181,7 +181,7 @@ object VoiceGatewaySettings {
         val healthRequest = Request.Builder().url("$base/health").get().build()
         `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(healthRequest)) { activeCall -> activeCall.execute().use { response ->
             if (!response.isSuccessful) throw IllegalStateException("Backend health check failed (HTTP ${response.code}). Check the URL and deployment.")
-            val health = JSONObject(response.body?.string().orEmpty())
+            val health = JSONObject(BoundedHttpResponse.read(response.body))
             if (!health.optBoolean("ok")) throw IllegalStateException("Backend responded, but its health status is not OK.")
         }
         }
@@ -189,7 +189,7 @@ object VoiceGatewaySettings {
             .header("Authorization", "Bearer ${config.gatewayToken}").get().build()
         `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
         `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(providerRequest)) { activeCall -> activeCall.execute().use { response ->
-            val raw = response.body?.string().orEmpty()
+            val raw = BoundedHttpResponse.read(response.body)
             if (!response.isSuccessful) {
                 val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
                 val reason = when (response.code) {
@@ -229,7 +229,7 @@ object VoiceGatewaySettings {
             .get().build()
         `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
         `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(request)) { activeCall -> activeCall.execute().use { response ->
-            val raw = response.body?.string().orEmpty()
+            val raw = BoundedHttpResponse.read(response.body)
             if (!response.isSuccessful) {
                 val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
                 throw GatewayRequestException(response.code, message.ifBlank { "Cloud provider status failed (HTTP " + response.code + ")." })
@@ -294,7 +294,7 @@ object VoiceGatewaySettings {
             .post(body).build()
         `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
         `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(request)) { activeCall -> activeCall.execute().use { response ->
-            val raw = response.body?.string().orEmpty()
+            val raw = BoundedHttpResponse.read(response.body)
             if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)) {
                 throw IllegalStateException("Online AI consent was revoked while the cloud request was running. The response was discarded.")
             }
@@ -343,7 +343,7 @@ object VoiceGatewaySettings {
             .post(body).build()
         `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
         `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(request)) { activeCall -> activeCall.execute().use { response ->
-            val raw = response.body?.string().orEmpty()
+            val raw = BoundedHttpResponse.read(response.body)
             if (!response.isSuccessful) {
                 val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
                 throw IllegalStateException(message.ifBlank { "Gemini Live token request failed (HTTP ${response.code})" })
