@@ -134,6 +134,8 @@ object PcCommandInterpreter {
                         val label = step.optString("label")
                         val value = step.optString("value")
                         require(label.isNotBlank() && label.length <= 160 && !secretPattern.containsMatchIn(label) &&
+                            !secretPattern.containsMatchIn(value) &&
+                            !Regex("(?<![0-9])(?:[0-9][ -]?){5,}(?![0-9])").containsMatchIn(value) &&
                             value.length <= 2000 && value.none { it.code < 32 && it != '\\t' && it != '\\n' }) {
                             "Sensitive label या invalid browser field value रोकी गई।"
                         }
