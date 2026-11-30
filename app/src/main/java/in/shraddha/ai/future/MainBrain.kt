@@ -80,6 +80,7 @@ class MainBrain(
                         appendLine(analysis.memoryContext.take(1_400))
                     }
                 }.take(6_000)
+                `in`.shraddha.ai.brain.LocalOfflineLlm.resetConversation(context.applicationContext)
                 val answer = `in`.shraddha.ai.brain.LocalOfflineLlm.generate(
                     context.applicationContext, model.absolutePath, prompt, backendPreference
                 ).trim()
