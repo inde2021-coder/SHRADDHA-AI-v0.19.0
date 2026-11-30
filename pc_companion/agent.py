@@ -1088,6 +1088,13 @@ class PcCompanionApp:
     def _handle_phone_remote_action_result(self, msg, peer_id, action_id, action_kind):
         if not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id):
             return
+        # Correlate the response with the exact paired device before attempting
+        # decryption or touching the pending workflow. A different peer must
+        # never be able to clear or interrupt another device's in-flight step.
+        pending_plan = self.pending_remote_plans.get(action_id)
+        if pending_plan is not None and pending_plan.get("peer_id") != peer_id:
+            self.status_var.set("Ignored a workflow result from a device that does not own this pending action.")
+            return
         with self.e2e_lock:
             state = self.peer_keys.get(peer_id)
             key = bytes(state["key"]) if state and state["local_confirmed"] and state["remote_confirmed"] else None
@@ -1110,6 +1117,16 @@ class PcCompanionApp:
             result = json.loads(plain.decode("utf-8"))
             if not valid_phone_remote_action_result(result, action_kind):
                 raise ValueError("Encrypted Android action result failed its authenticated payload contract.")
+            if pending_plan is not None:
+                expected_index = pending_plan.get("next_index")
+                expected_actions = pending_plan.get("actions")
+                if (type(expected_index) is not int or
+                        not isinstance(expected_actions, list) or
+                        not 0 <= expected_index < len(expected_actions) or
+                        not isinstance(expected_actions[expected_index], dict) or
+                        expected_actions[expected_index].get("kind") != action_kind or
+                        result.get("action_kind") != expected_actions[expected_index].get("kind")):
+                    raise ValueError("Android result does not match the pending workflow step.")
             outcome = "reported success" if result["ok"] else "reported failure"
             plan_state = self.pending_remote_plans.pop(action_id, None)
             if plan_state is not None:
