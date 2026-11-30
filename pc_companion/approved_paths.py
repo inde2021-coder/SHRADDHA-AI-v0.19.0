@@ -48,3 +48,61 @@ def open_user_path(relative_path, kind, opener=None, home=None):
         raise RuntimeError("Windows file association launching is unavailable.")
     launch(str(target))
     return "Opened approved " + kind + ": " + target.name
+
+
+def list_user_folder(folder, home=None, limit=100):
+    """List immediate entries in one approved standard folder; never follow links."""
+    if folder not in APPROVED_ROOTS or type(limit) is not int or not 1 <= limit <= 100:
+        raise ValueError("Unsupported folder listing request.")
+    root_home = (Path(home) if home is not None else Path.home()).resolve(strict=True)
+    root = (root_home / folder).resolve(strict=True)
+    root.relative_to(root_home)
+    if not root.is_dir():
+        raise ValueError("Approved folder is unavailable.")
+    entries = []
+    for item in sorted(root.iterdir(), key=lambda value: value.name.casefold()):
+        try:
+            if item.is_symlink():
+                continue
+            entries.append(("DIR " if item.is_dir() else "FILE ") + item.name[:180])
+            if len(entries) >= limit:
+                break
+        except OSError:
+            continue
+    return entries
+
+
+def find_user_files(name, home=None, limit=30):
+    """Find matching filenames under approved roots with bounded traversal."""
+    if not isinstance(name, str) or not name.strip() or len(name) > 120 or type(limit) is not int or not 1 <= limit <= 30:
+        raise ValueError("Invalid file search request.")
+    needle = name.strip().casefold()
+    root_home = (Path(home) if home is not None else Path.home()).resolve(strict=True)
+    found = []
+    visited = 0
+    for folder in APPROVED_ROOTS:
+        try:
+            root = (root_home / folder).resolve(strict=True)
+            root.relative_to(root_home)
+        except (OSError, ValueError):
+            continue
+        if not root.is_dir():
+            continue
+        for current, dirs, files in os.walk(root, topdown=True, followlinks=False):
+            dirs[:] = [d for d in dirs if not (Path(current) / d).is_symlink()]
+            for filename in files:
+                visited += 1
+                if visited > 10000:
+                    return found
+                if needle in filename.casefold():
+                    candidate = Path(current) / filename
+                    try:
+                        resolved = candidate.resolve(strict=True)
+                        resolved.relative_to(root)
+                        if resolved.is_file():
+                            found.append(str(resolved))
+                    except (OSError, ValueError):
+                        continue
+                    if len(found) >= limit:
+                        return found
+    return found
