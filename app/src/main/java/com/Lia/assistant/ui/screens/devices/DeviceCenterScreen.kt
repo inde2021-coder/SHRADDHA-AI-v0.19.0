@@ -140,7 +140,7 @@ fun DeviceCenterScreen(navController: NavController) {
                 workflowLastResult = last?.let {
                     (it.optString("status") + " • " + it.optString("summary") + " • " + it.optString("evidence")).take(700)
                 }.orEmpty()
-                workflowProgress = "Windows: $workflowStatus • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${workflowPendingApprovalIds.size} • recovery steps: ${workflowReviewStepIds.size} • restored"
+                workflowProgress = "Windows: $workflowStatus • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${workflowPendingApprovalIds.size} • recovery steps: ${workflowReviewStepIds.size} • confirmed not-run: ${workflowNotExecutedStepIds.size} • restored"
             }
         }
     }
@@ -232,7 +232,7 @@ fun DeviceCenterScreen(navController: NavController) {
                             workflowLastResult = last?.let {
                                 (it.optString("status") + " • " + it.optString("summary") + " • " + it.optString("evidence")).take(700)
                             }.orEmpty()
-                            workflowProgress = "Windows: $workflowStatus • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${workflowPendingApprovalIds.size} • recovery steps: ${workflowReviewStepIds.size}"
+                            workflowProgress = "Windows: $workflowStatus • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${workflowPendingApprovalIds.size} • recovery steps: ${workflowReviewStepIds.size} • confirmed not-run: ${workflowNotExecutedStepIds.size}"
                             val workflowId = activeBrainWorkflowId
                             val workflowPeerId = activeBrainWorkflowPeerId
                             scope.launch(Dispatchers.IO) {
@@ -266,7 +266,7 @@ fun DeviceCenterScreen(navController: NavController) {
                             workflowLastResult = last?.let {
                                 (it.optString("status") + " • " + it.optString("summary") + " • " + it.optString("evidence")).take(700)
                             }.orEmpty()
-                            workflowProgress = "Windows: $workflowStatus • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${workflowPendingApprovalIds.size} • recovery steps: ${workflowReviewStepIds.size}"
+                            workflowProgress = "Windows: $workflowStatus • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${workflowPendingApprovalIds.size} • recovery steps: ${workflowReviewStepIds.size} • confirmed not-run: ${workflowNotExecutedStepIds.size}"
                             val workflowId = activeBrainWorkflowId
                             val workflowPeerId = message.optString("fromDeviceId").ifBlank { activeBrainWorkflowPeerId }
                             activeBrainWorkflowPeerId = workflowPeerId
