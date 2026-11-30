@@ -6,9 +6,9 @@
 
 ## Repository inventory
 
-Latest recursive Git tree on this branch:
-- 1,743 tracked files
-- 456 directories
+Latest recursive Git tree at the consolidated PR #365 head (`dfdb502`):
+- 2,203 tracked files
+- 457 directories
 - Tree response was not truncated
 - Top-level areas include `.github`, `app`, `backend`, `companions`, `desktop-companion`, `firebase`, `integrations`, `pc_companion`, `reference`, `scripts`, `tests`, `tools`, `upstream-source`, and `voice-engine`.
 
