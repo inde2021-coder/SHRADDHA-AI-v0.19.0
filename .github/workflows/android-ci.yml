@@ -273,15 +273,18 @@ jobs:
           --collect-all keyring --collect-all cryptography --collect-all playwright
           --hidden-import actions --hidden-import protocol --hidden-import e2e_crypto
           --hidden-import windows_hardware --hidden-import reconnect --hidden-import control_session
-          --hidden-import language_lab --hidden-import file_transfer --hidden-import command_parser
-          --hidden-import approved_paths --hidden-import akkps_browser_operator
-          --hidden-import browser_workflows --hidden-import browser_workflows_ui
-          --hidden-import github_vercel_ui --hidden-import office_workflows
-          --hidden-import office_workflows_ui --hidden-import workflow_sync_protocol
-          --hidden-import pyautogui --hidden-import pygetwindow --hidden-import pywinauto
-          --hidden-import mss --hidden-import PIL --hidden-import pytesseract
-          --hidden-import pyperclip --hidden-import sounddevice --hidden-import vosk
-          --hidden-import cv2 --hidden-import numpy --hidden-import screen_brightness_control
+          --hidden-import language_lab --hidden-import language_runtime --hidden-import file_transfer
+          --hidden-import file_workflows --hidden-import file_workflows_ui --hidden-import command_parser
+          --hidden-import approved_paths --hidden-import akkps_browser_operator --hidden-import akkps_browser_ui
+          --hidden-import browser_reader --hidden-import browser_reader_ui --hidden-import browser_workflows
+          --hidden-import browser_workflows_ui --hidden-import github_vercel_operator --hidden-import github_vercel_ui
+          --hidden-import office_workflows --hidden-import office_workflows_ui
+          --hidden-import recovery_preview_protocol --hidden-import satellite_model_pack --hidden-import website_action_gate
+          --hidden-import workflow_sync_protocol --hidden-import pyautogui --hidden-import pygetwindow
+          --hidden-import pywinauto --hidden-import mss --hidden-import PIL --hidden-import pytesseract
+          --hidden-import pyperclip --hidden-import sounddevice --hidden-import vosk --hidden-import cv2
+          --hidden-import numpy --hidden-import screen_brightness_control --hidden-import pycaw
+          --hidden-import comtypes --hidden-import psutil --hidden-import websocket
           --hidden-import docx --hidden-import openpyxl --hidden-import pptx --hidden-import pypdf
           pc_companion/agent.py
       - name: Upload Windows PC companion EXE
