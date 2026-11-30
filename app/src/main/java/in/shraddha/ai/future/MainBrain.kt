@@ -595,16 +595,33 @@ class MainBrain(
             )
             require(decision.risk != OperatorSafetyPolicy.Risk.BLOCK) { decision.reason }
         }
+        val localCommandSummary = buildString {
+            append(request.title).append(' ')
+            request.actions.forEach { action ->
+                append(action.step.action.name).append(' ')
+                    .append(action.step.target).append(' ')
+                    .append(action.step.requiredContextText).append(' ')
+            }
+        }.take(IndependentReasoningEngine.MAX_GOAL_LENGTH)
+        val independent = runCatching { IndependentReasoningEngine.analyze(localCommandSummary) }.getOrNull()
+        val independentApprovalRequired = independent?.detectedIntents?.any {
+            it in setOf(IndependentIntent.COMMUNICATION, IndependentIntent.FINANCE, IndependentIntent.DESTRUCTIVE_CHANGE)
+        } == true
+        val guardedRequest = if (independentApprovalRequired) {
+            request.copy(actions = request.actions.map { action ->
+                if (action.requiresApproval) action else action.copy(risk = Risk.SENSITIVE, requiresApproval = true)
+            })
+        } else request
         val queued = scheduler.submitAll(listOf(
             SharedTaskScheduler.Task(
-                id = request.id,
-                title = request.title,
-                dependsOn = request.dependsOn,
-                priority = request.priority,
-                payload = encodeRequest(request)
+                id = guardedRequest.id,
+                title = guardedRequest.title,
+                dependsOn = guardedRequest.dependsOn,
+                priority = guardedRequest.priority,
+                payload = encodeRequest(guardedRequest)
             )
         )).single()
-        requests[request.id] = request
+        requests[guardedRequest.id] = guardedRequest
         audit("main_brain_queue", "queued", "workflow=${request.id}; steps=${request.actions.size}")
         return queued
     }
