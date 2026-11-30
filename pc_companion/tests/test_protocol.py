@@ -106,6 +106,12 @@ class ProtocolTests(unittest.TestCase):
             self.assertIsNone(validate_remote_action({"kind": "workspace_read", "path": path}))
         self.assertIsNone(validate_remote_action({"kind": "workspace_create", "path": "Documents/new.txt", "content": "x" * 128001}))
 
+    def test_copy_move_paths_are_confined_to_approved_roots(self):
+        action = {"kind": "copy_file", "source": "Downloads/a.pdf", "destination": "Documents/a.pdf"}
+        self.assertEqual(validate_remote_action(action), action)
+        self.assertIsNone(validate_remote_action({"kind": "move_file", "source": "../a.pdf", "destination": "Documents/a.pdf"}))
+        self.assertIsNone(validate_remote_action({"kind": "copy_file", "source": "Downloads/a.pdf", "destination": "C:/a.pdf"}))
+
     def test_browser_extract_requires_allowlisted_topics(self):
         self.assertEqual(validate_remote_action({"kind": "browser_extract", "topics": ["price", "date"]}), {"kind": "browser_extract", "topics": ["price", "date"]})
         self.assertIsNone(validate_remote_action({"kind": "browser_extract", "topics": ["password"]}))
