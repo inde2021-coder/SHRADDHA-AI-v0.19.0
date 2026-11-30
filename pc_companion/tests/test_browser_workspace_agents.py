@@ -23,6 +23,18 @@ class WorkspaceFilesTests(unittest.TestCase):
         self.assertTrue(result["created"])
         self.assertEqual(read_text_document("notes.txt", home=self.home), "नमस्ते")
 
+    def test_created_document_is_read_back_verified_and_secret_content_is_rejected(self):
+        result = create_text_document("Documents/verified.txt", "Hello from Shraddha", home=self.home)
+        self.assertTrue(result["verified"])
+        self.assertEqual(result["bytes"], len(b"Hello from Shraddha"))
+        self.assertEqual(len(result["sha256"]), 64)
+        self.assertEqual((self.home / "Documents" / "verified.txt").read_text(encoding="utf-8"), "Hello from Shraddha")
+        with self.assertRaises(ValueError):
+            create_text_document("Documents/secret.txt", "Password: not-a-real-secret", home=self.home)
+        with self.assertRaises(ValueError):
+            create_text_document("Documents/token.txt", "ghp_" + "A" * 32, home=self.home)
+        self.assertFalse((self.home / "Documents" / "secret.txt").exists())
+
     def test_overwrite_is_blocked(self):
         create_text_document("Documents/a.md", "one", home=self.home)
         with self.assertRaises(FileExistsError):
