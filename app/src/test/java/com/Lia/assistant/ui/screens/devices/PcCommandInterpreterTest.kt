@@ -74,6 +74,7 @@ class PcCommandInterpreterTest {
         assertEquals("browser_extract", hindi.getString("kind"))
         assertEquals(3, hindi.getJSONArray("topics").length())
         assertEquals("date", PcCommandInterpreter.parse("निकालो date").getOrThrow().getJSONArray("topics").getString(0))
+        assertEquals("summary", PcCommandInterpreter.parse("extract summary from page").getOrThrow().getJSONArray("topics").getString(0))
     }
 
     @Test fun parsesWindowsWorkspaceListReadAndCreateCommands() {
