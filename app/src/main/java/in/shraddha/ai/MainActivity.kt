@@ -614,12 +614,11 @@ class MainActivity : AppCompatActivity() {
             val memory = EditText(this@MainActivity).apply {
                 hint = "अपनी चुनी हुई AI memory / preferences यहाँ लिखें"; setHintTextColor(0xFF8291AA.toInt()); setTextColor(-1); textSize = 14f
                 minLines = 3; setPadding(dp(14), dp(12), dp(14), dp(12)); background = rounded(0xFF0B1220.toInt(), 14)
-                setText(getSharedPreferences("shraddha_local_memory", MODE_PRIVATE).getString("notes", ""))
+                setText(loadLocalAiMemory())
             }
             addView(memory)
-            addView(actionButton("Save Local AI Memory", "यह नोट केवल इसी फोन पर रहेगा; दूसरे डिवाइस पर auto-sync नहीं होगा") {
-                getSharedPreferences("shraddha_local_memory", MODE_PRIVATE).edit().putString("notes", memory.text.toString().take(8000)).apply()
-                status.text = "Local AI memory इस फोन पर save हुई।"
+            addView(actionButton("Save Local AI Memory", "यह नोट इसी फोन पर Android Keystore AES-GCM से encrypted रहेगा") {
+                status.text = saveLocalAiMemory(memory.text.toString())
             })
         }
     }
@@ -3612,6 +3611,18 @@ class MainActivity : AppCompatActivity() {
             SensitiveFieldDetector.containsPrivateIdentifier(bounded)
         return if (sensitive) "[sensitive text hidden]" else bounded.take(120)
     }
+
+    private fun loadLocalAiMemory(): String =
+        `in`.shraddha.ai.brain.LocalAiMemoryStore(this).load().getOrElse { error ->
+            status.text = "Local AI memory vault could not be opened; existing data was preserved: ${error.localizedMessage ?: "secure vault unavailable"}"
+            ""
+        }
+
+    private fun saveLocalAiMemory(raw: String): String =
+        `in`.shraddha.ai.brain.LocalAiMemoryStore(this).save(raw).fold(
+            { "Local AI memory encrypted and saved on this phone." },
+            { error -> "Local AI memory save failed safely: ${error.localizedMessage ?: "secure vault unavailable"}" }
+        )
 
     private fun validRelay(url: String) = url.startsWith("https://") && !url.contains("your-domain")
     private fun edit(label: String, hint: String) = EditText(this).apply {
