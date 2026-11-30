@@ -31,6 +31,11 @@ class MainBrain(
 ) {
     private val appContext = context?.applicationContext
     private val actionJournal = appContext?.let(::OperatorActionJournal)
+    // Universal visible commands have a second, command-level journal in addition to the
+    // per-screen action journal. It prevents an identical recent instruction from creating
+    // a fresh random workflow and repeating an already-dispatched external side effect.
+    private val universalCommandJournals =
+        linkedMapOf<String, Pair<`in`.shraddha.ai.operator.CommandExecutionJournal, String>>()
     private val commandAdapters = UniversalCommandAdapterRegistry().apply {
         register(AndroidAccessibilityCommandAdapter(executeVerified))
     }
@@ -501,6 +506,41 @@ class MainBrain(
                 requiresApproval = safety.risk == OperatorSafetyPolicy.Risk.CONFIRM
             )
         }
+        val commandJournal = `in`.shraddha.ai.operator.CommandExecutionJournal(appContext)
+        if (!`in`.shraddha.ai.operator.CommandExecutionJournalStartup.isReady()) {
+            return MainBrainExecutionResult.Failed(
+                workflowId, "Command journal recovery is not ready; no action was started.", scheduler.snapshot()
+            )
+        }
+        val journalPlan = runCatching {
+            if (commandJournal.hasUnresolvedSideEffects()) null
+            else commandJournal.createPlan(
+                userCommand,
+                actions.map { action ->
+                    `in`.shraddha.ai.operator.CommandTaskStep(
+                        id = action.id,
+                        capability = "android_accessibility",
+                        action = action.step.action.name
+                    )
+                }
+            )
+        }.getOrNull() ?: return MainBrainExecutionResult.Failed(
+            workflowId,
+            "पिछले command की स्थिति unresolved है या सुरक्षित duplicate-check record नहीं बन पाया। कोई नया action नहीं चलाया गया।",
+            scheduler.snapshot()
+        )
+        // A recent identical command is returned by createPlan rather than replaced.
+        // Only an untouched PENDING plan may be newly queued; completed, running or
+        // uncertain commands require review and must never be replayed.
+        if (journalPlan.steps.any { it.state != `in`.shraddha.ai.operator.CommandStepState.PENDING || it.attempt != 0 }) {
+            audit("universal_command", "duplicate_blocked",
+                "workflow=" + workflowId + "; journal=" + journalPlan.id + "; steps=" + journalPlan.steps.size)
+            return MainBrainExecutionResult.Failed(
+                workflowId, "यह निर्देश हाल ही में चल चुका है या इसकी पिछली स्थिति अधूरी है। दोबारा चलाने से पहले परिणाम जाँचें।",
+                scheduler.snapshot()
+            )
+        }
+        universalCommandJournals[workflowId] = commandJournal to journalPlan.id
         return try {
             enqueueOperatorWorkflow(
                 WorkflowRequest(
@@ -568,11 +608,28 @@ class MainBrain(
             executeVerified = { step, confirmed -> commandAdapters.execute(step, confirmed) },
             audit = audit,
             beforeExecute = { workflowId, action ->
-                // Durable write-ahead journal is mandatory for app-backed Operator execution.
-                actionJournal?.begin(workflowId, action) ?: (appContext == null)
+                // Both journals are committed before a side effect: the action journal
+                // captures live-screen evidence; the command journal claims this exact
+                // step so a repeated natural-language request cannot dispatch it twice.
+                val actionReady = actionJournal?.begin(workflowId, action) ?: (appContext == null)
+                val commandRecord = universalCommandJournals[workflowId]
+                val commandReady = commandRecord?.let { (journal, planId) ->
+                    journal.markRunning(planId, action.id) != null
+                } ?: true
+                actionReady && commandReady
             },
             afterExecute = { workflowId, action, verified ->
-                actionJournal?.finish(workflowId, action, verified) ?: (appContext == null)
+                val actionSaved = actionJournal?.finish(workflowId, action, verified) ?: (appContext == null)
+                val commandRecord = universalCommandJournals[workflowId]
+                val commandSaved = commandRecord?.let { (journal, planId) ->
+                    journal.finish(
+                        planId, action.id,
+                        if (verified) `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED
+                        else `in`.shraddha.ai.operator.CommandStepState.FAILED,
+                        if (verified) "independently_verified" else "verification_failed"
+                    ) != null
+                } ?: true
+                actionSaved && commandSaved
             }
         )
         bridges[request.id] = bridge
