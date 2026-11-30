@@ -13,7 +13,7 @@ object PersistentChatMemory {
     private const val MAX_TURNS = 12
     private const val MAX_TURN_CHARS = 1_000
     private val sensitiveContent = Regex(
-        """(?i)\\b(password|passcode|otp|one[- ]time (?:code|password)|pin|cvv|cvc|security code|verification code|secret key|recovery phrase|seed phrase|private key|api key|access token|bearer token|card number|account number|upi pin|bank|payment|upi|account|card|wallet)\\b|पासवर्ड|पासकोड|ओटीपी|ओ टी पी|वन टाइम पासवर्ड|सुरक्षा कोड|यूपीआई पिन|पिन|सीवीवी|गुप्त कोड|सत्यापन कोड|बैंक|बँक|भुगतान|पेमेंट|भरणा|यूपीआई|खाता|खाते|कार्ड|वॉलेट"""
+        """(?i)\b(password|passcode|otp|one[- ]time (?:code|password)|pin|cvv|cvc|security code|verification code|secret key|recovery phrase|seed phrase|private key|api key|access token|bearer token|card number|account number|upi pin|bank|payment|upi|account|card|wallet)\b|पासवर्ड|पासकोड|ओटीपी|ओ टी पी|वन टाइम पासवर्ड|सुरक्षा कोड|यूपीआई पिन|पिन|सीवीवी|गुप्त कोड|सत्यापन कोड|बैंक|बँक|भुगतान|पेमेंट|भरणा|यूपीआई|खाता|खाते|कार्ड|वॉलेट"""
     )
     private val longNumber = Regex("(?<!\\d)\\d{4,20}(?!\\d)")
 
