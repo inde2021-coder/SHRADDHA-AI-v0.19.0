@@ -55,6 +55,16 @@ class PcCommandInterpreterTest {
         assertEquals("browser_read", PcCommandInterpreter.parse("read current page").getOrThrow().getString("kind"))
     }
 
+    @Test fun parsesNaturalLanguageVisiblePageFactExtraction() {
+        val price = PcCommandInterpreter.parse("extract price from page").getOrThrow()
+        assertEquals("browser_extract", price.getString("kind"))
+        assertEquals("price", price.getJSONArray("topics").getString(0))
+        val hindi = PcCommandInterpreter.parse("इस पेज से कीमत तारीख और संपर्क निकालो").getOrThrow()
+        assertEquals("browser_extract", hindi.getString("kind"))
+        assertEquals(3, hindi.getJSONArray("topics").length())
+        assertEquals("date", PcCommandInterpreter.parse("निकालो date").getOrThrow().getJSONArray("topics").getString(0))
+    }
+
     @Test fun parsesWindowsWorkspaceListReadAndCreateCommands() {
         val list = PcCommandInterpreter.parse("list files in Downloads").getOrThrow()
         assertEquals("workspace_list", list.getString("kind"))
@@ -112,7 +122,7 @@ class PcCommandInterpreterTest {
         assertEquals("browser_workspace", github.getString("kind"))
         assertEquals("https://github.com", github.getString("url"))
         val vercel = PcCommandInterpreter.parse("open Vercel").getOrThrow()
-        assertEquals("https://vercel.com", vercel.getString("url"))
+        assertEquals("https://vercel.com/dashboard", vercel.getString("url"))
         val workspace = PcCommandInterpreter.parse("website workspace खोलो").getOrThrow()
         assertEquals("browser_workspace", workspace.getString("kind"))
     }
