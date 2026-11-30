@@ -644,6 +644,17 @@ class OperatorActivity : Activity() {
             log.text = "एक से अधिक destination बताए गए हैं। कृपया केवल एक चुनें—जैसे WhatsApp या Email। कोई action execute नहीं हुआ।"
             return
         }
+        val intent = UnifiedCommandIntentRouter.classify(command)
+        if (intent.requiresHighImpactApproval && intent.needsClarification) {
+            log.text = when {
+                intent.domain == UnifiedCommandDomain.UNKNOWN ->
+                    "यह बाहरी action किस app/service पर करना है—WhatsApp, Instagram, Email या कोई दूसरी जगह? स्पष्ट बताइए। अभी कोई action नहीं हुआ।"
+                intent.action == UnifiedCommandAction.UNKNOWN ->
+                    "इस app/service में क्या करना है—message भेजना, comment, share, like या कुछ और? स्पष्ट बताइए। अभी कोई action नहीं हुआ।"
+                else -> "इस बाहरी action के लिए एक जरूरी जानकारी अस्पष्ट है। कृपया recipient और exact content स्पष्ट करें। अभी कोई action नहीं हुआ।"
+            }
+            return
+        }
         val snapshot = `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.captureVisibleScreen()
         if (snapshot == null) {
             log.text = "Accessibility सेवा चालू करें और target app खोलें।"
@@ -824,7 +835,21 @@ Rules:
             runOnUiThread {
                 val plannerJson = result.getOrNull()
                 if (plannerJson == null) {
-                    log.text = "Task plan रोका गया: " + (result.exceptionOrNull()?.localizedMessage ?: "अज्ञात त्रुटि") +
+                    val error = result.exceptionOrNull()?.localizedMessage ?: "अज्ञात त्रुटि"
+                    val intent = UnifiedCommandIntentRouter.classify(command)
+                    val clarification = when {
+                        intent.action == UnifiedCommandAction.SEND &&
+                            (error.contains("Send के लिए exact recipient") || error.contains("typed value user command में नहीं मिला")) ->
+                            "किस recipient को भेजना है और message का exact text क्या होना चाहिए? कृपया दोनों स्पष्ट लिखें।"
+                        intent.action == UnifiedCommandAction.COMMENT &&
+                            (error.contains("typed value user command में नहीं मिला") || error.contains("comment", true)) ->
+                            "Instagram comment का exact text क्या लिखना है? कृपया वही शब्द बताइए; Shraddha खुद से comment नहीं बनाएगी।"
+                        intent.action == UnifiedCommandAction.SHARE &&
+                            error.contains("exact intent", true) ->
+                            "किस post/file को और किस व्यक्ति या destination पर share करना है? स्पष्ट बताइए।"
+                        else -> null
+                    }
+                    log.text = (clarification ?: "Task plan रोका गया: $error") +
                         "\nकोई action execute नहीं हुआ।"
                 } else if (!getSharedPreferences("universal_command_planner", MODE_PRIVATE)
                         .getBoolean("cloud_screen_planning_consent", false)) {
