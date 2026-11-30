@@ -198,8 +198,11 @@ class GeneralBrowserWindow:
         ):
             return "Field entry cancelled by the PC user."
         field.fill(value, timeout=10000)
-        self._show(f"Filled the exact field labelled: {label}\nThe form was not submitted. Review it and submit manually if intended.")
-        return f"Filled field '{label}'. Form submission was not performed."
+        observed_value = field.input_value(timeout=10000)
+        if observed_value != value:
+            raise RuntimeError("Field value could not be read back exactly; entry is unverified and the form was not submitted.")
+        self._show(f"Verified exact text in field: {label}\nThe form was not submitted. Review it and submit manually if intended.")
+        return f"Verified field '{label}' by exact read-back. Form submission was not performed."
 
     def close_browser(self):
         if self.context is not None:
