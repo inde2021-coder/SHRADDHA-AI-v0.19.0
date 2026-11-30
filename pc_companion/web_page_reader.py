@@ -4,6 +4,7 @@ The caller supplies an already-open Playwright page. This module never clicks,
 submits forms, reads input values, accesses cookies, or extracts credentials.
 """
 import re
+import ipaddress
 from urllib.parse import urlsplit
 
 _SECRET = re.compile(
@@ -22,6 +23,12 @@ def validate_page_url(url):
     host = parsed.hostname.casefold()
     if host in {"localhost"} or host.endswith((".local", ".internal")):
         raise ValueError("Private/local website pages cannot be inspected.")
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        address = None
+    if address is not None and not address.is_global:
+        raise ValueError("Private/local IP addresses cannot be inspected.")
     return parsed
 
 
