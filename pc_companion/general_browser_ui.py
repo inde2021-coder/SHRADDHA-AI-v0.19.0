@@ -55,7 +55,8 @@ class GeneralBrowserWindow:
         controls.pack(fill="x", pady=8)
         ttk.Button(controls, text="Read current page", command=self.inspect).pack(side="left")
         ttk.Button(controls, text="Click exact button/link", command=self.click_target).pack(side="left", padx=6)
-        ttk.Button(controls, text="Close browser", command=self.close_browser).pack(side="left")
+        ttk.Button(controls, text="Fill exact text field", command=self.fill_target).pack(side="left")
+        ttk.Button(controls, text="Close browser", command=self.close_browser).pack(side="left", padx=6)
         ttk.Label(root, text="Sign in manually in the browser. Shraddha AI does not read passwords, OTPs, cookies or form values.").pack(anchor="w", pady=(0, 6))
         self.output = tk.Text(root, wrap="word", height=28)
         self.output.pack(fill="both", expand=True)
@@ -159,6 +160,31 @@ class GeneralBrowserWindow:
             self._show(f"Clicked {role}: {label}\nRe-read the page to verify the result. No success is assumed.")
         except Exception as exc:
             messagebox.showerror("Website action blocked/failed", str(exc)[:500], parent=self.window)
+
+    def fill_target(self):
+        """Collect a user-selected label/value locally, then require a separate confirmation."""
+        try:
+            if self.page is None:
+                raise RuntimeError("Open a website first.")
+            from tkinter import simpledialog
+            label = simpledialog.askstring(
+                "Fill exact text field",
+                "Enter the exact accessible field label (not a password/OTP field):",
+                parent=self.window
+            )
+            if label is None:
+                return
+            value = simpledialog.askstring(
+                "Fill exact text field",
+                "Enter the exact text to place in that field:",
+                parent=self.window
+            )
+            if value is None:
+                return
+            result = self.fill_exact_text_field(label, value)
+            self._show(result + "\\nReview the website. No form was submitted.")
+        except Exception as exc:
+            messagebox.showerror("Field entry blocked/failed", str(exc)[:500], parent=self.window)
 
     def fill_exact_text_field(self, label, value):
         """Fill one exact visible, non-sensitive text field; never submit the form."""
