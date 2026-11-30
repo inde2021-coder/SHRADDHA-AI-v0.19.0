@@ -64,4 +64,9 @@ class IndependentReasoningEngineTest {
         }
         assertNull(result.clarification)
     }
+    @Test fun targetExtractionStopsBeforeTrailingInstructionWords() {
+        assertEquals("Alice", IndependentReasoningEngine.analyze("Send a WhatsApp message to Alice tomorrow").target)
+        assertEquals("Team A", IndependentReasoningEngine.analyze("Send an update to Team A please").target)
+    }
+
 }
