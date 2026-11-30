@@ -327,43 +327,106 @@ class CurriculumLearningActivity : Activity() {
         val heading = arrayOf("गणित", "हिंदी भाषा", "English", "विज्ञान")[topic]
         val sets = arrayOf(
             arrayOf(
-                arrayOf("1. एक और एक कितने होते हैं?", "2. तीन तक गिनकर दिखाएँ।", "3. दो खिलौनों में एक और जोड़ें तो कितने?"),
-                arrayOf("1. 28 + 15 = ?", "2. 52 − 18 = ?", "3. 347 का विस्तारित रूप लिखें।"),
-                arrayOf("1. 3/4 और 2/4 में कौन बड़ा है?", "2. 12.50 + 3.25 = ?", "3. 48 का 25% कितना है?")
+                arrayOf("एक और एक कितने होते हैं?", "तीन तक गिनकर दिखाएँ।", "दो खिलौनों में एक और जोड़ें तो कितने?"),
+                arrayOf("28 + 15 = ?", "52 − 18 = ?", "347 का विस्तारित रूप लिखें।"),
+                arrayOf("3/4 और 2/4 में कौन बड़ा है?", "12.50 + 3.25 = ?", "48 का 25% कितना है?")
             ),
             arrayOf(
-                arrayOf("1. 'माँ' शब्द पहचानें।", "2. 'फल' का नाम बताइए।", "3. अपना पसंदीदा रंग बताइए।"),
-                arrayOf("1. वाक्य में कौन पढ़ता है: सीमा किताब पढ़ती है?", "2. 'पानी' से वाक्य बनाएँ।", "3. 'खुशी' का समानार्थी लिखें।"),
-                arrayOf("1. पसंदीदा त्योहार पर पाँच वाक्य लिखें।", "2. संज्ञा और क्रिया का उदाहरण दें।", "3. मुख्य विचार कैसे पहचानेंगे?")
+                arrayOf("'माँ' शब्द पहचानें।", "'फल' का नाम बताइए।", "अपना पसंदीदा रंग बताइए।"),
+                arrayOf("वाक्य में कौन पढ़ता है: सीमा किताब पढ़ती है?", "'पानी' से वाक्य बनाएँ।", "'खुशी' का समानार्थी लिखें।"),
+                arrayOf("पसंदीदा त्योहार पर पाँच वाक्य लिखें।", "संज्ञा और क्रिया का उदाहरण दें।", "मुख्य विचार कैसे पहचानेंगे?")
             ),
             arrayOf(
-                arrayOf("1. Name one animal.", "2. Point to something green.", "3. Say hello."),
-                arrayOf("1. Use 'plant' in a sentence.", "2. Plural of 'child'?", "3. Ravi waters a plant. What does Ravi water?"),
-                arrayOf("1. Write about clean water.", "2. Find the adjective: bright sun.", "3. Give a synonym for careful.")
+                arrayOf("Name one animal.", "Point to something green.", "Say hello."),
+                arrayOf("Use 'plant' in a sentence.", "Plural of 'child'?", "Ravi waters a plant. What does Ravi water?"),
+                arrayOf("Write about clean water.", "Find the adjective: bright sun.", "Give a synonym for careful.")
             ),
             arrayOf(
-                arrayOf("1. दिन में आसमान में क्या दिखता है?", "2. एक पक्षी का नाम बताइए।", "3. पौधे को पानी कौन देता है?"),
-                arrayOf("1. पौधे को बढ़ने के लिए तीन चीज़ें?", "2. अवलोकन और अनुमान में अंतर?", "3. पानी के चक्र का एक चरण?"),
-                arrayOf("1. निष्पक्ष प्रयोग में एक समय में एक चीज़ क्यों बदलते हैं?", "2. वाष्पीकरण क्या है?", "3. निष्कर्ष की एक सीमा बताइए।")
+                arrayOf("दिन में आसमान में क्या दिखता है?", "एक पक्षी का नाम बताइए।", "पौधे को पानी कौन देता है?"),
+                arrayOf("पौधे को बढ़ने के लिए तीन चीज़ें?", "अवलोकन और अनुमान में अंतर?", "पानी के चक्र का एक चरण?"),
+                arrayOf("निष्पक्ष प्रयोग में एक समय में एक चीज़ क्यों बदलते हैं?", "वाष्पीकरण क्या है?", "निष्कर्ष की एक सीमा बताइए।")
             )
         )
-        val q = sets[topic][level].joinToString("\n\n")
-        val answer = when (topic) {
-            0 -> arrayOf("संकेत: 2; तीन वस्तुएँ; 3.", "43; 34; 300 + 40 + 7.", "3/4; ₹15.75; 12.")[level]
-            1 -> "उत्तर खुले हैं; बच्चे के अपने शब्द और क्षेत्रीय भाषा भी स्वीकार करें।"
-            2 -> "Possible answers: an animal; a green object; hello. Accept appropriate alternatives."
-            else -> "उदाहरण: पानी, हवा, प्रकाश; अवलोकन प्रत्यक्ष तथ्य है, अनुमान संभावित व्याख्या; वाष्पीकरण।"
+        val expectedMath = arrayOf(
+            arrayOf("2", "3", "3"),
+            arrayOf("43", "34", "300+40+7"),
+            arrayOf("3/4", "15.75", "12")
+        )
+        val expected = expectedMath[level]
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(18, 12, 18, 12)
         }
-        val body = TextView(this).apply {
-            text = "उम्र: " + age + " वर्ष  •  विषय: " + heading + "\n\n" + q +
-                "\n\nयह अभ्यास है, परीक्षा नहीं। मौखिक, लिखित या इशारे से उत्तर स्वीकार करें।"
-            textSize = 16f; setTextColor(0xFFEAF4FF.toInt()); setPadding(20, 20, 20, 20)
+        body.addView(TextView(this).apply {
+            text = "उम्र: $age वर्ष  •  विषय: $heading\nयह अभ्यास है, परीक्षा नहीं। मौखिक, लिखित या इशारे से उत्तर स्वीकार करें।"
+            textSize = 14f
+            setTextColor(0xFFEAF4FF.toInt())
+        })
+        val answerInputs = mutableListOf<EditText>()
+        sets[topic][level].forEachIndexed { index, question ->
+            body.addView(TextView(this).apply {
+                text = "${index + 1}. $question"
+                textSize = 15f
+                setTextColor(0xFFEAF4FF.toInt())
+                setPadding(0, 16, 0, 4)
+            })
+            val input = EditText(this).apply {
+                hint = if (topic == 0) "अपना उत्तर लिखें" else "उत्तर (वैकल्पिक)"
+                setTextColor(0xFFFFFFFF.toInt())
+                setHintTextColor(0xFF9FB5C8.toInt())
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            }
+            answerInputs.add(input)
+            body.addView(input)
         }
-        AlertDialog.Builder(this).setTitle(heading + " • अभ्यास पत्र")
+        val feedback = TextView(this).apply {
+            textSize = 14f
+            setTextColor(0xFF77DDE8.toInt())
+            setPadding(0, 14, 0, 4)
+        }
+        body.addView(Button(this).apply {
+            text = if (topic == 0) "उत्तर जाँचें" else "अभिभावक के लिए समीक्षा संकेत"
+            isAllCaps = false
+            setOnClickListener {
+                if (topic == 0) {
+                    val results = answerInputs.mapIndexed { index, field ->
+                        normalizeWorksheetAnswer(field.text.toString()) ==
+                            normalizeWorksheetAnswer(expected[index])
+                    }
+                    val attempted = answerInputs.count { it.text.toString().isNotBlank() }
+                    val score = results.count { it }
+                    feedback.text = if (attempted == 0) {
+                        "पहले उत्तर लिखें या बोलकर अभ्यास करें।"
+                    } else {
+                        "जाँचे गए उत्तर: $score / 3 सही।\nगलत उत्तर पर संकेत देखें और दोबारा प्रयास करें।"
+                    }
+                } else {
+                    feedback.text = "यह खुला अभ्यास है। उत्तरों को बच्चे के अपने शब्दों, इशारों या उदाहरणों के आधार पर अभिभावक/शिक्षक जाँचें। Shraddha इन्हें गलत घोषित नहीं करेगी।"
+                }
+            }
+        })
+        body.addView(feedback)
+        AlertDialog.Builder(this).setTitle("$heading • अभ्यास पत्र")
             .setView(ScrollView(this).apply { addView(body) })
-            .setNeutralButton("उत्तर संकेत") { _, _ -> showMessage("उत्तर संकेत", answer) }
-            .setPositiveButton("पूरा", null).show()
+            .setNeutralButton("उत्तर संकेत") { _, _ ->
+                val hints = when (topic) {
+                    0 -> "संकेत: ${expected.joinToString(" • ")}"
+                    1 -> "खुले उत्तर स्वीकार करें; बच्चे के अपने शब्द और क्षेत्रीय भाषा भी मान्य हैं।"
+                    2 -> "उचित वैकल्पिक उत्तर स्वीकार करें; वाक्य और उदाहरण बच्चे स्वयं चुन सकते हैं।"
+                    else -> "उदाहरण: पानी, हवा, प्रकाश; अवलोकन प्रत्यक्ष तथ्य है, अनुमान संभावित व्याख्या; वाष्पीकरण।"
+                }
+                showMessage("उत्तर संकेत", hints)
+            }
+            .setPositiveButton("बंद", null).show()
     }
+
+    private fun normalizeWorksheetAnswer(value: String): String =
+        value.lowercase()
+            .replace("₹", "")
+            .replace(",", "")
+            .replace(Regex("\\s+"), "")
+            .replace("रुपये", "")
+            .trim()
 
     private fun openStoryLearning() {
         if (learningLocked) return showDailyLimitDialog()
