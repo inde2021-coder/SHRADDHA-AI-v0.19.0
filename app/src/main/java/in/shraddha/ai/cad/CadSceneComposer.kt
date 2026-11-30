@@ -3,8 +3,6 @@ package `in`.shraddha.ai.cad
 import kotlin.math.cos
 import kotlin.math.sin
 
-import kotlin.math.cos
-import kotlin.math.sin
 
 /** Flattens visible scene objects into one exportable mesh, applying inherited transforms. */
 object CadSceneComposer {
