@@ -103,7 +103,9 @@ def _website_navigation_steps(command):
         "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
         "authorization", "session", "sessionid", "signature", "sig"
     }
-    if any(key.casefold() in sensitive_query_keys for key, _value in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)):
+    if any(key.casefold() in sensitive_query_keys
+           for key, _value in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True) +
+           urllib.parse.parse_qsl(parsed.fragment, keep_blank_values=True)):
         raise ValueError("Website address contains a credential or session parameter; open the site without it and sign in manually.")
     if _contains_sensitive_input(parsed.query) or _contains_sensitive_input(parsed.fragment):
         raise ValueError("Website address appears to contain sensitive credentials.")
