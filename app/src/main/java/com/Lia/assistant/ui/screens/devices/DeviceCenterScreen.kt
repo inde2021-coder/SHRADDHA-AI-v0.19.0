@@ -102,6 +102,9 @@ fun DeviceCenterScreen(navController: NavController) {
     var taskSteps by remember { mutableStateOf("") }
     var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
     var workflowProgress by remember { mutableStateOf(WorkflowProgressSnapshot.load(context)) }
+    var recoveryPickerStatus by remember { mutableStateOf("Recovery list अभी request नहीं की गई है।") }
+    var pendingRecoveryActionId by remember { mutableStateOf("") }
+    var pendingRecoveryPeerId by remember { mutableStateOf("") }
 
     DisposableEffect(context) {
         DeviceLinkManager.initialize(context)
@@ -192,8 +195,21 @@ fun DeviceCenterScreen(navController: NavController) {
                         }
                     }
                     "remote_action_result" -> {
+                        val actionKind = message.optString("actionKind")
+                        val resultActionId = message.optString("actionId")
+                        val resultPeerId = message.optString("fromDeviceId")
+                        if (actionKind == "office_workflow_recoveries") {
+                            if (pendingRecoveryActionId.isNotBlank() && resultActionId == pendingRecoveryActionId && resultPeerId == pendingRecoveryPeerId && resultActionId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) {
+                                val detail = message.optString("result").take(500)
+                                recoveryPickerStatus = if (message.optBoolean("ok", false)) "Windows पर Recovery list खुल गई है। सूची और resume-preview Windows पर ही दिखेंगे; आगे बढ़ने के लिए वहाँ अलग local approval जरूरी है।" else "Windows recovery list नहीं खुली: $detail"
+                                pendingRecoveryActionId = ""
+                                pendingRecoveryPeerId = ""
+                                status = recoveryPickerStatus
+                            }
+                            return@post
+                        }
                         val rawResult = message.optString("result")
-                        val officeResult = if (message.optString("actionKind") in setOf("office_workflow", "office_workflow_resume")) {
+                        val officeResult = if (actionKind in setOf("office_workflow", "office_workflow_resume")) {
                             runCatching { org.json.JSONObject(rawResult) }.getOrNull()
                         } else null
                         if (officeResult != null) {
@@ -406,6 +422,12 @@ fun DeviceCenterScreen(navController: NavController) {
             )
         }
 
+        NovaGlassCard {
+            Text("OFFICE RECOVERY PICKER", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(recoveryPickerStatus, color = colors.textSecondary, fontSize = 12.sp)
+            Text("यह फोन केवल request/acknowledgement दिखाता है। Recovery metadata, चुने हुए run का preview और retry approval Windows PC पर ही रहते हैं।", color = colors.textTertiary, fontSize = 10.sp)
+        }
+
         WorkflowProgressCard(
             workflowProgress,
             connected,
@@ -483,9 +505,23 @@ fun DeviceCenterScreen(navController: NavController) {
                         onClick = {
                             PcCommandInterpreter.parse(commandText).onSuccess { action ->
                                 busy = true
-                                val sent = DeviceLinkManager.sendAction(peer.id, action)
-                                status = if (sent) "Command सुरक्षित रूप से भेजा गया। PC पर approval/परिणाम देखें।"
-                                    else "Command नहीं भेजा गया। PC online और remote approval जाँचें।"
+                                val actionId = java.util.UUID.randomUUID().toString().replace("-", "")
+                                val isRecoveryList = action.optString("kind") == "office_workflow_recoveries"
+                                if (isRecoveryList) {
+                                    pendingRecoveryActionId = actionId
+                                    pendingRecoveryPeerId = peer.id
+                                    recoveryPickerStatus = "Windows PC को सुरक्षित request भेजी जा रही है…"
+                                }
+                                val sent = DeviceLinkManager.sendActionWithId(peer.id, actionId, action)
+                                if (!sent && isRecoveryList) {
+                                    pendingRecoveryActionId = ""
+                                    pendingRecoveryPeerId = ""
+                                    recoveryPickerStatus = "Request भेजने में विफल। Connection और trusted pairing जाँचें।"
+                                }
+                                status = if (sent) {
+                                    if (isRecoveryList) "Recovery list request भेजी गई। Windows acknowledgement की प्रतीक्षा है।"
+                                    else "Command सुरक्षित रूप से भेजा गया। PC पर approval/परिणाम देखें।"
+                                } else "Command नहीं भेजा गया। PC online और remote approval जाँचें।"
                                 busy = false
                             }.onFailure { status = it.message ?: "यह command समझ नहीं आया।" }
                         },
