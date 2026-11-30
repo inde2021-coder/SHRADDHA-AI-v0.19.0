@@ -748,6 +748,28 @@ class PcCompanionApp:
             if message_kind == "file_transfer_chunk":
                 self._handle_incoming_file_chunk(msg, peer_id)
                 return
+            if message_kind == "remote_action_result_ack":
+                if (action_kind != "office_workflow" or not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id)):
+                    self.status_var.set("Blocked malformed Office result acknowledgement.")
+                    return
+                with self.e2e_lock:
+                    state = self.peer_keys.get(peer_id)
+                    key = bytes(state["key"]) if state and state["local_confirmed"] and state["remote_confirmed"] else None
+                if key is None:
+                    self.status_var.set("Blocked Office result acknowledgement from an unverified peer.")
+                    return
+                try:
+                    aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|remote_action_result_ack|{action_id}".encode("utf-8")
+                    plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
+                    acknowledgement = json.loads(plain.decode("utf-8"))
+                    if not isinstance(acknowledgement, dict) or acknowledgement.get("received") is not True:
+                        raise ValueError("Office result acknowledgement payload is invalid.")
+                    removed = self._ack_office_result(peer_id, action_id)
+                    self.status_var.set("Android acknowledged the final Office workflow result." if removed else
+                                        "Office result acknowledgement received; no matching pending result remained.")
+                except Exception as exc:
+                    self.status_var.set("Office result acknowledgement rejected: " + str(exc)[:120])
+                return
             if message_kind == "remote_action_result":
                 self._handle_phone_remote_action_result(msg, peer_id, action_id, action_kind)
                 return
@@ -1460,9 +1482,29 @@ class PcCompanionApp:
             return False
 
     def _send_or_queue_office_result(self, peer_id, action_id, payload):
-        if self._send_e2e_message(peer_id, "remote_action_result", payload, action_id, "office_workflow"):
-            return True
-        return self._queue_office_result(peer_id, action_id, payload)
+        queued = self._queue_office_result(peer_id, action_id, payload)
+        if queued:
+            self._flush_office_result_outbox(peer_id)
+        return queued
+
+    def _ack_office_result(self, peer_id, action_id):
+        try:
+            path = self._office_result_outbox_path()
+            if not path.exists():
+                return False
+            items = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(items, list):
+                return False
+            remaining = [item for item in items if not (
+                isinstance(item, dict) and item.get("peer_id") == peer_id and item.get("action_id") == action_id
+            )]
+            changed = len(remaining) != len(items)
+            if changed:
+                self._persist_office_result_outbox(remaining)
+            return changed
+        except Exception as exc:
+            self.events.put(("status", "Office result acknowledgement could not be saved: " + str(exc)[:120]))
+            return False
 
     def _flush_office_result_outbox(self, peer_id=None):
         path = self._office_result_outbox_path()
@@ -1489,8 +1531,14 @@ class PcCompanionApp:
                 if peer_id and target != peer_id:
                     remaining.append(item)
                     continue
-                if not self._send_e2e_message(target, "remote_action_result", payload, action_id, kind):
+                last_attempt = item.get("last_attempt_epoch", 0)
+                if isinstance(last_attempt, (int, float)) and time.time() - last_attempt < 20:
                     remaining.append(item)
+                    continue
+                if self._send_e2e_message(target, "remote_action_result", payload, action_id, kind):
+                    item["last_attempt_epoch"] = time.time()
+                    item["attempt_count"] = min(1000, int(item.get("attempt_count", 0)) + 1)
+                remaining.append(item)
             self._persist_office_result_outbox(remaining)
         except Exception as exc:
             self.events.put(("status", "Office result retry paused: " + str(exc)[:120]))
