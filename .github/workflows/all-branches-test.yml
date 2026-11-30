@@ -20,13 +20,15 @@ jobs:
         id: set
         with:
           script: |
-            const branches = await github.paginate(github.rest.repos.listBranches, {
+            const pulls = await github.paginate(github.rest.pulls.list, {
               owner: context.repo.owner,
               repo: context.repo.repo,
+              state: 'open',
               per_page: 100
             });
-            core.setOutput('branches', JSON.stringify(branches.map(b => b.name)));
-            core.info(`Discovered ${branches.length} branches`);
+            const branches = [...new Set(['main', ...pulls.map(pr => pr.head.ref)])];
+            core.setOutput('branches', JSON.stringify(branches));
+            core.info(`Discovered ${branches.length} main/open-PR branches from ${pulls.length} open PRs`);
 
   test:
     needs: discover
