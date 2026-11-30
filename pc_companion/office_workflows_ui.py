@@ -73,21 +73,48 @@ class OfficeWorkflowWindow:
             if not items:
                 messagebox.showinfo("Office Recovery", "कोई interrupted workflow उपलब्ध नहीं है।", parent=self.window)
                 return
-            item = items[-1]
-            retry = False
-            if item.get("requires_inspection"):
-                retry = messagebox.askyesno(
-                    "Inspect interrupted step",
-                    f"Step {item.get('active_step')} बीच में रुका था। पहले output manually जाँचें और partial output हटाएँ।\n\nक्या आपने यह जाँच कर ली है और सुरक्षित retry करना चाहते हैं?",
-                    parent=self.window,
-                )
-                if not retry:
+            dialog = tk.Toplevel(self.window)
+            dialog.title("Select workflow to recover")
+            dialog.geometry("720x360")
+            dialog.transient(self.window)
+            dialog.grab_set()
+            ttk.Label(dialog, text="Workflow चुनें — completed steps दोबारा नहीं चलेंगे।").pack(anchor="w", padx=12, pady=(12, 6))
+            listing = tk.Listbox(dialog, height=12, exportselection=False)
+            listing.pack(fill="both", expand=True, padx=12, pady=6)
+            for item in items:
+                active = f", बीच में रुका step {item['active_step']}" if item.get("active_step") is not None else ""
+                listing.insert("end", f"{item['recovery_id'][:12]}… | {item['state']} | {item['completed_steps']}/{item['total_steps']} पूरे | अगला: {item['next_operation']}{active}")
+            listing.selection_set(len(items) - 1)
+            def select_workflow():
+                selection = listing.curselection()
+                if not selection:
+                    messagebox.showwarning("Office Recovery", "पहले workflow चुनें।", parent=dialog)
                     return
-            result = self.engine.prepare_resume(item["recovery_id"], retry_interrupted_step=retry)
-            self.pending_id = result["approval_id"]
-            self.show(result)
-            self.execute_button.configure(state="normal")
-            self.status.set("Recovery preview तैयार है। केवल शेष steps चलेंगे; PC पर फिर से approval आवश्यक है।")
+                item = items[selection[0]]
+                retry = False
+                if item.get("requires_inspection"):
+                    retry = messagebox.askyesno(
+                        "Inspect interrupted step",
+                        f"Step {item.get('active_step')} बीच में रुका था। पहले output manually जाँचें और partial output हटाएँ।\n\nक्या आपने यह जाँच कर ली है और सुरक्षित retry करना चाहते हैं?",
+                        parent=dialog,
+                    )
+                    if not retry:
+                        return
+                try:
+                    result = self.engine.prepare_resume(item["recovery_id"], retry_interrupted_step=retry)
+                    self.pending_id = result["approval_id"]
+                    self.show(result)
+                    self.execute_button.configure(state="normal")
+                    self.status.set("Recovery preview तैयार है। केवल शेष steps चलेंगे; PC पर फिर से approval आवश्यक है।")
+                    dialog.destroy()
+                except Exception as exc:
+                    self.pending_id = None
+                    self.execute_button.configure(state="disabled")
+                    messagebox.showerror("Office Recovery", str(exc), parent=dialog)
+            actions = ttk.Frame(dialog); actions.pack(fill="x", padx=12, pady=10)
+            ttk.Button(actions, text="Selected Workflow Resume Preview", command=select_workflow).pack(side="left")
+            ttk.Button(actions, text="Cancel", command=dialog.destroy).pack(side="right")
+            listing.bind("<Double-Button-1>", lambda _event: select_workflow())
         except Exception as exc:
             self.pending_id = None
             self.execute_button.configure(state="disabled")
