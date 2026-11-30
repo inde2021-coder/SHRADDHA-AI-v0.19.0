@@ -806,6 +806,7 @@ class PcCompanionApp:
             if trusted:
                 self.status_var.set("Peer fingerprint confirmed. Mutual trust: READY")
                 self._flush_office_result_outbox(peer_id)
+                self._flush_workflow_sync_outbox(peer_id)
             elif state and state["fingerprint"] == msg.get("fingerprint"):
                 self.status_var.set("Peer fingerprint confirmed; waiting for local confirmation.")
             else:
@@ -878,6 +879,7 @@ class PcCompanionApp:
                     ):
                         raise ValueError("Workflow sync acknowledgement does not match a pending checkpoint.")
                     self.pending_workflow_sync.pop(pending_key, None)
+                    self._ack_workflow_sync(peer_id, request_id)
                     self.status_var.set("Android received the live Windows workflow checkpoint.")
                 except Exception as exc:
                     self.status_var.set("Workflow sync acknowledgement rejected: " + str(exc)[:120])
@@ -1617,8 +1619,84 @@ class PcCompanionApp:
             envelope["actionKind"] = action_kind
         return self._send_json(envelope)
 
+    def _workflow_sync_outbox_path(self):
+        return CONFIG_PATH.parent / "workflow-sync-outbox.json"
+
+    def _persist_workflow_sync_outbox(self, items):
+        if len(items) > 128:
+            raise ValueError("Workflow sync outbox is full; pending checkpoints were not discarded.")
+        path = self._workflow_sync_outbox_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
+        encoded = json.dumps(items, ensure_ascii=False, separators=(",", ":"))
+        if len(encoded.encode("utf-8")) > 512 * 1024:
+            raise ValueError("Workflow sync outbox exceeded its size limit.")
+        with temporary.open("w", encoding="utf-8", newline="") as stream:
+            stream.write(encoded)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+
+    def _ack_workflow_sync(self, peer_id, message_id):
+        try:
+            path = self._workflow_sync_outbox_path()
+            if not path.exists():
+                return False
+            items = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(items, list):
+                raise ValueError("Workflow sync outbox format is invalid.")
+            kept = [item for item in items if not (
+                isinstance(item, dict) and item.get("peer_id") == peer_id and
+                isinstance(item.get("envelope"), dict) and item["envelope"].get("messageId") == message_id
+            )]
+            self._persist_workflow_sync_outbox(kept)
+            return len(kept) != len(items)
+        except Exception as exc:
+            self.events.put(("status", "Workflow sync acknowledgement could not update outbox: " + str(exc)[:100]))
+            return False
+
+    def _flush_workflow_sync_outbox(self, peer_id=None):
+        try:
+            path = self._workflow_sync_outbox_path()
+            if not path.exists():
+                return 0
+            items = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(items, list):
+                raise ValueError("Workflow sync outbox format is invalid.")
+            sent_count = 0
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                target = str(item.get("peer_id", ""))
+                envelope = item.get("envelope")
+                if peer_id and target != peer_id:
+                    continue
+                if not isinstance(envelope, dict):
+                    continue
+                message_id = str(envelope.get("messageId", ""))
+                if not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", message_id):
+                    continue
+                with self.e2e_lock:
+                    state = self.peer_keys.get(target)
+                    trusted = bool(state and state["local_confirmed"] and state["remote_confirmed"])
+                if not trusted:
+                    continue
+                pending_key = (target, message_id)
+                self.pending_workflow_sync[pending_key] = {
+                    "runId": envelope.get("runId"), "workflowId": envelope.get("workflowId"),
+                    "revision": envelope.get("revision"), "createdAtMillis": int(time.time() * 1000),
+                }
+                if self._send_e2e_message(target, "workflow_sync", envelope, message_id):
+                    sent_count += 1
+                else:
+                    self.pending_workflow_sync.pop(pending_key, None)
+            return sent_count
+        except Exception as exc:
+            self.events.put(("status", "Workflow sync outbox retry failed: " + str(exc)[:100]))
+            return 0
+
     def _send_workflow_progress(self, peer_id, event, snapshot):
-        """Send one content-free, encrypted Windows workflow checkpoint to Android."""
+        """Persist and send one content-free, encrypted Windows workflow checkpoint."""
         try:
             if not isinstance(snapshot, dict):
                 return False
@@ -1627,30 +1705,27 @@ class PcCompanionApp:
             if not isinstance(revision, int) or isinstance(revision, bool):
                 return False
             envelope = WorkflowSyncEnvelope.create(
-                run_id=run_id,
-                workflow_id="office-run",
-                revision=revision,
+                run_id=run_id, workflow_id="office-run", revision=revision,
                 event=WorkflowSyncEvent(str(event)),
                 payload=safe_progress_snapshot(snapshot),
                 now_millis=int(time.time() * 1000),
-            )
-            now = int(time.time() * 1000)
-            for key, value in list(self.pending_workflow_sync.items()):
-                if now - int(value.get("createdAtMillis", now)) > 10 * 60 * 1000:
-                    self.pending_workflow_sync.pop(key, None)
-            if len(self.pending_workflow_sync) >= 128:
-                return False
-            pending_key = (peer_id, envelope.message_id)
-            self.pending_workflow_sync[pending_key] = {
-                "runId": envelope.run_id, "workflowId": envelope.workflow_id,
-                "revision": envelope.revision, "createdAtMillis": now,
-            }
-            sent = self._send_e2e_message(peer_id, "workflow_sync", envelope.to_dict(), envelope.message_id)
-            if not sent:
-                self.pending_workflow_sync.pop(pending_key, None)
-            return sent
+            ).to_dict()
+            path = self._workflow_sync_outbox_path()
+            items = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+            if not isinstance(items, list):
+                raise ValueError("Workflow sync outbox format is invalid.")
+            message_id = envelope["messageId"]
+            if not any(isinstance(item, dict) and item.get("peer_id") == peer_id and
+                       isinstance(item.get("envelope"), dict) and item["envelope"].get("messageId") == message_id
+                       for item in items):
+                if len(items) >= 128:
+                    raise ValueError("Workflow sync outbox is full; newest checkpoint was not silently dropped.")
+                items.append({"peer_id": peer_id, "envelope": envelope})
+                self._persist_workflow_sync_outbox(items)
+            self._flush_workflow_sync_outbox(peer_id)
+            return True
         except Exception as exc:
-            self.events.put(("status", "Live workflow progress could not be sent: " + str(exc)[:120]))
+            self.events.put(("status", "Live workflow progress could not be queued: " + str(exc)[:120]))
             return False
 
     def _retry_office_result_outbox(self):
