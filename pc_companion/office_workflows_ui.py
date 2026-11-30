@@ -35,7 +35,7 @@ class OfficeWorkflowWindow:
         self.path = tk.StringVar()
         ttk.Entry(readrow, textvariable=self.path).pack(side="left", fill="x", expand=True)
         ttk.Button(readrow, text="Read Document", command=self.read).pack(side="left", padx=6)
-        ttk.Label(root, text="Workflow JSON • chained sources: @step:N • PDF extract/merge/rotate/text • Word create/append/replace/format/table/page layout • Excel create/cell/formula/sheets/range, sheet layout and charts • PowerPoint create/slide/text/table/notes/background/image/format • copy/move/rename").pack(anchor="w", pady=(8,3))
+        ttk.Label(root, text="Workflow JSON • chained sources: @step:N • PDF extract/merge/rotate/text • Word create/append/replace/format/table/page layout/header-footer/page number • Excel create/cell/formula/sheets/range, sheet layout and advanced charts • PowerPoint create/slide/layout/text/table/notes/background/image/format • copy/move/rename").pack(anchor="w", pady=(8,3))
         self.plan = tk.Text(root, height=13, wrap="word"); self.plan.pack(fill="x")
         self.plan.insert("1.0", json.dumps([{"op":"pdf_extract_pages","source":"Documents/source.pdf","destination":"Documents/extracted.pdf","pages":[1]},{"op":"pdf_to_text","source":"@step:1","destination":"Documents/extracted-text.txt"}], ensure_ascii=False, indent=2))
         buttons = ttk.Frame(root); buttons.pack(fill="x", pady=7)
