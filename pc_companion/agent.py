@@ -1768,6 +1768,14 @@ class PcCompanionApp:
         resume_token = None
         remaining_plan = result.get("remaining_plan", [])
         if result.get("stopped") and remaining_plan:
+            now = time.monotonic()
+            self._paused_file_workflows = {
+                key: value for key, value in self._paused_file_workflows.items()
+                if value.get("expires_at", 0) > now
+            }
+            while len(self._paused_file_workflows) >= 25:
+                oldest = min(self._paused_file_workflows, key=lambda key: self._paused_file_workflows[key]["expires_at"])
+                self._paused_file_workflows.pop(oldest, None)
             resume_token = secrets.token_urlsafe(18)
             self._paused_file_workflows[resume_token] = {
                 "root": selected_root,
