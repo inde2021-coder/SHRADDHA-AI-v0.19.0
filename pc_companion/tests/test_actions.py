@@ -65,6 +65,18 @@ class ActionTests(unittest.TestCase):
                 self.assertEqual(self.gui.calls, [])
                 self.assertIsNone(self.clipboard.value)
 
+    def test_file_discovery_actions_use_approved_path_helpers(self):
+        with patch("pc_companion.actions.list_user_folder", return_value=["FILE invoice.pdf"]) as listing:
+            ok, message = execute_action({"kind": "list_folder", "folder": "Downloads"}, self.gui, self.clipboard, lambda _name: False)
+            self.assertTrue(ok)
+            self.assertIn("invoice.pdf", message)
+            listing.assert_called_once_with("Downloads")
+        with patch("pc_companion.actions.find_user_files", return_value=["C:/Users/test/Downloads/invoice.pdf"]) as finder:
+            ok, message = execute_action({"kind": "find_file", "name": "invoice"}, self.gui, self.clipboard, lambda _name: False)
+            self.assertTrue(ok)
+            self.assertIn("invoice.pdf", message)
+            finder.assert_called_once_with("invoice")
+
     def test_open_app_uses_only_resolver(self):
         ok, _ = execute_action({"kind": "open_app", "appName": "Notepad"}, self.gui, self.clipboard, lambda name: name == "Notepad")
         self.assertTrue(ok)
