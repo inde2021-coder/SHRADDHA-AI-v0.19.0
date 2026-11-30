@@ -62,7 +62,7 @@ class MainBrain(
             }.getOrDefault("")
             val hits = runCatching {
                 `in`.shraddha.ai.brain.LocalKnowledgeDocumentStore(context)
-                    .search(goal, limit = 4).getOrThrow()
+                    .search(goal.take(300), limit = 4).getOrThrow()
             }.getOrDefault(emptyList())
             return buildString {
                 if (recap.isNotBlank()) appendLine("CONSENTED ENCRYPTED CONVERSATION RECAP:\n" + recap.take(2_000))
