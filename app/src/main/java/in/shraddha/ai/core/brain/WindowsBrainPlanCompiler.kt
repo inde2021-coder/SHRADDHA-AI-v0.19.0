@@ -290,17 +290,6 @@ object WindowsBrainPlanCompiler {
             }
         }
         return when {
-                lower.contains("read") || lower.contains("पढ़") ->
-                    listOf(Draft("office.powerpoint.read", "path=$path", "PowerPoint slide text and presentation digest returned."))
-                lower.contains("slide") || lower.contains("स्लाइड") || lower.contains("add") || lower.contains("जोड़") -> {
-                    val title = field(text, "title") ?: return null
-                    val body = afterMarker(text, listOf("body:", "body=", "विवरण:")) ?: return null
-                    listOf(Draft("office.powerpoint.append_slide", "path=$path\ntitle=$title\nbody:\n$body", "New PowerPoint slide saved and presentation digest returned."))
-                }
-                else -> null
-            }
-        }
-        return when {
             lower.contains("list") || lower.contains("सूची") || lower.contains("दिखाओ") -> {
                 val folder = path ?: return null
                 listOf(Draft("windows.files.list", "path=$folder", "Directory entries returned from the configured approved root."))
