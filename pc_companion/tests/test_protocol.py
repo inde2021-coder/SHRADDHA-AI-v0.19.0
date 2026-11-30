@@ -13,6 +13,15 @@ class ProtocolTests(unittest.TestCase):
         self.assertFalse(valid_pairing_ids("a" * 24, "not-a-device-id"))
         self.assertFalse(valid_pairing_ids(None, "b" * 24))
 
+    def test_office_recovery_list_is_metadata_only_allowlisted_action(self):
+        from pc_companion.protocol import validate_remote_action, remote_action_approval_summary
+
+        action = {"kind": "office_workflow_recoveries"}
+        self.assertEqual(validate_remote_action(action), action)
+        self.assertIsNotNone(remote_action_approval_summary("paired-pc", action))
+        self.assertIsNone(validate_remote_action({"kind": "office_workflow_recoveries", "recovery_id": "a" * 64}))
+        self.assertIsNone(validate_remote_action({"kind": "office_workflow_recoveries", "plan_json": "[]"}))
+
     def test_remote_action_result_payload_binds_exact_envelope_kind(self):
         from pc_companion.protocol import remote_action_result_kind_matches
         self.assertTrue(remote_action_result_kind_matches({"action_kind": "akkps_workflow"}, "akkps_workflow"))
