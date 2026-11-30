@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from pc_companion.actions import execute_action, focused_control_is_sensitive, redact_ocr_text
+from pc_companion.actions import _SENSITIVE_LINE, _SENSITIVE_WINDOW, execute_action, focused_control_is_sensitive, redact_ocr_text
 
 
 class FakeGui:
@@ -64,6 +64,12 @@ class ActionTests(unittest.TestCase):
                         self.assertIn("blocked window", message)
                 self.assertEqual(self.gui.calls, [])
                 self.assertIsNone(self.clipboard.value)
+
+    def test_sensitive_label_detection_does_not_block_shipping_or_shopping(self):
+        self.assertIsNone(_SENSITIVE_LINE.search("Shipping address"))
+        self.assertIsNone(_SENSITIVE_WINDOW.search("Shopping - Chrome"))
+        self.assertIsNotNone(_SENSITIVE_LINE.search("Enter OTP"))
+        self.assertIsNotNone(_SENSITIVE_WINDOW.search("Enter PIN"))
 
     def test_focused_control_guard_detects_sensitive_uia_label_and_password_flag(self):
         from types import SimpleNamespace
