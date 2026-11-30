@@ -403,7 +403,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     value = commandText,
                     onValueChange = { commandText = it.take(8500) },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = "जैसे: Open Notepad, फाइल पढ़ो Notes/a.txt, copy file A.txt to Backup/A.txt, फोल्डर बनाओ Reports"
+                    placeholder = "जैसे: website open https://github.com, website read, website click Sign in, फाइल पढ़ो Notes/a.txt, copy file A.txt to Backup/A.txt"
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     NovaButton(

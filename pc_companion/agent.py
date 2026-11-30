@@ -9,6 +9,7 @@ import struct
 import os
 import re
 import queue
+import secrets
 import ssl
 import threading
 import time
@@ -107,6 +108,10 @@ class PcCompanionApp:
         except ImportError:
             from akkps_browser_operator import AkkpsBrowserOperator
         self.akkps_operator = AkkpsBrowserOperator(Path.home() / "AppData" / "Local" / "ShraddhaAI" / "AKKPSBrowserProfile")
+        self.remote_website_reader = None
+        self.remote_website_gate = None
+        self._paused_file_workflows = {}
+        self._paused_file_workflows_lock = threading.RLock()
         self.peer_keys = {}
         self.e2e_lock = threading.RLock()
         self.seen_remote_actions = {}
@@ -855,7 +860,7 @@ class PcCompanionApp:
                 return
             approved = messagebox.askyesno(
                 "Shraddha AI • Approve this exact PC action",
-                approval_summary + "\\n\\nApprove only this single action? A separate approval is required for every command."
+                approval_summary + "\n\nApprove only this single action? A separate approval is required for every command."
             )
             if not approved:
                 self.status_var.set("Remote action rejected by the local Windows user.")
@@ -1437,7 +1442,7 @@ class PcCompanionApp:
         """Show the per-action approval and run AKKPS browser work on the Playwright owner thread."""
         approved = messagebox.askyesno(
             "Shraddha AI - Approve this exact AKKPS action",
-            approval_summary + "\\n\\nApprove only this single AKKPS action? No whole-record Submit is exposed.",
+            approval_summary + "\n\nApprove only this single AKKPS action? No whole-record Submit is exposed.",
             parent=self.root
         )
         if not approved:
@@ -1458,7 +1463,7 @@ class PcCompanionApp:
                     action,
                     confirm_power=lambda operation: messagebox.askyesno(
                         "Shraddha AI • Confirm Windows power action",
-                        f"Are you sure you want to {operation} this PC now?\\n\\n"
+                        f"Are you sure you want to {operation} this PC now?\n\n"
                         "This confirmation must be approved locally on the Windows PC."
                     )
                 )
@@ -1468,7 +1473,11 @@ class PcCompanionApp:
                 ok = True
             elif action.get("kind") == "windows_file_workflow":
                 result = self._run_windows_file_workflow(action["command"])
-                ok = result.get("status") == "completed"
+                ok = result.get("status") in {"completed", "paused"}
+                message = json.dumps(result, ensure_ascii=False)[:12000]
+            elif action.get("kind") == "website_workflow":
+                result = self._run_website_workflow(action["command"])
+                ok = result.get("status") in {"started", "already_open", "opened", "read"}
                 message = json.dumps(result, ensure_ascii=False)[:12000]
             elif action.get("kind") == "akkps_workflow":
                 result = self._run_akkps_workflow(action)
@@ -1540,6 +1549,10 @@ class PcCompanionApp:
             self.status_var.set(message)
             if peer_id and action_id:
                 result_payload = {"ok": bool(ok), "result": str(message)[:12000]}
+                if action.get("kind") in {"windows_file_workflow", "website_workflow"}:
+                    result_payload["automatic_retry"] = False
+                    if isinstance(result, dict) and result.get("status") in {"click_dispatched", "outcome_uncertain"}:
+                        result_payload["outcome"] = "UNVERIFIED_DISPATCH"
                 if action.get("kind") == "akkps_workflow":
                     result_payload["operation"] = str(action.get("operation", ""))[:64]
                     if isinstance(result, dict):
@@ -1579,8 +1592,91 @@ class PcCompanionApp:
                 self._send_e2e_message(peer_id, "remote_action_result",
                                        result_payload, action_id, action.get("kind", ""))
 
+    def _ensure_remote_website_reader(self):
+        if self.remote_website_reader is not None:
+            return self.remote_website_reader, self.remote_website_gate
+        try:
+            from .universal_website_reader import UniversalWebsiteReader
+            from .approved_website_actions import WebsiteActionApprovalGate
+        except ImportError:
+            from universal_website_reader import UniversalWebsiteReader
+            from approved_website_actions import WebsiteActionApprovalGate
+        profile = Path.home() / "AppData" / "Local" / "ShraddhaAI" / "RemoteWebsiteProfile"
+        self.remote_website_reader = UniversalWebsiteReader(profile)
+        self.remote_website_gate = WebsiteActionApprovalGate(self.remote_website_reader)
+        return self.remote_website_reader, self.remote_website_gate
+
+    def _run_website_workflow(self, command):
+        """Run a narrow Android voice command through the visible public-HTTPS browser."""
+        from dataclasses import asdict
+        from tkinter import messagebox, simpledialog
+        reader, gate = self._ensure_remote_website_reader()
+        normalized = " ".join(str(command).strip().split())
+
+        hindi_open = re.fullmatch(r"वेबसाइट खोलो\s+(https://\S+)", normalized, re.I)
+        hindi_click = re.fullmatch(r"वेबसाइट बटन दबाओ\s+(.+)", normalized, re.I)
+        if hindi_open:
+            normalized = "website open " + hindi_open.group(1)
+        elif hindi_click:
+            normalized = "website click " + hindi_click.group(1)
+        elif normalized in {"पेज पढ़ो", "वेबसाइट पढ़ो", "वेबसाइट जांचो"}:
+            normalized = "website read"
+        elif normalized in {"ब्राउज़र खोलो", "वेबसाइट शुरू करो"}:
+            normalized = "website start"
+
+        match = re.fullmatch(r"(?:website|browser)\s+(?:open|go to)\s+(.+)", normalized, re.I)
+        if match:
+            result = reader.open(match.group(1))
+            return {"status": "opened", **result,
+                    "note": "Visible browser only. Sign in manually; passwords and OTPs are not read."}
+
+        if re.fullmatch(r"(?:website|browser)\s+(?:start|open browser)|ब्राउज़र खोलो|वेबसाइट शुरू करो", normalized, re.I):
+            return reader.start()
+
+        if re.fullmatch(r"(?:website|page)\s+(?:read|inspect)|पेज पढ़ो|वेबसाइट पढ़ो|वेबसाइट जांचो", normalized, re.I):
+            report = asdict(reader.inspect())
+            report["text"] = str(report.get("text", ""))[:8000]
+            report["links"] = report.get("links", [])[:40]
+            report["tables"] = report.get("tables", [])[:8]
+            return {"status": "read", "page": report,
+                    "note": "Visible page text was read only. No button was clicked and no form values were collected."}
+
+        match = re.fullmatch(r"(?:website|page)\s+click\s+(.+)", normalized, re.I)
+        if match:
+            preview = gate.preview_button(match.group(1))
+            token = preview["approval_token"]
+            visible = {key: value for key, value in preview.items() if key != "approval_token"}
+            if not messagebox.askyesno(
+                "Shraddha AI • Website action preview",
+                "Exact visible website action:\n\n" +
+                json.dumps(visible, ensure_ascii=False, indent=2)[:5000] +
+                "\n\nक्या इस button action को अनुमति देते हैं?",
+                parent=self.root
+            ):
+                return {"status": "cancelled_by_user", "clicked": False, "automatic_retry": False}
+            typed = ""
+            phrase = preview.get("confirmation_phrase")
+            if phrase:
+                typed = simpledialog.askstring(
+                    "Website action • दूसरी पुष्टि",
+                    "High-impact/submit action के लिए exact phrase लिखें:\n" + phrase,
+                    parent=self.root
+                ) or ""
+            result = gate.execute(
+                token,
+                lambda _details: True,
+                typed
+            )
+            result["note"] = str(result.get("note", "")) + " Verify GitHub/Vercel status manually; a dispatched click is not proof of server-side success."
+            return result
+
+        raise ValueError(
+            "Website command समझ नहीं आया। उदाहरण: website start, website open https://github.com, "
+            "website read, website click Sign in."
+        )
+
     def _run_windows_file_workflow(self, command):
-        """Run one Android voice/text instruction through the local preview and approval workflow."""
+        """Run or safely resume an approved local workflow; completed steps are never replayed."""
         from tkinter import filedialog, messagebox
         try:
             from .approved_file_workflows import ApprovedWindowsFileWorkflow
@@ -1589,32 +1685,91 @@ class PcCompanionApp:
             from approved_file_workflows import ApprovedWindowsFileWorkflow
             from protocol import _contains_secret_text
 
-        plan = plan_workflow_commands(command)
-        selected_root = filedialog.askdirectory(
-            parent=self.root,
-            title="Choose the approved Windows folder for this workflow"
-        )
-        if not selected_root:
-            raise RuntimeError("Windows user cancelled folder selection; no file was accessed.")
+        raw_command = str(command).strip()
+        resume_match = re.fullmatch(
+            r"(?:resume|continue) file workflow ([A-Za-z0-9_-]{16,64})",
+            raw_command, re.I
+        ) or re.fullmatch(r"फाइल workflow जारी रखो ([A-Za-z0-9_-]{16,64})", raw_command, re.I)
+        continuation_id = resume_match.group(1) if resume_match else None
+        continuation = None
+        if continuation_id:
+            with self._paused_file_workflows_lock:
+                continuation = self._paused_file_workflows.get(continuation_id)
+                if continuation is None or time.monotonic() >= continuation["expires_at"]:
+                    self._paused_file_workflows.pop(continuation_id, None)
+                    raise RuntimeError("Resume token नहीं मिला या 30 मिनट में expire हो गया। पहले remaining काम का नया preview बनाएं।")
+                if continuation.get("in_use"):
+                    raise RuntimeError("यह resume token पहले से उपयोग में है; उसी workflow को दोबारा शुरू नहीं किया गया।")
+                continuation["in_use"] = True
+                continuation = dict(continuation)
+
+            def release_continuation():
+                with self._paused_file_workflows_lock:
+                    current = self._paused_file_workflows.get(continuation_id)
+                    if current is not None:
+                        current["in_use"] = False
+
+            steps = continuation["remaining_plan"]
+            selected_root = filedialog.askdirectory(
+                parent=self.root,
+                initialdir=continuation["root"],
+                title="Re-select the same approved Windows folder to resume"
+            )
+            if not selected_root:
+                release_continuation()
+                raise RuntimeError("Resume cancelled; token remains available for another attempt.")
+            selected_root = str(Path(selected_root).expanduser().resolve(strict=True))
+            if selected_root != continuation["root"]:
+                release_continuation()
+                raise RuntimeError("Resume के लिए वही selected folder चुनना जरूरी है। कोई file access नहीं हुई।")
+        else:
+            plan = plan_workflow_commands(raw_command)
+            steps = plan["steps"]
+            selected_root = filedialog.askdirectory(
+                parent=self.root,
+                title="Choose the approved Windows folder for this workflow"
+            )
+            if not selected_root:
+                raise RuntimeError("Windows user cancelled folder selection; no file was accessed.")
+            selected_root = str(Path(selected_root).expanduser().resolve(strict=True))
+
         workflow = ApprovedWindowsFileWorkflow(selected_root)
-        preview = workflow.preview(plan["steps"])
+        try:
+            preview = workflow.preview(steps)
+        except Exception:
+            if continuation_id:
+                release_continuation()
+            raise
         visible_preview = {key: value for key, value in preview.items() if key != "approval_token"}
+        preview_title = "Resume remaining Windows file workflow" if continuation_id else "Review Windows file workflow"
+        preview_message = (
+            "केवल पहले से बाकी steps का नया preview है। Completed और declined steps दोबारा नहीं चलेंगे।\n\n"
+            if continuation_id else
+            "Android से आया निर्देश:\n" + raw_command[:1200] + "\n\n"
+        )
         if not messagebox.askyesno(
-            "Shraddha AI • Review Windows file workflow",
-            "Android से आया निर्देश:\\n" + command[:1200] +
-            "\\n\\nExact local plan:\\n" +
+            "Shraddha AI • " + preview_title,
+            preview_message + "Exact local plan:\n" +
             json.dumps(visible_preview, ensure_ascii=False, indent=2)[:9000] +
-            "\\n\\nअभी कोई file नहीं बदली गई। क्या इस plan को step-by-step चलाने की अनुमति है?",
+            "\n\nअभी कोई file नहीं बदली गई। क्या इस plan को step-by-step चलाने की अनुमति है?",
             parent=self.root
         ):
+            if continuation_id:
+                release_continuation()
             raise RuntimeError("Windows user rejected the workflow preview; no file step ran.")
+
+        # Consume the old continuation immediately before execution. A lost result
+        # cannot cause a second execution of the same remaining plan.
+        if continuation_id:
+            with self._paused_file_workflows_lock:
+                self._paused_file_workflows.pop(continuation_id, None)
 
         def approve_step(step):
             return messagebox.askyesno(
                 f"Windows file workflow • Step {step.get('step')}",
-                "यह exact step चलाया जाएगा:\\n\\n" +
+                "यह exact step चलाया जाएगा:\n\n" +
                 json.dumps(step, ensure_ascii=False, indent=2)[:5000] +
-                "\\n\\nक्या अनुमति देते हैं?",
+                "\n\nक्या अनुमति देते हैं?",
                 parent=self.root
             )
 
@@ -1632,18 +1787,39 @@ class PcCompanionApp:
                 else:
                     safe_item[key] = serialized[:8500]
             safe_steps.append(safe_item)
-        state = "stopped" if result.get("stopped") else "completed"
+
+        resume_token = None
+        remaining_plan = result.get("remaining_plan", [])
+        if result.get("stopped") and remaining_plan:
+            now = time.monotonic()
+            with self._paused_file_workflows_lock:
+                self._paused_file_workflows = {
+                    key: value for key, value in self._paused_file_workflows.items()
+                    if value.get("expires_at", 0) > now
+                }
+                while len(self._paused_file_workflows) >= 25:
+                    oldest = min(self._paused_file_workflows, key=lambda key: self._paused_file_workflows[key]["expires_at"])
+                    self._paused_file_workflows.pop(oldest, None)
+                resume_token = secrets.token_urlsafe(18)
+                self._paused_file_workflows[resume_token] = {
+                    "root": selected_root,
+                    "remaining_plan": remaining_plan,
+                    "expires_at": time.monotonic() + 1800,
+                }
+        state = "paused" if resume_token else ("stopped" if result.get("stopped") else "completed")
         report = {
             "status": state,
             "selected_folder_name": Path(selected_root).name,
             "completed_steps": safe_steps,
-            "remaining_steps": result.get("remaining_steps", 0),
+            "remaining_steps": len(remaining_plan),
+            "resume_token": resume_token,
+            "resume_expires_in_seconds": 1800 if resume_token else 0,
             "automatic_retry": False,
-            "note": "हर step की PC पर अलग अनुमति ली गई। Completed step को अपने-आप दोबारा नहीं चलाया जाएगा।"
+            "note": "Resume केवल PC memory में 30 मिनट तक रहता है। वही folder, नया preview और हर शेष step की अलग local approval जरूरी है। Completed/declined steps replay नहीं होते। PC restart होने पर resume token उपलब्ध नहीं रहेगा।"
         }
         self.status_var.set(
-            "Windows file workflow " + ("रोक दिया गया; completed steps review करें।" if state == "stopped"
-                                        else "पूरा हुआ; परिणाम phone पर भेजा गया।")
+            "Windows file workflow " + ("pause हुआ; resume token phone पर भेजा गया।" if resume_token
+                                        else "रोक दिया गया/पूरा हुआ; परिणाम phone पर भेजा गया।")
         )
         return report
 
@@ -1663,7 +1839,7 @@ class PcCompanionApp:
         elif operation == "fill_awd_row":
             values = action["values"]
             preview = operator.preview_latest_repeated_entry(values)
-            prompt = "Review exact field values. Only the newest verified row will be filled; no record Submit.\\n\\n" + json.dumps(preview, ensure_ascii=False, indent=2)[:6000]
+            prompt = "Review exact field values. Only the newest verified row will be filled; no record Submit.\n\n" + json.dumps(preview, ensure_ascii=False, indent=2)[:6000]
             if not messagebox.askyesno("Shraddha AI - Confirm AWD newest row", prompt, parent=self.root):
                 raise RuntimeError("Windows user cancelled AWD row fill.")
             result = operator.fill_latest_repeated_entry(values)
@@ -1845,6 +2021,11 @@ class PcCompanionApp:
         self.status_var.set("Emergency stop: permissions revoked." if emergency else "Disconnected. Permissions revoked.")
 
     def _close(self):
+        if self.remote_website_reader is not None:
+            try:
+                self.remote_website_reader.close()
+            except Exception:
+                pass
         self.disconnect()
         try:
             self.akkps_operator.close()
