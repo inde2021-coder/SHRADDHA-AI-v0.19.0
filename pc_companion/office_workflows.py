@@ -272,6 +272,7 @@ class OfficeWorkflow:
             "docx_format_paragraph": {"source", "destination", "paragraph_index", "style", "bold", "italic", "alignment"},
             "docx_add_table": {"source", "destination", "headers", "rows"},
             "docx_set_page_layout": {"source", "destination", "orientation", "page_size", "margin_top", "margin_bottom", "margin_left", "margin_right"},
+            "docx_set_header_footer": {"source", "destination", "header", "footer", "alignment", "bold", "include_page_number"},
             "xlsx_set_cell": {"source", "destination", "sheet", "cell", "value"}, "xlsx_create": {"destination", "sheet", "rows"},
             "xlsx_append_row": {"source", "destination", "sheet", "values"},
             "xlsx_set_formula": {"source", "destination", "sheet", "cell", "formula"},
@@ -280,7 +281,8 @@ class OfficeWorkflow:
             "xlsx_format_range": {"source", "destination", "sheet", "cell_range", "style"},
             "xlsx_configure_sheet": {"source", "destination", "sheet", "freeze_panes", "auto_filter", "column_widths", "hide_gridlines"},
             "xlsx_add_chart": {"source", "destination", "sheet", "chart_type", "data_range", "categories_range", "anchor", "title"},
-            "pptx_add_slide": {"source", "destination", "title", "body"}, "pptx_create": {"destination", "title", "slides"},
+            "pptx_add_slide": {"source", "destination", "title", "body"},
+            "pptx_add_layout_slide": {"source", "destination", "layout_index", "title", "body"}, "pptx_create": {"destination", "title", "slides"},
             "pptx_replace_text": {"source", "destination", "find", "replace"},
             "pptx_add_text_box": {"source", "destination", "slide", "text", "left", "top", "width", "height", "font_size", "bold"},
             "pptx_add_table": {"source", "destination", "slide", "rows", "left", "top", "width", "height"},
@@ -298,13 +300,13 @@ class OfficeWorkflow:
             step: dict[str, Any] = {"op": op}
             source = None
             source_ref = None
-            if op in {"copy", "move", "rename", "pdf_to_text", "pdf_rotate_pages", "pdf_extract_pages", "docx_append", "docx_replace_text", "docx_format_paragraph", "docx_add_table", "docx_set_page_layout", "xlsx_set_cell", "xlsx_append_row", "xlsx_set_formula", "xlsx_add_sheet", "xlsx_rename_sheet", "xlsx_format_range", "xlsx_configure_sheet", "xlsx_add_chart", "pptx_add_slide", "pptx_replace_text", "pptx_add_text_box", "pptx_add_table", "pptx_set_notes", "pptx_set_slide_background", "pptx_format_text", "pptx_add_image"}:
+            if op in {"copy", "move", "rename", "pdf_to_text", "pdf_rotate_pages", "pdf_extract_pages", "docx_append", "docx_replace_text", "docx_format_paragraph", "docx_add_table", "docx_set_page_layout", "docx_set_header_footer", "xlsx_set_cell", "xlsx_append_row", "xlsx_set_formula", "xlsx_add_sheet", "xlsx_rename_sheet", "xlsx_format_range", "xlsx_configure_sheet", "xlsx_add_chart", "pptx_add_slide", "pptx_add_layout_slide", "pptx_replace_text", "pptx_add_text_box", "pptx_add_table", "pptx_set_notes", "pptx_set_slide_background", "pptx_format_text", "pptx_add_image"}:
                 source, source_ref = resolve_preview_source(raw["source"], index)
                 expected = {
                     "pdf_to_text": ".pdf", "pdf_rotate_pages": ".pdf", "pdf_extract_pages": ".pdf",
-                    "docx_append": ".docx", "docx_replace_text": ".docx", "docx_format_paragraph": ".docx", "docx_add_table": ".docx", "docx_set_page_layout": ".docx",
+                    "docx_append": ".docx", "docx_replace_text": ".docx", "docx_format_paragraph": ".docx", "docx_add_table": ".docx", "docx_set_page_layout": ".docx", "docx_set_header_footer": ".docx", "docx_set_header_footer": ".docx",
                     "xlsx_set_cell": ".xlsx", "xlsx_append_row": ".xlsx", "xlsx_set_formula": ".xlsx", "xlsx_add_sheet": ".xlsx", "xlsx_rename_sheet": ".xlsx", "xlsx_format_range": ".xlsx", "xlsx_configure_sheet": ".xlsx", "xlsx_add_chart": ".xlsx",
-                    "pptx_add_slide": ".pptx", "pptx_replace_text": ".pptx", "pptx_add_text_box": ".pptx", "pptx_add_table": ".pptx", "pptx_set_notes": ".pptx", "pptx_set_slide_background": ".pptx", "pptx_format_text": ".pptx", "pptx_add_image": ".pptx",
+                    "pptx_add_slide": ".pptx", "pptx_add_layout_slide": ".pptx", "pptx_replace_text": ".pptx", "pptx_add_text_box": ".pptx", "pptx_add_table": ".pptx", "pptx_set_notes": ".pptx", "pptx_set_slide_background": ".pptx", "pptx_add_layout_slide": ".pptx", "pptx_format_text": ".pptx", "pptx_add_image": ".pptx",
                 }.get(op)
                 if expected and source.suffix.casefold() != expected:
                     raise ValueError(f"{op} के लिए source {expected} होना चाहिए।")
@@ -662,7 +664,26 @@ class OfficeWorkflow:
                 elif op in {"docx_append", "docx_replace_text", "docx_format_paragraph", "docx_add_table", "docx_set_page_layout"}:
                     from docx import Document
                     doc = Document(str(source))
-                    if op == "docx_set_page_layout":
+                    if op == "docx_set_header_footer":
+                        from docx.enum.text import WD_ALIGN_PARAGRAPH
+                        alignment = {"left": WD_ALIGN_PARAGRAPH.LEFT, "center": WD_ALIGN_PARAGRAPH.CENTER, "right": WD_ALIGN_PARAGRAPH.RIGHT}[step["alignment"]]
+                        for section in doc.sections:
+                            for target, value in ((section.header, step["header"]), (section.footer, step["footer"])):
+                                target.is_linked_to_previous = False
+                                paragraph = target.paragraphs[0]
+                                paragraph.text = value
+                                paragraph.alignment = alignment
+                                for run in paragraph.runs:
+                                    run.bold = step["bold"]
+                            if step["include_page_number"]:
+                                paragraph = section.footer.paragraphs[0]
+                                paragraph.add_run("  Page ")
+                                from docx.oxml import OxmlElement
+                                from docx.oxml.ns import qn
+                                field = OxmlElement("w:fldSimple")
+                                field.set(qn("w:instr"), "PAGE")
+                                paragraph._p.append(field)
+                    elif op == "docx_set_page_layout":
                         from docx.shared import Inches, Mm
                         from docx.enum.section import WD_ORIENT
                         sizes = {"A4": (Mm(210), Mm(297)), "A3": (Mm(297), Mm(420)), "Letter": (Inches(8.5), Inches(11)), "Legal": (Inches(8.5), Inches(14))}
@@ -765,12 +786,15 @@ class OfficeWorkflow:
                         book.save(destination)
                     finally:
                         book.close()
-                elif op in {"pptx_add_slide", "pptx_replace_text", "pptx_add_text_box", "pptx_add_table", "pptx_set_notes", "pptx_format_text", "pptx_add_image"}:
+                elif op in {"pptx_add_slide", "pptx_add_layout_slide", "pptx_replace_text", "pptx_add_text_box", "pptx_add_table", "pptx_set_notes", "pptx_format_text", "pptx_add_image"}:
                     from pptx import Presentation
                     from pptx.util import Inches, Pt
                     deck = Presentation(str(source))
-                    if op == "pptx_add_slide":
-                        layout = deck.slide_layouts[1] if len(deck.slide_layouts) > 1 else deck.slide_layouts[0]
+                    if op in {"pptx_add_slide", "pptx_add_layout_slide"}:
+                        layout_index = step["layout_index"] if op == "pptx_add_layout_slide" else (1 if len(deck.slide_layouts) > 1 else 0)
+                        if layout_index >= len(deck.slide_layouts):
+                            raise ValueError("PowerPoint layout index उपलब्ध नहीं है।")
+                        layout = deck.slide_layouts[layout_index]
                         slide = deck.slides.add_slide(layout)
                         if slide.shapes.title:
                             slide.shapes.title.text = step["title"]
