@@ -3604,55 +3604,17 @@ class MainActivity : AppCompatActivity() {
         }
     }.getOrNull()
 
-    /**
-     * Loads local notes from the encrypted Keystore vault. The former plaintext
-     * SharedPreferences value is migrated only after the encrypted write succeeds.
-     */
-    private fun loadLocalAiMemory(): String {
-        val vault = `in`.shraddha.ai.brain.SecureMemoryVault(this)
-        val encrypted = vault.loadSlot("local_notes")
-        if (encrypted.isFailure) {
-            status.text = "Local AI memory vault could not be opened; existing data was preserved."
-            return ""
+    private fun loadLocalAiMemory(): String =
+        `in`.shraddha.ai.brain.LocalAiMemoryStore(this).load().getOrElse { error ->
+            status.text = "Local AI memory vault could not be opened; existing data was preserved: ${error.localizedMessage ?: "secure vault unavailable"}"
+            ""
         }
-        val current = encrypted.getOrThrow()
-        val legacyPrefs = getSharedPreferences("shraddha_local_memory", MODE_PRIVATE)
-        val legacy = legacyPrefs.getString("notes", null)
-        if (current.isNotEmpty()) {
-            if (legacy != null && !legacyPrefs.edit().remove("notes").commit()) {
-                status.text = "Encrypted local memory loaded, but the old plaintext copy could not be removed."
-            }
-            return current
-        }
-        if (legacy.isNullOrBlank()) {
-            legacyPrefs.edit().remove("notes").commit()
-            return ""
-        }
-        val migrated = vault.saveSlot("local_notes", legacy.take(8000))
-        if (migrated.isFailure) {
-            status.text = "Legacy local memory could not be encrypted; the original copy was preserved."
-            return legacy.take(8000)
-        }
-        if (!legacyPrefs.edit().remove("notes").commit()) {
-            status.text = "Encrypted copy saved; old plaintext cleanup failed and will be retried next time."
-        }
-        return legacy.take(8000)
-    }
 
-    private fun saveLocalAiMemory(raw: String): String {
-        val result = `in`.shraddha.ai.brain.SecureMemoryVault(this)
-            .saveSlot("local_notes", raw.take(8000))
-        if (result.isFailure) {
-            return "Local AI memory save failed safely: ${result.exceptionOrNull()?.localizedMessage ?: "secure vault unavailable"}"
-        }
-        val legacyRemoved = getSharedPreferences("shraddha_local_memory", MODE_PRIVATE)
-            .edit().remove("notes").commit()
-        return if (legacyRemoved) {
-            "Local AI memory encrypted and saved on this phone."
-        } else {
-            "Encrypted memory saved, but the old plaintext copy could not be removed; cleanup will be retried."
-        }
-    }
+    private fun saveLocalAiMemory(raw: String): String =
+        `in`.shraddha.ai.brain.LocalAiMemoryStore(this).save(raw).fold(
+            { "Local AI memory encrypted and saved on this phone." },
+            { error -> "Local AI memory save failed safely: ${error.localizedMessage ?: "secure vault unavailable"}" }
+        )
 
     private fun validRelay(url: String) = url.startsWith("https://") && !url.contains("your-domain")
     private fun edit(label: String, hint: String) = EditText(this).apply {
