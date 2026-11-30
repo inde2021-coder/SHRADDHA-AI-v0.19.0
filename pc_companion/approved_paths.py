@@ -123,7 +123,19 @@ def copy_or_move_user_file(source, destination, move=False, home=None):
         return parts[0], "/".join(parts[1:])
     source_root, source_rel = split_scoped(source)
     dest_root, dest_rel = split_scoped(destination)
-    source_path = resolve_user_path(source_rel, "file", home)
+    root_home = (Path(home) if home is not None else Path.home()).resolve(strict=True)
+
+    def resolve_inside(folder, relative, expected_kind):
+        root = (root_home / folder).resolve(strict=True)
+        root.relative_to(root_home)
+        candidate = root.joinpath(*PurePosixPath(relative).parts).resolve(strict=True)
+        candidate.relative_to(root)
+        valid = candidate.is_file() if expected_kind == "file" else candidate.is_dir()
+        if not valid:
+            raise FileNotFoundError("The requested approved-folder item was not found.")
+        return candidate
+
+    source_path = resolve_inside(source_root, source_rel, "file")
     dest_parts = PurePosixPath(dest_rel).parts
     if not dest_parts or any(part in {"", ".", ".."} for part in dest_parts):
         raise ValueError("Destination filename is invalid.")
@@ -132,14 +144,10 @@ def copy_or_move_user_file(source, destination, move=False, home=None):
         raise ValueError("Destination filename is invalid.")
     dest_parent_rel = "/".join(dest_parts[:-1])
     if dest_parent_rel:
-        dest_parent = resolve_user_path(dest_parent_rel, "folder", home)
-        expected_root = (Path(home) if home is not None else Path.home()).resolve(strict=True) / dest_root
-        expected_root = expected_root.resolve(strict=True)
-        dest_parent.relative_to(expected_root)
+        dest_parent = resolve_inside(dest_root, dest_parent_rel, "folder")
     else:
-        home_path = (Path(home) if home is not None else Path.home()).resolve(strict=True)
-        dest_parent = (home_path / dest_root).resolve(strict=True)
-        dest_parent.relative_to(home_path)
+        dest_parent = (root_home / dest_root).resolve(strict=True)
+        dest_parent.relative_to(root_home)
     target = dest_parent / filename
     if target.exists() or target.is_symlink():
         raise FileExistsError("Destination already exists; overwrite is not allowed.")
