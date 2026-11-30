@@ -109,6 +109,30 @@ class GeneralBrowserWindow:
         except Exception as exc:
             messagebox.showerror("Page reading failed", str(exc)[:500], parent=self.window)
 
+    def read_current_page(self):
+        if self.page is None:
+            return "No active browser page. Open a website first."
+        data = inspect_page(self.page)
+        summary = {
+            "title": data["title"],
+            "url": data["url"],
+            "headings": data["headings"],
+            "visible_text": data["text"],
+            "links": data["links"],
+            "controls": data["controls"],
+            "notice": data["notice"],
+        }
+        self._show("\\n".join([
+            summary["title"], summary["url"], "", "HEADINGS",
+            *["• " + item for item in summary["headings"]],
+            "", "VISIBLE PAGE TEXT", summary["visible_text"],
+            "", "SAFE LINKS",
+            *[f'{item["text"]} — {item["url"]}' for item in summary["links"]],
+            "", summary["notice"]
+        ]))
+        import json
+        return json.dumps(summary, ensure_ascii=False)[:12000]
+
     def click_target(self):
         try:
             if self.page is None:
