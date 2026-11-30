@@ -570,31 +570,30 @@ fun DeviceCenterScreen(navController: NavController) {
                         )
                     }
                     if (workflowReviewStepIds.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            NovaButton(
-                                text = "Reconcile",
-                                onClick = {
-                                    val sent = DeviceLinkManager.sendIndependentBrainControl(
-                                        peer.id, activeBrainWorkflowId, "RECONCILE", listOf(workflowReviewStepIds.first())
-                                    )
-                                    status = if (sent) "Windows पर local evidence-based recovery अनुरोध भेजा गया।" else "Recovery request नहीं भेजी गई।"
-                                },
-                                enabled = connected && peer.online && peerTrusted,
-                                modifier = Modifier.weight(1f)
-                            )
-                            NovaButton(
-                                text = "Continue",
-                                onClick = {
-                                    val sent = DeviceLinkManager.sendIndependentBrainControl(
-                                        peer.id, activeBrainWorkflowId, "RESUME_AFTER_REVIEW"
-                                    )
-                                    status = if (sent) "Windows पर reviewed workflow resume अनुरोध भेजा गया।" else "Resume request नहीं भेजी गई।"
-                                },
-                                enabled = connected && peer.online && peerTrusted &&
-                                    workflowStatus == "NEEDS_REVIEW" && workflowReviewStepIds.isEmpty(),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                        NovaButton(
+                            text = "Reconcile interrupted step",
+                            onClick = {
+                                val sent = DeviceLinkManager.sendIndependentBrainControl(
+                                    peer.id, activeBrainWorkflowId, "RECONCILE", listOf(workflowReviewStepIds.first())
+                                )
+                                status = if (sent) "Windows पर local evidence-based recovery अनुरोध भेजा गया।" else "Recovery request नहीं भेजी गई।"
+                            },
+                            enabled = connected && peer.online && peerTrusted,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (workflowStatus == "NEEDS_REVIEW" && workflowReviewStepIds.isEmpty()) {
+                        NovaButton(
+                            text = "Continue after review",
+                            onClick = {
+                                val sent = DeviceLinkManager.sendIndependentBrainControl(
+                                    peer.id, activeBrainWorkflowId, "RESUME_AFTER_REVIEW"
+                                )
+                                status = if (sent) "Windows पर reviewed workflow resume अनुरोध भेजा गया।" else "Resume request नहीं भेजी गई।"
+                            },
+                            enabled = connected && peer.online && peerTrusted,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
                 Text("OFFLINE TRANSLATION • WINDOWS PC", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
