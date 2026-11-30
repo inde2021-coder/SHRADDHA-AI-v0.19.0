@@ -33,7 +33,7 @@ object CadSceneEditor {
         do {
             changed = false
             scene.objects.forEach { item ->
-                if (item.parentId in removed && removed.add(item.id)) changed = true
+                if (item.parentId != null && item.parentId in removed && removed.add(item.id)) changed = true
             }
         } while (changed)
         require(removed.none { objectId -> scene.objects.first { it.id == objectId }.locked }) {
