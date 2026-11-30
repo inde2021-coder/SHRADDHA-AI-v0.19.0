@@ -96,8 +96,12 @@ object IndependentReasoningEngine {
             IndependentIntent.DESTRUCTIVE_CHANGE, IndependentIntent.DEVICE_CONTROL
         ) } && target.isNullOrBlank()
         val vague = lower.length < 5 || lower in setOf("do it", "कर दो", "वही करो", "continue", "आगे करो")
+        val hasExplicitInstagramPostUrl = Regex(
+            "https://(?:www\\.)?instagram\\.com/(?:p|reel)/[A-Za-z0-9_-]+/?",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(normalized)
         val unsupportedInstagramLike = lower.contains("instagram") &&
-            (lower.contains("like") || lower.contains("लाइक"))
+            (lower.contains("like") || lower.contains("लाइक")) && !hasExplicitInstagramPostUrl
         val clarification = when {
             unsupportedInstagramLike -> "Instagram के official Graph API से arbitrary posts पर सामान्य Like action उपलब्ध नहीं है। कोई Like नहीं किया जाएगा; अनुमत comment या अपने account पर publish के लिए अलग स्पष्ट निर्देश दें।"
             vague -> "कृपया बताएं कि कौन-सा परिणाम या काम चाहिए।"
