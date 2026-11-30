@@ -86,7 +86,13 @@ jobs:
 
       - name: Install Python test dependencies
         if: hashFiles('pc_companion/tests') != ''
-        run: python -m pip install 'cryptography>=44.0.0,<47.0.0'
+        run: >-
+          python -m pip install
+          'cryptography>=44.0.0,<47.0.0'
+          'python-docx>=1.1.2,<2'
+          'openpyxl>=3.1.5,<4'
+          'python-pptx>=1.0.2,<2'
+          'pypdf>=5.1.0,<6'
 
       - name: Python companion tests
         if: hashFiles('pc_companion/tests') != '' || hashFiles('desktop-companion/shraddha-pc-companion') != ''
