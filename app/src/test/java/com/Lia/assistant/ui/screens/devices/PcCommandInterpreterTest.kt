@@ -158,6 +158,29 @@ class PcCommandInterpreterTest {
     }
 
 
+    @Test fun parsesAndValidatesMultiSiteBrowserWorkflowPlans() {
+        val plan = """{"hosts":["example.com","docs.example.org"],"steps":[{"op":"navigate","url":"https://example.com/start"},{"op":"extract","label":"Next URL"},{"op":"navigate","url":"@step:2"},{"op":"inspect"},{"op":"fill","label":"Search query","value":"reviewed text"},{"op":"click","text":"Search"}]}"""
+        val parsed = PcCommandInterpreter.parse("browser workflow $plan").getOrThrow()
+        assertEquals("browser_workflow", parsed.getString("kind"))
+        assertEquals(2, parsed.getJSONObject("request_json").let { org.json.JSONObject(it.toString()).getJSONArray("hosts").length() })
+        assertEquals(6, org.json.JSONObject(parsed.getString("request_json")).getJSONArray("steps").length())
+    }
+
+    @Test fun rejectsUnsafeMultiSiteBrowserWorkflowPlans() {
+        val invalid = listOf(
+            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"http://example.com"}]}""",
+            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://evil.example"}]}""",
+            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://user:pass@example.com"}]}""",
+            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://example.com"},{"op":"fill","label":"Password","value":"secret"}]}""",
+            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://example.com"},{"op":"fill","label":"Query","value":"@step:3"},{"op":"extract","label":"Reference"}]}""",
+            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://example.com"},{"op":"script","code":"alert(1)"}]}""",
+            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://example.com","headers":{"Authorization":"x"}}]}""",
+            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://example.com"},{"op":"extract","label":"OTP"}]}"""
+        )
+        invalid.forEach { assertFalse(PcCommandInterpreter.parse("browser workflow $it").isSuccess) }
+        assertFalse(PcCommandInterpreter.parse("browser workflow {bad json}").isSuccess)
+    }
+
     @Test fun parsesOfficeRecoveryListVoiceCommandsWithoutRecoveryId() {
         val english = PcCommandInterpreter.parse("show recoverable office workflows").getOrThrow()
         assertEquals("office_workflow_recoveries", english.getString("kind"))
