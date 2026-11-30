@@ -208,13 +208,13 @@ class GitHubVercelOperator:
             raise ValueError("Only reviewed Git source fields are accepted.")
         if git_source.get("type") != "github" or not git_source.get("repoId") or not git_source.get("ref"):
             raise ValueError("GitHub repoId और ref आवश्यक हैं।")
-        payload = {"name": "shraddha-approved-deployment", "project": project_id,
+        payload = {"name": "shraddha-approved-deployment",
                    "target": "production" if target == "production" else None,
                    "gitSource": git_source}
         # Remove absent target instead of sending null as an ambiguous override.
         if payload["target"] is None:
             payload.pop("target")
-        return self._preview("deploy", VERCEL_API + "/v13/deployments", "POST", "vercel",
+        return self._preview("deploy", VERCEL_API + "/v13/deployments?projectId=" + urllib.parse.quote(project_id, safe=""), "POST", "vercel",
                              payload, f"Create Vercel {target} deployment for project {project_id}")
 
     def _preview(self, action: str, url: str, method: str, provider: str,
@@ -236,6 +236,8 @@ class GitHubVercelOperator:
         if route is None:
             raise PermissionError("Approval route missing, expired or already consumed.")
         method, provider = route
+        if not approved:
+            return self.approvals.execute_once(approval_id, approved=False, adapter=lambda *_: None)
         token = ProviderCredentialStore.get(provider)
 
         def dispatch(action: str, target: str, payload: dict[str, Any]):
@@ -243,7 +245,9 @@ class GitHubVercelOperator:
                 if not target.startswith(GITHUB_API + "/repos/"):
                     raise PermissionError("GitHub target path rejected.")
             elif provider == "vercel":
-                if target != VERCEL_API + "/v13/deployments":
+                parsed = urllib.parse.urlparse(target)
+                query = urllib.parse.parse_qs(parsed.query)
+                if parsed.path != "/v13/deployments" or parsed.netloc != "api.vercel.com" or set(query) != {"projectId"} or not VERCEL_ID_RE.fullmatch(query["projectId"][0]):
                     raise PermissionError("Vercel target path rejected.")
             else:
                 raise PermissionError("Unknown provider.")
