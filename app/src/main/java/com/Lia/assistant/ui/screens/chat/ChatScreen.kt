@@ -191,8 +191,8 @@ fun ChatScreen(
                     // If local inference fails, do not silently upload the same prompt to cloud.
                     val localPrompt = buildString {
                         append(boundedInstruction.take(1_400))
-                        append("\\n\\nRecent conversation:\\n")
-                        append(historySnapshot.takeLast(8).joinToString("\\n") { turn ->
+                        append("\n\nRecent conversation:\n")
+                        append(historySnapshot.takeLast(8).joinToString("\n") { turn ->
                             (if (turn.isUser) "User: " else "Assistant: ") + turn.text
                         }.take(4_500))
                     }.take(6_000)
