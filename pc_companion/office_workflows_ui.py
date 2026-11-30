@@ -20,6 +20,14 @@ class OfficeWorkflowWindow:
         self.engine = OfficeWorkflow()
         self.pending_id = None
         self.pending_resume_info = None
+        if isinstance(initial_recovery_id, str):
+            existing = next((item for item in self.engine.list_recoverable()
+                             if item.get("recovery_id") == initial_recovery_id), None)
+            if existing:
+                self.pending_resume_info = {
+                    "recovery_id": initial_recovery_id,
+                    "completed_steps": existing.get("completed_steps", 0),
+                }
         self._build()
         if isinstance(initial_plan, list):
             self.plan.delete("1.0", "end")
