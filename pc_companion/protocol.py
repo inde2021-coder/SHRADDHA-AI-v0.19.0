@@ -106,6 +106,9 @@ def validate_remote_action(action):
         "akkps_module": {"kind", "module"},
         "akkps_workflow": {"kind", "operation", "section", "button", "values", "field", "query", "option", "tool", "record_id"},
         "browser_workspace": {"kind", "url"},
+        "workspace_list": {"kind", "path"},
+        "workspace_read": {"kind", "path"},
+        "workspace_create": {"kind", "path", "content"},
     }
     if set(action) - allowed_fields[kind]:
         return None
@@ -156,6 +159,24 @@ def validate_remote_action(action):
         if any(part in {".", ".."} for part in path.split("/")):
             return None
         clean["path"] = path
+    elif kind in {"workspace_list", "workspace_read", "workspace_create"}:
+        path = action.get("path", "")
+        if not isinstance(path, str) or not path.strip() or len(path) > 260:
+            return None
+        normalized = path.strip().replace("\\\\", "/")
+        if normalized.startswith("/") or re.match(r"^[A-Za-z]:", normalized):
+            return None
+        parts = normalized.split("/")
+        if any(part in {"", ".", ".."} or ":" in part for part in parts):
+            return None
+        if parts[0].casefold() not in {"documents", "downloads", "desktop"}:
+            return None
+        clean["path"] = normalized
+        if kind == "workspace_create":
+            content = action.get("content")
+            if not isinstance(content, str) or len(content.encode("utf-8")) > 128_000 or _contains_secret_text(content):
+                return None
+            clean["content"] = content
     elif kind == "browser_workspace":
         url = action.get("url", "https://github.com")
         if not isinstance(url, str) or len(url) > 1500:
