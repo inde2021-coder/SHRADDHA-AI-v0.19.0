@@ -69,8 +69,6 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
 
       - name: Backend checks and tests
         if: hashFiles('backend/package.json') != ''
