@@ -827,7 +827,7 @@ class PcCompanionApp:
                 }
                 for field, aliases in field_aliases.items():
                     value = next((payload[name] for name in aliases if name in payload), None)
-                    if field in {"completed_steps", "total_steps", "remaining_steps", "active_step"}:
+                    if field in {"completed_steps", "total_steps", "remaining_steps", "active_step", "next_step"}:
                         if type(value) is int and 0 <= value <= 30:
                             safe_payload[field] = value
                     elif field == "recoverable":
