@@ -63,7 +63,7 @@ def _normalise_command(raw):
 
 def _website_navigation_steps(command):
     """Expand natural website-navigation and web-search phrases into safe keystrokes."""
-    search = re.match(r"^(?:search(?: the web)? for|google|वेब पर खोजो|गूगल पर खोजो|खोजो|ढूंढो)\\s+(.+)$", command, re.I)
+    search = re.match(r"^(?:search(?: the web)? for|google|वेब पर खोजो|गूगल पर खोजो|खोजो|ढूंढो)\s+(.+)$", command, re.I)
     if search:
         query = search.group(1).strip()
         if not query or len(query) > 300 or _contains_sensitive_input(query):
@@ -75,7 +75,7 @@ def _website_navigation_steps(command):
             {"kind": "key_press", "chord": "enter"},
         ]
     match = re.match(
-        r"^(?:go to|visit|open website|open url|website kholo|वेबसाइट खोलो|इस वेबसाइट पर जाओ|ब्राउज़र में खोलो|browser me kholo|browser mein kholo)\\s+(.+)$",
+        r"^(?:go to|visit|open website|open url|website kholo|वेबसाइट खोलो|इस वेबसाइट पर जाओ|ब्राउज़र में खोलो|browser me kholo|browser mein kholo)\s+(.+)$",
         command, re.I
     )
     if not match:
