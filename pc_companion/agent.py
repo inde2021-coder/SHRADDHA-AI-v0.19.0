@@ -35,7 +35,7 @@ try:
     from .control_session import control_grant_is_valid
 except ImportError:  # Running agent.py directly from the companion folder.
     from control_session import control_grant_is_valid
-from command_parser import parse_android_command
+from command_parser import parse_android_command, parse_android_command_plan
 try:
     from .language_lab import LanguageLabDialog
 except ImportError:  # Running agent.py directly from the companion folder.
@@ -106,6 +106,7 @@ class PcCompanionApp:
         self.peer_keys = {}
         self.e2e_lock = threading.RLock()
         self.seen_remote_actions = {}
+        self.pending_remote_plans = {}
         self.seen_translation_requests = {}
         self.translation_runtime = None
         self.translation_runtime_lock = threading.Lock()
@@ -889,16 +890,30 @@ class PcCompanionApp:
             self.status_var.set("Select a paired Android device with a mutually verified fingerprint first.")
             return
         try:
-            action = parse_android_command(self.remote_value_var.get())
+            actions = parse_android_command_plan(self.remote_value_var.get())
         except ValueError as exc:
             self.status_var.set(str(exc))
             return
+        plan_state = {"actions": actions, "next_index": 0, "total": len(actions), "peer_id": peer_id}
+        self._send_next_remote_plan_step(plan_state)
+
+    def _send_next_remote_plan_step(self, plan_state):
+        """Send one step and wait for its authenticated result before continuing."""
         import secrets
+        peer_id = plan_state["peer_id"]
+        index = plan_state["next_index"]
+        action = plan_state["actions"][index]
         action_id = secrets.token_urlsafe(18).replace("-", "_")
-        kind = action["kind"]
-        sent = self._send_e2e_message(peer_id, "remote_action", action, action_id, kind)
-        self.status_var.set("Encrypted command sent. Android will show its own consent and per-action approval." if sent
-                            else "Could not send command. Check connection and peer verification.")
+        self.pending_remote_plans[action_id] = plan_state
+        sent = self._send_e2e_message(peer_id, "remote_action", action, action_id, action["kind"])
+        if not sent:
+            self.pending_remote_plans.pop(action_id, None)
+            self.status_var.set("Could not send workflow step. Remaining steps were stopped.")
+            return
+        self.status_var.set(
+            f"Encrypted workflow step {index + 1}/{plan_state['total']} sent. "
+            "Android will request consent and approval for this step."
+        )
 
     def _handle_phone_remote_action_result(self, msg, peer_id, action_id, action_kind):
         if not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id):
@@ -915,8 +930,24 @@ class PcCompanionApp:
             if not valid_phone_remote_action_result(result, action_kind):
                 raise ValueError("Encrypted Android action result failed its authenticated payload contract.")
             outcome = "reported success" if result["ok"] else "reported failure"
-            self.status_var.set(f"Android {action_kind}: {outcome} — {result['result'][:220]}")
-        except Exception as exc:
+            plan_state = self.pending_remote_plans.pop(action_id, None)
+            if plan_state is not None:
+                if result["ok"]:
+                    plan_state["next_index"] += 1
+                    if plan_state["next_index"] < plan_state["total"]:
+                        self.status_var.set(
+                            f"Step {plan_state['next_index']}/{plan_state['total']} verified. Continuing after per-step approval."
+                        )
+                        self._send_next_remote_plan_step(plan_state)
+                    else:
+                        self.status_var.set(f"Workflow completed: {plan_state['total']} steps reported successful.")
+                else:
+                    self.status_var.set(
+                        f"Workflow stopped at step {plan_state['next_index'] + 1}/{plan_state['total']}: "
+                        f"{result['result'][:180]}. No later steps were sent."
+                    )
+            else:
+                self.status_var.set(f"Android {action_kind}: {outcome} — {result['result'][:220]}")        except Exception as exc:
             self.status_var.set(f"Could not verify Android action result: {str(exc)[:120]}")
 
     def _pc_transfer_state_path(self):
