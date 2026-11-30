@@ -186,6 +186,25 @@ class IndependentBrainWorkflowController(
         snapshot(next, if (observedCompleted) "Manual recovery evidence recorded; no action was replayed." else "Workflow failed closed; create a new plan after manual review.")
     }
 
+    /** Resume only after every interrupted in-flight step has been manually confirmed complete. */
+    fun resumeAfterReview(planId: String, explicitlyConfirmed: Boolean): WorkflowGateSnapshot = synchronized(lock) {
+        require(explicitlyConfirmed) { "Explicit confirmation is required to resume after review." }
+        val current = requireEntry(planId)
+        require(current.status == TaskStatus.NEEDS_REVIEW && !current.stopRequested) {
+            "Workflow is not awaiting manual recovery."
+        }
+        require(current.receipts.values.all { it.status == TaskStatus.COMPLETED }) {
+            "Every interrupted side effect must be reconciled before workflow continuation."
+        }
+        val allDone = current.plan.steps.all { current.receipts[it.id]?.status == TaskStatus.COMPLETED }
+        val next = current.copy(
+            status = if (allDone) TaskStatus.COMPLETED else TaskStatus.RUNNING,
+            updatedAtEpochMs = clock.nowEpochMs()
+        )
+        journal.save(next)
+        snapshot(next, "Manual recovery accepted. Previously approved actions require fresh approval.")
+    }
+
     fun inspect(planId: String): WorkflowGateSnapshot = synchronized(lock) {
         snapshot(requireEntry(planId))
     }
