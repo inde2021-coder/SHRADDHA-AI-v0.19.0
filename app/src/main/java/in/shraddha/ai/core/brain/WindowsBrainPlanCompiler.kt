@@ -1,0 +1,177 @@
+package in.shraddha.ai.core.brain
+
+import java.security.MessageDigest
+import java.util.Locale
+
+/**
+ * Converts explicitly structured Windows/account requests into the small typed
+ * capability vocabulary implemented by the Windows companion. Ambiguous requests
+ * fail closed and ask one clarification; no arbitrary text is executed.
+ */
+object WindowsBrainPlanCompiler {
+    data class Result(val plan: TaskPlan?, val clarification: String? = null)
+
+    private data class Draft(
+        val capability: String,
+        val instruction: String,
+        val outcome: String
+    )
+
+    fun compile(goal: String, source: TaskPlan): Result {
+        val text = goal.trim()
+        if (text.isBlank()) return Result(null, "कृपया Windows पर करवाने वाला काम बताइए।")
+        val lower = text.lowercase(Locale.ROOT)
+        val drafts = when {
+            lower.contains("whatsapp") || lower.contains("व्हाट्सएप") ->
+                compileWhatsApp(text)
+            lower.contains("instagram") || lower.contains("इंस्टाग्राम") ->
+                compileInstagram(text)
+            lower.contains("email") || lower.contains("gmail") || lower.contains("ईमेल") ->
+                compileEmail(text)
+            lower.contains("browser") || lower.contains("website") || lower.contains("वेबसाइट") ||
+                Regex("https://").containsMatchIn(text) -> compileBrowser(text)
+            lower.contains("file") || lower.contains("folder") || lower.contains("फाइल") ||
+                lower.contains("फोल्डर") || lower.contains("दस्तावेज") -> compileFiles(text)
+            else -> null
+        } ?: return Result(null, "इस काम के लिए स्पष्ट target या structured details चाहिए। उदाहरण: WhatsApp to=+919876543210 और text=नमस्ते; Email में to/subject/body; Browser में url/target; Files में approved folder का relative path।")
+
+        if (drafts.isEmpty()) return Result(null, "निर्देश अधूरा है। कृपया प्राप्तकर्ता, URL, लक्ष्य या फाइल पथ स्पष्ट करें।")
+        val steps = drafts.mapIndexed { index, draft ->
+            val stepId = sha256(source.id + "|" + draft.capability + "|" + index).take(20)
+            TaskStep(
+                id = stepId,
+                capability = draft.capability,
+                instruction = draft.instruction,
+                dependsOn = if (index == 0) emptySet() else setOf(
+                    sha256(source.id + "|" + drafts[index - 1].capability + "|" + (index - 1)).take(20)
+                ),
+                risk = RiskLevel.HIGH,
+                approval = ApprovalPolicy.ASK_BEFORE_COMMIT,
+                expectedOutcome = draft.outcome,
+                idempotencyKey = sha256(source.userId + "|" + source.id + "|" + draft.capability + "|" + index)
+            )
+        }
+        return Result(source.copy(steps = steps, requiresClarification = false, clarification = null))
+    }
+
+    private fun compileWhatsApp(text: String): List<Draft>? {
+        val to = field(text, "to") ?: Regex("(?<!\\w)(\\+?[1-9][0-9]{7,14})(?!\\w)").find(text)?.groupValues?.get(1)
+        val message = field(text, "text") ?: afterMarker(text, listOf("message:", "message=", "संदेश:", "मैसेज:"))
+        if (to == null || message.isNullOrBlank()) return null
+        return listOf(Draft("whatsapp.send_text", "to=$to\ntext=$message", "WhatsApp API message ID received; delivery receipt is separate."))
+    }
+
+    private fun compileInstagram(text: String): List<Draft>? {
+        val lower = text.lowercase(Locale.ROOT)
+        if (lower.contains("comment") || lower.contains("कमेंट")) {
+            val media = field(text, "media_id") ?: Regex("(?:media[_ ]?id|मीडिया आईडी)[:= ]+([0-9]{5,40})", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)
+            val comment = field(text, "text") ?: afterMarker(text, listOf("comment:", "comment=", "कमेंट:"))
+            if (media == null || comment.isNullOrBlank()) return null
+            return listOf(Draft("instagram.comment_on_media", "media_id=$media\ntext=$comment", "Instagram comment ID returned by Graph API."))
+        }
+        if (lower.contains("publish") || lower.contains("post") || lower.contains("share") || lower.contains("पोस्ट")) {
+            val url = field(text, "image_url") ?: Regex("https://[^\\s]+", RegexOption.IGNORE_CASE).find(text)?.value
+            if (url == null) return null
+            val caption = field(text, "caption") ?: ""
+            val type = if (lower.contains("story") || lower.contains("स्टोरी")) "STORIES" else "FEED"
+            return listOf(Draft("instagram.publish_image", "image_url=$url\ncaption=$caption\nmedia_type=$type", "Instagram published media ID returned by Graph API."))
+        }
+        return null
+    }
+
+    private fun compileEmail(text: String): List<Draft>? {
+        val to = field(text, "to") ?: Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE).find(text)?.value
+        val subject = field(text, "subject") ?: afterMarker(text, listOf("subject:", "subject="))
+        val body = field(text, "body") ?: afterMarker(text, listOf("body:", "body=", "message:", "संदेश:"))
+        if (to == null || subject.isNullOrBlank() || body.isNullOrBlank()) return null
+        val capability = if (text.contains("gmail", true)) "email.send_gmail" else "email.send_graph"
+        return listOf(Draft(capability, "to=$to\nsubject=$subject\nbody=$body", "Provider API accepted the send request and returned success."))
+    }
+
+    private fun compileBrowser(text: String): List<Draft>? {
+        val url = field(text, "url") ?: Regex("https://[^\\s]+", RegexOption.IGNORE_CASE).find(text)?.value ?: return null
+        if (!url.startsWith("https://", true)) return null
+        val drafts = mutableListOf(Draft("browser.open_url", "url=$url", "Windows default browser accepted the HTTPS navigation request."))
+        val lower = text.lowercase(Locale.ROOT)
+        when {
+            lower.contains("read") || lower.contains("पढ़") || lower.contains("जानकारी निकाल") ->
+                drafts += Draft("browser.read_page", "url=$url", "Visible page text and page digest returned.")
+            lower.contains("click") || lower.contains("क्लिक") ->
+                (field(text, "target") ?: afterMarker(text, listOf("click:", "click=", "क्लिक:")))?.let {
+                    drafts += Draft("browser.click_text", "url=$url\ntarget=$it", "Expected visible post-click state.")
+                } ?: return null
+            lower.contains("fill") || lower.contains("भर") ->
+                (field(text, "target") ?: field(text, "field"))?.let { target ->
+                    val value = field(text, "value") ?: return null
+                    drafts += Draft("browser.fill_field", "url=$url\ntarget=$target\nvalue=$value", "The uniquely labelled field contains the requested value; form not submitted.")
+                } ?: return null
+            lower.contains("submit") || lower.contains("भेज") || lower.contains("जमा") -> {
+                val submit = field(text, "submit") ?: return null
+                val fields = (1..10).mapNotNull { i ->
+                    val label = field(text, "field$i")
+                    val value = field(text, "value$i")
+                    if (label == null && value == null) null
+                    else if (label == null || value == null) return null
+                    else "field$i=$label\nvalue$i=$value"
+                }
+                if (fields.isEmpty()) return null
+                drafts += Draft("browser.submit_form", "url=$url\n" + fields.joinToString("\n") + "\nsubmit=$submit", "The requested expected_outcome is visible after form submission.")
+            }
+        }
+        return drafts
+    }
+
+    private fun compileFiles(text: String): List<Draft>? {
+        val lower = text.lowercase(Locale.ROOT)
+        val path = field(text, "path") ?: field(text, "file") ?: field(text, "folder")
+        return when {
+            lower.contains("list") || lower.contains("सूची") || lower.contains("दिखाओ") -> {
+                val folder = path ?: return null
+                listOf(Draft("windows.files.list", "path=$folder", "Directory entries returned from the configured approved root."))
+            }
+            lower.contains("read") || lower.contains("पढ़") -> {
+                val file = path ?: return null
+                listOf(Draft("windows.files.read", "path=$file", "Text file content preview and SHA-256 returned."))
+            }
+            lower.contains("search") || lower.contains("खोज") || lower.contains("ढूंढ") -> {
+                val query = field(text, "query") ?: return null
+                val folder = path ?: "."
+                listOf(Draft("windows.files.search", "path=$folder\nquery=$query", "Bounded search results returned."))
+            }
+            lower.contains("copy") || lower.contains("कॉपी") -> {
+                val sourcePath = field(text, "source") ?: return null
+                val destination = field(text, "destination") ?: return null
+                listOf(Draft("windows.files.copy", "source=$sourcePath\ndestination=$destination", "Copied file digest and destination confirmed."))
+            }
+            lower.contains("move") || lower.contains("rename") || lower.contains("स्थानांतरित") -> {
+                val sourcePath = field(text, "source") ?: return null
+                val destination = field(text, "destination") ?: return null
+                listOf(Draft("windows.files.move", "source=$sourcePath\ndestination=$destination", "Moved file digest and destination confirmed."))
+            }
+            lower.contains("write") || lower.contains("create") || lower.contains("लिखो") || lower.contains("बनाओ") -> {
+                val file = path ?: return null
+                val body = afterMarker(text, listOf("content:", "content=", "सामग्री:")) ?: return null
+                val overwrite = if (field(text, "overwrite") == "yes") "overwrite=yes\n" else ""
+                listOf(Draft("windows.files.write", "path=$file\n$overwrite" + "content:\n$body", "File written atomically and SHA-256 returned."))
+            }
+            else -> null
+        }
+    }
+
+    private fun field(text: String, name: String): String? =
+        Regex("(?im)^\\s*" + Regex.escape(name) + "\\s*=\\s*(.+?)\\s*$")
+            .find(text)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun afterMarker(text: String, markers: List<String>): String? {
+        val lower = text.lowercase(Locale.ROOT)
+        val match = markers.mapNotNull { marker ->
+            val index = lower.indexOf(marker.lowercase(Locale.ROOT))
+            if (index >= 0) index to (index + marker.length) else null
+        }.minByOrNull { it.first } ?: return null
+        return text.substring(match.second).trim().takeIf { it.isNotEmpty() }
+    }
+
+    private fun sha256(value: String): String =
+        MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+}
