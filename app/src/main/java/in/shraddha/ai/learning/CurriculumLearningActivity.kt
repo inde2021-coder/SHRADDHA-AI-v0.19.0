@@ -233,8 +233,29 @@ class CurriculumLearningActivity : Activity() {
 
     private fun showLesson(id: String, title: String, assetPath: String) {
         if (learningLocked) return showDailyLimitDialog()
-        val content = runCatching { assets.open(assetPath).bufferedReader().use { it.readText() } }
+        val lessonContent = runCatching { assets.open(assetPath).bufferedReader().use { it.readText() } }
             .getOrElse { return showMessage(title, it.message ?: "Asset error") }
+        // Put the most time-critical infant-care safety rules above the long lesson text,
+        // so caregivers do not need to scroll to find emergency referral guidance.
+        val content = if (id == "curriculum_baby_care_0_2_v1") {
+            """
+            ⚠️ शिशु सुरक्षा — पहले पढ़ें
+
+            सांस लेने में कठिनाई, होंठ/त्वचा नीली या धूसर होना, बेहोशी, दौरा, गंभीर चोट,
+            दम घुटने या ज़हर की आशंका, अथवा बच्चा बहुत गंभीर रूप से बीमार दिखे:
+            तुरंत आपात चिकित्सा सहायता लें। AI उत्तर की प्रतीक्षा न करें।
+
+            3 महीने से कम उम्र के शिशु को बुखार हो, दूध/फीड बहुत कम ले, पेशाब वाले
+            नैपी स्पष्ट रूप से कम हों या असामान्य सुस्ती हो: तुरंत चिकित्सकीय जाँच कराएँ।
+
+            यह पाठ सामान्य caregiver शिक्षा है — निदान, दवा की खुराक या डॉक्टर का विकल्प नहीं।
+            शहद 12 महीने से कम उम्र में न दें और शिशु को कभी न झकझोरें।
+
+            ────────────────────────
+
+            $lessonContent
+            """.trimIndent()
+        } else lessonContent
         val text = TextView(this).apply {
             this.text = content
             textSize = 13f
