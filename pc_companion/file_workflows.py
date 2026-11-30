@@ -115,6 +115,7 @@ class WindowsFileWorkflow:
             raise ValueError("एक workflow में 1 से 12 steps होने चाहिए।")
         clean: list[dict[str, Any]] = []
         descriptions = []
+        planned_dirs: set[str] = set()
         for index, item in enumerate(steps, 1):
             if not isinstance(item, dict):
                 raise ValueError("हर workflow step object होना चाहिए।")
@@ -127,8 +128,9 @@ class WindowsFileWorkflow:
                 if not src.is_file():
                     raise ValueError("Copy/move में source file होना चाहिए।")
                 dest = _safe_path(str(item.get("destination", "")), must_exist=False, home=self.home)
-                if not dest.parent.exists() or not dest.parent.is_dir():
-                    raise ValueError("Destination folder पहले से मौजूद होना चाहिए।")
+                parent_key = str(dest.parent.resolve()).casefold()
+                if not dest.parent.is_dir() and parent_key not in planned_dirs:
+                    raise ValueError("Destination folder पहले से मौजूद हो या इसी workflow में पहले बनाया गया हो।")
                 step.update(source=str(src), destination=str(dest))
                 descriptions.append(f"{index}. {op}: {src.name} → {dest.name}")
             elif op == "rename":
@@ -145,12 +147,17 @@ class WindowsFileWorkflow:
                 descriptions.append(f"{index}. Rename: {src.name} → {name}")
             elif op == "create_folder":
                 dest = _safe_path(str(item.get("path", "")), must_exist=False, home=self.home)
-                if not dest.parent.is_dir():
-                    raise ValueError("नया folder बनाने के लिए parent folder मौजूद होना चाहिए।")
+                parent_key = str(dest.parent.resolve()).casefold()
+                if not dest.parent.is_dir() and parent_key not in planned_dirs:
+                    raise ValueError("नया folder बनाने के लिए parent folder मौजूद हो या पहले step में बनाया गया हो।")
                 step["destination"] = str(dest)
+                planned_dirs.add(str(dest.resolve()).casefold())
                 descriptions.append(f"{index}. नया folder: {dest.name}")
             else:
                 dest = _safe_path(str(item.get("path", "")), must_exist=False, home=self.home)
+                parent_key = str(dest.parent.resolve()).casefold()
+                if not dest.parent.is_dir() and parent_key not in planned_dirs:
+                    raise ValueError("नई file का parent folder मौजूद हो या workflow के पहले step में बनाया गया हो।")
                 if dest.suffix.casefold() not in {".txt", ".md", ".csv", ".json"}:
                     raise ValueError("नई file केवल TXT, MD, CSV या JSON हो सकती है।")
                 content = item.get("content")
