@@ -659,6 +659,11 @@ class MainBrain(
             if (!accepted) {
                 scheduler.cancel(id)
                 actionJournal?.clear(id)
+                // A declined approval has not dispatched this step. Persist cancellation of
+                // untouched steps so a corrected, explicitly resubmitted command can be planned.
+                universalCommandJournals.remove(id)?.let { (journal, planId) ->
+                    journal.cancelPending(planId)
+                }
                 bridges.remove(id)
                 activeWorkflowId = null
                 audit("main_brain_queue", "cancelled_by_user", "workflow=$id")
@@ -853,12 +858,14 @@ class MainBrain(
             WorkflowStatus.COMPLETED -> {
                 scheduler.complete(id)
                 actionJournal?.clear(id)
+                universalCommandJournals.remove(id)
                 bridges.remove(id)
                 activeWorkflowId = null
                 audit("main_brain_queue", "completed", "workflow=$id")
             }
             WorkflowStatus.FAILED, WorkflowStatus.CANCELLED -> {
                 scheduler.fail(id, "Operator workflow ended with $status")
+                universalCommandJournals.remove(id)
                 bridges.remove(id)
                 activeWorkflowId = null
                 audit("main_brain_queue", "failed", "workflow=$id; status=$status")
