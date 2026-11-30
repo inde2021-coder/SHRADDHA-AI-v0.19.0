@@ -1,6 +1,7 @@
 package `in`.shraddha.ai.brain
 
 import android.content.Context
+import `in`.shraddha.ai.cloud.FirebaseCloudVault
 
 /**
  * Opt-in conversation recap. Local content is encrypted by SecureMemoryVault
@@ -120,18 +121,15 @@ object PersistentChatMemory {
         cloudConsent: Boolean,
         email: String,
         password: String
-    ): Result<UnifiedMemoryRepository.SaveResult> = runCatching {
+    ): Result<Boolean> = runCatching {
         require(cloudConsent) { "Enable cloud memory sync explicitly before uploading." }
         require(isEnabled(context)) { "Turn on Encrypted Conversation Memory before syncing." }
         val recap = recap(context)?.takeIf { it.isNotBlank() }
             ?: error("There is no conversation recap to sync.")
-        UnifiedMemoryRepository(context.applicationContext).save(
-            key = "conversation_recap_v1",
-            value = recap,
-            cloudConsent = true,
-            email = email,
-            password = password
-        ).getOrThrow()
+        FirebaseCloudVault(context.applicationContext)
+            .signInAndSave(email.trim(), password, "conversation_recap_v1", recap)
+            .getOrThrow()
+        true
     }
 
     /** User-triggered restore; the local recap is replaced only after Firebase decrypts it. */
@@ -143,12 +141,9 @@ object PersistentChatMemory {
     ): Result<Boolean> = runCatching {
         require(cloudConsent) { "Enable cloud memory sync explicitly before restoring." }
         require(isEnabled(context)) { "Turn on Encrypted Conversation Memory before restoring." }
-        val restored = UnifiedMemoryRepository(context.applicationContext).load(
-            key = "conversation_recap_v1",
-            cloudConsent = true,
-            email = email,
-            password = password
-        ).getOrThrow().value ?: return@runCatching false
+        val restored = FirebaseCloudVault(context.applicationContext)
+            .signInAndLoad(email.trim(), password, "conversation_recap_v1")
+            .getOrThrow() ?: return@runCatching false
         restore(context.applicationContext, restored).getOrThrow()
         true
     }
