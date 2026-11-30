@@ -73,7 +73,7 @@ class ActionTests(unittest.TestCase):
             {"kind": "home"},
             {"kind": "back"},
         ]
-        for title in ("", "Bank - secure payment", "Enter OTP", "Password Manager"):
+        for title in ("", "Bank - secure payment", "Enter OTP", "Password Manager", "CAPTCHA verification", "Two-factor authentication"):
             with self.subTest(window=title):
                 with patch("pc_companion.actions._active_window", side_effect=RuntimeError("blocked window")):
                     for action in actions:
