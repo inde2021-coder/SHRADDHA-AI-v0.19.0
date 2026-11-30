@@ -202,18 +202,21 @@ class OfflineIndicVoiceSession(
                 emitBrainResponse(answer)
                 // Offline recognition and reasoning remain local. Speak only with an explicitly
                 // installed local Shraddha/Piper voice pack; never fall back to Android or cloud TTS.
-                val latinLetters = answer.count { it in 'A'..'Z' || it in 'a'..'z' }
-                val devanagariLetters = answer.count { it in '\u0900'..'\u097F' }
-                val voiceLanguage = when {
-                    latinLetters > devanagariLetters ->
-                        OfflineShraddhaVoiceRuntime.Language.ENGLISH
-                    language == IndicConformerRuntime.Language.HINDI ->
-                        OfflineShraddhaVoiceRuntime.Language.HINDI
-                    language == IndicConformerRuntime.Language.MARATHI ->
-                        OfflineShraddhaVoiceRuntime.Language.MARATHI
-                    language == IndicConformerRuntime.Language.SANSKRIT ->
-                        OfflineShraddhaVoiceRuntime.Language.SANSKRIT
-                    else -> null
+                // Select TTS from the actual response language, not merely the ASR
+                // model selected when the microphone session began. For ambiguous
+                // Devanagari/mixed text, retain the user's explicitly selected ASR language.
+                val responseLanguage = LanguageDetector.detect(answer)
+                val voiceLanguage = when (responseLanguage) {
+                    "HINDI" -> OfflineShraddhaVoiceRuntime.Language.HINDI
+                    "MARATHI" -> OfflineShraddhaVoiceRuntime.Language.MARATHI
+                    "SANSKRIT" -> OfflineShraddhaVoiceRuntime.Language.SANSKRIT
+                    "ENGLISH", "HINGLISH" -> OfflineShraddhaVoiceRuntime.Language.ENGLISH
+                    else -> when (language) {
+                        IndicConformerRuntime.Language.HINDI -> OfflineShraddhaVoiceRuntime.Language.HINDI
+                        IndicConformerRuntime.Language.MARATHI -> OfflineShraddhaVoiceRuntime.Language.MARATHI
+                        IndicConformerRuntime.Language.SANSKRIT -> OfflineShraddhaVoiceRuntime.Language.SANSKRIT
+                        else -> null
+                    }
                 }
                 if (voiceLanguage == null) {
                     emitStatus("Offline " + language.label + " • text response ready; local branded voice pack is not available for this language")
