@@ -66,6 +66,7 @@ data class BrainInteropEnvelope(
         require(goal.isNotBlank() && goal.length <= 4_000)
         require(intent.isNotBlank() && intent.length <= 40)
         require(steps.size <= 100)
+        require(steps.isNotEmpty() || requiresClarification) { "An executable plan must contain at least one step." }
         require(createdAtEpochMs > 0L)
         require(!requiresClarification || !clarification.isNullOrBlank())
         val ids = steps.map { it.id }
