@@ -121,4 +121,17 @@ class PasswordProtectedApiKeyVaultTest {
         assertTrue(runCatching { PasswordProtectedApiKeyVault.get(context, "GEMINI") }.isFailure)
     }
 
+    @Test
+    fun configuredProviderPresenceCanBeReadWhileVaultIsLocked() {
+        PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
+        PasswordProtectedApiKeyVault.save(context, "GEMINI", "gemini-secret")
+        PasswordProtectedApiKeyVault.save(context, "GROQ", "groq-secret")
+        PasswordProtectedApiKeyVault.lock()
+
+        assertTrue(ApiKeyStore.hasKey(context))
+        assertTrue(ProviderKeyStore.has(context, "GROQ"))
+        assertFalse(ProviderKeyStore.has(context, "OPENAI"))
+        assertTrue(runCatching { ApiKeyStore.getKey(context) }.isFailure)
+    }
+
 }
