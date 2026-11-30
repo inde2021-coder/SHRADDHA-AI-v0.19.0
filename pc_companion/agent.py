@@ -1722,7 +1722,21 @@ class PcCompanionApp:
                     raise ValueError("Workflow sync outbox is full; newest checkpoint was not silently dropped.")
                 items.append({"peer_id": peer_id, "envelope": envelope})
                 self._persist_workflow_sync_outbox(items)
-            self._flush_workflow_sync_outbox(peer_id)
+            now = int(time.time() * 1000)
+            for key, value in list(self.pending_workflow_sync.items()):
+                if now - int(value.get("createdAtMillis", now)) > 10 * 60 * 1000:
+                    self.pending_workflow_sync.pop(key, None)
+            with self.e2e_lock:
+                state = self.peer_keys.get(peer_id)
+                trusted = bool(state and state["local_confirmed"] and state["remote_confirmed"])
+            if trusted:
+                pending_key = (peer_id, message_id)
+                self.pending_workflow_sync[pending_key] = {
+                    "runId": envelope.get("runId"), "workflowId": envelope.get("workflowId"),
+                    "revision": envelope.get("revision"), "createdAtMillis": now,
+                }
+                if not self._send_e2e_message(peer_id, "workflow_sync", envelope, message_id):
+                    self.pending_workflow_sync.pop(pending_key, None)
             return True
         except Exception as exc:
             self.events.put(("status", "Live workflow progress could not be queued: " + str(exc)[:120]))
