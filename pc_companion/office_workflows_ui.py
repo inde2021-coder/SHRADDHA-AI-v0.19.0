@@ -9,9 +9,10 @@ except ImportError:
     from office_workflows import OfficeWorkflow
 
 class OfficeWorkflowWindow:
-    def __init__(self, parent, initial_plan=None, on_result=None, initial_recovery_id=None):
+    def __init__(self, parent, initial_plan=None, on_result=None, initial_recovery_id=None, initial_recovery_list=False):
         self.on_result = on_result
         self.initial_recovery_id = initial_recovery_id
+        self.initial_recovery_list = bool(initial_recovery_list)
         self.result_sent = False
         self.window = tk.Toplevel(parent)
         self.window.title("Shraddha AI • Office Documents")
@@ -34,7 +35,9 @@ class OfficeWorkflowWindow:
             self.plan.delete("1.0", "end")
             self.plan.insert("1.0", json.dumps(initial_plan, ensure_ascii=False, indent=2))
         self.window.protocol("WM_DELETE_WINDOW", self.close)
-        if isinstance(initial_recovery_id, str) and initial_recovery_id:
+        if self.initial_recovery_list:
+            self.window.after(200, self.recover)
+        elif isinstance(initial_recovery_id, str) and initial_recovery_id:
             self.window.after(200, self.recover)
         else:
             # Reconnect/restart recovery is discoverable as soon as the Office
