@@ -354,7 +354,7 @@ class GenericBrowserWorkflowProtocolTests(unittest.TestCase):
                 {"op": "inspect"},
                 {"op": "navigate", "url": "https://docs.example.org/help"},
                 {"op": "extract", "label": "Reference"},
-                {"op": "fill", "label": "Search query", "value": "reviewed text"},
+                {"op": "fill", "label": "Search query", "value": "@step:4"},
                 {"op": "click", "text": "Search"},
             ],
         }
