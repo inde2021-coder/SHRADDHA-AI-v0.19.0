@@ -1040,6 +1040,7 @@ object DeviceLinkManager {
             .put("workflowId", workflowId)
             .put("action", action)
             .put("stepIds", JSONArray(exactStepIds))
+            .put("expiresAt", System.currentTimeMillis() + 5 * 60_000L)
         if (observedCompleted != null) payload.put("observedCompleted", observedCompleted)
         if (!evidence.isNullOrBlank()) payload.put("evidence", evidence.take(2_000))
         val requestId = java.util.UUID.randomUUID().toString().replace("-", "")
