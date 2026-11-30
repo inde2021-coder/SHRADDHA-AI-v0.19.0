@@ -122,7 +122,7 @@ class GeneralBrowserWindow:
             "controls": data["controls"],
             "notice": data["notice"],
         }
-        self._show("\\n".join([
+        self._show("\n".join([
             summary["title"], summary["url"], "", "HEADINGS",
             *["• " + item for item in summary["headings"]],
             "", "VISIBLE PAGE TEXT", summary["visible_text"],
