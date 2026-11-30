@@ -6,6 +6,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PcCommandInterpreterTest {
+    @Test fun parsesBoundedEnglishAndHindiMultiStepPcWorkflows() {
+        val english = PcCommandInterpreter.parsePlan(
+            "Open Chrome and then press alt tab; type https://example.com"
+        ).getOrThrow()
+        assertEquals(3, english.size)
+        assertEquals("open_app", english[0].getString("kind"))
+        assertEquals("key_press", english[1].getString("kind"))
+        assertEquals("type", english[2].getString("kind"))
+
+        val hindi = PcCommandInterpreter.parsePlan("डेस्कटॉप दिखाओ फिर वापस जाओ").getOrThrow()
+        assertEquals(listOf("home", "back"), hindi.map { it.getString("kind") })
+    }
+
+    @Test fun rejectsDuplicateAndOversizedPcWorkflowSteps() {
+        assertFalse(PcCommandInterpreter.parsePlan("home then home").isSuccess)
+        assertFalse(PcCommandInterpreter.parsePlan(
+            "home then back then home then back then home then back then home then back then home"
+        ).isSuccess)
+        assertFalse(PcCommandInterpreter.parsePlan("home; ; back").isSuccess)
+    }
+
     @Test fun parsesEnglishAndHindiDesktopCommands() {
         assertEquals("home", PcCommandInterpreter.parse("desktop").getOrThrow().getString("kind"))
         assertEquals("home", PcCommandInterpreter.parse("डेस्कटॉप दिखाओ").getOrThrow().getString("kind"))
