@@ -115,6 +115,7 @@ private fun SettingsScreenContent(
     var memoryCloudEmail by remember { mutableStateOf("") }
     var memoryCloudPassword by remember { mutableStateOf("") }
     var memoryCloudStatus by remember { mutableStateOf<String?>(null) }
+    var shareMemoryWithCloudAi by remember { mutableStateOf(PersistentChatMemory.isCloudPromptSharingEnabled(context)) }
     var showDeleteConversationCloudConfirm by remember { mutableStateOf(false) }
     var freeProviderSelection by remember {
         mutableStateOf(
@@ -349,6 +350,22 @@ private fun SettingsScreenContent(
                 voiceMemoryError?.let { error ->
                     Text(error, color = colors.error, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                 }
+                NovaSettingsRow(
+                    title = "Allow saved memory in cloud AI prompts",
+                    subtitle = if (shareMemoryWithCloudAi) "On • relevant saved recap may be sent with online AI requests" else "Off • saved recap stays on this device and is not added to cloud prompts",
+                    icon = Icons.Default.Security,
+                    switch = shareMemoryWithCloudAi,
+                    onCheckedChange = { enabled ->
+                        runCatching {
+                            PersistentChatMemory.setCloudPromptSharingEnabled(context, enabled)
+                        }.onSuccess {
+                            shareMemoryWithCloudAi = enabled
+                        }.onFailure {
+                            shareMemoryWithCloudAi = PersistentChatMemory.isCloudPromptSharingEnabled(context)
+                            voiceMemoryError = it.localizedMessage ?: "Could not update cloud memory sharing consent."
+                        }
+                    }
+                )
                 Text(
                     "Turning off local memory clears this device's recap. Any Firebase copy remains until you explicitly delete it below.",
                     color = colors.textSecondary,
