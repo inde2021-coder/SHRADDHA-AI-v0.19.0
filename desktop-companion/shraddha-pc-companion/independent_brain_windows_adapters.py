@@ -36,6 +36,11 @@ def _fields(instruction: str) -> dict[str, str]:
     return fields
 
 
+def _tail_field(instruction: str, name: str) -> str:
+    match = re.search(r"(?im)^\\s*" + re.escape(name) + r"\\s*[:=]\\s*", instruction)
+    return instruction[match.end():].strip() if match else ""
+
+
 def _safe_path(root: Path, relative: str, *, must_exist: bool = False) -> Path:
     if not relative or len(relative) > 500:
         raise ValueError("A bounded relative path is required")
@@ -292,7 +297,7 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
                     parsed = urlparse(page.url)
                     if parsed.hostname not in {"instagram.com", "www.instagram.com"} or not re.fullmatch(r"/(?:p|reel)/[A-Za-z0-9_-]+/?", parsed.path):
                         raise PermissionError("Commenting is limited to one explicit Instagram post/reel URL")
-                    comment = fields.get("text", "")
+                    comment = _tail_field(str(step.get("instruction", "")), "text") or fields.get("text", "")
                     if not comment or len(comment) > 2200:
                         raise ValueError("Instagram comment must contain 1-2,200 characters")
                     existing = page.get_by_text(comment, exact=True)
