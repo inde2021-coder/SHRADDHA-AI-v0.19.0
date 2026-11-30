@@ -274,12 +274,11 @@ class IndependentTaskPlanner(
         var previousId: String? = null
         return specs.mapIndexed { index, spec ->
             val available = capabilities.isAvailable(spec.capability, context)
-            val capability = if (available) spec.capability else "conversation.explain_capability_gap"
             val stepId = digest(frame.normalizedText + "|" + spec.capability + "|" + index).take(20)
             val idempotency = digest(context.userId + "|" + frame.normalizedText + "|" + spec.capability + "|" + index)
             val step = TaskStep(
                 id = stepId,
-                capability = capability,
+                capability = spec.capability,
                 instruction = if (available) spec.instruction else
                     "आवश्यक क्षमता '${spec.capability}' उपलब्ध नहीं है; कोई side effect न करें और समर्थित विकल्प समझाएँ।",
                 dependsOn = previousId?.let(::setOf).orEmpty(),
