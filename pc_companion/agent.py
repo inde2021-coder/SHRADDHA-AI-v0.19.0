@@ -1029,6 +1029,14 @@ class PcCompanionApp:
         peer_id = plan_state["peer_id"]
         if plan_state.get("cancelled") or plan_state.get("paused") or plan_state.get("pause_requested"):
             return
+        # UI callbacks and reconnect/result callbacks can race. Never create a
+        # second action ID while this plan already has a dispatched/uncertain step.
+        if plan_state.get("in_flight_action_id"):
+            self.status_var.set("Workflow is already waiting for the current step result; duplicate dispatch blocked.")
+            return
+        if self.active_remote_plan_peers.get(peer_id) is not plan_state:
+            self.status_var.set("Workflow dispatch blocked because this plan is no longer the active plan for this device.")
+            return
         actions = plan_state.get("actions")
         index = plan_state.get("next_index")
         total = plan_state.get("total")
