@@ -265,7 +265,7 @@ def validate_remote_action(action):
             return None
         if not isinstance(plan, list) or not 1 <= len(plan) <= 12 or any(not isinstance(x, dict) for x in plan):
             return None
-        allowed_ops = {"copy", "move", "rename", "pdf_to_text", "docx_append", "xlsx_set_cell", "pptx_add_slide"}
+        allowed_ops = {"copy", "move", "rename", "pdf_to_text", "pdf_merge", "pdf_rotate_pages", "docx_append", "docx_replace_text", "xlsx_set_cell", "xlsx_append_row", "pptx_add_slide", "pptx_replace_text"}
         if any(x.get("op") not in allowed_ops for x in plan):
             return None
         if any(any(k in x for k in ("token", "password", "authorization", "secret")) for x in plan for k in x):
