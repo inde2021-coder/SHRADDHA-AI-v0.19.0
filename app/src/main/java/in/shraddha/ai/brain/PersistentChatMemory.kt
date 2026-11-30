@@ -86,7 +86,10 @@ object PersistentChatMemory {
 
     internal fun mergeRecap(existing: String, role: String, text: String): String {
         val turns = existing.lineSequence().filter { it.isNotBlank() }.toMutableList()
-        turns.add(role + ": " + text.trim().take(MAX_TURN_CHARS))
+        val entry = role + ": " + text.trim().take(MAX_TURN_CHARS)
+        // Provider retries and activity recreation can replay the latest turn.
+        // Avoid appending the exact same role/text twice.
+        if (turns.lastOrNull() != entry) turns.add(entry)
         return turns.takeLast(MAX_TURNS).joinToString("\n").takeLast(12_000)
     }
 
