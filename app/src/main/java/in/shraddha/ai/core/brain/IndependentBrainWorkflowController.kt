@@ -138,8 +138,9 @@ class IndependentBrainWorkflowController(
 
     /**
      * Manual recovery for a process-interrupted side effect. The user must inspect the
-     * target app and provide evidence. If they cannot confirm completion, the workflow
-     * is failed rather than replaying an action whose outcome may be unknown.
+     * target app and provide evidence. Confirmed completion is receipted; confirmed
+     * non-execution can resume only after explicit confirmation and fresh step approval.
+     * An outcome that remains uncertain cannot be resumed.
      */
     fun reconcileInterrupted(
         planId: String,
@@ -157,8 +158,8 @@ class IndependentBrainWorkflowController(
         val step = current.plan.steps.firstOrNull { it.id == stepId }
             ?: throw IllegalArgumentException("Unknown interrupted step.")
         val existing = current.receipts[stepId]
-        require(existing == null || existing.status == TaskStatus.NEEDS_REVIEW) {
-            "This step already has a final receipt."
+        require(existing?.status == TaskStatus.NEEDS_REVIEW) {
+            "Only the exact interrupted step can be reconciled; unstarted steps cannot be marked complete."
         }
         val receipts = if (observedCompleted) {
             current.receipts + (stepId to StepReceipt(
