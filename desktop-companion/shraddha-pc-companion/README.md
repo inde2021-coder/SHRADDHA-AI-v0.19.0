@@ -266,6 +266,7 @@ The Windows Independent Brain dispatcher now registers these typed adapters (the
 | `browser.download_file` | `url=https://...`, `target=exact download link text`, `destination=relative-file` | Downloads at most 100 MB into the approved folder |
 | `browser.upload_file` | `url=https://...`, `target=labelled file input`, `path=relative-file`, `submit=button label` | Uploads one approved file and submits the labelled form; expected outcome is checked |
 | `windows.files.list` | `path=relative-folder` | Lists up to 100 entries under the explicitly configured `--file-root` |
+| `windows.files.create_folder` | `path=relative-folder` | Creates a folder under the approved root without overwriting |
 | `windows.files.read` | `path=relative-file` | Reads a bounded text/code file and returns a digest plus preview |
 | `windows.files.search` | `path=relative-folder`, `query=text` | Searches bounded text/code files under the approved root |
 | `windows.files.write` | `path=relative-file`, optional `overwrite=yes`, then a `content:` line and file body | Atomic bounded text/code write; existing files get a backup |
