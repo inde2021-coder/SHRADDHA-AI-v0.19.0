@@ -16,6 +16,7 @@ class PersistentChatMemoryConsentInstrumentedTest {
         val previousPayload = vaultPrefs.getString("slot_memory", null)
         val previousLegacyPayload = vaultPrefs.getString("memory", null)
         val previousPending = prefs.getBoolean("conversation_memory_clear_pending", false)
+        val previousCloudSharing = prefs.getBoolean("share_conversation_memory_with_cloud_ai", false)
         val vault = SecureMemoryVault(context)
         try {
             PersistentChatMemory.setEnabled(context, false)
@@ -36,6 +37,7 @@ class PersistentChatMemoryConsentInstrumentedTest {
             prefs.edit()
                 .putBoolean("remember_conversations", previousConsent)
                 .putBoolean("conversation_memory_clear_pending", previousPending)
+                .putBoolean("share_conversation_memory_with_cloud_ai", previousCloudSharing)
                 .commit()
         }
     }
@@ -47,6 +49,7 @@ class PersistentChatMemoryConsentInstrumentedTest {
         val vaultPrefs = context.getSharedPreferences("shraddha_secure_vault", Context.MODE_PRIVATE)
         val previousConsent = prefs.getBoolean("remember_conversations", false)
         val previousPending = prefs.getBoolean("conversation_memory_clear_pending", false)
+        val previousCloudSharing = prefs.getBoolean("share_conversation_memory_with_cloud_ai", false)
         val previousPayload = vaultPrefs.getString("slot_memory", null)
         try {
             assertTrue(vault.save("old private recap").isSuccess)
@@ -68,6 +71,7 @@ class PersistentChatMemoryConsentInstrumentedTest {
             prefs.edit()
                 .putBoolean("remember_conversations", previousConsent)
                 .putBoolean("conversation_memory_clear_pending", previousPending)
+                .putBoolean("share_conversation_memory_with_cloud_ai", previousCloudSharing)
                 .commit()
         }
     }
@@ -79,6 +83,7 @@ class PersistentChatMemoryConsentInstrumentedTest {
         val vault = SecureMemoryVault(context)
         val previousConsent = prefs.getBoolean("remember_conversations", false)
         val previousPending = prefs.getBoolean("conversation_memory_clear_pending", false)
+        val previousCloudSharing = prefs.getBoolean("share_conversation_memory_with_cloud_ai", false)
         val previousPayload = vaultPrefs.getString("slot_memory", null)
         try {
             assertTrue(vault.save("recap from before opt-out").isSuccess)
@@ -97,6 +102,7 @@ class PersistentChatMemoryConsentInstrumentedTest {
             prefs.edit()
                 .putBoolean("remember_conversations", previousConsent)
                 .putBoolean("conversation_memory_clear_pending", previousPending)
+                .putBoolean("share_conversation_memory_with_cloud_ai", previousCloudSharing)
                 .commit()
         }
     }
@@ -138,6 +144,7 @@ class PersistentChatMemoryConsentInstrumentedTest {
         val vaultPrefs = context.getSharedPreferences("shraddha_secure_vault", Context.MODE_PRIVATE)
         val previousConsent = prefs.getBoolean("remember_conversations", false)
         val previousPending = prefs.getBoolean("conversation_memory_clear_pending", false)
+        val previousCloudSharing = prefs.getBoolean("share_conversation_memory_with_cloud_ai", false)
         val previousPayload = vaultPrefs.getString("slot_memory", null)
         try {
             PersistentChatMemory.setEnabled(context, true)
@@ -153,6 +160,7 @@ class PersistentChatMemoryConsentInstrumentedTest {
             prefs.edit()
                 .putBoolean("remember_conversations", previousConsent)
                 .putBoolean("conversation_memory_clear_pending", previousPending)
+                .putBoolean("share_conversation_memory_with_cloud_ai", previousCloudSharing)
                 .commit()
         }
     }
@@ -163,6 +171,7 @@ class PersistentChatMemoryConsentInstrumentedTest {
         val vaultPrefs = context.getSharedPreferences("shraddha_secure_vault", Context.MODE_PRIVATE)
         val previousConsent = prefs.getBoolean("remember_conversations", false)
         val previousPending = prefs.getBoolean("conversation_memory_clear_pending", false)
+        val previousCloudSharing = prefs.getBoolean("share_conversation_memory_with_cloud_ai", false)
         val previousPayload = vaultPrefs.getString("slot_memory", null)
         val previousLegacyPayload = vaultPrefs.getString("memory", null)
         try {
@@ -184,6 +193,7 @@ class PersistentChatMemoryConsentInstrumentedTest {
             prefs.edit()
                 .putBoolean("remember_conversations", previousConsent)
                 .putBoolean("conversation_memory_clear_pending", previousPending)
+                .putBoolean("share_conversation_memory_with_cloud_ai", previousCloudSharing)
                 .commit()
         }
     }
