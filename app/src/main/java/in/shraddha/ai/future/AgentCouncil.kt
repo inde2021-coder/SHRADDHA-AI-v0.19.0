@@ -320,6 +320,8 @@ object AgentCouncil {
                     val (text, usage) = MainBrainProviderGateway.completeWithUsage(context, provider, system, prompt)
                     usage?.let {
                         capturedUsage.add(it)
+                        // Enforce and persist usage for every caller, even when no observer is supplied.
+                        CouncilCostBudget.recordUsageAndEnforce(context, it)
                         onTokenUsage(it)
                     }
                     text
