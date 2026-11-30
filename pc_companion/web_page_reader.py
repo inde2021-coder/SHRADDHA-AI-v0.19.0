@@ -117,7 +117,7 @@ def extract_page_facts(page_data, topics):
     if not isinstance(page_data, dict) or not isinstance(topics, list):
         raise ValueError("A valid inspected page and topic list are required.")
     allowed = {"price", "date", "contact", "links", "headings", "summary"}
-    if not 1 <= len(topics) <= 5 or any(topic not in allowed for topic in topics):
+    if not 1 <= len(topics) <= 6 or any(topic not in allowed for topic in topics):
         raise ValueError("Requested extraction topics are not supported.")
     lines = [line.strip() for line in str(page_data.get("text", ""))[:_MAX_TEXT].splitlines() if line.strip()]
     result = {"title": _clean_text(page_data.get("title", ""), 300),
