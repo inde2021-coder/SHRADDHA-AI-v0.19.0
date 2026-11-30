@@ -1219,7 +1219,7 @@ class MainActivity : AppCompatActivity() {
             })
             remoteText = edit("Text to enter", "केवल focused, visible, non-password field")
             addView(remoteText)
-            addView(actionButton("🎙  VOICE CONTROL WINDOWS", "बोलें: वापस जाओ, नीचे स्क्रॉल करो, Save पर क्लिक करो, या लिखो hello") {
+            addView(actionButton("🎙  VOICE CONTROL WINDOWS", "बोलें: वेबसाइट पढ़ो, website open https://github.com, फाइल पढ़ो Reports/a.txt, copy file A.txt to Backup/A.txt, या वापस जाओ") {
                 val target = targetDevice.text.toString().trim().ifBlank { lastPeerId.orEmpty() }
                 if (target.isBlank()) { status.text = "पहले paired Windows PC चुनें।"; return@actionButton }
                 val speech = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN").putExtra(RecognizerIntent.EXTRA_PROMPT, "Windows PC को क्या करना है?")
@@ -3587,6 +3587,14 @@ class MainActivity : AppCompatActivity() {
                 else -> null
             }
             if (action == null) { status.text = "आवाज़ समझ नहीं आई या command allowlist में नहीं है: $spoken"; return }
+            if (action.optString("kind") in setOf("windows_file_workflow", "website_workflow")) {
+                val command = action.optString("command")
+                val sensitive = Regex("(?i)\\b(password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|captcha|security code|verification code|secret key|recovery phrase)\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी")
+                if (command.isBlank() || command.length > 1200 || sensitive.containsMatchIn(command)) {
+                    status.text = "Website/File command में password, OTP, PIN या credential न बोलें; command रोक दी गई।"
+                    return
+                }
+            }
             val target = targetDevice.text.toString().trim().ifBlank { lastPeerId.orEmpty() }
             if (target.isBlank()) { status.text = "पहले Windows PC चुनें।"; return }
             pendingWindowsVoiceAction = action; pendingWindowsVoiceTarget = target
