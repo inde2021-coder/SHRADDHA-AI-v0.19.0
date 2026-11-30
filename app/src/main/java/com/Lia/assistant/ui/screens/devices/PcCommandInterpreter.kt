@@ -101,6 +101,26 @@ object PcCommandInterpreter {
             kmlAttach != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "attach_boundary_kml").put("field", safeWorkflowText(kmlAttach.groupValues[1]))
             kmlUpload != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "upload_boundary_kml").put("button", safeWorkflowText(kmlUpload.groupValues[1]))
             kmlReopen != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "reopen_plot_after_boundary_upload").put("record_id", kmlReopen.groupValues[1])
+            Regex("^(?:list files|show files|फ़ाइलें दिखाओ|फाइलें दिखाओ)(?: in)?\\s+(Documents|Downloads|Desktop)$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val folder = Regex("^(?:list files|show files|फ़ाइलें दिखाओ|फाइलें दिखाओ)(?: in)?\\s+(Documents|Downloads|Desktop)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1]
+                JSONObject().put("kind", "workspace_list").put("path", folder)
+            }
+            Regex("^(?:read document|read file|दस्तावेज़ पढ़ो|दस्तावेज पढ़ो|फ़ाइल पढ़ो|फाइल पढ़ो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val path = Regex("^(?:read document|read file|दस्तावेज़ पढ़ो|दस्तावेज पढ़ो|फ़ाइल पढ़ो|फाइल पढ़ो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1].trim()
+                require(path.length <= 260 && path.matches(Regex("(?:Documents|Downloads|Desktop)/[A-Za-z0-9 _.-]+(?:/[A-Za-z0-9 _.-]+)*")) && path.split("/").none { it == "." || it == ".." }) {
+                    "Documents, Downloads या Desktop के अंदर relative text document path दें।"
+                }
+                JSONObject().put("kind", "workspace_read").put("path", path)
+            }
+            Regex("^(?:create document|new document|दस्तावेज़ बनाओ|दस्तावेज बनाओ)\\s+(.+?)\\s+content\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val match = Regex("^(?:create document|new document|दस्तावेज़ बनाओ|दस्तावेज बनाओ)\\s+(.+?)\\s+content\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!
+                val path = match.groupValues[1].trim()
+                val content = safeWorkflowText(match.groupValues[2])
+                require(path.length <= 260 && path.matches(Regex("(?:Documents|Downloads|Desktop)/[A-Za-z0-9 _.-]+(?:/[A-Za-z0-9 _.-]+)*")) && path.split("/").none { it == "." || it == ".." }) {
+                    "नई file के लिए Documents, Downloads या Desktop का relative path दें।"
+                }
+                JSONObject().put("kind", "workspace_create").put("path", path).put("content", content)
+            }
             Regex("^(?:open|visit|go to|खोलो|खोल|जाओ)\\s+(?:website\\s+)?(github|github\\.com|vercel|vercel\\.com)$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val name = Regex("^(?:open|visit|go to|खोलो|खोल|जाओ)\\s+(?:website\\s+)?(github|github\\.com|vercel|vercel\\.com)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1].lowercase()
                 val url = if (name.startsWith("github")) "https://github.com" else "https://vercel.com"
