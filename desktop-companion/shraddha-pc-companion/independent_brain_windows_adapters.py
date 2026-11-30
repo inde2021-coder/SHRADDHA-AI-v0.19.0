@@ -29,7 +29,7 @@ _MAX_FILE_BYTES = 256_000
 def _fields(instruction: str) -> dict[str, str]:
     fields: dict[str, str] = {}
     for line in instruction.splitlines():
-        match = re.fullmatch(r"([a-z_]{1,24})=(.*)", line.strip())
+        match = re.fullmatch(r"([a-z_][a-z0-9_]{0,31})=(.*)", line.strip())
         if match:
             fields[match.group(1)] = match.group(2).strip()
     return fields
@@ -262,15 +262,31 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher) -> None:
                     evidence = f"url={page.url[:500]}; target={target}; expected_outcome={expected[:300]}; observed={confirmed}"
                     return AdapterResult("Clicked one exact visible browser text target",
                                          evidence, confirmed)
-                value = fields.get("value", "")
-                if len(value) > 4000:
-                    raise ValueError("Browser field value exceeds 4000 characters")
-                field = page.get_by_label(target, exact=True)
-                if field.count() != 1:
-                    field = page.get_by_placeholder(target, exact=True)
-                if field.count() != 1:
-                    raise ValueError("Exact label or placeholder must resolve to one unique field")
-                field.fill(value, timeout=10000)
+                field_pairs = []
+                if operation == "submit":
+                    for index in range(1, 11):
+                        label, field_value = fields.get(f"field{index}"), fields.get(f"value{index}")
+                        if label is None and field_value is None:
+                            continue
+                        if not label or field_value is None or len(label) > 160 or len(field_value) > 4000:
+                            raise ValueError("Each browser form pair requires fieldN=label and valueN=value")
+                        field_pairs.append((label, field_value))
+                    if not field_pairs and target:
+                        field_pairs.append((target, fields.get("value", "")))
+                    if not field_pairs:
+                        raise ValueError("At least one exact fieldN/valueN pair is required")
+                else:
+                    value = fields.get("value", "")
+                    if len(value) > 4000:
+                        raise ValueError("Browser field value exceeds 4000 characters")
+                    field_pairs = [(target, value)]
+                for field_label, field_value in field_pairs:
+                    field = page.get_by_label(field_label, exact=True)
+                    if field.count() != 1:
+                        field = page.get_by_placeholder(field_label, exact=True)
+                    if field.count() != 1:
+                        raise ValueError("Exact label or placeholder must resolve to one unique field")
+                    field.fill(field_value, timeout=10000)
                 if operation == "submit":
                     submit_text = fields.get("submit", "")
                     if not submit_text or len(submit_text) > 120:
@@ -282,11 +298,11 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher) -> None:
                     page.wait_for_load_state("domcontentloaded", timeout=15000)
                     expected = str(step.get("expected_outcome", "")).strip()
                     confirmed = bool(expected) and page.get_by_text(expected, exact=False).count() > 0
-                    evidence = f"url={page.url[:500]}; field={target}; submit={submit_text}; expected_outcome={expected[:300]}; observed={confirmed}"
-                    return AdapterResult("Submitted one explicitly labelled browser form",
+                    evidence = f"url={page.url[:500]}; fields={[label for label, _ in field_pairs]}; submit={submit_text}; expected_outcome={expected[:300]}; observed={confirmed}"
+                    return AdapterResult("Submitted explicitly labelled browser form fields",
                                          evidence, confirmed)
-                return AdapterResult("Filled one exact labelled browser field (not submitted)",
-                                     f"url={page.url[:500]}; field={target}; value_length={len(value)}", True)
+                return AdapterResult("Filled exact labelled browser field (not submitted)",
+                                     f"url={page.url[:500]}; field={target}; value_length={len(fields.get('value', ''))}", True)
             finally:
                 browser.close()
 
