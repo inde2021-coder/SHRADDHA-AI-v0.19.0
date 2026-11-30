@@ -57,8 +57,8 @@ class ApprovedFileWorkflowWindow:
         ttk.Label(outer, textvariable=self.status).pack(anchor="w", pady=5)
         self.output = tk.Text(outer, wrap="word")
         self.output.pack(fill="both", expand=True)
-        self.output.insert("end", "Supported: read_text, create_text, copy_file, move_file, rename_file, make_directory\n")
-        self.output.insert("end", "Paths must be relative to the selected root. Existing files are never overwritten.\n")
+        self.output.insert("end", "Supported: read_text, read_document, create_text, create_document, copy_file, move_file, rename_file, make_directory\n")
+        self.output.insert("end", "Paths must be relative to the selected root. Existing files are never overwritten. PDF/DOCX/XLSX read and create are supported.\n")
         self.root.protocol("WM_DELETE_WINDOW", self.root.destroy)
 
     def choose_folder(self):
