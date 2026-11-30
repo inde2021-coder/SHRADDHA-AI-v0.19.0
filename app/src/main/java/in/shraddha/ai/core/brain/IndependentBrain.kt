@@ -19,7 +19,7 @@ enum class IntentKind {
 }
 enum class RiskLevel { LOW, MEDIUM, HIGH, CRITICAL }
 enum class ApprovalPolicy { AUTO, ASK_BEFORE_EXECUTION, ASK_BEFORE_COMMIT, BLOCK }
-enum class TaskStatus { PLANNED, RUNNING, WAITING_APPROVAL, PAUSED, COMPLETED, FAILED, CANCELLED, NEEDS_REVIEW }
+enum class TaskStatus { PLANNED, RUNNING, WAITING_APPROVAL, PAUSED, COMPLETED, FAILED, CANCELLED, NEEDS_REVIEW, NOT_EXECUTED }
 
 data class BrainContext(
     val conversationId: String,
