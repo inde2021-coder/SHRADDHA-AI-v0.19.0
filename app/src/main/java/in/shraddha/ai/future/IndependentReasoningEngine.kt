@@ -35,7 +35,8 @@ data class IndependentBrainAnalysis(
 ) {
     fun promptContext(): String = buildString {
         appendLine("INDEPENDENT LOCAL ANALYSIS (deterministic; not external evidence):")
-        appendLine("Intent: " + intent + "; risk: " + risk + "; decision: " + decision +
+        appendLine("Primary intent: " + intent + "; detected intents: " + detectedIntents.joinToString() +
+            "; risk: " + risk + "; decision: " + decision +
             "; confidence: " + String.format(Locale.ROOT, "%.2f", confidence))
         target?.let { appendLine("Detected target: " + it) }
         if (constraints.isNotEmpty()) appendLine("User constraints:\n- " + constraints.joinToString("\n- "))
