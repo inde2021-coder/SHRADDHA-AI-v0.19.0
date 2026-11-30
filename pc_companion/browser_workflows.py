@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 import ipaddress
 import hashlib
 import json
@@ -24,7 +24,7 @@ _SECRET_LABEL = re.compile(
     r"verification|security.?code|secret.?key|recovery.?phrase)|"
     r"पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|गुप्त कुंजी|सत्यापन"
 )
-_ALLOWED_OPS = {"navigate", "inspect", "click", "fill", "extract"}
+_ALLOWED_OPS = {"navigate", "inspect", "click", "fill", "extract", "extract_link", "select", "wait_for"}
 _STEP_REFERENCE = re.compile(r"^@step:([1-9][0-9]?)$")
 _MAX_STEPS = 30
 _MAX_TEXT = 12000
@@ -105,6 +105,9 @@ def validate_browser_plan(plan: dict) -> dict:
             "click": {"op", "text"},
             "fill": {"op", "label", "value"},
             "extract": {"op", "label"},
+            "extract_link": {"op", "text"},
+            "select": {"op", "label", "option"},
+            "wait_for": {"op", "text", "timeout_ms"},
         }[op]
         if set(step) != expected:
             raise ValueError(f"Step {index + 1} contains missing or unexpected fields.")
@@ -126,14 +129,27 @@ def validate_browser_plan(plan: dict) -> dict:
                         port not in (None, 443) or parsed.username or parsed.password):
                     raise ValueError(f"Step {index + 1} must use credential-free HTTPS on an approved host and port.")
             item["url"] = raw_url
-        elif op in {"click", "extract"}:
-            key = "text" if op == "click" else "label"
+        elif op in {"click", "extract", "extract_link", "wait_for"}:
+            key = "text" if op in {"click", "extract_link", "wait_for"} else "label"
             value = step[key]
             if not isinstance(value, str) or not value.strip() or len(value) > 160:
                 raise ValueError(f"Step {index + 1} needs an exact visible label.")
             if _SECRET_LABEL.search(value):
                 raise ValueError("Sensitive authentication and payment labels cannot be read or automated.")
             item[key] = value.strip()
+            if op == "wait_for":
+                timeout_ms = step["timeout_ms"]
+                if type(timeout_ms) is not int or not 250 <= timeout_ms <= 15000:
+                    raise ValueError("Wait timeout must be an integer from 250 to 15,000 ms.")
+                item["timeout_ms"] = timeout_ms
+        elif op == "select":
+            label, option = step["label"], step["option"]
+            if (not isinstance(label, str) or not label.strip() or len(label) > 160 or
+                    not isinstance(option, str) or not option.strip() or len(option) > 160):
+                raise ValueError(f"Step {index + 1} needs an exact select label and option.")
+            if _SECRET_LABEL.search(label) or _SECRET_LABEL.search(option):
+                raise ValueError("Sensitive authentication and payment options cannot be automated.")
+            item.update(label=label.strip(), option=option.strip())
         elif op == "fill":
             label, value = step["label"], step["value"]
             if not isinstance(label, str) or not label.strip() or len(label) > 160:
@@ -361,7 +377,30 @@ class MultiSiteBrowserWorkflow:
                     if matches.count() != 1:
                         raise RuntimeError("Exact text did not identify one unique visible element.")
                     matches.click()
+                    _public_https_url(self._page.url, self._approved_hosts)
                     result = "Clicked exact visible text; downstream state must be inspected."
+                elif op == "wait_for":
+                    matches = self._page.get_by_text(step["text"], exact=True)
+                    if matches.count() != 1:
+                        raise RuntimeError("Exact text did not identify one unique visible element.")
+                    matches.wait_for(state="visible", timeout=step["timeout_ms"])
+                    result = f"Exact text became visible: {step['text']}"
+                elif op == "select":
+                    matches = self._page.get_by_label(step["label"], exact=True)
+                    if matches.count() != 1:
+                        raise RuntimeError("Exact label did not identify one unique select field.")
+                    matches.select_option(label=step["option"])
+                    result = f"Selected reviewed option for: {step['label']}"
+                elif op == "extract_link":
+                    matches = self._page.get_by_role("link", name=step["text"], exact=True)
+                    if matches.count() != 1:
+                        raise RuntimeError("Exact link text did not identify one unique link.")
+                    href = matches.get_attribute("href")
+                    if not isinstance(href, str) or not href:
+                        raise RuntimeError("The selected link has no destination URL.")
+                    target_url = urljoin(self._page.url, href)
+                    _public_https_url(target_url, self._approved_hosts)
+                    result = target_url
                 elif op == "fill":
                     matches = self._page.get_by_label(step["label"], exact=True)
                     if matches.count() != 1:
