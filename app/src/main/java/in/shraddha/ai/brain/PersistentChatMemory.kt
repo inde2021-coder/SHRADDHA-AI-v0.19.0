@@ -100,7 +100,7 @@ object PersistentChatMemory {
             }
             val lines = safe.lines().filter { it.isNotBlank() }
             require(lines.size <= MAX_TURNS && lines.all {
-                (it.startsWith("User: ") || it.startsWith("Assistant: ")) && it.none(Char::isISOControl)
+                (it.startsWith("User: ") || it.startsWith("Assistant: ")) && it.none { ch -> ch.isISOControl() }
             }) { "Restored recap has an invalid role format or too many turns." }
             SecureMemoryVault(context.applicationContext).save(safe).getOrThrow()
         }
