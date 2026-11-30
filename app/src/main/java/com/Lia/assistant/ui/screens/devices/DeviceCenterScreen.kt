@@ -408,7 +408,20 @@ fun DeviceCenterScreen(navController: NavController) {
             )
         }
 
-        WorkflowProgressCard(workflowProgress, connected)
+        WorkflowProgressCard(
+            workflowProgress,
+            connected,
+            onResume = {
+                workflowProgress?.takeIf { it.recoverable }?.let { snapshot ->
+                    commandText = "office workflow resume ${snapshot.runId}"
+                    status = "Exact recovery ID command तैयार है। Send command दबाने पर Windows recovery preview खुलेगा; Windows local approval आवश्यक रहेगा।"
+                }
+            },
+            onOpenRecoveryList = {
+                commandText = "office workflow recoveries"
+                status = "Recovery list command तैयार है। Send command दबाने पर Windows पर local recovery list खुलेगी।"
+            }
+        )
 
         NovaGlassCard {
             Text("PAIRED DEVICES", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
