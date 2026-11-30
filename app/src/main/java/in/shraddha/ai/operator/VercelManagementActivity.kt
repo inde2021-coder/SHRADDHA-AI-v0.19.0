@@ -1,4 +1,4 @@
-package \`in\`.shraddha.ai.operator
+package `in`.shraddha.ai.operator
 
 import android.app.Activity
 import android.app.AlertDialog
