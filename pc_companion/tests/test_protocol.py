@@ -106,6 +106,10 @@ class ProtocolTests(unittest.TestCase):
             self.assertIsNone(validate_remote_action({"kind": "workspace_read", "path": path}))
         self.assertIsNone(validate_remote_action({"kind": "workspace_create", "path": "Documents/new.txt", "content": "x" * 128001}))
 
+    def test_browser_read_action_is_read_only_and_has_no_payload(self):
+        self.assertEqual(validate_remote_action({"kind": "browser_read"}), {"kind": "browser_read"})
+        self.assertIsNone(validate_remote_action({"kind": "browser_read", "script": "anything"}))
+
     def test_browser_workspace_requires_public_https_url(self):
         self.assertEqual(
             validate_remote_action({"kind": "browser_workspace", "url": "https://github.com"}),
