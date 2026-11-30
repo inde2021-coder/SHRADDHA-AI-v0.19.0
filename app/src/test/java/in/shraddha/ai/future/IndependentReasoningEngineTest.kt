@@ -76,6 +76,19 @@ class IndependentReasoningEngineTest {
         assertEquals(IndependentDecision.CLARIFY, result.decision)
     }
 
+    @Test fun multipleMessageRecipientsRequireClarification() {
+        val result = IndependentReasoningEngine.analyze("Send a WhatsApp message to Alice and Bob saying hello")
+        assertEquals(IndependentIntent.COMMUNICATION, result.intent)
+        assertEquals(IndependentDecision.CLARIFY, result.decision)
+        assertTrue(result.clarification.orEmpty().contains("multiple recipients"))
+    }
+
+    @Test fun instructionConjunctionIsNotMistakenForASecondRecipient() {
+        val result = IndependentReasoningEngine.analyze("Send a WhatsApp message to Alice and include thanks")
+        assertEquals(IndependentDecision.REQUIRE_APPROVAL, result.decision)
+        assertEquals("Alice", result.target)
+    }
+
     @Test fun unquotedFullNameStopsBeforeMessageBody() {
         val result = IndependentReasoningEngine.analyze("Send WhatsApp message to Rahul Patel saying hello")
         assertEquals("Rahul Patel", result.target)
