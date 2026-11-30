@@ -775,6 +775,73 @@ test('end-to-end remote actions require a live control grant and relay opaque ci
   }
 });
 
+test('Office workflow results remain correlated until Android receipt acknowledgement', async () => {
+  const ownerResponse = await fetch(`${baseUrl}/api/device/session`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ deviceName: 'Office Workflow Phone' })
+  });
+  const owner = await ownerResponse.json();
+  const memberResponse = await fetch(`${baseUrl}/api/device/join`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ deviceName: 'Office Workflow PC', pairingCode: owner.pairingCode })
+  });
+  const member = await memberResponse.json();
+  const wsBase = baseUrl.replace(/^http/, 'ws');
+  const ownerSocket = new WebSocket(`${wsBase}/ws?sessionId=${owner.sessionId}&deviceId=${owner.deviceId}`, {
+    headers: { Authorization: `Bearer ${owner.deviceToken}` }
+  });
+  const memberSocket = new WebSocket(`${wsBase}/ws?sessionId=${member.sessionId}&deviceId=${member.deviceId}`, {
+    headers: { Authorization: `Bearer ${member.deviceToken}` }
+  });
+  await Promise.all([once(ownerSocket, 'open'), once(memberSocket, 'open')]);
+  try {
+    const controlResult = waitType(memberSocket, 'control_result');
+    ownerSocket.send(JSON.stringify({ type: 'control_request', targetDeviceId: member.deviceId, minutes: 5 }));
+    const [request] = await waitType(memberSocket, 'control_request');
+    memberSocket.send(JSON.stringify({ type: 'control_response', requesterDeviceId: owner.deviceId, approved: true, minutes: 5 }));
+    await controlResult;
+
+    const actionId = 'office_action_123456789';
+    const nonce = Buffer.alloc(12, 11).toString('base64').replace(/=+$/, '');
+    const ciphertext = Buffer.alloc(16, 12).toString('base64').replace(/=+$/, '');
+    const actionPromise = waitType(memberSocket, 'e2e_message');
+    ownerSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: member.deviceId, messageKind: 'remote_action',
+      actionId, actionKind: 'office_workflow', nonce, ciphertext
+    }));
+    await actionPromise;
+
+    const resultPromise = waitType(ownerSocket, 'e2e_message');
+    const resultEnvelope = {
+      type: 'e2e_message', targetDeviceId: owner.deviceId, messageKind: 'remote_action_result',
+      actionId, actionKind: 'office_workflow', nonce, ciphertext
+    };
+    memberSocket.send(JSON.stringify(resultEnvelope));
+    const [firstResult] = await resultPromise;
+    assert.equal(JSON.parse(firstResult.toString()).messageKind, 'remote_action_result');
+
+    const duplicateResultPromise = waitType(ownerSocket, 'e2e_message');
+    memberSocket.send(JSON.stringify(resultEnvelope));
+    const [duplicateResult] = await duplicateResultPromise;
+    assert.equal(JSON.parse(duplicateResult.toString()).actionId, actionId);
+
+    const ackPromise = waitType(memberSocket, 'e2e_message');
+    ownerSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: member.deviceId, messageKind: 'remote_action_result_ack',
+      actionId, actionKind: 'office_workflow', nonce, ciphertext
+    }));
+    const [ack] = await ackPromise;
+    assert.equal(JSON.parse(ack.toString()).messageKind, 'remote_action_result_ack');
+
+    const rejectedReplay = waitType(ownerSocket, 'e2e_message', () => true, 300);
+    memberSocket.send(JSON.stringify(resultEnvelope));
+    await assert.rejects(rejectedReplay, /Timed out waiting/);
+  } finally {
+    const closes = [ownerSocket, memberSocket].map(socket => socket.readyState === WebSocket.CLOSED ? Promise.resolve() : new Promise(resolve => { socket.once('close', resolve); socket.close(); }));
+    await Promise.all(closes);
+  }
+});
+
 test('switching to master-only immediately revokes old member grants and blocks encrypted actions', async () => {
   const ownerResponse = await fetch(`${baseUrl}/api/device/session`, {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.201' },
