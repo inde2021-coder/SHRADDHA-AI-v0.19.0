@@ -119,6 +119,25 @@ object LocalOfflineLlm {
         response.contents.toString().trim().ifBlank { "Local model ने कोई उत्तर नहीं दिया।" }
     }
 
+    /** Starts a fresh local conversation without unloading the resident model. */
+    fun resetConversation(context: Context) = synchronized(lock) {
+        val activeEngine = engine ?: return@synchronized
+        runCatching { conversation?.close() }
+        val assistantName = NovaPreferences.getString(
+            context.applicationContext,
+            NovaPreferences.Keys.ASSISTANT_NAME,
+            AssistantBrand.FULL_NAME
+        ).trim().take(48).ifBlank { AssistantBrand.FULL_NAME }
+        conversation = activeEngine.createConversation(ConversationConfig(
+            systemInstruction = Contents.of(
+                "You are $assistantName, a helpful bilingual Hindi and English assistant. " +
+                    "You run fully offline on this device. Be accurate, concise, admit uncertainty, " +
+                    "and never claim to have performed an action."
+            )
+        ))
+        lastRuntimeInfo = lastRuntimeInfo + " • Fresh local conversation"
+    }
+
     fun close() = synchronized(lock) { closeLocked() }
     private fun closeLocked() {
         runCatching { conversation?.close() }
