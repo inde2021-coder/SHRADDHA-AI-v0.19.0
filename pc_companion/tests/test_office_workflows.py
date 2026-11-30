@@ -306,10 +306,11 @@ class OfficeWorkflowTests(unittest.TestCase):
         try:
             chart = book["Sales"]._charts[0]
             self.assertEqual(chart.title.tx.rich.p[0].r[0].t, "Monthly revenue")
-            # openpyxl writes chart style into chartSpace XML but does not expose
-            # that value on the reloaded ChartBase.style attribute.
-            self.assertEqual(chart.width, 18)
-            self.assertEqual(chart.height, 10)
+            # Reloaded ChartBase.width/height remain class defaults; the saved
+            # drawing extent is the authoritative persisted size in EMUs.
+            from openpyxl.utils.units import cm_to_EMU
+            self.assertEqual(chart.anchor.ext.cx, cm_to_EMU(18))
+            self.assertEqual(chart.anchor.ext.cy, cm_to_EMU(10))
             self.assertEqual(chart.legend.position, "b")
         finally:
             book.close()
