@@ -39,20 +39,30 @@ def _resolve(relative_path, home=None, must_exist=True):
     parts = [p for p in raw.split("\\\\") if p]
     if not parts or any(p in {".", ".."} or ":" in p for p in parts):
         raise ValueError("Path traversal is not allowed.")
-    matches = []
-    for root in _roots(home):
+    roots = _roots(home)
+    explicit_root = parts[0].casefold() in {name.casefold() for name in APPROVED_ROOTS}
+    candidates = []
+    for root in roots:
+        if explicit_root and root.name.casefold() != parts[0].casefold():
+            continue
+        relative_parts = parts[1:] if explicit_root else parts
+        if not relative_parts:
+            candidates.append(root)
+            continue
         try:
-            candidate = root.joinpath(*parts)
+            candidate = root.joinpath(*relative_parts)
             resolved = candidate.resolve(strict=must_exist)
             resolved.relative_to(root)
-            if not must_exist or resolved.exists() or not candidate.exists():
-                matches.append(resolved)
+            if must_exist:
+                if resolved.exists():
+                    candidates.append(resolved)
+            elif resolved.parent.is_dir() and not resolved.exists():
+                candidates.append(resolved)
         except (OSError, ValueError):
             continue
-    if len(matches) != 1:
+    if len(candidates) != 1:
         raise FileNotFoundError("Path is missing or ambiguous across Documents, Downloads and Desktop.")
-    return matches[0]
-
+    return candidates[0]
 
 def list_workspace(relative_folder="", home=None, limit=100):
     if relative_folder.strip():
