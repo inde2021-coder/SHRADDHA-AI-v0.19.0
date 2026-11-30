@@ -87,6 +87,8 @@ def validate_remote_action(action):
         "click_text": {"kind", "text"},
         "open_app": {"kind", "appName"},
         "open_file": {"kind", "path"},
+        "find_file": {"kind", "name"},
+        "list_folder": {"kind", "folder"},
         "open_folder": {"kind", "path"},
         "home": {"kind"},
         "back": {"kind"},
@@ -131,6 +133,18 @@ def validate_remote_action(action):
         if any(ch in name for ch in ("\\", "/", ":", "\x00")) or ".." in name:
             return None
         clean["appName"] = name.strip()
+    elif kind == "find_file":
+        name = action.get("name")
+        if not isinstance(name, str) or not name.strip() or len(name) > 120 or _contains_secret_text(name):
+            return None
+        if any(ord(ch) < 32 for ch in name) or any(ch in name for ch in ("/", "\\", ":", "*", "?", '"', "<", ">", "|")):
+            return None
+        clean["name"] = name.strip()
+    elif kind == "list_folder":
+        folder = action.get("folder")
+        if folder not in {"Documents", "Downloads", "Desktop"}:
+            return None
+        clean["folder"] = folder
     elif kind in {"open_file", "open_folder"}:
         path = action.get("path")
         if not isinstance(path, str) or not path.strip() or len(path) > 260:
