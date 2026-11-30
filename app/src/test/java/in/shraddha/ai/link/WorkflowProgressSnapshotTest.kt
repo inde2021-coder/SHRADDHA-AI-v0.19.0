@@ -77,6 +77,22 @@ class WorkflowProgressSnapshotTest {
         assertTrue(rejected)
     }
 
+    @Test fun savedProgressRoundTripsWithOnlySafeOutputBasenames() {
+        val original = WorkflowProgressSnapshot(
+            runId = "d".repeat(64), workflowId = "office-run", revision = 12,
+            event = "STEP_RESULT", status = "running", completedSteps = 2,
+            totalSteps = 5, remainingSteps = 3, activeStep = null, nextStep = 3,
+            recoverable = false,
+            outputNames = listOf("C:\\Users\\Demo\\Documents\\summary.xlsx", "nested/report.docx"),
+            updatedAtMillis = 1_800_000_000_000L
+        )
+        val restored = WorkflowProgressSnapshot.fromJson(original.toJson())
+        assertEquals(12L, restored.revision)
+        assertEquals(2, restored.completedSteps)
+        assertEquals(listOf("summary.xlsx", "report.docx"), restored.outputNames)
+        assertEquals(original.runId, restored.runId)
+    }
+
     @Test fun clampsInvalidCountersAndDoesNotExposeUnapprovedStatus() {
         val envelope = WorkflowSyncEnvelope.create("b".repeat(64), "office-run", 1,
             WorkflowSyncEnvelope.Event.PLAN_SNAPSHOT,
