@@ -250,7 +250,6 @@ fun DeviceCenterScreen(navController: NavController) {
                     (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
                 } ?: emptyList()
                             workflowWhatsAppMessageId = extractWhatsAppCloudMessageId(snapshot)
-                            workflowWhatsAppMessageId = extractWhatsAppCloudMessageId(snapshot)
                             val results = snapshot.optJSONArray("step_results")
                             val last = results?.optJSONObject((results.length() - 1).coerceAtLeast(0))
                             workflowLastResult = last?.let {
@@ -292,6 +291,7 @@ fun DeviceCenterScreen(navController: NavController) {
                 workflowNotExecutedStepIds = snapshot.optJSONArray("not_executed_steps")?.let { array ->
                     (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
                 } ?: emptyList()
+                            workflowWhatsAppMessageId = extractWhatsAppCloudMessageId(snapshot)
                             val results = snapshot.optJSONArray("step_results")
                             val last = results?.optJSONObject((results.length() - 1).coerceAtLeast(0))
                             workflowLastResult = last?.let {
