@@ -454,14 +454,16 @@ class CurriculumLearningActivity : Activity() {
     private inner class LearningDrawingPad : View(this@CurriculumLearningActivity) {
         private val strokes = mutableListOf<Pair<Path, Int>>()
         private var current = Path()
+        private var currentColor = 0xFF38C8D4.toInt()
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF38C8D4.toInt(); style = Paint.Style.STROKE; strokeWidth = 7f
+            color = currentColor; style = Paint.Style.STROKE; strokeWidth = 7f
             strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
         }
         init { setBackgroundColor(0xFF102131.toInt()) }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             strokes.forEach { (path, color) -> paint.color = color; canvas.drawPath(path, paint) }
+            paint.color = currentColor
             canvas.drawPath(current, paint)
         }
         override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -472,7 +474,7 @@ class CurriculumLearningActivity : Activity() {
             }
             return true
         }
-        fun setDrawingColor(color: Int) { paint.color = color }
+        fun setDrawingColor(color: Int) { currentColor = color; paint.color = color; invalidate() }
         fun clearDrawing() { strokes.clear(); current.reset(); invalidate() }
     }
 
