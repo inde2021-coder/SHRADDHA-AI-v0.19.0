@@ -7,7 +7,7 @@ import time
 import urllib.parse
 import unicodedata
 
-_ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow", "browser_workspace", "find_file", "list_folder", "browser_read"}
+_ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow", "browser_workspace", "find_file", "list_folder", "browser_read", "browser_extract"}
 _ALLOWED_CHORDS = {"enter", "escape", "tab", "ctrl+c", "ctrl+f", "ctrl+l", "ctrl+z", "alt+tab", "alt+left", "alt+right", "ctrl+s", "ctrl+a", "ctrl+v", "ctrl+x", "shift+tab"}
 _DEVICE_ID = re.compile(r"^[a-f0-9]{24}$")
 _SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
@@ -107,6 +107,7 @@ def validate_remote_action(action):
         "akkps_workflow": {"kind", "operation", "section", "button", "values", "field", "query", "option", "tool", "record_id"},
         "browser_workspace": {"kind", "url"},
         "browser_read": {"kind"},
+        "browser_extract": {"kind", "topics"},
         "workspace_list": {"kind", "path"},
         "workspace_read": {"kind", "path"},
         "workspace_create": {"kind", "path", "content"},
@@ -162,6 +163,14 @@ def validate_remote_action(action):
         clean["path"] = path
     elif kind == "browser_read":
         clean["kind"] = kind
+    elif kind == "browser_extract":
+        topics = action.get("topics")
+        allowed_topics = {"price", "date", "contact", "links", "headings"}
+        if (not isinstance(topics, list) or not 1 <= len(topics) <= 5 or
+                any(not isinstance(topic, str) or topic not in allowed_topics for topic in topics) or
+                len(set(topics)) != len(topics)):
+            return None
+        clean["topics"] = list(topics)
     elif kind in {"workspace_list", "workspace_read", "workspace_create"}:
         path = action.get("path", "")
         if not isinstance(path, str) or not path.strip() or len(path) > 260:
