@@ -255,7 +255,7 @@ object DeviceLinkManager {
                                 "file_transfer_chunk" -> "$transferId:$index"
                                 "clipboard_payload" -> msg.optString("requestId")
                                 "data_share_payload" -> msg.optString("requestId") + "|" + msg.optString("category")
-                                "task_handoff", "task_handoff_response", "translation_request", "translation_response" -> msg.optString("requestId")
+                                "task_handoff", "task_handoff_response", "translation_request", "translation_response", "workflow_sync", "workflow_sync_ack" -> msg.optString("requestId")
                                 else -> ""
                             }
                             val aad = "$sessionId|$peerId|$deviceId|$kind|$correlation".toByteArray(Charsets.UTF_8)
@@ -364,6 +364,28 @@ object DeviceLinkManager {
                                 "task_handoff" -> {
                                     payload.put("type", "task_handoff").put("fromDeviceId", peerId)
                                         .put("fromDeviceName", msg.optString("fromDeviceName"))
+                                    onPeerMessage?.invoke(payload)
+                                }                                "workflow_sync" -> {
+                                    val envelope = runCatching { WorkflowSyncEnvelope.parse(payload.toString()) }.getOrNull()
+                                    if (envelope == null || envelope.messageId != msg.optString("requestId")) {
+                                        onStatus?.invoke("Blocked malformed workflow synchronization message.")
+                                        return
+                                    }
+                                    payload.put("type", "workflow_sync").put("fromDeviceId", peerId).put("requestId", envelope.messageId)
+                                    onPeerMessage?.invoke(payload)
+                                    sendEncryptedPeerMessage(peerId, "workflow_sync_ack",
+                                        JSONObject().put("received", true).put("runId", envelope.runId)
+                                            .put("workflowId", envelope.workflowId).put("revision", envelope.revision),
+                                        envelope.messageId)
+                                }
+                                "workflow_sync_ack" -> {
+                                    if (!actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) || !payload.optBoolean("received", false) ||
+                                        !payload.optString("runId").matches(Regex("[a-f0-9]{64}")) ||
+                                        payload.optString("workflowId").isBlank() || payload.optLong("revision", -1L) < 0L) {
+                                        onStatus?.invoke("Blocked malformed workflow synchronization acknowledgement.")
+                                        return
+                                    }
+                                    payload.put("type", "workflow_sync_ack").put("fromDeviceId", peerId)
                                     onPeerMessage?.invoke(payload)
                                 }
                                 "task_handoff_response" -> {
@@ -975,6 +997,16 @@ object DeviceLinkManager {
             actionId, -1, actionKind
         )
     }
+    fun sendWorkflowSyncEnvelope(targetDeviceId: String, envelope: WorkflowSyncEnvelope): Boolean {
+        return runCatching {
+            envelope.validate()
+            sendEncryptedPeerMessage(targetDeviceId, "workflow_sync", envelope.toJson(), envelope.messageId)
+        }.getOrElse {
+            onStatus?.invoke("Workflow synchronization message rejected.")
+            false
+        }
+    }
+
     private fun sendEncryptedPeerMessage(targetDeviceId: String, kind: String, payload: JSONObject, correlationId: String, index: Int = -1, actionKind: String = "", category: String? = null): Boolean {
         val state = peerKeys[targetDeviceId] ?: return false
         if (!state.localConfirmed || !state.remoteConfirmed || sessionId.isNullOrBlank() || deviceId.isNullOrBlank()) {
@@ -997,7 +1029,7 @@ object DeviceLinkManager {
         val message = JSONObject().put("type", "e2e_message").put("targetDeviceId", targetDeviceId)
             .put("messageKind", kind).put("nonce", sealed.nonce).put("ciphertext", sealed.ciphertext)
         if (kind == "file_transfer_chunk") message.put("transferId", correlationId).put("index", index)
-        if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response" || kind == "translation_request" || kind == "translation_response") message.put("requestId", correlationId)
+        if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response" || kind == "translation_request" || kind == "translation_response" || kind == "workflow_sync" || kind == "workflow_sync_ack") message.put("requestId", correlationId)
         if (kind == "data_share_payload") message.put("requestId", correlationId).put("category", category.orEmpty())
         if (kind == "remote_action" || kind == "remote_action_result" || kind == "remote_action_result_ack") {
             message.put("actionId", correlationId).put("actionKind", actionKind.ifBlank { payload.optString("kind", "unknown") })
