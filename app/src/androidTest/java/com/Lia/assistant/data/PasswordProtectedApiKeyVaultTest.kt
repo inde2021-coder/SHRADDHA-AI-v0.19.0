@@ -104,6 +104,23 @@ class PasswordProtectedApiKeyVaultTest {
     }
 
     @Test
+    fun passwordRotationRejectsOrphanedIvWithoutOverwritingValidKeys() {
+        PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
+        PasswordProtectedApiKeyVault.save(context, "GEMINI", "preserved-secret")
+        context.getSharedPreferences("shraddha_password_api_vault", Context.MODE_PRIVATE)
+            .edit().putString("iv_OPENAI", "orphaned-iv").commit()
+
+        assertTrue(runCatching {
+            PasswordProtectedApiKeyVault.changePassword(
+                context, "Shraddha1234".toCharArray(), "NewShraddha5678".toCharArray()
+            )
+        }.isFailure)
+        assertEquals("preserved-secret", PasswordProtectedApiKeyVault.get(context, "GEMINI"))
+        PasswordProtectedApiKeyVault.lock()
+        assertTrue(PasswordProtectedApiKeyVault.unlock(context, "Shraddha1234".toCharArray()))
+    }
+
+    @Test
     fun configuredProviderPresenceCanBeReadWhileVaultIsLocked() {
         PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
         PasswordProtectedApiKeyVault.save(context, "GEMINI", "gemini-secret")
