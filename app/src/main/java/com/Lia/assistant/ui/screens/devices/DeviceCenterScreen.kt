@@ -406,7 +406,7 @@ fun DeviceCenterScreen(navController: NavController) {
             )
         }
 
-        WorkflowProgressCard(workflowProgress)
+        WorkflowProgressCard(workflowProgress, connected)
 
         NovaGlassCard {
             Text("PAIRED DEVICES", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
