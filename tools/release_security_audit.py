@@ -113,8 +113,9 @@ def audit_repository(root: Path, apk: Path | None = None) -> list[str]:
                     data = path.read_bytes()
                 except OSError:
                     continue
-                if _secret_hits(data):
-                    errors.append(f"High-confidence private credential pattern found in source: {path.relative_to(root)}")
+                hits = _secret_hits(data)
+                if hits:
+                    errors.append(f"High-confidence private credential pattern ({'; '.join(hits)}) found in source: {path.relative_to(root)}")
 
     if apk is not None:
         if not apk.is_file():
@@ -125,8 +126,9 @@ def audit_repository(root: Path, apk: Path | None = None) -> list[str]:
                     for name in archive.namelist():
                         if name.endswith((".dex", ".so")) or name.startswith(("assets/", "res/raw/")):
                             data = archive.read(name)
-                            if _secret_hits(data):
-                                errors.append(f"High-confidence private credential pattern found in APK entry: {name}")
+                            hits = _secret_hits(data)
+                            if hits:
+                                errors.append(f"High-confidence private credential pattern ({'; '.join(hits)}) found in APK entry: {name}")
             except (OSError, zipfile.BadZipFile) as exc:
                 errors.append(f"APK is not a readable ZIP archive: {exc}")
 
