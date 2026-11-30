@@ -349,7 +349,7 @@ private fun SettingsScreenContent(
                     Text(error, color = colors.error, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                 }
                 Text(
-                    "Turning off local memory clears this device's recap. Any existing Firebase copy remains until you separately delete it in Data Vault.",
+                    "Turning off local memory clears this device's recap. Any Firebase copy remains until you explicitly delete it below.",
                     color = colors.textSecondary,
                     fontSize = 11.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
@@ -448,6 +448,27 @@ private fun SettingsScreenContent(
                                 memoryCloudStatus = result.fold(
                                     { "Firebase account created. You can now sync or restore this conversation recap." },
                                     { "Account creation failed: ${it.localizedMessage ?: "unknown error"}" }
+                                )
+                                memoryCloudPassword = ""
+                            }
+                        }
+                    )
+                    NovaButton(
+                        text = "DELETE FIREBASE COPY",
+                        type = NovaButtonType.TEXT,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        enabled = memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
+                        onClick = {
+                            val account = memoryCloudEmail.trim()
+                            val secret = memoryCloudPassword
+                            memoryCloudStatus = "Deleting only the encrypted Firebase conversation copy…"
+                            settingsScope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    PersistentChatMemory.deleteCloudCopy(context.applicationContext, true, account, secret)
+                                }
+                                memoryCloudStatus = result.fold(
+                                    { deleted -> if (deleted) "Firebase conversation copy deleted. Local encrypted memory was not changed." else "No Firebase conversation copy was found." },
+                                    { "Cloud deletion failed: ${it.localizedMessage ?: "unknown error"}" }
                                 )
                                 memoryCloudPassword = ""
                             }
