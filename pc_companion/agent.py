@@ -1983,7 +1983,7 @@ class PcCompanionApp:
                     action_id, action_kind
                 )
                 return
-            if action_kind in {"office_workflow", "office_workflow_resume", "browser_workflow"}:
+            if action_kind in {"office_workflow", "office_workflow_resume"}:
                 plan = json.loads(action["plan_json"]) if action_kind == "office_workflow" else None
                 recovery_id = action.get("recovery_id") if action_kind == "office_workflow_resume" else None
                 try:
