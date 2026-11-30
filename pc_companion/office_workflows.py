@@ -184,6 +184,8 @@ class OfficeWorkflow:
                 }.get(op)
                 if expected and source.suffix.casefold() != expected:
                     raise ValueError(f"{op} के लिए source {expected} होना चाहिए।")
+                if source.stat().st_size > MAX_BYTES:
+                    raise ValueError("Source document 20 MB से बड़ा है।")
                 step["source"] = str(source)
 
             if op == "rename":
@@ -198,6 +200,8 @@ class OfficeWorkflow:
                 sources = [_path(item, self.home, exists=True, directory=False) for item in items]
                 if any(path.suffix.casefold() != ".pdf" for path in sources):
                     raise ValueError("PDF merge में केवल PDF files हो सकती हैं।")
+                if any(path.stat().st_size > MAX_BYTES for path in sources):
+                    raise ValueError("कोई PDF source 20 MB से बड़ा है।")
                 step["sources"] = [str(path) for path in sources]
                 destination = _path(raw["destination"], self.home, exists=False)
                 if destination.suffix.casefold() != ".pdf":
