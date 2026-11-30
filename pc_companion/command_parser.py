@@ -174,6 +174,17 @@ def parse_android_command(raw):
         return {"kind": "scroll", "amount": 5}
     if lower in {"scroll down", "नीचे scroll", "नीचे स्क्रॉल"}:
         return {"kind": "scroll", "amount": -5}
+    match = re.match(r"^(?:find (?:a )?file|search for file|file ढूंढो|फ़ाइल ढूंढो|फाइल खोजो|फ़ाइल खोजो)\s+(.+)$", command, re.I)
+    if match:
+        name = match.group(1).strip().strip("\"'")
+        if not name or len(name) > 120 or _contains_sensitive_input(name):
+            raise ValueError("File search name is invalid or sensitive.")
+        return {"kind": "find_file", "name": name}
+    match = re.match(r"^(?:list|show) (?:files in )?(downloads|documents|desktop)$", command, re.I)
+    if not match:
+        match = re.match(r"^(downloads|documents|desktop) (?:दिखाओ|की फाइलें दिखाओ|की files दिखाओ)$", command, re.I)
+    if match:
+        return {"kind": "list_folder", "folder": match.group(1).title()}
     match = re.match(r"^(?:open|launch|खोलो|खोल|चालू करो|शुरू करो)\s+(.+)$", command, re.I)
     if not match:
         match = re.match(r"^(.+?)\s+(?:खोलो|खोल दें|खोल दो|चालू करो)$", command, re.I)
