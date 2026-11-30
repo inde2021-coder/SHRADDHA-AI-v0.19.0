@@ -216,6 +216,25 @@ class PcCompanionApp:
         ttk.Label(frame, text="E2E safety: screen frames are sent only after both devices confirm the same fingerprint over a separate trusted channel. Reject mismatches. Keys are ephemeral and must be verified again after reconnect.",
                   wraplength=510, foreground="#146c43", font=("Segoe UI", 9)).pack(anchor="w", pady=(5, 0))
 
+    def _run_workspace_action(self, kind, action):
+        try:
+            try:
+                from . import workspace_files
+            except ImportError:
+                import workspace_files
+            path = action.get("path", "")
+            if kind == "workspace_list":
+                result = workspace_files.list_workspace(path)
+            elif kind == "workspace_read":
+                result = {"path": path, "content": workspace_files.read_text_document(path)}
+            elif kind == "workspace_create":
+                result = workspace_files.create_text_document(path, action.get("content", ""))
+            else:
+                return "Unsupported workspace operation."
+            return json.dumps(result, ensure_ascii=False)[:11000]
+        except Exception as exc:
+            return "Workspace operation failed: " + str(exc)[:300]
+
     def _open_general_browser_for_url(self, url):
         try:
             try:
@@ -1697,7 +1716,7 @@ class PcCompanionApp:
                         evidence = candidate_evidence
                 message = json.dumps(result, ensure_ascii=False)[:12000]
             else:
-                ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds(), akkps_handler=self._run_akkps_action, browser_handler=self._open_general_browser_for_url)
+                ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds(), akkps_handler=self._run_akkps_action, browser_handler=self._open_general_browser_for_url, workspace_handler=self._run_workspace_action)
             self.status_var.set(message)
             if peer_id and action_id:
                 result_payload = {"ok": bool(ok), "result": str(message)[:12000]}
