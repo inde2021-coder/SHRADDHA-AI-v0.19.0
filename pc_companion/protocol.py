@@ -64,6 +64,27 @@ def claim_remote_action_id(seen_actions, peer_id, action_id, now, ttl_seconds=60
     return True
 
 
+def claim_remote_action_id_for_key_epoch(seen_actions, peer_id, fingerprint, action_id, max_entries=4096):
+    """Persist replay claims for the lifetime of a mutually verified E2E key epoch."""
+    fingerprint_pattern = r"(?:[A-F0-9]{4}-){7}[A-F0-9]{4}"
+    if (not isinstance(seen_actions, dict) or
+            not isinstance(peer_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{1,80}", peer_id) is None or
+            not isinstance(fingerprint, str) or re.fullmatch(fingerprint_pattern, fingerprint) is None or
+            not isinstance(action_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) is None or
+            not isinstance(max_entries, int) or isinstance(max_entries, bool) or not 1 <= max_entries <= 8192):
+        return False
+    # A new fingerprint is a new E2E key epoch. Old receipts for this peer can no
+    # longer decrypt under the current key; same-epoch receipts never time-expire.
+    for key in list(seen_actions):
+        if isinstance(key, tuple) and len(key) == 3 and key[0] == peer_id and key[1] != fingerprint:
+            seen_actions.pop(key, None)
+    key = (peer_id, fingerprint, action_id)
+    if key in seen_actions or len(seen_actions) >= max_entries:
+        return False
+    seen_actions[key] = True
+    return True
+
+
 def _number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
 
