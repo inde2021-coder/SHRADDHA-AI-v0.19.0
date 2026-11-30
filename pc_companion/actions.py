@@ -20,6 +20,13 @@ _LONG_NUMBER = re.compile(r"(?<!\d)(?:\d[ -]?){4,}(?!\d)")
 _CLICKABLE_TYPES = {"Button", "Hyperlink", "TabItem", "MenuItem", "CheckBox", "RadioButton"}
 
 
+def _has_sensitive_ocr_label(value):
+    if _SENSITIVE_LINE.search(value):
+        return True
+    compact_hindi = re.sub(r"[^\\u0900-\\u097F]", "", value)
+    return bool(re.search(r"(?:पासवर्ड|पासकोड|ओटीपी|यूपीआईपिन|बैंकपिन|पिन|कैप्चा|सत्यापनकोड|सुरक्षाकोड|गुप्तकुंजी|रिकवरीकोड)", compact_hindi))
+
+
 def redact_ocr_text(raw):
     """Redact credential-labelled lines and adjacent values before returning OCR."""
     if not isinstance(raw, str):
@@ -30,7 +37,7 @@ def redact_ocr_text(raw):
         value = line.strip()[:500]
         if not value:
             continue
-        if _SENSITIVE_LINE.search(value):
+        if _has_sensitive_ocr_label(value):
             output.append("[संवेदनशील OCR पंक्ति छिपाई गई]")
             hide_next = True
             continue
