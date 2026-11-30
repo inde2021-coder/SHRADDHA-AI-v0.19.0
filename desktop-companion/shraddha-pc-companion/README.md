@@ -122,7 +122,7 @@ The companion binds no inference HTTP port and exposes no unauthenticated local 
 - OCR output is redacted before it is returned to the paired device: credential-labelled lines, nearby value lines, and long numeric identifiers are hidden. This is a defensive filter, not a guarantee that every secret can be detected; avoid OCR on sensitive screens.
 - Optional file browsing uses only the folder explicitly selected with `--file-root`. Listing, reading, and text search each require local PC confirmation.
 - File search is restricted to text/code formats, skips hidden files and symlinks, and enforces depth, file-count, file-size, result-count, and total-read limits.
-- The local GGUF Code Assistant can optionally read one selected approved text/code file as context after a separate PC confirmation; it returns a proposal only and never writes the file itself.\n- Android can request a bounded text/code file create or update inside that root. The PC owner must confirm each write locally; updates require an explicit overwrite flag and create a timestamped backup under the hidden `.shraddha-backups` folder before atomic replacement. Only selected text/code extensions and files up to 256 KB are supported. No file execution, delete, move, or arbitrary shell command is provided.
+- The local GGUF Code Assistant can optionally read one selected approved text/code file as context after a separate PC confirmation; it returns a proposal only and never writes the file itself.\n- Android can request a bounded text/code file create or update inside that root. The PC owner must confirm each write locally; updates require an explicit overwrite flag and create a timestamped backup under the hidden `.shraddha-backups` folder before atomic replacement. Only selected text/code extensions and files up to 256 KB are supported by the legacy remote file panel. The Independent Brain typed adapter additionally supports bounded copy/move and approved Office operations; it still does not execute files or expose arbitrary shell commands.
 
 
 ## Bidirectional Android control and screen viewing
@@ -235,7 +235,8 @@ The Windows Independent Brain dispatcher now registers these typed adapters (the
 | `browser.open_url` | `url=https://...` | Opens an HTTPS page in the Windows default browser |
 | `browser.login_setup` | `url=https://...` | Opens the dedicated Edge profile for manual sign-in/MFA; credentials are never read by Shraddha |
 | `browser.read_page` | `url=https://...` | Reads bounded visible page text from the dedicated Edge profile |
-| `browser.click_text` | `url=https://...`, `target=exact visible text` | Clicks one uniquely matching visible text element |
+| `browser.click_text` | `url=https://...`, `target=exact visible text`, expected postcondition | Clicks one uniquely matching visible text element and checks the expected visible result |
+| `browser.fill_field` | `url=https://...`, `target=exact label`, `value=...` | Fills one uniquely labelled field and reads the value back without submitting |
 | `browser.submit_form` | `url=https://...`, one to ten `fieldN=label` / `valueN=value` pairs, `submit=exact button label` | Fills one to ten labelled fields and submits one uniquely labelled button in the same confirmed step |
 | `browser.download_file` | `url=https://...`, `target=exact download link text`, `destination=relative-file` | Downloads at most 100 MB into the approved folder |
 | `browser.upload_file` | `url=https://...`, `target=labelled file input`, `path=relative-file`, `submit=button label` | Uploads one approved file and submits the labelled form; expected outcome is checked |
