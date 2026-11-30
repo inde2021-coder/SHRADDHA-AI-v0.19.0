@@ -99,6 +99,15 @@ object AndroidIndependentBrainRuntime {
         return Prepared(analysis, decision, envelope, controller)
     }
 
+    /** Lists interrupted workflows after the process-recovery gate has run. */
+    fun listInterruptedWorkflows(context: Context): Result<List<RecoverySession>> = runCatching {
+        val journal = EncryptedIndependentBrainStore(context.applicationContext)
+        ensureRecovered(journal)
+        journal.listNeedingReview().getOrThrow().map { entry ->
+            recoverWorkflow(context, entry.plan.id)
+        }
+    }
+
     /** Reopens an encrypted workflow after process restart without generating a new plan. */
     fun recoverWorkflow(context: Context, workflowId: String): RecoverySession {
         val app = context.applicationContext
