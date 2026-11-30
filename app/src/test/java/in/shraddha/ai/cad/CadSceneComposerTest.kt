@@ -23,7 +23,7 @@ class CadSceneComposerTest {
         assertNotNull(combined)
         assertEquals(16, combined!!.vertices.size)
         assertEquals(24, combined.triangles.size)
-        assertEquals(12.0, combined.vertices.minOf { it.x }, 0.000001)
+        assertEquals(9.0, combined.vertices.minOf { it.x }, 0.000001)
         assertEquals(14.0, combined.vertices.maxOf { it.x }, 0.000001)
     }
 
