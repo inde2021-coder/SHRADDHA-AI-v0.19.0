@@ -233,5 +233,75 @@ class OfficeWorkflowTests(unittest.TestCase):
         self.assertIn("Stage two", visible)
 
 
+    def test_word_headers_footers_and_page_number(self):
+        self.approve([
+            {"op": "docx_create", "destination": "Documents/header-source.docx", "title": "Header test", "paragraphs": ["Body"]},
+            {"op": "docx_set_header_footer", "source": "@step:1", "destination": "Documents/header-final.docx",
+             "header": "Shraddha AI report", "footer": "Confidential", "alignment": "center", "bold": True, "include_page_number": True},
+        ])
+        doc = Document(self.home / "Documents/header-final.docx")
+        self.assertIn("Shraddha AI report", doc.sections[0].header.paragraphs[0].text)
+        self.assertIn("Confidential", doc.sections[0].footer.paragraphs[0].text)
+        self.assertIn("PAGE", doc.sections[0].footer._element.xml)
+
+    def test_excel_advanced_chart_options(self):
+        self.approve([
+            {"op": "xlsx_create", "destination": "Documents/chart-source.xlsx", "sheet": "Sales",
+             "rows": [["Month", "Revenue"], ["Jan", 10], ["Feb", 20], ["Mar", 30]]},
+            {"op": "xlsx_add_chart", "source": "@step:1", "destination": "Documents/chart-final.xlsx",
+             "sheet": "Sales", "chart_type": "line", "data_range": "B1:B4", "categories_range": "A2:A4",
+             "anchor": "D2", "title": "Monthly revenue", "style": 13, "width": 18, "height": 10,
+             "legend_position": "b", "x_axis_title": "Month", "y_axis_title": "Revenue"},
+        ])
+        book = load_workbook(self.home / "Documents/chart-final.xlsx")
+        try:
+            chart = book["Sales"]._charts[0]
+            self.assertEqual(chart.title.tx.rich.p[0].r[0].t, "Monthly revenue")
+            self.assertEqual(chart.style, 13)
+            self.assertEqual(chart.width, 18)
+            self.assertEqual(chart.height, 10)
+            self.assertEqual(chart.legend.position, "b")
+        finally:
+            book.close()
+
+    def test_powerpoint_selectable_layout_slide(self):
+        self.approve([
+            {"op": "pptx_create", "destination": "Documents/layout-source.pptx", "title": "Layouts",
+             "slides": [{"title": "First", "body": "Intro"}]},
+            {"op": "pptx_add_layout_slide", "source": "@step:1", "destination": "Documents/layout-final.pptx",
+             "layout_index": 5, "title": "Comparison", "body": "Left and right content"},
+        ])
+        deck = Presentation(self.home / "Documents/layout-final.pptx")
+        self.assertEqual(len(deck.slides), 3)
+        self.assertEqual(deck.slides[-1].slide_layout.name, "Title Only" if deck.slide_layouts[5].name == "Title Only" else deck.slide_layouts[5].name)
+
+    def test_recovery_resumes_only_unfinished_steps_with_unique_run_id(self):
+        from unittest.mock import patch
+        import pc_companion.office_workflows as office_module
+
+        steps = [
+            {"op": "docx_create", "destination": "Documents/recovery-first.docx", "title": "First", "paragraphs": ["Done once"]},
+            {"op": "docx_append", "source": "@step:1", "destination": "Documents/recovery-second.docx", "text": "Second stage"},
+        ]
+        preview = self.workflow.preview(steps)
+        with patch.object(office_module, "_verify_output_file", side_effect=[{"format": "DOCX"}, RuntimeError("simulated interruption")]):
+            with self.assertRaises(RuntimeError):
+                self.workflow.execute_approved(preview["approval_id"], approved=True)
+        recoverable = self.workflow.list_recoverable()
+        self.assertEqual(len(recoverable), 1)
+        recovery_id = recoverable[0]["recovery_id"]
+        self.assertEqual(len(recovery_id), 64)
+        self.assertTrue((self.home / "Documents/recovery-first.docx").exists())
+        resume = self.workflow.prepare_resume(recovery_id)
+        self.assertEqual(resume["completed_steps"], 1)
+        result = self.workflow.execute_approved(resume["approval_id"], approved=True)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["completed_steps"], 2)
+        final = Document(self.home / "Documents/recovery-second.docx")
+        self.assertIn("Done once", "\\n".join(p.text for p in final.paragraphs))
+        self.assertIn("Second stage", "\\n".join(p.text for p in final.paragraphs))
+        self.assertEqual(self.workflow.list_recoverable(), [])
+
+
 if __name__ == "__main__":
     unittest.main()
