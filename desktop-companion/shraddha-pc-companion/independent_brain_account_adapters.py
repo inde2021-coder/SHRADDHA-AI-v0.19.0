@@ -44,6 +44,45 @@ def _tail_field(instruction: str, name: str) -> str:
     return instruction[match.end():].strip() if match else ""
 
 
+def _oauth_access_token(service: str, token_url: str) -> str:
+    import time
+    import keyring
+
+    access = keyring.get_password(service, "access_token") or ""
+    refresh = keyring.get_password(service, "refresh_token") or ""
+    client_id = keyring.get_password(service, "client_id") or ""
+    client_secret = keyring.get_password(service, "client_secret") or ""
+    expires_at = float(keyring.get_password(service, "expires_at") or "0")
+    if not refresh or not client_id:
+        if access:
+            return access
+        raise CapabilityNotConfigured(f"Missing OAuth access/refresh token for {service}")
+    if access and expires_at > time.time() + 60:
+        return access
+    form = {"grant_type": "refresh_token", "refresh_token": refresh, "client_id": client_id}
+    if client_secret:
+        form["client_secret"] = client_secret
+    if service == "ShraddhaAI-MicrosoftGraph":
+        form["scope"] = "offline_access https://graph.microsoft.com/Mail.Send"
+    request = urllib.request.Request(
+        token_url, data=urllib.parse.urlencode(form).encode("utf-8"),
+        headers={"Content-Type": "application/x-www-form-urlencoded"}, method="POST"
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            payload = json.loads(response.read(64_000).decode("utf-8"))
+    except Exception as exc:
+        raise RuntimeError(f"Official OAuth token refresh failed for {service}; re-authorize the account.") from exc
+    new_access = str(payload.get("access_token", ""))
+    if not new_access:
+        raise RuntimeError(f"OAuth refresh returned no access token for {service}")
+    keyring.set_password(service, "access_token", new_access)
+    if payload.get("refresh_token"):
+        keyring.set_password(service, "refresh_token", str(payload["refresh_token"]))
+    keyring.set_password(service, "expires_at", str(time.time() + max(60, int(payload.get("expires_in", 3600)) - 60)))
+    return new_access
+
+
 def _request(url: str, token: str, payload: dict) -> dict:
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     request = urllib.request.Request(
@@ -130,7 +169,11 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
         body = _tail_field(str(step.get("instruction", "")), "body") or fields.get("body", "")
         if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", recipient) or not subject or len(subject) > 255 or not body or len(body) > 100_000:
             raise ValueError("Email instruction requires to=, subject= and body= fields")
-        token = _secret("ShraddhaAI-MicrosoftGraph", "access_token")
+        tenant = os.environ.get("SHRADDHA_GRAPH_TENANT", "common")
+        if not re.fullmatch(r"[A-Za-z0-9.-]{1,80}", tenant):
+            raise ValueError("Invalid Microsoft Graph tenant configuration")
+        token = _oauth_access_token("ShraddhaAI-MicrosoftGraph",
+            f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token")
         result = _request("https://graph.microsoft.com/v1.0/me/sendMail", token, {
             "message": {"subject": subject, "body": {"contentType": "Text", "content": body},
                         "toRecipients": [{"emailAddress": {"address": recipient}}]},
@@ -145,7 +188,7 @@ def register_official_account_adapters(dispatcher: WindowsCapabilityDispatcher) 
         recipient, subject, body = fields.get("to", ""), fields.get("subject", ""), fields.get("body", "")
         if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", recipient) or not subject or len(subject) > 255 or not body or len(body) > 100_000:
             raise ValueError("Gmail instruction requires to=, subject= and body= fields")
-        token = _secret("ShraddhaAI-Gmail", "access_token")
+        token = _oauth_access_token("ShraddhaAI-Gmail", "https://oauth2.googleapis.com/token")
         mail = EmailMessage()
         mail["To"] = recipient
         mail["Subject"] = subject
