@@ -44,6 +44,36 @@ class RemoteWorkflowJournalTests(unittest.TestCase):
             self.assertEqual(record["state"], "paused")
             self.assertEqual(record["next_index"], 1)
 
+    def test_rejects_non_boolean_in_flight_flag(self):
+        with tempfile.TemporaryDirectory() as directory:
+            journal = RemoteWorkflowJournal(Path(directory) / "workflow.json")
+            with self.assertRaises(ValueError):
+                journal.checkpoint("workflow_1234567890", "phone-1", "running", 0, 2, 1)
+
+    def test_corrupt_in_flight_metadata_is_not_treated_as_safe(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "workflow.json"
+            path.write_text(
+                '{"version":1,"workflows":{"workflow_1234567890":'
+                '{"peer_id":"phone-1","state":"running","next_index":0,'
+                '"total":2,"in_flight":"false","updated_at":1}}}',
+                encoding="utf-8",
+            )
+            journal = RemoteWorkflowJournal(path)
+            self.assertEqual(journal.recover(), {})
+
+    def test_journal_file_is_owner_only_where_supported(self):
+        import os
+        import stat
+        if not hasattr(os, "stat"):
+            self.skipTest("File permissions are unavailable.")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "workflow.json"
+            journal = RemoteWorkflowJournal(path)
+            journal.checkpoint("workflow_1234567890", "phone-1", "paused", 0, 1, False)
+            if os.name == "posix":
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+
     def test_rejects_invalid_checkpoint(self):
         with tempfile.TemporaryDirectory() as directory:
             journal = RemoteWorkflowJournal(Path(directory) / "workflow.json")
