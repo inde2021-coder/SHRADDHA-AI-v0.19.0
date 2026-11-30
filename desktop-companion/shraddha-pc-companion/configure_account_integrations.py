@@ -1,43 +1,61 @@
-"""Store official API integration values in Windows Credential Manager without echoing secrets."""
+"""Store official provider credentials in the current Windows user's Credential Manager."""
 from __future__ import annotations
 
 import getpass
+import os
+import re
+import sys
 
-try:
-    import keyring
-except ImportError as exc:
-    raise SystemExit("Install core companion dependencies first: py -m pip install -r requirements.txt") from exc
-
-OPTIONS = {
-    "1": ("ShraddhaAI-WhatsApp", ("phone_number_id", "access_token")),
-    "2": ("ShraddhaAI-Instagram", ("ig_user_id", "access_token")),
-    "3": ("ShraddhaAI-MicrosoftGraph", ("access_token", "client_id", "client_secret", "refresh_token")),
-    "4": ("ShraddhaAI-Gmail", ("access_token", "client_id", "client_secret", "refresh_token")),
+PROVIDERS = {
+    "1": ("WhatsApp Cloud API", "ShraddhaAI-WhatsApp", ("phone_number_id", "access_token")),
+    "2": ("Instagram Graph API", "ShraddhaAI-Instagram", ("ig_user_id", "access_token")),
+    "3": ("Microsoft Graph email", "ShraddhaAI-MicrosoftGraph",
+          ("client_id", "client_secret", "refresh_token", "access_token", "expires_at")),
+    "4": ("Gmail API", "ShraddhaAI-Gmail",
+          ("client_id", "client_secret", "refresh_token", "access_token", "expires_at")),
 }
 
 
 def main() -> int:
-    print("Shraddha AI • Official account integration setup")
-    print("1. WhatsApp Cloud API")
-    print("2. Instagram Graph API")
-    print("3. Microsoft Graph Mail")
-    print("4. Gmail API (OAuth refresh supported)")
-    print("For Microsoft Graph/Gmail, enter client_id + refresh_token for automatic token renewal; client_secret is optional for public clients.")
-    choice = input("Choose provider (1-4): ").strip()
-    selected = OPTIONS.get(choice)
-    if selected is None:
-        print("No changes made.")
+    if os.name != "nt":
+        print("Run this helper on Windows to use Windows Credential Manager.")
         return 2
-    service, accounts = selected
-    for account in accounts:
-        value = getpass.getpass(f"Enter {account} (input hidden): ").strip()
-        if not value:
-            print("Blank value rejected; no value saved for this field.")
-            continue
-        keyring.set_password(service, account, value)
-        value = ""
-        print(f"Saved {account} in Windows Credential Manager.")
-    print("Setup complete. Secret values are not printed or stored in the project.")
+    try:
+        import keyring
+    except ImportError:
+        print("Install dependencies first: py -m pip install -r requirements.txt")
+        return 2
+
+    print("Shraddha AI — secure account credential setup")
+    print("Secret values are hidden while typing and saved only to Windows Credential Manager.")
+    for key, (label, _, _) in PROVIDERS.items():
+        print(f"{key}. {label}")
+    choice = input("Choose one provider (1-4), or Q to quit: ").strip().upper()
+    if choice == "Q":
+        return 0
+    if choice not in PROVIDERS:
+        print("Invalid provider selection.")
+        return 2
+
+    label, service, fields = PROVIDERS[choice]
+    values: dict[str, str] = {}
+    for field in fields:
+        if field == "expires_at":
+            value = "0"  # Force a refresh before first API use.
+        else:
+            value = getpass.getpass(f"{field} (hidden): ").strip()
+        if field in {"phone_number_id", "ig_user_id"} and not re.fullmatch(r"[0-9]{5,40}", value):
+            print(f"Invalid {field}; expected a numeric provider ID.")
+            return 2
+        if field in {"client_id", "refresh_token", "access_token"} and not value:
+            print(f"{field} is required.")
+            return 2
+        values[field] = value
+
+    for field, value in values.items():
+        keyring.set_password(service, field, value)
+    print(f"Saved {label} credentials to Windows Credential Manager.")
+    print("No message, comment, post or email was sent by this setup helper.")
     return 0
 
 
