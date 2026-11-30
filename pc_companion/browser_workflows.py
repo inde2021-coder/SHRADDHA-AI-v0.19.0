@@ -159,6 +159,8 @@ def validate_browser_plan(plan: dict) -> dict:
                 raise ValueError("Password, OTP, PIN, CAPTCHA and security fields require human entry.")
             if not isinstance(value, str) or len(value) > 2000 or any(ord(c) < 32 and c not in "\t\n" for c in value):
                 raise ValueError(f"Step {index + 1} has invalid field text.")
+            if _SECRET_LABEL.search(value) or re.search(r"(?<!\\d)(?:\\d[ -]?){5,}(?!\\d)", value):
+                raise ValueError("Credential-like text and long numeric secrets must be entered manually.")
             reference = _STEP_REFERENCE.fullmatch(value)
             if reference and int(reference.group(1)) > index:
                 raise ValueError("A browser step may only consume output from an earlier step.")
