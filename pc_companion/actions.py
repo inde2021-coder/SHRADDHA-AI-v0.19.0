@@ -179,7 +179,7 @@ def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=N
         if kind == "browser_workspace":
             if not browser_handler:
                 return False, "General browser workspace is unavailable."
-            return True, str(browser_handler(action.get("url", "https://github.com")))[:12000]
+            return True, str(browser_handler(action))[:12000]
         if kind in {"akkps_open", "akkps_runner", "akkps_inspect", "akkps_module"}:
             if not akkps_handler:
                 return False, "AKKPS browser operator is unavailable. Install the bundled Playwright runtime."
