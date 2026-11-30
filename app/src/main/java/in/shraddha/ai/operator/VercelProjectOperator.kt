@@ -44,19 +44,22 @@ class VercelProjectOperator(
 
     /** Production is blocked unless both general and production-specific approvals are true. */
     fun createGitDeployment(
-        token: String, projectName: String, repositoryId: String, branch: String, commitSha: String?,
+        token: String, projectId: String, projectName: String, repositoryId: String, branch: String, commitSha: String?,
         target: String, approved: Boolean, productionApproved: Boolean = false
     ): Result<ApiResult> {
         require(approved) { "Deployment requires explicit user approval." }
+        require(projectId.matches(Regex("[A-Za-z0-9_-]{2,128}"))) { "Invalid Vercel project ID." }
         require(projectName.matches(Regex("[a-z0-9][a-z0-9_-]{0,99}"))) { "Invalid project name." }
-        require(repositoryId.matches(Regex("[0-9]{1,30}"))) { "Invalid GitHub repository ID." }
+        val numericRepositoryId = repositoryId.toLongOrNull()
+            ?: throw IllegalArgumentException("GitHub repository ID must be numeric.")
+        require(numericRepositoryId > 0L) { "Invalid GitHub repository ID." }
         require(branch.isNotBlank() && branch.length <= 200 && !branch.contains("..")) { "Invalid Git branch." }
         require(target in setOf("preview", "production"))
         if (target == "production") require(productionApproved) { "Production deployment requires separate approval." }
         if (commitSha != null) require(commitSha.matches(Regex("[a-fA-F0-9]{40}"))) { "Invalid commit SHA." }
-        val gitSource = JSONObject().put("type", "github").put("repoId", repositoryId).put("ref", branch)
+        val gitSource = JSONObject().put("type", "github").put("repoId", numericRepositoryId).put("ref", branch)
         if (commitSha != null) gitSource.put("sha", commitSha)
-        val payload = JSONObject().put("name", projectName).put("project", projectName)
+        val payload = JSONObject().put("name", projectName).put("project", projectId)
             .put("target", target).put("gitSource", gitSource)
         val url = HttpUrl.Builder().scheme("https").host("api.vercel.com").addPathSegments("v13/deployments").build()
         return request(token, url, "POST", payload)
