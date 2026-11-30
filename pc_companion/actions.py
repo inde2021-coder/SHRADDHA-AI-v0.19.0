@@ -7,12 +7,12 @@ import re
 
 
 _SENSITIVE_WINDOW = re.compile(
-    r"(?i)\b(?:password|passcode|otp|one[- ]time|pin|cvv|bank|payment|checkout|account|card|wallet|credential|sign[ -]?in|login)\b|"
+    r"(?i)\b(?:password|passcode|otp|one[- ]time|pin|cvv|bank|payment|checkout|account|card|wallet|credential|sign[ -]?in|login|captcha|security code|verification code|recovery phrase|secret key|two.factor|mfa|2fa)\b|"
     r"पासवर्ड|ओटीपी|पिन|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|लॉगिन|साइन इन"
 )
 _SENSITIVE_LINE = re.compile(
     r"(?i)\b(?:password|passcode|otp|one[- ]time|pin|cvv|security code|verification code|"
-    r"recovery phrase|secret key|seed phrase|account number|card number|bank|payment|upi|"
+    r"recovery phrase|recovery code|secret key|seed phrase|captcha|account number|card number|bank|payment|upi|"
     r"account|card|wallet)\b|"
     r"पासवर्ड|ओटीपी|पिन|गुप्त कोड|सत्यापन कोड|खाता संख्या|कार्ड नंबर|यूपीआई|बैंक|बँक|भुगतान|पेमेंट|खाता|खाते|कार्ड|वॉलेट|सुरक्षित"
 )
