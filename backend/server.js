@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { extractBearerToken } from './auth-header.js';
-import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { validateSharedFileEnvelope, matchesOneTimeShareGrant, isAllowedSharedPayloadType, isAllowedShareCategory, validEncryptedTransferChunkEnvelope } from './relay-file-validation.js';
 import { WebSocketServer, WebSocket } from 'ws';
 import { canShareVisualFrame, resolveControlApproval, consumeVisualFrameBudget, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer } from './relay-policy.js';
@@ -27,6 +27,7 @@ import { hasExplicitTranscriptConsent } from './telephony-consent.js';
 import { appendCallTranscript } from './call-transcript.js';
 import { decodeCallHistoryKey, persistEncryptedCallRecord, listEncryptedCallRecords } from './call-history-store.js';
 import { readJsonBody } from './request-body.js';
+import { extractWhatsAppStatusEvents, shouldApplyWhatsAppStatus, verifyMetaWebhookSignature } from './whatsapp-cloud-webhook.js';
 
 const PORT = Number(process.env.PORT || 8787);
 const MAX_BODY = 64 * 1024;
@@ -302,6 +303,82 @@ function createSession(ownerName) {
 const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/health') return json(res, 200, { ok: true, service: 'Shraddha AI secure device relay', activeSessions: sessions.size });
   const routePath = String(req.url || '').split('?')[0];
+  if (req.method === 'GET' && routePath === '/api/webhooks/whatsapp/cloud') {
+    const query = new URL(req.url || '/', 'https://shraddha.invalid').searchParams;
+    const mode = query.get('hub.mode') || query.get('hub_mode') || '';
+    const suppliedToken = query.get('hub.verify_token') || query.get('hub_verify_token') || '';
+    const challenge = query.get('hub.challenge') || query.get('hub_challenge') || '';
+    const expectedToken = process.env.META_WEBHOOK_VERIFY_TOKEN || '';
+    if (!expectedToken || mode !== 'subscribe' || !safeEqual(suppliedToken, expectedToken) ||
+        !challenge || challenge.length > 512) {
+      res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end('Forbidden');
+    }
+    res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+    return res.end(challenge);
+  }
+  if (req.method === 'POST' && routePath === '/api/webhooks/whatsapp/cloud') {
+    try {
+      const rawBody = await readRawBody(req, 256 * 1024);
+      if (!verifyMetaWebhookSignature(rawBody, req.headers['x-hub-signature-256'], process.env.META_APP_SECRET || '')) {
+        return json(res, 403, { error: 'Invalid Meta webhook signature' });
+      }
+      let payload;
+      try { payload = JSON.parse(rawBody); }
+      catch { return json(res, 400, { error: 'Invalid WhatsApp webhook JSON' }); }
+      const events = extractWhatsAppStatusEvents(payload);
+      if (!events.length) return json(res, 200, { ok: true, received: 0, updated: 0 });
+      const { db } = getSocialAdmin();
+      const collection = db.collection('whatsappCloudMessageStatuses');
+      let updated = 0;
+      for (const event of events) {
+        const id = createHash('sha256').update(event.messageId).digest('hex');
+        const ref = collection.doc(id);
+        const applied = await db.runTransaction(async tx => {
+          const snapshot = await tx.get(ref);
+          const current = snapshot.exists ? snapshot.data() : null;
+          if (!shouldApplyWhatsAppStatus(current, event)) return false;
+          tx.set(ref, {
+            providerMessageId: event.messageId,
+            status: event.status,
+            providerTimestamp: event.timestamp,
+            errorCode: event.errorCode || null,
+            updatedAt: new Date()
+          }, { merge: true });
+          return true;
+        });
+        if (applied) updated += 1;
+      }
+      return json(res, 200, { ok: true, received: events.length, updated });
+    } catch (error) {
+      return json(res, error.statusCode || 503, { error: String(error.message || 'WhatsApp webhook processing failed').slice(0, 200) });
+    }
+  }
+  if (req.method === 'POST' && routePath === '/api/whatsapp/cloud/status') {
+    if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
+    try { await authorizedMessageSenderUid(req); }
+    catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Message sender authorization failed').slice(0, 240) }); }
+    try {
+      const body = await readBody(req, 4096);
+      const messageId = typeof body?.messageId === 'string' ? body.messageId : '';
+      if (!/^wamid\\.[A-Za-z0-9._-]{8,200}$/.test(messageId)) {
+        return json(res, 400, { error: 'A valid WhatsApp Cloud messageId is required' });
+      }
+      const { db } = getSocialAdmin();
+      const id = createHash('sha256').update(messageId).digest('hex');
+      const snapshot = await db.collection('whatsappCloudMessageStatuses').doc(id).get();
+      if (!snapshot.exists) return json(res, 200, { ok: true, messageId, status: 'accepted', deliveryConfirmed: false });
+      const data = snapshot.data() || {};
+      const status = ['sent', 'delivered', 'read', 'failed'].includes(data.status) ? data.status : 'accepted';
+      return json(res, 200, {
+        ok: true, messageId, status, errorCode: typeof data.errorCode === 'string' ? data.errorCode : '',
+        providerTimestamp: Number(data.providerTimestamp) || 0,
+        deliveryConfirmed: status === 'delivered' || status === 'read'
+      });
+    } catch (error) {
+      return json(res, error.statusCode || 503, { error: String(error.message || 'WhatsApp status lookup failed').slice(0, 200) });
+    }
+  }
   if (req.method === 'POST' && routePath === '/api/webhooks/twilio/status') {
     try {
       const rawBody = await readRawBody(req);
