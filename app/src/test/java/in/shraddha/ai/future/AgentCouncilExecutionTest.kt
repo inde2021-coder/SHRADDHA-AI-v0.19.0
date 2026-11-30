@@ -39,6 +39,25 @@ class AgentCouncilExecutionTest {
         assertEquals(listOf("1:Planner", "2:Researcher", "3:Specialist", "4:Critic", "5:Verifier"), progress)
     }
 
+    @Test fun finalVerifierCannotMarkUnverifiedSideEffectsOrTestsComplete() {
+        val sideEffect = AgentCouncil.execute(
+            goal = "Send a message to Alice",
+            provider = "GEMINI",
+            executor = { _, _, _ -> "Message sent successfully." }
+        ).getOrThrow()
+        assertFalse(sideEffect.completed)
+        assertTrue(sideEffect.finalAnswer.contains("LOCAL VERIFICATION GATE"))
+        assertTrue(sideEffect.finalAnswer.contains("fresh external evidence"))
+
+        val testClaim = AgentCouncil.execute(
+            goal = "Build the project and run unit tests",
+            provider = "GEMINI",
+            executor = { _, _, _ -> "All tests passed and CI is green." }
+        ).getOrThrow()
+        assertFalse(testClaim.completed)
+        assertTrue(testClaim.finalAnswer.contains("fresh test-run evidence"))
+    }
+
     @Test fun stopsAtFirstProviderFailureAndDoesNotClaimCompletion() {
         val calls = mutableListOf<String>()
         val result = AgentCouncil.execute(
