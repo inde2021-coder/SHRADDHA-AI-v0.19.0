@@ -98,6 +98,33 @@ object AutonomousTaskPlanner {
             if (succeeded) "Verified result recorded." else "Step failed; workflow requires recovery.")
     }
 
+    /** Pause only at a safe checkpoint; an in-flight external action must be reconciled first. */
+    fun pause(plan: Plan): Transition {
+        if (plan.state == WorkflowState.COMPLETED) return reject(plan, "Completed workflow cannot be paused.")
+        if (plan.steps.any { it.state == StepState.RUNNING }) {
+            return reject(plan, "An action is in flight; reconcile its outcome before pausing.")
+        }
+        return accept(plan.copy(state = WorkflowState.PAUSED, revision = plan.revision + 1),
+            "Workflow paused at a safe checkpoint.")
+    }
+
+    /** Failed actions can be retried only after explicit user review; they are never auto-replayed. */
+    fun retryFailedStep(plan: Plan, stepId: String, userReviewedAndApproved: Boolean): Transition {
+        val index = plan.steps.indexOfFirst { it.id == stepId }
+        if (index < 0) return reject(plan, "Step does not belong to this workflow.")
+        val step = plan.steps[index]
+        if (step.state != StepState.FAILED) return reject(plan, "Only a failed step can be retried.")
+        if (!userReviewedAndApproved) return reject(plan, "Retry requires explicit user review and approval.")
+        if (!dependenciesSucceeded(plan, step)) return reject(plan, "Prerequisite steps are not verified.")
+        val updated = plan.steps.toMutableList()
+        updated[index] = step.copy(
+            state = if (step.requiresApproval) StepState.AWAITING_APPROVAL else StepState.READY,
+            verifiedEvidence = null
+        )
+        return accept(plan.copy(state = WorkflowState.RUNNING, steps = updated, revision = plan.revision + 1),
+            "Reviewed retry is ready; consequential steps still require fresh step-specific approval.")
+    }
+
     /** Completed steps are preserved; uncertain in-flight actions are never replayed automatically. */
     fun resume(plan: Plan, expectedPlanId: String, expectedRevision: Int): Transition {
         if (plan.id != expectedPlanId) return reject(plan, "Workflow identity mismatch.")
