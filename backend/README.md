@@ -77,6 +77,20 @@ The authenticated `POST /api/messages/send` route can submit SMS or WhatsApp mes
 
 The Android app uses the existing HTTPS Voice Gateway URL and gateway token. The route accepts only E.164 recipients, an explicit channel, message text and a request ID. App-side recipient/message confirmation remains mandatory. A provider acceptance response is not proof of handset delivery. WhatsApp templates, opt-in, approved sender setup, country rules and Twilio account approval remain subject to Twilio requirements. If the provider route is configured but rejects a request, the app does not silently fall back to local sending (to avoid duplicate messages).
 
+## WhatsApp Cloud API delivery/read webhooks (Windows Independent Brain)
+
+The Windows Independent Brain can send directly through Meta's official WhatsApp Cloud API using credentials in Windows Credential Manager. This is separate from the Twilio /api/messages/send route above.
+
+Configure these backend-only environment variables:
+- META_APP_SECRET: App Secret from the Meta developer app that owns the WhatsApp webhook.
+- META_WEBHOOK_VERIFY_TOKEN: a long random value you choose; enter the same value in Meta Webhooks configuration.
+
+In Meta App Dashboard → Webhooks, select the WhatsApp Business Account object, set the callback URL to https://YOUR-BACKEND/api/webhooks/whatsapp/cloud, enter the matching verify token, and subscribe the WhatsApp Business Account to the messages field. The GET challenge is checked against the configured token. Every POST is verified against the exact raw request body using X-Hub-Signature-256 (HMAC-SHA256); unsigned or invalid requests are rejected.
+
+Status events are persisted in the server-only Firestore collection whatsappCloudMessageStatuses, keyed by a SHA-256 hash of the provider wamid. The record stores the provider message ID, status, provider timestamp, error code and update time—not the recipient or message body. Duplicate and out-of-order events are ignored; a later event cannot downgrade a confirmed read receipt. Supported statuses are sent, delivered, read and failed.
+
+An authenticated owner can query POST /api/whatsapp/cloud/status with a JSON body containing messageId (for example, wamid...) using the gateway bearer token and Firebase ID token. A missing webhook event is returned as accepted with deliveryConfirmed=false; only delivered or read sets deliveryConfirmed=true. Configure Firebase service-account credentials for the backend so webhook events can be stored. Do not put the Meta App Secret or verify token in Android or commit real values.
+
 
 ### Durable SMS/WhatsApp idempotency retention
 
