@@ -277,6 +277,7 @@ The Windows Independent Brain dispatcher now registers these typed adapters (the
 | `office.powerpoint.read/append_slide` | `path=relative-file.pptx`, writes also use `title=` and `body:` | Reads slide text or appends a new slide |
 | `whatsapp.send_text` | `to=E.164-number`, `text=message` | Sends a free-form message within the permitted WhatsApp service window |
 | `whatsapp.send_template` | `to=E.164-number`, `template=approved_name`, optional `language=en_US`, optional `params=value1|value2` | Sends a pre-approved WhatsApp message template |
+| `instagram.like_post` | `url=https://www.instagram.com/p/...` or `/reel/...` | Likes one explicit post through the visible, manually authenticated Edge UI; already-liked posts are not toggled |
 | `instagram.comment_on_media` | `media_id=...`, `text=comment` | Posts a comment through Instagram Graph API where the connected account has permission |
 | `instagram.publish_image` | `image_url=https://...`, optional `caption=...`, optional `media_type=FEED/STORIES` | Publishes an image post or story through Instagram Graph API |
 | `email.send_graph` | `to=...`, `subject=...`, `body=...` | Sends mail through Microsoft Graph `/me/sendMail` |
