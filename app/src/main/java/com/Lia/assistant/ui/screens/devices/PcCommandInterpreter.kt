@@ -20,17 +20,17 @@ object PcCommandInterpreter {
             return text
         }
 
-        val officePlanMatch = Regex("^office workflow (\\\\[.*\\\\])$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).find(rawCommand)
-        val websiteRequestMatch = Regex("^website request (\\\\{.*\\\\})$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).find(rawCommand)
-        if (officePlanMatch != null) {
-            val json = officePlanMatch.groupValues[1]
+        val officePrefix = "office workflow "
+        val websitePrefix = "website request "
+        if (rawCommand.startsWith(officePrefix, ignoreCase = true)) {
+            val json = rawCommand.substring(officePrefix.length).trim()
             val plan = JSONArray(json)
             require(plan.length() in 1..12) { "Office workflow में 1–12 steps होने चाहिए।" }
             require(!secretPattern.containsMatchIn(json)) { "Credential या secret सामग्री PC workflow में नहीं भेजी जा सकती।" }
             return@runCatching JSONObject().put("kind", "office_workflow").put("plan_json", json)
         }
-        if (websiteRequestMatch != null) {
-            val json = websiteRequestMatch.groupValues[1]
+        if (rawCommand.startsWith(websitePrefix, ignoreCase = true)) {
+            val json = rawCommand.substring(websitePrefix.length).trim()
             val request = JSONObject(json)
             require(request.optString("provider") in setOf("github", "vercel")) { "Provider github या vercel होना चाहिए।" }
             require(!secretPattern.containsMatchIn(json) && !Regex("(?i)token|authorization|api[_-]?key").containsMatchIn(json)) {
