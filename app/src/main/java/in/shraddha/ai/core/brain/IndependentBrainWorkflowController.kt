@@ -56,15 +56,13 @@ class IndependentBrainWorkflowController(
         require(current.status == TaskStatus.PLANNED) {
             "Only a newly planned workflow can be started; current status is ${current.status}."
         }
+        validatePlan(current.plan)
         val next = current.copy(status = TaskStatus.RUNNING, updatedAtEpochMs = clock.nowEpochMs())
         journal.save(next)
         snapshot(next)
     }
 
-    /**
-     * Records explicit human approval for exact step IDs. Approval is scoped to one plan
-     * and cannot authorize a different action or a step marked BLOCK.
-     */
+    /** Records explicit human approval for exact step IDs and cannot approve BLOCK steps. */
     fun approve(planId: String, stepIds: Set<String>, explicitlyConfirmed: Boolean): WorkflowGateSnapshot =
         synchronized(lock) {
             require(explicitlyConfirmed) { "Explicit user confirmation is required." }
@@ -73,6 +71,7 @@ class IndependentBrainWorkflowController(
             require(current.status in setOf(TaskStatus.PLANNED, TaskStatus.WAITING_APPROVAL, TaskStatus.RUNNING)) {
                 "This workflow cannot receive approval in status ${current.status}."
             }
+            validatePlan(current.plan)
             val byId = current.plan.steps.associateBy { it.id }
             require(stepIds.all { it in byId }) { "Approval contains a step outside this plan." }
             require(stepIds.all { byId.getValue(it).approval != ApprovalPolicy.BLOCK }) {
@@ -115,7 +114,7 @@ class IndependentBrainWorkflowController(
     }
 
     /**
-     * Must be called after an adapter has executed exactly the currently-ready step.
+     * Call after an adapter executes exactly the currently-ready step.
      * Unverified outcomes are recorded as NEEDS_REVIEW and cannot silently advance.
      */
     fun recordResult(
@@ -139,6 +138,26 @@ class IndependentBrainWorkflowController(
 
     fun inspect(planId: String): WorkflowGateSnapshot = synchronized(lock) {
         snapshot(requireEntry(planId))
+    }
+
+    private fun validatePlan(plan: TaskPlan) {
+        require(plan.steps.isNotEmpty()) { "An empty or clarification-only plan cannot be started." }
+        val ids = plan.steps.map { it.id }
+        require(ids.all(String::isNotBlank) && ids.distinct().size == ids.size) {
+            "Plan step IDs must be non-empty and unique."
+        }
+        require(plan.steps.all { it.idempotencyKey.isNotBlank() } &&
+            plan.steps.map { it.idempotencyKey }.distinct().size == plan.steps.size) {
+            "Plan idempotency keys must be non-empty and unique."
+        }
+        val seen = mutableSetOf<String>()
+        plan.steps.forEach { step ->
+            require(step.id !in step.dependsOn) { "A step cannot depend on itself." }
+            require(step.dependsOn.all { it in seen }) {
+                "Every dependency must refer to an earlier step; invalid dependency in ${step.id}."
+            }
+            seen += step.id
+        }
     }
 
     private fun snapshot(entry: TaskJournalEntry, reason: String? = null): WorkflowGateSnapshot =
