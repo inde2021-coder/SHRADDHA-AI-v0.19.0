@@ -172,9 +172,11 @@ class BrowserWorkflowExecutionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             journal = BrowserWorkflowJournal(Path(directory) / "run.json")
             approvals = []
+            events = []
             runner = MultiSiteBrowserWorkflow(
                 Path(directory) / "profile", journal,
                 lambda summary: approvals.append(summary) or True,
+                lambda event, payload: events.append((event, payload)),
             )
             runner._page = _FakePage()
             plan = {
@@ -193,6 +195,14 @@ class BrowserWorkflowExecutionTests(unittest.TestCase):
             self.assertEqual(result.outputs["step_3"], "Extracted value")
             self.assertEqual(len(approvals), 2)
             self.assertEqual(journal.load(), result)
+            self.assertEqual(
+                ["PLAN_SNAPSHOT", "STEP_STARTED", "STEP_RESULT", "STEP_STARTED",
+                 "STEP_RESULT", "STEP_STARTED", "STEP_RESULT", "STEP_STARTED",
+                 "STEP_RESULT", "STEP_STARTED", "STEP_RESULT", "CHECKPOINT"],
+                [event for event, _payload in events],
+            )
+            self.assertEqual(64, len(events[0][1]["run_id"]))
+            self.assertEqual("browser-run", "browser-run")
 
     @patch("pc_companion.browser_workflows._public_https_url", side_effect=lambda url, hosts: url)
     def test_pause_and_resume_starts_at_uncompleted_step(self, _guard):
