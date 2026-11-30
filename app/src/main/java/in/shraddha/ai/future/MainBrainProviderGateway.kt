@@ -155,6 +155,58 @@ object MainBrainProviderGateway {
         return directResult
     }
 
+    /**
+     * Attempts only providers explicitly supplied by the caller as free-tier eligible.
+     * This method does not infer pricing from a saved API key or from provider availability.
+     * The caller must build the list from the user's free-tier/quota settings.
+     */
+    fun replyWithFreeFailover(
+        context: Context,
+        eligibleFreeProviders: List<String>,
+        systemInstruction: String,
+        history: List<ChatTurn>
+    ): ChatReplyResult {
+        if (!OnlineAiConsent.isAllowed(context)) {
+            return ChatReplyResult.Error("Online AI is disabled. Your content was not sent to a provider.")
+        }
+        val candidates = eligibleFreeProviders.map { it.trim().uppercase() }
+            .filter { it in supportedProviders }
+            .distinct()
+            .take(5)
+        if (candidates.isEmpty()) {
+            return ChatReplyResult.Error("No explicitly eligible free AI provider is configured.")
+        }
+        var lastFailure: ChatReplyResult.Error? = null
+        for ((index, provider) in candidates.withIndex()) {
+            if (!OnlineAiConsent.isAllowed(context)) {
+                return ChatReplyResult.Error("Online AI consent was revoked. The response was discarded.")
+            }
+            when (val result = reply(context, provider, systemInstruction, history)) {
+                is ChatReplyResult.Success -> return result
+                is ChatReplyResult.Error -> {
+                    lastFailure = result
+                    // Never rotate on invalid credentials, permission/consent errors,
+                    // budget blocks, or malformed requests. Retry only transient failures.
+                    if (!isTransientProviderFailure(result.message) || index == candidates.lastIndex) {
+                        return result
+                    }
+                }
+            }
+        }
+        return lastFailure ?: ChatReplyResult.Error("No eligible free provider completed the request.")
+    }
+
+    internal fun isTransientProviderFailure(message: String): Boolean {
+        val value = message.lowercase()
+        if (listOf("401", "403", "400", "invalid api key", "unauthorized", "forbidden",
+                "consent", "budget", "quota exhausted", "monthly api budget").any { it in value }) {
+            return false
+        }
+        return listOf("408", "425", "429", "500", "502", "503", "504",
+            "timeout", "timed out", "network", "connection", "temporarily unavailable",
+            "service unavailable").any { it in value }
+    }
+
     fun complete(context: Context, providerName: String, systemInstruction: String, prompt: String): String {
         OnlineAiConsent.requireAllowed(context)
         VoiceGatewaySettings.executeAgent(context, providerName, "Assistant", systemInstruction, prompt)?.let { return it.text }
