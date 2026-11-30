@@ -599,7 +599,10 @@ fun DeviceCenterScreen(navController: NavController) {
                         }
                         NovaButton(
                             text = if (selectedPeerId == peer.id) "Selected" else "Select",
-                            onClick = { selectedPeerId = peer.id },
+                            onClick = {
+                                if (selectedPeerId != peer.id) recoverableWorkflows = emptyList()
+                                selectedPeerId = peer.id
+                            },
                             type = if (selectedPeerId == peer.id) NovaButtonType.PRIMARY else NovaButtonType.SECONDARY
                         )
                     }
