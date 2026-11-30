@@ -316,7 +316,7 @@ object AgentCouncil {
         val hits = `in`.shraddha.ai.brain.LocalKnowledgeDocumentStore(context)
             .search(goal.take(300), limit = 4).getOrThrow()
         buildString {
-            if (recap.isNotBlank()) appendLine("CONSENTED ENCRYPTED CONVERSATION RECAP:\\n" + recap.take(2_000))
+            if (recap.isNotBlank()) append("CONSENTED ENCRYPTED CONVERSATION RECAP: ").appendLine(recap.take(2_000))
             if (hits.isNotEmpty()) {
                 appendLine("LOCAL KNOWLEDGE RETRIEVAL:")
                 hits.forEach { hit ->
