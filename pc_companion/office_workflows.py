@@ -295,6 +295,8 @@ class OfficeWorkflow:
             destinations.add(key)
             step["destination"] = str(destination)
             planned_outputs[index] = destination
+            if source_ref is not None and op in {"move", "rename"}:
+                planned_outputs[source_ref] = destination
 
             if op == "pdf_extract_pages":
                 pages = raw["pages"]
