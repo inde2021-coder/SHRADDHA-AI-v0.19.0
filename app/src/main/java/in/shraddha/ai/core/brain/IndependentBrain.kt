@@ -139,7 +139,7 @@ class IndependentIntentInterpreter : ReasoningProvider {
         val kind = when {
             containsAny(normalized, "remember", "याद रख", "ध्यान में रख", "लक्षात ठेव") -> IntentKind.REMEMBER
             containsAny(normalized, "forget", "भूल जाओ", "हटा दो", "विसर") -> IntentKind.FORGET
-            containsAny(normalized, "whatsapp", "message", "संदेश भेज", "मैसेज भेज", "पाठवा") -> IntentKind.MESSAGE_SEND
+            containsAny(normalized, "whatsapp", "email", "gmail", "message", "ईमेल", "मेल भेज", "संदेश भेज", "मैसेज भेज", "पाठवा") -> IntentKind.MESSAGE_SEND
             containsAny(normalized, "instagram", "like", "comment", "share", "follow", "पोस्ट करो") -> IntentKind.SOCIAL_ACTION
             containsAny(normalized, "file", "folder", "document", "फाइल", "फोल्डर", "दस्तावेज") -> IntentKind.FILE_OPERATION
             containsAny(normalized, "browser", "website", "वेबसाइट", "वेब पेज", "खोलो") -> IntentKind.BROWSER_TASK
@@ -151,8 +151,10 @@ class IndependentIntentInterpreter : ReasoningProvider {
             containsAny(normalized, "सीख", "सिखाओ", "learn", "समझाओ", "पढ़ाओ") -> IntentKind.LEARN
             else -> IntentKind.CONVERSATION
         }
-        val unclear = raw.isBlank() || (kind == IntentKind.MESSAGE_SEND &&
-            !containsAny(normalized, " to ", " को ", "पर ", "for "))
+        val hasRecipient = containsAny(normalized, " to ", "to=", "to:", "recipient=", " को ", "पर ", "for ") ||
+            Regex("[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}").containsMatchIn(normalized) ||
+            Regex("\\+?[1-9][0-9]{7,14}").containsMatchIn(normalized)
+        val unclear = raw.isBlank() || (kind == IntentKind.MESSAGE_SEND && !hasRecipient)
         val question = when {
             raw.isBlank() -> "कृपया बताइए कि आप क्या काम करवाना चाहते हैं?"
             unclear -> "किस व्यक्ति या संपर्क को संदेश भेजना है?"
