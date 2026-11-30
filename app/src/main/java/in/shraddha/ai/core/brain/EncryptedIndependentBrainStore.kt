@@ -42,20 +42,20 @@ class EncryptedIndependentBrainStore(context: Context) : TaskJournal, StepApprov
     fun recoverAfterProcessRestart(): Result<Int> = runCatching {
         val records = store.getAllWithPrefixes(setOf("ibj_")).getOrThrow()
         val updates = linkedMapOf<String, String>()
-        val interrupted = mutableListOf<String>()
+        val interruptedPlanIds = mutableListOf<String>()
         records.forEach { (key, raw) ->
             val entry = decodeEntry(raw)
             if (entry.status == TaskStatus.RUNNING) {
                 val completedIds = entry.receipts.values.filter { it.status == TaskStatus.COMPLETED }.map { it.stepId }.toSet()
                 val approvedIds = readApprovals(entry.plan.id)
-                val interrupted = entry.plan.steps.firstOrNull { step ->
+                val inFlightStep = entry.plan.steps.firstOrNull { step ->
                     step.id !in entry.receipts &&
                         step.dependsOn.all { it in completedIds } &&
                         (step.approval == ApprovalPolicy.AUTO || step.id in approvedIds)
                 } ?: entry.plan.steps.firstOrNull { it.id !in entry.receipts }
-                val receipts = if (interrupted == null) entry.receipts else entry.receipts + (
-                    interrupted.id to StepReceipt(
-                        interrupted.id, TaskStatus.NEEDS_REVIEW,
+                val receipts = if (inFlightStep == null) entry.receipts else entry.receipts + (
+                    inFlightStep.id to StepReceipt(
+                        inFlightStep.id, TaskStatus.NEEDS_REVIEW,
                         "Process stopped while this step may have been in flight.",
                         null, "External outcome is uncertain; inspect the target before continuation.", 1
                     )
@@ -66,14 +66,14 @@ class EncryptedIndependentBrainStore(context: Context) : TaskJournal, StepApprov
                     updatedAtEpochMs = System.currentTimeMillis()
                 )
                 updates[key] = encodeEntry(recovered)
-                interrupted += entry.plan.id
+                interruptedPlanIds += entry.plan.id
             }
         }
         if (updates.isNotEmpty()) store.putAll(updates).getOrThrow()
-        interrupted.forEach { id ->
+        interruptedPlanIds.forEach { id ->
             check(store.remove(approvalKey(id))) { "Could not revoke interrupted workflow approval." }
         }
-        interrupted.size
+        interruptedPlanIds.size
     }
 
     fun listNeedingReview(): Result<List<TaskJournalEntry>> = runCatching {
