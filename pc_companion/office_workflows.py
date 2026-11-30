@@ -370,7 +370,7 @@ class OfficeWorkflow:
             elif op == "xlsx_set_formula":
                 import re
                 formula = raw["formula"]
-                allowed_functions = {"SUM", "AVERAGE", "COUNT", "COUNTA", "MIN", "MAX", "IF", "AND", "OR", "NOT", "ROUND", "ROUNDUP", "ROUNDDOWN", "ABS", "PRODUCT", "SUMIF", "COUNTIF", "VLOOKUP", "HLOOKUP", "XLOOKUP", "INDEX", "MATCH", "CONCAT", "CONCATENATE", "LEFT", "RIGHT", "MID", "LEN", "TRIM", "UPPER", "LOWER", "TODAY", "NOW", "DATE", "YEAR", "MONTH", "DAY"}
+                allowed_functions = {"SUM", "AVERAGE", "COUNT", "COUNTA", "COUNTBLANK", "COUNTIFS", "MIN", "MAX", "IF", "IFERROR", "IFS", "AND", "OR", "NOT", "ROUND", "ROUNDUP", "ROUNDDOWN", "ABS", "PRODUCT", "SUMIF", "SUMIFS", "SUMPRODUCT", "SUBTOTAL", "VLOOKUP", "HLOOKUP", "XLOOKUP", "INDEX", "MATCH", "CONCAT", "CONCATENATE", "LEFT", "RIGHT", "MID", "LEN", "TRIM", "UPPER", "LOWER", "TEXT", "VALUE", "ISBLANK", "ISNUMBER", "TODAY", "NOW", "DATE", "YEAR", "MONTH", "DAY"}
                 if not isinstance(formula, str) or not formula.startswith("=") or len(formula) > 500 or any(token in formula.upper() for token in ("[", "]", "WEBSERVICE", "HYPERLINK", "RTD(", "CALL(", "EXEC(", "DDE", "FILTERXML", "INDIRECT(")):
                     raise ValueError("Excel formula external-data/unsafe functions या external workbook reference नहीं रख सकता।")
                 functions = set(re.findall(r"([A-Z][A-Z0-9_.]*)\s*\(", formula.upper()))
