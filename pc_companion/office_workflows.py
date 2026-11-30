@@ -227,6 +227,7 @@ class OfficeWorkflow:
             "xlsx_add_sheet": {"source", "destination", "sheet", "rows"},
             "xlsx_rename_sheet": {"source", "destination", "sheet", "new_name"},
             "xlsx_format_range": {"source", "destination", "sheet", "cell_range", "style"},
+            "xlsx_configure_sheet": {"source", "destination", "sheet", "freeze_panes", "auto_filter", "column_widths", "hide_gridlines"},
             "pptx_add_slide": {"source", "destination", "title", "body"}, "pptx_create": {"destination", "title", "slides"},
             "pptx_replace_text": {"source", "destination", "find", "replace"},
             "pptx_add_text_box": {"source", "destination", "slide", "text", "left", "top", "width", "height", "font_size", "bold"},
@@ -244,12 +245,12 @@ class OfficeWorkflow:
             step: dict[str, Any] = {"op": op}
             source = None
             source_ref = None
-            if op in {"copy", "move", "rename", "pdf_to_text", "pdf_rotate_pages", "pdf_extract_pages", "docx_append", "docx_replace_text", "docx_format_paragraph", "docx_add_table", "xlsx_set_cell", "xlsx_append_row", "xlsx_set_formula", "xlsx_add_sheet", "xlsx_rename_sheet", "xlsx_format_range", "pptx_add_slide", "pptx_replace_text", "pptx_add_text_box", "pptx_add_table", "pptx_set_notes", "pptx_format_text", "pptx_add_image"}:
+            if op in {"copy", "move", "rename", "pdf_to_text", "pdf_rotate_pages", "pdf_extract_pages", "docx_append", "docx_replace_text", "docx_format_paragraph", "docx_add_table", "xlsx_set_cell", "xlsx_append_row", "xlsx_set_formula", "xlsx_add_sheet", "xlsx_rename_sheet", "xlsx_format_range", "xlsx_configure_sheet", "pptx_add_slide", "pptx_replace_text", "pptx_add_text_box", "pptx_add_table", "pptx_set_notes", "pptx_format_text", "pptx_add_image"}:
                 source, source_ref = resolve_preview_source(raw["source"], index)
                 expected = {
                     "pdf_to_text": ".pdf", "pdf_rotate_pages": ".pdf", "pdf_extract_pages": ".pdf",
                     "docx_append": ".docx", "docx_replace_text": ".docx", "docx_format_paragraph": ".docx", "docx_add_table": ".docx",
-                    "xlsx_set_cell": ".xlsx", "xlsx_append_row": ".xlsx", "xlsx_set_formula": ".xlsx", "xlsx_add_sheet": ".xlsx", "xlsx_rename_sheet": ".xlsx", "xlsx_format_range": ".xlsx",
+                    "xlsx_set_cell": ".xlsx", "xlsx_append_row": ".xlsx", "xlsx_set_formula": ".xlsx", "xlsx_add_sheet": ".xlsx", "xlsx_rename_sheet": ".xlsx", "xlsx_format_range": ".xlsx", "xlsx_configure_sheet": ".xlsx",
                     "pptx_add_slide": ".pptx", "pptx_replace_text": ".pptx", "pptx_add_text_box": ".pptx", "pptx_add_table": ".pptx", "pptx_set_notes": ".pptx", "pptx_format_text": ".pptx", "pptx_add_image": ".pptx",
                 }.get(op)
                 if expected and source.suffix.casefold() != expected:
@@ -389,6 +390,16 @@ class OfficeWorkflow:
                 if any(not isinstance(row, list) or not 1 <= len(row) <= 30 or any(not isinstance(v, (str, int, float, bool, type(None))) for v in row) for row in rows):
                     raise ValueError("Excel sheet rows में 1–30 scalar values प्रति row दें।")
                 step.update(sheet=sheet, rows=rows)
+            elif op == "xlsx_configure_sheet":
+                sheet = raw["sheet"]
+                freeze_panes = raw.get("freeze_panes", "")
+                auto_filter = raw.get("auto_filter", "")
+                widths = raw.get("column_widths", {})
+                hide_gridlines = raw.get("hide_gridlines", False)
+                import re
+                if not isinstance(sheet, str) or not sheet or len(sheet) > 31 or not isinstance(freeze_panes, str) or (freeze_panes and not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,6}", freeze_panes.upper())) or not isinstance(auto_filter, str) or (auto_filter and not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,6}:[A-Z]{1,3}[1-9][0-9]{0,6}", auto_filter.upper())) or not isinstance(widths, dict) or len(widths) > 30 or any(not isinstance(k, str) or not re.fullmatch(r"[A-Z]{1,3}", k.upper()) or not isinstance(v, (int, float)) or not 2 <= v <= 80 for k, v in widths.items()) or not isinstance(hide_gridlines, bool):
+                    raise ValueError("Excel sheet layout settings अमान्य हैं।")
+                step.update(sheet=sheet, freeze_panes=freeze_panes.upper(), auto_filter=auto_filter.upper(), column_widths=widths, hide_gridlines=hide_gridlines)
             elif op == "xlsx_rename_sheet":
                 sheet, new_name = raw["sheet"], raw["new_name"]
                 if not isinstance(sheet, str) or not sheet or not isinstance(new_name, str) or not new_name or len(new_name) > 31 or any(ch in new_name for ch in "[]:*?/\\\\"):
@@ -611,7 +622,7 @@ class OfficeWorkflow:
                                         if step["find"] in paragraph.text:
                                             _replace_paragraph_text_preserving_runs(paragraph, step["find"], step["replace"])
                     doc.save(str(destination))
-                elif op in {"xlsx_set_cell", "xlsx_append_row", "xlsx_set_formula", "xlsx_add_sheet", "xlsx_rename_sheet", "xlsx_format_range"}:
+                elif op in {"xlsx_set_cell", "xlsx_append_row", "xlsx_set_formula", "xlsx_add_sheet", "xlsx_rename_sheet", "xlsx_format_range", "xlsx_configure_sheet"}:
                     from openpyxl import load_workbook
                     from openpyxl.styles import Alignment, Font, PatternFill
                     book = load_workbook(source)
@@ -632,6 +643,14 @@ class OfficeWorkflow:
                                 sheet[step["cell"]] = step["formula"]
                             elif op == "xlsx_append_row":
                                 sheet.append(step["values"])
+                            elif op == "xlsx_configure_sheet":
+                                if step["freeze_panes"]:
+                                    sheet.freeze_panes = step["freeze_panes"]
+                                if step["auto_filter"]:
+                                    sheet.auto_filter.ref = step["auto_filter"]
+                                for column, width in step["column_widths"].items():
+                                    sheet.column_dimensions[column.upper()].width = width
+                                sheet.sheet_view.showGridLines = not step["hide_gridlines"]
                             elif op == "xlsx_rename_sheet":
                                 if step["new_name"] in book.sheetnames:
                                     raise ValueError("इस नाम की Excel sheet पहले से मौजूद है।")
@@ -649,6 +668,9 @@ class OfficeWorkflow:
                                             cell.fill = PatternFill(fill_type="solid", fgColor=style["fill_color"])
                                         if "horizontal" in style:
                                             cell.alignment = Alignment(horizontal=style["horizontal"], vertical=cell.alignment.vertical, wrap_text=cell.alignment.wrap_text)
+                        book.calculation.fullCalcOnLoad = True
+                        book.calculation.forceFullCalc = True
+                        book.calculation.calcMode = "auto"
                         book.save(destination)
                     finally:
                         book.close()
