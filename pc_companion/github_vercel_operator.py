@@ -122,6 +122,7 @@ class GitHubVercelOperator:
             "repository": f"/repos/{repo}",
             "issues": f"/repos/{repo}/issues?state=all&per_page={per_page}",
             "pull_requests": f"/repos/{repo}/pulls?state=all&per_page={per_page}",
+            "branches": f"/repos/{repo}/branches?per_page={per_page}",
             "workflows": f"/repos/{repo}/actions/workflows",
             "deployments": f"/repos/{repo}/deployments?per_page={per_page}",
             "releases": f"/repos/{repo}/releases?per_page={per_page}",
