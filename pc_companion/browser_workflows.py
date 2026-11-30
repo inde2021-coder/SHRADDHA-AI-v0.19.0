@@ -108,11 +108,17 @@ def validate_browser_plan(plan: dict) -> dict:
             raise ValueError(f"Step {index + 1} contains missing or unexpected fields.")
         item = {"op": op}
         if op == "navigate":
-            parsed = urlparse(step["url"] if isinstance(step["url"], str) else "")
+            raw_url = step["url"] if isinstance(step["url"], str) else ""
+            try:
+                parsed = urlparse(raw_url)
+                port = parsed.port
+            except ValueError as exc:
+                raise ValueError(f"Step {index + 1} has an invalid URL port.") from exc
             host = (parsed.hostname or "").casefold().rstrip(".")
-            if host not in normalized_hosts:
-                raise ValueError(f"Step {index + 1} navigates outside the approved hosts.")
-            item["url"] = step["url"]
+            if (parsed.scheme != "https" or host not in normalized_hosts or
+                    port not in (None, 443) or parsed.username or parsed.password):
+                raise ValueError(f"Step {index + 1} must use credential-free HTTPS on an approved host and port.")
+            item["url"] = raw_url
         elif op in {"click", "extract"}:
             key = "text" if op == "click" else "label"
             value = step[key]
