@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
 import ipaddress
+import hashlib
 import json
 import os
 import re
@@ -160,7 +161,7 @@ class BrowserWorkflowJournal:
         self.path = Path(path)
 
     def save(self, checkpoint: WorkflowCheckpoint) -> None:
-        if not re.fullmatch(r"[a-f0-9]{32}", checkpoint.run_id):
+        if not re.fullmatch(r"[a-f0-9]{64}", checkpoint.run_id):
             raise ValueError("Invalid browser workflow run ID.")
         if type(checkpoint.revision) is not int or checkpoint.revision < 1:
             raise ValueError("Invalid workflow revision.")
@@ -222,10 +223,11 @@ class BrowserWorkflowJournal:
 
 class MultiSiteBrowserWorkflow:
     """Visible Playwright browser runner with exact-label actions and per-step checkpoints."""
-    def __init__(self, profile_dir: str | Path, journal: BrowserWorkflowJournal, approval):
+    def __init__(self, profile_dir: str | Path, journal: BrowserWorkflowJournal, approval, on_progress=None):
         self.profile_dir = Path(profile_dir)
         self.journal = journal
         self.approval = approval
+        self.on_progress = on_progress
         self._playwright = None
         self._context = None
         self._page = None
@@ -269,30 +271,63 @@ class MultiSiteBrowserWorkflow:
         parsed = urlparse(self._page.url)
         return parsed.scheme + "://" + parsed.netloc + parsed.path[:1800]
 
+    def _emit_progress(self, event, checkpoint, total_steps, active_step=None):
+        if not self.on_progress:
+            return
+        status = {
+            "running": "running", "paused": "needs_review",
+            "failed": "failed", "completed": "completed",
+        }.get(checkpoint.status, "failed")
+        payload = {
+            "run_id": checkpoint.run_id,
+            "revision": checkpoint.revision,
+            "status": status,
+            "completed_steps": min(checkpoint.next_step, total_steps),
+            "total_steps": total_steps,
+            "remaining_steps": max(0, total_steps - checkpoint.next_step),
+            "next_step": checkpoint.next_step + 1 if checkpoint.next_step < total_steps else None,
+            "active_step": active_step,
+            "recoverable": checkpoint.status in {"paused", "failed", "running"},
+            "outputs": [],
+        }
+        try:
+            self.on_progress(event, payload)
+        except Exception:
+            # A phone/relay failure must never stop a locally approved browser step.
+            pass
+
     def run(self, plan: dict, resume: WorkflowCheckpoint | None = None):
         plan = validate_browser_plan(plan)
         if self._page is None:
             self.start()
         self._approved_hosts = set(plan["hosts"])
         checkpoint = resume or WorkflowCheckpoint(
-            uuid.uuid4().hex, 0, 0, "running", {}, time.time()
+            hashlib.sha256(uuid.uuid4().bytes).hexdigest(), 1, 0, "running", {}, time.time()
         )
         if checkpoint.status == "completed":
             raise ValueError("Completed workflows cannot be resumed.")
         outputs = dict(checkpoint.outputs)
         start_at = checkpoint.next_step
+        if not resume:
+            self.journal.save(checkpoint)
+            self._emit_progress("PLAN_SNAPSHOT", checkpoint, len(plan["steps"]))
         if resume and checkpoint.current_url:
             _public_https_url(checkpoint.current_url, self._approved_hosts)
             self._page.goto(checkpoint.current_url, wait_until="domcontentloaded", timeout=45000)
         for index in range(start_at, len(plan["steps"])):
             step = plan["steps"][index]
             op = step["op"]
+            checkpoint = WorkflowCheckpoint(checkpoint.run_id, checkpoint.revision + 1,
+                index, "running", outputs, time.time(), self._safe_current_url())
+            self.journal.save(checkpoint)
+            self._emit_progress("STEP_STARTED", checkpoint, len(plan["steps"]), index + 1)
             if op in {"click", "fill"}:
                 summary = f"{op.upper()} exact target on {urlparse(self._page.url).hostname}: {step.get('text', step.get('label'))}"
                 if not self.approval(summary):
                     checkpoint = WorkflowCheckpoint(checkpoint.run_id, checkpoint.revision + 1,
                         index, "paused", outputs, time.time(), self._safe_current_url())
                     self.journal.save(checkpoint)
+                    self._emit_progress("CHECKPOINT", checkpoint, len(plan["steps"]))
                     return checkpoint
             try:
                 if op == "navigate":
@@ -328,12 +363,15 @@ class MultiSiteBrowserWorkflow:
                 checkpoint = WorkflowCheckpoint(checkpoint.run_id, checkpoint.revision + 1,
                     index + 1, "running", outputs, time.time(), self._safe_current_url())
                 self.journal.save(checkpoint)
+                self._emit_progress("STEP_RESULT", checkpoint, len(plan["steps"]))
             except Exception:
                 checkpoint = WorkflowCheckpoint(checkpoint.run_id, checkpoint.revision + 1,
                     index, "failed", outputs, time.time(), self._safe_current_url())
                 self.journal.save(checkpoint)
+                self._emit_progress("CHECKPOINT", checkpoint, len(plan["steps"]), index + 1)
                 raise
         completed = WorkflowCheckpoint(checkpoint.run_id, checkpoint.revision + 1,
             len(plan["steps"]), "completed", outputs, time.time(), self._safe_current_url())
         self.journal.save(completed)
+        self._emit_progress("CHECKPOINT", completed, len(plan["steps"]))
         return completed
