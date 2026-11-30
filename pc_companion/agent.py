@@ -871,12 +871,19 @@ class PcCompanionApp:
                     acknowledgement = json.loads(plain.decode("utf-8"))
                     if not isinstance(acknowledgement, dict) or acknowledgement.get("received") is not True:
                         raise ValueError("Workflow sync acknowledgement payload is invalid.")
+                    ack_run_id = acknowledgement.get("runId")
+                    ack_workflow_id = acknowledgement.get("workflowId")
+                    ack_revision = acknowledgement.get("revision")
+                    if (not isinstance(ack_run_id, str) or not re.fullmatch(r"[a-f0-9]{64}", ack_run_id) or
+                        not isinstance(ack_workflow_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", ack_workflow_id) or
+                        not isinstance(ack_revision, int) or isinstance(ack_revision, bool) or ack_revision < 0):
+                        raise ValueError("Workflow sync acknowledgement metadata is malformed.")
                     pending_key = (peer_id, request_id)
                     pending = self.pending_workflow_sync.get(pending_key)
                     expected = {
-                        "runId": acknowledgement.get("runId"),
-                        "workflowId": acknowledgement.get("workflowId"),
-                        "revision": acknowledgement.get("revision"),
+                        "runId": ack_run_id,
+                        "workflowId": ack_workflow_id,
+                        "revision": ack_revision,
                     }
                     if pending is not None and any(pending.get(key) != value for key, value in expected.items()):
                         raise ValueError("Workflow sync acknowledgement does not match the pending checkpoint.")
