@@ -36,8 +36,10 @@ object MainBrainProviderGateway {
         // Cloud-only keys are valid routes; provider secrets remain on the HTTPS backend.
         val cloudProviders = VoiceGatewaySettings.configuredProviders(context).orEmpty()
         return (listOf(preferred) + providerOrder).distinct().filter { provider ->
-            val localConfigured = if (provider == "GEMINI") ApiKeyStore.getKey(context).isNotBlank()
+            val localConfigured = runCatching {
+                if (provider == "GEMINI") ApiKeyStore.hasKey(context)
                 else ProviderKeyStore.has(context, provider)
+            }.getOrDefault(false)
             localConfigured || provider in cloudProviders
         }.take(5)
     }
