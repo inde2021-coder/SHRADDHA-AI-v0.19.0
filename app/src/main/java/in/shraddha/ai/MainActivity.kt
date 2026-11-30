@@ -40,6 +40,7 @@ import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
 import `in`.shraddha.ai.brain.SecureMemoryVault
 import `in`.shraddha.ai.brain.OfflineCommandEngine
 import `in`.shraddha.ai.brain.LocalOfflineLlm
+import `in`.shraddha.ai.future.MainBrain
 import `in`.shraddha.ai.brain.LocalBrainCoordinator
 import `in`.shraddha.ai.brain.OfflineFirstRoutingPolicy
 import `in`.shraddha.ai.brain.LocalKnowledgeBase
@@ -716,23 +717,17 @@ class MainActivity : AppCompatActivity() {
                     val check = LocalOfflineLlm.checkDevice(this@MainActivity, model.absolutePath, localBackend.selectedItem?.toString() ?: "auto")
                     offlineResult.text = check.report + "\n\nLocal model लोड हो रहा है…"
                     if (check.allowed) Thread {
-                        val outcome = LocalBrainCoordinator.answer(
-                            OfflineFirstRoutingPolicy.TaskKind.GENERAL_CHAT,
-                            OfflineFirstRoutingPolicy.Availability(
-                                deterministicSkillAvailable = false,
-                                localModelAvailable = true,
-                                localKnowledgeAvailable = false,
-                                networkAvailable = false,
-                                freeApiEnabledByUser = false,
-                                freeQuotaAvailable = false
-                            ),
-                            LocalBrainCoordinator.Engines(localModel = {
-                                LocalOfflineLlm.generate(this@MainActivity, model.absolutePath, prompt, localBackend.selectedItem?.toString() ?: "auto")
-                            })
-                        )
+                        val outcome = kotlinx.coroutines.runBlocking {
+                            MainBrain.reasonLocally(
+                                this@MainActivity, prompt,
+                                localBackend.selectedItem?.toString() ?: "auto"
+                            )
+                        }
                         runOnUiThread {
-                            offlineResult.text = LocalOfflineLlm.lastRuntimeInfo + "\n\n" + outcome.text +
-                                (outcome.failure?.let { "\n\nLocal error: $it" } ?: "")
+                            offlineResult.text = LocalOfflineLlm.lastRuntimeInfo + "\n\n" +
+                                outcome.getOrElse { error ->
+                                    "Local error: " + (error.message ?: error.javaClass.simpleName)
+                                }
                         }
                     }.start()
                 }
