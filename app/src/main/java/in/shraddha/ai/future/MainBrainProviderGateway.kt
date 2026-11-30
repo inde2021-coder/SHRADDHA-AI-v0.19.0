@@ -259,7 +259,7 @@ object MainBrainProviderGateway {
      * This method does not infer pricing from a saved API key or from provider availability.
      * The caller must build the list from the user's free-tier/quota settings.
      */
-    fun replyWithFreeFailover(
+    private fun replyWithFreeFailover(
         context: Context,
         eligibleFreeProviders: List<String>,
         systemInstruction: String,
