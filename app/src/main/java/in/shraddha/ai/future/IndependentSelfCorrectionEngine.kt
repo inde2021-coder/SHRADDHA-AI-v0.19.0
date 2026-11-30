@@ -21,7 +21,9 @@ object IndependentSelfCorrectionEngine {
     fun review(analysis: IndependentBrainAnalysis, answer: String, hasFreshExternalEvidence: Boolean = false): IndependentQualityReview {
         val issues = mutableListOf<String>()
         if (answer.isBlank()) issues += "The generated answer is empty."
-        if (answer.length < 80) issues += "The generated answer may be too short to satisfy the requested deliverable."
+        if (analysis.normalizedGoal.length > 80 && answer.length < 80) {
+            issues += "The generated answer may be too short to satisfy the requested deliverable."
+        }
         if (analysis.constraints.any { it.contains("Testing is deferred") } && testSuccessClaim.containsMatchIn(answer)) {
             issues += "The answer claims tests/builds passed even though the user explicitly deferred testing."
         }
