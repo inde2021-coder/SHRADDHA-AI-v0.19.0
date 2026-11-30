@@ -6,8 +6,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Bounded, process-local replay guard for end-to-end remote actions.
- * Action IDs are scoped to the authenticated peer and expire after the session grace window.
+ * Bounded replay guard for end-to-end remote actions.
+ * Durable receipts are scoped to the mutually verified E2E fingerprint. They remain
+ * valid for that key epoch's lifetime; a new fingerprint starts a new cryptographic epoch.
  */
 class RemoteActionReplayGuard(
     maxEntries: Int = 4096,
@@ -30,71 +31,65 @@ class RemoteActionReplayGuard(
                 val age = now - iterator.next().value
                 if (age >= ttlMs || age < 0L) iterator.remove()
             }
-
             val key = "$peerId|$actionId"
-            if (seen.containsKey(key)) return false
-            // Fail closed at capacity. Evicting a prior action ID would make a
-            // still-valid captured ciphertext executable again within the TTL.
-            if (seen.size >= capacity) return false
+            if (seen.containsKey(key) || seen.size >= capacity) return false
             seen[key] = now
             return true
         }
     }
 
-
     /**
-     * Durable replay claim for inbound E2E actions. The ID is committed before the
-     * action callback is invoked, so process death cannot reopen the same replay window.
-     * Wall-clock rollback fails closed instead of expiring claims prematurely.
+     * Commit an inbound action ID before dispatch. A receipt is not time-expired while
+     * its E2E key fingerprint remains active, so replaying captured ciphertext after
+     * the former 10-minute TTL cannot execute the action again. A newly verified key
+     * fingerprint safely starts a new replay epoch.
      */
-    fun claimPersisted(context: Context, peerId: String, actionId: String): Boolean {
+    fun claimPersisted(context: Context, peerId: String, actionId: String, keyFingerprint: String): Boolean {
         if (!peerId.matches(Regex("[A-Za-z0-9_-]{1,80}")) ||
-            !actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) || ttlMs <= 0L
+            !actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) ||
+            !keyFingerprint.matches(Regex("(?:[A-F0-9]{4}-){7}[A-F0-9]{4}"))
         ) return false
-        // Shared across guard instances: multiple managers in the same Android
-        // process must serialize the read-check-commit transaction. An instance-local
-        // lock allowed two independently-created guards to accept the same action ID.
+
         synchronized(persistedClaimsLock) {
             val prefs = context.applicationContext.getSharedPreferences(
                 "shraddha_remote_action_replay", Context.MODE_PRIVATE
             )
-            val raw = prefs.getString("claims_v1", "[]") ?: return false
+            val raw = prefs.getString("claims_v2", "[]") ?: return false
             if (raw.length > 1_000_000) return false
-            val now = System.currentTimeMillis()
-            val claims = mutableListOf<Pair<String, Long>>()
+            val claims = mutableListOf<Triple<String, String, String>>()
             try {
                 val array = JSONArray(raw)
                 if (array.length() > capacity) return false
                 for (index in 0 until array.length()) {
                     val item = array.optJSONObject(index) ?: return false
                     val peer = item.optString("peer")
+                    val fingerprint = item.optString("fingerprint")
                     val id = item.optString("action")
-                    val claimedAt = item.optLong("at", Long.MIN_VALUE)
                     if (!peer.matches(Regex("[A-Za-z0-9_-]{1,80}")) ||
-                        !id.matches(Regex("[A-Za-z0-9_-]{12,64}")) || claimedAt <= 0L
+                        !fingerprint.matches(Regex("(?:[A-F0-9]{4}-){7}[A-F0-9]{4}")) ||
+                        !id.matches(Regex("[A-Za-z0-9_-]{12,64}"))
                     ) return false
-                    val age = now - claimedAt
-                    // A clock rollback makes age negative. Do not discard old claims:
-                    // reject this new action until the clock is trustworthy again.
-                    if (age < 0L) return false
-                    if (age < ttlMs) claims += (peer + "|" + id) to claimedAt
+                    // Receipts from a previous verified key epoch for this peer are
+                    // no longer decryptable with the current key and can be discarded.
+                    if (peer == peerId && fingerprint != keyFingerprint) continue
+                    claims += Triple(peer, fingerprint, id)
                 }
             } catch (_: Exception) {
                 // Corrupt replay state must never silently reset the duplicate barrier.
                 return false
             }
-            val key = "$peerId|$actionId"
-            if (claims.any { it.first == key }) return false
+
+            if (claims.any { it.first == peerId && it.second == keyFingerprint && it.third == actionId }) {
+                return false
+            }
             if (claims.size >= capacity) return false
-            claims += key to now
+            claims += Triple(peerId, keyFingerprint, actionId)
             val next = JSONArray().apply {
-                claims.forEach { (claimKey, timestamp) ->
-                    val separator = claimKey.indexOf('|')
-                    put(JSONObject().put("peer", claimKey.substring(0, separator))
-                        .put("action", claimKey.substring(separator + 1)).put("at", timestamp))
+                claims.forEach { (peer, fingerprint, action) ->
+                    put(JSONObject().put("peer", peer).put("fingerprint", fingerprint).put("action", action))
                 }
             }
-            return prefs.edit().putString("claims_v1", next.toString()).commit()
+            return prefs.edit().putString("claims_v2", next.toString()).commit()
         }
     }
 
