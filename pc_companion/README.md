@@ -168,3 +168,22 @@ rename file Notes/old.txt to Notes/new.txt
 ```
 
 Choose the selected root folder first. The planner converts only clear, allow-listed instructions into the existing workflow JSON; ambiguous commands are rejected rather than guessed. Review the generated plan, press **Preview Workflow**, then approve every step separately. Delete, overwrite, shell execution, arbitrary program execution and paths outside the selected root remain blocked. Android Device Center can also send a single Hindi/English file-workflow voice/text instruction to the paired Windows PC over the mutually verified end-to-end encrypted peer channel. The PC still requires an active local control grant, a fresh local approval, a user-selected root folder, a plan preview and a separate confirmation for each step. The Android command is not a background or unattended execution path. Multi-line batches remain available in the local Windows UI.
+
+
+## Android voice control for GitHub, Vercel and public websites
+
+From Android **Device Center → connected Windows PC**, after the PC control session and E2E fingerprint are approved, the voice/text command surface supports:
+
+```text
+website start
+website open https://github.com
+website read
+website click Sign in
+वेबसाइट खोलो https://vercel.com
+पेज पढ़ो
+वेबसाइट बटन दबाओ Deploy
+```
+
+The Windows PC opens a separate visible browser profile under its local AppData. Sign in manually on that PC; Shraddha AI does not read passwords, OTPs, form values, cookies or browser storage. Only public HTTPS hosts are accepted; private/local addresses and unsafe redirects are blocked. Page text, headings, links and table content are bounded and redacted before being returned to Android.
+
+A click command must match exactly one visible button. Windows shows the exact website, page and button, then asks for local confirmation. Form/submit and high-impact buttons require an additional exact typed phrase. The one-time approval is consumed before click; no automatic retry is performed. A click dispatch or visible page change is not proof that GitHub/Vercel completed a PR, merge, deployment or other server-side operation. Always inspect the resulting website status manually. Downloads, file uploads, arbitrary scripts and form-value extraction are not supported by this voice workflow.
