@@ -1367,7 +1367,11 @@ wss.on('connection', (ws, ctx) => {
         for (const [id, pending] of target.pendingWorkflowSync) {
           if (pending.expiresAt <= Date.now()) target.pendingWorkflowSync.delete(id);
         }
-        if (target.pendingWorkflowSync.size >= 256 || target.pendingWorkflowSync.has(requestId)) return;
+        const existing = target.pendingWorkflowSync.get(requestId);
+        if (existing && existing.fromDeviceId !== deviceId) return;
+        if (!existing && target.pendingWorkflowSync.size >= 256) return;
+        // Same sender may retry the exact message ID after a lost acknowledgement.
+        // The Windows receipt store deduplicates it and safely emits the acknowledgement again.
         target.pendingWorkflowSync.set(requestId, { fromDeviceId: deviceId, expiresAt: Date.now() + 10 * 60_000 });
       } else if (messageKind === 'workflow_sync_ack') {
         const requestId = String(msg.requestId || '');
