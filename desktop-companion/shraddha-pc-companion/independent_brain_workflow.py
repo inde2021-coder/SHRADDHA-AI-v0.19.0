@@ -226,7 +226,7 @@ class WindowsBrainWorkflow:
                 receipts = [step["receipt"] for step in entry["steps"] if step["receipt"] is not None]
                 safe = all(receipt["status"] in {"COMPLETED", "NOT_EXECUTED"} for receipt in receipts)
                 if safe:
-                    message = "All interrupted actions are reconciled. Resume will require fresh approval for every pending step."
+                    message = "All interrupted actions are reconciled. Non-automatic steps require fresh approval; automatic steps may run after local resume confirmation."
                     completed = {
                         step["id"] for step in entry["steps"]
                         if step["receipt"] is not None and step["receipt"]["status"] == "COMPLETED"
