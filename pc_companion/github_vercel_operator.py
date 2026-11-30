@@ -159,9 +159,10 @@ class GitHubVercelOperator:
             "create_issue": ("POST", f"/repos/{repo}/issues"),
             "create_pull_request": ("POST", f"/repos/{repo}/pulls"),
             "comment": ("POST", f"/repos/{repo}/issues/{self._positive_number(payload.get('number'))}/comments"),
+            "create_branch": ("POST", f"/repos/{repo}/git/refs"),
         }
         if action not in routes:
-            raise ValueError("GitHub mutation अभी केवल issue, PR और comment तक सीमित है।")
+            raise ValueError("Unsupported GitHub mutation.")
         method, path = routes[action]
         safe_payload = dict(payload)
         safe_payload.pop("number", None)
@@ -181,6 +182,22 @@ class GitHubVercelOperator:
 
     @staticmethod
     def _validate_github_payload(action: str, payload: dict[str, Any]) -> None:
+        if action == "create_branch":
+            if set(payload) != {"branch", "sha"}:
+                raise ValueError("Branch creation के लिए केवल branch और base commit SHA दें।")
+            branch = payload.get("branch")
+            sha = payload.get("sha")
+            if (not isinstance(branch, str) or len(branch) > 200 or
+                    not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", branch) or
+                    branch.endswith(("/", ".")) or "//" in branch or ".." in branch or
+                    "@{" in branch or any(part.startswith(".") or part.endswith(".lock")
+                                           for part in branch.split("/"))):
+                raise ValueError("Git branch name invalid है।")
+            if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-fA-F]{40}", sha):
+                raise ValueError("Base commit का पूरा 40-character SHA आवश्यक है।")
+            payload["ref"] = "refs/heads/" + branch
+            payload.pop("branch")
+            return
         required = {"create_issue": {"title"}, "create_pull_request": {"title", "head", "base"},
                     "comment": {"body"}}[action]
         if not required.issubset(payload):
