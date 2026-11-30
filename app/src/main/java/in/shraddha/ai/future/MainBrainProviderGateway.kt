@@ -184,11 +184,8 @@ object MainBrainProviderGateway {
             MultiProviderChatClient.reply(context, provider, boundedInstruction, boundedHistory)
         }
         if (!OnlineAiConsent.isAllowed(context)) return ChatReplyResult.Error("Online AI consent was revoked. The response was discarded.")
-        if (directResult is ChatReplyResult.Success) {
-            accountProviderUsage(context, provider, directResult.tokenUsage, directResult.tokenUsage?.model)?.let { failure ->
-                return ChatReplyResult.Error(failure)
-            }
-        }
+        // GeminiTextClient and MultiProviderChatClient account their direct responses
+        // at the point where exact provider/model usage is available. Do not count them twice.
         return directResult
     }
 
