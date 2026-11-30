@@ -192,6 +192,18 @@ class WindowsBrainWorkflow:
             data = self.store.read(); changed = False
             for entry in data["workflows"].values():
                 if entry["status"] == "RUNNING":
+                    completed = {s["id"] for s in entry["steps"] if s["receipt"] and s["receipt"]["status"] == "COMPLETED"}
+                    interrupted = next((s for s in entry["steps"] if s["receipt"] is None and
+                        all(dep in completed for dep in s["depends_on"]) and
+                        (s["approval"] == "AUTO" or s["approved"])), None)
+                    if interrupted is None:
+                        interrupted = next((s for s in entry["steps"] if s["receipt"] is None), None)
+                    if interrupted is not None:
+                        interrupted["receipt"] = {
+                            "status": "NEEDS_REVIEW",
+                            "summary": "Process stopped while this step may have been in flight",
+                            "evidence": "",
+                        }
                     entry["status"] = "NEEDS_REVIEW"
                     for step in entry["steps"]:
                         if step["receipt"] is None: step["approved"] = False
