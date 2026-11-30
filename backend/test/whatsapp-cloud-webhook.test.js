@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import {
+  extractWhatsAppStatusEvents,
+  shouldApplyWhatsAppStatus,
+  verifyMetaWebhookSignature
+} from '../whatsapp-cloud-webhook.js';
+
+const secret = 'meta-webhook-test-secret';
+const raw = JSON.stringify({ object: 'whatsapp_business_account', entry: [] });
+const signature = 'sha256=' + createHmac('sha256', secret).update(raw).digest('hex');
+
+test('Meta webhook signature is verified against the exact raw body', () => {
+  assert.equal(verifyMetaWebhookSignature(raw, signature, secret), true);
+  assert.equal(verifyMetaWebhookSignature(raw + ' ', signature, secret), false);
+  assert.equal(verifyMetaWebhookSignature(raw, signature, ''), false);
+  assert.equal(verifyMetaWebhookSignature(raw, 'sha1=' + signature.slice(7), secret), false);
+});
+
+test('WhatsApp status parser extracts supported wamid events and ignores malformed rows', () => {
+  const payload = {
+    object: 'whatsapp_business_account',
+    entry: [{ changes: [{ field: 'messages', value: { statuses: [
+      { id: 'wamid.ABCDEFGHIJK12345', status: 'sent', timestamp: '1730000000' },
+      { id: 'wamid.ABCDEFGHIJK12345', status: 'delivered', timestamp: '1730000001' },
+      { id: 'not-a-message-id', status: 'read', timestamp: '1730000002' },
+      { id: 'wamid.BAD', status: 'unknown', timestamp: '1730000002' }
+    ] } }] }]
+  };
+  assert.deepEqual(extractWhatsAppStatusEvents(payload), [
+    { messageId: 'wamid.ABCDEFGHIJK12345', status: 'sent', timestamp: 1730000000, errorCode: '' },
+    { messageId: 'wamid.ABCDEFGHIJK12345', status: 'delivered', timestamp: 1730000001, errorCode: '' }
+  ]);
+  assert.throws(() => extractWhatsAppStatusEvents({ object: 'wrong', entry: [] }), /envelope/i);
+});
+
+test('WhatsApp status updates are idempotent, ordered, and never downgrade read', () => {
+  assert.equal(shouldApplyWhatsAppStatus(null, { status: 'sent', timestamp: 10 }), true);
+  assert.equal(shouldApplyWhatsAppStatus({ status: 'delivered', providerTimestamp: 20 },
+    { status: 'sent', timestamp: 19 }), false);
+  assert.equal(shouldApplyWhatsAppStatus({ status: 'read', providerTimestamp: 20 },
+    { status: 'failed', timestamp: 21 }), false);
+  assert.equal(shouldApplyWhatsAppStatus({ status: 'sent', providerTimestamp: 20 },
+    { status: 'delivered', timestamp: 20 }), true);
+  assert.equal(shouldApplyWhatsAppStatus({ status: 'read', providerTimestamp: 20 },
+    { status: 'delivered', timestamp: 20 }), false);
+});
