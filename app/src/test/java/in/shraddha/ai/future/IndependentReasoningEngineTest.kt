@@ -69,4 +69,11 @@ class IndependentReasoningEngineTest {
         assertEquals("Team A", IndependentReasoningEngine.analyze("Send an update to Team A please").target)
     }
 
+    @Test fun extractsUnquotedHindiRecipientBeforePostposition() {
+        val result = IndependentReasoningEngine.analyze("राधा को WhatsApp संदेश भेजो")
+        assertEquals(IndependentIntent.COMMUNICATION, result.intent)
+        assertEquals("राधा", result.target)
+        assertEquals(IndependentDecision.REQUIRE_APPROVAL, result.decision)
+    }
+
 }
