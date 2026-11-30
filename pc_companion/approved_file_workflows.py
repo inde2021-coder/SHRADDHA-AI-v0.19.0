@@ -26,7 +26,7 @@ TEXT_EXTENSIONS = {
     ".css", ".ini", ".toml"
 }
 SUPPORTED_OPERATIONS = {
-    "read_text", "create_text", "copy_file", "move_file", "rename_file", "make_directory"
+    "read_text", "read_document", "create_text", "copy_file", "move_file", "rename_file", "make_directory"
 }
 
 
@@ -101,12 +101,20 @@ class ApprovedWindowsFileWorkflow:
             if target.exists():
                 raise FileExistsError("The destination folder already exists.")
             normalized["path"] = step["path"]
-        elif operation == "read_text":
+        elif operation in {"read_text", "read_document"}:
             source = self._path(step.get("path", ""), must_exist=True)
-            if not source.is_file() or source.suffix.casefold() not in TEXT_EXTENSIONS:
-                raise ValueError("Read is limited to supported UTF-8 text/document files.")
-            if source.stat().st_size > MAX_TEXT_BYTES:
-                raise ValueError("Text preview is limited to 256 KB.")
+            if not source.is_file():
+                raise ValueError("Only regular files can be read.")
+            if operation == "read_text":
+                if source.suffix.casefold() not in TEXT_EXTENSIONS:
+                    raise ValueError("Text read is limited to supported UTF-8 text/document files.")
+                if source.stat().st_size > MAX_TEXT_BYTES:
+                    raise ValueError("Text preview is limited to 256 KB.")
+            else:
+                if source.suffix.casefold() not in {".pdf", ".docx", ".xlsx"}:
+                    raise ValueError("Document inspection supports PDF, DOCX and XLSX only.")
+                if source.stat().st_size > 25 * 1024 * 1024:
+                    raise ValueError("Document inspection is limited to 25 MB.")
             normalized["path"] = step["path"]
         else:
             source = self._path(step.get("source", ""), must_exist=True)
@@ -127,8 +135,8 @@ class ApprovedWindowsFileWorkflow:
         for index, step in enumerate(normalized, start=1):
             operation = step["operation"]
             item: dict[str, Any] = {"step": index, "operation": operation}
-            if operation in {"read_text", "copy_file", "move_file", "rename_file"}:
-                source = self._path(step["path"] if operation in {"read_text"} else step["source"], must_exist=True)
+            if operation in {"read_text", "read_document", "copy_file", "move_file", "rename_file"}:
+                source = self._path(step["path"] if operation in {"read_text", "read_document"} else step["source"], must_exist=True)
                 item.update(source=str(source.relative_to(self.root)), source_sha256=_sha256(source),
                             source_size=source.stat().st_size)
             if operation in {"create_text", "make_directory"}:
@@ -160,8 +168,8 @@ class ApprovedWindowsFileWorkflow:
         for step, preview in zip(pending.steps, pending.preview):
             operation = step["operation"]
             # Re-check source fingerprint and destination immediately before each step.
-            if operation in {"read_text", "copy_file", "move_file", "rename_file"}:
-                source_key = "path" if operation == "read_text" else "source"
+            if operation in {"read_text", "read_document", "copy_file", "move_file", "rename_file"}:
+                source_key = "path" if operation in {"read_text", "read_document"} else "source"
                 source = self._path(step[source_key], must_exist=True)
                 if _sha256(source) != preview["source_sha256"]:
                     raise RuntimeError("A source file changed after preview; workflow stopped. Preview again.")
@@ -181,6 +189,10 @@ class ApprovedWindowsFileWorkflow:
                 source = self._path(step["path"], must_exist=True)
                 result = source.read_text(encoding="utf-8")
                 completed.append({"step": preview["step"], "status": "read", "path": step["path"], "content": result[:MAX_TEXT_BYTES]})
+            elif operation == "read_document":
+                from .document_inspector import inspect_document
+                source = self._path(step["path"], must_exist=True)
+                completed.append({"step": preview["step"], "status": "inspected", "path": step["path"], "document": inspect_document(source)})
             elif operation == "create_text":
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 # Exclusive create guarantees an existing destination is never replaced.
