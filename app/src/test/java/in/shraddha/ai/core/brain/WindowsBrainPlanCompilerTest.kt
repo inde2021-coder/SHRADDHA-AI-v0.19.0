@@ -97,6 +97,24 @@ class WindowsBrainPlanCompilerTest {
         assertTrue(steps[2].instruction.contains("path=sales.xlsx"))
     }
 
+    @Test fun newExcelWorkbookFeedsWriteChartAndReadStepsInOrder() {
+        val result = WindowsBrainPlanCompiler.compile(
+            "path=annual.xlsx\\ncreate workbook\\nrange=A1:B3\\nwrite values:\\nMonth\\tRevenue\\nJan\\t100\\nFeb\\t120\\nchart_type=line\\ntitle=Annual revenue\\ncreate chart then read",
+            sourcePlan()
+        )
+        val steps = result.plan!!.steps
+        assertEquals(
+            listOf("office.excel.create_workbook", "office.excel.write", "office.excel.create_chart", "office.excel.read"),
+            steps.map { it.capability }
+        )
+        assertEquals(setOf(steps[0].id), steps[1].dependsOn)
+        assertEquals(setOf(steps[1].id), steps[2].dependsOn)
+        assertEquals(setOf(steps[2].id), steps[3].dependsOn)
+        assertTrue(steps[1].instruction.contains("sheet=Sheet1"))
+        assertTrue(steps[2].instruction.contains("path=annual.xlsx"))
+        assertTrue(steps[3].instruction.contains("sheet=Sheet1"))
+    }
+
     @Test fun powerpointAppendThenReadUsesUpdatedPresentation() {
         val result = WindowsBrainPlanCompiler.compile(
             "path=briefing.pptx\ntitle=Quarterly results\nslide body:\nRevenue grew 12 percent\nthen read",
