@@ -115,6 +115,30 @@ def _website_navigation_steps(command):
     return [{"kind": "browser_workspace", "url": safe_url}]
 
 
+def _browser_fill_step(command):
+    """Parse explicit exact-label browser field entry without submitting a form."""
+    match = re.match(
+        r"^(?:fill|enter|type|write|फील्ड भरो|फील्ड में लिखो)\\s+(?:the\\s+)?field\\s+(.+?)\\s+(?:with|as|में)\\s+(.+)$",
+        command, re.I
+    )
+    if not match:
+        return None
+    def unquote(value):
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {"\\\"","'"}:
+            return value[1:-1].strip()
+        return value
+    label, value = unquote(match.group(1)), unquote(match.group(2))
+    sensitive_label = re.compile(
+        r"(?i)\\b(password|passcode|otp|code|secret|token|authorization|payment|card|cvv|pin|captcha|bank)\\b|पासवर्ड|ओटीपी|कैप्चा|भुगतान|पिन"
+    )
+    if not label or len(label) > 100 or sensitive_label.search(label) or _contains_sensitive_input(label):
+        raise ValueError("Sensitive or ambiguous browser field labels cannot be filled.")
+    if not value or len(value) > 2000 or _contains_sensitive_input(value):
+        raise ValueError("Browser field text is empty, too long, or contains sensitive information.")
+    return {"kind": "browser_fill", "label": label, "value": value}
+
+
 def parse_android_command_plan(raw, max_steps=5):
     """Parse a bounded sequence of allow-listed Android actions."""
     command = _normalise_command(raw)
@@ -124,6 +148,9 @@ def parse_android_command_plan(raw, max_steps=5):
         raise ValueError("Workflow command is too long.")
     parts = re.split(r"\s*(?:\band\s+then\b|\bthen\b|\bafter that\b|\bnext\b|\band\s+(?=(?:open|launch|press|press key|type|click|click text|click button|read|scroll|go to|visit|home|back|find (?:a )?file|search for file|copy(?: file)?|move(?: file)?|list|show|फ़ाइल ढूंढो|फाइल खोजो|फाइल कॉपी करो|फ़ाइल कॉपी करो|फाइल स्थानांतरित करो|फ़ाइल स्थानांतरित करो|फाइल ले जाओ|डाउनलोड्स|डाउनलोड|डॉक्यूमेंट्स|दस्तावेज़|डेस्कटॉप|खोलो|खोल|दबाओ|कुंजी दबाओ|लिखो|लिखें|टाइप करो|बटन दबाओ|स्क्रीन|ऊपर|नीचे))|;|फिर|उसके बाद|और फिर|इसके बाद|इसके बाद में|फिर से)\s*", command, flags=re.I)
     if len(parts) < 2:
+        fill_step = _browser_fill_step(command)
+        if fill_step is not None:
+            return [fill_step]
         website_steps = _website_navigation_steps(command)
         return website_steps if website_steps is not None else [parse_android_command(command)]
     if len(parts) > max_steps or any(not part.strip() for part in parts):
@@ -131,8 +158,11 @@ def parse_android_command_plan(raw, max_steps=5):
     actions = []
     for part in parts:
         segment = part.strip()
+        fill_step = _browser_fill_step(segment)
         website_steps = _website_navigation_steps(segment)
-        if website_steps is not None:
+        if fill_step is not None:
+            actions.append(fill_step)
+        elif website_steps is not None:
             actions.extend(website_steps)
         else:
             actions.append(parse_android_command(segment))
