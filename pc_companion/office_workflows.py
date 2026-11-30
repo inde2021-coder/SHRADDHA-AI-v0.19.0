@@ -218,6 +218,85 @@ class OfficeWorkflow:
     def __init__(self, home: str | Path | None = None):
         self.home = Path(home or Path.home()).resolve()
         self.pending: dict[str, tuple[str, float, list[dict[str, Any]]]] = {}
+        self.resume_context: dict[str, dict[str, Any]] = {}
+        local_root = Path(os.environ.get("LOCALAPPDATA", str(self.home / ".shraddha-ai")))
+        self.recovery_dir = local_root / "ShraddhaAI" / "office-workflows"
+        self.recovery_dir.mkdir(parents=True, exist_ok=True)
+
+    def _write_recovery(self, path: Path, payload: dict[str, Any]) -> None:
+        temporary = path.with_suffix(".tmp")
+        encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True)
+        if len(encoded.encode("utf-8")) > 2 * 1024 * 1024:
+            raise ValueError("Workflow recovery journal 2 MB से बड़ा है; resume journal नहीं लिखा गया।")
+        temporary.write_text(encoded, encoding="utf-8")
+        os.replace(temporary, path)
+
+    def list_recoverable(self) -> list[dict[str, Any]]:
+        items = []
+        for path in self.recovery_dir.glob("*.json"):
+            try:
+                journal = json.loads(path.read_text(encoding="utf-8"))
+                steps = journal.get("steps", [])
+                completed = int(journal.get("completed_steps", 0))
+                active = journal.get("active_step")
+                if journal.get("state") not in {"running", "interrupted", "needs_review"}:
+                    continue
+                next_step = steps[completed] if completed < len(steps) else {}
+                items.append({
+                    "recovery_id": path.stem, "state": journal.get("state"),
+                    "completed_steps": completed, "total_steps": len(steps),
+                    "active_step": active, "next_operation": next_step.get("op", ""),
+                    "error": str(journal.get("error", ""))[:240],
+                    "requires_inspection": active is not None,
+                })
+            except (OSError, ValueError, TypeError):
+                continue
+        return sorted(items, key=lambda item: item["recovery_id"])
+
+    def prepare_resume(self, recovery_id: str, *, retry_interrupted_step: bool = False) -> dict[str, Any]:
+        if not isinstance(recovery_id, str) or not re.fullmatch(r"[a-f0-9]{64}", recovery_id):
+            raise ValueError("Recovery ID अमान्य है।")
+        path = self.recovery_dir / (recovery_id + ".json")
+        journal = json.loads(path.read_text(encoding="utf-8"))
+        steps = journal.get("steps")
+        if not isinstance(steps, list) or not 1 <= len(steps) <= MAX_STEPS:
+            raise ValueError("Recovery journal में workflow plan अमान्य है।")
+        digest = hashlib.sha256(json.dumps(steps, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+        if digest != recovery_id or journal.get("digest") != digest:
+            raise PermissionError("Recovery plan digest mismatch; resume रोक दिया गया।")
+        active = journal.get("active_step")
+        if active is not None:
+            if not retry_interrupted_step:
+                raise PermissionError("बीच में रुके step का परिणाम अनिश्चित है। पहले output जाँचें; partial output हटाने और source सुरक्षित होने की पुष्टि के बाद ही retry चुनें।")
+            step = steps[int(active) - 1]
+            destination = _path(Path(step["destination"]).relative_to(self.home).as_posix(), self.home, exists=False)
+            if destination.exists():
+                raise FileExistsError("Interrupted step का destination अभी मौजूद है। उसे manually inspect करके हटाएँ; automatic overwrite नहीं होगा।")
+            if step["op"] in {"move", "rename"}:
+                source_value = step.get("source", "")
+                if source_value.startswith("@step:"):
+                    raise PermissionError("Chained move/rename interrupted हुआ; manual recovery आवश्यक है।")
+                _path(Path(source_value).relative_to(self.home).as_posix(), self.home, exists=True, directory=False)
+            journal["active_step"] = None
+        completed = int(journal.get("completed_steps", 0))
+        outputs = journal.get("step_outputs", {})
+        for key, value in outputs.items():
+            output = _path(Path(value).relative_to(self.home).as_posix(), self.home, exists=True, directory=False)
+            _verify_output_file(output)
+        approval_id = secrets.token_urlsafe(24)
+        self.pending[approval_id] = (digest, time.monotonic() + 180, steps)
+        self.resume_context[approval_id] = {
+            "journal_path": str(path), "completed_steps": completed,
+            "results": journal.get("results", []), "step_outputs": outputs,
+            "journal": journal,
+        }
+        return {
+            "approval_id": approval_id, "recovery_id": recovery_id,
+            "completed_steps": completed, "remaining_steps": len(steps) - completed,
+            "steps": [f"{i}. {step.get('op')} → {Path(step.get('destination', '')).name}" for i, step in enumerate(steps, 1) if i > completed],
+            "requires_local_approval": True,
+            "warning": "Resume केवल शेष steps चलाएगा; पहले पूरे हुए steps दोबारा execute नहीं होंगे।",
+        }
 
     def search(self, folder: str, query: str, limit: int = 60) -> list[dict[str, str]]:
         root = _path(folder, self.home, exists=True, directory=True)
@@ -583,8 +662,24 @@ class OfficeWorkflow:
             return {"ok": False, "cancelled": True, "completed_steps": 0}
         if hashlib.sha256(json.dumps(steps, ensure_ascii=False, sort_keys=True).encode()).hexdigest() != digest:
             raise PermissionError("Preview बदल गया; execution रोक दी गई।")
-        results = []
-        step_outputs: dict[int, Path] = {}
+        resume = self.resume_context.pop(str(approval_id), None)
+        if resume:
+            journal_path = Path(resume["journal_path"])
+            completed_steps = int(resume["completed_steps"])
+            results = list(resume["results"])
+            step_outputs: dict[int, Path] = {int(k): Path(v) for k, v in resume["step_outputs"].items()}
+            journal = resume["journal"]
+        else:
+            journal_path = self.recovery_dir / (digest + ".json")
+            completed_steps = 0
+            results = []
+            step_outputs: dict[int, Path] = {}
+            journal = {
+                "digest": digest, "steps": steps, "completed_steps": 0,
+                "active_step": None, "step_outputs": {}, "results": [],
+                "state": "running", "error": "",
+            }
+        self._write_recovery(journal_path, journal)
 
         def resolve_execution_source(value: str) -> Path:
             if value.startswith("@step:"):
@@ -597,8 +692,14 @@ class OfficeWorkflow:
             return _path(Path(value).relative_to(self.home).as_posix(), self.home, exists=True, directory=False)
 
         for index, step in enumerate(steps, 1):
+            if index <= completed_steps:
+                continue
             op = step["op"]
             destination = _path(Path(step["destination"]).relative_to(self.home).as_posix(), self.home, exists=False)
+            journal["active_step"] = index
+            journal["state"] = "running"
+            journal["error"] = ""
+            self._write_recovery(journal_path, journal)
             source = resolve_execution_source(step["source"]) if "source" in step else None
             created_output = op not in {"move", "rename"}
             try:
@@ -894,7 +995,14 @@ class OfficeWorkflow:
                     prior_index = int(step["source"].split(":", 1)[1])
                     step_outputs[prior_index] = destination
                 results.append({"step": index, "operation": op, "output": str(destination), "verified": True, "verification": verification})
-            except Exception:
+                completed_steps = index
+                journal.update({
+                    "completed_steps": completed_steps, "active_step": None,
+                    "step_outputs": {str(k): str(v) for k, v in step_outputs.items()},
+                    "results": results, "state": "running", "error": "",
+                })
+                self._write_recovery(journal_path, journal)
+            except Exception as exc:
                 if created_output and destination.exists():
                     try:
                         destination.unlink()
@@ -905,5 +1013,15 @@ class OfficeWorkflow:
                         destination.rename(source)
                     except OSError:
                         pass
+                journal.update({
+                    "completed_steps": completed_steps, "active_step": None,
+                    "step_outputs": {str(k): str(v) for k, v in step_outputs.items()},
+                    "results": results, "state": "interrupted", "error": str(exc)[:500],
+                })
+                self._write_recovery(journal_path, journal)
                 raise
+        try:
+            journal_path.unlink()
+        except OSError:
+            pass
         return {"ok": True, "completed_steps": len(results), "results": results}
