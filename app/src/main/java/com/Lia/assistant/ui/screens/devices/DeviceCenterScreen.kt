@@ -872,6 +872,20 @@ fun DeviceCenterScreen(navController: NavController) {
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
+                    if (workflowStatus == "PAUSED" && workflowResumePreviewSafe) {
+                        NovaButton(
+                            text = "Resume paused workflow",
+                            onClick = {
+                                val sent = DeviceLinkManager.sendIndependentBrainControl(
+                                    peer.id, activeBrainWorkflowId, "RESUME"
+                                )
+                                status = if (sent) "Windows पर paused workflow resume अनुरोध भेजा गया। Local confirmation आवश्यक है।"
+                                    else "Resume request नहीं भेजी गई।"
+                            },
+                            enabled = connected && peer.online && peerTrusted,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     if (workflowStatus == "NEEDS_REVIEW" && workflowReviewStepIds.isEmpty() && workflowResumePreviewSafe) {
                         NovaButton(
                             text = "Continue after review",
