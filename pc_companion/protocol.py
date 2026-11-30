@@ -238,6 +238,16 @@ def validate_remote_action(action):
             address = None
         if address is not None and not address.is_global:
             return None
+        sensitive_query_keys = {
+            "token", "access_token", "refresh_token", "id_token", "api_key", "apikey",
+            "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
+            "authorization", "session", "sessionid", "signature", "sig"
+        }
+        if any(key.casefold() in sensitive_query_keys
+               for key, _value in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)):
+            return None
+        if _contains_secret_text(parsed.query) or _contains_secret_text(parsed.fragment):
+            return None
         clean["url"] = url
     elif kind == "key_press":
         chord = action.get("chord")
