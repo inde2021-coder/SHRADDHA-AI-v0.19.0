@@ -47,9 +47,11 @@ def main() -> int:
         if field in {"phone_number_id", "ig_user_id"} and not re.fullmatch(r"[0-9]{5,40}", value):
             print(f"Invalid {field}; expected a numeric provider ID.")
             return 2
-        if field in {"client_id", "refresh_token", "access_token"} and not value:
-            print(f"{field} is required.")
+        if field in {"client_id", "refresh_token"} and not value:
+            print(f"{field} is required for OAuth refresh.")
             return 2
+        if field == "access_token" and not value:
+            value = ""  # The first API call will obtain a fresh token from the refresh token.
         values[field] = value
 
     for field, value in values.items():
