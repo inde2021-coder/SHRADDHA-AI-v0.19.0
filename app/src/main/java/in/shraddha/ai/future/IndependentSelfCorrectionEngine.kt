@@ -1,4 +1,4 @@
-package \`in\`.shraddha.ai.future
+package `in`.shraddha.ai.future
 
 enum class IndependentReviewStatus { CLEAR, NEEDS_REVISION, BLOCKED }
 
