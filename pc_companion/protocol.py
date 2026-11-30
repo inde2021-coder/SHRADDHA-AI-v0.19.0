@@ -310,7 +310,10 @@ def validate_remote_action(action):
             return None
         try:
             request = json.loads(raw_request)
-            from .browser_workflows import validate_browser_plan
+            try:
+                from .browser_workflows import validate_browser_plan
+            except ImportError:
+                from browser_workflows import validate_browser_plan
             plan = validate_browser_plan(request)
         except (TypeError, ValueError, json.JSONDecodeError, ImportError):
             return None
