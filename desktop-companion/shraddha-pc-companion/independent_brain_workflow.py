@@ -175,6 +175,8 @@ class WindowsBrainWorkflow:
             "pending_approval": [s["id"] for s in entry["steps"]
                 if s["approval"] not in {"AUTO", "BLOCK"} and not s["approved"]],
             "blocked_steps": [s["id"] for s in entry["steps"] if s["approval"] == "BLOCK"],
+            "review_steps": [s["id"] for s in entry["steps"]
+                if s["receipt"] is not None and s["receipt"]["status"] == "NEEDS_REVIEW"],
             "stop_requested": entry["stop_requested"]}
 
     def reconcile_interrupted(self, workflow_id: str, step_id: str, observed_completed: bool,
