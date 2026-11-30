@@ -217,8 +217,11 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher) -> None:
                     if locator.count() != 1:
                         raise ValueError("Exact visible text must resolve to one unique element")
                     locator.click(timeout=10000)
+                    expected = str(step.get("expected_outcome", "")).strip()
+                    confirmed = bool(expected) and page.get_by_text(expected, exact=False).count() > 0
+                    evidence = f"url={page.url[:500]}; target={target}; expected_outcome={expected[:300]}; observed={confirmed}"
                     return AdapterResult("Clicked one exact visible browser text target",
-                                         f"url={page.url[:500]}; target={target}; title={page.title()[:200]}", True)
+                                         evidence, confirmed)
                 value = fields.get("value", "")
                 if len(value) > 4000:
                     raise ValueError("Browser field value exceeds 4000 characters")
@@ -237,8 +240,11 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher) -> None:
                         raise ValueError("Submit button label must resolve to one unique button")
                     button.click(timeout=10000)
                     page.wait_for_load_state("domcontentloaded", timeout=15000)
+                    expected = str(step.get("expected_outcome", "")).strip()
+                    confirmed = bool(expected) and page.get_by_text(expected, exact=False).count() > 0
+                    evidence = f"url={page.url[:500]}; field={target}; submit={submit_text}; expected_outcome={expected[:300]}; observed={confirmed}"
                     return AdapterResult("Submitted one explicitly labelled browser form",
-                                         f"url={page.url[:500]}; field={target}; submit={submit_text}; title={page.title()[:200]}", True)
+                                         evidence, confirmed)
                 return AdapterResult("Filled one exact labelled browser field (not submitted)",
                                      f"url={page.url[:500]}; field={target}; value_length={len(value)}", True)
             finally:
