@@ -6,7 +6,7 @@ import time
 import urllib.parse
 import unicodedata
 
-_ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow", "office_workflow", "website_operator"}
+_ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow", "office_workflow", "office_workflow_resume", "website_operator"}
 _ALLOWED_CHORDS = {"enter", "escape", "tab", "ctrl+c", "ctrl+f", "ctrl+z", "alt+tab", "alt+left", "alt+right", "ctrl+s", "ctrl+a", "ctrl+v", "ctrl+x", "shift+tab"}
 _DEVICE_ID = re.compile(r"^[a-f0-9]{24}$")
 _SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
@@ -103,6 +103,7 @@ def validate_remote_action(action):
         "akkps_module": {"kind", "module"},
         "akkps_workflow": {"kind", "operation", "section", "button", "values", "field", "query", "option", "tool", "record_id"},
         "office_workflow": {"kind", "plan_json"},
+        "office_workflow_resume": {"kind", "recovery_id"},
         "website_operator": {"kind", "request_json"},
     }
     if set(action) - allowed_fields[kind]:
@@ -271,6 +272,11 @@ def validate_remote_action(action):
         if any(any(k in x for k in ("token", "password", "authorization", "secret")) for x in plan for k in x):
             return None
         clean["plan_json"] = json.dumps(plan, ensure_ascii=False, separators=(",", ":"))
+    elif kind == "office_workflow_resume":
+        recovery_id = action.get("recovery_id")
+        if not isinstance(recovery_id, str) or re.fullmatch(r"[a-f0-9]{64}", recovery_id) is None:
+            return None
+        clean["recovery_id"] = recovery_id
     elif kind == "website_operator":
         raw_request = action.get("request_json")
         if not isinstance(raw_request, str) or not 2 <= len(raw_request) <= 10000 or _contains_secret_text(raw_request):
