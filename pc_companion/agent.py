@@ -949,6 +949,8 @@ class PcCompanionApp:
         """Send one step and wait for its authenticated result before continuing."""
         import secrets
         peer_id = plan_state["peer_id"]
+        if plan_state.get("cancelled") or plan_state.get("paused") or plan_state.get("pause_requested"):
+            return
         index = plan_state["next_index"]
         action = plan_state["actions"][index]
         action_id = secrets.token_urlsafe(18).replace("-", "_")
