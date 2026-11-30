@@ -276,10 +276,11 @@ object WindowsBrainPlanCompiler {
             val createsChart = lower.contains("chart") || lower.contains("graph") || lower.contains("चार्ट")
             val writesValues = lower.contains("write") || lower.contains("update") ||
                 lower.contains("formula") || lower.contains("लिखो")
+            val effectiveSheet = sheet ?: if (createsWorkbook) "Sheet1" else null
             if (createsWorkbook || createsChart || writesValues) {
                 val steps = mutableListOf<Draft>()
                 if (createsWorkbook) {
-                    val sheetName = sheet ?: "Sheet1"
+                    val sheetName = effectiveSheet ?: "Sheet1"
                     steps += Draft("office.excel.create_workbook", "path=$path\\nsheet=$sheetName", "New Excel workbook saved and SHA-256 returned.")
                 }
                 if (writesValues) {
@@ -288,7 +289,7 @@ object WindowsBrainPlanCompiler {
                     steps += Draft("office.excel.write", "path=$path\\nsheet=$sheet\\nrange=$range\\nvalues:\\n$values", "Excel cell/formula update saved and workbook digest returned.")
                 }
                 if (createsChart) {
-                    if (sheet == null || range == null || (createsWorkbook && !writesValues)) return null
+                    if (effectiveSheet == null || range == null || (createsWorkbook && !writesValues)) return null
                     val chartType = field(text, "chart_type") ?: "column"
                     val title = field(text, "title") ?: "Shraddha AI chart"
                     steps += Draft("office.excel.create_chart", "path=$path\\nsheet=$sheet\\nrange=$range\\nchart_type=$chartType\\ntitle=$title", "Excel chart saved and workbook digest returned.")
