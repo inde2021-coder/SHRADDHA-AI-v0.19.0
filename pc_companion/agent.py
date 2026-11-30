@@ -1725,10 +1725,17 @@ class PcCompanionApp:
 
     def _approve_and_execute_akkps_remote(self, action, peer_id, action_id, action_kind, approval_summary):
         """Require a fresh local confirmation before opening a paired-device workflow."""
+        approval_detail = (
+            "\\n\\nOpen the local Office recovery list? It shows validated recovery metadata only. "
+            "No document contents are sent and no workflow step will run. Selecting a run creates a preview; "
+            "continuation still requires a separate Windows approval."
+            if action_kind == "office_workflow_recoveries" else
+            "\\n\\nApprove loading this exact request into the local workflow window? "
+            "A second approval is required before any file/provider change."
+        )
         approved = messagebox.askyesno(
             "Shraddha AI • Review Android request",
-            approval_summary + "\\n\\nApprove loading this exact request into the local workflow window? "
-            "A second approval is required before any file/provider change.",
+            approval_summary + approval_detail,
             parent=self.root
         )
         if not approved:
