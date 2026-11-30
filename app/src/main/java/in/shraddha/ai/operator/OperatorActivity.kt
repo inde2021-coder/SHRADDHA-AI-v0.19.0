@@ -665,6 +665,9 @@ class OperatorActivity : Activity() {
         planUniversalCommand(command, snapshot)
     }
 
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
     /**
      * Reuse an exact app-scoped trained workflow without cloud planning. Missing values are
      * requested from the user instead of guessed. Returns true when this command was handled.
