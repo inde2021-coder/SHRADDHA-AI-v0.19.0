@@ -115,7 +115,7 @@ def read_active_window_ocr(pyautogui):
 
 
 def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=None,
-                   text_clicker=None, ocr_reader=None, akkps_handler=None, browser_handler=None):
+                   text_clicker=None, ocr_reader=None, akkps_handler=None, browser_handler=None, workspace_handler=None):
     kind = action["kind"]
     try:
         # Every remote action that can alter the focused desktop must fail closed
@@ -172,6 +172,10 @@ def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=N
         if kind == "ocr":
             message = ocr_reader() if ocr_reader else read_active_window_ocr(pyautogui)
             return True, str(message)[:12000]
+        if kind in {"workspace_list", "workspace_read", "workspace_create"}:
+            if not workspace_handler:
+                return False, "Windows workspace is unavailable."
+            return True, str(workspace_handler(kind, action))[:12000]
         if kind == "browser_workspace":
             if not browser_handler:
                 return False, "General browser workspace is unavailable."
