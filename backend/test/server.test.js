@@ -1012,6 +1012,56 @@ test('paired-PC translation requests and replies require a matching pending requ
   }
 });
 
+test('workflow sync checkpoints require a matching one-time encrypted acknowledgement', async () => {
+  const ownerResponse = await fetch(`${baseUrl}/api/device/session`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ deviceName: 'Workflow Sync Sender' })
+  });
+  const owner = await ownerResponse.json();
+  const memberResponse = await fetch(`${baseUrl}/api/device/join`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ deviceName: 'Workflow Sync Receiver', pairingCode: owner.pairingCode })
+  });
+  const member = await memberResponse.json();
+  const wsBase = baseUrl.replace(/^http/, 'ws');
+  const connect = pair => new WebSocket(`${wsBase}/ws?sessionId=${encodeURIComponent(pair.sessionId)}&deviceId=${encodeURIComponent(pair.deviceId)}`, {
+    headers: { authorization: `Bearer ${pair.deviceToken}` }
+  });
+  const sender = connect(owner), receiver = connect(member);
+  try {
+    await Promise.all([waitForWebSocketOpen(sender), waitForWebSocketOpen(receiver)]);
+    const requestId = 'workflow_sync_message_12345';
+    const nonce = Buffer.alloc(12, 31).toString('base64');
+    const ciphertext = Buffer.from('opaque encrypted workflow payload').toString('base64');
+    const checkpointPromise = nextWsMessage(receiver, data => {
+      try { const msg = JSON.parse(data.toString()); return msg.type === 'e2e_message' && msg.messageKind === 'workflow_sync'; } catch { return false; }
+    });
+    sender.send(JSON.stringify({ type: 'e2e_message', targetDeviceId: member.deviceId, messageKind: 'workflow_sync',
+      requestId, nonce, ciphertext }));
+    const [checkpoint] = await checkpointPromise;
+    assert.equal(JSON.parse(checkpoint.toString()).requestId, requestId);
+    const ackPromise = nextWsMessage(sender, data => {
+      try { const msg = JSON.parse(data.toString()); return msg.type === 'e2e_message' && msg.messageKind === 'workflow_sync_ack'; } catch { return false; }
+    });
+    receiver.send(JSON.stringify({ type: 'e2e_message', targetDeviceId: owner.deviceId, messageKind: 'workflow_sync_ack',
+      requestId, nonce, ciphertext }));
+    const [ack] = await ackPromise;
+    assert.equal(JSON.parse(ack.toString()).requestId, requestId);
+    let duplicateAckForwarded = false;
+    const onDuplicate = data => {
+      try { if (JSON.parse(data.toString()).messageKind === 'workflow_sync_ack') duplicateAckForwarded = true; } catch {}
+    };
+    sender.on('message', onDuplicate);
+    receiver.send(JSON.stringify({ type: 'e2e_message', targetDeviceId: owner.deviceId, messageKind: 'workflow_sync_ack',
+      requestId, nonce, ciphertext }));
+    await new Promise(resolve => setTimeout(resolve, 150));
+    sender.off('message', onDuplicate);
+    assert.equal(duplicateAckForwarded, false, 'an acknowledgement may be consumed only once');
+  } finally {
+    await Promise.all([closeWebSocket(sender), closeWebSocket(receiver)]);
+  }
+});
+
 test('task handoffs and responses are relayed only as E2E ciphertext', async () => {
   const ownerResponse = await fetch(`${baseUrl}/api/device/session`, {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.211' },
