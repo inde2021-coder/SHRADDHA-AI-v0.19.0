@@ -1565,6 +1565,9 @@ async def run_once(args) -> None:
                             snapshot = workflow.submit(envelope)
                             workflow_snapshot = snapshot
                             workflow_status = str(snapshot.get("status", "UNKNOWN"))
+                            if workflow_status == "DUPLICATE_BLOCKED":
+                                workflow_id = ""
+                                workflow_note = "Duplicate external action blocked by the Windows DPAPI journal; no action was executed."
                             if workflow_status == "PLANNED":
                                 start_ok = await asyncio.to_thread(
                                     confirm, "Independent Brain plan received. Start its guarded workflow journal? No action executes from this confirmation."
