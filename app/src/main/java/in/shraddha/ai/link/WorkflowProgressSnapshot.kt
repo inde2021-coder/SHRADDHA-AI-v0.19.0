@@ -33,7 +33,7 @@ data class WorkflowProgressSnapshot(
                 if (outputs != null) for (i in 0 until minOf(outputs.length(), 8)) {
                     val item = outputs.optJSONObject(i) ?: continue
                     val rawName = item.optString("file_name", item.optString("fileName"))
-                    val name = rawName.replace("\\\\", "/").substringAfterLast('/').take(120)
+                    val name = rawName.replace("\\", "/").substringAfterLast('/').take(120)
                     if (name.isNotBlank()) add(name)
                 }
             }
