@@ -37,6 +37,30 @@ class EncryptedIndependentBrainStore(context: Context) : TaskJournal, StepApprov
         store.putAll(values).getOrThrow()
     }
 
+    /** Fail-closed process recovery: interrupted RUNNING tasks become NEEDS_REVIEW, never replayed. */
+    @Synchronized
+    fun recoverAfterProcessRestart(): Result<Int> = runCatching {
+        val records = store.getAllWithPrefixes(setOf("indbrain_journal_")).getOrThrow()
+        val updates = linkedMapOf<String, String>()
+        val interrupted = mutableListOf<String>()
+        records.forEach { (key, raw) ->
+            val entry = decodeEntry(raw)
+            if (entry.status == TaskStatus.RUNNING) {
+                val recovered = entry.copy(
+                    status = TaskStatus.NEEDS_REVIEW,
+                    updatedAtEpochMs = System.currentTimeMillis()
+                )
+                updates[key] = encodeEntry(recovered)
+                interrupted += entry.plan.id
+            }
+        }
+        if (updates.isNotEmpty()) store.putAll(updates).getOrThrow()
+        interrupted.forEach { id ->
+            check(store.remove(approvalKey(id))) { "Could not revoke interrupted workflow approval." }
+        }
+        interrupted.size
+    }
+
     override fun isApproved(planId: String, stepId: String): Boolean =
         runCatching { readApprovals(planId).contains(stepId) }.getOrDefault(false)
 
