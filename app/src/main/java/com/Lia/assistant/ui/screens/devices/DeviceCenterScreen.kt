@@ -53,6 +53,10 @@ import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import `in`.shraddha.ai.link.DeviceLinkManager
+import `in`.shraddha.ai.operator.CommandExecutionJournal
+import `in`.shraddha.ai.operator.CommandExecutionJournalStartup
+import `in`.shraddha.ai.operator.CommandStepState
+import `in`.shraddha.ai.operator.CommandTaskStep
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -103,6 +107,7 @@ fun DeviceCenterScreen(navController: NavController) {
     var taskSteps by remember { mutableStateOf("") }
     var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
     val scope = rememberCoroutineScope()
+    val pcCommandJournal = remember(context) { CommandExecutionJournal(context.applicationContext) }
     var pcWorkflowActive by remember { mutableStateOf(false) }
     var pcWorkflowPaused by remember { mutableStateOf(false) }
     var pcWorkflowCancelled by remember { mutableStateOf(false) }
@@ -425,6 +430,26 @@ fun DeviceCenterScreen(navController: NavController) {
                         text = if (busy) "Workflow चल रहा है…" else "Send command",
                         onClick = {
                             PcCommandInterpreter.parsePlan(commandText).onSuccess { actions ->
+                                if (!CommandExecutionJournalStartup.isReady()) {
+                                    status = "Secure command journal अभी तैयार नहीं है। कोई PC action नहीं भेजा गया।"
+                                    return@onSuccess
+                                }
+                                val plan = runCatching {
+                                    pcCommandJournal.createPlanIfNew(
+                                        commandText,
+                                        actions.mapIndexed { index, action ->
+                                            CommandTaskStep(
+                                                id = "pc_step_$index",
+                                                capability = "windows_companion",
+                                                action = action.optString("kind")
+                                            )
+                                        }
+                                    )
+                                }.getOrNull()
+                                if (plan == null) {
+                                    status = "यह command हाल में चल चुका है या पिछला side effect unresolved है। पहले PC की स्थिति जाँचें; duplicate action नहीं भेजा गया।"
+                                    return@onSuccess
+                                }
                                 busy = true
                                 pcWorkflowActive = true
                                 pcWorkflowPaused = false
@@ -441,17 +466,37 @@ fun DeviceCenterScreen(navController: NavController) {
                                             stopped = true
                                             break
                                         }
+                                        val stepId = "pc_step_$index"
+                                        val claimed = withContext(Dispatchers.IO) {
+                                            pcCommandJournal.markRunning(plan.id, stepId) != null
+                                        }
+                                        if (!claimed) {
+                                            status = "Step ${index + 1} का durable claim नहीं बना। कोई action dispatch नहीं किया गया।"
+                                            stopped = true
+                                            break
+                                        }
                                         pcWorkflowProgress = "${index + 1}/${actions.size}"
                                         status = "PC workflow step ${index + 1}/${actions.size}: PC की local approval और authenticated result की प्रतीक्षा…"
                                         val result = withContext(Dispatchers.IO) {
                                             DeviceLinkManager.sendActionAndAwaitResult(targetPeer, action, 45_000)
                                         }
                                         if (result == null) {
+                                            withContext(Dispatchers.IO) {
+                                                pcCommandJournal.finish(plan.id, stepId, CommandStepState.UNCERTAIN, "result_unknown")
+                                            }
                                             status = "Step ${index + 1} का result नहीं मिला। स्थिति अनिश्चित है; अगला step नहीं भेजा गया।"
                                             stopped = true
                                             break
                                         }
                                         if (!result.ok) {
+                                            val uncertain = result.outcome in setOf("REVIEW_REQUIRED", "UNCERTAIN_TIMEOUT")
+                                            withContext(Dispatchers.IO) {
+                                                pcCommandJournal.finish(
+                                                    plan.id, stepId,
+                                                    if (uncertain) CommandStepState.UNCERTAIN else CommandStepState.FAILED,
+                                                    if (uncertain) "result_unverified" else "action_failed"
+                                                )
+                                            }
                                             status = when (result.outcome) {
                                                 "REVIEW_REQUIRED" -> "Step ${index + 1} पर PC evidence मिला, लेकिन Android independent verification उपलब्ध नहीं है। REVIEW REQUIRED; workflow रोक दिया।"
                                                 "UNCERTAIN_TIMEOUT" -> "Step ${index + 1} का outcome unknown है। Target PC जाँचें; workflow रोक दिया और retry नहीं किया।"
@@ -460,8 +505,19 @@ fun DeviceCenterScreen(navController: NavController) {
                                             stopped = true
                                             break
                                         }
+                                        val saved = withContext(Dispatchers.IO) {
+                                            pcCommandJournal.finish(plan.id, stepId, CommandStepState.SUCCEEDED, "authenticated_pc_result") != null
+                                        }
+                                        if (!saved) {
+                                            status = "Step ${index + 1} का result आया, लेकिन journal में सुरक्षित नहीं हुआ। आगे का step नहीं भेजा गया।"
+                                            stopped = true
+                                            break
+                                        }
                                         completed++
                                         status = "Step ${completed}/${actions.size}: authenticated PC result received — ${result.result.take(220)}"
+                                    }
+                                    if (stopped || pcWorkflowCancelled) {
+                                        withContext(Dispatchers.IO) { pcCommandJournal.cancelPending(plan.id) }
                                     }
                                     if (!stopped && completed == actions.size) {
                                         status = "PC workflow के सभी ${actions.size} steps के authenticated results मिल गए। यह companion report है, independent visual verification नहीं।"
