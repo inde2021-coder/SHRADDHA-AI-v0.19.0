@@ -14,6 +14,34 @@ except ImportError:
 TEXT_EXTENSIONS = {".txt", ".md", ".csv", ".json", ".log", ".ini"}
 MAX_READ_BYTES = 256_000
 MAX_WRITE_BYTES = 128_000
+_SENSITIVE_PATH = re.compile(
+    r"(?i)(password|passwd|secret|token|credential|api[_ -]?key|private[_ -]?key|"
+    r"id_rsa|keystore|\.env|bank|upi|recovery[_ -]?phrase)"
+)
+_SENSITIVE_LINE = re.compile(
+    r"(?i)(password|passwd|passcode|otp|one[- ]time|secret|credential|api[_ -]?key|"
+    r"access[_ -]?token|refresh[_ -]?token|private key|authorization|bearer\\s+|"
+    r"aws_access_key|client_secret|recovery phrase|पासवर्ड|ओटीपी|गुप्त कुंजी|यूपीआई)"
+)
+_TOKEN_VALUE = re.compile(
+    r"(?i)\\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
+    r"sk_(?:live|test)_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{16,})\\b"
+)
+
+
+def _ensure_non_sensitive_path(path):
+    if _SENSITIVE_PATH.search(path.name):
+        raise ValueError("Credential and secret-named files cannot be read or created remotely.")
+
+
+def _redact_document_text(raw):
+    safe_lines = []
+    for line in str(raw).splitlines():
+        if _SENSITIVE_LINE.search(line) or _TOKEN_VALUE.search(line):
+            safe_lines.append("[sensitive document line omitted]")
+        else:
+            safe_lines.append(line[:4000])
+    return "\\n".join(safe_lines)[:MAX_READ_BYTES]
 
 
 def _roots(home=None):
@@ -87,16 +115,18 @@ def list_workspace(relative_folder="", home=None, limit=100):
 
 def read_text_document(relative_path, home=None):
     path = _resolve(relative_path, home)
+    _ensure_non_sensitive_path(path)
     if not path.is_file() or path.suffix.casefold() not in TEXT_EXTENSIONS:
         raise ValueError("Only TXT, Markdown, CSV, JSON, LOG and INI documents can be read.")
     if path.stat().st_size > MAX_READ_BYTES:
         raise ValueError("Document exceeds the 256 KB reading limit.")
     raw = path.read_text(encoding="utf-8-sig", errors="replace")
-    return raw[:MAX_READ_BYTES]
+    return _redact_document_text(raw)
 
 
 def create_text_document(relative_path, content, home=None):
     path = _resolve(relative_path, home, must_exist=False)
+    _ensure_non_sensitive_path(path)
     if path.suffix.casefold() not in TEXT_EXTENSIONS:
         raise ValueError("Only TXT, Markdown, CSV, JSON, LOG and INI files can be created.")
     if not isinstance(content, str) or len(content.encode("utf-8")) > MAX_WRITE_BYTES:
