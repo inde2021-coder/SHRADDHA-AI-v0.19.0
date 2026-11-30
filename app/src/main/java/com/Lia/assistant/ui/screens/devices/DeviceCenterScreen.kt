@@ -197,6 +197,7 @@ fun DeviceCenterScreen(navController: NavController) {
                             val next = runCatching { WorkflowProgressSnapshot.fromEnvelope(envelope) }.getOrNull()
                             if (next != null && next.supersedes(workflowProgress)) {
                                 workflowProgress = next
+                                WorkflowProgressSnapshot.save(context, next)
                                 status = "Windows workflow update saved • ${next.completedSteps}/${next.totalSteps} steps • ${next.status}"
                             }
                         }

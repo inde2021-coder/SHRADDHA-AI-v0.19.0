@@ -216,7 +216,8 @@ def read_document(path: Path) -> dict[str, Any]:
 class OfficeWorkflow:
     """Validate a complete plan, then execute once after a local confirmation."""
 
-    def __init__(self, home: str | Path | None = None):
+    def __init__(self, home: str | Path | None = None, *, progress_callback=None):
+        self.progress_callback = progress_callback if callable(progress_callback) else None
         self.home = Path(home or Path.home()).resolve()
         self.pending: dict[str, tuple[str, float, list[dict[str, Any]]]] = {}
         self.resume_context: dict[str, dict[str, Any]] = {}
@@ -707,6 +708,7 @@ class OfficeWorkflow:
                 "requires_local_approval": True, "warning": "Preview only. Content edits create new files; move/rename relocates the original."}
 
     def execute_approved(self, approval_id: str, *, approved: bool, progress_callback=None) -> dict[str, Any]:
+        progress_callback = progress_callback or self.progress_callback
         pending = self.pending.pop(str(approval_id), None)
         if not pending:
             raise PermissionError("Approval अमान्य, expired या पहले इस्तेमाल हो चुका है।")
