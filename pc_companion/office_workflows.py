@@ -292,6 +292,7 @@ class OfficeWorkflow:
                     raise PermissionError("Chained move/rename interrupted हुआ; manual recovery आवश्यक है।")
                 _path(Path(source_value).relative_to(self.home).as_posix(), self.home, exists=True, directory=False)
             journal["active_step"] = None
+            active = None
         completed = int(journal.get("completed_steps", 0))
         outputs = journal.get("step_outputs", {})
         for key, value in outputs.items():
