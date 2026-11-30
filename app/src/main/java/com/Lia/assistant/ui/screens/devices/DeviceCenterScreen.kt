@@ -251,6 +251,11 @@ fun DeviceCenterScreen(navController: NavController) {
                             workflowReviewStepIds = snapshot.optJSONArray("review_steps")?.let { array ->
                                 (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf(String::isNotBlank) }
                             } ?: emptyList()
+                            val results = snapshot.optJSONArray("step_results")
+                            val last = results?.optJSONObject((results.length() - 1).coerceAtLeast(0))
+                            workflowLastResult = last?.let {
+                                (it.optString("status") + " • " + it.optString("summary") + " • " + it.optString("evidence")).take(700)
+                            }.orEmpty()
                             workflowProgress = "Windows: $workflowStatus • ready step: ${ready.ifBlank { "none" }} • pending approvals: ${workflowPendingApprovalIds.size} • recovery steps: ${workflowReviewStepIds.size}"
                             val workflowId = activeBrainWorkflowId
                             val workflowPeerId = message.optString("fromDeviceId").ifBlank { activeBrainWorkflowPeerId }
