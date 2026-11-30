@@ -31,7 +31,7 @@ object UnifiedCommandIntentRouter {
     private val domainTerms = linkedMapOf(
         UnifiedCommandDomain.AKKPS to listOf("akkps", "farmer", "किसान", "खेत", "plot", "awd"),
         UnifiedCommandDomain.WHATSAPP to listOf("whatsapp", "व्हाट्सएप", "व्हाट्सऐप"),
-        UnifiedCommandDomain.EMAIL to listOf("email", "e-mail", "mail", "ईमेल"),
+        UnifiedCommandDomain.EMAIL to listOf("email", "e-mail", "mail", "gmail", "outlook", "जीमेल", "आउटलुक", "ईमेल"),
         UnifiedCommandDomain.PHONE to listOf("phone", "फोन", "call", "कॉल", "sms", "सms", "संदेश"),
         UnifiedCommandDomain.PC to listOf("pc", "computer", "laptop", "windows", "कंप्यूटर", "लैपटॉप"),
         UnifiedCommandDomain.FILES to listOf("file", "folder", "document", "फ़ाइल", "फाइल", "फोल्डर", "दस्तावेज"),
@@ -70,7 +70,7 @@ object UnifiedCommandIntentRouter {
         // Instagram and Telegram are both social apps but are different destinations).
         val namedServices = listOf(
             listOf("whatsapp", "व्हाट्सएप", "व्हाट्सऐप"),
-            listOf("email", "e-mail", "mail", "ईमेल"),
+            listOf("email", "e-mail", "mail", "gmail", "outlook", "जीमेल", "आउटलुक", "ईमेल"),
             listOf("instagram", "इंस्टाग्राम"),
             listOf("facebook", "फेसबुक"),
             listOf("youtube"),
