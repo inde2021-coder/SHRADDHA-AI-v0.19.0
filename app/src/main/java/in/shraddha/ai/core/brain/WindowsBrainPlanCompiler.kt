@@ -90,19 +90,27 @@ object WindowsBrainPlanCompiler {
 
     private fun compileInstagram(text: String): List<Draft>? {
         val lower = text.lowercase(Locale.ROOT)
+        val drafts = mutableListOf<Draft>()
+        if (lower.contains("like") || lower.contains("लाइक")) {
+            val url = field(text, "post_url") ?: field(text, "url") ?:
+                Regex("https://(?:www\\.)?instagram\\.com/(?:p|reel)/[A-Za-z0-9_-]+/?", RegexOption.IGNORE_CASE).find(text)?.value
+                ?: return null
+            drafts += Draft("instagram.like_post", "url=$url",
+                "Instagram Like state verified in the authenticated UI; already-liked posts are not toggled.")
+        }
         if (lower.contains("comment") || lower.contains("कमेंट")) {
             val media = field(text, "media_id") ?: Regex("(?:media[_ ]?id|मीडिया आईडी)[:= ]+([0-9]{5,40})", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)
             val comment = afterMarker(text, listOf("text:", "text=", "comment:", "comment=", "कमेंट:")) ?: field(text, "text")
             if (media == null || comment.isNullOrBlank()) return null
-            return listOf(Draft("instagram.comment_on_media", "media_id=$media\ntext=$comment", "Instagram comment ID returned by Graph API."))
+            drafts += Draft("instagram.comment_on_media", "media_id=$media\\ntext=$comment", "Instagram comment ID returned by Graph API.")
         }
         if (lower.contains("publish") || lower.contains("post") || lower.contains("share") || lower.contains("पोस्ट")) {
             val url = field(text, "image_url") ?: return null
             val caption = field(text, "caption") ?: ""
             val type = if (lower.contains("story") || lower.contains("स्टोरी")) "STORIES" else "FEED"
-            return listOf(Draft("instagram.publish_image", "image_url=$url\ncaption=$caption\nmedia_type=$type", "Instagram published media ID returned by Graph API."))
+            drafts += Draft("instagram.publish_image", "image_url=$url\\ncaption=$caption\\nmedia_type=$type", "Instagram published media ID returned by Graph API.")
         }
-        return null
+        return drafts.takeIf { it.isNotEmpty() }
     }
 
     private fun compileEmail(text: String): List<Draft>? {
