@@ -26,9 +26,17 @@ object ApiKeyStore {
     private fun getPrefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
-    private fun keystoreKey(): SecretKey {
+    internal fun requireFreshKeyAllowed(hasCiphertext: Boolean, hasIv: Boolean) {
+        require(!hasCiphertext && !hasIv) {
+            "Gemini API-key encryption key is missing; refusing to replace existing encrypted key data."
+        }
+    }
+
+    private fun keystoreKey(context: Context): SecretKey {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val prefs = getPrefs(context)
+        requireFreshKeyAllowed(prefs.contains(ENCRYPTED_KEY), prefs.contains(IV_KEY))
 
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         generator.init(
@@ -123,7 +131,7 @@ object ApiKeyStore {
         val clear = trimmed.toByteArray(Charsets.UTF_8)
         try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, keystoreKey())
+            cipher.init(Cipher.ENCRYPT_MODE, keystoreKey(context))
             val encrypted = cipher.doFinal(clear)
             val iv = cipher.iv
             try {
