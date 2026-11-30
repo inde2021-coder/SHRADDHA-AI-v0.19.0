@@ -225,6 +225,29 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
         return AdapterResult("Opened HTTPS page in the default browser",
                              f"host={urlparse(url).hostname}; browser_open_request=accepted", True)
 
+    def browser_login_setup(step: Mapping[str, object]) -> AdapterResult:
+        fields = _fields(str(step.get("instruction", "")))
+        url = validated_url(fields)
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError as exc:
+            raise CapabilityNotConfigured("Install browser automation pack: py -m pip install -r requirements-browser.txt") from exc
+        local_root = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
+        profile = local_root / "ShraddhaAI" / "BrowserProfile"
+        profile.mkdir(parents=True, exist_ok=True)
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch_persistent_context(
+                user_data_dir=str(profile), headless=False, channel="msedge"
+            )
+            try:
+                page = browser.pages[0] if browser.pages else browser.new_page()
+                page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                input("Complete sign-in/MFA manually in the opened Edge window. Shraddha will not read credentials. Press Enter here when finished: ")
+            finally:
+                browser.close()
+        return AdapterResult("Manual sign-in session closed; browser profile cookies persisted",
+                             f"host={urlparse(url).hostname}; profile={profile}; no credentials were read by Shraddha", True)
+
     def browser_action(step: Mapping[str, object], operation: str) -> AdapterResult:
         fields = _fields(str(step.get("instruction", "")))
         url = validated_url(fields)
@@ -356,6 +379,7 @@ def register_browser_adapter(dispatcher: WindowsCapabilityDispatcher, file_root:
                 browser.close()
 
     dispatcher.register("browser.open_url", open_url)
+    dispatcher.register("browser.login_setup", browser_login_setup)
     dispatcher.register("browser.read_page", lambda step: browser_action(step, "read"))
     dispatcher.register("browser.click_text", lambda step: browser_action(step, "click"))
     dispatcher.register("browser.submit_form", lambda step: browser_action(step, "submit"))
