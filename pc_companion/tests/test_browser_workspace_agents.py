@@ -90,6 +90,16 @@ class BrowserFieldFillTests(unittest.TestCase):
         self.assertIn("Verified field", result)
         self.assertEqual(window.page.field.value, "Release notes")
 
+    def test_declined_field_confirmation_is_not_reported_as_success(self):
+        window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
+        field = self.FakeField()
+        window.page = self.FakePage(field)
+        window._show = lambda _value: None
+        with patch("pc_companion.general_browser_ui.messagebox.askyesno", return_value=False):
+            with self.assertRaisesRegex(RuntimeError, "cancelled"):
+                window.fill_exact_text_field("Title", "Release notes")
+        self.assertEqual(field.value, "")
+
     def test_field_fill_reports_unverified_when_readback_differs(self):
         window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
         window.page = self.FakePage(self.FakeField(mismatch=True))
