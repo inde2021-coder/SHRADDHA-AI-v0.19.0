@@ -12,6 +12,7 @@ import queue
 import ssl
 import threading
 import time
+import uuid
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -128,6 +129,7 @@ class PcCompanionApp:
         self.config = self._load_config()
         saved_workflow_receipts = self.config.get("workflowSyncReceipts", {})
         self.workflow_sync_receipts = dict(saved_workflow_receipts) if isinstance(saved_workflow_receipts, dict) else {}
+        self.pending_workflow_sync = {}
         now_epoch = time.time()
         for item in self.config.get("remoteActionReceipts", []):
             try:
@@ -849,6 +851,36 @@ class PcCompanionApp:
                                         "Office result acknowledgement received; no matching pending result remained.")
                 except Exception as exc:
                     self.status_var.set("Office result acknowledgement rejected: " + str(exc)[:120])
+                return
+            if message_kind == "workflow_sync_ack":
+                request_id = str(msg.get("requestId", ""))
+                if not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", request_id):
+                    self.status_var.set("Blocked malformed workflow sync acknowledgement ID.")
+                    return
+                with self.e2e_lock:
+                    state = self.peer_keys.get(peer_id)
+                    key = bytes(state["key"]) if state and state["local_confirmed"] and state["remote_confirmed"] else None
+                if key is None:
+                    self.status_var.set("Blocked workflow sync acknowledgement from an unverified peer.")
+                    return
+                try:
+                    aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|workflow_sync_ack|{request_id}".encode("utf-8")
+                    plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
+                    acknowledgement = json.loads(plain.decode("utf-8"))
+                    if not isinstance(acknowledgement, dict) or acknowledgement.get("received") is not True:
+                        raise ValueError("Workflow sync acknowledgement payload is invalid.")
+                    pending_key = (peer_id, request_id)
+                    pending = self.pending_workflow_sync.get(pending_key)
+                    if not isinstance(pending, dict) or (
+                        pending.get("runId") != acknowledgement.get("runId") or
+                        pending.get("workflowId") != acknowledgement.get("workflowId") or
+                        pending.get("revision") != acknowledgement.get("revision")
+                    ):
+                        raise ValueError("Workflow sync acknowledgement does not match a pending checkpoint.")
+                    self.pending_workflow_sync.pop(pending_key, None)
+                    self.status_var.set("Android received the live Windows workflow checkpoint.")
+                except Exception as exc:
+                    self.status_var.set("Workflow sync acknowledgement rejected: " + str(exc)[:120])
                 return
             if message_kind == "workflow_sync":
                 request_id = str(msg.get("requestId", ""))
@@ -1584,6 +1616,42 @@ class PcCompanionApp:
         if action_kind:
             envelope["actionKind"] = action_kind
         return self._send_json(envelope)
+
+    def _send_workflow_progress(self, peer_id, event, snapshot):
+        """Send one content-free, encrypted Windows workflow checkpoint to Android."""
+        try:
+            if not isinstance(snapshot, dict):
+                return False
+            run_id = str(snapshot.get("run_id", ""))
+            revision = snapshot.get("revision")
+            if not isinstance(revision, int) or isinstance(revision, bool):
+                return False
+            envelope = WorkflowSyncEnvelope.create(
+                run_id=run_id,
+                workflow_id="office-run",
+                revision=revision,
+                event=WorkflowSyncEvent(str(event)),
+                payload=safe_progress_snapshot(snapshot),
+                now_millis=int(time.time() * 1000),
+            )
+            now = int(time.time() * 1000)
+            for key, value in list(self.pending_workflow_sync.items()):
+                if now - int(value.get("createdAtMillis", now)) > 10 * 60 * 1000:
+                    self.pending_workflow_sync.pop(key, None)
+            if len(self.pending_workflow_sync) >= 128:
+                return False
+            pending_key = (peer_id, envelope.message_id)
+            self.pending_workflow_sync[pending_key] = {
+                "runId": envelope.run_id, "workflowId": envelope.workflow_id,
+                "revision": envelope.revision, "createdAtMillis": now,
+            }
+            sent = self._send_e2e_message(peer_id, "workflow_sync", envelope.to_dict(), envelope.message_id)
+            if not sent:
+                self.pending_workflow_sync.pop(pending_key, None)
+            return sent
+        except Exception as exc:
+            self.events.put(("status", "Live workflow progress could not be sent: " + str(exc)[:120]))
+            return False
 
     def _retry_office_result_outbox(self):
         if self.stop_event.is_set():
