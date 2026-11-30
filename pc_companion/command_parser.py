@@ -184,7 +184,9 @@ def parse_android_command(raw):
     if not match:
         match = re.match(r"^(downloads|documents|desktop|डाउनलोड्स|डाउनलोड|डॉक्यूमेंट्स|दस्तावेज़|डेस्कटॉप) (?:दिखाओ|की फाइलें दिखाओ|की files दिखाओ)$", command, re.I)
     if match:
-        folder_name = match.group(1).casefold()\n        folder = "Downloads" if folder_name in {"downloads", "डाउनलोड्स", "डाउनलोड"} else "Documents" if folder_name in {"documents", "डॉक्यूमेंट्स", "दस्तावेज़"} else "Desktop"\n        return {"kind": "list_folder", "folder": folder}
+        folder_name = match.group(1).casefold()
+        folder = "Downloads" if folder_name in {"downloads", "डाउनलोड्स", "डाउनलोड"} else "Documents" if folder_name in {"documents", "डॉक्यूमेंट्स", "दस्तावेज़"} else "Desktop"
+        return {"kind": "list_folder", "folder": folder}
     match = re.match(r"^(?:open|launch|खोलो|खोल|चालू करो|शुरू करो)\s+(.+)$", command, re.I)
     if not match:
         match = re.match(r"^(.+?)\s+(?:खोलो|खोल दें|खोल दो|चालू करो)$", command, re.I)
