@@ -74,7 +74,7 @@ class RemoteWorkflowJournal:
         if (not isinstance(workflow_id, str) or
                 re.fullmatch(r"[A-Za-z0-9_-]{12,64}", workflow_id) is None):
             raise ValueError("Invalid workflow journal ID.")
-        if state not in {"running", "paused", "cancelled", "completed", "uncertain"}:
+        if state not in {"running", "paused", "cancelled", "completed", "interrupted", "uncertain"}:
             raise ValueError("Invalid workflow journal state.")
         if (not isinstance(peer_id, str) or not peer_id or len(peer_id) > 100 or
                 type(next_index) is not int or type(total) is not int or
