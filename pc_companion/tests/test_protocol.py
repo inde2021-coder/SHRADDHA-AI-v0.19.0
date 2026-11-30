@@ -64,6 +64,9 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsNone(validate_remote_action({"kind": "type", "text": "x" * 2001}))
         self.assertIsNone(validate_remote_action({"kind": "click_text", "text": "x" * 121}))
 
+    def test_type_allows_ordinary_words_containing_secret_fragments(self):
+        self.assertIsNotNone(validate_remote_action({"kind": "type", "text": "Shopping list and shipping update"}))
+
     def test_type_rejects_password_otp_pin_and_cvv_content(self):
         for text in (
             "Password: example123",
