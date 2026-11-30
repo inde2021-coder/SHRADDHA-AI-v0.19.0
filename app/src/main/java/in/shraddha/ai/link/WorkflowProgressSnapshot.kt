@@ -17,7 +17,8 @@ data class WorkflowProgressSnapshot(
     fun supersedes(current: WorkflowProgressSnapshot?): Boolean =
         current == null ||
             (runId == current.runId && revision > current.revision) ||
-            (runId != current.runId && updatedAtMillis > current.updatedAtMillis)
+            (runId != current.runId && event == "PLAN_SNAPSHOT" && revision == 0L &&
+                updatedAtMillis > current.updatedAtMillis)
 
     companion object {
         private val allowedStatuses = setOf("queued", "running", "completed", "interrupted", "cancelled", "unavailable", "needs_review", "failed")
