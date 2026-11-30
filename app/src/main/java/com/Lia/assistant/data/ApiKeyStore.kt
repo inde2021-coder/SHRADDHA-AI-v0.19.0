@@ -141,7 +141,9 @@ object ApiKeyStore {
         }
     }
 
-    fun hasKey(context: Context): Boolean = getKey(context).isNotEmpty()
+    fun hasKey(context: Context): Boolean =
+        if (PasswordProtectedApiKeyVault.isConfigured(context)) PasswordProtectedApiKeyVault.has(context, "GEMINI")
+        else getLegacyKey(context).isNotEmpty()
 
     internal fun clearLegacyKey(context: Context) = saveLegacyKey(context, "")
 }
