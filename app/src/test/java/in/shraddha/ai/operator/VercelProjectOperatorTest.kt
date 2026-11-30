@@ -15,7 +15,7 @@ class VercelProjectOperatorTest {
                 projectName = "shraddha",
                 repositoryId = "12345",
                 branch = "main",
-                gitSha = null,
+                commitSha = null,
                 target = "production",
                 approved = true,
                 productionApproved = false
@@ -35,7 +35,7 @@ class VercelProjectOperatorTest {
                 projectName = "shraddha",
                 repositoryId = "owner/repository",
                 branch = "main",
-                gitSha = null,
+                commitSha = null,
                 target = "preview",
                 approved = true
             )
@@ -54,7 +54,7 @@ class VercelProjectOperatorTest {
                 projectName = "shraddha",
                 repositoryId = "12345",
                 branch = "main",
-                gitSha = null,
+                commitSha = null,
                 target = "preview",
                 approved = false
             )
