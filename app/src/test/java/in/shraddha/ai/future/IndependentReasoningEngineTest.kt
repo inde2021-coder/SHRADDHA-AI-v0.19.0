@@ -83,6 +83,12 @@ class IndependentReasoningEngineTest {
         assertTrue(result.clarification.orEmpty().contains("multiple recipients"))
     }
 
+    @Test fun hindiMultipleRecipientsRequireClarification() {
+        val result = IndependentReasoningEngine.analyze("राधा और मोहन को WhatsApp संदेश भेजो")
+        assertEquals(IndependentIntent.COMMUNICATION, result.intent)
+        assertEquals(IndependentDecision.CLARIFY, result.decision)
+    }
+
     @Test fun instructionConjunctionIsNotMistakenForASecondRecipient() {
         val result = IndependentReasoningEngine.analyze("Send a WhatsApp message to Alice and include thanks")
         assertEquals(IndependentDecision.REQUIRE_APPROVAL, result.decision)
