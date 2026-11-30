@@ -25,6 +25,7 @@ _SECRET_LABEL = re.compile(
     r"पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|गुप्त कुंजी|सत्यापन"
 )
 _ALLOWED_OPS = {"navigate", "inspect", "click", "fill", "extract"}
+_STEP_REFERENCE = re.compile(r"^@step:([1-9][0-9]?)$")
 _MAX_STEPS = 30
 _MAX_TEXT = 12000
 _MAX_PLAN_BYTES = 40000
@@ -136,6 +137,9 @@ def validate_browser_plan(plan: dict) -> dict:
                 raise ValueError("Password, OTP, PIN, CAPTCHA and security fields require human entry.")
             if not isinstance(value, str) or len(value) > 2000 or any(ord(c) < 32 and c not in "\t\n" for c in value):
                 raise ValueError(f"Step {index + 1} has invalid field text.")
+            reference = _STEP_REFERENCE.fullmatch(value)
+            if reference and int(reference.group(1)) > index:
+                raise ValueError("A browser step may only consume output from an earlier step.")
             item.update(label=label.strip(), value=value)
         clean_steps.append(item)
     if clean_steps[0]["op"] != "navigate":
@@ -350,7 +354,14 @@ class MultiSiteBrowserWorkflow:
                     matches = self._page.get_by_label(step["label"], exact=True)
                     if matches.count() != 1:
                         raise RuntimeError("Exact label did not identify one unique form field.")
-                    matches.fill(step["value"])
+                    value = step["value"]
+                    reference = _STEP_REFERENCE.fullmatch(value)
+                    if reference:
+                        source_step = int(reference.group(1))
+                        value = outputs.get(f"step_{source_step}")
+                        if not isinstance(value, str) or len(value) > 2000:
+                            raise RuntimeError("Referenced browser step output is unavailable or exceeds the 2,000-character fill limit.")
+                    matches.fill(value)
                     result = f"Filled reviewed field: {step['label']}"
                 else:
                     matches = self._page.get_by_label(step["label"], exact=True)
