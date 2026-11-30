@@ -73,6 +73,27 @@ def _digest(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _start_com(progid: str):
+    try:
+        import pythoncom
+        import win32com.client
+    except ImportError as exc:
+        raise CapabilityNotConfigured("Install Office adapter dependency: py -m pip install -r requirements-office.txt") from exc
+    pythoncom.CoInitialize()
+    try:
+        return pythoncom, win32com.client.DispatchEx(progid)
+    except Exception:
+        pythoncom.CoUninitialize()
+        raise
+
+
+def _stop_com(pythoncom, app) -> None:
+    try:
+        app.Quit()
+    finally:
+        pythoncom.CoUninitialize()
+
+
 def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root: str) -> None:
     if not file_root:
         return
@@ -106,11 +127,7 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
     def word_read(step: Mapping[str, object]) -> AdapterResult:
         fields = _fields(str(step.get("instruction", "")))
         path = _path(root, fields.get("path", ""), ".docx", True)
-        try:
-            import win32com.client
-        except ImportError as exc:
-            raise CapabilityNotConfigured("Install Office adapter dependency: py -m pip install -r requirements-office.txt") from exc
-        app = win32com.client.DispatchEx("Word.Application")
+        pythoncom, app = _start_com("Word.Application")
         app.Visible = False
         app.DisplayAlerts = 0
         app.AutomationSecurity = 3
@@ -122,7 +139,7 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
         finally:
             if doc is not None:
                 doc.Close(False)
-            app.Quit()
+            _stop_com(pythoncom, app)
 
     def word_write(step: Mapping[str, object]) -> AdapterResult:
         instruction = str(step.get("instruction", ""))
@@ -134,11 +151,7 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
         path.parent.mkdir(parents=True, exist_ok=True)
         if path.exists():
             _backup(path)
-        try:
-            import win32com.client
-        except ImportError as exc:
-            raise CapabilityNotConfigured("Install Office adapter dependency: py -m pip install -r requirements-office.txt") from exc
-        app = win32com.client.DispatchEx("Word.Application")
+        pythoncom, app = _start_com("Word.Application")
         app.Visible = False
         app.DisplayAlerts = 0
         app.AutomationSecurity = 3
@@ -152,7 +165,7 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
         finally:
             if doc is not None:
                 doc.Close(False)
-            app.Quit()
+            _stop_com(pythoncom, app)
         return AdapterResult("Created Word document", f"path={path.relative_to(root)}; sha256={_digest(path)}; bytes={path.stat().st_size}", True)
 
     def excel_read(step: Mapping[str, object]) -> AdapterResult:
@@ -162,11 +175,7 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
         address = fields.get("range", "A1:Z50")
         if not re.fullmatch(r"[A-Za-z0-9_ ]{1,31}", sheet) or not re.fullmatch(r"[A-Za-z]{1,3}[1-9][0-9]{0,6}:[A-Za-z]{1,3}[1-9][0-9]{0,6}", address):
             raise ValueError("Excel read requires sheet= and a bounded range=A1:Z50")
-        try:
-            import win32com.client
-        except ImportError as exc:
-            raise CapabilityNotConfigured("Install Office adapter dependency: py -m pip install -r requirements-office.txt") from exc
-        app = win32com.client.DispatchEx("Excel.Application")
+        pythoncom, app = _start_com("Excel.Application")
         app.Visible = False
         app.DisplayAlerts = False
         app.AutomationSecurity = 3
@@ -183,7 +192,7 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
         finally:
             if book is not None:
                 book.Close(False)
-            app.Quit()
+            _stop_com(pythoncom, app)
 
     def excel_write(step: Mapping[str, object]) -> AdapterResult:
         instruction = str(step.get("instruction", ""))
@@ -203,11 +212,7 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
         if not path.exists():
             raise FileNotFoundError("Create an .xlsx workbook in the approved folder before writing cells")
         _backup(path)
-        try:
-            import win32com.client
-        except ImportError as exc:
-            raise CapabilityNotConfigured("Install Office adapter dependency: py -m pip install -r requirements-office.txt") from exc
-        app = win32com.client.DispatchEx("Excel.Application")
+        pythoncom, app = _start_com("Excel.Application")
         app.Visible = False
         app.DisplayAlerts = False
         app.AutomationSecurity = 3
@@ -229,17 +234,13 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
         finally:
             if book is not None:
                 book.Close(False)
-            app.Quit()
+            _stop_com(pythoncom, app)
         return AdapterResult("Updated Excel cells/formulas", f"path={path.relative_to(root)}; sheet={sheet}; range={address}; sha256={_digest(path)}", True)
 
     def powerpoint_read(step: Mapping[str, object]) -> AdapterResult:
         fields = _fields(str(step.get("instruction", "")))
         path = _path(root, fields.get("path", ""), ".pptx", True)
-        try:
-            import win32com.client
-        except ImportError as exc:
-            raise CapabilityNotConfigured("Install Office adapter dependency: py -m pip install -r requirements-office.txt") from exc
-        app = win32com.client.DispatchEx("PowerPoint.Application")
+        pythoncom, app = _start_com("PowerPoint.Application")
         app.Visible = False
         presentation = None
         try:
@@ -257,7 +258,7 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
         finally:
             if presentation is not None:
                 presentation.Close()
-            app.Quit()
+            _stop_com(pythoncom, app)
 
     def powerpoint_append_slide(step: Mapping[str, object]) -> AdapterResult:
         instruction = str(step.get("instruction", ""))
@@ -267,11 +268,7 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
         if not title or len(title) > 200 or len(body) > 8000:
             raise ValueError("PowerPoint slide requires title= and body: (max 8 KB)")
         _backup(path)
-        try:
-            import win32com.client
-        except ImportError as exc:
-            raise CapabilityNotConfigured("Install Office adapter dependency: py -m pip install -r requirements-office.txt") from exc
-        app = win32com.client.DispatchEx("PowerPoint.Application")
+        pythoncom, app = _start_com("PowerPoint.Application")
         app.Visible = False
         presentation = None
         try:
@@ -285,7 +282,7 @@ def register_office_adapters(dispatcher: WindowsCapabilityDispatcher, file_root:
         finally:
             if presentation is not None:
                 presentation.Close()
-            app.Quit()
+            _stop_com(pythoncom, app)
         return AdapterResult("Appended PowerPoint slide", f"path={path.relative_to(root)}; title={title}; sha256={_digest(path)}", True)
 
     for capability, handler in (
