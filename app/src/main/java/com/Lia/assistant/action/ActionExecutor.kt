@@ -250,6 +250,17 @@ object ActionExecutor {
                         if (rawPlan.length !in 2..40000) return result.put("status", "error").put("message", "Browser workflow JSON 2–40,000 characters होना चाहिए।")
                         val plan = runCatching { JSONObject(rawPlan) }.getOrNull()
                             ?: return result.put("status", "error").put("message", "Browser workflow valid JSON object होना चाहिए।")
+                        fun hasCredentialField(value: Any?): Boolean = when (value) {
+                            is JSONObject -> {
+                                val keys = value.keys()
+                                keys.asSequence().any { key ->
+                                    key.lowercase() in setOf("token", "password", "passcode", "otp", "pin", "cvv", "cvc", "authorization", "secret", "secret_key", "api_key", "apikey", "recovery_phrase") ||
+                                        hasCredentialField(value.opt(key))
+                                }
+                            }
+                            is org.json.JSONArray -> (0 until value.length()).any { hasCredentialField(value.opt(it)) }
+                            else -> false
+                        }
                         val topKeys = mutableSetOf<String>()
                         val topIterator = plan.keys()
                         while (topIterator.hasNext()) topKeys.add(topIterator.next())
@@ -324,10 +335,10 @@ object ActionExecutor {
                                 val ref = reference.matchEntire(value)
                                 if (ref != null && ref.groupValues[1].toInt() > index) return result.put("status", "error").put("message", "केवल पिछले step का output fill में उपयोग किया जा सकता है।")
                             }
-                            if (containsCredentialField(step)) return result.put("status", "error").put("message", "Credential field वाला browser step रोका गया।")
+                            if (hasCredentialField(step)) return result.put("status", "error").put("message", "Credential field वाला browser step रोका गया।")
                         }
                         if (steps.optJSONObject(0)?.optString("op") != "navigate") return result.put("status", "error").put("message", "पहला browser step approved HTTPS navigation होना चाहिए।")
-                        if (containsCredentialField(plan)) return result.put("status", "error").put("message", "Browser plan में credential fields स्वीकार नहीं हैं।")
+                        if (hasCredentialField(plan)) return result.put("status", "error").put("message", "Browser plan में credential fields स्वीकार नहीं हैं।")
                         action.put("request_json", plan.toString())
                     }
                     "set_volume", "set_brightness" -> {
