@@ -142,7 +142,7 @@ class PcCompanionApp:
                     self.legacy_remote_actions.add((peer, action_id))
             except (TypeError, ValueError):
                 continue
-        for item in self.config.get("remoteActionReceiptsV2", []):
+        for item in self.config.get("remoteActionReceiptsV2", [])[-4096:]:
             try:
                 peer, fingerprint, action_id = item
                 if (isinstance(peer, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", peer) and
