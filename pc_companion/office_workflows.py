@@ -1128,6 +1128,11 @@ class OfficeWorkflow:
                 self._write_recovery(journal_path, journal)
                 emit_progress("CHECKPOINT", "interrupted", active_step=index, error=exc)
                 raise
+        journal.update({
+            "completed_steps": completed_steps, "active_step": None,
+            "step_outputs": {str(k): str(v) for k, v in step_outputs.items()},
+            "results": results, "state": "completed", "error": "",
+        })
         emit_progress("CHECKPOINT", "completed")
         try:
             journal_path.unlink()
