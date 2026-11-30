@@ -1,0 +1,83 @@
+package in.shraddha.ai.core.brain
+
+/**
+ * Versioned, platform-neutral contract shared by Android and Windows clients.
+ * This DTO contains task intent and step metadata only; it never carries API keys,
+ * access tokens, raw private memory, or executable shell/PowerShell strings.
+ */
+data class BrainInteropStep(
+    val id: String,
+    val capability: String,
+    val instruction: String,
+    val dependsOn: List<String>,
+    val risk: String,
+    val approval: String,
+    val expectedOutcome: String,
+    val idempotencyKey: String
+)
+
+data class BrainInteropEnvelope(
+    val schemaVersion: Int = CURRENT_SCHEMA,
+    val requestId: String,
+    val conversationId: String,
+    val sourcePlatform: String,
+    val locale: String,
+    val goal: String,
+    val intent: String,
+    val steps: List<BrainInteropStep>,
+    val requiresClarification: Boolean,
+    val clarification: String?,
+    val approvalRequired: Boolean,
+    val createdAtEpochMs: Long
+) {
+    fun validate(): Result<Unit> = runCatching {
+        require(schemaVersion == CURRENT_SCHEMA) { "Unsupported Shraddha Brain protocol version." }
+        require(requestId.matches(Regex("[A-Za-z0-9_-]{1,80}")))
+        require(conversationId.isNotBlank() && conversationId.length <= 120)
+        require(sourcePlatform in SUPPORTED_PLATFORMS)
+        require(locale.isNotBlank() && locale.length <= 32)
+        require(goal.isNotBlank() && goal.length <= 4_000)
+        require(intent.isNotBlank() && intent.length <= 40)
+        require(steps.size <= 100)
+        require(createdAtEpochMs > 0L)
+        require(!requiresClarification || !clarification.isNullOrBlank())
+        val ids = steps.map { it.id }
+        require(ids.distinct().size == ids.size)
+        val seen = mutableSetOf<String>()
+        steps.forEach { step ->
+            require(step.id.isNotBlank() && step.capability.matches(Regex("[a-zA-Z0-9_.-]{1,100}")))
+            require(step.instruction.isNotBlank() && step.instruction.length <= 2_000)
+            require(step.risk in setOf("LOW", "MEDIUM", "HIGH", "CRITICAL"))
+            require(step.approval in setOf("AUTO", "ASK_BEFORE_EXECUTION", "ASK_BEFORE_COMMIT", "BLOCK"))
+            require(step.idempotencyKey.matches(Regex("[a-fA-F0-9]{64}")))
+            require(step.dependsOn.all { it in seen }) { "Workflow dependencies must be ordered and refer to earlier steps." }
+            seen += step.id
+        }
+    }
+
+    companion object {
+        const val CURRENT_SCHEMA = 1
+        val SUPPORTED_PLATFORMS = setOf("ANDROID", "WINDOWS", "DESKTOP")
+        fun from(
+            plan: TaskPlan,
+            approvalRequired: Boolean,
+            platform: String,
+            locale: String
+        ) = BrainInteropEnvelope(
+            requestId = plan.id,
+            conversationId = plan.conversationId,
+            sourcePlatform = platform,
+            locale = locale,
+            goal = plan.sourceText,
+            intent = plan.intent.kind.name,
+            steps = plan.steps.map { step ->
+                BrainInteropStep(step.id, step.capability, step.instruction, step.dependsOn.toList(),
+                    step.risk.name, step.approval.name, step.expectedOutcome, step.idempotencyKey)
+            },
+            requiresClarification = plan.requiresClarification,
+            clarification = plan.clarification,
+            approvalRequired = approvalRequired,
+            createdAtEpochMs = plan.createdAtEpochMs
+        )
+    }
+}
