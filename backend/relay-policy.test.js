@@ -71,6 +71,7 @@ test('advanced consent-gated PC companion actions are relayed only from the expl
     'tap','swipe','scroll','back','home','type','click_text','open_app','ocr',
     'file_list','file_read','file_search','file_write','offline_chat','code_assistant',
     'media_control','system_control','screenshot','clipboard_transform','web_search',
+    'office_workflow','website_operator',
     'akkps_open','akkps_runner','akkps_inspect','akkps_module','akkps_workflow'
   ]) {
     assert.equal(ALLOWED_REMOTE_ACTION_KINDS.has(kind), true, kind);
