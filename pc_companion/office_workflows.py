@@ -20,6 +20,42 @@ MAX_BYTES = 20 * 1024 * 1024
 MAX_TEXT = 250_000
 
 
+def _replace_paragraph_text_preserving_runs(paragraph, find: str, replacement: str) -> int:
+    """Replace text while retaining run formatting outside the replaced span."""
+    if not find:
+        return 0
+    changed = 0
+    while True:
+        runs = list(paragraph.runs)
+        combined = "".join(run.text for run in runs)
+        start = combined.find(find)
+        if start < 0:
+            return changed
+        end = start + len(find)
+        cursor = 0
+        first = last = None
+        first_offset = last_offset = 0
+        for index, run in enumerate(runs):
+            next_cursor = cursor + len(run.text)
+            if first is None and start < next_cursor:
+                first, first_offset = index, start - cursor
+            if end <= next_cursor:
+                last, last_offset = index, end - cursor
+                break
+            cursor = next_cursor
+        if first is None or last is None:
+            return changed
+        if first == last:
+            value = runs[first].text
+            runs[first].text = value[:first_offset] + replacement + value[last_offset:]
+        else:
+            runs[first].text = runs[first].text[:first_offset] + replacement
+            for index in range(first + 1, last):
+                runs[index].text = ""
+            runs[last].text = runs[last].text[last_offset:]
+        changed += 1
+
+
 def _roots(home: Path) -> dict[str, Path]:
     result = {}
     base = home.resolve(strict=True)
@@ -417,7 +453,7 @@ class OfficeWorkflow:
                     else:
                         for paragraph in doc.paragraphs:
                             if step["find"] in paragraph.text:
-                                paragraph.text = paragraph.text.replace(step["find"], step["replace"])
+                                _replace_paragraph_text_preserving_runs(paragraph, step["find"], step["replace"])
                         for table in doc.tables:
                             for row in table.rows:
                                 for cell in row.cells:
