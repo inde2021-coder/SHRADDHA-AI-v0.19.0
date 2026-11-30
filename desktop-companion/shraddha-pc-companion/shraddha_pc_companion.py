@@ -946,6 +946,13 @@ async def dispatch_ready_brain_steps(workflow_id: str, workflow, dispatcher, *,
             break
         if result.get("status") == "COMPLETED":
             break
+    if ws is not None and peer_keys is not None and peer_id:
+        await send_e2e_message(
+            ws, peer_keys, session_id, device_id, peer_id,
+            "brain_workflow_control_response", workflow_id,
+            {"workflowId": workflow_id, "action": "STEP_PROGRESS",
+             "status": str(snapshot.get("status", "UNKNOWN")), "result": snapshot}
+        )
     return snapshot
 
 
