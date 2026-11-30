@@ -383,21 +383,28 @@ object DeviceLinkManager {
                                     val current = WorkflowProgressSnapshot.load(context)
                                     val alreadyPersisted = snapshot != null && current?.runId == snapshot.runId &&
                                         current.revision >= snapshot.revision
-                                    if (snapshot == null || (!snapshot.supersedes(current) && !alreadyPersisted)) {
-                                        onStatus?.invoke("Stale or malformed workflow progress ignored; receipt withheld.")
+                                    if (snapshot == null) {
+                                        onStatus?.invoke("Malformed workflow progress ignored; receipt withheld.")
                                         return
                                     }
-                                    if (!alreadyPersisted && !WorkflowProgressSnapshot.save(context, snapshot)) {
+                                    // A valid but older run/revision is intentionally ignored. ACK it
+                                    // so a durable Windows outbox does not replay obsolete checkpoints forever.
+                                    val stale = !snapshot.supersedes(current) && !alreadyPersisted
+                                    if (!stale && !alreadyPersisted && !WorkflowProgressSnapshot.save(context, snapshot)) {
                                         onStatus?.invoke("Workflow progress could not be saved locally; receipt withheld.")
                                         return
                                     }
-                                    payload.put("type", "workflow_sync").put("fromDeviceId", peerId).put("requestId", envelope.messageId)
-                                    onPeerMessage?.invoke(payload)
+                                    if (!stale) {
+                                        payload.put("type", "workflow_sync").put("fromDeviceId", peerId).put("requestId", envelope.messageId)
+                                        onPeerMessage?.invoke(payload)
+                                    } else {
+                                        onStatus?.invoke("Older workflow checkpoint safely ignored; acknowledging to stop replay.")
+                                    }
                                     val acknowledged = sendEncryptedPeerMessage(peerId, "workflow_sync_ack",
                                         JSONObject().put("received", true).put("runId", envelope.runId)
                                             .put("workflowId", envelope.workflowId).put("revision", envelope.revision),
                                         envelope.messageId)
-                                    if (!acknowledged) onStatus?.invoke("Workflow progress saved; delivery receipt is pending.")
+                                    if (!acknowledged) onStatus?.invoke("Workflow checkpoint processed; delivery receipt is pending.")
                                 }
                                 "workflow_sync_ack" -> {
                                     val syncRequestId = msg.optString("requestId")
