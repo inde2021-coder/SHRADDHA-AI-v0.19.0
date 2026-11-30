@@ -168,6 +168,18 @@ object MainBrainProviderGateway {
             val usage = if (cloud.inputTokens != null && cloud.outputTokens != null && !cloud.model.isNullOrBlank()) {
                 runCatching { com.Lia.assistant.voice.ProviderTokenUsage(provider, cloud.model, cloud.inputTokens, cloud.outputTokens) }.getOrNull()
             } else null
+            val budgetAccounting = runCatching {
+                if (usage == null) {
+                    CouncilCostBudget.stopIfUsageUnknown(context, provider, cloud.model)
+                } else {
+                    CouncilCostBudget.recordUsageAndEnforce(context, usage)
+                }
+            }
+            budgetAccounting.exceptionOrNull()?.let { failure ->
+                return ChatReplyResult.Error(
+                    failure.message ?: "Provider usage could not be accounted for; further budgeted calls are blocked."
+                )
+            }
             return ChatReplyResult.Success(cloud.text, usage)
         }
         // Direct device API keys are an explicit fallback only when the gateway has no key for this provider.
