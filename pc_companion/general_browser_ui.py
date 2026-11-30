@@ -26,6 +26,7 @@ def is_safe_click_label(label):
 
 class GeneralBrowserWindow:
     def __init__(self, parent, initial_url="https://github.com"):
+        self.initial_url = initial_url
         self.window = tk.Toplevel(parent)
         self.window.title("Shraddha AI • Website Workspace")
         self.window.geometry("920x700")
@@ -47,7 +48,7 @@ class GeneralBrowserWindow:
         ttk.Label(root, text="GitHub • Vercel • dashboards • other HTTPS websites").pack(anchor="w", pady=(2, 8))
         row = ttk.Frame(root)
         row.pack(fill="x")
-        self.url = tk.StringVar(value=initial_url)
+        self.url = tk.StringVar(value=self.initial_url)
         ttk.Entry(row, textvariable=self.url).pack(side="left", fill="x", expand=True)
         ttk.Button(row, text="Open website", command=self.open_page).pack(side="left", padx=(6, 0))
         controls = ttk.Frame(root)
