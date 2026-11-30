@@ -365,7 +365,7 @@ object AgentCouncil {
         if (review.issues.isEmpty()) return true to answer
         return false to buildString {
             append(answer)
-            append("\\n\\nLOCAL VERIFICATION GATE — NOT COMPLETE\\n")
+            append("\n\nLOCAL VERIFICATION GATE — NOT COMPLETE\n")
             append(review.correctionInstruction)
         }
     }
