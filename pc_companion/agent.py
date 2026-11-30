@@ -818,9 +818,15 @@ class PcCompanionApp:
                 # tokens, or arbitrary payload fields from the phone to this config.
                 payload = envelope.payload
                 safe_payload = {}
-                for field in ("status", "completed_steps", "total_steps", "remaining_steps",
-                              "next_step", "active_step", "recoverable", "message"):
-                    value = payload.get(field)
+                field_aliases = {
+                    "status": ("status",), "completed_steps": ("completed_steps", "completedSteps"),
+                    "total_steps": ("total_steps", "totalSteps"),
+                    "remaining_steps": ("remaining_steps", "remainingSteps"),
+                    "next_step": ("next_step", "nextStep"), "active_step": ("active_step", "activeStep"),
+                    "recoverable": ("recoverable",), "message": ("message",),
+                }
+                for field, aliases in field_aliases.items():
+                    value = next((payload[name] for name in aliases if name in payload), None)
                     if field in {"completed_steps", "total_steps", "remaining_steps", "active_step"}:
                         if type(value) is int and 0 <= value <= 30:
                             safe_payload[field] = value
@@ -829,13 +835,14 @@ class PcCompanionApp:
                             safe_payload[field] = value
                     elif isinstance(value, str):
                         safe_payload[field] = value[:240]
+                raw_outputs = payload.get("outputs", [])
                 safe_payload["outputs"] = [
                     {"step": item.get("step"), "operation": str(item.get("operation", ""))[:48],
-                     "file_name": Path(str(item.get("file_name", ""))).name[:120]}
-                    for item in payload.get("outputs", [])[:8]
+                     "file_name": Path(str(item.get("file_name", item.get("fileName", "")))).name[:120]}
+                    for item in raw_outputs[:8]
                     if isinstance(item, dict) and type(item.get("step")) is int
                     and 1 <= item.get("step") <= 30
-                ] if isinstance(payload.get("outputs"), list) else []
+                ] if isinstance(raw_outputs, list) else []
                 self.workflow_sync_receipts[receipt_key] = {
                     "runId": envelope.run_id, "revision": envelope.revision,
                     "messageId": envelope.message_id, "event": envelope.event.value,
