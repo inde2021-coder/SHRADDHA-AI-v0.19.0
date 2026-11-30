@@ -19,7 +19,12 @@ import com.Lia.assistant.ui.theme.LocalNovaColors
 import `in`.shraddha.ai.link.WorkflowProgressSnapshot
 
 @Composable
-fun WorkflowProgressCard(snapshot: WorkflowProgressSnapshot?, relayConnected: Boolean) {
+fun WorkflowProgressCard(
+    snapshot: WorkflowProgressSnapshot?,
+    relayConnected: Boolean,
+    onResume: (() -> Unit)? = null,
+    onOpenRecoveryList: (() -> Unit)? = null
+) {
     val colors = LocalNovaColors.current
     NovaGlassCard(cornerRadius = 22.dp, elevation = 6.dp) {
         Text("LIVE WORKFLOW", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
@@ -65,6 +70,16 @@ fun WorkflowProgressCard(snapshot: WorkflowProgressSnapshot?, relayConnected: Bo
         if (snapshot.recoverable) {
             Text("Recovery checkpoint available on Windows. Resume requires a fresh Windows preview and local approval.",
                 color = Color(0xFFFFB86B), fontSize = 10.sp)
+        }
+        if (snapshot.recoverable && onResume != null) {
+            androidx.compose.material3.Button(onClick = onResume, modifier = Modifier.fillMaxWidth()) {
+                Text("Review & Resume on Windows")
+            }
+        }
+        if (onOpenRecoveryList != null) {
+            androidx.compose.material3.OutlinedButton(onClick = onOpenRecoveryList, modifier = Modifier.fillMaxWidth()) {
+                Text("Open Windows Recovery List")
+            }
         }
         Text("Updated ${java.text.DateFormat.getTimeInstance().format(java.util.Date(snapshot.updatedAtMillis))}",
             color = colors.textTertiary, fontSize = 9.sp)
