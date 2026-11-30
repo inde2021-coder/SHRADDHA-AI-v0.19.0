@@ -238,7 +238,7 @@ Configure only the providers you have enabled:
 
 The helper stores provider credentials under the service names used by the adapters. OAuth refresh tokens are sensitive; configure them only on the trusted Windows PC. Revoking the provider grant or deleting the matching Windows Credential Manager entry disables that integration. No account is connected automatically by installing Shraddha.
 
-Instagram likes are not exposed as a supported official Graph API action. The capability instagram.open_post_for_manual_like opens a validated Instagram post URL in the default browser and asks the local PC operator to click Like manually; it never automates the Like control. The workflow is marked complete only after the operator explicitly types LIKED. WhatsApp Cloud API acceptance (wamid) is not proof of delivery; configure the backend Meta webhook described in backend/README.md to receive sent, delivered, read and failed events. Email API acceptance is also not proof that the recipient displayed or read the message.
+Instagram likes are not exposed as a supported official Graph API action. The `instagram.like_post` capability opens one validated Instagram post/reel URL in the dedicated authenticated Edge profile and asks the local PC operator to click Like manually; it never automates the Like control. The operator types `LIKED` after clicking or `ALREADY_LIKED` if no click was needed. WhatsApp Cloud API acceptance (wamid) is not proof of delivery; configure the backend Meta webhook described in backend/README.md to receive sent, delivered, read and failed events. Email API acceptance is also not proof that the recipient displayed or read the message.
 
 ## Independent Brain Android ↔ Windows handoff
 
