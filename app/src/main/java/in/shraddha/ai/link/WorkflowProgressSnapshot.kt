@@ -13,6 +13,12 @@ data class WorkflowProgressSnapshot(
     val percent: Int
         get() = if (totalSteps <= 0) 0 else ((completedSteps * 100f) / totalSteps).toInt().coerceIn(0, 100)
 
+    /** Ignore delayed checkpoints from an older run while allowing same-run revision advances. */
+    fun supersedes(current: WorkflowProgressSnapshot?): Boolean =
+        current == null ||
+            (runId == current.runId && revision > current.revision) ||
+            (runId != current.runId && updatedAtMillis > current.updatedAtMillis)
+
     companion object {
         private val allowedStatuses = setOf("queued", "running", "completed", "interrupted", "cancelled", "unavailable", "needs_review", "failed")
 
