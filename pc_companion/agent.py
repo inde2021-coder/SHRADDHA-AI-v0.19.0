@@ -27,7 +27,7 @@ import websocket
 from PIL import Image, ImageTk
 
 from actions import execute_action
-from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_action_approval_summary, claim_remote_action_id, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
+from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_workflow_result_matches, remote_action_approval_summary, claim_remote_action_id, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
 from reconnect import reconnect_delay_ms
@@ -1117,16 +1117,9 @@ class PcCompanionApp:
             result = json.loads(plain.decode("utf-8"))
             if not valid_phone_remote_action_result(result, action_kind):
                 raise ValueError("Encrypted Android action result failed its authenticated payload contract.")
-            if pending_plan is not None:
-                expected_index = pending_plan.get("next_index")
-                expected_actions = pending_plan.get("actions")
-                if (type(expected_index) is not int or
-                        not isinstance(expected_actions, list) or
-                        not 0 <= expected_index < len(expected_actions) or
-                        not isinstance(expected_actions[expected_index], dict) or
-                        expected_actions[expected_index].get("kind") != action_kind or
-                        result.get("action_kind") != expected_actions[expected_index].get("kind")):
-                    raise ValueError("Android result does not match the pending workflow step.")
+            if pending_plan is not None and not remote_workflow_result_matches(
+                    pending_plan, peer_id, action_kind, result):
+                raise ValueError("Android result does not match the pending workflow step.")
             outcome = "reported success" if result["ok"] else "reported failure"
             plan_state = self.pending_remote_plans.pop(action_id, None)
             if plan_state is not None:
