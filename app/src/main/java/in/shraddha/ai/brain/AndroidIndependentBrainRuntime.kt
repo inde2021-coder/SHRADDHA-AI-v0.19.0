@@ -117,6 +117,20 @@ object AndroidIndependentBrainRuntime {
     fun inspect(prepared: Prepared): WorkflowGateSnapshot =
         prepared.controller.inspect(requireNotNull(prepared.envelope).requestId)
 
+    fun reconcileInterrupted(
+        prepared: Prepared,
+        exactStepId: String,
+        observedCompleted: Boolean,
+        targetSideEvidence: String,
+        explicitlyConfirmed: Boolean
+    ): WorkflowGateSnapshot = prepared.controller.reconcileInterrupted(
+        requireNotNull(prepared.envelope).requestId,
+        exactStepId,
+        observedCompleted,
+        targetSideEvidence,
+        explicitlyConfirmed
+    )
+
     /** User-approved, explicitly supplied learning only; no automatic sensitive-trait inference. */
     fun saveLearning(
         context: Context,
