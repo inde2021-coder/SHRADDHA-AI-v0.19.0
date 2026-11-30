@@ -151,6 +151,7 @@ class WorkflowCheckpoint:
     status: str
     outputs: dict
     updated_at: float
+    current_url: str = ""
 
 
 class BrowserWorkflowJournal:
@@ -202,11 +203,14 @@ class BrowserWorkflowJournal:
             raise ValueError("Unsupported or malformed workflow journal.")
         checkpoint = WorkflowCheckpoint(
             payload.get("run_id"), payload.get("revision"), payload.get("next_step"),
-            payload.get("status"), payload.get("outputs"), payload.get("updated_at")
+            payload.get("status"), payload.get("outputs"), payload.get("updated_at"),
+            payload.get("current_url", "")
         )
         # Reuse save validation without modifying the on-disk file.
         if not isinstance(checkpoint.updated_at, (int, float)) or isinstance(checkpoint.updated_at, bool):
             raise ValueError("Invalid workflow timestamp.")
+        if not isinstance(checkpoint.current_url, str) or len(checkpoint.current_url) > 2048:
+            raise ValueError("Invalid workflow resume URL.")
         if not isinstance(checkpoint.outputs, dict):
             raise ValueError("Invalid workflow outputs.")
         probe = BrowserWorkflowJournal(self.path.with_name(self.path.name + ".validate"))
@@ -260,6 +264,10 @@ class MultiSiteBrowserWorkflow:
                 self._playwright.stop()
             self._context = self._playwright = self._page = None
 
+    def _safe_current_url(self):
+        parsed = urlparse(self._page.url)
+        return parsed.scheme + "://" + parsed.netloc + parsed.path[:1800]
+
     def run(self, plan: dict, resume: WorkflowCheckpoint | None = None):
         plan = validate_browser_plan(plan)
         if self._page is None:
@@ -272,6 +280,9 @@ class MultiSiteBrowserWorkflow:
             raise ValueError("Completed workflows cannot be resumed.")
         outputs = dict(checkpoint.outputs)
         start_at = checkpoint.next_step
+        if resume and checkpoint.current_url:
+            _public_https_url(checkpoint.current_url, self._approved_hosts)
+            self._page.goto(checkpoint.current_url, wait_until="domcontentloaded", timeout=45000)
         for index in range(start_at, len(plan["steps"])):
             step = plan["steps"][index]
             op = step["op"]
@@ -279,7 +290,7 @@ class MultiSiteBrowserWorkflow:
                 summary = f"{op.upper()} exact target on {urlparse(self._page.url).hostname}: {step.get('text', step.get('label'))}"
                 if not self.approval(summary):
                     checkpoint = WorkflowCheckpoint(checkpoint.run_id, checkpoint.revision + 1,
-                        index, "paused", outputs, time.time())
+                        index, "paused", outputs, time.time(), self._safe_current_url())
                     self.journal.save(checkpoint)
                     return checkpoint
             try:
@@ -314,14 +325,14 @@ class MultiSiteBrowserWorkflow:
                         result = _redact_visible_text(text_matches.inner_text())
                 outputs[f"step_{index + 1}"] = result
                 checkpoint = WorkflowCheckpoint(checkpoint.run_id, checkpoint.revision + 1,
-                    index + 1, "running", outputs, time.time())
+                    index + 1, "running", outputs, time.time(), self._safe_current_url())
                 self.journal.save(checkpoint)
             except Exception:
                 checkpoint = WorkflowCheckpoint(checkpoint.run_id, checkpoint.revision + 1,
-                    index, "failed", outputs, time.time())
+                    index, "failed", outputs, time.time(), self._safe_current_url())
                 self.journal.save(checkpoint)
                 raise
         completed = WorkflowCheckpoint(checkpoint.run_id, checkpoint.revision + 1,
-            len(plan["steps"]), "completed", outputs, time.time())
+            len(plan["steps"]), "completed", outputs, time.time(), self._safe_current_url())
         self.journal.save(completed)
         return completed
