@@ -9,7 +9,19 @@ try:
 except ImportError:
     from web_page_reader import inspect_page, validate_page_url
 
-_SENSITIVE = re.compile(r"(?i)password|otp|captcha|payment|checkout|delete|remove|publish|deploy|merge|transfer|पासवर्ड|ओटीपी|भुगतान|हटाएं|डिलीट|प्रकाशित|डिप्लॉय|मर्ज")
+_SENSITIVE = re.compile(
+    r"(?i)\\b(password|otp|captcha|payment|checkout|delete|remove|publish|post|deploy|merge|transfer|"
+    r"send|submit|purchase|buy|approve|reject|confirm|share|forward|follow|unfollow|comment|like|"
+    r"invite|revoke|archive|refund|cancel|subscribe|unsubscribe|order|save|create|add|edit|update|"
+    r"login|log in|sign in|place order)\\b|पासवर्ड|ओटीपी|कैप्चा|भुगतान|हटाएं|हटाओ|डिलीट|प्रकाशित|"
+    r"डिप्लॉय|मर्ज|भेजो|भेजें|सबमिट|खरीद|अनुमति दें|स्वीकार|अस्वीकार|पुष्टि|शेयर|साझा|फॉलो|"
+    r"अनफॉलो|कमेंट|टिप्पणी|लाइक|बनाएं|जोड़ें|संपादित|अपडेट"
+)
+
+
+def is_safe_click_label(label):
+    """Generic browser clicks are navigation-only; mutations/auth actions are blocked."""
+    return isinstance(label, str) and 0 < len(label.strip()) <= 120 and not _SENSITIVE.search(label)
 
 
 class GeneralBrowserWindow:
@@ -94,7 +106,7 @@ class GeneralBrowserWindow:
             label = simpledialog.askstring("Exact visible control", "Enter the exact button or link text:", parent=self.window)
             if not label:
                 return
-            if _SENSITIVE.search(label):
+            if not is_safe_click_label(label):
                 raise ValueError("Sensitive or high-impact control labels are blocked in this generic click flow.")
             matches = self.page.get_by_role("button", name=label, exact=True)
             count = matches.count()
