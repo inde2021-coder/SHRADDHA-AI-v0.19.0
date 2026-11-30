@@ -7,7 +7,8 @@ import org.junit.Test
 class TrainingCurriculumInstallerTest {
     @Test fun curriculumCatalogHasUniqueIdsAndValidOfflineAssets() {
         val catalog = TrainingCurriculumInstaller.catalog
-        assertEquals(27, catalog.size)
+        // Ten general learning packs plus all eighteen individual Gita chapters.
+        assertEquals(28, catalog.size)
         assertEquals(catalog.size, catalog.map { it.id }.distinct().size)
         assertTrue(catalog.all { it.id.startsWith("curriculum_") })
         assertTrue(catalog.all { it.version.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")) })

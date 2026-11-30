@@ -1,3 +1,4 @@
+import json
 import math
 import unittest
 import time
@@ -12,6 +13,15 @@ class ProtocolTests(unittest.TestCase):
         self.assertFalse(valid_pairing_ids("short", "b" * 24))
         self.assertFalse(valid_pairing_ids("a" * 24, "not-a-device-id"))
         self.assertFalse(valid_pairing_ids(None, "b" * 24))
+
+    def test_office_recovery_list_is_metadata_only_allowlisted_action(self):
+        from pc_companion.protocol import validate_remote_action, remote_action_approval_summary
+
+        action = {"kind": "office_workflow_recoveries"}
+        self.assertEqual(validate_remote_action(action), action)
+        self.assertIsNotNone(remote_action_approval_summary("paired-pc", action))
+        self.assertIsNone(validate_remote_action({"kind": "office_workflow_recoveries", "recovery_id": "a" * 64}))
+        self.assertIsNone(validate_remote_action({"kind": "office_workflow_recoveries", "plan_json": "[]"}))
 
     def test_remote_action_result_payload_binds_exact_envelope_kind(self):
         from pc_companion.protocol import remote_action_result_kind_matches
@@ -313,6 +323,16 @@ class AkkpsProtocolTests(unittest.TestCase):
         self.assertFalse(valid_remote_action_evidence(evidence, evidence["action_id"], "akkps_workflow"))
 
 
+    def test_office_recovery_resume_requires_exact_lowercase_sha256_id(self):
+        recovery_id = "a" * 64
+        self.assertEqual(
+            validate_remote_action({"kind": "office_workflow_resume", "recovery_id": recovery_id}),
+            {"kind": "office_workflow_resume", "recovery_id": recovery_id},
+        )
+        for invalid in ("", "a" * 63, "A" * 64, "../" + "a" * 62, "g" * 64):
+            self.assertIsNone(validate_remote_action({"kind": "office_workflow_resume", "recovery_id": invalid}))
+        self.assertIsNone(validate_remote_action({"kind": "office_workflow_resume", "recovery_id": recovery_id, "plan_json": "[]"}))
+
     def test_akkps_map_activation_is_uncertain_after_interrupted_dispatch(self):
         self.assertTrue(remote_action_requires_uncertain_recovery("akkps_workflow", "activate_map_tool"))
         self.assertTrue(remote_action_requires_uncertain_recovery("akkps_workflow", "upload_boundary_kml"))
@@ -322,3 +342,42 @@ class AkkpsProtocolTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GenericBrowserWorkflowProtocolTests(unittest.TestCase):
+    def test_browser_workflow_requires_typed_approved_host_plan(self):
+        from pc_companion.protocol import validate_remote_action
+        plan = {
+            "hosts": ["example.com", "docs.example.org"],
+            "steps": [
+                {"op": "navigate", "url": "https://example.com/start"},
+                {"op": "inspect"},
+                {"op": "navigate", "url": "https://docs.example.org/help"},
+                {"op": "extract", "label": "Reference"},
+                {"op": "fill", "label": "Search query", "value": "@step:4"},
+                {"op": "click", "text": "Search"},
+            ],
+        }
+        action = {"kind": "browser_workflow", "request_json": json.dumps(plan)}
+        validated = validate_remote_action(action)
+        self.assertIsNotNone(validated)
+        self.assertEqual(json.loads(validated["request_json"]), plan)
+
+    def test_browser_workflow_rejects_script_secret_and_unapproved_host(self):
+        from pc_companion.protocol import validate_remote_action
+        invalid_plans = [
+            {"hosts": ["example.com"], "steps": [{"op": "script", "code": "alert(1)"}]},
+            {"hosts": ["example.com"], "steps": [{"op": "navigate", "url": "https://evil.example"}]},
+            {"hosts": ["example.com"], "steps": [{"op": "navigate", "url": "https://example.com"}, {"op": "fill", "label": "Password", "value": "secret"}]},
+        ]
+        for plan in invalid_plans:
+            with self.subTest(plan=plan):
+                self.assertIsNone(validate_remote_action({
+                    "kind": "browser_workflow",
+                    "request_json": json.dumps(plan),
+                }))
+        self.assertIsNone(validate_remote_action({
+            "kind": "browser_workflow",
+            "request_json": json.dumps({"hosts": ["example.com"], "steps": [{"op": "inspect"}]}),
+            "command": "powershell",
+        }))
