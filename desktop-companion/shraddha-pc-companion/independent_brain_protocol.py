@@ -36,8 +36,16 @@ class BrainEnvelope:
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> "BrainEnvelope":
-        if not isinstance(raw, dict) or raw.get("schemaVersion") != SCHEMA_VERSION:
+        if not isinstance(raw, dict) or type(raw.get("schemaVersion")) is not int or raw.get("schemaVersion") != SCHEMA_VERSION:
             raise ValueError("Unsupported Shraddha Brain protocol")
+        raw_steps = raw.get("steps", [])
+        if not isinstance(raw_steps, list) or any(not isinstance(step, dict) for step in raw_steps):
+            raise ValueError("Workflow steps must be a JSON array of objects")
+        for field in ("requiresClarification", "approvalRequired"):
+            if type(raw.get(field, False)) is not bool:
+                raise ValueError(f"{field} must be a JSON boolean")
+        if not isinstance(raw.get("dependsOn", []), list):
+            raise ValueError("Invalid dependency list")
         steps = tuple(BrainStep(
             id=str(s.get("id", "")), capability=str(s.get("capability", "")),
             instruction=str(s.get("instruction", "")),
@@ -45,7 +53,7 @@ class BrainEnvelope:
             risk=str(s.get("risk", "")), approval=str(s.get("approval", "")),
             expected_outcome=str(s.get("expectedOutcome", "")),
             idempotency_key=str(s.get("idempotencyKey", "")),
-        ) for s in raw.get("steps", []))
+        ) for s in raw_steps)
         result = cls(
             request_id=str(raw.get("requestId", "")), conversation_id=str(raw.get("conversationId", "")),
             source_platform=str(raw.get("sourcePlatform", "")), locale=str(raw.get("locale", "")),
@@ -77,6 +85,7 @@ class BrainEnvelope:
         if self.requires_clarification and not self.clarification:
             raise ValueError("Clarification text is required")
         seen: set[str] = set()
+        idempotency_keys: set[str] = set()
         for step in self.steps:
             if not step.id or step.id in seen or not _CAP.fullmatch(step.capability):
                 raise ValueError("Invalid or duplicate step identity")
@@ -86,8 +95,11 @@ class BrainEnvelope:
                 raise ValueError("Invalid risk")
             if step.approval not in {"AUTO", "ASK_BEFORE_EXECUTION", "ASK_BEFORE_COMMIT", "BLOCK"}:
                 raise ValueError("Invalid approval policy")
-            if not _SHA256.fullmatch(step.idempotency_key):
-                raise ValueError("Invalid idempotency key")
-            if any(dep not in seen for dep in step.depends_on):
-                raise ValueError("Dependencies must reference earlier steps")
+            if not _SHA256.fullmatch(step.idempotency_key) or step.idempotency_key in idempotency_keys:
+                raise ValueError("Idempotency keys must be valid and unique within the plan")
+            if len(step.expected_outcome) > 1000:
+                raise ValueError("Expected outcome is too long")
+            if len(set(step.depends_on)) != len(step.depends_on) or any(dep not in seen for dep in step.depends_on):
+                raise ValueError("Dependencies must be unique and reference earlier steps")
             seen.add(step.id)
+            idempotency_keys.add(step.idempotency_key)
