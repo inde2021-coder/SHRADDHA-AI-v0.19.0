@@ -150,6 +150,8 @@ class PcCompanionApp:
         self.screen_var = tk.BooleanVar(value=False)
         self.status_var = tk.StringVar(value="Not connected")
         self._build_ui()
+        if any(item.get("state") in {"interrupted", "uncertain"} for item in self.recovered_remote_workflows.values()):
+            self.status_var.set("Previous PC workflow was interrupted. Inspect the phone/PC before issuing a new command; in-flight actions are never replayed automatically.")
 
         self.screen_thread = threading.Thread(target=self._screen_loop, daemon=True)
         self.screen_thread.start()
@@ -1022,6 +1024,10 @@ class PcCompanionApp:
                 plan_state["in_flight_action_id"] = None
                 if plan_state.get("cancelled"):
                     self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
+                    self.remote_workflow_journal.checkpoint(
+                        plan_state["workflow_id"], plan_state["peer_id"],
+                        "cancelled", plan_state["next_index"], plan_state["total"], False
+                    )
                     self.status_var.set("Workflow cancelled. The in-flight step finished; no later steps were sent.")
                 elif result["ok"]:
                     plan_state["next_index"] += 1
@@ -1047,6 +1053,10 @@ class PcCompanionApp:
                         self._send_next_remote_plan_step(plan_state)
                 else:
                     self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
+                    self.remote_workflow_journal.checkpoint(
+                        plan_state["workflow_id"], plan_state["peer_id"],
+                        "uncertain", plan_state["next_index"], plan_state["total"], False
+                    )
                     self.status_var.set(
                         f"Workflow stopped at step {plan_state['next_index'] + 1}/{plan_state['total']}: "
                         f"{result['result'][:180]}. No later steps were sent."
