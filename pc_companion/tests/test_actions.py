@@ -57,7 +57,8 @@ class ActionTests(unittest.TestCase):
         self.assertIn(("mouseUp",), self.gui.calls)
 
     def test_type_uses_clipboard_paste_and_clears_when_no_previous_clipboard(self):
-        ok, _ = execute_action({"kind": "type", "text": "नमस्ते"}, self.gui, self.clipboard, lambda _name: False)
+        with patch("pc_companion.actions._active_window", return_value=(None, "Notepad", (0, 0, 1000, 500))):
+            ok, _ = execute_action({"kind": "type", "text": "नमस्ते"}, self.gui, self.clipboard, lambda _name: False)
         self.assertTrue(ok)
         self.assertEqual(self.clipboard.value, "")
         self.assertIn(("hotkey", ("ctrl", "v")), self.gui.calls)
