@@ -21,6 +21,11 @@ object AkkpsRunnerCommandParser {
         if (raw.length > MAX_COMMAND_CHARS) {
             return AkkpsRunnerCommand(emptyList(), false, listOf("कमांड बहुत लंबी है; अधिकतम $MAX_COMMAND_CHARS अक्षर।"))
         }
+        // Reject control characters before trimming or splitting: otherwise a NUL at
+        // the end of a value could be normalized away and the remaining fields accepted.
+        if (raw.any { it.code < 0x20 && it != '\n' && it != '\r' && it != '\t' || it.code == 0x7f }) {
+            return AkkpsRunnerCommand(emptyList(), false, listOf("कमांड में control character मान्य नहीं है।"))
+        }
 
         val values = linkedMapOf<String, Pair<String, String>>()
         val issues = mutableListOf<String>()
