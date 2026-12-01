@@ -78,6 +78,17 @@ class AkkpsRunnerCommandParserTest {
         assertTrue(parsed.submit)
     }
 
+    @Test fun rejectsControlCharactersAndExcessiveFieldCounts() {
+        val control = AkkpsRunnerCommandParser.parse("Village=Rampur\\u0000; Farmer Name=Ram")
+        assertTrue(control.assignments.isEmpty())
+        assertTrue(control.issues.isNotEmpty())
+
+        val many = (1..101).joinToString("; ") { "field$it=value$it" }
+        val tooMany = AkkpsRunnerCommandParser.parse(many)
+        assertTrue(tooMany.assignments.isEmpty())
+        assertTrue(tooMany.issues.any { it.contains("100") })
+    }
+
     @Test fun rejectsOversizedAndEmptyCommands() {
         assertTrue(AkkpsRunnerCommandParser.parse("").issues.isNotEmpty())
         assertTrue(AkkpsRunnerCommandParser.parse("x".repeat(4001)).issues.isNotEmpty())
