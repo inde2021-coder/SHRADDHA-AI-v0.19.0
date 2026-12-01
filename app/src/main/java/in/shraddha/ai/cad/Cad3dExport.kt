@@ -9,7 +9,21 @@ import kotlin.math.sqrt
 /** Immutable triangle mesh in model-space units. Faces contain zero-based vertex indices. */
 data class CadVertex(val x: Double, val y: Double, val z: Double)
 data class CadTriangle(val a: Int, val b: Int, val c: Int)
-data class CadMesh(val name: String, val vertices: List<CadVertex>, val triangles: List<CadTriangle>)
+data class CadMaterial(
+    val name: String,
+    /** Packed ARGB color used by the viewport and material editor. */
+    val colorArgb: Long = 0xFF75C9FF,
+    val metallic: Double = 0.0,
+    val roughness: Double = 0.7
+)
+data class CadMesh(
+    val name: String,
+    val vertices: List<CadVertex>,
+    val triangles: List<CadTriangle>,
+    val materials: List<CadMaterial> = emptyList(),
+    /** One material index per triangle; -1 means use the default viewport material. */
+    val faceMaterialIndices: List<Int> = emptyList()
+)
 
 enum class CadExportFormat(val extension: String, val mimeType: String) {
     OBJ("obj", "text/plain"),
@@ -55,6 +69,22 @@ object Cad3dExport {
         require(mesh.vertices.size in 3..MAX_VERTICES) { "CAD model must contain 3 to $MAX_VERTICES vertices." }
         require(mesh.triangles.isNotEmpty() && mesh.triangles.size <= MAX_TRIANGLES) {
             "CAD model must contain 1 to $MAX_TRIANGLES triangles."
+        }
+        require(mesh.materials.size <= 256) { "CAD model cannot contain more than 256 materials." }
+        require(mesh.materials.map { it.name }.distinct().size == mesh.materials.size) { "CAD material names must be unique." }
+        mesh.materials.forEach { material ->
+            require(material.name.isNotBlank() && material.name.length <= 64 && material.name.none { it.isISOControl() }) {
+                "CAD material name is invalid."
+            }
+            require(material.colorArgb in 0L..0xFFFFFFFFL) { "CAD material color must be an unsigned ARGB value." }
+            require(material.metallic.isFinite() && material.metallic in 0.0..1.0) { "CAD metallic value must be between 0 and 1." }
+            require(material.roughness.isFinite() && material.roughness in 0.0..1.0) { "CAD roughness value must be between 0 and 1." }
+        }
+        require(mesh.faceMaterialIndices.isEmpty() || mesh.faceMaterialIndices.size == mesh.triangles.size) {
+            "CAD face material assignments must match the triangle count."
+        }
+        mesh.faceMaterialIndices.forEach { index ->
+            require(index == -1 || index in mesh.materials.indices) { "CAD face references a missing material." }
         }
         mesh.vertices.forEach {
             require(it.x.isFinite() && it.y.isFinite() && it.z.isFinite()) { "CAD coordinates must be finite numbers." }
