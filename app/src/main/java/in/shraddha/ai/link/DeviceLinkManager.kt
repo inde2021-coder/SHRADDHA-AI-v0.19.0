@@ -13,6 +13,8 @@ import okio.ByteString
 import org.json.JSONObject
 import org.json.JSONArray
 import java.util.concurrent.TimeUnit
+import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicLong
 
@@ -551,6 +553,62 @@ object DeviceLinkManager {
         }
     }
 
+    private fun stableVoiceSocialRequestId(platform: String, exactText: String): Pair<String, String> {
+        val context = appContext ?: error("App context is unavailable; social publish was not submitted.")
+        val fingerprint = MessageDigest.getInstance("SHA-256")
+            .digest((platform + "\u0000" + exactText).toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
+        val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
+        val key = "voice_request_$fingerprint"
+        synchronized(DeviceLinkManager) {
+            val existing = preferences.getString(key, null)
+            if (!existing.isNullOrBlank()) return existing to key
+            val created = UUID.randomUUID().toString().replace("-", "")
+            check(preferences.edit().putString(key, created).commit()) {
+                "Could not persist the social request ID safely; no post was submitted."
+            }
+            return created to key
+        }
+    }
+
+    private fun clearVoiceSocialRequestId(key: String, requestId: String) {
+        val context = appContext ?: return
+        val preferences = context.getSharedPreferences("social_publish_replay_guard", Context.MODE_PRIVATE)
+        synchronized(DeviceLinkManager) {
+            if (preferences.getString(key, null) == requestId) {
+                check(preferences.edit().remove(key).commit()) {
+                    "The accepted social publish receipt could not clear its local replay key."
+                }
+            }
+        }
+    }
+
+    fun hasPendingVoiceSocialRequest(context: Context, platform: String, exactText: String): Boolean {
+        if (platform.isBlank() || exactText.isBlank()) return false
+        val fingerprint = MessageDigest.getInstance("SHA-256")
+            .digest((platform.trim().lowercase() + "\u0000" + exactText).toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
+        return !context.applicationContext.getSharedPreferences(
+            "social_publish_replay_guard", Context.MODE_PRIVATE
+        ).getString("voice_request_$fingerprint", null).isNullOrBlank()
+    }
+
+    /** Explicit user-reviewed recovery for a voice post whose provider outcome was uncertain. */
+    fun clearUncertainVoiceSocialRequest(
+        context: Context, platform: String, exactText: String, userConfirmedAccountInspection: Boolean
+    ): Boolean {
+        if (!userConfirmedAccountInspection || platform.isBlank() || exactText.isBlank()) return false
+        val fingerprint = MessageDigest.getInstance("SHA-256")
+            .digest((platform.trim().lowercase() + "\u0000" + exactText).toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
+        val preferences = context.applicationContext.getSharedPreferences(
+            "social_publish_replay_guard", Context.MODE_PRIVATE
+        )
+        synchronized(DeviceLinkManager) {
+            return preferences.edit().remove("voice_request_$fingerprint").commit()
+        }
+    }
+
     fun publishSocialPost(
         baseUrl: String,
         gatewayToken: String,
@@ -572,11 +630,12 @@ object DeviceLinkManager {
             done(Result.failure(IllegalStateException("Exact social post preview approval is required")))
             return null
         }
-        val characterLength = if (normalizedPlatform == "bluesky") exactText.codePointCount(0, exactText.length) else exactText.length
+        val characterLength = if (normalizedPlatform in setOf("bluesky", "x")) exactText.codePointCount(0, exactText.length) else exactText.length
         val limit = when (normalizedPlatform) {
             "bluesky" -> 300
             "linkedin" -> 3000
             "telegram", "mastodon" -> 5000
+            "x" -> 280
             else -> 0
         }
         if (limit == 0 || exactText.isBlank() || characterLength > limit) {
@@ -587,10 +646,26 @@ object DeviceLinkManager {
             done(Result.failure(IllegalStateException("Sign in to the authorized Firebase owner account before social publishing.")))
             return null
         }
+        val (requestId, requestKey) = runCatching {
+            stableVoiceSocialRequestId(normalizedPlatform, exactText)
+        }.getOrElse {
+            done(Result.failure(it))
+            return null
+        }
         val body = JSONObject().put("platform", normalizedPlatform).put("text", exactText)
-            .put("preview", exactText).put("confirmed", true)
+            .put("preview", exactText).put("confirmed", true).put("requestId", requestId)
         return postAuthenticated(
-            baseUrl, "/api/social/publish", gatewayToken, body, done, onCall,
+            baseUrl, "/api/social/publish", gatewayToken, body,
+            done = { response ->
+                response.onSuccess { raw ->
+                    val accepted = runCatching { JSONObject(raw) }.getOrNull()
+                    if (accepted?.optBoolean("ok") == true && accepted.optString("platform") == normalizedPlatform) {
+                        runCatching { clearVoiceSocialRequestId(requestKey, requestId) }
+                    }
+                }
+                done(response)
+            },
+            onCall = onCall,
             extraHeaders = mapOf("X-Firebase-ID-Token" to firebaseIdToken)
         )
     }
