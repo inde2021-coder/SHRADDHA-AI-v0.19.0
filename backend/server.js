@@ -12,6 +12,7 @@ import { normalizePlanSteps, normalizeOperatorActions } from './plan-safety.js';
 import { validatePublishIntent, assertSocialPublisherOwner } from './social-publishing.js';
 import { validateMessageSendIntent } from './message-send-policy.js';
 import { createDurableMessageReplayGuard } from './message-send-store.js';
+import { isValidSocialPublishRequestId, socialPublishFingerprint } from './social-publish-replay.js';
 import { publishSocialPost } from './social-publisher.js';
 import { createSocialScheduler } from './social-scheduler.js';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
@@ -444,14 +445,57 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && req.url === '/api/social/publish') {
       if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
-      try { await authorizedSocialPublisherUid(req); }
+      let socialOwnerUid;
+      try { socialOwnerUid = await authorizedSocialPublisherUid(req); }
       catch (error) { return json(res, error.statusCode || 401, { error: String(error.message || 'Social publisher authorization failed').slice(0, 240) }); }
       const body = await readBody(req, 12 * 1024 * 1024);
       let intent;
       try { intent = validatePublishIntent(body); }
       catch (error) { return json(res, 400, { error: error.message }); }
-      try { return json(res, 200, await publishSocialPost(body, intent)); }
-      catch (error) { return json(res, error.statusCode || 502, { error: String(error.message || 'Social publish failed').slice(0, 240), ...(error.details || {}) }); }
+      const requestId = typeof body.requestId === 'string' ? body.requestId : '';
+      if (!isValidSocialPublishRequestId(requestId)) {
+        return json(res, 400, { error: 'A unique requestId is required for duplicate-safe social publishing.' });
+      }
+      const fingerprint = socialPublishFingerprint(intent, body);
+      let replayGuard;
+      try {
+        const { db } = getSocialAdmin();
+        replayGuard = createDurableMessageReplayGuard({ collection: db.collection('socialPublishRequests'), ttlMs: 365 * 24 * 60 * 60 * 1000 });
+      } catch {
+        return json(res, 503, { error: 'Durable social-publish protection is unavailable; no post was submitted.' });
+      }
+      let claim;
+      try { claim = await replayGuard.claim(requestId, fingerprint); }
+      catch {
+        return json(res, 503, { error: 'Could not verify social-publish history; no post was submitted.' });
+      }
+      if (!claim.ok) return json(res, 409, {
+        error: claim.reason === 'already_submitted'
+          ? 'This social post request was already submitted; inspect the platform account before creating a new request.'
+          : claim.reason === 'request_id_conflict'
+            ? 'requestId was already used for different social content.'
+            : 'This social post request is already processing or has an uncertain outcome; do not retry it.',
+        duplicate: true, reason: claim.reason
+      });
+      try {
+        const publishEnv = intent.platform === 'x'
+          ? { ...process.env, X_USER_ACCESS_TOKEN: await xOAuthManager().accessToken(socialOwnerUid) }
+          : process.env;
+        const published = await publishSocialPost(body, intent, publishEnv);
+        try {
+          const receiptSaved = await replayGuard.markSent(requestId, fingerprint);
+          if (!receiptSaved) return json(res, 200, { ...published, replayState: 'accepted_receipt_pending' });
+        } catch {
+          return json(res, 200, { ...published, replayState: 'accepted_receipt_pending' });
+        }
+        return json(res, 200, published);
+      } catch (error) {
+        await replayGuard.markUnknown(requestId, fingerprint).catch(() => false);
+        return json(res, error.statusCode || 502, {
+          error: String(error.message || 'Social publish failed; inspect the platform account before retrying.').slice(0, 240),
+          ...(error.details || {})
+        });
+      }
     }
     if (req.method === 'POST' && req.url === '/api/social/schedule') {
       if (!gatewayAuthorized(req)) return json(res, 401, { error: 'Gateway authentication is required' });
