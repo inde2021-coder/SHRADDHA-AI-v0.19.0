@@ -118,11 +118,11 @@ Run the optional local file workflow window from the repository root:
 py -3.12 -m pc_companion.approved_file_workflows_ui
 ```
 
-Choose one folder as the workflow root, enter a JSON list of up to 12 steps, preview the exact source/destination paths and source fingerprints, then approve each step separately in a Windows confirmation dialog. Supported operations are `read_text`, `create_text`, `copy_file`, `move_file`, `rename_file` and `make_directory`. Text reading/creation is limited to UTF-8 text formats such as TXT, Markdown, CSV, JSON, YAML, XML, HTML and source files. Copy/move/rename is limited to regular files up to 20 MB.
+Choose one folder as the workflow root, enter a JSON list of up to 12 steps, preview the exact source/destination paths and source fingerprints, then approve each step separately in a Windows confirmation dialog. Supported operations are `read_text`, `read_document`, `create_text`, `create_document`, `copy_file`, `move_file`, `rename_file` and `make_directory`. Text reading/creation is limited to UTF-8 text formats such as TXT, Markdown, CSV, JSON, YAML, XML, HTML and source files. PDF/DOCX/XLSX reading and creation is supported with bounded local extraction/creation. Copy/move/rename is limited to regular files up to 20 MB.
 
 The workflow rejects absolute paths, traversal, symlinks, paths outside the selected root, unsupported text formats and existing destinations. It does not expose delete, overwrite, arbitrary shell execution, program execution, network paths or remote file access. A source fingerprint is rechecked before each approved step, and a one-time expiring preview token prevents replay. A workflow stops when a step is declined or a source/destination changes. A completed step is not automatically retried.
 
-This first file workflow UI handles text-based documents and ordinary files; it does not yet parse or edit PDF, DOCX or XLSX contents. Existing Windows companion read-only file preview remains separately restricted to its configured approved folder.
+PDF reading extracts embedded text only; scanned-image OCR is not included. Encrypted PDFs, legacy DOC/XLS and macro-enabled files are not supported. XLSX formulas are returned as formula text and are not recalculated. Document processing is local and does not upload files. PDF creation uses built-in ReportLab fonts; Hindi/Devanagari PDF font rendering is not guaranteed.
 
 
 ### Website action approval boundary
@@ -152,3 +152,55 @@ Example DOCX creation step:
 For XLSX creation, provide `document.sheets` as a list of objects with `name` and `rows` (a list of row arrays). For PDF/DOCX, provide `title`, `paragraphs` and optional `tables`. Existing destinations are rejected; the tool creates new files only.
 
 PDF reading extracts embedded text only; scanned-image OCR is not included. Encrypted PDFs are rejected. XLSX formulas are returned as formula text and are not recalculated. Legacy DOC/XLS and macro-enabled formats are not supported. Document inspection is bounded to 25 MB, 100 PDF pages, 5,000 DOCX paragraphs and a limited number of XLSX sheets/rows/cells. This workflow does not upload documents to a cloud service. The content is processed locally on the Windows PC.
+
+
+## Hindi / English natural-language file workflows
+
+The Windows File Workflows window accepts one explicit instruction per line (up to 12). Examples:
+
+```text
+फाइल पढ़ो Notes/todo.md
+copy file Reports/monthly.csv to Archive/monthly-copy.csv
+फोल्डर बनाओ Reports/Reviewed
+read document Reports/quarterly.pdf
+create file Notes/summary.md with content Reviewed by Shraddha AI
+rename file Notes/old.txt to Notes/new.txt
+```
+
+Choose the selected root folder first. The planner converts only clear, allow-listed instructions into the existing workflow JSON; ambiguous commands are rejected rather than guessed. Review the generated plan, press **Preview Workflow**, then approve every step separately. Delete, overwrite, shell execution, arbitrary program execution and paths outside the selected root remain blocked. Android Device Center can also send a single Hindi/English file-workflow voice/text instruction to the paired Windows PC over the mutually verified end-to-end encrypted peer channel. The PC still requires an active local control grant, a fresh local approval, a user-selected root folder, a plan preview and a separate confirmation for each step. The Android command is not a background or unattended execution path. Multi-line batches remain available in the local Windows UI.
+
+
+## Android voice control for GitHub, Vercel and public websites
+
+From Android **Device Center → connected Windows PC**, after the PC control session and E2E fingerprint are approved, the voice/text command surface supports:
+
+```text
+website start
+website open https://github.com
+website read
+website click Sign in
+वेबसाइट खोलो https://vercel.com
+पेज पढ़ो
+वेबसाइट बटन दबाओ Deploy
+```
+
+The Windows PC opens a separate visible browser profile under its local AppData. Sign in manually on that PC; Shraddha AI does not read passwords, OTPs, form values, cookies or browser storage. Only public HTTPS hosts are accepted; private/local addresses and unsafe redirects are blocked. Page text, headings, links and table content are bounded and redacted before being returned to Android.
+
+A click command must match exactly one visible button. Windows shows the exact website, page and button, then asks for local confirmation. Form/submit and high-impact buttons require an additional exact typed phrase. The one-time approval is consumed before click; no automatic retry is performed. A click dispatch or visible page change is not proof that GitHub/Vercel completed a PR, merge, deployment or other server-side operation. Always inspect the resulting website status manually. Downloads, file uploads, arbitrary scripts and form-value extraction are not supported by this voice workflow.
+
+
+### Main Brain tool routing
+
+The Main Brain tool catalog now exposes the same paired-PC workflows through `control_paired_pc`. When the user asks Shraddha AI to work on a paired PC, the assistant must first call `list_paired_devices`, identify the exact online Windows device (ask the user if more than one is available), then pass the explicit `command` with kind `windows_file_workflow` or `website_workflow`. Android opens Device Center and requests a fresh two-minute PC control grant; only after the PC owner approves does it send the E2E-encrypted command. The Windows-side root selection, page preview, local approvals and no-retry rules remain unchanged. The Main Brain must not invent a file path, website target or button label.
+
+
+### Pausing and resuming Windows file workflows
+
+If the PC user declines a step, that step is marked skipped and the workflow pauses. Shraddha AI returns a one-time resume token for only the later, unexecuted steps:
+
+```text
+resume file workflow TOKEN
+फाइल workflow जारी रखो TOKEN
+```
+
+The PC user must re-select the same root folder, review a fresh preview and approve each remaining step again. Completed and declined steps are excluded from the continuation; there is no automatic replay. Continuations stay only in Windows companion memory for 30 minutes (maximum 25 pending continuations) and are lost when the companion exits or restarts. If a step fails after execution may have started, the workflow does not issue a resume token; inspect the folder before creating a new plan.

@@ -180,7 +180,8 @@ class ApprovedWindowsFileWorkflow:
             raise ValueError("Workflow approval is missing, expired or already used. Preview it again.")
         completed: list[dict[str, Any]] = []
         stopped = False
-        for step, preview in zip(pending.steps, pending.preview):
+        remaining_plan: list[dict[str, Any]] = []
+        for index, (step, preview) in enumerate(zip(pending.steps, pending.preview)):
             operation = step["operation"]
             # Re-check source fingerprint and destination immediately before each step.
             if operation in {"read_text", "read_document", "copy_file", "move_file", "rename_file"}:
@@ -199,6 +200,9 @@ class ApprovedWindowsFileWorkflow:
             if not approve_step(preview):
                 completed.append({"step": preview["step"], "status": "skipped_by_user", "operation": operation})
                 stopped = True
+                # The declined step is intentionally excluded. Resume can only
+                # preview future steps, never replay completed or declined work.
+                remaining_plan = pending.steps[index + 1:]
                 break
             if operation == "read_text":
                 source = self._path(step["path"], must_exist=True)
@@ -248,6 +252,7 @@ class ApprovedWindowsFileWorkflow:
         return {
             "completed": completed,
             "stopped": stopped,
-            "remaining_steps": max(0, len(pending.steps) - len(completed)),
-            "note": "A completed step is not silently repeated. Review the journal and preview remaining work separately.",
+            "remaining_steps": len(remaining_plan),
+            "remaining_plan": remaining_plan,
+            "note": "Completed and declined steps are excluded from remaining_plan. Resume creates a fresh preview and asks approval for every remaining step.",
         }
