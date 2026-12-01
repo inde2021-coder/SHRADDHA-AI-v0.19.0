@@ -235,6 +235,7 @@ class GitHubVercelOperator:
                 not re.fullmatch(r"[A-Za-z0-9_-]+", repo_id) or
                 not isinstance(ref, str) or not ref or len(ref) > 255 or
                 not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", ref) or
+                "\\" in ref or any(ord(char) < 32 or ord(char) == 127 for char in ref) or
                 ref.endswith(("/", ".")) or "//" in ref or ".." in ref or
                 any(part.startswith(".") or part.endswith(".lock") for part in ref.split("/"))):
             raise ValueError("GitHub repoId और bounded ref string आवश्यक हैं।")
