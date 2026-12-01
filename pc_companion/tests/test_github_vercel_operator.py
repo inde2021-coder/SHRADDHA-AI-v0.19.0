@@ -1,7 +1,9 @@
+import io
 import unittest
+import urllib.error
 from unittest.mock import patch
 
-from pc_companion.github_vercel_operator import GitHubVercelOperator
+from pc_companion.github_vercel_operator import GitHubVercelOperator, ProviderError
 
 
 class GitHubVercelValidationTests(unittest.TestCase):
@@ -37,6 +39,23 @@ class GitHubVercelValidationTests(unittest.TestCase):
         for source in invalid_sources:
             with self.subTest(source=source), self.assertRaises(ValueError):
                 operator.preview_vercel_deployment("prj_123", git_source=source)
+
+    def test_authenticated_provider_requests_do_not_follow_redirects(self):
+        class RedirectingOpener:
+            def open(self, request, timeout):
+                raise urllib.error.HTTPError(
+                    request.full_url, 302, "Found", {},
+                    io.BytesIO(b"redirect to another host")
+                )
+
+        with patch("pc_companion.github_vercel_operator.urllib.request.build_opener",
+                   return_value=RedirectingOpener()) as build_opener:
+            with self.assertRaises(ProviderError):
+                GitHubVercelOperator._request(
+                    "https://api.github.com/repos/owner/repo",
+                    "user-owned-secret", provider="github"
+                )
+        self.assertTrue(build_opener.called)
 
     def test_vercel_accepts_bounded_source_and_passes_exact_values_to_preview(self):
         operator = GitHubVercelOperator()
