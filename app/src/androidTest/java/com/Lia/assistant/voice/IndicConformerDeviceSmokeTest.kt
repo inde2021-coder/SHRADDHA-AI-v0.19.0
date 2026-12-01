@@ -2,46 +2,90 @@ package com.Lia.assistant.voice
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /**
- * Device-only native smoke checks. Download the selected model in Voice > Offline ASR
- * before running; absent packs are skipped rather than fetched by the test.
+ * Device-only IndicConformer checks.
+ *
+ * Model packs must already be installed and SHA-256 verified in Voice > Offline ASR.
+ * Real-speech tests require a user-provided, consented 16 kHz mono Float32 little-endian
+ * PCM fixture and an expected phrase supplied through instrumentation arguments:
+ * shraddha_asr_<hi|mr|sa>_pcm_f32=/absolute/device/path/phrase.f32
+ * shraddha_asr_<hi|mr|sa>_expected=<short expected transcript>
+ *
+ * Missing fixtures are explicitly reported as skipped; silence decode is only a native
+ * initialization smoke test and is never counted as speech-recognition quality evidence.
  */
 @RunWith(AndroidJUnit4::class)
 class IndicConformerDeviceSmokeTest {
-    private fun verifyLocalInference(language: IndicConformerRuntime.Language) {
+    private fun verifyNativeDecoder(language: IndicConformerRuntime.Language) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val status = IndicConformerRuntime.status(context, language)
-        assumeTrue("${language.label} offline pack must be downloaded and SHA-256 verified first: ${status.detail}",
-            status.availability == IndicConformerRuntime.Availability.READY)
-        // Silence is deliberately used as a deterministic, privacy-safe smoke input.
-        // The native recognizer may either return a transcript or correctly reject silence
-        // with the runtime's explicit "no words" validation. Both prove the model loaded
-        // and decode completed; native/model initialization errors must still fail the test.
+        assumeTrue(
+            "${language.label} offline pack must be downloaded and SHA-256 verified first: ${status.detail}",
+            status.availability == IndicConformerRuntime.Availability.READY
+        )
         val result = runCatching {
             IndicConformerRuntime.transcribe(context, language, FloatArray(16_000))
         }
-        val transcript = result.getOrNull()
-        if (transcript != null) {
-            assertNotNull(transcript)
-        } else {
-            val failure = result.exceptionOrNull()
-            org.junit.Assert.assertTrue(
-                "Native inference failed before transcript validation: ${failure?.message}",
-                failure?.message?.contains("returned no words", ignoreCase = true) == true
+        if (result.isFailure) {
+            assertTrue(
+                "Native inference failed before the expected silence/no-words result: ${result.exceptionOrNull()?.message}",
+                result.exceptionOrNull()?.message?.contains("returned no words", ignoreCase = true) == true
             )
         }
     }
 
-    @Test fun hindiModelLoadsAndRunsOnDeviceWithoutNetworkFallback() {
-        verifyLocalInference(IndicConformerRuntime.Language.HINDI)
+    private fun verifyRealSpeech(language: IndicConformerRuntime.Language) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val code = language.code
+        val args = instrumentation.arguments
+        val fixturePath = args.getString("shraddha_asr_${code}_pcm_f32")
+        val expectedPhrase = args.getString("shraddha_asr_${code}_expected")
+        assumeTrue(
+            "Real ${language.label} speech fixture not supplied; pass shraddha_asr_${code}_pcm_f32 and shraddha_asr_${code}_expected.",
+            !fixturePath.isNullOrBlank() && !expectedPhrase.isNullOrBlank()
+        )
+        val fixture = File(requireNotNull(fixturePath))
+        assumeTrue("Speech fixture does not exist on device: $fixture", fixture.isFile)
+        val bytes = fixture.readBytes()
+        require(bytes.size in 4..(16_000 * 60 * 4) && bytes.size % 4 == 0) {
+            "Speech fixture must contain 1 sample–60 seconds of Float32 PCM."
+        }
+        val pcm = FloatArray(bytes.size / 4)
+        ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(pcm)
+        try {
+            val status = IndicConformerRuntime.status(context, language)
+            assumeTrue(
+                "${language.label} offline pack must be downloaded and SHA-256 verified first: ${status.detail}",
+                status.availability == IndicConformerRuntime.Availability.READY
+            )
+            val transcript = IndicConformerRuntime.transcribe(context, language, pcm)
+            val normalizedTranscript = transcript.lowercase().replace(Regex("[\\p{P}\\p{S}\\s]+"), "")
+            val normalizedExpected = requireNotNull(expectedPhrase).lowercase()
+                .replace(Regex("[\\p{P}\\p{S}\\s]+"), "")
+            assertTrue(
+                "Offline ${language.label} transcript did not contain expected phrase. Actual: '$transcript'",
+                normalizedExpected.isNotBlank() && normalizedTranscript.contains(normalizedExpected)
+            )
+        } finally {
+            pcm.fill(0f)
+            bytes.fill(0)
+        }
     }
 
-    @Test fun sanskritModelLoadsAndRunsOnDeviceWithoutNetworkFallback() {
-        verifyLocalInference(IndicConformerRuntime.Language.SANSKRIT)
-    }
+    @Test fun hindiNativeDecoderInitializesOffline() = verifyNativeDecoder(IndicConformerRuntime.Language.HINDI)
+    @Test fun marathiNativeDecoderInitializesOffline() = verifyNativeDecoder(IndicConformerRuntime.Language.MARATHI)
+    @Test fun sanskritNativeDecoderInitializesOffline() = verifyNativeDecoder(IndicConformerRuntime.Language.SANSKRIT)
+
+    @Test fun hindiRealSpeechIsRecognizedOffline() = verifyRealSpeech(IndicConformerRuntime.Language.HINDI)
+    @Test fun marathiRealSpeechIsRecognizedOffline() = verifyRealSpeech(IndicConformerRuntime.Language.MARATHI)
+    @Test fun sanskritRealSpeechIsRecognizedOffline() = verifyRealSpeech(IndicConformerRuntime.Language.SANSKRIT)
 }
