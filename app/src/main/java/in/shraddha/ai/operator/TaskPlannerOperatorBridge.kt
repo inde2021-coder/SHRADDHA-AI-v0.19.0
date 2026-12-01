@@ -47,7 +47,8 @@ class TaskPlannerOperatorBridge(
             validateOperatorStep(action.step)
             val safety = OperatorSafetyPolicy.assess(
                 action.step.action.name, action.step.target, action.step.value,
-                action.step.expectedVisibleText, action.step.explicitlyAuthorizedByUser
+                action.step.expectedVisibleText, action.step.explicitlyAuthorizedByUser,
+                action.step.requiredContextText
             )
             require(safety.risk != OperatorSafetyPolicy.Risk.BLOCK) {
                 "Operator plan contains an action blocked by safety policy: ${safety.reason}"
@@ -84,6 +85,10 @@ class TaskPlannerOperatorBridge(
             step.target.trim().lowercase(java.util.Locale.ROOT).let { label -> label in setOf("send", "send message", "भेजें", "भेजो", "सेंड") || label.contains("send") || label.contains("भेज") || label.contains("सेंड") }) {
             require(step.explicitlyAuthorizedByUser && step.requiredContextText.isNotBlank()) {
                 "Send requires explicit user intent and a named recipient context"
+            }
+            require(step.expectedMessageText.isNotBlank() &&
+                step.expectedVisibleText == step.expectedMessageText) {
+                "Send requires the exact typed message as its independent postcondition"
             }
         }
         when (step.action) {
