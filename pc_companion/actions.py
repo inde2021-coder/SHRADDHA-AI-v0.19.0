@@ -7,12 +7,12 @@ import re
 
 
 _SENSITIVE_WINDOW = re.compile(
-    r"(?i)password|passcode|otp|one[- ]time|pin|cvv|bank|payment|checkout|"
-    r"credential|sign[ -]?in|login|पासवर्ड|ओटीपी|पिन|बैंक|भुगतान"
+    r"(?i)\\b(?:password|passcode|otp|one[- ]time|pin|cvv|bank|payment|checkout|"
+    r"credential|sign[ -]?in|login)\\b|पासवर्ड|ओटीपी|पिन|बैंक|भुगतान"
 )
 _SENSITIVE_LINE = re.compile(
-    r"(?i)password|passcode|otp|one[- ]time|pin|cvv|security code|verification code|"
-    r"recovery phrase|account number|card number|upi|पासवर्ड|ओटीपी|पिन|गुप्त कोड|"
+    r"(?i)\\b(?:password|passcode|otp|one[- ]time|pin|cvv|security code|verification code|"
+    r"recovery phrase|account number|card number|upi)\\b|पासवर्ड|ओटीपी|पिन|गुप्त कोड|"
     r"सत्यापन कोड|खाता संख्या|कार्ड नंबर|यूपीआई"
 )
 _LONG_NUMBER = re.compile(r"(?<!\d)(?:\d[ -]?){4,}(?!\d)")
