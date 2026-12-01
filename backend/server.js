@@ -1472,6 +1472,12 @@ wss.on('connection', (ws, ctx) => {
         for (const [actionId, receipt] of requester?.pendingOfficeResultActions || []) {
           if (receipt.targetDeviceId === deviceId) requester.pendingOfficeResultActions.delete(actionId);
         }
+        for (const [actionId, receipt] of requester?.pendingOfficeResultAcks || []) {
+          if (receipt.fromDeviceId === deviceId) requester.pendingOfficeResultAcks.delete(actionId);
+        }
+        for (const [requestId, receipt] of requester?.pendingWorkflowSync || []) {
+          if (receipt.fromDeviceId === deviceId) requester.pendingWorkflowSync.delete(requestId);
+        }
         send(id, JSON.stringify({
           type: 'control_result', targetDeviceId: deviceId, approved: false, expiresInMinutes: 0,
           reason: 'Remote control access was revoked by the target device.'
@@ -1547,6 +1553,25 @@ wss.on('connection', (ws, ctx) => {
           for (const requesterId of [...target.controlGrants.keys()]) {
             if (session.devices.get(requesterId)?.role !== 'owner') {
               target.controlGrants.delete(requesterId);
+              for (const [actionId, pending] of target.pendingRemoteActions) {
+                if (pending.requesterId === requesterId) target.pendingRemoteActions.delete(actionId);
+              }
+              for (const [actionId, receipt] of target.pendingOfficeResultAcks || []) {
+                if (receipt.fromDeviceId === requesterId) target.pendingOfficeResultAcks.delete(actionId);
+              }
+              for (const [requestId, receipt] of target.pendingWorkflowSync || []) {
+                if (receipt.fromDeviceId === requesterId) target.pendingWorkflowSync.delete(requestId);
+              }
+              const requester = session.devices.get(requesterId);
+              for (const [actionId, receipt] of requester?.pendingOfficeResultActions || []) {
+                if (receipt.targetDeviceId === targetId) requester.pendingOfficeResultActions.delete(actionId);
+              }
+              for (const [actionId, receipt] of requester?.pendingOfficeResultAcks || []) {
+                if (receipt.fromDeviceId === targetId) requester.pendingOfficeResultAcks.delete(actionId);
+              }
+              for (const [requestId, receipt] of requester?.pendingWorkflowSync || []) {
+                if (receipt.fromDeviceId === targetId) requester.pendingWorkflowSync.delete(requestId);
+              }
               send(requesterId, JSON.stringify({
                 type: 'control_result', targetDeviceId: targetId, approved: false, expiresInMinutes: 0,
                 reason: 'Control mode changed to owner-only; previous remote access was revoked.'
