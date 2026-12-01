@@ -16,7 +16,7 @@ class OperatorSafetyPolicyTest {
             OperatorSafetyPolicy.assess("TYPE", "UPI PIN", "1234").risk)
         assertEquals(OperatorSafetyPolicy.Risk.BLOCK,
             OperatorSafetyPolicy.assess("TYPE", "CVV", "123").risk)
-        listOf("API key", "Access token", "Private key", "Bank account", "Wallet", "बैंक", "वॉलेट", "गुप्त कोड").forEach { label ->
+        listOf("API key", "Access token", "Bearer token", "Refresh token", "Client secret", "Private key", "Seed phrase", "MFA", "Bank account", "Payment account", "Card number", "Wallet", "खाता संख्या", "यूपीआई", "बैंक", "वॉलेट", "गुप्त कोड").forEach { label ->
             assertEquals(label, OperatorSafetyPolicy.Risk.BLOCK,
                 OperatorSafetyPolicy.assess("TYPE", label, "example-value").risk)
         }
