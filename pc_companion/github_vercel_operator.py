@@ -35,6 +35,12 @@ class ProviderError(RuntimeError):
     pass
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Provider credentials must never be forwarded to a redirect target."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class ProviderCredentialStore:
     """Store provider tokens in the OS credential vault via Python keyring."""
     @staticmethod
@@ -89,7 +95,10 @@ class GitHubVercelOperator:
             headers["Content-Type"] = "application/json"
         request = urllib.request.Request(url, data=body, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(request, timeout=20) as response:
+            # Do not follow redirects: even same-provider redirects can change
+            # origin/path semantics, and credentials must never reach a new host.
+            opener = urllib.request.build_opener(_NoRedirectHandler)
+            with opener.open(request, timeout=20) as response:
                 raw = response.read(MAX_RESPONSE + 1)
                 if len(raw) > MAX_RESPONSE:
                     raise ProviderError("Provider response size limit पार हुआ।")
