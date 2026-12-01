@@ -1509,8 +1509,20 @@ test('workflow sync relay requires one-time acknowledgement and blocks replay', 
     try { const msg = JSON.parse(data.toString()); return msg.type === 'e2e_message' && msg.messageKind === kind; }
     catch { return false; }
   }, 2_000);
+  const waitType = (socket, type) => nextWsMessage(socket, data => {
+    try { return JSON.parse(data.toString()).type === type; } catch { return false; }
+  }, 2_000);
   try {
     await Promise.all([once(ownerSocket, 'open'), once(memberSocket, 'open')]);
+    const permissionStatus = waitType(ownerSocket, 'permission_status');
+    memberSocket.send(JSON.stringify({ type: 'permission_update', permissions: { remote_control: true } }));
+    await permissionStatus;
+    const controlRequest = waitType(memberSocket, 'control_request');
+    ownerSocket.send(JSON.stringify({ type: 'control_request', targetDeviceId: member.deviceId, minutes: 5 }));
+    await controlRequest;
+    const controlResult = waitType(ownerSocket, 'control_result');
+    memberSocket.send(JSON.stringify({ type: 'control_response', requesterDeviceId: owner.deviceId, approved: true, minutes: 5 }));
+    await controlResult;
     const requestId = 'workflow_sync_req_12345';
     const nonce = Buffer.alloc(12, 31).toString('base64').replace(/=+$/, '');
     const ciphertext = Buffer.alloc(32, 32).toString('base64').replace(/=+$/, '');
