@@ -44,6 +44,17 @@ class RemoteWorkflowJournalTests(unittest.TestCase):
             self.assertEqual(record["state"], "paused")
             self.assertEqual(record["next_index"], 1)
 
+    def test_uncertain_reconciliation_rejects_a_different_paired_device(self):
+        with tempfile.TemporaryDirectory() as directory:
+            journal = RemoteWorkflowJournal(Path(directory) / "workflow.json")
+            journal.checkpoint("workflow_1234567890", "phone-1", "running", 1, 3, True)
+            journal.recover()
+            with self.assertRaises(ValueError):
+                journal.reconcile_uncertain("workflow_1234567890", "phone-2", "completed")
+            record = journal.recover()["workflow_1234567890"]
+            self.assertEqual(record["state"], "uncertain")
+            self.assertEqual(record["peer_id"], "phone-1")
+
     def test_rejects_non_boolean_in_flight_flag(self):
         with tempfile.TemporaryDirectory() as directory:
             journal = RemoteWorkflowJournal(Path(directory) / "workflow.json")
