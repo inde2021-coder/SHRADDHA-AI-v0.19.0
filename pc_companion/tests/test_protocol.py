@@ -81,6 +81,8 @@ class ProtocolTests(unittest.TestCase):
 
     def test_text_is_bounded(self):
         self.assertIsNotNone(validate_remote_action({"kind": "type", "text": "hello"}))
+        self.assertIsNotNone(validate_remote_action({"kind": "type", "text": "shipping updates"}))
+        self.assertIsNotNone(validate_remote_action({"kind": "type", "text": "shopping list"}))
         self.assertIsNone(validate_remote_action({"kind": "type", "text": "x" * 2001}))
         self.assertIsNone(validate_remote_action({"kind": "click_text", "text": "x" * 121}))
 
