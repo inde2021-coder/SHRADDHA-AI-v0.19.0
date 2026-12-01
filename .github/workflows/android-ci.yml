@@ -11,6 +11,7 @@ on:
       - feature/complete-pending-shraddha-features
       - integration/shraddha-complete-coding-v2
       - feat/android-voice-pc-office-workflows
+      - feat/android-live-workflow-progress-screen
     paths:
       - "app/**"
       - "pc_companion/**"
@@ -92,6 +93,7 @@ jobs:
               - 'voice-engine/**'
             validation:
               - '.github/workflows/android-ci.yml'
+              - 'app/src/androidTest/**'
 
   android:
     needs: changes
