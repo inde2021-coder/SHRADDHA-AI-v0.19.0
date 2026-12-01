@@ -1,5 +1,7 @@
 package com.Lia.assistant.ui.screens.settings
 
+import `in`.shraddha.ai.brain.PersistentChatMemory
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -246,7 +248,10 @@ private fun SettingsScreenContent(
                             LanguagePreference.AUTO -> LanguagePreference.HINDI
                             LanguagePreference.HINDI -> LanguagePreference.HINGLISH
                             LanguagePreference.HINGLISH -> LanguagePreference.ENGLISH
-                            LanguagePreference.ENGLISH -> LanguagePreference.AUTO
+                            LanguagePreference.ENGLISH -> LanguagePreference.MARATHI
+                            LanguagePreference.MARATHI -> LanguagePreference.SANSKRIT
+                            LanguagePreference.SANSKRIT -> LanguagePreference.PAWARI
+                            LanguagePreference.PAWARI -> LanguagePreference.AUTO
                         }
                         appState.applyLanguage(context, nextLang)
                     }
