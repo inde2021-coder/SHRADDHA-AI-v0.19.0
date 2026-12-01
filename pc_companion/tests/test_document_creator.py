@@ -40,7 +40,7 @@ class DocumentCreatorAtomicWriteTests(unittest.TestCase):
             def render(output, _document):
                 output.write(b"generated workbook")
                 # Simulate another process creating the destination after the
-                # initial existence check but before the exclusive final write.
+                # initial existence check but before atomic publication.
                 target.write_bytes(b"created by another process")
 
             with patch("pc_companion.document_creator._create_xlsx", side_effect=render):
@@ -48,6 +48,19 @@ class DocumentCreatorAtomicWriteTests(unittest.TestCase):
                     create_document(target, {"sheets": []})
 
             self.assertEqual(target.read_bytes(), b"created by another process")
+            self.assertEqual(list(Path(directory).glob(".report.xlsx.*.tmp")), [])
+
+    def test_failed_atomic_publish_leaves_no_partial_destination_or_temp_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "report.pdf"
+
+            with patch("pc_companion.document_creator._create_pdf", side_effect=lambda output, _doc: output.write(b"complete payload")):
+                with patch("pc_companion.document_creator.os.link", side_effect=OSError("hard-link publication unavailable")):
+                    with self.assertRaises(OSError):
+                        create_document(target, {"title": "Report"})
+
+            self.assertFalse(target.exists())
+            self.assertEqual(list(Path(directory).glob(".report.pdf.*.tmp")), [])
 
     def test_invalid_document_payload_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
