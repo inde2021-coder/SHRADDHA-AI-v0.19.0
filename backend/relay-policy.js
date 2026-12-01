@@ -79,8 +79,48 @@ export function revokePairedDevice(session, deviceId, actorId) {
   const actor = session.devices.get(actorId);
   const target = session.devices.get(deviceId);
   if (!actor || !target || actor.role !== 'owner') return false;
-  target.controlGrants?.clear(); target.pendingControlRequests?.clear(); target.grants?.clear();
-  target.incomingTransfers?.clear(); target.pendingTaskHandoffs?.clear();
+
+  // Revocation must remove correlated state even when the target is already offline
+  // (and therefore cannot run its WebSocket close cleanup).
+  target.controlGrants?.clear();
+  target.pendingControlRequests?.clear();
+  target.pendingRemoteActions?.clear();
+  target.pendingOfficeResultActions?.clear();
+  target.pendingOfficeResultAcks?.clear();
+  target.pendingWorkflowSync?.clear();
+  target.completedWorkflowSync?.clear();
+  target.grants?.clear();
+  target.pendingDataShares?.clear();
+  target.incomingTransfers?.clear();
+  target.pendingTaskHandoffs?.clear();
+
+  for (const [peerId, peer] of session.devices) {
+    if (peerId === deviceId) continue;
+    peer.controlGrants?.delete(deviceId);
+    peer.pendingControlRequests?.delete(deviceId);
+    for (const [actionId, pending] of peer.pendingRemoteActions || []) {
+      if (pending.requesterId === deviceId) peer.pendingRemoteActions.delete(actionId);
+    }
+    for (const [actionId, receipt] of peer.pendingOfficeResultActions || []) {
+      if (receipt.targetDeviceId === deviceId) peer.pendingOfficeResultActions.delete(actionId);
+    }
+    for (const [actionId, receipt] of peer.pendingOfficeResultAcks || []) {
+      if (receipt.fromDeviceId === deviceId) peer.pendingOfficeResultAcks.delete(actionId);
+    }
+    for (const [requestId, receipt] of peer.pendingWorkflowSync || []) {
+      if (receipt.fromDeviceId === deviceId) peer.pendingWorkflowSync.delete(requestId);
+    }
+    for (const requestId of peer.completedWorkflowSync?.keys() || []) {
+      if (requestId.startsWith(deviceId + ':')) peer.completedWorkflowSync.delete(requestId);
+    }
+    for (const key of peer.grants?.keys() || []) {
+      if (key.startsWith(deviceId + ':')) peer.grants.delete(key);
+    }
+    for (const key of peer.pendingDataShares?.keys() || []) {
+      if (key.startsWith(deviceId + ':')) peer.pendingDataShares.delete(key);
+    }
+  }
+
   try { target.socket?.close(4003, 'Device revoked by owner'); } catch {}
   session.devices.delete(deviceId);
   return true;
