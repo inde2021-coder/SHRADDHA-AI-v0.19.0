@@ -269,15 +269,22 @@ object DeviceLinkManager {
                             }
                             when (kind) {
                                 "remote_action" -> {
-                                    // Persist the replay receipt against the verified E2E key epoch
-                                    // before dispatch; fail closed if app context or durable storage is unavailable.
-                                    val replayClaimed = appContext?.let { context ->
-                                        remoteActionReplayGuard.claimPersisted(context, peerId, actionId, state.fingerprint)
-                                    } == true
-                                    if (payload.optString("kind").isNotBlank() && replayClaimed) {
+                                    val actionFields = linkedMapOf<String, Any?>()
+                                    val keys = payload.keys()
+                                    while (keys.hasNext()) {
+                                        val key = keys.next()
+                                        val value = payload.opt(key)
+                                        actionFields[key] = if (value == JSONObject.NULL) null else value
+                                    }
+                                    val validAction = RemoteActionRequestPolicy.isValid(actionFields)
+                                    val replayContext = appContext
+                                    val replayClaimed = validAction && actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) &&
+                                        replayContext != null &&
+                                        remoteActionReplayGuard.claimPersisted(replayContext, peerId, actionId, state.fingerprint)
+                                    if (replayClaimed) {
                                         onRemoteActionWithId?.invoke(peerId, actionId, payload)
                                     } else {
-                                        onStatus?.invoke("Duplicate, invalid, or unpersistable remote action blocked.")
+                                        onStatus?.invoke("Duplicate, malformed, or unsupported remote action blocked.")
                                     }
                                 }
                                 "remote_action_result" -> {
@@ -297,25 +304,23 @@ object DeviceLinkManager {
                                     val operation = payload.optString("operation").trim()
                                     val evidenceRequired = actionKind == "akkps_workflow" &&
                                         RemoteActionEvidenceContract.requiresTargetEvidence(operation)
-                                    val succeeded = reportedSuccess && (!evidenceRequired || evidence != null)
-                                    val resultText = if (reportedSuccess && evidenceRequired && evidence == null) {
-                                        "Windows companion reported success for $operation, but supplied no valid action-bound target-application evidence. Result remains unverified; do not retry automatically. " +
-                                            payload.optString("result").take(1000)
-                                    } else payload.optString("result")
+                                    val decision = RemoteActionResultPolicy.decide(
+                                        reportedSuccess = reportedSuccess,
+                                        evidenceRequired = evidenceRequired,
+                                        evidenceAccepted = evidence != null,
+                                        companionResult = payload.optString("result"),
+                                        reportedOutcome = payload.optString("outcome"),
+                                    )
+                                    val succeeded = decision.success
+                                    val resultText = decision.result
                                     pendingRemoteActions[actionId]?.let { pending ->
                                         if (RemoteActionResultPolicy.matches(
                                                 pending.peerId, actionId, pending.actionKind,
                                                 peerId, actionId, actionKind
                                             )) {
                                             pending.result = RemoteActionResult(
-                                                peerId = peerId,
-                                                actionId = actionId,
-                                                actionKind = actionKind,
-                                                ok = succeeded,
-                                                result = resultText,
-                                                outcome = payload.optString("outcome"),
-                                                automaticRetry = payload.optBoolean("automatic_retry", false),
-                                                evidence = evidence
+                                                peerId, actionId, actionKind, succeeded, resultText,
+                                                decision.outcome, decision.automaticRetry, evidence
                                             )
                                             pending.completed.countDown()
                                         }
@@ -327,8 +332,8 @@ object DeviceLinkManager {
                                         .put("actionId", actionId).put("actionKind", actionKind)
                                         .put("ok", succeeded).put("result", resultText)
                                     if (operation.isNotBlank()) forwarded.put("operation", operation)
-                                    if (payload.has("outcome")) forwarded.put("outcome", payload.optString("outcome"))
-                                    if (payload.has("automatic_retry")) forwarded.put("automatic_retry", payload.optBoolean("automatic_retry"))
+                                    forwarded.put("outcome", decision.outcome)
+                                    forwarded.put("automatic_retry", decision.automaticRetry)
                                     if (evidence != null) forwarded.put("evidence", payload.optJSONObject("evidence"))
                                     onPeerMessage?.invoke(forwarded)
                                 }
