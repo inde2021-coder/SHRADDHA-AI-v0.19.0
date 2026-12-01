@@ -11,6 +11,7 @@ on:
       - integration/shraddha-complete-coding-v2
       - integration/shraddha-complete-coding-final
       - feat/universal-public-website-reader
+      - feat/approved-windows-file-workflows
     paths:
       - "pc_companion/**"
       - "tests/test_pawari_dataset_validator.py"
@@ -29,6 +30,7 @@ on:
       - feature/akkps-universal-browser-operator
       - integration/shraddha-complete-coding-v2
       - feat/natural-browser-runner-commands
+      - feat/universal-public-website-reader
     paths:
       - "pc_companion/**"
       - "tests/test_pawari_dataset_validator.py"
