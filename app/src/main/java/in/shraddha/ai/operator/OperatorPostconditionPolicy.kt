@@ -1,5 +1,6 @@
 package `in`.shraddha.ai.operator
 
+import android.graphics.Rect
 import java.util.Locale
 
 /**
@@ -123,22 +124,17 @@ object OperatorPostconditionPolicy {
                 }
         }
         if (oldControls.size != 1) return false
-        val old = oldControls.single()
-        val left = old.screenLeft - 48
-        val top = old.screenTop - 48
-        val right = old.screenRight + 48
-        val bottom = old.screenBottom + 48
+        val oldControl = oldControls.single()
+        val left = oldControl.screenLeft - 48
+        val top = oldControl.screenTop - 48
+        val right = oldControl.screenRight + 48
+        val bottom = oldControl.screenBottom + 48
         return after.elements.any { element ->
-            if (element.password || element.editable || !containsExpected(element, expected)) {
-                false
-            } else {
-                val overlaps = element.screenLeft < right && element.screenRight > left &&
-                    element.screenTop < bottom && element.screenBottom > top
-                val centerX = (element.screenLeft + element.screenRight) / 2
-                val centerY = (element.screenTop + element.screenBottom) / 2
-                val centerInside = centerX in left..right && centerY in top..bottom
-                overlaps || centerInside
-            }
+            val overlapsOriginalControlRegion =
+                element.screenLeft <= right && element.screenRight >= left &&
+                    element.screenTop <= bottom && element.screenBottom >= top
+            !element.password && !element.editable &&
+                containsExpected(element, expected) && overlapsOriginalControlRegion
         }
     }
 }
