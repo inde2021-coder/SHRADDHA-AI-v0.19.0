@@ -37,8 +37,6 @@ class DeviceFileTransferProtocolTest {
         assertNull(DeviceFileTransferProtocol.chunkCount(0L))
         assertNull(DeviceFileTransferProtocol.chunkCount(DeviceFileTransferProtocol.MAX_FILE_BYTES + 1L))
     }
-}
-
 
     @Test fun validatesIncomingManifestAndPeerIdentity() {
         val size = DeviceFileTransferProtocol.CHUNK_BYTES.toLong() + 1L
