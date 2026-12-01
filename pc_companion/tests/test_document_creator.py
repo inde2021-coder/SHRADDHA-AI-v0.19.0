@@ -23,6 +23,20 @@ class DocumentCreatorAtomicWriteTests(unittest.TestCase):
             self.assertEqual(target.read_bytes(), b"%PDF-test-payload")
             self.assertEqual(result["size_bytes"], len(b"%PDF-test-payload"))
 
+    def test_valid_creation_makes_parent_directory_and_cleans_temporary_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory) / "nested"
+            target = parent / "report.pdf"
+
+            with patch("pc_companion.document_creator._create_pdf", side_effect=lambda output, _doc: output.write(b"valid pdf")):
+                result = create_document(target, {"title": "Report"})
+
+            self.assertTrue(parent.is_dir())
+            self.assertTrue(target.is_file())
+            self.assertEqual(target.read_bytes(), b"valid pdf")
+            self.assertEqual(result["format"], "PDF")
+            self.assertEqual(list(parent.glob(".report.pdf.*.tmp")), [])
+
     def test_existing_destination_is_preserved_and_renderer_is_not_called(self):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "report.docx"
