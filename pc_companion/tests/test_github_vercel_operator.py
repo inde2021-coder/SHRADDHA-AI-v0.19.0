@@ -3,7 +3,9 @@ import unittest
 import urllib.error
 from unittest.mock import patch
 
-from pc_companion.github_vercel_operator import GitHubVercelOperator, ProviderError
+from pc_companion.github_vercel_operator import (
+    GitHubVercelOperator, ProviderCredentialStore, ProviderError,
+)
 
 
 class GitHubVercelValidationTests(unittest.TestCase):
@@ -39,6 +41,26 @@ class GitHubVercelValidationTests(unittest.TestCase):
         for source in invalid_sources:
             with self.subTest(source=source), self.assertRaises(ValueError):
                 operator.preview_vercel_deployment("prj_123", git_source=source)
+
+
+    def test_credential_vault_save_and_read_failures_are_sanitized(self):
+        with patch("pc_companion.github_vercel_operator.keyring") as vault:
+            vault.set_password.side_effect = RuntimeError("sensitive vault internals")
+            with self.assertRaisesRegex(ProviderError, "token save"):
+                ProviderCredentialStore.save("github", "user-token")
+            vault.get_password.side_effect = RuntimeError("sensitive vault internals")
+            with self.assertRaisesRegex(ProviderError, "token"):
+                ProviderCredentialStore.get("github")
+
+    def test_credential_failure_consumes_and_cleans_approval_route(self):
+        operator = GitHubVercelOperator()
+        approval_id = "approval-once"
+        operator._routes = {approval_id: ("POST", "github")}
+        with patch.object(ProviderCredentialStore, "get",
+                          side_effect=ProviderError("vault unavailable")):
+            with self.assertRaises(ProviderError):
+                operator.execute_approved(approval_id, approved=True)
+        self.assertNotIn(approval_id, operator._routes)
 
     def test_authenticated_provider_requests_do_not_follow_redirects(self):
         class RedirectingOpener:
