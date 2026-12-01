@@ -27,6 +27,14 @@ class ActionTests(unittest.TestCase):
     def setUp(self):
         self.gui = FakeGui()
         self.clipboard = FakeClipboard()
+        # Keep desktop integration deterministic on non-Windows matrix runners.
+        # Tests for unknown/sensitive foreground windows override this mock explicitly.
+        self.active_window = patch(
+            "pc_companion.actions._active_window",
+            return_value=(None, "Test Window", (0, 0, 1000, 500)),
+        )
+        self.active_window.start()
+        self.addCleanup(self.active_window.stop)
 
     def test_tap_maps_normalized_coordinates(self):
         ok, _ = execute_action({"kind": "tap", "x": 0.5, "y": 1.0}, self.gui, self.clipboard, lambda _name: False)
