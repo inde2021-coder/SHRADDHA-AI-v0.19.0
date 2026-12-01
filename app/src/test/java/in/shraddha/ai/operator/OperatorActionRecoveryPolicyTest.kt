@@ -13,8 +13,13 @@ class OperatorActionRecoveryPolicyTest {
         currentFingerprint: String = "after",
         visibleText: List<String> = listOf("Message sent successfully")
     ) = OperatorActionJournal.assess(
-        expectedPackage, beforeFingerprint, expectedText, expectedAbsentBefore,
-        currentPackage, currentFingerprint, visibleText
+        expectedPackage = expectedPackage,
+        beforeFingerprint = beforeFingerprint,
+        expectedText = expectedText,
+        expectedTextAbsentBefore = expectedAbsentBefore,
+        currentPackage = currentPackage,
+        currentFingerprint = currentFingerprint,
+        visibleText = visibleText
     )
 
     @Test fun newlyVisiblePostconditionOnChangedScreenCanVerifyCompletion() {

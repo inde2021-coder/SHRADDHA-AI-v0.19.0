@@ -32,12 +32,17 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import `in`.shraddha.ai.vision.LiveVisualTranslationSession as LiveVisualTranslationSession
 import com.google.android.material.card.MaterialCardView
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.tasks.await
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
+import `in`.shraddha.ai.accessibility.SensitiveFieldDetector
 import `in`.shraddha.ai.brain.SecureMemoryVault
 import `in`.shraddha.ai.brain.OfflineCommandEngine
 import `in`.shraddha.ai.brain.LocalOfflineLlm
+import `in`.shraddha.ai.brain.LocalBrainCoordinator
+import `in`.shraddha.ai.brain.OfflineFirstRoutingPolicy
 import `in`.shraddha.ai.brain.LocalKnowledgeBase
 import `in`.shraddha.ai.link.DeviceLinkManager
 import `in`.shraddha.ai.overlay.ShraddhaOverlayService
@@ -65,7 +70,15 @@ class MainActivity : AppCompatActivity() {
     private fun launchActivityForResult(intent: Intent, requestCode: Int) {
         check(pendingActivityRequestCode == null) { "Another activity result request is already in progress" }
         pendingActivityRequestCode = requestCode
-        activityResultLauncher.launch(intent)
+        try {
+            activityResultLauncher.launch(intent)
+        } catch (error: Exception) {
+            // Do not leave the result channel permanently locked if Android rejects
+            // the launch (for example, a missing handler or an invalid activity state).
+            pendingActivityRequestCode = null
+            android.util.Log.e("ShraddhaActivityResult", "Could not launch activity request $requestCode.", error)
+            Toast.makeText(this, "यह Android action अभी शुरू नहीं हो सका। कृपया दोबारा प्रयास करें।", Toast.LENGTH_LONG).show()
+        }
     }
     private val assistantDisplayName: String
         get() = NovaPreferences.getString(this, NovaPreferences.Keys.ASSISTANT_NAME, AssistantBrand.NAME).trim().ifBlank { AssistantBrand.NAME }
@@ -601,12 +614,11 @@ class MainActivity : AppCompatActivity() {
             val memory = EditText(this@MainActivity).apply {
                 hint = "अपनी चुनी हुई AI memory / preferences यहाँ लिखें"; setHintTextColor(0xFF8291AA.toInt()); setTextColor(-1); textSize = 14f
                 minLines = 3; setPadding(dp(14), dp(12), dp(14), dp(12)); background = rounded(0xFF0B1220.toInt(), 14)
-                setText(getSharedPreferences("shraddha_local_memory", MODE_PRIVATE).getString("notes", ""))
+                setText(loadLocalAiMemory())
             }
             addView(memory)
-            addView(actionButton("Save Local AI Memory", "यह नोट केवल इसी फोन पर रहेगा; दूसरे डिवाइस पर auto-sync नहीं होगा") {
-                getSharedPreferences("shraddha_local_memory", MODE_PRIVATE).edit().putString("notes", memory.text.toString().take(8000)).apply()
-                status.text = "Local AI memory इस फोन पर save हुई।"
+            addView(actionButton("Save Local AI Memory", "यह नोट इसी फोन पर Android Keystore AES-GCM से encrypted रहेगा") {
+                status.text = saveLocalAiMemory(memory.text.toString())
             })
         }
     }
@@ -695,17 +707,33 @@ class MainActivity : AppCompatActivity() {
                 val check = LocalOfflineLlm.checkDevice(this@MainActivity, model.absolutePath)
                 offlineResult.text = check.report
             })
-            addView(actionButton("RUN LOCAL OFFLINE AI", "Local inference • NPU/GPU acceleration where supported • safe CPU fallback") {
+            addView(actionButton("RUN LOCAL OFFLINE AI", "Offline-first brain • local model only • failure never uploads the prompt") {
                 val model = java.io.File(filesDir, "offline-models/shraddha.litertlm")
                 val prompt = localModelPrompt.text.toString().trim()
                 if (!model.isFile || model.length() < 10_000_000L) { offlineResult.text = "पहले compatible .litertlm model import करें।" }
                 else if (prompt.isBlank() || prompt.length > 6000) { offlineResult.text = "Prompt 1-6000 characters का होना चाहिए।" }
                 else {
-                    val check = LocalOfflineLlm.checkDevice(this@MainActivity, model.absolutePath)
+                    val check = LocalOfflineLlm.checkDevice(this@MainActivity, model.absolutePath, localBackend.selectedItem?.toString() ?: "auto")
                     offlineResult.text = check.report + "\n\nLocal model लोड हो रहा है…"
                     if (check.allowed) Thread {
-                        val answer = runCatching { LocalOfflineLlm.generate(this@MainActivity, model.absolutePath, prompt, localBackend.selectedItem?.toString() ?: "auto") }
-                        runOnUiThread { offlineResult.text = LocalOfflineLlm.lastRuntimeInfo + "\n\n" + answer.getOrElse { "Local inference failed: ${it.message}" } }
+                        val outcome = LocalBrainCoordinator.answer(
+                            OfflineFirstRoutingPolicy.TaskKind.GENERAL_CHAT,
+                            OfflineFirstRoutingPolicy.Availability(
+                                deterministicSkillAvailable = false,
+                                localModelAvailable = true,
+                                localKnowledgeAvailable = false,
+                                networkAvailable = false,
+                                freeApiEnabledByUser = false,
+                                freeQuotaAvailable = false
+                            ),
+                            LocalBrainCoordinator.Engines(localModel = {
+                                LocalOfflineLlm.generate(this@MainActivity, model.absolutePath, prompt, localBackend.selectedItem?.toString() ?: "auto")
+                            })
+                        )
+                        runOnUiThread {
+                            offlineResult.text = LocalOfflineLlm.lastRuntimeInfo + "\n\n" + outcome.text +
+                                (outcome.failure?.let { "\n\nLocal error: $it" } ?: "")
+                        }
                     }.start()
                 }
             })
@@ -1118,6 +1146,56 @@ class MainActivity : AppCompatActivity() {
                         }.show()
                 }
             })
+            addView(actionButton("TRANSLATE ON PAIRED WINDOWS PC", "Encrypted text handoff • Windows user approval required • local model only") {
+                val target = targetDevice.text.toString().trim()
+                if (target.isBlank() || !peerIds.contains(target)) {
+                    status.text = "पहले online paired Windows PC चुनें।"
+                    return@actionButton
+                }
+                val textInput = EditText(this@MainActivity).apply {
+                    hint = "Translate this text (maximum 5,000 characters)"
+                    minLines = 4
+                    maxLines = 8
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                }
+                val source = Spinner(this@MainActivity).apply {
+                    adapter = android.widget.ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                        arrayOf("Hindi (hi)", "Marathi (mr)", "Sanskrit (sa)", "English (en)"))
+                }
+                val destination = Spinner(this@MainActivity).apply {
+                    adapter = android.widget.ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                        arrayOf("English (en)", "Hindi (hi)", "Marathi (mr)", "Sanskrit (sa)"))
+                }
+                val panel = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(20), dp(8), dp(20), dp(8))
+                    addView(textInput)
+                    addView(source)
+                    addView(destination)
+                }
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Offline translation on Windows")
+                    .setView(panel)
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Send securely", null)
+                    .create().also { dialog ->
+                        dialog.setOnShowListener {
+                            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                                val languageCodes = arrayOf("hi", "mr", "sa", "en")
+                                val from = languageCodes[source.selectedItemPosition.coerceIn(0, 3)]
+                                val to = arrayOf("en", "hi", "mr", "sa")[destination.selectedItemPosition.coerceIn(0, 3)]
+                                val requestId = DeviceLinkManager.requestPcTranslation(target, textInput.text.toString(), from, to)
+                                if (requestId == null) {
+                                    status.text = "Text/language invalid है या encrypted PC connection उपलब्ध नहीं है।"
+                                } else {
+                                    status.text = "Translation request securely भेजी गई ($requestId). Windows पर approval जरूरी है।"
+                                    dialog.dismiss()
+                                }
+                            }
+                        }
+                        dialog.show()
+                    }
+            })
             addView(actionButton("VIEW TASK INBOX", "दूसरे paired devices से स्वीकार किए गए task plans") {
                 val tasks = runCatching { JSONArray(EncryptedFeatureStore(this@MainActivity).get("task_inbox").getOrDefault("[]")) }.getOrDefault(JSONArray())
                 if (tasks.length() == 0) {
@@ -1414,16 +1492,26 @@ class MainActivity : AppCompatActivity() {
                         .setMessage("यह exact text बाहरी platform पर भेजा जाएगा:\n\n$exact\n\nPublish करने के बाद इसे platform से हटाना अलग action होगा।")
                         .setPositiveButton("PUBLISH NOW") { _, _ ->
                             result.text = "Publishing request भेजी जा रही है…"
-                            DeviceLinkManager.publishSocialPost(
-                                base, secret, selected, exact,
-                                userConfirmed = true, confirmedPlatform = selected, confirmedText = exact
-                            ) { response ->
-                                runOnUiThread {
-                                    response.onSuccess { raw ->
-                                        val body = runCatching { JSONObject(raw) }.getOrNull()
-                                        result.text = if (body?.optBoolean("ok") == true) "Published on $selected. Reference: " + body.optString("postId", body.optString("messageId", "accepted")) else "Platform response: $raw"
-                                        if (body?.optBoolean("ok") == true) `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity).append("social_publish", selected, "User-confirmed external post")
-                                    }.onFailure { result.text = "Publish failed: " + (it.message ?: "Unknown error") }
+                            lifecycleScope.launch {
+                                val firebaseIdToken = runCatching {
+                                    FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token
+                                }.getOrNull()
+                                if (firebaseIdToken.isNullOrBlank()) {
+                                    result.text = "Social publishing requires an authenticated Firebase owner session."
+                                    return@launch
+                                }
+                                DeviceLinkManager.publishSocialPost(
+                                    base, secret, selected, exact,
+                                    userConfirmed = true, confirmedPlatform = selected, confirmedText = exact,
+                                    firebaseIdToken = firebaseIdToken
+                                ) { response ->
+                                    runOnUiThread {
+                                        response.onSuccess { raw ->
+                                            val body = runCatching { JSONObject(raw) }.getOrNull()
+                                            result.text = if (body?.optBoolean("ok") == true) "Published on $selected. Reference: " + body.optString("postId", body.optString("messageId", "accepted")) else "Platform response: $raw"
+                                            if (body?.optBoolean("ok") == true) `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity).append("social_publish", selected, "User-confirmed external post")
+                                        }.onFailure { result.text = "Publish failed: " + (it.message ?: "Unknown error") }
+                                    }
                                 }
                             }
                         }
@@ -2949,12 +3037,16 @@ class MainActivity : AppCompatActivity() {
                 val resultText = msg.optString("result").take(14000)
                 val operation = msg.optString("operation").take(80)
                 val outcome = msg.optString("outcome").take(80)
-                val evidenceVerified = msg.optJSONObject("evidence") != null
+                val companionEvidenceReceived = msg.optJSONObject("evidence") != null
                 val succeeded = msg.optBoolean("ok", false)
                 val automaticRetry = msg.optBoolean("automatic_retry", false)
                 val verification = when {
-                    evidenceVerified -> "TARGET APPLICATION EVIDENCE VERIFIED"
+                    companionEvidenceReceived && outcome == "REVIEW_REQUIRED" ->
+                        "COMPANION EVIDENCE RECEIVED — REVIEW REQUIRED (NOT INDEPENDENT VERIFICATION)"
+                    companionEvidenceReceived ->
+                        "COMPANION EVIDENCE RECEIVED — NOT INDEPENDENTLY VERIFIED"
                     succeeded -> "ACTION RESULT ACCEPTED (NO TARGET EVIDENCE REQUIRED)"
+                    outcome == "UNCERTAIN_TIMEOUT" -> "OUTCOME UNKNOWN — INSPECT TARGET APP; DO NOT RESEND"
                     else -> "FAILED / UNVERIFIED — DO NOT ASSUME COMPLETION"
                 }
                 runOnUiThread {
@@ -3010,6 +3102,30 @@ class MainActivity : AppCompatActivity() {
                     status.text = if (msg.optBoolean("accepted")) "Task " + msg.optString("taskId") + " accepted by " + msg.optString("fromDeviceName", "paired device") + "."
                     else "Task offer was not accepted: " + msg.optString("note", "No reason supplied")
                 }
+            } else if (msg.optString("type") == "translation_response" &&
+                DeviceLinkManager.consumePcTranslationResponse(msg.optString("fromDeviceId"), msg.optString("requestId")) &&
+                (if (msg.optBoolean("ok", false))
+                    msg.optString("translation").isNotBlank() && msg.optString("translation").length <= 20000
+                else msg.optString("error").isNotBlank() && msg.optString("error").length <= 500)) {
+                val ok = msg.optBoolean("ok", false)
+                val translated = msg.optString("translation").take(20000)
+                val error = msg.optString("error").take(500)
+                runOnUiThread {
+                    android.app.AlertDialog.Builder(this@MainActivity)
+                        .setTitle(if (ok) "Offline translation received" else "Offline translation unavailable")
+                        .setMessage(if (ok && translated.isNotBlank()) translated else error.ifBlank { "Windows PC ने translation पूरी नहीं की।" })
+                        .setPositiveButton("Close", null)
+                        .setNeutralButton(if (ok) "Copy" else "OK") { _, _ ->
+                            if (ok && translated.isNotBlank()) {
+                                val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Shraddha AI translation", translated))
+                                Toast.makeText(this@MainActivity, "Translation copied.", Toast.LENGTH_SHORT).show()
+                            }
+                        }.show()
+                    status.text = if (ok) "Windows offline translation received." else "Windows offline translation failed: $error"
+                }
+            } else if (msg.optString("type") == "translation_response") {
+                status.text = "Unsolicited, expired, or malformed Windows translation response rejected."
             } else if (msg.optString("type") == "data_share_request") {
                 handleIncomingShareRequest(msg)
             } else if (msg.optString("type") == "data_share_result") {
@@ -3082,8 +3198,8 @@ class MainActivity : AppCompatActivity() {
                 val description = when (kind) {
                     "tap" -> "Tap at (${action.optDouble("x").toInt()}, ${action.optDouble("y").toInt()})"
                     "swipe" -> "Swipe gesture"
-                    "type" -> "Type text: " + action.optString("text").take(120)
-                    "click_text" -> "Click visible text: " + action.optString("text").take(120)
+                    "type" -> "Type text: " + safeRemoteActionPreview(action.optString("text"))
+                    "click_text" -> "Click visible text: " + safeRemoteActionPreview(action.optString("text"))
                     "open_app" -> "Open app: " + action.optString("appName").take(80)
                     "home" -> "Go to Home screen"
                     "back" -> "Go Back"
@@ -3093,14 +3209,15 @@ class MainActivity : AppCompatActivity() {
                 if (!allowed || !sessionGranted) {
                     DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind,
                         if (!allowed) "DENIED: This phone's remote-control permission is OFF."
-                        else "DENIED: No active 5-minute remote-control session. Request permission first.")
+                        else "DENIED: No active 5-minute remote-control session. Request permission first.",
+                        ok = false)
                     return@post
                 }
                 android.app.AlertDialog.Builder(this@MainActivity)
                     .setTitle("Approve remote action?")
                     .setMessage("From paired device: ${peerNames[fromDeviceId] ?: fromDeviceId}\n\nAction: $description\n\nOnly this action runs after your approval.")
                     .setNegativeButton("Deny") { _, _ ->
-                        DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, "DENIED_BY_USER: No action was executed.")
+                        DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, "DENIED_BY_USER: No action was executed.", ok = false)
                         runCatching { `in`.shraddha.ai.future.LocalAuditTrail(appContext).append("remote_control", "action_denied", "kind=$kind; source_device_redacted") }
                     }
                     .setPositiveButton("Approve this action") { _, _ ->
@@ -3115,7 +3232,7 @@ class MainActivity : AppCompatActivity() {
                         val before = if (stillAllowed) ShraddhaAccessibilityService.captureVisibleScreen() else null
                         val executed = stillAllowed && ShraddhaAccessibilityService.applyRemoteAction(action)
                         if (!executed) {
-                            DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, "FAILED: Accessibility permission, target app, or action unavailable.")
+                            DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, "FAILED: Accessibility permission, target app, or action unavailable.", ok = false)
                             runCatching { `in`.shraddha.ai.future.LocalAuditTrail(appContext).append("remote_control", "action_failed", "kind=$kind; source_device_redacted") }
                         } else {
                             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
@@ -3129,20 +3246,21 @@ class MainActivity : AppCompatActivity() {
                                 val removed = (beforeVisible - afterVisible).take(12).joinToString(" | ").take(700)
                                 val packageChanged = before != null && after != null && before.packageName != after.packageName
                                 val verification = when {
-                                    after == null -> "OUTCOME_UNVERIFIED: screen capture unavailable"
+                                    before == null || after == null -> "OUTCOME_UNVERIFIED: before/after screen capture unavailable"
                                     packageChanged || added.isNotBlank() || removed.isNotBlank() -> "VISIBLE_UI_CHANGE_DETECTED"
                                     else -> "NO_VISIBLE_UI_CHANGE_DETECTED: action outcome is not proven"
                                 }
-                                val evidence = if (after != null) {
-                                    "$verification; accessibility_dispatch_accepted=true; app=${after.packageName.take(120)}; previous_app=${before?.packageName.orEmpty().take(120)}; added_text=$added; removed_text=$removed; current_visible_text=$visible"
-                                } else "OUTCOME_UNVERIFIED: screen observation unavailable; accessibility dispatch was accepted but the actual UI result is unknown."
-                                DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, evidence)
+                                val evidence = if (before != null && after != null) {
+                                    "$verification; accessibility_dispatch_accepted=true; app=${after.packageName.take(120)}; previous_app=${before.packageName.take(120)}; added_text=$added; removed_text=$removed; current_visible_text=$visible"
+                                } else "OUTCOME_UNVERIFIED: both before and after screen observations are required; accessibility dispatch was accepted but the actual UI result is unknown."
+                                DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, evidence,
+                                    ok = verification == "VISIBLE_UI_CHANGE_DETECTED")
                                 status.text = "Remote $kind: $verification."
                                 runCatching { `in`.shraddha.ai.future.LocalAuditTrail(appContext).append("remote_control", "action_result_observed", "kind=$kind; source_device_redacted; screen_observed=${after != null}") }
                             }, 900L)
                         }
                     }
-                    .setOnCancelListener { DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, "DISMISSED: No action was executed.") }
+                    .setOnCancelListener { DeviceLinkManager.sendRemoteActionResult(fromDeviceId, actionId, kind, "DISMISSED: No action was executed.", ok = false) }
                     .show()
             }
         }
@@ -3486,6 +3604,25 @@ class MainActivity : AppCompatActivity() {
             if (cursor.moveToFirst()) cursor.getString(0) else null
         }
     }.getOrNull()
+
+    private fun safeRemoteActionPreview(value: String): String {
+        val bounded = value.take(500)
+        val sensitive = SensitiveFieldDetector.isSensitive(false, listOf(bounded)) ||
+            SensitiveFieldDetector.containsPrivateIdentifier(bounded)
+        return if (sensitive) "[sensitive text hidden]" else bounded.take(120)
+    }
+
+    private fun loadLocalAiMemory(): String =
+        `in`.shraddha.ai.brain.LocalAiMemoryStore(this).load().getOrElse { error ->
+            status.text = "Local AI memory vault could not be opened; existing data was preserved: ${error.localizedMessage ?: "secure vault unavailable"}"
+            ""
+        }
+
+    private fun saveLocalAiMemory(raw: String): String =
+        `in`.shraddha.ai.brain.LocalAiMemoryStore(this).save(raw).fold(
+            { "Local AI memory encrypted and saved on this phone." },
+            { error -> "Local AI memory save failed safely: ${error.localizedMessage ?: "secure vault unavailable"}" }
+        )
 
     private fun validRelay(url: String) = url.startsWith("https://") && !url.contains("your-domain")
     private fun edit(label: String, hint: String) = EditText(this).apply {

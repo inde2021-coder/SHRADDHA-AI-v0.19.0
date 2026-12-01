@@ -13,6 +13,8 @@ import okio.ByteString
 import org.json.JSONObject
 import org.json.JSONArray
 import java.util.concurrent.TimeUnit
+import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicLong
 
@@ -115,14 +117,16 @@ object DeviceLinkManager {
     private val e2eCrypto by lazy { DeviceE2ECrypto.create() }
     private data class PeerKeyState(val key: ByteArray, val fingerprint: String, @Volatile var localConfirmed: Boolean = false, @Volatile var remoteConfirmed: Boolean = false)
     private val peerKeys = ConcurrentHashMap<String, PeerKeyState>()
-    // Reject duplicate authenticated actions for the same peer within this process/session.
+    // Persist replay claims before dispatch; duplicates remain blocked across app restarts.
     private val remoteActionReplayGuard = RemoteActionReplayGuard()
-    data class RemoteActionResult(val peerId: String, val actionId: String, val actionKind: String, val ok: Boolean, val result: String, val outcome: String = "", val automaticRetry: Boolean = false)
+    data class RemoteActionResult(val peerId: String, val actionId: String, val actionKind: String, val ok: Boolean, val result: String, val outcome: String = "", val automaticRetry: Boolean = false, val evidence: RemoteActionEvidenceContract.Evidence? = null)
     private class PendingRemoteAction(val peerId: String, val actionKind: String) {
         val completed = CountDownLatch(1)
         @Volatile var result: RemoteActionResult? = null
     }
     private val pendingRemoteActions = ConcurrentHashMap<String, PendingRemoteAction>()
+    private data class PendingTranslation(val peerId: String, val createdAt: Long, val source: String, val target: String)
+    private val pendingTranslations = ConcurrentHashMap<String, PendingTranslation>()
 
     data class PairedDeviceSnapshot(val id: String, val name: String, val online: Boolean, val platform: String)
     private val pairedDeviceSnapshots = ConcurrentHashMap<String, PairedDeviceSnapshot>()
@@ -251,7 +255,7 @@ object DeviceLinkManager {
                                 "file_transfer_chunk" -> "$transferId:$index"
                                 "clipboard_payload" -> msg.optString("requestId")
                                 "data_share_payload" -> msg.optString("requestId") + "|" + msg.optString("category")
-                                "task_handoff", "task_handoff_response" -> msg.optString("requestId")
+                                "task_handoff", "task_handoff_response", "translation_request", "translation_response" -> msg.optString("requestId")
                                 else -> ""
                             }
                             val aad = "$sessionId|$peerId|$deviceId|$kind|$correlation".toByteArray(Charsets.UTF_8)
@@ -267,11 +271,22 @@ object DeviceLinkManager {
                             }
                             when (kind) {
                                 "remote_action" -> {
-                                    if (payload.optString("kind").isNotBlank() &&
-                                        remoteActionReplayGuard.claim(peerId, actionId)) {
+                                    val actionFields = linkedMapOf<String, Any?>()
+                                    val keys = payload.keys()
+                                    while (keys.hasNext()) {
+                                        val key = keys.next()
+                                        val value = payload.opt(key)
+                                        actionFields[key] = if (value == JSONObject.NULL) null else value
+                                    }
+                                    val validAction = RemoteActionRequestPolicy.isValid(actionFields)
+                                    val replayContext = appContext
+                                    val replayClaimed = validAction && actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) &&
+                                        replayContext != null &&
+                                        remoteActionReplayGuard.claimPersisted(replayContext, peerId, actionId, state.fingerprint)
+                                    if (replayClaimed) {
                                         onRemoteActionWithId?.invoke(peerId, actionId, payload)
                                     } else {
-                                        onStatus?.invoke("Duplicate or invalid remote action blocked.")
+                                        onStatus?.invoke("Duplicate, malformed, or unsupported remote action blocked.")
                                     }
                                 }
                                 "remote_action_result" -> {
@@ -291,11 +306,15 @@ object DeviceLinkManager {
                                     val operation = payload.optString("operation").trim()
                                     val evidenceRequired = actionKind == "akkps_workflow" &&
                                         RemoteActionEvidenceContract.requiresTargetEvidence(operation)
-                                    val succeeded = reportedSuccess && (!evidenceRequired || evidence != null)
-                                    val resultText = if (reportedSuccess && evidenceRequired && evidence == null) {
-                                        "Windows companion reported success for $operation, but supplied no valid action-bound target-application evidence. Result remains unverified; do not retry automatically. " +
-                                            payload.optString("result").take(1000)
-                                    } else payload.optString("result")
+                                    val decision = RemoteActionResultPolicy.decide(
+                                        reportedSuccess = reportedSuccess,
+                                        evidenceRequired = evidenceRequired,
+                                        evidenceAccepted = evidence != null,
+                                        companionResult = payload.optString("result"),
+                                        reportedOutcome = payload.optString("outcome"),
+                                    )
+                                    val succeeded = decision.success
+                                    val resultText = decision.result
                                     pendingRemoteActions[actionId]?.let { pending ->
                                         if (RemoteActionResultPolicy.matches(
                                                 pending.peerId, actionId, pending.actionKind,
@@ -303,8 +322,7 @@ object DeviceLinkManager {
                                             )) {
                                             pending.result = RemoteActionResult(
                                                 peerId, actionId, actionKind, succeeded, resultText,
-                                                evidence, payload.optString("outcome"),
-                                                payload.optBoolean("automatic_retry", false)
+                                                decision.outcome, decision.automaticRetry, evidence
                                             )
                                             pending.completed.countDown()
                                         }
@@ -316,8 +334,8 @@ object DeviceLinkManager {
                                         .put("actionId", actionId).put("actionKind", actionKind)
                                         .put("ok", succeeded).put("result", resultText)
                                     if (operation.isNotBlank()) forwarded.put("operation", operation)
-                                    if (payload.has("outcome")) forwarded.put("outcome", payload.optString("outcome"))
-                                    if (payload.has("automatic_retry")) forwarded.put("automatic_retry", payload.optBoolean("automatic_retry"))
+                                    forwarded.put("outcome", decision.outcome)
+                                    forwarded.put("automatic_retry", decision.automaticRetry)
                                     if (evidence != null) forwarded.put("evidence", payload.optJSONObject("evidence"))
                                     onPeerMessage?.invoke(forwarded)
                                 }
@@ -345,6 +363,36 @@ object DeviceLinkManager {
                                     payload.put("type", "task_handoff_response").put("fromDeviceId", peerId)
                                         .put("fromDeviceName", msg.optString("fromDeviceName"))
                                         .put("taskId", msg.optString("requestId"))
+                                    onPeerMessage?.invoke(payload)
+                                }
+                                "translation_response" -> {
+                                    val requestId = msg.optString("requestId")
+                                    val expected = pendingTranslations[requestId]
+                                    val ok = payload.optBoolean("ok", false)
+                                    val validPayload = TranslationResponsePolicy.isValid(
+                                        requestId = requestId,
+                                        peerId = peerId,
+                                        nowMillis = System.currentTimeMillis(),
+                                        expected = expected?.let {
+                                            TranslationResponsePolicy.Expected(it.peerId, it.createdAt, it.source, it.target)
+                                        },
+                                        responseSource = payload.optString("sourceLanguage"),
+                                        responseTarget = payload.optString("targetLanguage"),
+                                        ok = ok,
+                                        translation = payload.optString("translation"),
+                                        error = payload.optString("error")
+                                    )
+                                    if (!validPayload) {
+                                        onStatus?.invoke("Unmatched or malformed offline translation response blocked.")
+                                        return
+                                    }
+                                    if (expected == null || !pendingTranslations.remove(requestId, expected)) {
+                                        onStatus?.invoke("Offline translation response was already consumed or expired.")
+                                        return
+                                    }
+                                    payload.put("type", "translation_response").put("fromDeviceId", peerId)
+                                        .put("fromDeviceName", msg.optString("fromDeviceName"))
+                                        .put("requestId", requestId)
                                     onPeerMessage?.invoke(payload)
                                 }
                                 else -> onStatus?.invoke("Unsupported encrypted peer message blocked.")
@@ -542,6 +590,63 @@ object DeviceLinkManager {
         }
     }
 
+    private fun stableVoiceSocialRequestId(platform: String, exactText: String): Pair<String, String> {
+        val context = appContext ?: error("App context is unavailable; social publish was not submitted.")
+        val fingerprint = MessageDigest.getInstance("SHA-256")
+            .digest((platform + "\u0000" + exactText).toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
+        val preferences = context.getSharedPreferences("social_publish_replay_guard", android.content.Context.MODE_PRIVATE)
+        val key = "voice_request_$fingerprint"
+        synchronized(DeviceLinkManager) {
+            val existing = preferences.getString(key, null)
+            if (!existing.isNullOrBlank()) return existing to key
+            val created = UUID.randomUUID().toString().replace("-", "")
+            check(preferences.edit().putString(key, created).commit()) {
+                "Could not persist the social request ID safely; no post was submitted."
+            }
+            return created to key
+        }
+    }
+
+    fun hasPendingVoiceSocialRequest(context: Context, platform: String, exactText: String): Boolean {
+        if (platform.isBlank() || exactText.isBlank()) return false
+        val fingerprint = MessageDigest.getInstance("SHA-256")
+            .digest((platform.trim().lowercase() + "\u0000" + exactText).toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
+        val preferences = context.applicationContext.getSharedPreferences(
+            "social_publish_replay_guard", android.content.Context.MODE_PRIVATE
+        )
+        return !preferences.getString("voice_request_$fingerprint", null).isNullOrBlank()
+    }
+
+    /** Explicit user-reviewed recovery for a voice post whose provider outcome was uncertain. */
+    fun clearUncertainVoiceSocialRequest(
+        context: Context, platform: String, exactText: String, userConfirmedAccountInspection: Boolean
+    ): Boolean {
+        if (!userConfirmedAccountInspection || platform.isBlank() || exactText.isBlank()) return false
+        val fingerprint = MessageDigest.getInstance("SHA-256")
+            .digest((platform.trim().lowercase() + "\u0000" + exactText).toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
+        val preferences = context.applicationContext.getSharedPreferences(
+            "social_publish_replay_guard", android.content.Context.MODE_PRIVATE
+        )
+        synchronized(DeviceLinkManager) {
+            return preferences.edit().remove("voice_request_$fingerprint").commit()
+        }
+    }
+
+    private fun clearVoiceSocialRequestId(key: String, requestId: String) {
+        val context = appContext ?: return
+        val preferences = context.getSharedPreferences("social_publish_replay_guard", android.content.Context.MODE_PRIVATE)
+        synchronized(DeviceLinkManager) {
+            if (preferences.getString(key, null) == requestId) {
+                check(preferences.edit().remove(key).commit()) {
+                    "The accepted social publish receipt could not clear its local replay key."
+                }
+            }
+        }
+    }
+
     fun publishSocialPost(
         baseUrl: String,
         gatewayToken: String,
@@ -550,6 +655,7 @@ object DeviceLinkManager {
         userConfirmed: Boolean,
         confirmedPlatform: String,
         confirmedText: String,
+        firebaseIdToken: String,
         onCall: ((Call) -> Unit)? = null,
         done: (Result<String>) -> Unit
     ): Call? {
@@ -562,20 +668,44 @@ object DeviceLinkManager {
             done(Result.failure(IllegalStateException("Exact social post preview approval is required")))
             return null
         }
-        val characterLength = if (normalizedPlatform == "bluesky") exactText.codePointCount(0, exactText.length) else exactText.length
+        val characterLength = if (normalizedPlatform in setOf("bluesky", "x")) exactText.codePointCount(0, exactText.length) else exactText.length
         val limit = when (normalizedPlatform) {
             "bluesky" -> 300
             "linkedin" -> 3000
             "telegram", "mastodon" -> 5000
+            "x" -> 280
             else -> 0
         }
         if (limit == 0 || exactText.isBlank() || characterLength > limit) {
             done(Result.failure(IllegalArgumentException("Unsupported platform or post length (limit: ${if (limit == 0) 0 else limit} characters)")))
             return null
         }
+        if (firebaseIdToken.isBlank() || firebaseIdToken.length > 8192) {
+            done(Result.failure(IllegalStateException("Sign in to the authorized Firebase owner account before social publishing.")))
+            return null
+        }
+        val (requestId, requestKey) = runCatching {
+            stableVoiceSocialRequestId(normalizedPlatform, exactText)
+        }.getOrElse {
+            done(Result.failure(it))
+            return null
+        }
         val body = JSONObject().put("platform", normalizedPlatform).put("text", exactText)
-            .put("preview", exactText).put("confirmed", true)
-        return postAuthenticated(baseUrl, "/api/social/publish", gatewayToken, body, done, onCall)
+            .put("preview", exactText).put("confirmed", true).put("requestId", requestId)
+        return postAuthenticated(
+            baseUrl, "/api/social/publish", gatewayToken, body,
+            done = { response ->
+                response.onSuccess { raw ->
+                    val accepted = runCatching { JSONObject(raw) }.getOrNull()
+                    if (accepted?.optBoolean("ok") == true && accepted.optString("platform") == normalizedPlatform) {
+                        runCatching { clearVoiceSocialRequestId(requestKey, requestId) }
+                    }
+                }
+                done(response)
+            },
+            onCall = onCall,
+            extraHeaders = mapOf("X-Firebase-ID-Token" to firebaseIdToken)
+        )
     }
 
     fun providerStatus(baseUrl: String, gatewayToken: String, done: (Result<String>) -> Unit) {
@@ -619,7 +749,8 @@ object DeviceLinkManager {
         gatewayToken: String,
         body: JSONObject,
         done: (Result<String>) -> Unit,
-        onCall: ((Call) -> Unit)? = null
+        onCall: ((Call) -> Unit)? = null,
+        extraHeaders: Map<String, String> = emptyMap()
     ): Call? {
         if (!onlineAiAllowed()) {
             done(Result.failure(IllegalStateException("Online AI permission is off. Cloud request was blocked.")))
@@ -630,6 +761,12 @@ object DeviceLinkManager {
         val builder = Request.Builder().url("$safeBaseUrl$path")
             .post(body.toString().toRequestBody("application/json".toMediaType()))
         if (gatewayToken.isNotBlank()) builder.header("Authorization", "Bearer $gatewayToken")
+        extraHeaders.forEach { (name, value) ->
+            require(name.matches(Regex("[A-Za-z0-9-]{1,80}")) && value.isNotBlank() && value.length <= 8192) {
+                "Invalid additional authenticated request header."
+            }
+            builder.header(name, value)
+        }
         val call = requestClient.newCall(builder.build())
         enqueueOnlineAiCall(call, done, onCall) { response, raw ->
             if (!response.isSuccessful) Result.failure(IllegalStateException(runCatching {
@@ -794,11 +931,23 @@ object DeviceLinkManager {
         if (pendingRemoteActions.putIfAbsent(actionId, pending) != null) return null
         try {
             if (!sendActionWithId(targetDeviceId, actionId, action)) return null
-            if (!pending.completed.await(timeoutMs, TimeUnit.MILLISECONDS)) return null
+            if (!pending.completed.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+                val decision = RemoteActionResultPolicy.uncertainTimeout()
+                return RemoteActionResult(
+                    targetDeviceId, actionId, actionKind, decision.success,
+                    decision.result, decision.outcome, decision.automaticRetry
+                )
+            }
             return pending.result
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
-            return null
+            val decision = RemoteActionResultPolicy.uncertainTimeout(
+                "Waiting for the authenticated Windows result was interrupted after dispatch. The action outcome is unknown. Inspect the target application; do not resend automatically."
+            )
+            return RemoteActionResult(
+                targetDeviceId, actionId, actionKind, decision.success,
+                decision.result, decision.outcome, decision.automaticRetry
+            )
         } finally {
             pendingRemoteActions.remove(actionId, pending)
         }
@@ -841,7 +990,7 @@ object DeviceLinkManager {
         val message = JSONObject().put("type", "e2e_message").put("targetDeviceId", targetDeviceId)
             .put("messageKind", kind).put("nonce", sealed.nonce).put("ciphertext", sealed.ciphertext)
         if (kind == "file_transfer_chunk") message.put("transferId", correlationId).put("index", index)
-        if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response") message.put("requestId", correlationId)
+        if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response" || kind == "translation_request" || kind == "translation_response") message.put("requestId", correlationId)
         if (kind == "data_share_payload") message.put("requestId", correlationId).put("category", category.orEmpty())
         if (kind == "remote_action" || kind == "remote_action_result") message.put("actionId", correlationId).put("actionKind", actionKind.ifBlank { payload.optString("kind", "unknown") })
         return socket?.send(message.toString()) == true
@@ -877,6 +1026,44 @@ object DeviceLinkManager {
         return sendEncryptedPeerMessage(fromDeviceId, "task_handoff_response",
             JSONObject().put("accepted", accepted).put("note", note.take(300)), taskId)
     }
+    fun requestPcTranslation(targetDeviceId: String, text: String, sourceLanguage: String, targetLanguage: String): String? {
+        val cleanText = text.trim()
+        val source = sourceLanguage.trim().lowercase()
+        val target = targetLanguage.trim().lowercase()
+        val allowed = setOf("hi", "mr", "sa", "en")
+        if (targetDeviceId.isBlank() || cleanText.isBlank() || cleanText.length > 5000 ||
+            source !in allowed || target !in allowed || source == target ||
+            cleanText.contains(0.toChar())) return null
+        val now = System.currentTimeMillis()
+        // Expire both stale and future-dated entries. A wall-clock rollback must not
+        // leave unusable requests occupying the bounded pending-request capacity.
+        pendingTranslations.entries.removeIf { entry ->
+            val age = now - entry.value.createdAt
+            age !in 0..TranslationResponsePolicy.MAX_PENDING_AGE_MS
+        }
+        if (pendingTranslations.size >= 20) {
+            onStatus?.invoke("Too many offline translation requests are pending. Wait for a response first.")
+            return null
+        }
+        val requestId = UUID.randomUUID().toString().replace("-", "")
+        val payload = JSONObject().put("text", cleanText).put("sourceLanguage", source)
+            .put("targetLanguage", target).put("requestedAt", System.currentTimeMillis())
+        pendingTranslations[requestId] = PendingTranslation(targetDeviceId, now, source, target)
+        return if (sendEncryptedPeerMessage(targetDeviceId, "translation_request", payload, requestId)) requestId
+        else { pendingTranslations.remove(requestId); null }
+    }
+
+    fun consumePcTranslationResponse(peerDeviceId: String, requestId: String): Boolean {
+        if (peerDeviceId.isBlank() || !requestId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
+        val pending = pendingTranslations[requestId] ?: return false
+        val age = System.currentTimeMillis() - pending.createdAt
+        if (pending.peerId != peerDeviceId || age !in 0..TranslationResponsePolicy.MAX_PENDING_AGE_MS) {
+            pendingTranslations.remove(requestId, pending)
+            return false
+        }
+        return pendingTranslations.remove(requestId, pending)
+    }
+
     fun setControlMode(masterOnly: Boolean): Boolean = socket?.send(JSONObject().put("type", "set_control_mode").put("mode", if (masterOnly) "master" else "mutual").toString()) == true
     fun sendFrame(jpeg: ByteArray, frameType: Int = 1, targetDeviceId: String? = null): Boolean {
         if (jpeg.size !in 1..2_500_000 || !DeviceFrameValidation.isValidJpeg(jpeg) || frameType !in 1..2) return false

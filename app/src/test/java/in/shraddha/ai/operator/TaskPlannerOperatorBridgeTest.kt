@@ -27,7 +27,7 @@ class TaskPlannerOperatorBridgeTest {
         val executed = mutableListOf<String>()
         val bridge = TaskPlannerOperatorBridge(executeVerified = { step, _ -> executed += step.target; true })
         bridge.createPlan("bridge-2", "Sensitive action", listOf(
-            PlannedOperatorAction("send", "Send message", OperatorStep(OperatorActionType.CLICK_TEXT, target = "Send"),
+            PlannedOperatorAction("send", "Send message", OperatorStep(OperatorActionType.CLICK_TEXT, target = "Send", expectedVisibleText = "Hello Rahul", explicitlyAuthorizedByUser = true, requiredContextText = "Rahul", expectedMessageText = "Hello Rahul"),
                 risk = Risk.SENSITIVE, requiresApproval = true)
         ))
         val waiting = bridge.start()
@@ -45,7 +45,7 @@ class TaskPlannerOperatorBridgeTest {
             false
         })
         bridge.createPlan("bridge-3", "Fail safely", listOf(
-            PlannedOperatorAction("send", "Send", OperatorStep(OperatorActionType.CLICK_TEXT, target = "Send"),
+            PlannedOperatorAction("send", "Send", OperatorStep(OperatorActionType.CLICK_TEXT, target = "Send", expectedVisibleText = "Hello Rahul", explicitlyAuthorizedByUser = true, requiredContextText = "Rahul", expectedMessageText = "Hello Rahul"),
                 risk = Risk.SENSITIVE, requiresApproval = true)
         ))
         bridge.start()
@@ -55,25 +55,71 @@ class TaskPlannerOperatorBridgeTest {
         assertTrue(failed.audit.any { it.event == "ACTION_FAILED" })
     }
 
-    @Test fun destructiveIntentIsAutomaticallyGatedEvenWhenPlannerMarksItReadOnly() {
+    @Test fun explicitSingleRecipientSendDoesNotAskForDuplicateApproval() {
         val executed = mutableListOf<String>()
         val bridge = TaskPlannerOperatorBridge(executeVerified = { step, confirmed ->
             executed += "${step.target}:$confirmed"
             true
         })
-        val planned = bridge.createPlan("bridge-auto-risk", "Send safely", listOf(
+        bridge.createPlan("bridge-one-to-one-send", "Send safely", listOf(
             PlannedOperatorAction(
                 "send", "Send message",
-                OperatorStep(OperatorActionType.CLICK_TEXT, target = "Send"),
+                OperatorStep(
+                    OperatorActionType.CLICK_TEXT,
+                    target = "Send",
+                    expectedVisibleText = "Hello Rahul",
+                    explicitlyAuthorizedByUser = true,
+                    requiredContextText = "Rahul",
+                    expectedMessageText = "Hello Rahul"
+                ),
+                risk = Risk.READ_ONLY,
+                requiresApproval = false
+            )
+        ))
+        val completed = bridge.start()
+        assertEquals(listOf("Send:false"), executed)
+        assertEquals(WorkflowStatus.COMPLETED, completed.workflow.status)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun sendWithoutExactTypedMessagePostconditionIsRejected() {
+        val bridge = TaskPlannerOperatorBridge(executeVerified = { _, _ -> fail("Invalid send must never execute"); false })
+        bridge.createPlan("send-without-message", "Unsafe send", listOf(
+            PlannedOperatorAction(
+                "send", "Send",
+                OperatorStep(
+                    OperatorActionType.CLICK_TEXT,
+                    target = "Send",
+                    explicitlyAuthorizedByUser = true,
+                    requiredContextText = "Rahul"
+                )
+            )
+        ))
+    }
+
+    @Test fun broadcastSendStillRequiresApproval() {
+        val executed = mutableListOf<String>()
+        val bridge = TaskPlannerOperatorBridge(executeVerified = { step, confirmed ->
+            executed += "${step.target}:$confirmed"
+            true
+        })
+        bridge.createPlan("bridge-broadcast-send", "Broadcast safely", listOf(
+            PlannedOperatorAction(
+                "send-all", "Send to all",
+                OperatorStep(
+                    OperatorActionType.CLICK_TEXT,
+                    target = "Send to all",
+                    expectedVisibleText = "Hello Rahul",
+                    explicitlyAuthorizedByUser = true,
+                    requiredContextText = "Rahul",
+                    expectedMessageText = "Hello Rahul"
+                ),
                 risk = Risk.READ_ONLY,
                 requiresApproval = false
             )
         ))
         assertEquals(WorkflowStatus.WAITING_FOR_APPROVAL, bridge.start().workflow.status)
         assertTrue(executed.isEmpty())
-        val completed = bridge.approveCurrentStep(true)
-        assertEquals(listOf("Send:true"), executed)
-        assertEquals(WorkflowStatus.COMPLETED, completed.workflow.status)
     }
 
 

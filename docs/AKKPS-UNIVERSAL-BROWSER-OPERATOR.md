@@ -107,3 +107,12 @@ KML attachment is bound to the active Plot ID and exact visible field. The KML f
 - A GPS-origin boundary cannot be locally finalized until at least four accepted points form a valid polygon and the last recorded point returns within the configured closure distance of the first point. The workflow never invents a straight closing edge.
 - Imported KML and reviewed satellite/GeoJSON candidates remain separate input paths; replacing the boundary source clears the GPS tracker so GPS closure rules are not accidentally applied to imported geometry.
 - This is local capture/geometry validation only. It does not infer a field boundary from satellite imagery or prove AKKPS server persistence. The farmer/owner must inspect the perimeter and separately authorize any portal upload.
+
+## Durable Android remote-action replay barrier (2026-11-29)
+
+- Authenticated inbound E2E remote actions claim the `(peer ID, action ID)` pair in persistent local replay state before the Android callback can dispatch the action.
+- The claim is committed synchronously before execution. A newly created guard after process recreation still rejects the same action ID for the configured replay TTL.
+- Entries are bounded; when capacity is full, new actions fail closed instead of evicting still-live IDs and reopening a replay window.
+- Malformed/corrupt replay state and wall-clock rollback fail closed. Expired claims are pruned only when their age is non-negative and exceeds the TTL.
+- The action-ID wait API returns `UNCERTAIN_TIMEOUT` if a dispatched Windows command has no authenticated reply before the deadline or the wait is interrupted. `automaticRetry=false`; inspect the target application before any manual retry.
+- This protects Android's receive boundary against replayed authenticated ciphertext across process restarts. It does not make Windows companion evidence independent proof of target-application state; evidence-required remote mutations remain review-required until an independent verifier exists.
