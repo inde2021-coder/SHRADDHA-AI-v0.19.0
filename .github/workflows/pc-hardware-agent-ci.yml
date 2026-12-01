@@ -14,6 +14,8 @@ on:
       - fix/atomic-no-overwrite-document-creation
       - feat/website-approval-windows-file-workflows
       - feat/universal-public-website-reader
+      - feat/approved-windows-file-workflows
+      - feat/approved-website-actions
     paths:
       - "pc_companion/**"
       - "tests/test_pawari_dataset_validator.py"
@@ -34,6 +36,8 @@ on:
       - feat/android-voice-windows-file-workflows
       - feat/general-read-only-browser-reader
       - feat/natural-browser-runner-commands
+      - feat/universal-public-website-reader
+      - feat/approved-windows-file-workflows
     paths:
       - "pc_companion/**"
       - "tests/test_pawari_dataset_validator.py"
