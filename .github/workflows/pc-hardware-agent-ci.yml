@@ -65,7 +65,7 @@ jobs:
 
       - name: Verify direct file-transfer test invocation discovers every test
         run: |
-          $env:PYTHONPATH = "."
+          $env:PYTHONPATH = (Get-Location).Path
           python pc_companion/tests/test_file_transfer.py -v
 
       - name: Compile Windows companion source
@@ -73,7 +73,7 @@ jobs:
 
       - name: Run Pawari dataset consent validation tests
         run: |
-          $env:PYTHONPATH = "."
+          $env:PYTHONPATH = (Get-Location).Path
           python tests/test_pawari_dataset_validator.py -v
 
       - name: Build Windows PC companion executable
