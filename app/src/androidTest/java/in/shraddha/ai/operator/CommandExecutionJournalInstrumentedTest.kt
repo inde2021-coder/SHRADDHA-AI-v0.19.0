@@ -311,5 +311,8 @@ class CommandExecutionJournalInstrumentedTest {
         assertNull(journal.createPlan("command", listOf(CommandTaskStep("", "one", "send"))))
         assertNull(journal.createPlan("command", listOf(CommandTaskStep("step-1", "+919876543210", "send"))))
         assertNull(journal.createPlan("command", listOf(CommandTaskStep("step-1", "messaging", "send_OTP_123456"))))
+        assertNull(journal.createPlan("command", (1..51).map {
+            CommandTaskStep("step-$it", "files", "read")
+        }))
     }
 }
