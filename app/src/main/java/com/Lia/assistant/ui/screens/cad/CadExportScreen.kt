@@ -471,7 +471,7 @@ fun CadExportScreen(navController: NavController) {
                                         sceneObjects.filter { it.id != item.id }.forEach { candidate ->
                                             DropdownMenuItem(text = { Text(candidate.name) }, onClick = {
                                                 CadSceneEditor.reparent(CadScene("Scene", sceneObjects.toList(), selectedObjectId), item.id, candidate.id)
-                                                    .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects) }
+                                                    .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects); undo.clear() }
                                                     .onFailure { status = it.message ?: "Reparent failed." }
                                                 parentMenuOpen = false
                                             })
