@@ -151,6 +151,7 @@ class CurriculumLearningActivity : Activity() {
         root.addView(actionButton("ड्रॉइंग टीचर", "स्क्रीन पर चित्र बनाएँ और अभ्यास करें") { openDrawingTeacher() })
         root.addView(actionButton("वर्चुअल साइंस लैब", "पौधे की वृद्धि का सुरक्षित सिमुलेशन") { openScienceLab() })
         root.addView(actionButton("इंटरैक्टिव क्विज़", "उम्र के अनुसार प्रश्न और संकेत") { openLearningQuiz() })
+        root.addView(actionButton("स्टेप-बाय-स्टेप मैथ सॉल्वर", "जोड़, घटाव, गुणा, भाग और ब्रैकेट") { openMathSolver() })
         root.addView(sectionTitle("अन्य पाठ्यक्रम"))
         TrainingCurriculumInstaller.catalog
             .filterNot { it.id.startsWith("curriculum_gita_chapter_") }
@@ -432,6 +433,161 @@ class CurriculumLearningActivity : Activity() {
             .replace(Regex("\\s+"), "")
             .replace("रुपये", "")
             .trim()
+
+    private fun openMathSolver() {
+        if (learningLocked) return showDailyLimitDialog()
+        val expression = EditText(this).apply {
+            hint = "उदा. (12 + 3) × 4"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setSingleLine(true)
+        }
+        val output = TextView(this).apply {
+            text = "गणित का सवाल लिखें। यह सॉल्वर पूरी तरह ऑफलाइन है।"
+            textSize = 14f
+            setTextColor(0xFFEAF4FF.toInt())
+            setPadding(4, 14, 4, 8)
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 12, 20, 8)
+            addView(TextView(this@CurriculumLearningActivity).apply {
+                text = "समर्थित: +  −  ×  ÷  और ( )  •  दशमलव संख्याएँ"
+                textSize = 12f
+                setTextColor(0xFF77DDE8.toInt())
+            })
+            addView(expression)
+            addView(Button(this@CurriculumLearningActivity).apply {
+                text = "हल करें"
+                isAllCaps = false
+                setOnClickListener {
+                    val normalized = expression.text.toString()
+                        .replace("×", "*").replace("÷", "/").replace("−", "-")
+                        .map { ch -> if (ch in '०'..'९') ('0' + (ch - '०')) else ch }
+                        .joinToString("")
+                    val solved = runCatching { ArithmeticParser(normalized).solve() }
+                    output.text = solved.fold(
+                        onSuccess = { (answer, steps) ->
+                            buildString {
+                                append("समाधान के चरण\n")
+                                if (steps.isEmpty()) append("दी गई संख्या को पढ़ें।\n")
+                                else steps.forEachIndexed { index, step ->
+                                    append("${index + 1}. $step\n")
+                                }
+                                append("\nअंतिम उत्तर: ${formatMathAnswer(answer)}")
+                            }
+                        },
+                        onFailure = { "सवाल समझ नहीं आया: ${it.message ?: "अमान्य गणितीय अभिव्यक्ति"}\nउदाहरण: (12 + 3) × 4" }
+                    )
+                }
+            })
+            addView(output)
+        }
+        AlertDialog.Builder(this).setTitle("ऑफलाइन मैथ सॉल्वर")
+            .setView(ScrollView(this).apply { addView(content) })
+            .setPositiveButton("बंद", null).show()
+    }
+
+    private fun formatMathAnswer(value: Double): String {
+        if (!value.isFinite()) return "परिणाम उपलब्ध नहीं"
+        val nearest = kotlin.math.round(value)
+        return if (kotlin.math.abs(value - nearest) < 0.0000001) {
+            nearest.toLong().toString()
+        } else {
+            String.format(java.util.Locale.US, "%.6f", value).trimEnd('0').trimEnd('.')
+        }
+    }
+
+    /** Small recursive-descent parser; never evaluates user text as executable code. */
+    private class ArithmeticParser(private val source: String) {
+        private var cursor = 0
+        private val steps = mutableListOf<String>()
+
+        fun solve(): Pair<Double, List<String>> {
+            require(source.isNotBlank()) { "पहले सवाल लिखें।" }
+            require(source.length <= 100) { "सवाल 100 अक्षरों से छोटा रखें।" }
+            val result = parseExpression()
+            skipSpaces()
+            require(cursor == source.length) { "अतिरिक्त या गलत चिन्ह मिला।" }
+            require(result.isFinite()) { "परिणाम बहुत बड़ा है।" }
+            return result to steps.toList()
+        }
+
+        private fun parseExpression(): Double {
+            var value = parseTerm()
+            while (true) {
+                skipSpaces()
+                val operator = peek()
+                if (operator != '+' && operator != '-') return value
+                cursor++
+                val right = parseTerm()
+                val next = if (operator == '+') value + right else value - right
+                steps.add("${format(value)} ${if (operator == '+') "+" else "−"} ${format(right)} = ${format(next)}")
+                value = next
+            }
+        }
+
+        private fun parseTerm(): Double {
+            var value = parseFactor()
+            while (true) {
+                skipSpaces()
+                val operator = peek()
+                if (operator != '*' && operator != '/') return value
+                cursor++
+                val right = parseFactor()
+                if (operator == '/') require(kotlin.math.abs(right) > 0.0000000001) {
+                    "शून्य से भाग नहीं दे सकते।"
+                }
+                val next = if (operator == '*') value * right else value / right
+                steps.add("${format(value)} ${if (operator == '*') "×" else "÷"} ${format(right)} = ${format(next)}")
+                value = next
+            }
+        }
+
+        private fun parseFactor(): Double {
+            skipSpaces()
+            val sign = when (peek()) {
+                '+' -> { cursor++; 1.0 }
+                '-' -> { cursor++; -1.0 }
+                else -> 1.0
+            }
+            skipSpaces()
+            if (peek() == '(') {
+                cursor++
+                val value = parseExpression()
+                skipSpaces()
+                require(peek() == ')') { "ब्रैकेट बंद करें।" }
+                cursor++
+                return sign * value
+            }
+            val start = cursor
+            var decimalSeen = false
+            while (cursor < source.length) {
+                val ch = source[cursor]
+                when {
+                    ch in '0'..'9' -> cursor++
+                    ch == '.' && !decimalSeen -> { decimalSeen = true; cursor++ }
+                    else -> break
+                }
+            }
+            require(cursor > start && source.substring(start, cursor) != ".") {
+                "यहाँ संख्या अपेक्षित है।"
+            }
+            val number = source.substring(start, cursor).toDoubleOrNull()
+                ?: throw IllegalArgumentException("संख्या सही नहीं है।")
+            return sign * number
+        }
+
+        private fun skipSpaces() {
+            while (cursor < source.length && source[cursor].isWhitespace()) cursor++
+        }
+
+        private fun peek(): Char? = source.getOrNull(cursor)
+
+        private fun format(value: Double): String =
+            if (kotlin.math.abs(value - kotlin.math.round(value)) < 0.0000001) {
+                kotlin.math.round(value).toLong().toString()
+            } else String.format(java.util.Locale.US, "%.4f", value).trimEnd('0').trimEnd('.')
+    }
 
     /** A safe, offline model of how water and light affect a seedling. */
     private fun openScienceLab() {
