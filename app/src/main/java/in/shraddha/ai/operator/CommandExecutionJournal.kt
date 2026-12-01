@@ -114,8 +114,15 @@ class CommandExecutionJournal(context: Context) {
         verifiedState: CommandStepState,
         evidenceCode: String
     ): CommandTaskStep? {
-        if (!safeIdentifier(capability, 60)) return null
-        val planId = findPlanIdByCapability(capability) ?: return null
+        if (!safeIdentifier(capability, 60) || !safeIdentifier(stepId, 80)) return null
+        // Capabilities are reused by many historical plans. Resolve the exact interrupted
+        // step instead of requiring the capability to occur in only one plan ever.
+        val matchingPlans = loadAll().filter { plan ->
+            plan.steps.any { step ->
+                step.id == stepId && step.capability == capability && step.state == CommandStepState.UNCERTAIN
+            }
+        }
+        val planId = matchingPlans.singleOrNull()?.id ?: return null
         return reconcile(planId, stepId, verifiedState, evidenceCode)
     }
 
