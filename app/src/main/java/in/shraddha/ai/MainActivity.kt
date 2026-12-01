@@ -22,6 +22,8 @@ import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.tasks.await
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -1414,9 +1416,18 @@ class MainActivity : AppCompatActivity() {
                         .setMessage("यह exact text बाहरी platform पर भेजा जाएगा:\n\n$exact\n\nPublish करने के बाद इसे platform से हटाना अलग action होगा।")
                         .setPositiveButton("PUBLISH NOW") { _, _ ->
                             result.text = "Publishing request भेजी जा रही है…"
-                            DeviceLinkManager.publishSocialPost(
+                            lifecycleScope.launch {
+                                val firebaseIdToken = runCatching {
+                                    FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token
+                                }.getOrNull()
+                                if (firebaseIdToken.isNullOrBlank()) {
+                                    result.text = "Social publishing requires an authenticated Firebase owner session."
+                                    return@launch
+                                }
+                                DeviceLinkManager.publishSocialPost(
                                 base, secret, selected, exact,
-                                userConfirmed = true, confirmedPlatform = selected, confirmedText = exact
+                                userConfirmed = true, confirmedPlatform = selected, confirmedText = exact,
+                                firebaseIdToken = firebaseIdToken
                             ) { response ->
                                 runOnUiThread {
                                     response.onSuccess { raw ->
@@ -1425,6 +1436,7 @@ class MainActivity : AppCompatActivity() {
                                         if (body?.optBoolean("ok") == true) `in`.shraddha.ai.future.LocalAuditTrail(this@MainActivity).append("social_publish", selected, "User-confirmed external post")
                                     }.onFailure { result.text = "Publish failed: " + (it.message ?: "Unknown error") }
                                 }
+                            }
                             }
                         }
                         .setNegativeButton("CANCEL", null)
