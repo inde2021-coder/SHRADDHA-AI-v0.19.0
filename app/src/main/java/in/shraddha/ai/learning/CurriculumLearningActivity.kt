@@ -457,29 +457,99 @@ class CurriculumLearningActivity : Activity() {
 
     private fun openAbacusBoard() {
         if (learningLocked) return showDailyLimitDialog()
-        var tens = 0; var ones = 0
-        val display = TextView(this).apply { textSize = 28f; gravity = Gravity.CENTER; setTextColor(0xFF77DDE8.toInt()); setPadding(12, 20, 12, 20) }
-        val detail = TextView(this).apply { textSize = 15f; gravity = Gravity.CENTER; setTextColor(0xFFEAF4FF.toInt()); setPadding(8, 8, 8, 12) }
-        fun refresh() {
-            display.text = "संख्या: " + (tens * 10 + ones)
-            detail.text = "दहाई: " + "●".repeat(tens) + " (" + tens + ")\nइकाई: " + "●".repeat(ones) + " (" + ones + ")"
-        }
-        fun row(label: String, change: (Int) -> Unit) = LinearLayout(this).apply {
+        data class RodState(var heavenActive: Boolean = false, val earthActive: BooleanArray = BooleanArray(4))
+        val rods = arrayOf(RodState(), RodState())
+        val rodContainers = arrayOfNulls<LinearLayout>(2)
+        val display = TextView(this).apply {
+            textSize = 30f
             gravity = Gravity.CENTER
-            addView(TextView(this@CurriculumLearningActivity).apply { text = label; setTextColor(Color.WHITE) },
-                LinearLayout.LayoutParams(0, -2, 1f))
-            addView(Button(this@CurriculumLearningActivity).apply { text = "−"; setOnClickListener { change(-1); refresh() } })
-            addView(Button(this@CurriculumLearningActivity).apply { text = "+"; setOnClickListener { change(1); refresh() } })
+            setTextColor(0xFF77DDE8.toInt())
+            setPadding(12, 18, 12, 18)
+        }
+        val explanation = TextView(this).apply {
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(0xFFEAF4FF.toInt())
+            setPadding(8, 4, 8, 12)
+        }
+        fun rodValue(state: RodState): Int =
+            (if (state.heavenActive) 5 else 0) + state.earthActive.count { it }
+        fun refresh() {
+            val tens = rodValue(rods[0])
+            val ones = rodValue(rods[1])
+            display.text = "संख्या: ${tens * 10 + ones}"
+            explanation.text = "ऊपरी मोती = 5  •  निचले प्रत्येक मोती = 1\nकेवल सक्रिय मोती गिने जाते हैं।"
+            rods.forEachIndexed { index, state ->
+                val container = rodContainers[index] ?: return@forEachIndexed
+                val buttons = (0 until container.childCount).map { container.getChildAt(it) }
+                buttons.forEachIndexed { beadIndex, view ->
+                    if (view is Button) {
+                        val active = if (beadIndex == 0) state.heavenActive else state.earthActive[beadIndex - 1]
+                        view.text = if (active) "●" else "○"
+                        view.contentDescription = if (active) "सक्रिय मोती" else "निष्क्रिय मोती"
+                    }
+                }
+            }
         }
         val board = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(20, 8, 20, 8)
-            addView(display); addView(detail)
-            addView(row("दहाई के मोती") { tens = (tens + it).coerceIn(0, 9) })
-            addView(row("इकाई के मोती") { ones = (ones + it).coerceIn(0, 9) })
-            addView(Button(this@CurriculumLearningActivity).apply { text = "रीसेट"; setOnClickListener { tens = 0; ones = 0; refresh() } })
+            orientation = LinearLayout.VERTICAL
+            setPadding(18, 8, 18, 8)
+            addView(display)
+            addView(explanation)
         }
+        listOf("दहाई", "इकाई").forEachIndexed { index, label ->
+            board.addView(TextView(this).apply {
+                text = "$label का स्थान"
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setTextColor(0xFF77DDE8.toInt())
+                setPadding(0, 10, 0, 4)
+            })
+            val beads = LinearLayout(this).apply {
+                gravity = Gravity.CENTER
+                setBackgroundColor(0xFF142638.toInt())
+                setPadding(6, 8, 6, 8)
+            }
+            rodContainers[index] = beads
+            beads.addView(Button(this).apply {
+                text = "○"
+                textSize = 22f
+                isAllCaps = false
+                setOnClickListener {
+                    rods[index].heavenActive = !rods[index].heavenActive
+                    refresh()
+                }
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            repeat(4) { bead ->
+                beads.addView(Button(this).apply {
+                    text = "○"
+                    textSize = 22f
+                    isAllCaps = false
+                    setOnClickListener {
+                        rods[index].earthActive[bead] = !rods[index].earthActive[bead]
+                        refresh()
+                    }
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+            board.addView(beads)
+        }
+        board.addView(Button(this).apply {
+            text = "सभी मोती रीसेट करें"
+            isAllCaps = false
+            setOnClickListener {
+                rods.forEach { state ->
+                    state.heavenActive = false
+                    state.earthActive.fill(false)
+                }
+                refresh()
+            }
+        })
         refresh()
-        AlertDialog.Builder(this).setTitle("वर्चुअल अबेकस • 0–99").setView(board).setPositiveButton("बंद", null).show()
+        AlertDialog.Builder(this)
+            .setTitle("वर्चुअल सोरोबान • 0–99")
+            .setView(ScrollView(this).apply { addView(board) })
+            .setPositiveButton("बंद", null)
+            .show()
     }
 
     private fun openDrawingTeacher() {
