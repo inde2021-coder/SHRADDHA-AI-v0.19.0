@@ -437,6 +437,7 @@ fun CadExportScreen(navController: NavController) {
                                         CadSceneEditor.rename(CadScene("Scene", sceneObjects.toList(), selectedObjectId), item.id, newName.take(80))
                                             .onSuccess { scene ->
                                                 sceneObjects.clear(); sceneObjects.addAll(scene.objects)
+                                                undo.clear()
                                                 if (selectedObjectId == item.id) modelName = newName.take(80)
                                             }.onFailure { status = it.message ?: "Rename failed." }
                                     },
@@ -447,12 +448,12 @@ fun CadExportScreen(navController: NavController) {
                                 )
                                 TextButton(onClick = {
                                     CadSceneEditor.setVisible(CadScene("Scene", sceneObjects.toList(), selectedObjectId), item.id, !item.visible)
-                                        .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects) }
+                                        .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects); undo.clear() }
                                         .onFailure { status = it.message ?: "Visibility update failed." }
                                 }) { Text(if (item.visible) "Hide" else "Show") }
                                 TextButton(onClick = {
                                     CadSceneEditor.setLocked(CadScene("Scene", sceneObjects.toList(), selectedObjectId), item.id, !item.locked)
-                                        .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects) }
+                                        .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects); undo.clear() }
                                         .onFailure { status = it.message ?: "Lock update failed." }
                                 }) { Text(if (item.locked) "Unlock" else "Lock") }
                             }
@@ -463,7 +464,7 @@ fun CadExportScreen(navController: NavController) {
                                     DropdownMenu(expanded = parentMenuOpen, onDismissRequest = { parentMenuOpen = false }) {
                                         DropdownMenuItem(text = { Text("No parent (root)") }, onClick = {
                                             CadSceneEditor.reparent(CadScene("Scene", sceneObjects.toList(), selectedObjectId), item.id, null)
-                                                .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects) }
+                                                .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects); undo.clear() }
                                                 .onFailure { status = it.message ?: "Reparent failed." }
                                             parentMenuOpen = false
                                         })
@@ -512,7 +513,7 @@ fun CadExportScreen(navController: NavController) {
                                 val v = values.map { it!! }
                                 val transform = CadObjectTransform(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8])
                                 CadSceneEditor.setTransform(CadScene("Scene", sceneObjects.toList(), selectedObjectId), active.id, transform)
-                                    .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects); status = "Object transform applied." }
+                                    .onSuccess { scene -> sceneObjects.clear(); sceneObjects.addAll(scene.objects); undo.clear(); status = "Object transform applied." }
                                     .onFailure { status = it.message ?: "Transform update failed." }
                             }
                         }, enabled = !active.locked && !busy) { Text("Apply transform") }
