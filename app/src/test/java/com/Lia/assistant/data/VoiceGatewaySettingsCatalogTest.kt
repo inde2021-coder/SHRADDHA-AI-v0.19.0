@@ -7,6 +7,17 @@ import org.junit.Test
 
 class VoiceGatewaySettingsCatalogTest {
     @Test
+    fun missingKeystoreKeyCannotOverwriteExistingEncryptedSettings() {
+        VoiceGatewaySettings.requireFreshKeyAllowed(hasCiphertext = false, hasIv = false)
+        assertThrows(IllegalArgumentException::class.java) {
+            VoiceGatewaySettings.requireFreshKeyAllowed(hasCiphertext = true, hasIv = false)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            VoiceGatewaySettings.requireFreshKeyAllowed(hasCiphertext = false, hasIv = true)
+        }
+    }
+
+    @Test
     fun parsesConfiguredProvidersAndExactServerModelNames() {
         val catalog = VoiceGatewaySettings.parseProviderCatalog(
             """{"providers":{"gemini":true,"openai":true,"anthropic":true,"groq":false,"perplexity":true},"catalog":[{"name":"gemini","configured":true,"model":"gemini-3.8-flash"},{"name":"openai","configured":true,"model":"gpt-4.1-mini"},{"name":"anthropic","configured":true,"model":"claude-sonnet-5"},{"name":"perplexity","configured":true,"model":"sonar"}]}"""
