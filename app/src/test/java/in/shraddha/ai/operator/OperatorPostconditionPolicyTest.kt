@@ -106,11 +106,11 @@ class OperatorPostconditionPolicyTest {
         val stillInComposer = snapshot(
             element("Rahul", Rect(10, 10, 160, 50)),
             element("Hello Rahul", Rect(0, 100, 300, 150), editable = true)
-        )
+        ).copy(capturedAt = 2L)
         val sent = snapshot(
             element("Rahul", Rect(10, 10, 160, 50)),
             element("Hello Rahul", Rect(0, 200, 300, 250))
-        )
+        ).copy(capturedAt = 2L)
         assertFalse(OperatorPostconditionPolicy.verify(step, before, stillInComposer))
         assertTrue(OperatorPostconditionPolicy.verify(step, before, sent))
     }
@@ -125,8 +125,10 @@ class OperatorPostconditionPolicyTest {
             requiredContextText = "Rahul"
         )
         val sent = snapshot(element("Rahul", Rect(10, 10, 160, 50)), element("Hello Rahul", Rect(0, 200, 300, 250)))
+            .copy(capturedAt = 2L)
         assertTrue(OperatorPostconditionPolicy.verify(step, before, sent))
         val composerOnly = snapshot(element("Rahul", Rect(10, 10, 160, 50)), element("Hello Rahul", Rect(0, 100, 300, 150), editable = true))
+            .copy(capturedAt = 2L)
         assertFalse(OperatorPostconditionPolicy.verify(step, before, composerOnly))
     }
 
