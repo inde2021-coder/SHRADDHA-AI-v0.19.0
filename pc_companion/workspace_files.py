@@ -101,7 +101,7 @@ def _resolve(relative_path, home=None, must_exist=True):
             if must_exist:
                 if resolved.exists():
                     candidates.append(resolved)
-            elif resolved.parent.is_dir() and not resolved.exists():
+            elif resolved.parent.is_dir():
                 candidates.append(resolved)
         except (OSError, ValueError):
             continue
@@ -139,6 +139,7 @@ def list_workspace(relative_folder="", home=None, limit=100):
 
 
 def read_text_document(relative_path, home=None):
+    _ensure_non_sensitive_path(relative_path)
     path = _resolve(relative_path, home)
     _ensure_non_sensitive_path(path)
     if not path.is_file() or path.suffix.casefold() not in TEXT_EXTENSIONS:
@@ -150,6 +151,7 @@ def read_text_document(relative_path, home=None):
 
 
 def create_text_document(relative_path, content, home=None):
+    _ensure_non_sensitive_path(relative_path)
     path = _resolve(relative_path, home, must_exist=False)
     _ensure_non_sensitive_path(path)
     if path.suffix.casefold() not in TEXT_EXTENSIONS:
