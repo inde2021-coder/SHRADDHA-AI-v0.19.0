@@ -8,7 +8,7 @@ object NaturalLanguageWorkflowRouter {
     data class Route(val profile: AppTrainingProfile, val workflowName: String, val confidence: Float, val values: Map<String, String>, val note: String)
     data class Result(val route: Route? = null, val message: String)
 
-    private val stopWords = setOf("please", "karo", "kar", "karna", "do", "dena", "de", "ka", "ki", "ke", "ko", "mein", "me", "se", "par", "mujhe", "mera", "meri", "mere", "chahiye", "zara", "ab", "phir", "aur", "then", "after", "before", "the", "a", "an", "to", "for", "on", "at", "with", "folder", "from", "in", "inside", "में", "से", "को", "करो", "कर", "करना", "दो", "देना", "दे", "का", "की", "के", "मुझे", "मेरा", "मेरी", "मेरे", "चाहिए", "जरा", "अब", "फिर", "और", "फोल्डर", "downloads", "pictures", "picture", "documents", "document", "dcim")
+    private val stopWords = setOf("please", "karo", "kar", "karna", "do", "dena", "de", "ka", "ki", "ke", "ko", "mein", "me", "se", "par", "mujhe", "mera", "meri", "mere", "chahiye", "zara", "ab", "phir", "aur", "then", "after", "before", "and", "the", "a", "an", "to", "for", "on", "at", "with", "folder", "from", "in", "inside", "में", "से", "को", "करो", "कर", "करना", "दो", "देना", "दे", "का", "की", "के", "मुझे", "मेरा", "मेरी", "मेरे", "चाहिए", "जरा", "अब", "फिर", "और", "फोल्डर", "downloads", "pictures", "picture", "documents", "document", "dcim")
     private val synonymGroups = listOf(
         setOf("add", "create", "new", "जोड़", "बनाओ", "बनाना", "नया", "banao", "banana", "jodo", "jodna", "jod"),
         setOf("customer", "client", "contact", "ग्राहक", "कस्टमर", "grahak", "grahak"),
@@ -31,12 +31,20 @@ object NaturalLanguageWorkflowRouter {
         if (containsHighImpactAction(normalized)) {
             return Result(message = "यह Delete/Payment/Publish जैसा high-impact काम है। पहले अलग से स्पष्ट पुष्टि लें; सीखे हुए Workflow को अपने-आप चलाया नहीं गया।")
         }
-        if (containsMultipleActionIntents(normalized)) {
-            return Result(message = "एक निर्देश में कई अलग काम हैं। कृपया उन्हें क्रम से अलग-अलग बताएं; एक Workflow को गलत तरीके से नहीं चुना गया।")
+        val hasMultipleIntents = containsMultipleActionIntents(normalized)
+        val candidateWorkflows = if (hasMultipleIntents) {
+            profile.workflows.keys.filter { containsMultipleActionIntents(normalize(it)) }
+        } else profile.workflows.keys
+        if (hasMultipleIntents && candidateWorkflows.isEmpty()) {
+            return Result(message = "इस निर्देश में कई अलग काम हैं। पहले Training Lab में इन्हीं कामों का संयुक्त Workflow सिखाएँ या निर्देश अलग-अलग दें।")
         }
-        val ranked = profile.workflows.keys.map { name -> name to score(normalized, normalize(name)) }.sortedByDescending { it.second }
+        val ranked = candidateWorkflows.map { name -> name to score(normalized, normalize(name)) }.sortedByDescending { it.second }
         val best = ranked.firstOrNull() ?: return Result(message = "इस ऐप के लिए कोई सिखाया हुआ Workflow नहीं है।")
         if (best.second < .22f) return Result(message = "इस निर्देश से मिलता हुआ सीखा Workflow नहीं मिला। पहले Training Lab में यह काम सिखाएँ।")
+        if (hasMultipleIntents && (best.second < .55f ||
+                (ranked.size > 1 && best.second - ranked[1].second < .12f))) {
+            return Result(message = "इस निर्देश में कई अलग काम हैं। केवल तभी एक साथ चलाया जाएगा जब Training Lab में इन्हीं कामों का स्पष्ट संयुक्त Workflow सिखाया गया हो। कृपया संयुक्त Workflow का नाम स्पष्ट करें।")
+        }
         if (ranked.size > 1 && best.second - ranked[1].second < .08f) return Result(message = "एक से अधिक Workflow मिल रहे हैं। कृपया Training Lab में Workflow का स्पष्ट नाम चुनें।")
         val file = Regex("(?i)[\\p{L}0-9_-][\\p{L}0-9_.-]*\\.(?:jpg|jpeg|png|webp|pdf|docx?|xlsx?|txt)").findAll(command).lastOrNull()?.value?.trim()
         val rawFolder = Regex("(?i)(?:from|in|inside|से|में)\\s+(downloads?|pictures?|documents?|dcim|डाउनलोड|तस्वीरें|दस्तावेज़)").find(command)?.groupValues?.getOrNull(1).orEmpty()
