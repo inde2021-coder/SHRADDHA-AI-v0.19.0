@@ -148,6 +148,8 @@ class CurriculumLearningActivity : Activity() {
         root.addView(actionButton("कहानी से सीखें", "हिंदी कहानी, समझ और चर्चा के प्रश्न") { openStoryLearning() })
         root.addView(actionButton("वर्चुअल अबेकस", "इकाई और दहाई के मोती जोड़ें/घटाएँ") { openAbacusBoard() })
         root.addView(actionButton("ड्रॉइंग टीचर", "स्क्रीन पर चित्र बनाएँ और अभ्यास करें") { openDrawingTeacher() })
+        root.addView(actionButton("वर्चुअल साइंस लैब", "पौधे की वृद्धि का सुरक्षित सिमुलेशन") { openScienceLab() })
+        root.addView(actionButton("इंटरैक्टिव क्विज़", "उम्र के अनुसार प्रश्न और संकेत") { openLearningQuiz() })
         root.addView(sectionTitle("अन्य पाठ्यक्रम"))
         TrainingCurriculumInstaller.catalog
             .filterNot { it.id.startsWith("curriculum_gita_chapter_") }
@@ -429,6 +431,166 @@ class CurriculumLearningActivity : Activity() {
             .replace(Regex("\\s+"), "")
             .replace("रुपये", "")
             .trim()
+
+    /** A safe, offline model of how water and light affect a seedling. */
+    private fun openScienceLab() {
+        if (learningLocked) return showDailyLimitDialog()
+        val water = android.widget.CheckBox(this).apply {
+            text = "पौधे को पर्याप्त पानी मिलता है"
+            setTextColor(0xFFEAF4FF.toInt())
+            isChecked = true
+        }
+        val light = android.widget.CheckBox(this).apply {
+            text = "पौधे को पर्याप्त रोशनी मिलती है"
+            setTextColor(0xFFEAF4FF.toInt())
+            isChecked = true
+        }
+        val result = TextView(this).apply {
+            text = "पानी और रोशनी बदलकर देखें कि पौधे पर क्या असर हो सकता है।"
+            textSize = 14f
+            setTextColor(0xFF77DDE8.toInt())
+            setPadding(0, 14, 0, 8)
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 12, 20, 8)
+            addView(TextView(this@CurriculumLearningActivity).apply {
+                text = "प्रयोग: बीज से नन्हा पौधा"
+                textSize = 17f
+                setTextColor(0xFFEAF4FF.toInt())
+            })
+            addView(TextView(this@CurriculumLearningActivity).apply {
+                text = "यह केवल स्क्रीन पर चलने वाला शैक्षिक सिमुलेशन है। असली पौधों के परिणाम मिट्टी, तापमान और बीज के अनुसार बदलते हैं।"
+                textSize = 12f
+                setTextColor(0xFFB8C9D8.toInt())
+                setPadding(0, 8, 0, 10)
+            })
+            addView(water)
+            addView(light)
+            addView(Button(this@CurriculumLearningActivity).apply {
+                text = "सिमुलेशन चलाएँ"
+                isAllCaps = false
+                setOnClickListener {
+                    result.text = when {
+                        water.isChecked && light.isChecked ->
+                            "दोनों उपलब्ध: बीज को अंकुरित होने और पौधे को बढ़ने के लिए सामान्यतः बेहतर परिस्थितियाँ मिलती हैं।"
+                        water.isChecked ->
+                            "पानी है, रोशनी कम है: अंकुर निकल सकता है, लेकिन आगे की स्वस्थ वृद्धि प्रभावित हो सकती है।"
+                        light.isChecked ->
+                            "रोशनी है, पानी नहीं: बीज और पौधे को पानी की कमी से वृद्धि में कठिनाई हो सकती है।"
+                        else ->
+                            "पानी और रोशनी दोनों कम: अंकुरण और वृद्धि रुक सकती है। पौधे की जरूरतें पूरी करना जरूरी है।"
+                    }
+                }
+            })
+            addView(result)
+        }
+        AlertDialog.Builder(this).setTitle("वर्चुअल साइंस लैब")
+            .setView(ScrollView(this).apply { addView(content) })
+            .setPositiveButton("बंद", null).show()
+    }
+
+    /** Age-banded offline multiple-choice quiz; answers remain in this screen only. */
+    private fun openLearningQuiz() {
+        if (learningLocked) return showDailyLimitDialog()
+        val age = EditText(this).apply {
+            hint = "उम्र 3–10 वर्ष"
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText("6")
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 8, 20, 0)
+            addView(TextView(this@CurriculumLearningActivity).apply {
+                text = "बच्चे की उम्र के अनुसार प्रश्न चुनेंगे। यह अभ्यास है, परीक्षा नहीं।"
+                setTextColor(0xFFEAF4FF.toInt())
+            })
+            addView(age)
+        }
+        AlertDialog.Builder(this).setTitle("इंटरैक्टिव क्विज़")
+            .setView(form).setNegativeButton("रद्द", null)
+            .setPositiveButton("शुरू करें") { _, _ ->
+                val years = age.text.toString().toIntOrNull()
+                if (years == null || years !in 3..10) {
+                    showMessage("उम्र जाँचें", "उम्र 3 से 10 वर्ष के बीच रखें।")
+                } else {
+                    runLearningQuiz(if (years <= 5) 0 else if (years <= 8) 1 else 2)
+                }
+            }.show()
+    }
+
+    private fun runLearningQuiz(level: Int) {
+        data class QuizQuestion(
+            val prompt: String,
+            val options: Array<String>,
+            val answer: Int,
+            val hint: String
+        )
+        val questions = when (level) {
+            0 -> listOf(
+                QuizQuestion("एक और एक कितने?", arrayOf("1", "2", "3"), 1, "एक चीज़ के साथ एक और चीज़ गिनें।"),
+                QuizQuestion("घास का सामान्य रंग?", arrayOf("हरा", "नीला", "काला"), 0, "पेड़ों की पत्तियों जैसा रंग सोचें।"),
+                QuizQuestion("कौन उड़ सकता है?", arrayOf("मछली", "चिड़िया", "गाय"), 1, "इसके पंख होते हैं।"),
+                QuizQuestion("दिन में आकाश में क्या चमकता है?", arrayOf("सूरज", "तारा", "दीया"), 0, "यह दिन को रोशन करता है।"),
+                QuizQuestion("दो के बाद कौन-सी संख्या?", arrayOf("1", "3", "5"), 1, "एक, दो, फिर आगे गिनें।")
+            )
+            1 -> listOf(
+                QuizQuestion("28 + 15 = ?", arrayOf("33", "43", "53"), 1, "20 + 10 और 8 + 5 अलग जोड़ें।"),
+                QuizQuestion("पौधे को क्या चाहिए?", arrayOf("पानी और रोशनी", "प्लास्टिक", "धुआँ"), 0, "पौधे की देखभाल के बारे में सोचें।"),
+                QuizQuestion("'बच्चे' का एकवचन?", arrayOf("बच्चा", "बच्चियाँ", "बच्चों"), 0, "एक व्यक्ति के लिए शब्द चुनें।"),
+                QuizQuestion("एक सप्ताह में कितने दिन?", arrayOf("5", "6", "7"), 2, "सोमवार से रविवार तक गिनें।"),
+                QuizQuestion("पानी गर्म होकर भाप बने तो?", arrayOf("जमना", "वाष्पीकरण", "पिघलना"), 1, "तरल से गैस बनने की प्रक्रिया।")
+            )
+            else -> listOf(
+                QuizQuestion("347 का विस्तारित रूप?", arrayOf("300+40+7", "30+4+7", "300+7"), 0, "सैकड़ा, दहाई और इकाई अलग करें।"),
+                QuizQuestion("48 का 25% कितना?", arrayOf("8", "12", "24"), 1, "25% एक चौथाई के बराबर है।"),
+                QuizQuestion("पौधे भोजन बनाने में किसका उपयोग करते हैं?", arrayOf("प्रकाश", "प्लास्टिक", "रेत ही"), 0, "प्रकाश संश्लेषण याद करें।"),
+                QuizQuestion("वाक्य में क्रिया चुनें: 'सीमा किताब पढ़ती है।'", arrayOf("सीमा", "किताब", "पढ़ती है"), 2, "काम बताने वाला शब्द खोजें।"),
+                QuizQuestion("निष्पक्ष प्रयोग में सामान्यतः क्या बदलते हैं?", arrayOf("एक समय में एक कारक", "सभी कारक", "कोई माप नहीं"), 0, "तुलना के लिए बाकी स्थितियाँ समान रखें।")
+            )
+        }
+        var score = 0
+        var attempted = 0
+        fun showQuestion(index: Int) {
+            if (index >= questions.size) {
+                showMessage(
+                    "क्विज़ पूरा हुआ",
+                    "प्रयास किए गए: $attempted / ${questions.size}\nसही उत्तर: $score\nगलत उत्तर सीखने का अवसर हैं। संकेत देखकर फिर अभ्यास करें।"
+                )
+                return
+            }
+            val question = questions[index]
+            var selected = -1
+            AlertDialog.Builder(this)
+                .setTitle("प्रश्न ${index + 1} / ${questions.size}")
+                .setMessage(question.prompt)
+                .setSingleChoiceItems(question.options, -1) { _, which -> selected = which }
+                .setNeutralButton("संकेत") { _, _ ->
+                    showMessage("छोटा संकेत", question.hint)
+                    showQuestion(index)
+                }
+                .setNegativeButton("छोड़ें") { _, _ -> showQuestion(index + 1) }
+                .setPositiveButton("जाँचें") { _, _ ->
+                    if (selected < 0) {
+                        showMessage("एक विकल्प चुनें", "उत्तर देने के लिए कोई विकल्प चुनें।")
+                        showQuestion(index)
+                    } else {
+                        attempted++
+                        if (selected == question.answer) score++
+                        val feedback = if (selected == question.answer) {
+                            "सही प्रयास! आगे बढ़ें।"
+                        } else {
+                            "अच्छा प्रयास। संकेत: ${question.hint}"
+                        }
+                        AlertDialog.Builder(this).setTitle("उत्तर पर प्रतिक्रिया")
+                            .setMessage(feedback).setPositiveButton("अगला") { _, _ ->
+                                showQuestion(index + 1)
+                            }.show()
+                    }
+                }.show()
+        }
+        showQuestion(0)
+    }
 
     private fun openStoryLearning() {
         if (learningLocked) return showDailyLimitDialog()
