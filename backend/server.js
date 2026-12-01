@@ -1600,6 +1600,30 @@ wss.on('connection', (ws, ctx) => {
       if (!msg.permissions || typeof msg.permissions !== 'object' || Array.isArray(msg.permissions)) return;
       for (const key of allowed) next[key] = msg.permissions[key] === true;
       device.sharePermissions = next;
+      if (next.remote_control !== true) {
+        device.controlGrants.clear();
+        device.pendingControlRequests.clear();
+        device.pendingRemoteActions.clear();
+        device.pendingOfficeResultAcks?.clear();
+        device.pendingWorkflowSync?.clear();
+        device.completedWorkflowSync?.clear();
+        for (const [peerId, peer] of session.devices) {
+          if (peerId === deviceId) continue;
+          for (const [actionId, receipt] of peer.pendingOfficeResultActions || []) {
+            if (receipt.targetDeviceId === deviceId) peer.pendingOfficeResultActions.delete(actionId);
+          }
+          for (const [actionId, receipt] of peer.pendingOfficeResultAcks || []) {
+            if (receipt.fromDeviceId === deviceId) peer.pendingOfficeResultAcks.delete(actionId);
+          }
+          for (const [requestId, receipt] of peer.pendingWorkflowSync || []) {
+            if (receipt.fromDeviceId === deviceId) peer.pendingWorkflowSync.delete(requestId);
+          }
+          send(peerId, JSON.stringify({
+            type: 'control_result', targetDeviceId: deviceId, approved: false, expiresInMinutes: 0,
+            reason: 'Remote-control sharing was disabled on the target device.'
+          }));
+        }
+      }
       for (const [grantKey, grant] of device.grants) {
         const [requesterId, category] = grantKey.split(':');
         if (next[category] !== true) {
