@@ -1365,7 +1365,7 @@ wss.on('connection', (ws, ctx) => {
         const now = Date.now();
         if (!['office_workflow', 'office_workflow_resume', 'browser_workflow'].includes(actionKind) || !pending || pending.fromDeviceId !== targetId ||
             pending.actionKind !== actionKind || pending.expiresAt <= now ||
-            !canUseRemoteControl(session, targetId, deviceId, now)) return;
+            !canUseRemoteControl(session, deviceId, targetId, now)) return;
         device.pendingOfficeResultAcks.delete(actionId);
         device.pendingOfficeResultActions?.delete(actionId);
         target.pendingRemoteActions?.delete(actionId);
