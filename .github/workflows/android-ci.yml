@@ -1,5 +1,7 @@
 name: Android CI
 
+# Full validation is re-triggered after cross-file integration batches via this workflow path.
+
 env:
   GIT_CONFIG_COUNT: "1"
   GIT_CONFIG_KEY_0: init.defaultBranch
