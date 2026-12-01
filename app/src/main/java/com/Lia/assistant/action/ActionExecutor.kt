@@ -15,6 +15,8 @@ import `in`.shraddha.ai.operator.CommandReferenceResolution
 import `in`.shraddha.ai.operator.CommandFollowUpContextRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import org.json.JSONArray
@@ -901,16 +903,28 @@ object ActionExecutor {
             })
         }.isSuccess
 
-    private suspend fun publishSocialPost(baseUrl: String, gatewayToken: String, platform: String, exactText: String): Result<String> =
-        suspendCancellableCoroutine { continuation ->
+    private suspend fun publishSocialPost(baseUrl: String, gatewayToken: String, platform: String, exactText: String): Result<String> {
+        val firebaseUser = FirebaseAuth.getInstance().currentUser
+            ?: return Result.failure(IllegalStateException("Sign in to the authorized Firebase owner account before social publishing."))
+        val firebaseIdToken = try {
+            firebaseUser.getIdToken(false).await().token
+                ?: throw IllegalStateException("Could not obtain Firebase owner authentication token.")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            return Result.failure(error)
+        }
+        return suspendCancellableCoroutine { continuation ->
             DeviceLinkManager.publishSocialPost(
                 baseUrl, gatewayToken, platform, exactText,
                 userConfirmed = true, confirmedPlatform = platform, confirmedText = exactText,
+                firebaseIdToken = firebaseIdToken,
                 onCall = { request -> continuation.invokeOnCancellation { request.cancel() } }
             ) { response ->
                 if (continuation.isActive) continuation.resume(response)
             }
         }
+    }
 
 
     private fun lookupContactWithFollowUp(context: Context, query: String): ContactLookupResult? {
