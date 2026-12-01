@@ -25,6 +25,8 @@ on:
       - feature/akkps-universal-browser-operator
     paths:
       - "pc_companion/**"
+      - "tests/test_pawari_dataset_validator.py"
+      - "tools/pawari_dataset_validator.py"
       - "app/src/main/java/com/Lia/assistant/action/ActionExecutor.kt"
       - "app/src/main/java/com/Lia/assistant/ui/screens/devices/PcCommandInterpreter.kt"
       - "app/src/main/java/com/Lia/assistant/ui/screens/devices/DeviceCenterScreen.kt"
