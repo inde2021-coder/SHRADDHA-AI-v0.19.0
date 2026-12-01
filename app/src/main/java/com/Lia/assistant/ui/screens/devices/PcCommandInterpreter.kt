@@ -189,7 +189,7 @@ object PcCommandInterpreter {
             }
             lower in setOf("vercel dashboard खोलो", "vercel projects खोलो", "open vercel dashboard", "open vercel projects", "vercel deployment dashboard खोलो") ->
                 JSONObject().put("kind", "browser_workspace").put("url", "https://vercel.com/dashboard")
-            lower in setOf("github repo खोलो", "github repository खोलो", "repository खोलो", "repo खोलो", "open my github repo", "open shraddha ai repository") ->
+            lower in setOf("github kholo", "github खोलो", "github repo खोलो", "github repository खोलो", "repository खोलो", "repo खोलो", "open my github repo", "open shraddha ai repository") ->
                 JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0")
             lower in setOf("github issues खोलो", "issues खोलो", "open github issues") ->
                 JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0/issues")
@@ -302,7 +302,7 @@ object PcCommandInterpreter {
                 JSONObject().put("kind", "key_press").put("chord", "enter")
             lower in setOf("escape", "esc", "press escape") ->
                 JSONObject().put("kind", "key_press").put("chord", "escape")
-            lower in setOf("alt tab", "switch window", "विंडो बदलो") ->
+            lower in setOf("alt tab", "press alt tab", "switch window", "विंडो बदलो") ->
                 JSONObject().put("kind", "key_press").put("chord", "alt+tab")
             else -> error("Command समझ नहीं आया। उदाहरण: Open AKKPS, Open AKKPS Runner, Inspect AKKPS, Open Notepad, desktop, scroll down।")
         }
