@@ -1,4 +1,4 @@
-name: All Branches Test Matrix
+name: All Branches Test Matrix (1 of 2)
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: all-branches-test-matrix-${{ github.ref }}
+  group: all-branches-test-matrix-even-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -24,15 +24,13 @@ jobs:
         id: set
         with:
           script: |
-            const pulls = await github.paginate(github.rest.pulls.list, {
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              state: 'open',
-              per_page: 100
+            const all = await github.paginate(github.rest.repos.listBranches, {
+              owner: context.repo.owner, repo: context.repo.repo, per_page: 100
             });
-            const branches = [...new Set(['main', ...pulls.map(pr => pr.head.ref)])];
+            const names = [...new Set(['main', ...all.map(branch => branch.name)])].sort();
+            const branches = names.filter((_, index) => index % 2 === 0);
             core.setOutput('branches', JSON.stringify(branches));
-            core.info(`Discovered ${branches.length} main/open-PR branches from ${pulls.length} open PRs`);
+            core.info(`Discovered ${names.length} repository branches; testing even-index shard (${branches.length} branches).`);
 
   test:
     needs: discover
