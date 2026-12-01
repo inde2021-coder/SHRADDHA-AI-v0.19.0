@@ -41,6 +41,13 @@ object PcCommandInterpreter {
         val kmlAttach = Regex("^akkps boundary attach (.+)$", RegexOption.IGNORE_CASE).find(command)
         val kmlUpload = Regex("^akkps boundary upload (.+)$", RegexOption.IGNORE_CASE).find(command)
         val kmlReopen = Regex("^akkps boundary reopen ([A-Za-z0-9_-]{1,120})$", RegexOption.IGNORE_CASE).find(command)
+        val naturalOpenApp = Regex("^(.+?)\\s+(?:app\\s+)?(?:kholo|kholna|khol\\s+do|chalu\\s+karo|open\\s+karo|start\\s+karo|खोलो|खोलना|खोल\\s+दो|चालू\\s+करो)$", RegexOption.IGNORE_CASE).find(command)
+        val naturalOpenFile = Regex("^(downloads?|documents?|desktop|pictures?|डाउनलोड|दस्तावेज़|दस्तावेज|डेस्कटॉप|तस्वीरें)\\s+(?:mein|me|में|से|from)\\s+(.+?)\\s+(?:kholo|khol\\s+do|open\\s+karo|खोलो|खोल\\s+दो)$", RegexOption.IGNORE_CASE).find(command)
+        val naturalOpenFolder = Regex("^(.+?)\\s+(?:folder|directory|फोल्डर|फ़ोल्डर)\\s+(?:kholo|khol\\s+do|खोलो|खोल\\s+दो)$", RegexOption.IGNORE_CASE).find(command)
+        val naturalType = Regex("^(.+?)\\s+(?:likh\\s+do|type\\s+karo|type\\s+kar\\s+do|लिख\\s+दो|टाइप\\s+करो|टाइप\\s+कर\\s+दो)$", RegexOption.IGNORE_CASE).find(command)
+        val naturalClick = Regex("^(.+?)\\s+(?:button\\s+dabao|par\\s+click\\s+karo|दबाओ|पर\\s+क्लिक\\s+करो)$", RegexOption.IGNORE_CASE).find(command)
+        val naturalVolume = Regex("^(?:volume|आवाज़|आवाज)\\s+(\\d{1,3})\\s+(?:kar\\s+do|कर\\s+दो)$", RegexOption.IGNORE_CASE).find(command)
+        val naturalBrightness = Regex("^(?:brightness|चमक)\\s+(\\d{1,3})\\s+(?:kar\\s+do|कर\\s+दो)$", RegexOption.IGNORE_CASE).find(command)
         when {
             workflowMatch -> JSONObject().put("kind", "akkps_workflow").put("operation", "inspect_map")
             workflowVerify -> JSONObject().put("kind", "akkps_workflow").put("operation", "verify_map_layers")
@@ -82,22 +89,43 @@ object PcCommandInterpreter {
                 JSONObject().put("kind", "akkps_runner")
             lower in setOf("inspect akkps", "inspect runner", "akkps जांचो", "runner जांचो") ->
                 JSONObject().put("kind", "akkps_inspect")
-            lower in setOf("home", "desktop", "show desktop", "देस्कटॉप दिखाओ", "डेस्कटॉप दिखाओ", "होम") ->
+            lower in setOf("home", "desktop", "show desktop", "desktop dikhao", "desktop dikha do", "home par jao", "देस्कटॉप दिखाओ", "डेस्कटॉप दिखाओ", "डेस्कटॉप दिखा दो", "डेस्कटॉप पर जाओ", "होम", "होम पर जाओ") ->
                 JSONObject().put("kind", "home")
-            lower in setOf("back", "go back", "पीछे जाओ", "वापस जाओ") ->
+            lower in setOf("back", "go back", "wapas jao", "peechhe jao", "पीछे जाओ", "वापस जाओ", "वापस चलो") ->
                 JSONObject().put("kind", "back")
-            lower in setOf("scroll up", "ऊपर स्क्रॉल", "ऊपर scroll करो", "ऊपर स्क्रोल करो") ->
+            lower in setOf("scroll up", "upar scroll karo", "upar scroll", "ऊपर स्क्रॉल", "ऊपर scroll करो", "ऊपर स्क्रोल करो", "ऊपर स्क्रॉल करो") ->
                 JSONObject().put("kind", "scroll").put("amount", 5)
-            lower in setOf("scroll down", "नीचे स्क्रॉल", "नीचे scroll करो", "नीचे स्क्रोल करो") ->
+            lower in setOf("scroll down", "neeche scroll karo", "neeche scroll", "नीचे स्क्रॉल", "नीचे scroll करो", "नीचे स्क्रोल करो", "नीचे स्क्रॉल करो") ->
                 JSONObject().put("kind", "scroll").put("amount", -5)
             lower in setOf("hardware status", "pc status", "कंप्यूटर की स्थिति") ->
                 JSONObject().put("kind", "hardware_status")
+            naturalOpenFile != null -> {
+                val folder = when (naturalOpenFile.groupValues[1].lowercase()) {
+                    "downloads", "डाउनलोड" -> "Downloads"
+                    "documents", "दस्तावेज", "दस्तावेज़" -> "Documents"
+                    "desktop", "डेस्कटॉप" -> "Desktop"
+                    else -> "Pictures"
+                }
+                val name = naturalOpenFile.groupValues[2].trim()
+                val path = "$folder/$name"
+                require(path.length <= 260 && path.matches(Regex("[A-Za-z0-9 _./-]+")) && path.split("/").none { it == "." || it == ".." }) {
+                    "Documents, Downloads, Pictures या Desktop के अंदर relative file path दें।"
+                }
+                JSONObject().put("kind", "open_file").put("path", path)
+            }
             Regex("^(open file|file open|फ़ाइल खोलो|फाइल खोलो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val path = Regex("^(open file|file open|फ़ाइल खोलो|फाइल खोलो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[2].trim()
                 require(path.length <= 260 && path.matches(Regex("[A-Za-z0-9 _.-]+(?:/[A-Za-z0-9 _.-]+)*")) && path.split("/").none { it == "." || it == ".." }) {
                     "Documents, Downloads या Desktop के अंदर relative file path दें।"
                 }
                 JSONObject().put("kind", "open_file").put("path", path)
+            }
+            naturalOpenFolder != null -> {
+                val path = naturalOpenFolder.groupValues[1].trim()
+                require(path.length <= 260 && path.matches(Regex("[A-Za-z0-9 _./-]+")) && path.split("/").none { it == "." || it == ".." }) {
+                    "Documents, Downloads या Desktop के अंदर relative folder path दें।"
+                }
+                JSONObject().put("kind", "open_folder").put("path", path)
             }
             Regex("^(open folder|open directory|फ़ोल्डर खोलो|फोल्डर खोलो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val path = Regex("^(open folder|open directory|फ़ोल्डर खोलो|फोल्डर खोलो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[2].trim()
@@ -106,10 +134,20 @@ object PcCommandInterpreter {
                 }
                 JSONObject().put("kind", "open_folder").put("path", path)
             }
+            naturalOpenApp != null && naturalOpenFile == null && naturalOpenFolder == null && naturalOpenApp.groupValues[1].trim().lowercase() !in setOf("akkps", "terramark", "akkps runner", "runner") -> {
+                val app = naturalOpenApp.groupValues[1].trim().removeSuffix(" app").trim()
+                require(app.length <= 80 && !app.contains(Regex("[\\\\/:]")) && !app.contains("..")) { "App name मान्य नहीं है।" }
+                JSONObject().put("kind", "open_app").put("appName", app)
+            }
             Regex("^(open|launch|खोलो|खोल)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val app = Regex("^(open|launch|खोलो|खोल)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[2].trim()
                 require(app.length <= 80 && !app.contains(Regex("[\\\\/:]")) && !app.contains("..")) { "App name मान्य नहीं है।" }
                 JSONObject().put("kind", "open_app").put("appName", app)
+            }
+            naturalType != null -> {
+                val text = naturalType.groupValues[1].trim()
+                require(text.length <= 500 && !secretPattern.containsMatchIn(text)) { "Password, OTP या निजी सुरक्षा जानकारी टाइप नहीं की जा सकती।" }
+                JSONObject().put("kind", "type").put("text", text)
             }
             Regex("^(type|enter text|लिखो|टाइप करो|टाइप)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val text = Regex("^(type|enter text|लिखो|टाइप करो|टाइप)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[2]
@@ -121,13 +159,28 @@ object PcCommandInterpreter {
                 require(value in 0..100) { "Volume 0 से 100 के बीच रखें।" }
                 JSONObject().put("kind", "set_volume").put("percent", value)
             }
+            naturalVolume != null -> {
+                val value = naturalVolume.groupValues[1].toInt()
+                require(value in 0..100) { "Volume 0 से 100 के बीच रखें।" }
+                JSONObject().put("kind", "set_volume").put("percent", value)
+            }
+            naturalBrightness != null -> {
+                val value = naturalBrightness.groupValues[1].toInt()
+                require(value in 0..100) { "Brightness 0 से 100 के बीच रखें।" }
+                JSONObject().put("kind", "set_brightness").put("percent", value)
+            }
             Regex("^(brightness|चमक)\\s*(?:to|पर)?\\s*(\\d{1,3})$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val value = Regex("^(brightness|चमक)\\s*(?:to|पर)?\\s*(\\d{1,3})$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[2].toInt()
                 require(value in 0..100) { "Brightness 0 से 100 के बीच रखें।" }
                 JSONObject().put("kind", "set_brightness").put("percent", value)
             }
-            lower in setOf("read screen", "screen ocr", "ocr", "स्क्रीन पढ़ो", "स्क्रीन का टेक्स्ट पढ़ो", "स्क्रीन से टेक्स्ट निकालो") ->
+            lower in setOf("read screen", "read this screen", "screen ocr", "ocr", "screen padho", "page padho", "screen par kya hai", "स्क्रीन पढ़ो", "स्क्रीन पढ़ दो", "स्क्रीन का टेक्स्ट पढ़ो", "स्क्रीन से टेक्स्ट निकालो", "स्क्रीन पर क्या है") ->
                 JSONObject().put("kind", "ocr")
+            naturalClick != null -> {
+                val label = naturalClick.groupValues[1].trim()
+                require(label.isNotBlank() && label.length <= 120) { "Button text 1 से 120 characters तक होना चाहिए।" }
+                JSONObject().put("kind", "click_text").put("text", label)
+            }
             Regex("^(click text|click button|press button|बटन दबाओ|टेक्स्ट पर क्लिक करो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val label = Regex("^(click text|click button|press button|बटन दबाओ|टेक्स्ट पर क्लिक करो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[2].trim()
                 require(label.isNotBlank() && label.length <= 120) { "Button text 1 से 120 characters तक होना चाहिए।" }
