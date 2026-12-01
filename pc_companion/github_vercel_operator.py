@@ -52,13 +52,19 @@ class ProviderCredentialStore:
         token = str(token).strip()
         if not token or len(token) > 4096 or any(ch.isspace() for ch in token):
             raise ValueError("Token format अमान्य है।")
-        keyring.set_password(SERVICE, provider, token)
+        try:
+            keyring.set_password(SERVICE, provider, token)
+        except Exception as exc:
+            raise ProviderError("Windows Credential Manager में token save नहीं हो सका।") from None
 
     @staticmethod
     def get(provider: str) -> str:
         if keyring is None:
             raise ProviderError("Windows Credential Manager/keyring उपलब्ध नहीं है।")
-        token = keyring.get_password(SERVICE, provider)
+        try:
+            token = keyring.get_password(SERVICE, provider)
+        except Exception:
+            raise ProviderError("Windows Credential Manager से token पढ़ा नहीं जा सका।") from None
         if not token:
             raise ProviderError(f"{provider.title()} token सेट नहीं है; Settings में user-owned token जोड़ें।")
         return token
@@ -71,6 +77,8 @@ class ProviderCredentialStore:
             keyring.delete_password(SERVICE, provider)
         except keyring.errors.PasswordDeleteError:
             pass
+        except Exception:
+            raise ProviderError("Windows Credential Manager से token delete नहीं हो सका।") from None
 
 
 class GitHubVercelOperator:
