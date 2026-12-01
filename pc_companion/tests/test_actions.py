@@ -27,6 +27,14 @@ class ActionTests(unittest.TestCase):
     def setUp(self):
         self.gui = FakeGui()
         self.clipboard = FakeClipboard()
+        # Input actions now require a known, non-sensitive foreground window.
+        # Keep the unit tests deterministic without depending on Windows APIs.
+        self.active_window_patch = patch(
+            "pc_companion.actions._active_window",
+            return_value=(object(), "Test App", (0, 0, 1000, 500)),
+        )
+        self.active_window_patch.start()
+        self.addCleanup(self.active_window_patch.stop)
 
     def test_tap_maps_normalized_coordinates(self):
         ok, _ = execute_action({"kind": "tap", "x": 0.5, "y": 1.0}, self.gui, self.clipboard, lambda _name: False)
@@ -106,12 +114,11 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(select_ocr_languages(["ENG", "hin"]), (["eng", "hin"], []))
 
     def test_ocr_redacts_secret_lines_and_long_numbers(self):
-        safe = redact_ocr_text("Invoice total 42\nOTP: 123456\n654321\nAmount 900")
+        safe = redact_ocr_text("Invoice total 42\\nOTP: 123456\\n654321\\nAmount 900")
         self.assertIn("Invoice total 42", safe)
         self.assertIn("[संवेदनशील OCR पंक्ति छिपाई गई]", safe)
         self.assertIn("[संवेदनशील जानकारी छिपाई गई]", safe)
         self.assertNotIn("654321", safe)
-
 
     def test_approved_path_resolver_rejects_traversal_and_outside_symlink(self):
         import tempfile
