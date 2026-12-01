@@ -11,7 +11,6 @@ on:
       - integration/shraddha-complete-coding-v2
       - integration/shraddha-complete-coding-final
       - feat/android-voice-windows-file-workflows
-      -       - feat/general-read-only-browser-reader
       - fix/atomic-no-overwrite-document-creation
       - feat/website-approval-windows-file-workflows
     paths:
@@ -32,6 +31,7 @@ on:
       - feature/akkps-universal-browser-operator
       - integration/shraddha-complete-coding-v2
       - feat/android-voice-windows-file-workflows
+      - feat/general-read-only-browser-reader
     paths:
       - "pc_companion/**"
       - "tests/test_pawari_dataset_validator.py"
