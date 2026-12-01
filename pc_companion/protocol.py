@@ -16,14 +16,13 @@ _SECRET_TEXT = re.compile(
     r"पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी|बैंक|बँक|भुगतान|पेमेंट|भरणा|यूपीआई|खाता|खाते|कार्ड|वॉलेट)"
 )
 
-_SECRET_COMPACT = {
-    "password", "passcode", "onetimepassword", "onetimecode", "otp",
-    "verificationcode", "securitycode", "apikey", "accesstoken", "bearertoken",
-    "privatekey", "clientsecret", "refreshtoken", "secretkey", "recoveryphrase",
-    "seedphrase", "twofactor", "2fa", "mfa", "recoverycode", "captcha",
-    "cvv", "cvc", "upipin", "bankpin", "bank", "payment", "upi", "account",
-    "card", "wallet", "pin"
-}
+_SECRET_COMPACT = re.compile(
+    r"(?i)(?:password|passcode|onetimepassword|onetimecode|otp|"
+    r"verificationcode|securitycode|apikey|accesstoken|bearertoken|"
+    r"privatekey|clientsecret|refreshtoken|secretkey|recoveryphrase|"
+    r"seedphrase|twofactor|2fa|mfa|recoverycode|captcha|cvv|cvc|"
+    r"upipin|bankpin|bank|payment|upi|account|card|wallet|pin)"
+)
 
 def _contains_secret_text(value):
     visible = "".join(
