@@ -10,7 +10,7 @@ import java.net.URI
  * to one action and one observed target-application state. It does not turn a relay ACK
  * or a companion assertion into Android-side independent verification.
  */
-internal object RemoteActionEvidenceContract {
+object RemoteActionEvidenceContract {
     const val VERSION = 1
     private val actionIdPattern = Regex("[A-Za-z0-9_-]{12,64}")
     private val fingerprintPattern = Regex("[a-fA-F0-9]{64}")
