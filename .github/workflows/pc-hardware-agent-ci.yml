@@ -16,6 +16,7 @@ on:
       - feat/universal-public-website-reader
       - feat/approved-windows-file-workflows
       - feat/approved-website-actions
+      - feat/natural-language-windows-workflows
     paths:
       - "pc_companion/**"
       - "tests/test_pawari_dataset_validator.py"
@@ -38,6 +39,7 @@ on:
       - feat/natural-browser-runner-commands
       - feat/universal-public-website-reader
       - feat/approved-windows-file-workflows
+      - feat/windows-office-document-reader
     paths:
       - "pc_companion/**"
       - "tests/test_pawari_dataset_validator.py"
