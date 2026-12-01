@@ -121,7 +121,7 @@ object TrainingCurriculumInstaller {
                 .joinToString("") { "%02x".format(it) }
             val sourceLabel = "Shraddha AI built-in curriculum v${pack.version}"
             val old = existing[pack.id]
-            if (old != null && old.sourceLabel == sourceLabel && old.content == content) {
+            if (old != null && old.sourceLabel == sourceLabel && old.content == content.replace("\u0000", "").trim()) {
                 unchanged++
             } else {
                 store.importBundledCurriculum(
