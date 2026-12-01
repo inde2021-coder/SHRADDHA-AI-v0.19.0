@@ -4,8 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ChildLearningPolicyTest {
-    @Test fun mapsOnlyRequestedAgeRange() {
-        // Toddler ages 2–4 take precedence over the overlapping preschool band.
+    @Test fun mapsToddlerAndSchoolAgeBandsWithoutGaps() {
         assertEquals(ChildLearningPolicy.AgeBand.TODDLER_2_TO_4,
             ChildLearningPolicy.Learner(2, true).ageBand())
         assertEquals(ChildLearningPolicy.AgeBand.TODDLER_2_TO_4,
