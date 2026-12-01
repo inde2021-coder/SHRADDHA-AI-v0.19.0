@@ -10,6 +10,7 @@ on:
       - integration/shraddha-complete-coding-final
       - integration/shraddha-complete-coding-v2
       - integration/shraddha-complete-coding-final
+      - feature/universal-command-journal-v1
     paths:
       - "pc_companion/**"
       - "tests/test_pawari_dataset_validator.py"
