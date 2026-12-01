@@ -37,6 +37,10 @@ object PersistentChatMemory {
             .getOrNull()?.takeIf { it.isNotBlank() }
     }
 
+    /** Uses the encrypted saved recap when available; otherwise keeps the active session recap. */
+    fun promptRecap(context: Context, sessionRecap: String): String =
+        recap(context)?.takeIf { it.isNotBlank() } ?: sessionRecap
+
     fun record(context: Context, role: String, text: String): Result<Unit> = runCatching {
         require(role == "User" || role == "Assistant") { "Unsupported memory role" }
         val safeText = text.trim().take(MAX_TURN_CHARS)
