@@ -61,6 +61,7 @@ class GitHubVercelValidationTests(unittest.TestCase):
             with self.assertRaises(ProviderError):
                 operator.execute_approved(approval_id, approved=True)
         self.assertNotIn(approval_id, operator._routes)
+        self.assertNotIn(approval_id, operator.approvals._pending)
 
     def test_authenticated_provider_requests_do_not_follow_redirects(self):
         class RedirectingOpener:
