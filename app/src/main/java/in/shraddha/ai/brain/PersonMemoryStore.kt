@@ -1,5 +1,6 @@
 package `in`.shraddha.ai.brain
 
+import `in`.shraddha.ai.accessibility.SensitiveFieldDetector
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
@@ -22,6 +23,15 @@ class PersonMemoryStore(context: Context) {
     )
 
     private val encrypted = EncryptedFeatureStore(context.applicationContext)
+    private val longNumericIdentifier = Regex("(?<!\\d)\\d{4,20}(?!\\d)")
+    private val emailAddress = Regex("(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b")
+
+    private fun safeOnlineContextField(value: String, limit: Int): String {
+        val bounded = value.take(limit)
+        return if (SensitiveFieldDetector.isSensitive(false, listOf(bounded)) ||
+            SensitiveFieldDetector.containsPrivateIdentifier(bounded) ||
+            longNumericIdentifier.containsMatchIn(bounded) || emailAddress.containsMatchIn(bounded)) "" else bounded
+    }
 
     @Synchronized
     fun save(
@@ -140,10 +150,13 @@ class PersonMemoryStore(context: Context) {
         if (!isOnlineAiContextAllowed().getOrThrow()) return@runCatching ""
         JSONArray().apply {
             readAll().sortedBy { it.name.lowercase() }.take(20).forEach { person ->
-                put(JSONObject()
-                    .put("name", person.name)
-                    .put("relationship", person.relationship)
-                    .put("notes", person.notes.take(300)))
+                val safeName = safeOnlineContextField(person.name, 100)
+                if (safeName.isNotBlank()) {
+                    put(JSONObject()
+                        .put("name", safeName)
+                        .put("relationship", safeOnlineContextField(person.relationship, 60))
+                        .put("notes", safeOnlineContextField(person.notes, 300)))
+                }
             }
         }.toString().take(4_000)
     }

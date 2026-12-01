@@ -48,6 +48,18 @@ class ConversationMemoryTest {
     }
 
     @Test
+    fun recordTurnRejectsHindiMarathiFinancialDataAndLongIdentifiers() {
+        ConversationMemory.clear()
+        ConversationMemory.recordTurn(MemoryRole.USER, "बँक खाते 123456789012")
+        ConversationMemory.recordTurn(MemoryRole.USER, "पेमेंट PIN 1234")
+        ConversationMemory.recordTurn(MemoryRole.USER, "My API key is private")
+        ConversationMemory.recordTurn(MemoryRole.USER, "ordinary meeting note")
+        assertEquals(1, ConversationMemory.size())
+        assertTrue(ConversationMemory.recap()!!.contains("ordinary meeting note"))
+        ConversationMemory.clear()
+    }
+
+    @Test
     fun backupValidationRejectsUnconsentedOrSensitiveTurns() {
         val disabledWithData = JSONObject().put("version", 1).put("enabled", false)
             .put("turns", JSONArray().put(JSONObject().put("role", "USER").put("text", "private")))
@@ -55,10 +67,13 @@ class ConversationMemoryTest {
             .put("turns", JSONArray().put(JSONObject().put("role", "USER").put("text", "my OTP is 123456")))
         val malformed = JSONObject().put("version", 1).put("enabled", true)
             .put("turns", JSONArray().put(JSONObject().put("role", "SYSTEM").put("text", "hello")))
+        val marathiFinancial = JSONObject().put("version", 1).put("enabled", true)
+            .put("turns", JSONArray().put(JSONObject().put("role", "USER").put("text", "बँक खाते 123456789012")))
 
         assertTrue(ConversationMemory.validateBackup(disabledWithData).isFailure)
         assertTrue(ConversationMemory.validateBackup(sensitive).isFailure)
         assertTrue(ConversationMemory.validateBackup(malformed).isFailure)
+        assertTrue(ConversationMemory.validateBackup(marathiFinancial).isFailure)
     }
 
     @Test

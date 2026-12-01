@@ -109,13 +109,18 @@ class ScreenShareService : Service() {
                     val frame = out.toByteArray()
                     try {
                         if (frame.isNotEmpty() && frame.size <= 2_500_000) {
-                            if (!DeviceLinkManager.sendFrame(frame, 1, targetDeviceId)) {
-                                // Do not keep capturing a private screen after its
-                                // explicitly selected sharing route has failed.
-                                stopSelf()
-                            } else {
-                                lastFrameAt = now
+                            val sendResult = runCatching {
+                                DeviceLinkManager.sendFrame(frame, 1, targetDeviceId)
                             }
+                            if (!ScreenShareFramePolicy.shouldContinueAfterFrame(sendResult)) {
+                                runCatching {
+                                    `in`.shraddha.ai.future.LocalAuditTrail(applicationContext)
+                                        .append("screen_share_frame", "failed", "screen_share_stopped_fail_closed")
+                                }
+                                stopSelf()
+                                return@setOnImageAvailableListener
+                            }
+                            lastFrameAt = now
                         }
                     } finally {
                         frame.fill(0)
@@ -125,7 +130,15 @@ class ScreenShareService : Service() {
                     out.close()
                 }
                 bitmap.recycle(); if (cropped !== bitmap) cropped.recycle()
-            } catch (_: Exception) { /* A dropped frame is safer than stopping the share session. */ }
+            } catch (_: Exception) {
+                // A capture, encode or relay exception makes the screen-sharing route
+                // uncertain. Stop the projection immediately rather than keep capturing.
+                runCatching {
+                    `in`.shraddha.ai.future.LocalAuditTrail(applicationContext)
+                        .append("screen_share_frame", "failed", "screen_share_stopped_on_exception")
+                }
+                stopSelf()
+            }
             finally {
                 if (cropped != null && cropped !== bitmap && !cropped.isRecycled) cropped.recycle()
                 if (bitmap != null && !bitmap.isRecycled) bitmap.recycle()

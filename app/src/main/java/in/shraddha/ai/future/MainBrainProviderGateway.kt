@@ -55,6 +55,17 @@ object MainBrainProviderGateway {
 
     data class StreamingTextResult(val httpCode: Int, val text: String, val finishReason: String?)
 
+    private fun readBoundedSseLine(reader: BufferedReader, maxChars: Int = 256_000): String? {
+        val line = StringBuilder()
+        while (true) {
+            val next = reader.read()
+            if (next < 0) return if (line.isEmpty()) null else line.toString()
+            if (next == '\n'.code) return line.toString()
+            if (next != '\r'.code) line.append(next.toChar())
+            if (line.length > maxChars) throw java.io.IOException("Gemini stream event exceeded the safety limit.")
+        }
+    }
+
     /**
      * Gemini-specific SSE generation used by Website Forge. It intentionally does not rotate
      * across text providers because their streaming protocols and tool/output contracts differ.
@@ -67,9 +78,12 @@ object MainBrainProviderGateway {
     ): StreamingTextResult {
         if (!OnlineAiConsent.isAllowed(context)) return StreamingTextResult(403, "Online AI is disabled by the user.", null)
         CouncilCostBudget.requireUsageCountersAvailable(context, "Streaming Gemini generation")
-        val apiKey = ApiKeyStore.getKey(context.applicationContext)
-        require(apiKey.isNotBlank()) { "GEMINI API key is missing." }
-        val model = kotlinx.coroutines.runBlocking { GeminiTextClient.resolveModel(context.applicationContext, apiKey) }
+        val apiKey = runCatching { ApiKeyStore.getKey(context.applicationContext) }
+            .getOrElse { return StreamingTextResult(423, "Unlock the API-key vault in Settings before using the local GEMINI key.", null) }
+        if (apiKey.isBlank()) return StreamingTextResult(400, "GEMINI API key is missing.", null)
+        val model = runCatching {
+            kotlinx.coroutines.runBlocking { GeminiTextClient.resolveModel(context.applicationContext, apiKey) }
+        }.getOrElse { return StreamingTextResult(502, "Could not resolve the configured GEMINI model: " + (it.message ?: "provider error"), null) }
         val modelEndpoint = if (model.startsWith("models/")) model else "models/$model"
         val url = "https://generativelanguage.googleapis.com/v1beta/$modelEndpoint:streamGenerateContent?alt=sse"
         val parts = JSONArray().put(JSONObject().put("text", systemPrompt.take(32_000)))
@@ -94,7 +108,7 @@ object MainBrainProviderGateway {
             val reader = BufferedReader(InputStreamReader(input, Charsets.UTF_8))
             val accumulated = StringBuilder()
             var finishReason: String? = null
-            var line: String? = reader.readLine()
+            var line: String? = readBoundedSseLine(reader)
             while (line != null) {
                 if (!OnlineAiConsent.isAllowed(context)) {
                     call.cancel()
@@ -114,7 +128,7 @@ object MainBrainProviderGateway {
                     }
                     SseParser.extractError(data)?.let { error(it) }
                 }
-                line = reader.readLine()
+                line = readBoundedSseLine(reader)
             }
             return StreamingTextResult(response.code, accumulated.toString(), finishReason)
         } }

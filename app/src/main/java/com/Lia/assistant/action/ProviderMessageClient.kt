@@ -2,6 +2,7 @@ package com.Lia.assistant.action
 
 import android.content.Context
 import com.Lia.assistant.data.VoiceGatewaySettings
+import com.Lia.assistant.data.BoundedHttpResponse
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.Dispatchers
@@ -59,7 +60,7 @@ object ProviderMessageClient {
                 .post(payload)
                 .build()
             client.newCall(request).execute().use { response ->
-                val body = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrElse { JSONObject() }
+                val body = runCatching { JSONObject(BoundedHttpResponse.read(response.body)) }.getOrElse { JSONObject() }
                 check(response.isSuccessful && body.optBoolean("ok")) {
                     body.optString("error").ifBlank { "Could not retrieve message status (HTTP " + response.code + ")." }
                 }
@@ -122,7 +123,9 @@ object ProviderMessageClient {
                     "Network outcome is unknown. Check provider status before attempting another send.")
             }
             response.use {
-                val raw = it.body?.string().orEmpty()
+                val raw = try { BoundedHttpResponse.read(it.body) } catch (_: java.io.IOException) {
+                    throw SendFailure(502, true, "provider_outcome_unknown", "Message submission response could not be safely read. Check provider status before retrying.")
+                }
                 val body = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
                 if (!it.isSuccessful || !body.optBoolean("ok")) {
                     throw SendFailure(

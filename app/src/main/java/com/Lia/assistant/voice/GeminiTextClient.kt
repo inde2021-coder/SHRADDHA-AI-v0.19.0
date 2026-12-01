@@ -1,6 +1,7 @@
 package com.Lia.assistant.voice
 
 import android.content.Context
+import com.Lia.assistant.data.BoundedHttpResponse
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -70,7 +71,7 @@ object GeminiTextClient {
                     return "models/gemini-3.8-flash"
                 }
 
-                val body = response.body?.string() ?: ""
+                val body = BoundedHttpResponse.read(response.body)
                 val json = JSONObject(body)
                 val models = json.optJSONArray("models") ?: JSONArray()
 
@@ -201,7 +202,7 @@ object GeminiTextClient {
                 `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, internalHttpClient.newCall(request)) { activeCall -> activeCall.execute().use { response ->
                     if (!response.isSuccessful) {
                         val code = response.code
-                        val errorBody = response.body?.string().orEmpty()
+                        val errorBody = BoundedHttpResponse.read(response.body)
                         val providerReason = runCatching {
                             JSONObject(errorBody).optJSONObject("error")?.optString("message", "")
                         }.getOrNull().orEmpty().ifBlank { "HTTP error $code" }
@@ -222,7 +223,7 @@ object GeminiTextClient {
                         return ChatReplyResult.Error(friendly)
                     }
 
-                    val body = response.body?.string().orEmpty()
+                    val body = BoundedHttpResponse.read(response.body)
                     if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)) {
                         return ChatReplyResult.Error("Online AI consent was revoked while the request was running. The response was discarded.")
                     }

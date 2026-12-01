@@ -24,6 +24,10 @@ object ConversationMemory {
     private const val PAYLOAD = "history_ciphertext"
     private const val IV = "history_iv"
     private const val KEY_ALIAS = "shraddha_voice_history_aes_v1"
+    private val sensitiveContent = Regex(
+        """(?i)\b(password|passcode|pass word|otp|one[- ]time (?:code|password)|pin|cvv|cvc|security code|verification code|secret key|recovery phrase|seed phrase|private key|api key|access token|bearer token|card number|account number|upi pin|bank|payment|upi|account|card|wallet)\b|पासवर्ड|पासकोड|ओटीपी|ओ टी पी|पिन|सीवीवी|गुप्त कोड|सत्यापन कोड|सुरक्षा कोड|बैंक|बँक|भुगतान|पेमेंट|भरणा|यूपीआई|खाता|खाते|कार्ड|वॉलेट"""
+    )
+    private val longNumber = Regex("(?<!\\d)\\d{4,20}(?!\\d)")
     private val turns = mutableListOf<MemoryTurn>()
     private val lock = Any()
     @Volatile private var appContext: Context? = null
@@ -126,9 +130,8 @@ object ConversationMemory {
     fun recordTurn(role: MemoryRole, text: String) {
         val trimmed = text.trim().take(1200)
         if (trimmed.isEmpty()) return
-        // Avoid retaining messages that appear to contain credentials or one-time codes.
-        if (Regex("(?i)\\b(password|passcode|pass word|otp|one[- ]time code|pin|cvv|card number)\\b").containsMatchIn(trimmed)) return
-        if (Regex("(?<!\\d)\\d{4,8}(?!\\d)").containsMatchIn(trimmed)) return
+        // Never retain credentials, financial identifiers, one-time codes or long numeric IDs.
+        if (sensitiveContent.containsMatchIn(trimmed) || longNumber.containsMatchIn(trimmed)) return
         synchronized(lock) {
             turns.add(MemoryTurn(role, trimmed))
             while (turns.size > MAX_TURNS) turns.removeAt(0)
@@ -181,8 +184,7 @@ object ConversationMemory {
             }
             val text = item.getString("text")
             require(text.isNotBlank() && text == text.trim() && text.length <= 1200 && text.none { it.isISOControl() } &&
-                !Regex("(?i)\\b(password|passcode|pass word|otp|one[- ]time code|pin|cvv|card number)\\b").containsMatchIn(text) &&
-                !Regex("(?<!\\d)\\d{4,8}(?!\\d)").containsMatchIn(text)) {
+                !sensitiveContent.containsMatchIn(text) && !longNumber.containsMatchIn(text)) {
                 "Voice conversation turn is invalid or contains data excluded from memory."
             }
         }

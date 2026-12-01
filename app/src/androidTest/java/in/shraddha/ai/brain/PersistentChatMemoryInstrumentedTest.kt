@@ -52,4 +52,20 @@ class PersistentChatMemoryInstrumentedTest {
         PersistentChatMemory.setEnabled(context, true)
         assertNull(PersistentChatMemory.recap(context))
     }
+
+    @Test
+    fun marathiFinancialDataIsNotPersistedAndCannotBeRestored() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        try {
+            PersistentChatMemory.setEnabled(context, false)
+            PersistentChatMemory.setEnabled(context, true)
+            PersistentChatMemory.record(context, "User", "बँक खाते 123456789012").getOrThrow()
+            PersistentChatMemory.record(context, "User", "पेमेंट PIN 1234").getOrThrow()
+            assertNull(PersistentChatMemory.recap(context))
+            assertTrue(PersistentChatMemory.restore(context, "User: बँक खाते 123456789012").isFailure)
+            assertNull(PersistentChatMemory.recap(context))
+        } finally {
+            PersistentChatMemory.setEnabled(context, false)
+        }
+    }
 }

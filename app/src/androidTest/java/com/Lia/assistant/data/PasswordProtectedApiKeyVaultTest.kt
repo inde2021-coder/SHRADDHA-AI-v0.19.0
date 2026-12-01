@@ -1,5 +1,6 @@
 package com.Lia.assistant.data
 
+import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
@@ -82,4 +83,54 @@ class PasswordProtectedApiKeyVaultTest {
         assertTrue(readFailure.isFailure)
         assertTrue(writeFailure.isFailure)
     }
+    @Test
+    fun failedReauthenticationClearsPreviouslyUnlockedSession() {
+        PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
+        PasswordProtectedApiKeyVault.save(context, "GEMINI", "test-secret")
+        assertTrue(PasswordProtectedApiKeyVault.isUnlocked())
+
+        assertFalse(PasswordProtectedApiKeyVault.unlock(context, "WrongPassword123".toCharArray()))
+        assertFalse(PasswordProtectedApiKeyVault.isUnlocked())
+        assertTrue(runCatching { PasswordProtectedApiKeyVault.get(context, "GEMINI") }.isFailure)
+    }
+
+    @Test
+    fun incompleteEncryptedKeyRecordIsNotReportedAsMissingKey() {
+        PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
+        context.getSharedPreferences("shraddha_password_api_vault", Context.MODE_PRIVATE)
+            .edit().putString("iv_GEMINI", "orphaned-iv").commit()
+
+        assertTrue(runCatching { PasswordProtectedApiKeyVault.get(context, "GEMINI") }.isFailure)
+    }
+
+    @Test
+    fun passwordRotationRejectsOrphanedIvWithoutOverwritingValidKeys() {
+        PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
+        PasswordProtectedApiKeyVault.save(context, "GEMINI", "preserved-secret")
+        context.getSharedPreferences("shraddha_password_api_vault", Context.MODE_PRIVATE)
+            .edit().putString("iv_OPENAI", "orphaned-iv").commit()
+
+        assertTrue(runCatching {
+            PasswordProtectedApiKeyVault.changePassword(
+                context, "Shraddha1234".toCharArray(), "NewShraddha5678".toCharArray()
+            )
+        }.isFailure)
+        assertEquals("preserved-secret", PasswordProtectedApiKeyVault.get(context, "GEMINI"))
+        PasswordProtectedApiKeyVault.lock()
+        assertTrue(PasswordProtectedApiKeyVault.unlock(context, "Shraddha1234".toCharArray()))
+    }
+
+    @Test
+    fun configuredProviderPresenceCanBeReadWhileVaultIsLocked() {
+        PasswordProtectedApiKeyVault.create(context, "Shraddha1234".toCharArray())
+        PasswordProtectedApiKeyVault.save(context, "GEMINI", "gemini-secret")
+        PasswordProtectedApiKeyVault.save(context, "GROQ", "groq-secret")
+        PasswordProtectedApiKeyVault.lock()
+
+        assertTrue(ApiKeyStore.hasKey(context))
+        assertTrue(ProviderKeyStore.has(context, "GROQ"))
+        assertFalse(ProviderKeyStore.has(context, "OPENAI"))
+        assertTrue(runCatching { ApiKeyStore.getKey(context) }.isFailure)
+    }
+
 }

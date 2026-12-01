@@ -10,13 +10,17 @@ _ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open
 _ALLOWED_CHORDS = {"enter", "escape", "tab", "ctrl+c", "ctrl+f", "ctrl+z", "alt+tab", "alt+left", "alt+right", "ctrl+s", "ctrl+a", "ctrl+v", "ctrl+x", "shift+tab"}
 _DEVICE_ID = re.compile(r"^[a-f0-9]{24}$")
 _SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
-_SECRET_TEXT = re.compile(r"(?i)(?:\b(?:password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|security code|verification code|captcha|secret key|recovery phrase)\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी)")
-
-_SECRET_COMPACT = re.compile(
-    r"(?i)(?:password|passcode|onetimepassword|onetimecode|otp|"
-    r"verificationcode|securitycode|secretkey|recoveryphrase|"
-    r"recoverycode|captcha|cvv|cvc|upipin|bankpin)"
+_SECRET_TEXT = re.compile(
+    r"(?i)(?:\b(?:password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|api[ -]?key|access[ -]?token|bearer[ -]?token|private[ -]?key|client[ -]?secret|refresh[ -]?token|security code|verification code|captcha|secret key|recovery phrase|seed phrase|two.factor|2fa|mfa|bank|payment|upi|account|card|wallet)\b|"
+    r"पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी|बैंक|बँक|भुगतान|पेमेंट|भरणा|यूपीआई|खाता|खाते|कार्ड|वॉलेट)"
 )
+
+_SECRET_COMPACT = {
+    "password", "passcode", "onetimepassword", "onetimecode", "otp",
+    "verificationcode", "securitycode", "apikey", "accesstoken", "bearertoken", "privatekey", "clientsecret", "refreshtoken", "secretkey", "recoveryphrase", "seedphrase", "twofactor", "2fa", "mfa",
+    "recoverycode", "captcha", "cvv", "cvc", "upipin", "bankpin",
+    "bank", "payment", "upi", "account", "card", "wallet", "pin"
+}
 
 
 def _contains_secret_text(value):
@@ -26,15 +30,15 @@ def _contains_secret_text(value):
     )
     if _SECRET_TEXT.search(visible):
         return True
-    compact = re.sub(r"[^a-z0-9]+", "", visible.casefold())
-    if _SECRET_COMPACT.search(compact):
-        return True
     tokens = re.findall(r"[a-z]+|[0-9]+", visible.casefold())
-    return any(
-        "".join(tokens[index:index + count]) in {"pin", "upipin", "bankpin"}
+    if any(
+        "".join(tokens[index:index + count]) in _SECRET_COMPACT
         for index in range(len(tokens))
-        for count in (1, 2, 3, 4)
-    )
+        for count in range(1, 13)
+    ):
+        return True
+    compact_hindi = re.sub(r"[^\u0900-\u097F]", "", visible)
+    return bool(re.search(r"(?:पासवर्ड|पासकोड|ओटीपी|यूपीआईपिन|बैंकपिन|पिन|कैप्चा|सत्यापनकोड|सुरक्षाकोड|गुप्तकुंजी|रिकवरीकोड)", compact_hindi))
 
 
 
@@ -61,6 +65,28 @@ def claim_remote_action_id(seen_actions, peer_id, action_id, now, ttl_seconds=60
     if key in seen_actions or len(seen_actions) >= max_entries:
         return False
     seen_actions[key] = now
+    return True
+
+
+
+def claim_remote_action_id_for_key_epoch(seen_actions, peer_id, fingerprint, action_id, max_entries=4096):
+    """Claim an action ID for the full lifetime of a mutually verified E2E key epoch."""
+    fingerprint_pattern = r"(?:[A-F0-9]{4}-){7}[A-F0-9]{4}"
+    if (not isinstance(seen_actions, dict) or
+            not isinstance(peer_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{1,80}", peer_id) is None or
+            not isinstance(fingerprint, str) or re.fullmatch(fingerprint_pattern, fingerprint) is None or
+            not isinstance(action_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) is None or
+            not isinstance(max_entries, int) or isinstance(max_entries, bool) or not 1 <= max_entries <= 8192):
+        return False
+    # A new verified fingerprint is a new cryptographic epoch. Only then may the
+    # previous receipts for that peer be discarded; same-epoch receipts never expire.
+    for key in list(seen_actions):
+        if isinstance(key, tuple) and len(key) == 3 and key[0] == peer_id and key[1] != fingerprint:
+            seen_actions.pop(key, None)
+    key = (peer_id, fingerprint, action_id)
+    if key in seen_actions or len(seen_actions) >= max_entries:
+        return False
+    seen_actions[key] = True
     return True
 
 

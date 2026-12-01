@@ -64,7 +64,7 @@ class CouncilEvidenceStore(context: Context) {
         require(providerUsage == null || providerUsage.length <= MAX_PROVIDER_USAGE_CHARS) {
             "Council provider usage exceeds the evidence limit."
         }
-        val allowed = setOf("QUEUED", "RUNNING", "RETRY_PENDING", "COMPLETED", "FAILED", "CANCELLED")
+        val allowed = setOf("QUEUED", "RUNNING", "RETRY_PENDING", "COMPLETED", "NEEDS_REVIEW", "FAILED", "CANCELLED")
         require(status in allowed) { "Unsupported council task status." }
         val statusKey = prefix(taskId) + "status"
         // Do not turn an encrypted-store/Keystore read failure into an empty status:

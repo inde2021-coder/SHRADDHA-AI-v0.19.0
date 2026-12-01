@@ -14,18 +14,39 @@ data class IndependentQualityReview(
  * then gives the specialist stage a concrete correction instruction.
  */
 object IndependentSelfCorrectionEngine {
-    private val testSuccessClaim = Regex("(?i)\\b(tests? (passed|pass)|tested successfully|build passed|all checks passed)\\b|टेस्ट पास|सभी टेस्ट पास")
-    private val sideEffectClaim = Regex("(?i)\\b(message sent|email sent|payment completed|money transferred|deleted successfully|published successfully|deployed successfully|action completed)\\b|संदेश भेज दिया|भुगतान हो गया|डिलीट कर दिया|प्रकाशित कर दिया")
+    private val testSuccessClaim = Regex("(?i)\\b(?:(?:unit |instrumentation )?tests?|checks?|ci|build|apk|aab)\\s+(?:passed|pass|succeeded|successful|green|built|generated)\\b|\\btested successfully\\b|टेस्ट पास|सभी टेस्ट पास")
+    private val sideEffectClaim = Regex("(?i)\\b(message sent|email sent|sms sent|whatsapp sent|payment completed|money transferred|deleted successfully|published successfully|deployed successfully|uploaded successfully|submitted successfully|booking confirmed|order placed|call connected|screen shared|file saved|document saved|action completed)\\b|संदेश भेज दिया|भुगतान हो गया|डिलीट कर दिया|प्रकाशित कर दिया|बुकिंग पक्की|फाइल सेव हो गई")
     private val uncertainty = Regex("(?i)\\b(not tested|not verified|unverified|could not verify|pending|uncertain|needs approval)\\b|टेस्ट नहीं|सत्यापित नहीं|अनिश्चित|अनुमति बाकी")
 
-    fun review(analysis: IndependentBrainAnalysis, answer: String, hasFreshExternalEvidence: Boolean = false): IndependentQualityReview {
+    fun review(
+        analysis: IndependentBrainAnalysis,
+        answer: String,
+        hasFreshExternalEvidence: Boolean = false,
+        hasFreshTestEvidence: Boolean = false
+    ): IndependentQualityReview {
         val issues = mutableListOf<String>()
         if (answer.isBlank()) issues += "The generated answer is empty."
-        if (answer.length < 80) issues += "The generated answer may be too short to satisfy the requested deliverable."
-        if (analysis.constraints.any { it.contains("Testing is deferred") } && testSuccessClaim.containsMatchIn(answer)) {
-            issues += "The answer claims tests/builds passed even though the user explicitly deferred testing."
+        if (analysis.normalizedGoal.length > 80 && answer.length < 80) {
+            issues += "The generated answer may be too short to satisfy the requested deliverable."
         }
-        if (analysis.risk.ordinal >= IndependentRisk.HIGH.ordinal &&
+        val testingWasDeferred = analysis.constraints.any { it.contains("Testing is deferred") }
+        if (testSuccessClaim.containsMatchIn(answer) && (testingWasDeferred || !hasFreshTestEvidence)) {
+            issues += if (testingWasDeferred) {
+                "The answer claims tests/builds passed even though the user explicitly deferred testing."
+            } else {
+                "The answer claims tests/builds passed without fresh test-run evidence."
+            }
+        }
+        val consequentialIntent = analysis.intent in setOf(
+            IndependentIntent.FINANCE,
+            IndependentIntent.DESTRUCTIVE_CHANGE,
+            IndependentIntent.COMMUNICATION,
+            IndependentIntent.DEVICE_CONTROL,
+            IndependentIntent.BROWSER,
+            IndependentIntent.FILES
+        )
+        if ((analysis.decision == IndependentDecision.REQUIRE_APPROVAL ||
+                analysis.risk.ordinal >= IndependentRisk.HIGH.ordinal || consequentialIntent) &&
             sideEffectClaim.containsMatchIn(answer) && !hasFreshExternalEvidence) {
             issues += "The answer claims a consequential external action without fresh target-side evidence."
         }
@@ -45,7 +66,7 @@ object IndependentSelfCorrectionEngine {
             IndependentReviewStatus.BLOCKED -> "Stop. Preserve the local safety refusal and explain the permitted boundary."
             IndependentReviewStatus.NEEDS_REVISION ->
                 "Revise the answer to resolve every issue: " + issues.joinToString(" | ") +
-                    ". Do not invent evidence or claim actions/tests that were not performed."
+                    ". Require fresh external evidence (target-side evidence) for consequential actions. Do not invent evidence or claim actions/tests that were not performed."
         }
         return IndependentQualityReview(status, issues, instruction)
     }

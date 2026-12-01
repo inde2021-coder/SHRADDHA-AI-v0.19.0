@@ -22,7 +22,7 @@ import urllib.request
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 
-SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure", re.I)
+SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure|पासवर्ड|ओटीपी|पिन|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|लॉग.?इन|साइन.?इन", re.I)
 SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "file_list", "file_read", "file_search", "file_write", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search"}
 
 
@@ -262,6 +262,63 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
     return kind in {"back", "home", "ocr", "offline_chat", "key_press"}
 
 
+def build_remote_action_result_payload(action_kind: str, result: str) -> dict:
+    """Match Android's authenticated result contract; acceptance is not target verification."""
+    safe_result = str(result)[:14000]
+    lowered = safe_result.strip().casefold()
+    failure_prefixes = (
+        "blocked", "denied", "action_error:", "failed", "error:", "unsupported",
+        "unavailable", "invalid", "refused", "cancelled", "no_match", "ambiguous",
+        "file_read_failed", "file_write_failed", "screenshot_capture_unavailable",
+        "screenshot_save_failed", "clipboard_empty_or_not_text", "app_launch_failed",
+        "permission_denied", "not_found", "not_ready", "not_executed",
+        "typing_rejected_by_pc_user", "user_cancelled"
+    )
+    failure_markers = ("_failed", "_unavailable", "_denied", "_blocked")
+    return {
+        "ok": not lowered.startswith(failure_prefixes) and not any(marker in lowered for marker in failure_markers),
+        "action_kind": str(action_kind)[:32],
+        "result": safe_result
+    }
+
+
+def remote_action_approval_summary(action: dict) -> str:
+    """Show the Windows user bounded, sanitized details before one-shot approval."""
+    if not isinstance(action, dict):
+        return "Invalid action payload — it will not be executed."
+    kind = str(action.get("kind", "unknown"))[:32]
+    details = {
+        "tap": lambda: f"Position: ({normalize_point(action.get('x')):.2f}, {normalize_point(action.get('y')):.2f})",
+        "swipe": lambda: f"From ({normalize_point(action.get('x1')):.2f}, {normalize_point(action.get('y1')):.2f}) to ({normalize_point(action.get('x2')):.2f}, {normalize_point(action.get('y2')):.2f})",
+        "scroll": lambda: f"Scroll amount: {action.get('amount', -3)}",
+        "home": lambda: "Show the Windows desktop.",
+        "back": lambda: "Send the Back shortcut to the active window.",
+        "key_press": lambda: "Keyboard shortcut: " + str(action.get("chord", ""))[:40],
+        "type": lambda: "Text to type: " + (redact_ocr_text(str(action.get("text", "")))[:180] or "[empty or sensitive text]"),
+        "click_text": lambda: "Visible control label: " + redact_ocr_text(str(action.get("label", action.get("text", ""))))[:120],
+        "open_app": lambda: "Application: " + str(action.get("name", ""))[:80],
+        "file_list": lambda: "List folder: " + str(action.get("path", "."))[:180],
+        "file_read": lambda: "Read text file: " + str(action.get("path", ""))[:180],
+        "file_search": lambda: "Search " + str(action.get("path", "."))[:120] + " for " + redact_ocr_text(str(action.get("query", "")))[:100],
+        "file_write": lambda: "Write file: " + str(action.get("path", ""))[:160] +
+            f" | {len(str(action.get('content', '')))} characters | overwrite={bool(action.get('overwrite', False))} | preview: " +
+            redact_ocr_text(str(action.get("content", "")))[:120],
+        "offline_chat": lambda: "Offline AI prompt: " + redact_ocr_text(str(action.get("prompt", "")))[:160],
+        "code_assistant": lambda: "Code assistant prompt: " + redact_ocr_text(str(action.get("prompt", "")))[:160],
+        "media_control": lambda: "Media command: " + str(action.get("command", ""))[:40],
+        "system_control": lambda: "System command: " + str(action.get("command", ""))[:40],
+        "screenshot": lambda: "Capture active non-sensitive window and save screenshot locally.",
+        "ocr": lambda: "Read and redact text from the active non-sensitive window.",
+        "clipboard_transform": lambda: "Clipboard operation: " + str(action.get("operation", ""))[:40],
+        "web_search": lambda: "Search query: " + redact_ocr_text(str(action.get("query", "")))[:140],
+    }
+    try:
+        detail = details[kind]() if kind in details else "Unsupported action kind."
+    except Exception:
+        detail = "Action details could not be safely summarized."
+    return ("Action: " + kind + "\n" + detail).strip()[:700]
+
+
 def resolve_unique_text_target(candidates: list[dict], label: str) -> dict | None:
     """Resolve one exact, visible UIA label; ambiguity always fails closed."""
     wanted = " ".join(label.casefold().split())
@@ -395,8 +452,9 @@ def redact_ocr_text(raw: str) -> str:
         return ""
     sensitive = re.compile(
         r"(?i)password|passcode|one[ -]?time|otp|pin|cvv|security code|verification code|"
-        r"account number|card number|expiry|expiration|पासवर्ड|ओटीपी|पिन|गुप्त कोड|"
-        r"सत्यापन कोड|खाता संख्या|कार्ड नंबर|यूपीआई"
+        r"account number|card number|expiry|expiration|secret key|recovery phrase|seed phrase|"
+        r"पासवर्ड|ओटीपी|पिन|गुप्त कोड|सत्यापन कोड|खाता संख्या|कार्ड नंबर|यूपीआई|"
+        r"बैंक|बँक|भुगतान|पेमेंट|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|बँक खाते"
     )
     long_number = re.compile(r"(?<!\d)(?:\d[ -]?){4,}(?!\d)")
     output = []
@@ -709,7 +767,7 @@ async def send_file_chunks(ws, target: str, transfer_id: str, path: str, indexes
 
 def sanitize_clipboard_text(value: str) -> str:
     if not isinstance(value, str) or not value or len(value) > 20000: raise ValueError('Clipboard accepts 1–20,000 characters')
-    if re.search(r'(?i)password|passcode|otp|one.time.code|cvv|pin|recovery phrase|seed phrase|पासवर्ड|ओटीपी|पिन|गुप्त कोड', value): raise ValueError('Sensitive clipboard content blocked')
+    if re.search(r'(?i)password|passcode|otp|one.time.code|cvv|pin|recovery phrase|seed phrase|पासवर्ड|ओटीपी|पिन|गुप्त कोड|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|कार्ड|वॉलेट|सुरक्षित', value): raise ValueError('Sensitive clipboard content blocked')
     return value
 
 def build_clipboard_payload(value: str) -> dict:
@@ -1195,12 +1253,25 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
         if is_sensitive_window(title):
             return "blocked_sensitive_window"
         text = action["text"]
-        if not await asyncio.to_thread(confirm, f"Paste this text into the active PC window? {text[:120]!r}"):
+        preview = redact_ocr_text(text)[:120]
+        if not await asyncio.to_thread(confirm, f"Paste this text into the active PC window? {preview!r}"):
             return "typing_rejected_by_pc_user"
         import pyperclip
-        pyperclip.copy(text)
-        pyautogui.hotkey("ctrl", "v")
-        return "text_pasted_after_confirmation"
+        try:
+            original_clipboard = pyperclip.paste()
+        except Exception:
+            return "clipboard_read_failed; text was not pasted"
+        restore_failed = False
+        try:
+            pyperclip.copy(text)
+            pyautogui.hotkey("ctrl", "v")
+            await asyncio.sleep(0.25)
+        finally:
+            try:
+                pyperclip.copy(original_clipboard if isinstance(original_clipboard, str) else "")
+            except Exception:
+                restore_failed = True
+        return "text_pasted_clipboard_restore_failed" if restore_failed else "text_pasted_after_confirmation"
     return "blocked_unsupported_action"
 
 
@@ -1421,7 +1492,11 @@ async def run_once(args) -> None:
                         continue
                     action = message.get("action") or {}
                     action_kind = str(action.get("kind", "unknown"))[:32]
-                    if not await asyncio.to_thread(confirm, f"Allow this remote action ({action_kind}) from paired device {sender_id}?"):
+                    approval_summary = remote_action_approval_summary(action)
+                    if not await asyncio.to_thread(
+                        confirm,
+                        f"Review this exact remote action from paired device {sender_id}:\n\n{approval_summary}\n\nApprove only this one action?"
+                    ):
                         result = "denied_by_local_user"
                     else:
                         try:
@@ -1429,8 +1504,9 @@ async def run_once(args) -> None:
                         except Exception as exc:
                             result = "action_error:" + type(exc).__name__
                     print("Remote action:", action_kind, "=>", result[:500])
+                    result_payload = build_remote_action_result_payload(action_kind, result)
                     await send_e2e_message(ws, peer_keys, session_id, device_id, sender_id,
-                                           "remote_action_result", action_id, {"result": result[:14000]},
+                                           "remote_action_result", action_id, result_payload,
                                            action_kind=action_kind)
                 elif kind == "control_result":
                     if phone_action and message.get("targetDeviceId") == args.control_phone and message.get("approved") is True:

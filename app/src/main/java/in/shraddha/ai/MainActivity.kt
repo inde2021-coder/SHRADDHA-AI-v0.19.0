@@ -37,6 +37,7 @@ import kotlinx.coroutines.tasks.await
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
+import `in`.shraddha.ai.accessibility.SensitiveFieldDetector
 import `in`.shraddha.ai.brain.SecureMemoryVault
 import `in`.shraddha.ai.brain.OfflineCommandEngine
 import `in`.shraddha.ai.brain.LocalOfflineLlm
@@ -613,12 +614,11 @@ class MainActivity : AppCompatActivity() {
             val memory = EditText(this@MainActivity).apply {
                 hint = "अपनी चुनी हुई AI memory / preferences यहाँ लिखें"; setHintTextColor(0xFF8291AA.toInt()); setTextColor(-1); textSize = 14f
                 minLines = 3; setPadding(dp(14), dp(12), dp(14), dp(12)); background = rounded(0xFF0B1220.toInt(), 14)
-                setText(getSharedPreferences("shraddha_local_memory", MODE_PRIVATE).getString("notes", ""))
+                setText(loadLocalAiMemory())
             }
             addView(memory)
-            addView(actionButton("Save Local AI Memory", "यह नोट केवल इसी फोन पर रहेगा; दूसरे डिवाइस पर auto-sync नहीं होगा") {
-                getSharedPreferences("shraddha_local_memory", MODE_PRIVATE).edit().putString("notes", memory.text.toString().take(8000)).apply()
-                status.text = "Local AI memory इस फोन पर save हुई।"
+            addView(actionButton("Save Local AI Memory", "यह नोट इसी फोन पर Android Keystore AES-GCM से encrypted रहेगा") {
+                status.text = saveLocalAiMemory(memory.text.toString())
             })
         }
     }
@@ -3198,8 +3198,8 @@ class MainActivity : AppCompatActivity() {
                 val description = when (kind) {
                     "tap" -> "Tap at (${action.optDouble("x").toInt()}, ${action.optDouble("y").toInt()})"
                     "swipe" -> "Swipe gesture"
-                    "type" -> "Type text: " + action.optString("text").take(120)
-                    "click_text" -> "Click visible text: " + action.optString("text").take(120)
+                    "type" -> "Type text: " + safeRemoteActionPreview(action.optString("text"))
+                    "click_text" -> "Click visible text: " + safeRemoteActionPreview(action.optString("text"))
                     "open_app" -> "Open app: " + action.optString("appName").take(80)
                     "home" -> "Go to Home screen"
                     "back" -> "Go Back"
@@ -3604,6 +3604,25 @@ class MainActivity : AppCompatActivity() {
             if (cursor.moveToFirst()) cursor.getString(0) else null
         }
     }.getOrNull()
+
+    private fun safeRemoteActionPreview(value: String): String {
+        val bounded = value.take(500)
+        val sensitive = SensitiveFieldDetector.isSensitive(false, listOf(bounded)) ||
+            SensitiveFieldDetector.containsPrivateIdentifier(bounded)
+        return if (sensitive) "[sensitive text hidden]" else bounded.take(120)
+    }
+
+    private fun loadLocalAiMemory(): String =
+        `in`.shraddha.ai.brain.LocalAiMemoryStore(this).load().getOrElse { error ->
+            status.text = "Local AI memory vault could not be opened; existing data was preserved: ${error.localizedMessage ?: "secure vault unavailable"}"
+            ""
+        }
+
+    private fun saveLocalAiMemory(raw: String): String =
+        `in`.shraddha.ai.brain.LocalAiMemoryStore(this).save(raw).fold(
+            { "Local AI memory encrypted and saved on this phone." },
+            { error -> "Local AI memory save failed safely: ${error.localizedMessage ?: "secure vault unavailable"}" }
+        )
 
     private fun validRelay(url: String) = url.startsWith("https://") && !url.contains("your-domain")
     private fun edit(label: String, hint: String) = EditText(this).apply {

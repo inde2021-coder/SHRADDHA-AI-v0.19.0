@@ -26,11 +26,18 @@ export async function readJsonBody(req, limit = 64 * 1024) {
   }
 
   const raw = Buffer.concat(chunks, total).toString('utf8');
+  let parsed;
   try {
-    return JSON.parse(raw || '{}');
+    parsed = JSON.parse(raw || '{}');
   } catch {
     const error = new Error('Request body must be valid JSON');
     error.statusCode = 400;
     throw error;
   }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    const error = new Error('Request body must be a JSON object');
+    error.statusCode = 400;
+    throw error;
+  }
+  return parsed;
 }

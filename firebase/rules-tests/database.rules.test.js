@@ -55,7 +55,12 @@ test("vault rejects unexpected fields and unsupported encryption formats", async
   await assertFails(set(ref(db, "users/user-a/vault/bad-format"), { ...record, format: "plain-text" }));
 });
 
-test("vault rejects payloads larger than the configured limit", async () => {
+test("RTDB vault accepts the shared 150 KB payload limit and rejects overflow", async () => {
   const db = env.authenticatedContext("user-a").database();
-  await assertFails(set(ref(db, "users/user-a/vault/too-large"), { ...record, payload: "x".repeat(190001) }));
+  await assertSucceeds(set(ref(db, "users/user-a/vault/maximum-size"), {
+    ...record, payload: "x".repeat(150000)
+  }));
+  await assertFails(set(ref(db, "users/user-a/vault/too-large"), {
+    ...record, payload: "x".repeat(150001)
+  }));
 });

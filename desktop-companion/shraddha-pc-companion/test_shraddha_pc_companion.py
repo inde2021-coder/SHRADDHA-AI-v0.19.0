@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, list_safe_files, read_safe_text_file, write_safe_text_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame
+from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, list_safe_files, read_safe_text_file, write_safe_text_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload
 
 
 class RemoteInputWindowSafetyTests(unittest.TestCase):
@@ -9,8 +9,40 @@ class RemoteInputWindowSafetyTests(unittest.TestCase):
         self.assertFalse(active_window_allows_remote_input("Bank - secure payment"))
         self.assertFalse(active_window_allows_remote_input("Enter OTP"))
         self.assertFalse(active_window_allows_remote_input("Password Manager"))
+        self.assertFalse(active_window_allows_remote_input("बैंक भुगतान • यूपीआई"))
+        self.assertFalse(active_window_allows_remote_input("पासवर्ड दर्ज करें"))
+        self.assertFalse(active_window_allows_remote_input("ओटीपी सत्यापन"))
+        self.assertFalse(active_window_allows_remote_input("बँक पेमेंट"))
         self.assertTrue(active_window_allows_remote_input("Notepad"))
         self.assertTrue(active_window_allows_remote_input("Chrome - documentation"))
+
+    def test_remote_action_approval_summary_shows_details_and_redacts_secrets(self):
+        typed = remote_action_approval_summary({"kind": "type", "text": "Enter OTP: 123456"})
+        self.assertIn("Action: type", typed)
+        self.assertIn("Text to type", typed)
+        self.assertNotIn("123456", typed)
+        self.assertIn("संवेदनशील OCR", typed)
+
+        write = remote_action_approval_summary({
+            "kind": "file_write", "path": "notes.txt", "content": "UPI PIN 4321", "overwrite": True
+        })
+        self.assertIn("notes.txt", write)
+        self.assertIn("overwrite=True", write)
+        self.assertNotIn("4321", write)
+
+    def test_remote_action_result_payload_matches_android_authenticated_contract(self):
+        success = build_remote_action_result_payload("tap", "Mouse click completed.")
+        self.assertTrue(success["ok"])
+        self.assertEqual(success["action_kind"], "tap")
+        self.assertEqual(success["result"], "Mouse click completed.")
+
+        blocked = build_remote_action_result_payload("type", "blocked_unknown_or_sensitive_window")
+        self.assertFalse(blocked["ok"])
+        self.assertEqual(blocked["action_kind"], "type")
+        failed_launch = build_remote_action_result_payload("open_app", "app_launch_failed:OSError")
+        self.assertFalse(failed_launch["ok"])
+        denied_typing = build_remote_action_result_payload("type", "typing_rejected_by_pc_user")
+        self.assertFalse(denied_typing["ok"])
 
 
 class DeviceE2ECryptoTests(unittest.TestCase):
@@ -226,6 +258,8 @@ class PcCompanionPolicyTests(unittest.TestCase):
     def test_clipboard_sensitive_text_is_blocked(self):
         self.assertEqual(sanitize_clipboard_text('hello'), 'hello')
         with self.assertRaises(ValueError): sanitize_clipboard_text('OTP: 123456')
+        with self.assertRaises(ValueError): sanitize_clipboard_text('बैंक खाता 123456')
+        with self.assertRaises(ValueError): sanitize_clipboard_text('बँक पेमेंट विवरण')
 
     def test_voice_command_parser_is_allowlisted(self):
         self.assertEqual(parse_voice_device_command('go back'), {'kind': 'back'})
@@ -403,6 +437,15 @@ class PcCompanionPolicyTests(unittest.TestCase):
         self.assertNotIn("654321", safe)
         self.assertIn("Public heading", safe)
         self.assertIn("Visible note", safe)
+
+    def test_ocr_redacts_hindi_and_marathi_payment_labels_and_adjacent_values(self):
+        raw = chr(10).join(["बैंक खाता", "987654321012", "बँक पेमेंट", "123456", "सामान्य नोट"])
+        safe = redact_ocr_text(raw)
+        self.assertNotIn("बैंक खाता", safe)
+        self.assertNotIn("987654321012", safe)
+        self.assertNotIn("बँक पेमेंट", safe)
+        self.assertNotIn("123456", safe)
+        self.assertIn("सामान्य नोट", safe)
 
     def test_ocr_output_is_bounded_and_non_string_safe(self):
         self.assertEqual(redact_ocr_text(None), "")
