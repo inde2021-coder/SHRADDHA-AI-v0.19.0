@@ -439,19 +439,66 @@ class CurriculumLearningActivity : Activity() {
             "बारिश के बाद रास्ते में पानी भर गया। बच्चों ने अकेले पार करने के बजाय बड़े व्यक्ति को बुलाया। सबने मिलकर सुरक्षित रास्ता चुना।"
         )
         val qs = arrayOf(
-            "1. पौधा कैसा दिख रहा था?\n2. मीरा ने किससे मदद ली?\n3. पौधे की देखभाल कैसे करें?",
-            "1. चिड़िया को क्या मिला?\n2. उसने दुकानदार को क्यों बताया?\n3. ईमानदारी का उदाहरण दें।",
-            "1. रास्ते में क्या हुआ?\n2. बच्चों ने बड़े व्यक्ति को क्यों बुलाया?\n3. सुरक्षित निर्णय का उदाहरण दें।"
+            arrayOf("पौधा कैसा दिख रहा था?", "मीरा ने किससे मदद ली?", "पौधे की देखभाल कैसे करें?"),
+            arrayOf("चिड़िया को क्या मिला?", "उसने दुकानदार को क्यों बताया?", "ईमानदारी का उदाहरण दें।"),
+            arrayOf("रास्ते में क्या हुआ?", "बच्चों ने बड़े व्यक्ति को क्यों बुलाया?", "सुरक्षित निर्णय का उदाहरण दें।")
         )
         AlertDialog.Builder(this).setTitle("कहानी चुनें").setItems(titles) { _, i ->
-            val body = TextView(this).apply {
-                text = stories[i] + "\n\nसोचें और बताइए\n" + qs[i] +
-                    "\n\nकोई एक सही उत्तर जरूरी नहीं। बच्चे को अपने शब्दों में जवाब देने दें।"
-                textSize = 16f; setTextColor(0xFFEAF4FF.toInt()); setPadding(20, 20, 20, 20)
+            val content = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(18, 12, 18, 12)
             }
+            content.addView(TextView(this).apply {
+                text = stories[i]
+                textSize = 17f
+                setTextColor(0xFFEAF4FF.toInt())
+                setPadding(0, 0, 0, 14)
+                contentDescription = "कहानी: ${titles[i]}"
+            })
+            content.addView(TextView(this).apply {
+                text = "सोचें और अपने शब्दों में जवाब दें। बोलकर, लिखकर या इशारे से उत्तर देना ठीक है।"
+                textSize = 13f
+                setTextColor(0xFF77DDE8.toInt())
+            })
+            val responses = mutableListOf<EditText>()
+            qs[i].forEachIndexed { index, question ->
+                content.addView(TextView(this).apply {
+                    text = "${index + 1}. $question"
+                    textSize = 15f
+                    setTextColor(0xFFEAF4FF.toInt())
+                    setPadding(0, 12, 0, 4)
+                })
+                val answer = EditText(this).apply {
+                    hint = "अपना उत्तर (वैकल्पिक)"
+                    setTextColor(Color.WHITE)
+                    setHintTextColor(0xFF9FB5C8.toInt())
+                    minLines = 1
+                    maxLines = 3
+                }
+                responses.add(answer)
+                content.addView(answer)
+            }
+            val review = TextView(this).apply {
+                textSize = 13f
+                setTextColor(0xFFFFD38A.toInt())
+                setPadding(0, 12, 0, 0)
+            }
+            content.addView(Button(this).apply {
+                text = "अभिभावक समीक्षा"
+                isAllCaps = false
+                setOnClickListener {
+                    val count = responses.count { it.text.toString().isNotBlank() }
+                    review.text = if (count == 0) {
+                        "पहले बच्चे को कहानी पर सोचने और जवाब देने का समय दें।"
+                    } else {
+                        "$count उत्तर लिखे गए। बच्चे को अपने शब्दों में समझाने दें; अलग और उचित उत्तर भी स्वीकार करें।"
+                    }
+                }
+            })
+            content.addView(review)
             AlertDialog.Builder(this).setTitle(titles[i])
-                .setView(ScrollView(this).apply { addView(body) })
-                .setPositiveButton("अच्छा लगा", null).show()
+                .setView(ScrollView(this).apply { addView(content) })
+                .setPositiveButton("बंद", null).show()
         }.setNegativeButton("बंद", null).show()
     }
 
