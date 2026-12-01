@@ -16,6 +16,10 @@ class OperatorSafetyPolicyTest {
             OperatorSafetyPolicy.assess("TYPE", "UPI PIN", "1234").risk)
         assertEquals(OperatorSafetyPolicy.Risk.BLOCK,
             OperatorSafetyPolicy.assess("TYPE", "CVV", "123").risk)
+        listOf("API key", "Access token", "Private key", "Bank account", "Wallet", "बैंक", "वॉलेट", "गुप्त कोड").forEach { label ->
+            assertEquals(label, OperatorSafetyPolicy.Risk.BLOCK,
+                OperatorSafetyPolicy.assess("TYPE", label, "example-value").risk)
+        }
     }
 
     @Test fun requiresConfirmationForExternalSideEffects() {
