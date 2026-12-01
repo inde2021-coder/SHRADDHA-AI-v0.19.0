@@ -252,7 +252,10 @@ object VoiceGatewaySettings {
         return cache.models[key]
     }
 
-    /** Calls a server-side provider over authenticated HTTPS; null means it is not configured there. */
+    /** Calls a server-side provider over authenticated HTTPS; null means it is not configured there.
+     * Serialize metered calls so parallel council agents cannot all pass the same stale budget preflight.
+     */
+    @Synchronized
     fun executeAgent(
         context: Context,
         provider: String,
