@@ -6,7 +6,7 @@ import time
 import urllib.parse
 import unicodedata
 
-_ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow", "windows_file_workflow"}
+_ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow", "windows_file_workflow", "website_workflow"}
 _ALLOWED_CHORDS = {"enter", "escape", "tab", "ctrl+c", "ctrl+f", "ctrl+z", "alt+tab", "alt+left", "alt+right", "ctrl+s", "ctrl+a", "ctrl+v", "ctrl+x", "shift+tab"}
 _DEVICE_ID = re.compile(r"^[a-f0-9]{24}$")
 _SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
@@ -103,6 +103,7 @@ def validate_remote_action(action):
         "akkps_module": {"kind", "module"},
         "akkps_workflow": {"kind", "operation", "section", "button", "values", "field", "query", "option", "tool", "record_id"},
         "windows_file_workflow": {"kind", "command"},
+        "website_workflow": {"kind", "command"},
     }
     if set(action) - allowed_fields[kind]:
         return None
@@ -163,7 +164,7 @@ def validate_remote_action(action):
         if module not in {"farmers", "plots", "awd reports", "profile", "data sync"}:
             return None
         clean["module"] = module
-    elif kind == "windows_file_workflow":
+    elif kind in {"windows_file_workflow", "website_workflow"}:
         command = action.get("command")
         if (not isinstance(command, str) or not command.strip() or len(command) > 1200
                 or _contains_secret_text(command)):
@@ -340,7 +341,7 @@ def valid_remote_action_evidence(evidence, action_id, action_kind):
 
 def remote_action_requires_uncertain_recovery(action_kind, operation):
     """Operations whose outcome may be ambiguous after dispatch and must never auto-retry."""
-    if action_kind == "windows_file_workflow":
+    if action_kind in {"windows_file_workflow", "website_workflow"}:
         return True
     return (
         action_kind == "akkps_workflow" and operation in {

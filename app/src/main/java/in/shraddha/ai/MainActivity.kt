@@ -1219,7 +1219,7 @@ class MainActivity : AppCompatActivity() {
             })
             remoteText = edit("Text to enter", "केवल focused, visible, non-password field")
             addView(remoteText)
-            addView(actionButton("🎙  VOICE CONTROL WINDOWS", "बोलें: वापस जाओ, नीचे स्क्रॉल करो, Save पर क्लिक करो, या लिखो hello") {
+            addView(actionButton("🎙  VOICE CONTROL WINDOWS", "बोलें: वेबसाइट पढ़ो, website open https://github.com, फाइल पढ़ो Reports/a.txt, copy file A.txt to Backup/A.txt, या वापस जाओ") {
                 val target = targetDevice.text.toString().trim().ifBlank { lastPeerId.orEmpty() }
                 if (target.isBlank()) { status.text = "पहले paired Windows PC चुनें।"; return@actionButton }
                 val speech = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN").putExtra(RecognizerIntent.EXTRA_PROMPT, "Windows PC को क्या करना है?")
@@ -3565,10 +3565,39 @@ class MainActivity : AppCompatActivity() {
                 normalized.startsWith("search web ") -> JSONObject().put("kind", "web_search").put("query", spoken.substringAfter("search web ").trim().take(160))
                 normalized in listOf("clipboard uppercase", "क्लिपबोर्ड uppercase") -> JSONObject().put("kind", "clipboard_transform").put("operation", "uppercase")
                 normalized in listOf("clipboard साफ करो", "क्लिपबोर्ड trim करो") -> JSONObject().put("kind", "clipboard_transform").put("operation", "trim")
+                normalized.matches(Regex("^(?:website|browser)\\s+(?:start|open browser|read|inspect)$")) ->
+                    JSONObject().put("kind", "website_workflow").put("command", normalized)
+                normalized.matches(Regex("^(?:website|browser)\\s+(?:open|go to)\\s+https://[^\\s]+$")) ->
+                    JSONObject().put("kind", "website_workflow").put("command", normalized)
+                normalized.matches(Regex("^(?:website|page)\\s+click\\s+.{1,160}$")) ->
+                    JSONObject().put("kind", "website_workflow").put("command", normalized)
+                normalized in listOf("पेज पढ़ो", "वेबसाइट पढ़ो", "वेबसाइट जांचो", "ब्राउज़र खोलो", "वेबसाइट शुरू करो") ->
+                    JSONObject().put("kind", "website_workflow").put("command", when (normalized) {
+                        "पेज पढ़ो", "वेबसाइट पढ़ो", "वेबसाइट जांचो" -> "website read"
+                        else -> "website start"
+                    })
+                normalized.startsWith("वेबसाइट खोलो https://") ->
+                    JSONObject().put("kind", "website_workflow").put("command", "website open " + spoken.substringAfter("वेबसाइट खोलो ").trim())
+                normalized.startsWith("वेबसाइट बटन दबाओ ") ->
+                    JSONObject().put("kind", "website_workflow").put("command", "website click " + spoken.substringAfter("वेबसाइट बटन दबाओ ").trim())
+                normalized.matches(Regex("^(?:resume|continue) file workflow [A-Za-z0-9_-]{16,64}$")) ||
+                    normalized.matches(Regex("^फाइल workflow जारी रखो [A-Za-z0-9_-]{16,64}$")) ->
+                    JSONObject().put("kind", "windows_file_workflow").put("command", spoken.take(1200))
+                normalized.matches(Regex("^(?:फाइल पढ़ो|फ़ाइल पढ़ो|दस्तावेज पढ़ो|दस्तावेज़ पढ़ो|फाइल बनाओ|फ़ाइल बनाओ|फोल्डर बनाओ|फ़ोल्डर बनाओ|कॉपी करो|कॉपी|फाइल का नाम बदलो|फ़ाइल का नाम बदलो)\\s+.{1,900}$")) ||
+                    normalized.matches(Regex("^(?:read file|read document|inspect document|create file|write file|create folder|make folder|copy file|move file|rename file)\\s+.{1,900}$")) ->
+                    JSONObject().put("kind", "windows_file_workflow").put("command", spoken.take(1200))
                 normalized.startsWith("code assistant ") -> JSONObject().put("kind", "code_assistant").put("prompt", spoken.substringAfter("code assistant ").trim().take(4000))
                 else -> null
             }
             if (action == null) { status.text = "आवाज़ समझ नहीं आई या command allowlist में नहीं है: $spoken"; return }
+            if (action.optString("kind") in setOf("windows_file_workflow", "website_workflow")) {
+                val command = action.optString("command")
+                val sensitive = Regex("(?i)\\b(password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|captcha|security code|verification code|secret key|recovery phrase)\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी")
+                if (command.isBlank() || command.length > 1200 || sensitive.containsMatchIn(command)) {
+                    status.text = "Website/File command में password, OTP, PIN या credential न बोलें; command रोक दी गई।"
+                    return
+                }
+            }
             val target = targetDevice.text.toString().trim().ifBlank { lastPeerId.orEmpty() }
             if (target.isBlank()) { status.text = "पहले Windows PC चुनें।"; return }
             pendingWindowsVoiceAction = action; pendingWindowsVoiceTarget = target

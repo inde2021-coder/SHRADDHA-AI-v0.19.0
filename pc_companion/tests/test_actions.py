@@ -27,7 +27,7 @@ class ActionTests(unittest.TestCase):
     def setUp(self):
         self.gui = FakeGui()
         self.clipboard = FakeClipboard()
-        # Unit tests verify action mapping, not the live desktop focus guard.
+        # Unit-test the action mapping with a deterministic safe foreground window.
         self.active_window = patch("pc_companion.actions._active_window",
                                    return_value=(None, "Test Window", (0, 0, 1000, 500)))
         self.active_window.start()
