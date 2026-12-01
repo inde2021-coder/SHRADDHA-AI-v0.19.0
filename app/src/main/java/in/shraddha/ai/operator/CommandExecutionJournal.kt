@@ -101,7 +101,7 @@ class CommandExecutionJournal(context: Context) {
     /** Finds the unique plan tagged to a universal workflow for safe process-restart recovery. */
     @Synchronized
     fun findPlanIdByCapability(capability: String): String? {
-        if (!safeIdentifier(capability, 60)) return null
+        if (!safeCapability(capability)) return null
         val matches = loadAll().filter { plan -> plan.steps.any { it.capability == capability } }
         return matches.singleOrNull()?.id
     }
@@ -114,7 +114,7 @@ class CommandExecutionJournal(context: Context) {
         verifiedState: CommandStepState,
         evidenceCode: String
     ): CommandTaskStep? {
-        if (!safeIdentifier(capability, 60) || !safeIdentifier(stepId, 80)) return null
+        if (!safeCapability(capability) || !safeIdentifier(stepId, 80)) return null
         // Capabilities are reused by many historical plans. Resolve the exact interrupted
         // step instead of requiring the capability to occur in only one plan ever.
         val matchingPlans = loadAll().filter { plan ->
@@ -283,9 +283,12 @@ class CommandExecutionJournal(context: Context) {
     }
 
     private fun validStep(step: CommandTaskStep): Boolean =
-        safeIdentifier(step.id, 80) && safeIdentifier(step.capability, 60) &&
+        safeIdentifier(step.id, 80) && safeCapability(step.capability) &&
             safeIdentifier(step.action, 60) &&
             step.attempt in 0..3 && step.resultCode.length <= 80
+
+    private fun safeCapability(value: String): Boolean =
+        value.matches(Regex("^u_visible_[a-f0-9]{32}$")) || safeIdentifier(value, 60)
 
     private fun safeIdentifier(value: String, maxLength: Int): Boolean =
         value.length in 1..maxLength &&
