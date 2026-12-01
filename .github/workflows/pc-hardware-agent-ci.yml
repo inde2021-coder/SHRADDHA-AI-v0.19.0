@@ -8,7 +8,9 @@ on:
       - fix/live-app-operator-glass-ui-and-actions
       - feature/akkps-universal-browser-operator
       - integration/shraddha-complete-coding-final
+      - feat/website-approval-windows-file-workflows
       - integration/shraddha-complete-coding-v2
+      -       - feat/general-read-only-browser-reader
       - integration/shraddha-complete-coding-final
     paths:
       - "pc_companion/**"
