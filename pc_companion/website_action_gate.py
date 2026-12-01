@@ -92,6 +92,10 @@ class WebsiteActionApprovalGate:
         return ApprovalPreview(approval_id, action, target, summary.strip(),
                                digest, 120, True)
 
+    def discard(self, approval_id: str) -> None:
+        """Invalidate a pending approval when dispatch cannot even begin."""
+        self._pending.pop(str(approval_id), None)
+
     def execute_once(self, approval_id: str, *, approved: bool,
                      adapter: Callable[[str, str, dict[str, Any]], Any]) -> Any:
         record = self._pending.pop(str(approval_id), None)

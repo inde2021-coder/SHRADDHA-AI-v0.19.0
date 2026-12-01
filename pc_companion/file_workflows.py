@@ -11,11 +11,13 @@ import os
 import secrets
 import shutil
 import time
+import zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
 ROOT_NAMES = ("Documents", "Downloads", "Desktop")
-TEXT_SUFFIXES = {".txt", ".md", ".csv", ".json", ".log", ".xml", ".yaml", ".yml"}
+TEXT_SUFFIXES = {".txt", ".md", ".csv", ".json", ".log", ".xml", ".yaml", ".yml", ".docx"}
 MAX_STEPS = 12
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_SEARCH_RESULTS = 100
@@ -43,8 +45,10 @@ def _safe_path(raw: str, *, must_exist: bool, kind: str | None = None,
     if value.startswith("\\") or ":" in value or "\x00" in value:
         raise ValueError("Absolute path, drive path और network share अनुमति-प्राप्त नहीं हैं।")
     parts = [p for p in value.split("\\") if p]
-    if len(parts) < 2 or parts[0].casefold() not in {x.casefold() for x in ROOT_NAMES}:
+    if not parts or parts[0].casefold() not in {x.casefold() for x in ROOT_NAMES}:
         raise ValueError("Path की शुरुआत Documents, Downloads या Desktop से होनी चाहिए।")
+    if len(parts) == 1 and kind != "folder":
+        raise ValueError("इस operation के लिए user folder के अंदर का path आवश्यक है।")
     if any(p in {".", ".."} or p.endswith((" ", ".")) for p in parts):
         raise ValueError("Path traversal या ambiguous path segment अस्वीकार है।")
     roots = _root_map(home)
@@ -72,9 +76,25 @@ def _safe_path(raw: str, *, must_exist: bool, kind: str | None = None,
 
 def _read_text(path: Path) -> str:
     if path.suffix.casefold() not in TEXT_SUFFIXES:
-        raise ValueError("अभी केवल TXT, MD, CSV, JSON, LOG, XML और YAML text documents पढ़े जा सकते हैं।")
+        raise ValueError("अभी TXT, MD, CSV, JSON, LOG, XML, YAML और DOCX documents पढ़े जा सकते हैं।")
     if path.stat().st_size > MAX_FILE_BYTES:
         raise ValueError("File 2 MB से बड़ी है; सुरक्षित preview सीमा पार हुई।")
+    if path.suffix.casefold() == ".docx":
+        try:
+            with zipfile.ZipFile(path, "r") as archive:
+                info = archive.getinfo("word/document.xml")
+                if info.file_size > MAX_FILE_BYTES:
+                    raise ValueError("DOCX document XML सुरक्षित preview सीमा से बड़ा है।")
+                xml = archive.read("word/document.xml")
+            root = ET.fromstring(xml)
+            ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+            paragraphs = []
+            for paragraph in root.findall(".//w:p", ns):
+                value = "".join(node.text or "" for node in paragraph.findall(".//w:t", ns))
+                if value.strip(): paragraphs.append(value)
+            return "\\n".join(paragraphs)[:100_000]
+        except (zipfile.BadZipFile, KeyError, ET.ParseError) as exc:
+            raise ValueError("DOCX file पढ़ने योग्य Office document नहीं है।") from exc
     return path.read_text(encoding="utf-8-sig", errors="replace")[:100_000]
 
 

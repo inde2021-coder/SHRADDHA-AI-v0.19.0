@@ -96,14 +96,11 @@ object TrainingCurriculumInstaller {
      */
     @Synchronized
     fun install(context: Context): Result<InstallReport> = runCatching {
+        if (checkedThisProcess) return@runCatching InstallReport(0, 0, catalog.size, catalog.size)
         val app = context.applicationContext
         val store = LocalKnowledgeDocumentStore(app)
         val existing = store.listDocuments().getOrThrow().associateBy { it.id }
-        var installed = 0
-        var updated = 0
-        var unchanged = 0
-
-        catalog.forEach { pack ->
+        val bundledDocuments = catalog.map { pack ->
             require(pack.id.matches(Regex("curriculum_[a-z0-9_]{3,60}")))
             require(pack.version.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")))
             val content = app.assets.open(pack.assetPath).bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -119,24 +116,21 @@ object TrainingCurriculumInstaller {
             val digest = MessageDigest.getInstance("SHA-256")
                 .digest(content.toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
+            require(digest.matches(Regex("[a-f0-9]{64}")))
             val sourceLabel = "Shraddha AI built-in curriculum v${pack.version}"
             val old = existing[pack.id]
-            if (old != null && old.sourceLabel == sourceLabel && old.content == content) {
-                unchanged++
-            } else {
-                store.importBundledCurriculum(
-                    id = pack.id,
-                    title = pack.title,
-                    version = pack.version,
-                    sha256 = digest,
-                    content = content
-                ).getOrThrow()
-                if (old == null) installed++ else updated++
-            }
+            LocalKnowledgeDocumentStore.Document(
+                id = pack.id, title = pack.title, sourceLabel = sourceLabel,
+                sourceUri = null, content = content,
+                importedAt = old?.importedAt ?: System.currentTimeMillis()
+            )
         }
-
-        InstallReport(installed, updated, unchanged, catalog.size)
+        val report = store.importBundledCurriculumBatch(bundledDocuments).getOrThrow()
+        checkedThisProcess = true
+        InstallReport(report.installed, report.updated, report.unchanged, catalog.size)
     }
+
+    @Volatile private var checkedThisProcess = false
 
     private const val MAX_PACK_CHARS = 100_000
 }
