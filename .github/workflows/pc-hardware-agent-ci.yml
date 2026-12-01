@@ -27,6 +27,7 @@ on:
       - feature/shraddha-home-screen-polish
       - feature/akkps-universal-browser-operator
       - integration/shraddha-complete-coding-v2
+      - feat/android-voice-windows-file-workflows
     paths:
       - "pc_companion/**"
       - "tests/test_pawari_dataset_validator.py"
