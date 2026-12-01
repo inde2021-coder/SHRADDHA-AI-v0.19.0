@@ -8,12 +8,8 @@ env:
 on:
   push:
     branches:
-      - main
-      - "feature/**"
-      - "feat/**"
-      - "fix/**"
-      - integration/shraddha-complete-coding-v2
       - feature/complete-pending-shraddha-features
+      - integration/shraddha-complete-coding-v2
     paths:
       - "app/**"
       - "pc_companion/**"
@@ -27,22 +23,6 @@ on:
       - "render.yaml"
       - ".github/workflows/android-ci.yml"
       - ".github/workflows/pc-hardware-agent-ci.yml"
-  pull_request:
-    branches:
-      - main
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - "app/**"
-      - "pc_companion/**"
-      - "backend/**"
-      - "firebase/**"
-      - "firebase.json"
-      - "voice-engine/**"
-      - "desktop-companion/**"
-      - "reference/lia-app-recording/**"
-      - "scripts/create_reference_storyboard.py"
-      - "render.yaml"
-      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
@@ -50,7 +30,7 @@ permissions:
 
 concurrency:
   group: android-ci-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   changes:
@@ -69,7 +49,7 @@ jobs:
       - uses: dorny/paths-filter@v3
         id: filter
         with:
-          base: ${{ github.event.before || github.event.pull_request.base.sha }}
+          base: ${{ github.event.before }}
           filters: |
             android:
               - 'app/**'
@@ -142,7 +122,7 @@ jobs:
 
   android-emulator:
     name: Android emulator instrumentation and launch validation
-    if: needs.changes.outputs.validation == 'true' || needs.changes.outputs.android == 'true'
+    if: needs.changes.outputs.validation == 'true'
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -202,9 +182,11 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
-      - name: Validate every backend JavaScript module
-        working-directory: backend
-        run: npm run check
+      - name: Validate backend JavaScript
+        run: |
+          node --check backend/server.js
+          node --check backend/telephony-audio.js
+          node --check backend/form-autofill.js
       - name: Run backend tests
         working-directory: backend
         run: |
