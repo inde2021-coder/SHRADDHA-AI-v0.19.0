@@ -34,6 +34,8 @@ object TrainingCurriculumInstaller {
             "training/baby-care-hi-en-0-2.md", setOf("Hindi", "English"), "Parents and caregivers"),
         Pack("curriculum_kids_foundation_3_10_v1", "Kids Foundation — Ages 3–10", "1.0.0",
             "training/kids-foundation-hi-en-3-10.md", setOf("Hindi", "English"), "Children with guardian"),
+        Pack("curriculum_kids_toddler_2_4_v1", "Toddler Learning — Ages 2–4", "1.0.0",
+            "training/toddler-learning-hi-en-2-4.md", setOf("Hindi", "English"), "Children with guardian"),
         Pack("curriculum_abacus_eight_levels_v1", "Abacus — Eight Levels", "1.0.0",
             "training/abacus-foundation-8-levels.md", setOf("Hindi", "English"), "Learners"),
         Pack("curriculum_mind_activities_18_v1", "18 Mind Activities", "1.0.0",
