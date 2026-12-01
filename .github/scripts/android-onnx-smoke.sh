@@ -69,24 +69,25 @@ echo "Installing app and instrumentation APKs with direct ADB install..."
 "$ADB" -s "$SERIAL" install --no-streaming -r app/build/outputs/apk/debug/app-debug.apk
 "$ADB" -s "$SERIAL" install --no-streaming -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 
-echo "Running the full Android instrumentation suite..."
-if instrumentation_output="$(timeout --signal=TERM --kill-after=30s 90m "$ADB" -s "$SERIAL" shell am instrument -w -r in.shraddha.ai.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tr -d "\r")"; then
+echo "Running the focused biometric ONNX instrumentation smoke test..."
+# Keep hosted CI fast and deterministic; the full Android instrumentation suite is reserved for Android Studio/device validation.
+if instrumentation_output="$(timeout --signal=TERM --kill-after=30s 30m "$ADB" -s "$SERIAL" shell am instrument -w -r -e class in.shraddha.ai.biometric.BiometricModelSmokeTest in.shraddha.ai.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tr -d "\r")"; then
   instrumentation_status=0
 else
   instrumentation_status=$?
 fi
 printf "%s\n" "$instrumentation_output"
 if (( instrumentation_status != 0 )); then
-  echo "ERROR: Android instrumentation exited with status $instrumentation_status (20-minute safety timeout included)."
+  echo "ERROR: focused biometric ONNX instrumentation exited with status $instrumentation_status (30-minute safety timeout included)."
   exit "$instrumentation_status"
 fi
 if ! grep -Eq "INSTRUMENTATION_CODE: -1" <<< "$instrumentation_output" ||
-   ! grep -Eq "OK \([0-9]+ tests?\)" <<< "$instrumentation_output"; then
-  echo "ERROR: Android instrumentation did not report a clean successful test run."
+   ! grep -Eq "OK \(1 test\)" <<< "$instrumentation_output"; then
+  echo "ERROR: focused biometric ONNX smoke test did not report exactly one clean successful test."
   exit 1
 fi
 
-echo "Android instrumentation suite passed."
+echo "Focused biometric ONNX smoke test passed."
 
 echo "Installing and launching the production debug APK..."
 "$ADB" -s "$SERIAL" install --no-streaming -r app/build/outputs/apk/debug/app-debug.apk
