@@ -122,7 +122,7 @@ jobs:
 
   android-emulator:
     name: Android emulator instrumentation and launch validation
-    if: needs.changes.outputs.validation == 'true'
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.validation == 'true' || needs.changes.outputs.android == 'true'
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 45
