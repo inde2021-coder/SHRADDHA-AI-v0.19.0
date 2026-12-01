@@ -32,6 +32,7 @@ object NaturalLanguageWorkflowRouter {
             return Result(message = "यह Delete/Payment/Publish जैसा high-impact काम है। पहले अलग से स्पष्ट पुष्टि लें; सीखे हुए Workflow को अपने-आप चलाया नहीं गया।")
         }
         val hasMultipleIntents = containsMultipleActionIntents(normalized)
+        // Multiple requested actions require an explicitly trained composite workflow.
         val candidateWorkflows = if (hasMultipleIntents) {
             profile.workflows.keys.filter { containsMultipleActionIntents(normalize(it)) }
         } else profile.workflows.keys
