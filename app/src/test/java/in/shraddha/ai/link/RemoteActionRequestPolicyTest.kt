@@ -1,0 +1,69 @@
+package `in`.shraddha.ai.link
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RemoteActionRequestPolicyTest {
+    @Test fun acceptsOnlyActionsImplementedByAndroidAccessibilityService() {
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "home")))
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "back")))
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "scroll")))
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "tap", "x" to 0.5, "y" to 1.0)))
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "swipe", "x1" to 0.1, "y1" to 0.2, "x2" to 0.8, "y2" to 0.9)))
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "type", "text" to "Hello")))
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "click_text", "text" to "Continue")))
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "open_app", "appName" to "Chrome")))
+    }
+
+    @Test fun rejectsUnsupportedKindsAndUnknownFields() {
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "power", "operation" to "shutdown")))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "shell", "command" to "whoami")))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "home", "extra" to true)))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "tap", "x" to 0.5)))
+    }
+
+    @Test fun rejectsOutOfRangeAndNonFiniteCoordinates() {
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "tap", "x" to -0.1, "y" to 0.5)))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "tap", "x" to Double.NaN, "y" to 0.5)))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "swipe", "x1" to 0.1, "y1" to 0.2, "x2" to 1.1, "y2" to 0.9)))
+    }
+
+    @Test fun blocksSensitiveTextAndUnsafeAppNames() {
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "type", "text" to "enter your OTP 123456")))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "type", "text" to "UPI PIN")))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "open_app", "appName" to "../cmd.exe")))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "open_app", "appName" to "C:/Windows")))
+    }
+
+    @Test fun rejectsUnicodeAndSpacingObfuscatedSecretsOnAndroidReceiver() {
+        val blocked = listOf(
+            "o\u200Btp 123456",
+            "p a s s w o r d example",
+            "o t p 123456",
+            "U P I PIN 1234",
+            "security code 123456",
+            "recovery phrase words here",
+            "secret key abcdef",
+            "यह ओटीपी 654321 है",
+            "पासवर्ड बदलें",
+            "यह कैप्चा 123456 है"
+        )
+        blocked.forEach { value ->
+            assertFalse("Should reject sensitive text: $value",
+                RemoteActionRequestPolicy.isValid(mapOf("kind" to "type", "text" to value)))
+        }
+    }
+
+    @Test fun clickTextRemainsAllowedForFindingSensitiveLabelsWithoutTypingThem() {
+        assertTrue(RemoteActionRequestPolicy.isValid(
+            mapOf("kind" to "click_text", "text" to "Password")
+        ))
+    }
+
+    @Test fun enforcesTextAndAppNameBounds() {
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "type", "text" to " ")))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "click_text", "text" to "x".repeat(121))))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "open_app", "appName" to "x".repeat(81))))
+    }
+}
