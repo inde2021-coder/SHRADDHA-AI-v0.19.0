@@ -11,6 +11,7 @@ on:
       - integration/shraddha-complete-coding-v2
       - integration/shraddha-complete-coding-final
       - feat/android-voice-windows-file-workflows
+      - fix/atomic-no-overwrite-document-creation
     paths:
       - "pc_companion/**"
       - "tests/test_pawari_dataset_validator.py"
