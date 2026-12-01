@@ -235,7 +235,7 @@ def parse_android_command(raw):
         if not source or not destination:
             raise ValueError("Both source and destination paths are required.")
         return {"kind": "copy_file", "source": source, "destination": destination}
-    match = re.match(r"^(?:move|move file|फाइल स्थानांतरित करो|फ़ाइल स्थानांतरित करो|फाइल ले जाओ)\s+(.+?)\s+(?:to|में|से)\s+(.+)$", command, re.I)
+    match = re.match(r"^(?:move file|move|फाइल स्थानांतरित करो|फ़ाइल स्थानांतरित करो|फाइल ले जाओ)\s+(.+?)\s+(?:to|में|से)\s+(.+)$", command, re.I)
     if match:
         source, destination = _clean_file_path(match.group(1)), _clean_file_path(match.group(2))
         if not source or not destination:
