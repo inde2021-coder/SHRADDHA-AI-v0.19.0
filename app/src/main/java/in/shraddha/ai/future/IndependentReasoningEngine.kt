@@ -61,7 +61,7 @@ object IndependentReasoningEngine {
     private val destructive = Regex("(?i)\\b(delete|remove|erase|wipe|format|reset|drop|terminate|नष्ट|हटाओ|मिटाओ|डिलीट|फॉर्मेट)\\b")
     private val finance = Regex("(?i)\\b(pay|payment|transfer|purchase|buy|sell|refund|withdraw|deposit|भुगतान|पैसे भेज|खरीद|बेच|रिफंड)\\b")
     private val communication = Regex("(?i)\\b(send|message|email|whatsapp|post|publish|comment|share|भेजो|भेजें|संदेश|ईमेल|पोस्ट|शेयर)\\b")
-    private val quotedTarget = Regex("""["“]([^"”]{1,100})["”]""")
+    private val quotedTarget = Regex("[\"“]([^\"”]{1,100})[\"”]")
     private val targetAfterTo = Regex("""(?i)\b(?:to|for)\s+([\p{L}\p{N}][\p{L}\p{N} ._@+-]{0,79}?)(?=\s+(?:saying|message|text|that|with|about|regarding|via|using|please|now|today|tomorrow|tonight|and|or|then|after|before)\b|[,;!?]|$)""")
     private val multipleRecipientPattern = Regex("""(?i)\b(?:to|for)\s+[\p{L}\p{N}][\p{L}\p{N} ._@+-]{0,79}(?:\s+(?:and|or|&|और|या)\s+|[,;]\s*)(?!(?:include|also|attach|write|say|mention|add|then|now|please)\b)[\p{L}\p{N}][\p{L}\p{N} ._@+-]{1,79}(?=\s+(?:saying|message|text|that|please|now)\b|[,;!?]|$)""")
     private val targetBeforeHindiPostposition = Regex("""([\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} ._@+-]{0,80}?)(?=\s+(?:को|के लिए|पर|से)(?:\s|$))""")
