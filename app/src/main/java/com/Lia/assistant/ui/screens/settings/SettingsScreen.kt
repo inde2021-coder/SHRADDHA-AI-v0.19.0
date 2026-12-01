@@ -111,6 +111,26 @@ private fun SettingsScreenContent(
     val settingsScope = rememberCoroutineScope()
     var voiceMemoryEnabled by remember { mutableStateOf(PersistentChatMemory.isEnabled(context) || ConversationMemory.isPersistenceEnabled(context)) }
     var voiceMemoryError by remember { mutableStateOf<String?>(null) }
+    var memoryCloudConsent by remember { mutableStateOf(false) }
+    var memoryCloudEmail by remember { mutableStateOf("") }
+    var memoryCloudPassword by remember { mutableStateOf("") }
+    var memoryCloudStatus by remember { mutableStateOf<String?>(null) }
+    var memoryCloudBusy by remember { mutableStateOf(false) }
+    var shareMemoryWithCloudAi by remember { mutableStateOf(PersistentChatMemory.isCloudPromptSharingEnabled(context)) }
+    var showDeleteConversationCloudConfirm by remember { mutableStateOf(false) }
+    var freeProviderSelection by remember {
+        mutableStateOf(
+            context.getSharedPreferences("shraddha_free_provider_routing", android.content.Context.MODE_PRIVATE)
+                .getStringSet("explicit_free_providers", emptySet()).orEmpty().toSet()
+        )
+    }
+    var freeProviderStatus by remember { mutableStateOf<String?>(null) }
+    var preferLocalModelInChat by remember {
+        mutableStateOf(
+            context.getSharedPreferences("shraddha_offline_model", android.content.Context.MODE_PRIVATE)
+                .getBoolean("prefer_local_model_in_chat", true)
+        )
+    }
     val voiceActionJournal = remember { VoiceToolActionJournal(context) }
     val initialVoiceAction = remember { voiceActionJournal.latestResult() }
     var voiceActionEntry by remember { mutableStateOf(initialVoiceAction.getOrNull()) }
@@ -129,6 +149,12 @@ private fun SettingsScreenContent(
     }
     var screenOcrEnabled by remember { mutableStateOf(context.getSharedPreferences("shraddha_privacy", android.content.Context.MODE_PRIVATE).getBoolean("on_device_screen_ocr", false)) }
     var allowOnlineAi by remember { mutableStateOf(`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            memoryCloudPassword = ""
+        }
+    }
 
     var expandedSettingsGroup by remember { mutableStateOf<String?>(null) }
     var showHomeDesignDialog by remember { mutableStateOf(false) }
@@ -310,6 +336,12 @@ private fun SettingsScreenContent(
                             .onSuccess {
                                 voiceMemoryEnabled = PersistentChatMemory.isEnabled(context)
                                 voiceMemoryError = null
+                                if (!enabled) {
+                                    shareMemoryWithCloudAi = false
+                                    memoryCloudConsent = false
+                                    memoryCloudPassword = ""
+                                    memoryCloudStatus = null
+                                }
                             }
                             .onFailure { error ->
                                 voiceMemoryEnabled = PersistentChatMemory.isEnabled(context)
@@ -319,6 +351,155 @@ private fun SettingsScreenContent(
                 )
                 voiceMemoryError?.let { error ->
                     Text(error, color = colors.error, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                }
+                NovaSettingsRow(
+                    title = "Allow saved memory in cloud AI prompts",
+                    subtitle = if (shareMemoryWithCloudAi) "On • relevant saved recap may be sent with online AI requests" else "Off • saved recap stays on this device and is not added to cloud prompts",
+                    icon = Icons.Default.Security,
+                    switch = shareMemoryWithCloudAi,
+                    onCheckedChange = { enabled ->
+                        runCatching {
+                            check(PersistentChatMemory.setCloudPromptSharingEnabled(context, enabled)) {
+                                "Could not save cloud-memory sharing consent."
+                            }
+                        }.onSuccess {
+                            shareMemoryWithCloudAi = enabled
+                        }.onFailure {
+                            shareMemoryWithCloudAi = PersistentChatMemory.isCloudPromptSharingEnabled(context)
+                            voiceMemoryError = it.localizedMessage ?: "Could not update cloud memory sharing consent."
+                        }
+                    }
+                )
+                Text(
+                    "Turning off local memory clears this device's recap. Any Firebase copy remains until you explicitly delete it below.",
+                    color = colors.textSecondary,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+                Text(
+                    "Firebase backup for conversation recap",
+                    color = colors.textPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 12.dp, top = 10.dp, end = 12.dp)
+                )
+                NovaSettingsRow(
+                    title = "Allow conversation cloud sync",
+                    subtitle = "Separate permission • manual upload/restore only • no background sync",
+                    icon = Icons.Default.Security,
+                    switch = memoryCloudConsent,
+                    onCheckedChange = {
+                        memoryCloudConsent = it
+                        if (!it) memoryCloudPassword = ""
+                    }
+                )
+                if (memoryCloudConsent) {
+                    NovaTextField(
+                        value = memoryCloudEmail,
+                        onValueChange = { memoryCloudEmail = it.take(254) },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        placeholder = "Firebase account email"
+                    )
+                    NovaTextField(
+                        value = memoryCloudPassword,
+                        onValueChange = { memoryCloudPassword = it.take(128) },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        placeholder = "Firebase account password",
+                        secret = true
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        NovaButton(
+                            text = "SYNC",
+                            modifier = Modifier.weight(1f),
+                            enabled = !memoryCloudBusy && PersistentChatMemory.isEnabled(context) && memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
+                            onClick = {
+                                val account = memoryCloudEmail.trim()
+                                val secret = memoryCloudPassword
+                                memoryCloudBusy = true
+                                memoryCloudStatus = "Uploading encrypted conversation recap…"
+                                settingsScope.launch {
+                                    try {
+                                        val result = withContext(Dispatchers.IO) {
+                                            PersistentChatMemory.syncToCloud(context.applicationContext, true, account, secret)
+                                        }
+                                        memoryCloudStatus = result.fold(
+                                            { "Conversation recap encrypted and saved to Firebase." },
+                                            { "Sync failed: ${it.localizedMessage ?: "unknown error"}" }
+                                        )
+                                    } finally {
+                                        memoryCloudBusy = false
+                                        memoryCloudPassword = ""
+                                    }
+                                }
+                            }
+                        )
+                        NovaButton(
+                            text = "RESTORE",
+                            modifier = Modifier.weight(1f),
+                            type = NovaButtonType.SECONDARY,
+                            enabled = PersistentChatMemory.isEnabled(context) && memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
+                            onClick = {
+                                val account = memoryCloudEmail.trim()
+                                val secret = memoryCloudPassword
+                                memoryCloudBusy = true
+                                memoryCloudStatus = "Downloading and decrypting conversation recap…"
+                                settingsScope.launch {
+                                    try {
+                                        val result = withContext(Dispatchers.IO) {
+                                            PersistentChatMemory.restoreFromCloud(context.applicationContext, true, account, secret)
+                                        }
+                                        memoryCloudStatus = result.fold(
+                                            { found -> if (found) "Conversation recap restored to encrypted local memory." else "No conversation recap found for this Firebase account." },
+                                            { "Restore failed: ${it.localizedMessage ?: "unknown error"}" }
+                                        )
+                                    } finally {
+                                        memoryCloudBusy = false
+                                        memoryCloudPassword = ""
+                                    }
+                                }
+                            }
+                        )
+                    }
+                    NovaButton(
+                        text = "CREATE FIREBASE ACCOUNT",
+                        type = NovaButtonType.SECONDARY,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        enabled = !memoryCloudBusy && memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
+                        onClick = {
+                            val account = memoryCloudEmail.trim()
+                            val secret = memoryCloudPassword
+                            memoryCloudBusy = true
+                            memoryCloudStatus = "Creating Firebase account…"
+                            settingsScope.launch {
+                                try {
+                                    val result = withContext(Dispatchers.IO) {
+                                        `in`.shraddha.ai.cloud.FirebaseCloudVault(context.applicationContext)
+                                            .createAccount(account, secret)
+                                    }
+                                    memoryCloudStatus = result.fold(
+                                        { "Firebase account created. You can now sync or restore this conversation recap." },
+                                        { "Account creation failed: ${it.localizedMessage ?: "unknown error"}" }
+                                    )
+                                } finally {
+                                    memoryCloudBusy = false
+                                    memoryCloudPassword = ""
+                                }
+                            }
+                        }
+                    )
+                    NovaButton(
+                        text = "DELETE FIREBASE COPY",
+                        type = NovaButtonType.TEXT,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        enabled = memoryCloudEmail.isNotBlank() && memoryCloudPassword.length >= 8,
+                        onClick = { if (!memoryCloudBusy) showDeleteConversationCloudConfirm = true }
+                    )
+                    memoryCloudStatus?.let {
+                        Text(it, color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                    }
                 }
                 NovaSettingsRow(
                     title = "Chat History",
@@ -454,6 +635,78 @@ private fun SettingsScreenContent(
                         android.widget.Toast.makeText(context, "AI provider: $nextProvider", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 )
+                NovaSettingsRow(
+                    title = "Prefer Offline Model in Chat",
+                    subtitle = if (preferLocalModelInChat) "Imported on-device model runs before cloud AI; local failure never uploads your prompt" else "Use the selected AI provider when local knowledge cannot answer",
+                    icon = Icons.Default.Speed,
+                    switch = preferLocalModelInChat,
+                    onCheckedChange = { enabled ->
+                        val saved = context.getSharedPreferences("shraddha_offline_model", android.content.Context.MODE_PRIVATE)
+                            .edit().putBoolean("prefer_local_model_in_chat", enabled).commit()
+                        if (saved) {
+                            preferLocalModelInChat = enabled
+                        } else {
+                            android.widget.Toast.makeText(context, "Could not save offline-first preference.", android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }
+                )
+                Text(
+                    "Free API failover",
+                    color = colors.textPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp)
+                )
+                Text(
+                    "Select only providers whose free quota you have personally verified. Paid providers are never added automatically.",
+                    color = colors.textSecondary,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+                Text(
+                    "Select at least two configured providers. Your current AI Provider must also be selected; Allow Online AI must be ON.",
+                    color = colors.textSecondary,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+                listOf("GEMINI", "GROQ", "OPENAI", "CLAUDE", "PERPLEXITY").forEach { provider ->
+                    NovaSettingsRow(
+                        title = provider,
+                        subtitle = if (provider in freeProviderSelection) "Eligible for user-approved transient-failure fallback" else "Not selected for free fallback",
+                        switch = provider in freeProviderSelection,
+                        onCheckedChange = { enabled ->
+                            freeProviderSelection = if (enabled) freeProviderSelection + provider else freeProviderSelection - provider
+                            freeProviderStatus = null
+                        }
+                    )
+                }
+                NovaButton(
+                    text = "SAVE FREE PROVIDER SELECTION",
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    onClick = {
+                        runCatching {
+                            check(`in`.shraddha.ai.future.MainBrainProviderGateway.setFreeFailoverProviders(
+                                context,
+                                freeProviderSelection.toList()
+                            )) { "Could not save provider routing preferences." }
+                        }.onSuccess {
+                            freeProviderStatus = if (freeProviderSelection.isEmpty()) {
+                                "Free provider failover is off."
+                            } else if (freeProviderSelection.size == 1) {
+                                "Saved: ${freeProviderSelection.sorted().joinToString()}. Add another verified free provider to enable failover."
+                            } else if (appState.aiProvider !in freeProviderSelection) {
+                                "Saved, but current provider ${appState.aiProvider} is not selected. Choose it as well to activate failover."
+                            } else {
+                                "Saved: ${freeProviderSelection.sorted().joinToString()}. Only selected, configured providers can be used."
+                            }
+                        }.onFailure {
+                            freeProviderStatus = "Could not save provider selection: ${it.localizedMessage}"
+                        }
+                    }
+                )
+                freeProviderStatus?.let {
+                    Text(it, color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                }
                 NovaSettingsRow(
                     title = "Allow Online AI",
                     subtitle = "Off by default. When enabled, cloud AI features may send the content needed for that feature to the configured provider. Provider pricing and quotas vary; this is consent, not a spending cap.",
@@ -671,6 +924,45 @@ private fun SettingsScreenContent(
                 }
             },
             confirmButton = { NovaButton(text = "Done", onClick = { showHomeDesignDialog = false }) }
+        )
+    }
+
+    if (showDeleteConversationCloudConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConversationCloudConfirm = false },
+            title = { Text("Delete Firebase conversation copy?", color = colors.textPrimary) },
+            text = { Text("This permanently deletes only the encrypted conversation recap from Firebase. The local encrypted recap on this phone will not be changed.", color = colors.textSecondary) },
+            confirmButton = {
+                NovaButton(
+                    text = "Delete cloud copy",
+                    enabled = !memoryCloudBusy,
+                    onClick = {
+                        showDeleteConversationCloudConfirm = false
+                        val account = memoryCloudEmail.trim()
+                        val secret = memoryCloudPassword
+                        memoryCloudBusy = true
+                        memoryCloudStatus = "Deleting only the encrypted Firebase conversation copy…"
+                        settingsScope.launch {
+                            try {
+                                val result = withContext(Dispatchers.IO) {
+                                    PersistentChatMemory.deleteCloudCopy(context.applicationContext, true, account, secret)
+                                }
+                                memoryCloudStatus = result.fold(
+                                    { deleted -> if (deleted) "Firebase conversation copy deleted. Local encrypted memory was not changed." else "No Firebase conversation copy was found." },
+                                    { "Cloud deletion failed: ${it.localizedMessage ?: "unknown error"}" }
+                                )
+                            } finally {
+                                memoryCloudBusy = false
+                                memoryCloudPassword = ""
+                            }
+                        }
+                    }
+                )
+            },
+            dismissButton = {
+                NovaButton(text = "Cancel", type = NovaButtonType.TEXT, onClick = { showDeleteConversationCloudConfirm = false })
+            },
+            containerColor = colors.surfaceRaised
         )
     }
 

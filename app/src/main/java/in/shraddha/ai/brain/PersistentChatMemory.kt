@@ -1,15 +1,17 @@
 package `in`.shraddha.ai.brain
 
 import android.content.Context
+import `in`.shraddha.ai.cloud.FirebaseCloudVault
 
 /**
- * Opt-in, device-local conversation recap. Content is encrypted by SecureMemoryVault
- * using an Android Keystore AES-GCM key. No cloud sync or external sharing.
+ * Opt-in conversation recap. Local content is encrypted by SecureMemoryVault
+ * using an Android Keystore AES-GCM key; cloud backup requires separate consent and a manual action.
  */
 object PersistentChatMemory {
     private const val PREFS = "nova_prefs"
     private const val ENABLED_KEY = "remember_conversations"
     private const val CLEAR_PENDING_KEY = "conversation_memory_clear_pending"
+    private const val CLOUD_PROMPT_SHARING_KEY = "share_conversation_memory_with_cloud_ai"
     private const val MAX_TURNS = 12
     private const val MAX_TURN_CHARS = 1_000
     private val sensitiveContent = Regex(
@@ -42,6 +44,7 @@ object PersistentChatMemory {
             check(prefs.edit()
                 .putBoolean(ENABLED_KEY, false)
                 .putBoolean(CLEAR_PENDING_KEY, true)
+                .putBoolean(CLOUD_PROMPT_SHARING_KEY, false)
                 .commit()) { "Could not persist conversation-memory revocation." }
             check(SecureMemoryVault(app).clear()) { "Could not clear encrypted conversation memory." }
             check(prefs.edit().putBoolean(CLEAR_PENDING_KEY, false).commit()) {
@@ -68,12 +71,34 @@ object PersistentChatMemory {
             .getOrNull()?.takeIf { it.isNotBlank() }
     }
 
+    /** Cloud AI receives saved conversation memory only after a separate, explicit opt-in. */
+    fun isCloudPromptSharingEnabled(context: Context): Boolean = synchronized(lock) {
+        isEnabled(context) && preferences(context).getBoolean(CLOUD_PROMPT_SHARING_KEY, false)
+    }
+
+    /** Return saved recap only while both local-memory and cloud-prompt consent remain active. */
+    fun cloudPromptRecap(context: Context): String? = synchronized(lock) {
+        if (!isEnabled(context) || !preferences(context).getBoolean(CLOUD_PROMPT_SHARING_KEY, false)) {
+            return@synchronized null
+        }
+        SecureMemoryVault(context.applicationContext).load().getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    fun setCloudPromptSharingEnabled(context: Context, enabled: Boolean): Boolean = synchronized(lock) {
+        require(!enabled || isEnabled(context)) {
+            "Enable encrypted conversation memory before allowing it in cloud AI prompts."
+        }
+        preferences(context).edit()
+            .putBoolean(CLOUD_PROMPT_SHARING_KEY, enabled)
+            .commit()
+    }
+
     fun promptRecap(context: Context, sessionRecap: String): String =
         recap(context)?.takeIf { it.isNotBlank() } ?: sessionRecap
 
     fun record(context: Context, role: String, text: String): Result<Unit> = runCatching {
         require(role == "User" || role == "Assistant") { "Unsupported memory role" }
-        val safeText = text.trim().take(MAX_TURN_CHARS)
+        val safeText = text.trim().replace(Regex("\\s+"), " ").take(MAX_TURN_CHARS)
         if (safeText.isEmpty() || sensitiveContent.containsMatchIn(safeText) ||
             longNumber.containsMatchIn(safeText) || !isEnabled(context)) return@runCatching
         synchronized(lock) {
@@ -86,17 +111,78 @@ object PersistentChatMemory {
 
     internal fun mergeRecap(existing: String, role: String, text: String): String {
         val turns = existing.lineSequence().filter { it.isNotBlank() }.toMutableList()
-        turns.add(role + ": " + text.trim().take(MAX_TURN_CHARS))
+        val entry = role + ": " + text.trim().replace(Regex("\\s+"), " ").take(MAX_TURN_CHARS)
+        // Repeated submit taps and activity recreation can replay the latest turn.
+        // Avoid appending the exact same role/text twice.
+        if (turns.lastOrNull() != entry) turns.add(entry)
         return turns.takeLast(MAX_TURNS).joinToString("\n").takeLast(12_000)
+    }
+
+    internal fun validateRestoredRecap(recap: String): String {
+        val safe = recap.trim()
+        require(safe.isNotEmpty() && safe.length <= 12_000) { "Restored recap must contain 1–12,000 characters." }
+        require(!sensitiveContent.containsMatchIn(safe) && !longNumber.containsMatchIn(safe)) {
+            "Restored recap contains content that conversation memory is not allowed to retain."
+        }
+        return safe
     }
 
     fun restore(context: Context, recap: String): Result<Unit> = runCatching {
         synchronized(lock) {
             require(isEnabled(context)) { "Turn on Encrypted Conversation Memory before restoring a recap." }
-            val safe = recap.trim()
-            require(safe.isNotEmpty() && safe.length <= 12_000) { "Restored recap must contain 1–12,000 characters." }
-            SecureMemoryVault(context.applicationContext).save(safe).getOrThrow()
+            SecureMemoryVault(context.applicationContext).save(validateRestoredRecap(recap)).getOrThrow()
         }
+    }
+
+
+    /**
+     * User-triggered Firebase backup for the encrypted conversation recap.
+     * Cloud sync is deliberately never automatic: the caller must pass an explicit
+     * consent decision and provide Firebase credentials for this operation.
+     */
+    fun syncToCloud(
+        context: Context,
+        cloudConsent: Boolean,
+        email: String,
+        password: String
+    ): Result<Boolean> = runCatching {
+        require(cloudConsent) { "Enable cloud memory sync explicitly before uploading." }
+        require(isEnabled(context)) { "Turn on Encrypted Conversation Memory before syncing." }
+        val recap = recap(context)?.takeIf { it.isNotBlank() }
+            ?: error("There is no conversation recap to sync.")
+        FirebaseCloudVault(context.applicationContext)
+            .signInAndSave(email.trim(), password, "conversation_recap_v1", recap)
+            .getOrThrow()
+        true
+    }
+
+    /** Explicitly remove only the Firebase copy; local encrypted memory is left unchanged. */
+    fun deleteCloudCopy(
+        context: Context,
+        cloudConsent: Boolean,
+        email: String,
+        password: String
+    ): Result<Boolean> = runCatching {
+        require(cloudConsent) { "Enable cloud memory consent before deleting the Firebase copy." }
+        FirebaseCloudVault(context.applicationContext)
+            .signInAndDelete(email.trim(), password, "conversation_recap_v1")
+            .getOrThrow()
+    }
+
+    /** User-triggered restore; the local recap is replaced only after Firebase decrypts it. */
+    fun restoreFromCloud(
+        context: Context,
+        cloudConsent: Boolean,
+        email: String,
+        password: String
+    ): Result<Boolean> = runCatching {
+        require(cloudConsent) { "Enable cloud memory sync explicitly before restoring." }
+        require(isEnabled(context)) { "Turn on Encrypted Conversation Memory before restoring." }
+        val restored = FirebaseCloudVault(context.applicationContext)
+            .signInAndLoad(email.trim(), password, "conversation_recap_v1")
+            .getOrThrow() ?: return@runCatching false
+        restore(context.applicationContext, restored).getOrThrow()
+        true
     }
 
     fun clear(context: Context): Boolean =

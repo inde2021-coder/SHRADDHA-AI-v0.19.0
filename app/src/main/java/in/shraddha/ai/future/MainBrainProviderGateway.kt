@@ -34,15 +34,19 @@ object MainBrainProviderGateway {
         require(preferred in supportedProviders) { "Unsupported preferred AI provider: $preferred" }
         // Keep fallback order stable across devices and runtime implementations.
         // Cloud-only keys are valid routes; provider secrets remain on the HTTPS backend.
-        val cloudProviders = VoiceGatewaySettings.configuredProviders(context).orEmpty()
+        val cloudProviders = runCatching {
+            VoiceGatewaySettings.configuredProviders(context).orEmpty()
+        }.getOrDefault(emptyList())
         return (listOf(preferred) + providerOrder).distinct().filter { provider ->
-            val localConfigured = if (provider == "GEMINI") ApiKeyStore.getKey(context).isNotBlank()
+            val localConfigured = runCatching {
+                if (provider == "GEMINI") ApiKeyStore.getKey(context).isNotBlank()
                 else ProviderKeyStore.has(context, provider)
+            }.getOrDefault(false)
             localConfigured || provider in cloudProviders
         }.take(5)
     }
 
-    /** Secure realtime Gemini Live session token; raw provider credentials never enter the UI. */
+    /** Secure realtime Gemini Live token. This is Gemini-protocol-specific, not a text-provider failover route. */
     suspend fun fetchLiveVoiceToken(context: Context): String {
         OnlineAiConsent.requireAllowed(context)
         CouncilCostBudget.requireUsageCountersAvailable(context, "Gemini Live voice")
@@ -51,7 +55,11 @@ object MainBrainProviderGateway {
 
     data class StreamingTextResult(val httpCode: Int, val text: String, val finishReason: String?)
 
-    /** Streaming Gemini generation used by Website Forge; API keys and endpoint policy stay here. */
+    /**
+     * Gemini-specific SSE generation used by Website Forge. It intentionally does not rotate
+     * across text providers because their streaming protocols and tool/output contracts differ.
+     * API keys and endpoint policy stay inside this gateway.
+     */
     fun streamGemini(
         context: Context,
         systemPrompt: String,
@@ -112,19 +120,40 @@ object MainBrainProviderGateway {
         } }
     }
 
+    /**
+     * Main request entry point. If the selected provider is in the user's explicit
+     * free-tier allow-list, transient failures may rotate through only that allow-list.
+     * Otherwise this remains a single-provider request.
+     */
     fun reply(
         context: Context,
         providerName: String,
         systemInstruction: String,
         history: List<ChatTurn>
     ): ChatReplyResult {
+        val requested = providerName.trim().uppercase()
+        val eligible = freeFailoverProviders(context)
+        val ordered = orderFreeProviderCandidates(requested, eligible)
+        if (ordered.size > 1) {
+            return replyWithFreeFailover(context, ordered, systemInstruction, history)
+        }
+        return replySingle(context, providerName, systemInstruction, history)
+    }
+
+    private fun replySingle(
+        context: Context,
+        providerName: String,
+        systemInstruction: String,
+        history: List<ChatTurn>
+    ): ChatReplyResult {
         if (!OnlineAiConsent.isAllowed(context)) return ChatReplyResult.Error("Online AI is disabled. Your content was not sent to a provider.")
-        val provider = providerName.uppercase()
+        val provider = providerName.trim().uppercase()
         if (provider !in supportedProviders) return ChatReplyResult.Error("Unsupported AI provider: $provider")
         if (history.isEmpty()) return ChatReplyResult.Error("No conversation history provided.")
         runCatching { CouncilCostBudget.ensureBudgetAllowsCall(context, provider) }
             .onFailure { return ChatReplyResult.Error(it.message ?: "Monthly API budget blocked this request.") }
         val boundedHistory = history.takeLast(40).map { it.copy(text = it.text.take(8_000)) }
+        val boundedInstruction = systemInstruction.take(8_000)
         // Hybrid routing: use the authenticated HTTPS agent when this provider is configured there.
         // A failed configured cloud route is surfaced; it is not silently retried against a
         // different provider or billed to a second local API key.
@@ -132,13 +161,16 @@ object MainBrainProviderGateway {
             (if (turn.isUser) "User: " else "Assistant: ") + turn.text
         }.take(12_000)
         val cloud = runCatching {
-            VoiceGatewaySettings.executeAgent(context, provider, "Main Brain", systemInstruction.take(8_000), historyPrompt)
+            VoiceGatewaySettings.executeAgent(context, provider, "Main Brain", boundedInstruction, historyPrompt)
         }.getOrElse { return ChatReplyResult.Error("Cloud " + provider + " agent failed: " + (it.message ?: "network error")) }
         if (cloud != null) {
             if (!OnlineAiConsent.isAllowed(context)) return ChatReplyResult.Error("Online AI consent was revoked. The response was discarded.")
             val usage = if (cloud.inputTokens != null && cloud.outputTokens != null && !cloud.model.isNullOrBlank()) {
                 runCatching { com.Lia.assistant.voice.ProviderTokenUsage(provider, cloud.model, cloud.inputTokens, cloud.outputTokens) }.getOrNull()
             } else null
+            accountProviderUsage(context, provider, usage, cloud.model)?.let { failure ->
+                return ChatReplyResult.Error(failure)
+            }
             return ChatReplyResult.Success(cloud.text, usage)
         }
         // Direct device API keys are an explicit fallback only when the gateway has no key for this provider.
@@ -147,23 +179,163 @@ object MainBrainProviderGateway {
                 return ChatReplyResult.Error("Could not read the encrypted GEMINI API key: " + it.message)
             }
             if (key.isBlank()) ChatReplyResult.Error("GEMINI API key is missing.")
-            else GeminiTextClient.reply(context.applicationContext, key, systemInstruction.take(8_000), boundedHistory)
+            else GeminiTextClient.reply(context.applicationContext, key, boundedInstruction, boundedHistory)
         } else {
-            MultiProviderChatClient.reply(context, provider, systemInstruction.take(8_000), boundedHistory)
+            MultiProviderChatClient.reply(context, provider, boundedInstruction, boundedHistory)
         }
         if (!OnlineAiConsent.isAllowed(context)) return ChatReplyResult.Error("Online AI consent was revoked. The response was discarded.")
+        // GeminiTextClient and MultiProviderChatClient account their direct responses
+        // at the point where exact provider/model usage is available. Do not count them twice.
         return directResult
+    }
+
+    /** Apply the same monthly hard-stop to gateway and direct device-key provider responses. */
+    private fun accountProviderUsage(
+        context: Context,
+        provider: String,
+        usage: com.Lia.assistant.voice.ProviderTokenUsage?,
+        model: String?
+    ): String? = runCatching {
+        if (usage == null) {
+            CouncilCostBudget.stopIfUsageUnknown(context, provider, model)
+        } else {
+            CouncilCostBudget.recordUsageAndEnforce(context, usage)
+        }
+    }.exceptionOrNull()?.message
+
+    internal fun isCurrentProviderSelected(
+        currentProvider: String,
+        selectedProviders: List<String>
+    ): Boolean {
+        val selected = selectedProviders.map { it.trim().uppercase() }.filter { it in supportedProviders }.toSet()
+        return currentProvider.trim().uppercase() in selected
+    }
+
+    internal fun orderFreeProviderCandidates(
+        requestedProvider: String,
+        eligibleFreeProviders: List<String>
+    ): List<String> {
+        val selected = eligibleFreeProviders.map { it.trim().uppercase() }
+            .filter { it in supportedProviders }.toSet()
+        val requested = requestedProvider.trim().uppercase()
+        if (requested !in selected) return emptyList()
+        return listOf(requested) + providerOrder.filter { it in selected && it != requested }
+    }
+
+    private const val ROUTING_PREFS = "shraddha_free_provider_routing"
+    private const val FREE_PROVIDER_KEY = "explicit_free_providers"
+
+    /** Persist only providers the user has personally verified as free-tier eligible. */
+    fun setFreeFailoverProviders(context: Context, providers: List<String>): Boolean {
+        val normalized = providers.map { it.trim().uppercase() }.distinct()
+        require(normalized.all { it in supportedProviders }) { "Unsupported provider in free-tier selection." }
+        return context.applicationContext.getSharedPreferences(ROUTING_PREFS, Context.MODE_PRIVATE)
+            .edit().putStringSet(FREE_PROVIDER_KEY, normalized.toSet()).commit()
+    }
+
+    fun freeFailoverProviders(context: Context): List<String> {
+        if (!OnlineAiConsent.isAllowed(context)) return emptyList()
+        val selected = context.applicationContext.getSharedPreferences(ROUTING_PREFS, Context.MODE_PRIVATE)
+            .getStringSet(FREE_PROVIDER_KEY, emptySet()).orEmpty()
+        val currentProvider = NovaPreferences.getString(
+            context, NovaPreferences.Keys.AI_PROVIDER, "GEMINI"
+        ).trim().uppercase()
+        // Keep Settings' promise consistent across Chat and Agent Council: failover stays
+        // completely disabled unless the app's current provider is in the verified allow-list.
+        if (!isCurrentProviderSelected(currentProvider, selected.toList())) return emptyList()
+        val configured = runCatching { configuredProviders(context).toSet() }.getOrDefault(emptySet())
+        return providerOrder.filter { it in selected && it in configured }
+    }
+
+    /** Uses the user's saved allow-list and still requires the requested provider to be selected. */
+    fun replyWithConfiguredFreeFailover(
+        context: Context,
+        requestedProvider: String,
+        systemInstruction: String,
+        history: List<ChatTurn>
+    ): ChatReplyResult {
+        val candidates = orderFreeProviderCandidates(requestedProvider, freeFailoverProviders(context))
+        if (candidates.isEmpty()) {
+            return ChatReplyResult.Error("Select the current AI Provider in the verified Free API allow-list before enabling failover.")
+        }
+        return replyWithFreeFailover(context, candidates, systemInstruction, history)
+    }
+
+    /**
+     * Attempts only providers explicitly supplied by the caller as free-tier eligible.
+     * This method does not infer pricing from a saved API key or from provider availability.
+     * The caller must build the list from the user's free-tier/quota settings.
+     */
+    private fun replyWithFreeFailover(
+        context: Context,
+        eligibleFreeProviders: List<String>,
+        systemInstruction: String,
+        history: List<ChatTurn>
+    ): ChatReplyResult {
+        if (!OnlineAiConsent.isAllowed(context)) {
+            return ChatReplyResult.Error("Online AI is disabled. Your content was not sent to a provider.")
+        }
+        val configured = runCatching { configuredProviders(context).toSet() }.getOrElse {
+            return ChatReplyResult.Error("Could not read configured AI providers: ${it.message ?: "secure storage unavailable"}")
+        }
+        val candidates = eligibleFreeProviders.map { it.trim().uppercase() }
+            .filter { it in supportedProviders && it in configured }
+            .distinct()
+            .take(5)
+        if (candidates.isEmpty()) {
+            return ChatReplyResult.Error("No explicitly eligible free AI provider is configured.")
+        }
+        var lastFailure: ChatReplyResult.Error? = null
+        for ((index, provider) in candidates.withIndex()) {
+            if (!OnlineAiConsent.isAllowed(context)) {
+                return ChatReplyResult.Error("Online AI consent was revoked. The response was discarded.")
+            }
+            when (val result = replySingle(context, provider, systemInstruction, history)) {
+                is ChatReplyResult.Success -> return result
+                is ChatReplyResult.Error -> {
+                    lastFailure = result
+                    // Never rotate on invalid credentials, permission/consent errors,
+                    // budget blocks, or malformed requests. Retry only transient failures.
+                    if (!isTransientProviderFailure(result.message) || index == candidates.lastIndex) {
+                        return result
+                    }
+                }
+            }
+        }
+        return lastFailure ?: ChatReplyResult.Error("No eligible free provider completed the request.")
+    }
+
+    internal fun isTransientProviderFailure(message: String): Boolean {
+        val value = message.lowercase()
+        if (listOf(
+                "401", "403", "400", "402", "invalid api key", "api key not valid", "api_key_invalid",
+                "invalid credential", "authentication failed", "unauthorized", "forbidden", "permission denied",
+                "invalid_argument", "invalid request", "bad request", "unsupported model",
+                "consent", "budget", "quota", "resource_exhausted", "insufficient_quota", "billing", "payment required", "monthly api budget", "out of credits", "credit balance"
+            ).any { it in value }) {
+            return false
+        }
+        return listOf(
+            "408", "425", "429", "500", "502", "503", "504",
+            "timeout", "timed out", "sockettimeoutexception", "eofexception", "network", "connection",
+            "connection refused", "connection aborted", "connection reset by peer", "temporarily",
+            "service unavailable", "gateway timeout", "bad gateway", "internal server error",
+            "unknownhostexception", "unknown host", "unable to resolve host", "dns lookup",
+            "temporary failure in name resolution", "socketexception", "try again"
+        ).any { it in value }
     }
 
     fun complete(context: Context, providerName: String, systemInstruction: String, prompt: String): String {
         OnlineAiConsent.requireAllowed(context)
-        VoiceGatewaySettings.executeAgent(context, providerName, "Assistant", systemInstruction, prompt)?.let { return it.text }
-        return when (val result = reply(context, providerName, systemInstruction, listOf(ChatTurn(true, prompt.take(8_000))))) {
+        return when (val result = reply(
+            context, providerName, systemInstruction,
+            listOf(ChatTurn(true, prompt.take(8_000)))
+        )) {
             is ChatReplyResult.Success -> result.text
-            is ChatReplyResult.Error -> error("$providerName provider error: ${result.message}")
+            is ChatReplyResult.Error -> error("${providerName} provider error: ${result.message}")
         }
     }
-    
+
     /** Returns provider text and any token counters explicitly reported by the provider. */
     fun completeWithUsage(
         context: Context,
@@ -172,19 +344,12 @@ object MainBrainProviderGateway {
         prompt: String
     ): Pair<String, com.Lia.assistant.voice.ProviderTokenUsage?> {
         OnlineAiConsent.requireAllowed(context)
-        runCatching { CouncilCostBudget.ensureBudgetAllowsCall(context, providerName) }
-            .getOrElse { error(it.message ?: "Monthly API budget blocked this request.") }
-        VoiceGatewaySettings.executeAgent(context, providerName, "Main Brain", systemInstruction, prompt)?.let { cloud ->
-            val usage = if (cloud.inputTokens != null && cloud.outputTokens != null && !cloud.model.isNullOrBlank()) {
-                com.Lia.assistant.voice.ProviderTokenUsage(providerName.uppercase(), cloud.model, cloud.inputTokens, cloud.outputTokens)
-            } else {
-                        null
-            }
-            return cloud.text to usage
-        }
-        return when (val result = reply(context, providerName, systemInstruction, listOf(ChatTurn(true, prompt.take(8_000))))) {
+        return when (val result = reply(
+            context, providerName, systemInstruction,
+            listOf(ChatTurn(true, prompt.take(8_000)))
+        )) {
             is ChatReplyResult.Success -> result.text to result.tokenUsage
-            is ChatReplyResult.Error -> error(providerName + " provider error: " + result.message)
+            is ChatReplyResult.Error -> error("${providerName} provider error: ${result.message}")
         }
     }
 
