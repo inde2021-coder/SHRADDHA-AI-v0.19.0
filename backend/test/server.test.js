@@ -1593,6 +1593,19 @@ test('workflow sync relay requires one-time acknowledgement and blocks replay', 
       requestId: 'unknown_workflow_sync_123', nonce, ciphertext
     }));
     await assert.rejects(unsolicitedAck, /Timed out waiting/);
+
+    const revoked = waitType(ownerSocket, 'control_result');
+    memberSocket.send(JSON.stringify({ type: 'control_revoke', requesterDeviceId: owner.deviceId }));
+    await revoked;
+    const blockedSync = nextWsMessage(memberSocket, data => {
+      try { const msg = JSON.parse(data.toString()); return msg.type === 'e2e_message' && msg.messageKind === 'workflow_sync'; }
+      catch { return false; }
+    }, 300);
+    ownerSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: member.deviceId, messageKind: 'workflow_sync',
+      requestId: 'workflow_sync_after_revoke_1', nonce, ciphertext
+    }));
+    await assert.rejects(blockedSync, /Timed out waiting/);
   } finally {
     await Promise.all([closeWebSocket(ownerSocket), closeWebSocket(memberSocket)]);
   }
