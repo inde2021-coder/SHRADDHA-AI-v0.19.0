@@ -365,6 +365,36 @@ object DeviceLinkManager {
                                         .put("taskId", msg.optString("requestId"))
                                     onPeerMessage?.invoke(payload)
                                 }
+                                "translation_response" -> {
+                                    val requestId = msg.optString("requestId")
+                                    val expected = pendingTranslations[requestId]
+                                    val ok = payload.optBoolean("ok", false)
+                                    val validPayload = TranslationResponsePolicy.isValid(
+                                        requestId = requestId,
+                                        peerId = peerId,
+                                        nowMillis = System.currentTimeMillis(),
+                                        expected = expected?.let {
+                                            TranslationResponsePolicy.Expected(it.peerId, it.createdAt, it.source, it.target)
+                                        },
+                                        responseSource = payload.optString("sourceLanguage"),
+                                        responseTarget = payload.optString("targetLanguage"),
+                                        ok = ok,
+                                        translation = payload.optString("translation"),
+                                        error = payload.optString("error")
+                                    )
+                                    if (!validPayload) {
+                                        onStatus?.invoke("Unmatched or malformed offline translation response blocked.")
+                                        return
+                                    }
+                                    if (expected == null || !pendingTranslations.remove(requestId, expected)) {
+                                        onStatus?.invoke("Offline translation response was already consumed or expired.")
+                                        return
+                                    }
+                                    payload.put("type", "translation_response").put("fromDeviceId", peerId)
+                                        .put("fromDeviceName", msg.optString("fromDeviceName"))
+                                        .put("requestId", requestId)
+                                    onPeerMessage?.invoke(payload)
+                                }
                                 else -> onStatus?.invoke("Unsupported encrypted peer message blocked.")
                             }
                         }
