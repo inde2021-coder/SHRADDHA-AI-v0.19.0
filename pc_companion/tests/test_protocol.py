@@ -57,6 +57,13 @@ class ProtocolTests(unittest.TestCase):
             "security code 123456",
             "verification code 654321",
             "secret key abcdef",
+            "API key abcdef",
+            "access token abcdef",
+            "private key abcdef",
+            "bank payment account",
+            "wallet details",
+            "बैंक भुगतान",
+            "वॉलेट विवरण",
             "यह कैप्चा 123456 है"
         ):
             self.assertIsNone(validate_remote_action({"kind": "type", "text": text}))
