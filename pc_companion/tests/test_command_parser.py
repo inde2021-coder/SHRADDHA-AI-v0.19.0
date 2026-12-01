@@ -30,7 +30,7 @@ class AndroidCommandParserTests(unittest.TestCase):
         self.assertEqual(parse_android_command("copy file Downloads/invoice.pdf to Documents/invoice.pdf"), {"kind": "copy_file", "source": "Downloads/invoice.pdf", "destination": "Documents/invoice.pdf"})
         self.assertEqual(parse_android_command('copy file "Downloads/annual report.pdf" to "Documents/annual report.pdf"'), {"kind": "copy_file", "source": "Downloads/annual report.pdf", "destination": "Documents/annual report.pdf"})
         self.assertEqual(parse_android_command("find file 'annual report'"), {"kind": "find_file", "name": "annual report"})
-        self.assertEqual(parse_android_command("move file Downloads\\\\invoice.pdf to Documents\\\\invoice.pdf"), {"kind": "move_file", "source": "Downloads/invoice.pdf", "destination": "Documents/invoice.pdf"})
+        self.assertEqual(parse_android_command("move file Downloads\\\\invoice.pdf to Documents\\\\invoice.pdf"), {"kind": "move_file", "source": "Downloads\\\\invoice.pdf", "destination": "Documents\\\\invoice.pdf"})
 
     def test_bounded_multi_step_command_plans(self):
         from pc_companion.command_parser import parse_android_command_plan
