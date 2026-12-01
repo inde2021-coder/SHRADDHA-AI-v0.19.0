@@ -53,3 +53,5 @@ class DeviceFileTransferProtocolTest {
         assertTrue(DeviceFileTransferProtocol.isExpectedPeerMessage("peer-A", "peer-A", "transfer_123456", "transfer_123456"))
         assertFalse(DeviceFileTransferProtocol.isExpectedPeerMessage("peer-A", "peer-B", "transfer_123456", "transfer_123456"))
     }
+
+}
