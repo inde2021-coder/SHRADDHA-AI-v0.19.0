@@ -64,7 +64,7 @@ object IndependentReasoningEngine {
     private val destructive = Regex("(?i)\\b(delete|remove|erase|wipe|format|reset|drop|terminate|नष्ट|हटाओ|मिटाओ|डिलीट|फॉर्मेट|काढा|पुसा|हटवा|मिटवा|लोपय|नाशय)\\b")
     private val finance = Regex("(?i)\\b(pay|payment|transfer|purchase|buy|sell|refund|withdraw|deposit|भुगतान|पैसे भेज|खरीद|बेच|रिफंड|देयक|पैसे पाठवा|पैसे द्या|विक्री|क्रीण|धनं प्रेषय)\\b")
     private val communication = Regex("(?i)\\b(send|message|email|whatsapp|post|publish|comment|share|भेजो|भेजें|संदेश|ईमेल|पोस्ट|शेयर|पाठवा|संदेश पाठवा|ईमेल पाठवा|सामायिक करा|प्रेषय|प्रेषयतु)\\b")
-    private val quotedTarget = Regex("""["“](.{1,100}?)[”"]""")
+    private val quotedTarget = Regex("[\"“](.{1,100}?)[”\"]")
     private val targetAfterTo = Regex("(?i)\\b(?:to|for|on|in|at)\\s+([\\p{L}0-9][\\p{L}0-9 ._@+-]{1,80})")
     private val targetAfterVerb = Regex("(?i)\\b(?:delete|remove|erase|open|send|pay|download|upload|edit|click|call)\\s+(?:the\\s+)?([\\p{L}0-9][\\p{L}0-9 ._@/+-]{1,100})|(?:हटाओ|मिटाओ|खोलो|भेजो|डिलीट करो)\\s+([\\p{L}0-9][\\p{L}0-9 ._@/+-]{1,100})")
     private val sensitive = Regex("(?i)\\b(password|passcode|otp|one[- ]time code|upi pin|cvv|secret key)\\b|पासवर्ड|ओटीपी|यूपीआई पिन|गुप्त कुंजी")
