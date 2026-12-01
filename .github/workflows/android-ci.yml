@@ -14,6 +14,7 @@ on:
       - feat/offline-stepwise-math-solver
       - feat/interactive-kids-learning-tools
       - feat/natural-language-windows-workflows
+      - feature/universal-command-journal-v1
     paths:
       - "app/**"
       - "pc_companion/**"
