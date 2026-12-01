@@ -51,8 +51,20 @@ object AkkpsRunnerCommandParser {
             val suppliedKey = part.substring(0, splitAt).trim()
             val key = AkkpsFieldAliasCatalog.canonicalKey(suppliedKey)
             val value = part.substring(splitAt + 1).trim()
+            if ((suppliedKey + value).any { it.code < 0x20 || it.code == 0x7f }) {
+                issues += "फील्ड नाम या मान में control character मान्य नहीं है।"
+                return@forEach
+            }
             if (key.length !in 1..MAX_KEY_CHARS || value.isBlank() || value.length > MAX_VALUE_CHARS) {
                 issues += "फील्ड नाम या मान की लंबाई अमान्य है।"
+                return@forEach
+            }
+            if (values.size >= MAX_ASSIGNMENTS) {
+                issues += "एक कमांड में अधिकतम $MAX_ASSIGNMENTS fields दी जा सकती हैं।"
+                return@forEach
+            }
+            if (values.values.sumOf { it.first.length + it.second.length } + key.length + value.length > MAX_TOTAL_ASSIGNMENT_CHARS) {
+                issues += "कमांड में कुल field data 20,000 अक्षरों से अधिक है।"
                 return@forEach
             }
             val identity = AkkpsFieldAliasCatalog.normalizeLabel(key)
@@ -76,4 +88,6 @@ object AkkpsRunnerCommandParser {
     private const val MAX_COMMAND_CHARS = 4_000
     private const val MAX_KEY_CHARS = 70
     private const val MAX_VALUE_CHARS = 500
+    private const val MAX_ASSIGNMENTS = 100
+    private const val MAX_TOTAL_ASSIGNMENT_CHARS = 20_000
 }
