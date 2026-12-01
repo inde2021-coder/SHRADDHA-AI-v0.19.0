@@ -25,8 +25,27 @@ class PersistentChatMemoryTest {
     }
 
     @Test fun recapPreservesRoleAndSanitizesWhitespace() {
-        val recap = PersistentChatMemory.mergeRecap("User: hello", "Assistant", "  answer  ")
-        assertEquals("User: hello\nAssistant: answer", recap)
+        val recap = PersistentChatMemory.mergeRecap("User: hello", "Assistant", "  answer  \n line  ")
+        assertEquals("User: hello\nAssistant: answer line", recap)
+    }
+
+    @Test fun recapDoesNotAppendAnImmediatelyRepeatedTurn() {
+        val first = PersistentChatMemory.mergeRecap("", "User", "same request")
+        val retried = PersistentChatMemory.mergeRecap(first, "User", "same request")
+        assertEquals(first, retried)
+        val withAnswer = PersistentChatMemory.mergeRecap(retried, "Assistant", "answer")
+        val nextTurn = PersistentChatMemory.mergeRecap(withAnswer, "User", "same request")
+        assertEquals(3, nextTurn.lines().size)
+    }
+
+    @Test fun restoredRecapIsBoundedAndRejectsSensitiveContent() {
+        assertEquals("User: hello", PersistentChatMemory.validateRestoredRecap("  User: hello  "))
+        listOf("", "x".repeat(12_001), "User: my password is secret", "User: card 12345678").forEach { value ->
+            try {
+                PersistentChatMemory.validateRestoredRecap(value)
+                throw AssertionError("Unsafe restored recap should be rejected")
+            } catch (_: IllegalArgumentException) { }
+        }
     }
 }
 
