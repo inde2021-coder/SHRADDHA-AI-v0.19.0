@@ -27,6 +27,13 @@ class ActionTests(unittest.TestCase):
     def setUp(self):
         self.gui = FakeGui()
         self.clipboard = FakeClipboard()
+        # Keep UI action tests independent of the host desktop/Windows API.
+        self.active_window_patch = patch(
+            "pc_companion.actions._active_window",
+            return_value=(object(), "Test App", (0, 0, 1000, 500)),
+        )
+        self.active_window_patch.start()
+        self.addCleanup(self.active_window_patch.stop)
 
     def test_tap_maps_normalized_coordinates(self):
         ok, _ = execute_action({"kind": "tap", "x": 0.5, "y": 1.0}, self.gui, self.clipboard, lambda _name: False)
