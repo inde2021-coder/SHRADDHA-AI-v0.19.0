@@ -71,20 +71,22 @@ class LocalKnowledgeDocumentStore(context: Context) {
         require(normalized.isNotEmpty() && normalized.length <= documentLimit) {
             "Imported text must contain 1-$documentLimit characters."
         }
-        val index = readIndex().toMutableSet()
-        require(id in index || index.size < MAX_DOCUMENTS) { "Knowledge document limit reached." }
-        val chunks = chunk(normalized)
-        val record = JSONObject()
-            .put("schemaVersion", 1)
-            .put("id", id)
-            .put("title", title.trim())
-            .put("sourceLabel", sourceLabel.trim())
-            .put("sourceUri", sourceUri)
-            .put("content", normalized)
-            .put("importedAt", importedAt)
-        index += id
-        store.putAll(mapOf(DOC_PREFIX + id to record.toString(), INDEX_KEY to JSONArray(index.sorted()).toString()))
-            .getOrThrow()
+        synchronized(STORE_LOCK) {
+            val index = readIndex().toMutableSet()
+            require(id in index || index.size < MAX_DOCUMENTS) { "Knowledge document limit reached." }
+            val chunks = chunk(normalized)
+            val record = JSONObject()
+                .put("schemaVersion", 1)
+                .put("id", id)
+                .put("title", title.trim())
+                .put("sourceLabel", sourceLabel.trim())
+                .put("sourceUri", sourceUri)
+                .put("content", normalized)
+                .put("importedAt", importedAt)
+            index += id
+            store.putAll(mapOf(DOC_PREFIX + id to record.toString(), INDEX_KEY to JSONArray(index.sorted()).toString()))
+                .getOrThrow()
+        }
     }
 
     /** Installs a lesson shipped inside the signed APK after checking its SHA-256 digest. */
@@ -112,6 +114,51 @@ class LocalKnowledgeDocumentStore(context: Context) {
             content = content,
             internalBundled = true
         ).getOrThrow()
+    }
+
+    internal data class BundledImportReport(val installed: Int, val updated: Int, val unchanged: Int)
+
+    /** Persist the complete APK curriculum and index in one encrypted transaction. */
+    internal fun importBundledCurriculumBatch(documents: List<Document>): Result<BundledImportReport> = runCatching {
+        synchronized(STORE_LOCK) {
+            require(documents.isNotEmpty())
+            require(documents.map { it.id }.distinct().size == documents.size)
+            val existing = listDocuments().getOrThrow().associateBy { it.id }
+            val ids = readIndex().toMutableSet()
+            val writes = linkedMapOf<String, String>()
+            var installed = 0
+            var updated = 0
+            var unchanged = 0
+            documents.forEach { document ->
+                require(document.id.matches(Regex("curriculum_[a-z0-9_]{3,60}")))
+                require(document.title.isNotBlank() && document.title.length <= 160)
+                require(document.sourceLabel.startsWith("Shraddha AI built-in curriculum v"))
+                require(document.sourceUri == null)
+                require(document.content.isNotBlank() && document.content.length <= MAX_BUNDLED_DOCUMENT_CHARS)
+                val old = existing[document.id]
+                if (old != null && old.title == document.title &&
+                    old.sourceLabel == document.sourceLabel && old.content == document.content) {
+                    unchanged++
+                } else {
+                    val record = JSONObject()
+                        .put("schemaVersion", 1)
+                        .put("id", document.id)
+                        .put("title", document.title.trim())
+                        .put("sourceLabel", document.sourceLabel.trim())
+                        .put("content", document.content.trim())
+                        .put("importedAt", document.importedAt)
+                    writes[DOC_PREFIX + document.id] = record.toString()
+                    if (old == null) installed++ else updated++
+                }
+                ids += document.id
+            }
+            require(ids.size <= MAX_DOCUMENTS) { "Knowledge document limit reached." }
+            if (writes.isNotEmpty() || ids.size != readIndex().size) {
+                writes[INDEX_KEY] = JSONArray(ids.sorted()).toString()
+                store.putAll(writes).getOrThrow()
+            }
+            BundledImportReport(installed, updated, unchanged)
+        }
     }
 
     /**
@@ -296,7 +343,6 @@ class LocalKnowledgeDocumentStore(context: Context) {
         require(remoteIds.distinct().size == remoteIds.size && remoteIds.all { it.matches(ID_PATTERN) }) {
             "Cloud knowledge index is malformed."
         }
-        val merged = readIndex().toMutableSet()
         val writes = linkedMapOf<String, String>()
         remoteIds.forEach { id ->
             val raw = cloud.load(cloudKey(id), true, email, password).getOrThrow().value
@@ -306,12 +352,15 @@ class LocalKnowledgeDocumentStore(context: Context) {
                 "Cloud knowledge record failed validation."
             }
             require(record.getString("content").length <= MAX_DOCUMENT_CHARS)
-            merged += id
             writes[DOC_PREFIX + id] = raw
         }
-        require(merged.size <= MAX_DOCUMENTS) { "Restoring these documents would exceed the local knowledge limit." }
-        writes[INDEX_KEY] = JSONArray(merged.sorted()).toString()
-        store.putAll(writes).getOrThrow()
+        synchronized(STORE_LOCK) {
+            val merged = readIndex().toMutableSet()
+            merged.addAll(remoteIds)
+            require(merged.size <= MAX_DOCUMENTS) { "Restoring these documents would exceed the local knowledge limit." }
+            writes[INDEX_KEY] = JSONArray(merged.sorted()).toString()
+            store.putAll(writes).getOrThrow()
+        }
         remoteIds.size
     }
 
@@ -326,13 +375,15 @@ class LocalKnowledgeDocumentStore(context: Context) {
 
     @Synchronized
     fun listDocuments(): Result<List<Document>> = runCatching {
-        readIndex().map { id ->
-            val raw = store.get(DOC_PREFIX + id).getOrThrow()
-            require(raw.isNotBlank()) { "Knowledge index references a missing document." }
-            val o = JSONObject(raw)
-            Document(o.getString("id"), o.getString("title"), o.getString("sourceLabel"),
-                o.optString("sourceUri").takeIf { it.isNotBlank() }, o.getString("content"), o.getLong("importedAt"))
-        }.sortedByDescending { it.importedAt }
+        synchronized(STORE_LOCK) {
+            readIndex().map { id ->
+                val raw = store.get(DOC_PREFIX + id).getOrThrow()
+                require(raw.isNotBlank()) { "Knowledge index references a missing document." }
+                val o = JSONObject(raw)
+                Document(o.getString("id"), o.getString("title"), o.getString("sourceLabel"),
+                    o.optString("sourceUri").takeIf { it.isNotBlank() }, o.getString("content"), o.getLong("importedAt"))
+            }.sortedByDescending { it.importedAt }
+        }
     }
 
     /** Exports user-imported documents only; signed APK curriculum remains app-owned. */
@@ -363,73 +414,81 @@ class LocalKnowledgeDocumentStore(context: Context) {
             require(document.importedAt > 0L)
             chunk(document.content)
         }
-        val bundledIds = readIndex().filter { it.startsWith("curriculum_") }.toSet()
-        require(bundledIds.size + documents.size <= MAX_DOCUMENTS) {
-            "Built-in curriculum and personal documents exceed the local knowledge limit."
+        synchronized(STORE_LOCK) {
+            val bundledIds = readIndex().filter { it.startsWith("curriculum_") }.toSet()
+            require(bundledIds.size + documents.size <= MAX_DOCUMENTS) {
+                "Built-in curriculum and personal documents exceed the local knowledge limit."
+            }
         }
     }
 
     @Synchronized
     fun restorePersonalDocuments(documents: List<Document>): Result<Unit> = runCatching {
-        validatePersonalDocuments(documents).getOrThrow()
-        require(documents.size <= MAX_DOCUMENTS) { "Backup contains too many knowledge documents." }
-        val ids = documents.map { it.id }
-        require(ids.distinct().size == ids.size) { "Backup contains duplicate knowledge document IDs." }
-        documents.forEach { document ->
-            require(document.id.matches(ID_PATTERN) && !document.id.startsWith("curriculum_")) {
-                "Backup contains a reserved or invalid knowledge document ID."
+        synchronized(STORE_LOCK) {
+            validatePersonalDocuments(documents).getOrThrow()
+            require(documents.size <= MAX_DOCUMENTS) { "Backup contains too many knowledge documents." }
+            val ids = documents.map { it.id }
+            require(ids.distinct().size == ids.size) { "Backup contains duplicate knowledge document IDs." }
+            documents.forEach { document ->
+                require(document.id.matches(ID_PATTERN) && !document.id.startsWith("curriculum_")) {
+                    "Backup contains a reserved or invalid knowledge document ID."
+                }
+                require(document.title.isNotBlank() && document.title.length <= 160)
+                require(document.sourceLabel.isNotBlank() && document.sourceLabel.length <= 200)
+                require(document.sourceUri == null || (document.sourceUri.length <= 2_048 && isAllowedSourceUri(document.sourceUri)))
+                require(document.content.isNotBlank() && document.content.length <= MAX_DOCUMENT_CHARS)
+                require(document.importedAt > 0L)
+                chunk(document.content)
             }
-            require(document.title.isNotBlank() && document.title.length <= 160)
-            require(document.sourceLabel.isNotBlank() && document.sourceLabel.length <= 200)
-            require(document.sourceUri == null || (document.sourceUri.length <= 2_048 && isAllowedSourceUri(document.sourceUri)))
-            require(document.content.isNotBlank() && document.content.length <= MAX_DOCUMENT_CHARS)
-            require(document.importedAt > 0L)
-            chunk(document.content)
+            val currentIds = readIndex()
+            val bundledIds = currentIds.filter { it.startsWith("curriculum_") }.toSet()
+            require(bundledIds.size + documents.size <= MAX_DOCUMENTS) {
+                "Built-in curriculum and personal documents exceed the local knowledge limit."
+            }
+            val values = linkedMapOf<String, String>()
+            documents.forEach { document ->
+                values[DOC_PREFIX + document.id] = JSONObject()
+                    .put("schemaVersion", 1)
+                    .put("id", document.id)
+                    .put("title", document.title.trim())
+                    .put("sourceLabel", document.sourceLabel.trim())
+                    .put("sourceUri", document.sourceUri)
+                    .put("content", document.content.replace("\u0000", "").trim())
+                    .put("importedAt", document.importedAt)
+                    .toString()
+            }
+            values[INDEX_KEY] = JSONArray((bundledIds + ids).sorted()).toString()
+            val oldPersonalKeys = store.getAllWithPrefixes(setOf(DOC_PREFIX)).getOrThrow().keys.filterNot { key ->
+                key.removePrefix(DOC_PREFIX).startsWith("curriculum_")
+            }
+            store.putAllAndRemove(values, (oldPersonalKeys - values.keys).toSet()).getOrThrow()
         }
-        val currentIds = readIndex()
-        val bundledIds = currentIds.filter { it.startsWith("curriculum_") }.toSet()
-        require(bundledIds.size + documents.size <= MAX_DOCUMENTS) {
-            "Built-in curriculum and personal documents exceed the local knowledge limit."
-        }
-        val values = linkedMapOf<String, String>()
-        documents.forEach { document ->
-            values[DOC_PREFIX + document.id] = JSONObject()
-                .put("schemaVersion", 1)
-                .put("id", document.id)
-                .put("title", document.title.trim())
-                .put("sourceLabel", document.sourceLabel.trim())
-                .put("sourceUri", document.sourceUri)
-                .put("content", document.content.replace("\u0000", "").trim())
-                .put("importedAt", document.importedAt)
-                .toString()
-        }
-        values[INDEX_KEY] = JSONArray((bundledIds + ids).sorted()).toString()
-        val oldPersonalKeys = store.getAllWithPrefixes(setOf(DOC_PREFIX)).getOrThrow().keys.filterNot { key ->
-            key.removePrefix(DOC_PREFIX).startsWith("curriculum_")
-        }
-        store.putAllAndRemove(values, (oldPersonalKeys - values.keys).toSet()).getOrThrow()
     }
 
     @Synchronized
     fun delete(id: String): Result<Boolean> = runCatching {
         require(id.matches(ID_PATTERN))
-        val ids = readIndex()
-        if (id !in ids) return@runCatching false
-        val next = ids - id
-        store.putAllAndRemove(
-            mapOf(INDEX_KEY to JSONArray(next.sorted()).toString()),
-            setOf(DOC_PREFIX + id)
-        ).getOrThrow()
-        true
+        synchronized(STORE_LOCK) {
+            val ids = readIndex()
+            if (id !in ids) return@runCatching false
+            val next = ids - id
+            store.putAllAndRemove(
+                mapOf(INDEX_KEY to JSONArray(next.sorted()).toString()),
+                setOf(DOC_PREFIX + id)
+            ).getOrThrow()
+            true
+        }
     }
 
     @Synchronized
     fun clear(): Result<Int> = runCatching {
-        val ids = readIndex()
-        val emptyIndex = mapOf(INDEX_KEY to "[]")
-        val removedKeys = ids.map { DOC_PREFIX + it }.toSet()
-        store.putAllAndRemove(emptyIndex, removedKeys).getOrThrow()
-        ids.size
+        synchronized(STORE_LOCK) {
+            val ids = readIndex()
+            val emptyIndex = mapOf(INDEX_KEY to "[]")
+            val removedKeys = ids.map { DOC_PREFIX + it }.toSet()
+            store.putAllAndRemove(emptyIndex, removedKeys).getOrThrow()
+            ids.size
+        }
     }
 
     private fun readIndex(): Set<String> {
@@ -507,6 +566,7 @@ class LocalKnowledgeDocumentStore(context: Context) {
         left.indices.sumOf { left[it] * right[it] }.coerceIn(-1.0, 1.0)
 
     companion object {
+        private val STORE_LOCK = Any()
         private const val VECTOR_SIZE = 384
         private const val MAX_PDF_PAGES = 40
         private const val INDEX_KEY = "knowledge_docs_index_v1"

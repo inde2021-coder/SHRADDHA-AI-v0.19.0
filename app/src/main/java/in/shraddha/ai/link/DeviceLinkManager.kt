@@ -127,6 +127,9 @@ object DeviceLinkManager {
     private val pendingRemoteActions = ConcurrentHashMap<String, PendingRemoteAction>()
     private data class PendingTranslation(val peerId: String, val createdAt: Long, val source: String, val target: String)
     private val pendingTranslations = ConcurrentHashMap<String, PendingTranslation>()
+    private data class PendingWorkflowSync(val peerId: String, val runId: String, val workflowId: String, val revision: Long, val createdAtMillis: Long)
+    private val pendingWorkflowSync = ConcurrentHashMap<String, PendingWorkflowSync>()
+
 
     data class PairedDeviceSnapshot(val id: String, val name: String, val online: Boolean, val platform: String)
     private val pairedDeviceSnapshots = ConcurrentHashMap<String, PairedDeviceSnapshot>()
@@ -255,7 +258,7 @@ object DeviceLinkManager {
                                 "file_transfer_chunk" -> "$transferId:$index"
                                 "clipboard_payload" -> msg.optString("requestId")
                                 "data_share_payload" -> msg.optString("requestId") + "|" + msg.optString("category")
-                                "task_handoff", "task_handoff_response", "translation_request", "translation_response" -> msg.optString("requestId")
+                                "task_handoff", "task_handoff_response", "translation_request", "translation_response", "workflow_sync", "workflow_sync_ack" -> msg.optString("requestId")
                                 else -> ""
                             }
                             val aad = "$sessionId|$peerId|$deviceId|$kind|$correlation".toByteArray(Charsets.UTF_8)
@@ -338,6 +341,13 @@ object DeviceLinkManager {
                                     forwarded.put("automatic_retry", decision.automaticRetry)
                                     if (evidence != null) forwarded.put("evidence", payload.optJSONObject("evidence"))
                                     onPeerMessage?.invoke(forwarded)
+                                    if (actionKind in setOf("office_workflow", "office_workflow_resume", "browser_workflow")) {
+                                        sendEncryptedPeerMessage(
+                                            peerId, "remote_action_result_ack",
+                                            JSONObject().put("received", true),
+                                            actionId, -1, actionKind
+                                        )
+                                    }
                                 }
                                 "file_transfer_chunk" -> {
                                     payload.put("type", "file_transfer_chunk").put("fromDeviceId", peerId)
@@ -357,6 +367,59 @@ object DeviceLinkManager {
                                 "task_handoff" -> {
                                     payload.put("type", "task_handoff").put("fromDeviceId", peerId)
                                         .put("fromDeviceName", msg.optString("fromDeviceName"))
+                                    onPeerMessage?.invoke(payload)
+                                }                                "workflow_sync" -> {
+                                    val envelope = runCatching { WorkflowSyncEnvelope.parse(payload.toString()) }.getOrNull()
+                                    if (envelope == null || envelope.messageId != msg.optString("requestId")) {
+                                        onStatus?.invoke("Blocked malformed workflow synchronization message.")
+                                        return
+                                    }
+                                    val context = appContext
+                                    if (context == null) {
+                                        onStatus?.invoke("Workflow progress could not be persisted; receipt withheld.")
+                                        return
+                                    }
+                                    val snapshot = runCatching { WorkflowProgressSnapshot.fromEnvelope(envelope) }.getOrNull()
+                                    val current = WorkflowProgressSnapshot.load(context)
+                                    val alreadyPersisted = snapshot != null && current?.runId == snapshot.runId &&
+                                        current.revision >= snapshot.revision
+                                    if (snapshot == null) {
+                                        onStatus?.invoke("Malformed workflow progress ignored; receipt withheld.")
+                                        return
+                                    }
+                                    // A valid but older run/revision is intentionally ignored. ACK it
+                                    // so a durable Windows outbox does not replay obsolete checkpoints forever.
+                                    val stale = !snapshot.supersedes(current) && !alreadyPersisted
+                                    if (!stale && !alreadyPersisted && !WorkflowProgressSnapshot.save(context, snapshot)) {
+                                        onStatus?.invoke("Workflow progress could not be saved locally; receipt withheld.")
+                                        return
+                                    }
+                                    if (!stale) {
+                                        payload.put("type", "workflow_sync").put("fromDeviceId", peerId).put("requestId", envelope.messageId)
+                                        onPeerMessage?.invoke(payload)
+                                    } else {
+                                        onStatus?.invoke("Older workflow checkpoint safely ignored; acknowledging to stop replay.")
+                                    }
+                                    val acknowledged = sendEncryptedPeerMessage(peerId, "workflow_sync_ack",
+                                        JSONObject().put("received", true).put("runId", envelope.runId)
+                                            .put("workflowId", envelope.workflowId).put("revision", envelope.revision),
+                                        envelope.messageId)
+                                    if (!acknowledged) onStatus?.invoke("Workflow checkpoint processed; delivery receipt is pending.")
+                                }
+                                "workflow_sync_ack" -> {
+                                    val syncRequestId = msg.optString("requestId")
+                                    val pending = pendingWorkflowSync[syncRequestId]
+                                    val ackMatches = syncRequestId.matches(Regex("[A-Za-z0-9_-]{12,64}")) &&
+                                        payload.optBoolean("received", false) &&
+                                        pending != null && pending.peerId == peerId &&
+                                        pending.runId == payload.optString("runId") &&
+                                        pending.workflowId == payload.optString("workflowId") &&
+                                        pending.revision == payload.optLong("revision", -1L)
+                                    if (!ackMatches || pending == null || !pendingWorkflowSync.remove(syncRequestId, pending)) {
+                                        onStatus?.invoke("Unmatched, replayed, or malformed workflow synchronization acknowledgement blocked.")
+                                        return
+                                    }
+                                    payload.put("type", "workflow_sync_ack").put("fromDeviceId", peerId)
                                     onPeerMessage?.invoke(payload)
                                 }
                                 "task_handoff_response" -> {
@@ -968,6 +1031,23 @@ object DeviceLinkManager {
             actionId, -1, actionKind
         )
     }
+    fun sendWorkflowSyncEnvelope(targetDeviceId: String, envelope: WorkflowSyncEnvelope): Boolean {
+        return runCatching {
+            envelope.validate()
+            val now = System.currentTimeMillis()
+            pendingWorkflowSync.entries.removeIf { now - it.value.createdAtMillis > 10 * 60_000L }
+            require(pendingWorkflowSync.size < 128) { "Too many workflow sync acknowledgements are pending." }
+            val pending = PendingWorkflowSync(targetDeviceId, envelope.runId, envelope.workflowId, envelope.revision, now)
+            require(pendingWorkflowSync.putIfAbsent(envelope.messageId, pending) == null) { "Duplicate workflow sync message ID." }
+            val sent = sendEncryptedPeerMessage(targetDeviceId, "workflow_sync", envelope.toJson(), envelope.messageId)
+            if (!sent) pendingWorkflowSync.remove(envelope.messageId, pending)
+            sent
+        }.getOrElse {
+            onStatus?.invoke("Workflow synchronization message rejected: " + (it.message ?: "invalid message"))
+            false
+        }
+    }
+
     private fun sendEncryptedPeerMessage(targetDeviceId: String, kind: String, payload: JSONObject, correlationId: String, index: Int = -1, actionKind: String = "", category: String? = null): Boolean {
         val state = peerKeys[targetDeviceId] ?: return false
         if (!state.localConfirmed || !state.remoteConfirmed || sessionId.isNullOrBlank() || deviceId.isNullOrBlank()) {
@@ -990,9 +1070,11 @@ object DeviceLinkManager {
         val message = JSONObject().put("type", "e2e_message").put("targetDeviceId", targetDeviceId)
             .put("messageKind", kind).put("nonce", sealed.nonce).put("ciphertext", sealed.ciphertext)
         if (kind == "file_transfer_chunk") message.put("transferId", correlationId).put("index", index)
-        if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response" || kind == "translation_request" || kind == "translation_response") message.put("requestId", correlationId)
+        if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response" || kind == "translation_request" || kind == "translation_response" || kind == "workflow_sync" || kind == "workflow_sync_ack") message.put("requestId", correlationId)
         if (kind == "data_share_payload") message.put("requestId", correlationId).put("category", category.orEmpty())
-        if (kind == "remote_action" || kind == "remote_action_result") message.put("actionId", correlationId).put("actionKind", actionKind.ifBlank { payload.optString("kind", "unknown") })
+        if (kind == "remote_action" || kind == "remote_action_result" || kind == "remote_action_result_ack") {
+            message.put("actionId", correlationId).put("actionKind", actionKind.ifBlank { payload.optString("kind", "unknown") })
+        }
         return socket?.send(message.toString()) == true
     }
     fun revokePairedDevice(targetDeviceId: String): Boolean = socket?.send(JSONObject().put("type", "revoke_device").put("targetDeviceId", targetDeviceId).toString()) == true
