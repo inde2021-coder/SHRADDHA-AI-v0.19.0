@@ -1325,44 +1325,54 @@ wss.on('connection', (ws, ctx) => {
         }
         target.pendingRemoteActions ||= new Map();
         if (target.pendingRemoteActions.size >= 32 || target.pendingRemoteActions.has(actionId)) return;
-        const lifetimeMs = ['office_workflow', 'office_workflow_resume', 'browser_workflow'].includes(actionKind) ? 24 * 60 * 60_000 : 60_000;
-        target.pendingRemoteActions.set(actionId, { requesterId: deviceId, actionKind, expiresAt: Date.now() + lifetimeMs });
-        if (['office_workflow', 'office_workflow_resume', 'browser_workflow'].includes(actionKind)) {
-          device.pendingOfficeResultActions.set(actionId, { targetDeviceId: targetId, expiresAt: Date.now() + lifetimeMs });
+        const workflowAction = ['office_workflow', 'office_workflow_resume', 'browser_workflow'].includes(actionKind);
+        const now = Date.now();
+        const grantExpiresAt = target.controlGrants?.get(deviceId) || 0;
+        // A workflow may never outlive the explicit remote-control lease that admitted it.
+        const expiresAt = workflowAction ? Math.min(grantExpiresAt, now + 5 * 60_000) : now + 60_000;
+        if (expiresAt <= now) return;
+        target.pendingRemoteActions.set(actionId, { requesterId: deviceId, actionKind, expiresAt });
+        if (workflowAction) {
+          device.pendingOfficeResultActions.set(actionId, { targetDeviceId: targetId, expiresAt });
         }
       } else if (messageKind === 'remote_action_result') {
         const actionId = String(msg.actionId || '');
         const actionKind = String(msg.actionKind || '');
         const pending = device.pendingRemoteActions?.get(actionId);
+        const workflowAction = ['office_workflow', 'office_workflow_resume', 'browser_workflow'].includes(actionKind);
+        const now = Date.now();
+        const requesterReceipt = target.pendingOfficeResultActions?.get(actionId);
         if (!pending || pending.requesterId !== targetId || pending.actionKind !== actionKind ||
-            pending.expiresAt < Date.now() ||
-            (!['office_workflow', 'office_workflow_resume', 'browser_workflow'].includes(actionKind) && !canUseRemoteControl(session, targetId, deviceId, Date.now()))) return;
-        if (!['office_workflow', 'office_workflow_resume', 'browser_workflow'].includes(actionKind)) {
+            pending.expiresAt <= now || !canUseRemoteControl(session, targetId, deviceId, now) ||
+            (workflowAction && (!requesterReceipt || requesterReceipt.targetDeviceId !== deviceId ||
+              requesterReceipt.expiresAt <= now))) return;
+        if (!workflowAction) {
           device.pendingRemoteActions.delete(actionId);
-        }
-        if (['office_workflow', 'office_workflow_resume', 'browser_workflow'].includes(actionKind)) {
+        } else {
           target.pendingOfficeResultAcks ||= new Map();
           for (const [id, receipt] of target.pendingOfficeResultAcks) {
-            if (receipt.expiresAt <= Date.now()) target.pendingOfficeResultAcks.delete(id);
+            if (receipt.expiresAt <= now) target.pendingOfficeResultAcks.delete(id);
           }
-          if (target.pendingOfficeResultAcks.size < 32 || target.pendingOfficeResultAcks.has(actionId)) {
-            target.pendingOfficeResultAcks.set(actionId, {
-              fromDeviceId: deviceId, actionKind, expiresAt: Date.now() + 24 * 60 * 60_000
-            });
-          }
+          if (target.pendingOfficeResultAcks.size >= 32 && !target.pendingOfficeResultAcks.has(actionId)) return;
+          target.pendingOfficeResultAcks.set(actionId, {
+            fromDeviceId: deviceId, actionKind, expiresAt: Math.min(pending.expiresAt, requesterReceipt.expiresAt)
+          });
         }
       } else if (messageKind === 'remote_action_result_ack') {
         const actionId = String(msg.actionId || '');
         const actionKind = String(msg.actionKind || '');
         const pending = device.pendingOfficeResultAcks?.get(actionId);
+        const now = Date.now();
         if (!['office_workflow', 'office_workflow_resume', 'browser_workflow'].includes(actionKind) || !pending || pending.fromDeviceId !== targetId ||
-            pending.actionKind !== actionKind || pending.expiresAt <= Date.now()) return;
+            pending.actionKind !== actionKind || pending.expiresAt <= now ||
+            !canUseRemoteControl(session, targetId, deviceId, now)) return;
         device.pendingOfficeResultAcks.delete(actionId);
         device.pendingOfficeResultActions?.delete(actionId);
         target.pendingRemoteActions?.delete(actionId);
       } else if (messageKind === 'workflow_sync') {
         const requestId = String(msg.requestId || '');
-        if (!/^[A-Za-z0-9_-]{12,64}$/.test(requestId)) return;
+        if (!canUseRemoteControl(session, deviceId, targetId, Date.now()) ||
+            !/^[A-Za-z0-9_-]{12,64}$/.test(requestId)) return;
         target.pendingWorkflowSync ||= new Map();
         target.completedWorkflowSync ||= new Map();
         for (const [id, pending] of target.pendingWorkflowSync) {
@@ -1381,7 +1391,8 @@ wss.on('connection', (ws, ctx) => {
       } else if (messageKind === 'workflow_sync_ack') {
         const requestId = String(msg.requestId || '');
         const pending = device.pendingWorkflowSync?.get(requestId);
-        if (!/^[A-Za-z0-9_-]{12,64}$/.test(requestId) || !pending ||
+        if (!canUseRemoteControl(session, targetId, deviceId, Date.now()) ||
+            !/^[A-Za-z0-9_-]{12,64}$/.test(requestId) || !pending ||
             pending.fromDeviceId !== targetId || pending.expiresAt <= Date.now()) return;
         device.pendingWorkflowSync.delete(requestId);
         device.completedWorkflowSync ||= new Map();
@@ -1450,6 +1461,16 @@ wss.on('connection', (ws, ctx) => {
         device.pendingControlRequests.delete(id);
         for (const [actionId, pending] of device.pendingRemoteActions) {
           if (pending.requesterId === id) device.pendingRemoteActions.delete(actionId);
+        }
+        for (const [actionId, receipt] of device.pendingOfficeResultAcks || []) {
+          if (receipt.fromDeviceId === id) device.pendingOfficeResultAcks.delete(actionId);
+        }
+        for (const [requestId, receipt] of device.pendingWorkflowSync || []) {
+          if (receipt.fromDeviceId === id) device.pendingWorkflowSync.delete(requestId);
+        }
+        const requester = session.devices.get(id);
+        for (const [actionId, receipt] of requester?.pendingOfficeResultActions || []) {
+          if (receipt.targetDeviceId === deviceId) requester.pendingOfficeResultActions.delete(actionId);
         }
         send(id, JSON.stringify({
           type: 'control_result', targetDeviceId: deviceId, approved: false, expiresInMinutes: 0,
@@ -1752,18 +1773,27 @@ wss.on('connection', (ws, ctx) => {
     device.grants.clear();
     device.controlGrants.clear();
     device.pendingControlRequests.clear();
-    for (const [actionId, pending] of device.pendingRemoteActions) {
-      if (!['office_workflow', 'office_workflow_resume', 'browser_workflow'].includes(pending.actionKind)) device.pendingRemoteActions.delete(actionId);
-    }
+    device.pendingRemoteActions.clear();
+    device.pendingOfficeResultActions?.clear();
+    device.pendingOfficeResultAcks?.clear();
+    device.pendingWorkflowSync?.clear();
+    device.completedWorkflowSync?.clear();
     device.pendingDataShares.clear();
     for (const [id, peer] of session.devices) {
       if (id === deviceId) continue;
       peer.controlGrants.delete(deviceId);
       peer.pendingControlRequests.delete(deviceId);
       for (const [actionId, pending] of peer.pendingRemoteActions) {
-        if (pending.requesterId === deviceId && !['office_workflow', 'office_workflow_resume', 'browser_workflow'].includes(pending.actionKind)) {
-          peer.pendingRemoteActions.delete(actionId);
-        }
+        if (pending.requesterId === deviceId) peer.pendingRemoteActions.delete(actionId);
+      }
+      for (const [actionId, receipt] of peer.pendingOfficeResultAcks || []) {
+        if (receipt.fromDeviceId === deviceId) peer.pendingOfficeResultAcks.delete(actionId);
+      }
+      for (const [requestId, receipt] of peer.pendingWorkflowSync || []) {
+        if (receipt.fromDeviceId === deviceId) peer.pendingWorkflowSync.delete(requestId);
+      }
+      for (const [actionId, receipt] of device.pendingOfficeResultActions || []) {
+        if (receipt.targetDeviceId === id) device.pendingOfficeResultActions.delete(actionId);
       }
       peer.grants.delete(`${deviceId}:contacts`);
       peer.grants.delete(`${deviceId}:media`);
