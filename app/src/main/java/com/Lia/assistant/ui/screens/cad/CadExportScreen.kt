@@ -47,7 +47,7 @@ fun CadExportScreen(navController: NavController) {
     var objectScaleX by remember { mutableStateOf("1") }
     var objectScaleY by remember { mutableStateOf("1") }
     var objectScaleZ by remember { mutableStateOf("1") }
-    val undo = remember { mutableStateListOf<CadMesh>() }
+    val undo = remember { mutableStateListOf<CadScene>() }
     var pendingFormat by remember { mutableStateOf(CadExportFormat.OBJ) }
     var busy by remember { mutableStateOf(false) }
     var modelName by remember { mutableStateOf("My Model") }
@@ -81,6 +81,11 @@ fun CadExportScreen(navController: NavController) {
         objectScaleX = t.scaleX.toString(); objectScaleY = t.scaleY.toString(); objectScaleZ = t.scaleZ.toString()
     }
 
+    fun recordUndoSnapshot() {
+        undo.add(CadScene(modelName.ifBlank { "Scene" }, sceneObjects.toList(), selectedObjectId))
+        if (undo.size > 30) undo.removeAt(0)
+    }
+
     fun applyEdit(result: Result<CadMesh>) {
         result.onSuccess { next ->
             val selected = sceneObjects.firstOrNull { it.id == selectedObjectId }
@@ -92,8 +97,7 @@ fun CadExportScreen(navController: NavController) {
                 status = "A CAD scene can contain at most 256 objects."
                 return@onSuccess
             }
-            mesh?.let { undo.add(it) }
-            if (undo.size > 30) undo.removeAt(0)
+            recordUndoSnapshot()
             mesh = next
             if (selected == null || createNextAsNewObject) {
                 val id = nextObjectId()
@@ -115,13 +119,13 @@ fun CadExportScreen(navController: NavController) {
         }.onFailure { status = "CAD operation failed: ${it.localizedMessage ?: "Invalid dimensions"}" }
     }
 
-    fun selectObject(id: String) {
+    fun selectObject(id: String, clearUndo: Boolean = true) {
         val item = sceneObjects.firstOrNull { it.id == id } ?: return
         selectedObjectId = id
         mesh = item.mesh
         modelName = item.name
         syncObjectTransform(item)
-        undo.clear()
+        if (clearUndo) undo.clear()
         status = "Selected ${item.name}."
     }
 
@@ -130,15 +134,17 @@ fun CadExportScreen(navController: NavController) {
         val parent = selectedObjectId
         val id = nextObjectId()
         val item = CadSceneObject(id, "${current.name} Copy", current.copy(name = "${current.name} Copy"), parentId = parent)
+        recordUndoSnapshot()
         CadSceneEditor.addObject(CadScene("Scene", sceneObjects.toList(), selectedObjectId), item)
             .onSuccess { scene ->
                 sceneObjects.clear(); sceneObjects.addAll(scene.objects)
-                selectObject(id)
+                selectObject(id, clearUndo = false)
                 status = "Added child object ${item.name}."
             }.onFailure { status = it.message ?: "Could not add object." }
     }
 
     fun removeObject(id: String) {
+        recordUndoSnapshot()
         CadSceneEditor.removeSubtree(CadScene("Scene", sceneObjects.toList(), selectedObjectId), id)
             .onSuccess { scene ->
                 sceneObjects.clear(); sceneObjects.addAll(scene.objects)
@@ -211,9 +217,18 @@ fun CadExportScreen(navController: NavController) {
             scope.launch {
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
-                        val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                            ?: error("Could not open CAD scene.")
-                        require(raw.length <= 16 * 1024 * 1024) { "CAD scene exceeds 16 MiB." }
+                        val input = context.contentResolver.openInputStream(uri) ?: error("Could not open CAD scene.")
+                        val raw = input.bufferedReader(Charsets.UTF_8).use { reader ->
+                            val output = StringBuilder()
+                            val buffer = CharArray(16 * 1024)
+                            while (true) {
+                                val count = reader.read(buffer)
+                                if (count < 0) break
+                                require(output.length + count <= 16 * 1024 * 1024) { "CAD scene exceeds 16 MiB." }
+                                output.append(buffer, 0, count)
+                            }
+                            output.toString()
+                        }
                         CadSceneProjectCodec.decode(raw).getOrThrow()
                     }
                 }
@@ -316,8 +331,9 @@ fun CadExportScreen(navController: NavController) {
                         status = "A CAD scene can contain at most 256 objects."
                         return@onSuccess
                     }
-                    undo.clear(); mesh = it
-                    val id = "object${objectCounter++}"
+                    recordUndoSnapshot()
+                    mesh = it
+                    val id = nextObjectId()
                     val imported = CadSceneObject(id, it.name.ifBlank { "Imported Model" }, it)
                     sceneObjects.add(imported)
                     selectedObjectId = id
@@ -549,7 +565,20 @@ fun CadExportScreen(navController: NavController) {
                     listOf('X','Y','Z').forEach { axis ->
                         OutlinedButton(onClick = { mesh?.let { applyEdit(Cad3dExport.rotate(it, axis, a.toDoubleOrNull() ?: Double.NaN)) } }, enabled = mesh != null && !busy) { Text("Rotate $axis") }
                     }
-                    OutlinedButton(onClick = { if (undo.isNotEmpty()) { mesh = undo.removeAt(undo.lastIndex); status = "Last CAD operation undone." } }, enabled = undo.isNotEmpty() && !busy) { Text("Undo") }
+                    OutlinedButton(onClick = {
+                        if (undo.isNotEmpty()) {
+                            val previous = undo.removeAt(undo.lastIndex)
+                            sceneObjects.clear()
+                            sceneObjects.addAll(previous.objects)
+                            selectedObjectId = previous.selectedObjectId
+                            mesh = selectedObjectId?.let { id -> previous.objects.firstOrNull { it.id == id }?.mesh }
+                            modelName = previous.name
+                            selectedObjectId?.let { id ->
+                                previous.objects.firstOrNull { it.id == id }?.let(::syncObjectTransform)
+                            }
+                            status = "Last CAD operation undone."
+                        }
+                    }, enabled = undo.isNotEmpty() && !busy) { Text("Undo") }
                 }
             }
         }
