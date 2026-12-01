@@ -289,7 +289,13 @@ class GitHubVercelOperator:
         method, provider = route
         if not approved:
             return self.approvals.execute_once(approval_id, approved=False, adapter=lambda *_: None)
-        token = ProviderCredentialStore.get(provider)
+        try:
+            token = ProviderCredentialStore.get(provider)
+        except Exception:
+            # The route has already been consumed; invalidate the paired payload
+            # approval too, so a failed credential lookup cannot leave an orphan.
+            self.approvals.discard(approval_id)
+            raise
 
         def dispatch(action: str, target: str, payload: dict[str, Any]):
             if provider == "github":
