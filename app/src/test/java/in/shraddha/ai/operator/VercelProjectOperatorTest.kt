@@ -23,7 +23,7 @@ class VercelProjectOperatorTest {
         }.exceptionOrNull()
 
         assertTrue(error is IllegalArgumentException)
-        assertTrue(error?.message?.contains("अंतिम अनुमति") == true)
+        assertTrue(error?.message?.contains("Production deployment requires separate approval.") == true)
     }
 
     @Test
@@ -42,7 +42,7 @@ class VercelProjectOperatorTest {
         }.exceptionOrNull()
 
         assertTrue(error is IllegalArgumentException)
-        assertTrue(error?.message?.contains("numeric repository ID") == true)
+        assertTrue(error?.message?.contains("must be numeric.") == true)
     }
 
     @Test
@@ -61,6 +61,6 @@ class VercelProjectOperatorTest {
         }.exceptionOrNull()
 
         assertTrue(error is IllegalArgumentException)
-        assertTrue(error?.message?.contains("स्पष्ट user approval") == true)
+        assertTrue(error?.message?.contains("explicit user approval.") == true)
     }
 }
