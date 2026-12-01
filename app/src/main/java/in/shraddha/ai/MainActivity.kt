@@ -3022,6 +3022,31 @@ class MainActivity : AppCompatActivity() {
                     status.text = if (msg.optBoolean("accepted")) "Task " + msg.optString("taskId") + " accepted by " + msg.optString("fromDeviceName", "paired device") + "."
                     else "Task offer was not accepted: " + msg.optString("note", "No reason supplied")
                 }
+            } else if (msg.optString("type") == "translation_response" &&
+                DeviceLinkManager.consumePcTranslationResponse(
+                    msg.optString("fromDeviceId"), msg.optString("requestId"),
+                    msg.optString("sourceLanguage"), msg.optString("targetLanguage"),
+                    msg.optBoolean("ok", false), msg.optString("translation"), msg.optString("error")
+                )) {
+                val ok = msg.optBoolean("ok", false)
+                val translated = msg.optString("translation").take(20000)
+                val error = msg.optString("error").take(500)
+                runOnUiThread {
+                    android.app.AlertDialog.Builder(this@MainActivity)
+                        .setTitle(if (ok) "Offline translation received" else "Offline translation unavailable")
+                        .setMessage(if (ok && translated.isNotBlank()) translated else error.ifBlank { "Windows PC ने translation पूरी नहीं की।" })
+                        .setPositiveButton("Close", null)
+                        .setNeutralButton(if (ok) "Copy" else "OK") { _, _ ->
+                            if (ok && translated.isNotBlank()) {
+                                val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Shraddha AI translation", translated))
+                                Toast.makeText(this@MainActivity, "Translation copied.", Toast.LENGTH_SHORT).show()
+                            }
+                        }.show()
+                    status.text = if (ok) "Windows offline translation received." else "Windows offline translation failed: $error"
+                }
+            } else if (msg.optString("type") == "translation_response") {
+                status.text = "Unsolicited, expired, or malformed Windows translation response rejected."
             } else if (msg.optString("type") == "data_share_request") {
                 handleIncomingShareRequest(msg)
             } else if (msg.optString("type") == "data_share_result") {
