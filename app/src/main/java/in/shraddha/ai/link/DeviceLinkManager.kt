@@ -559,6 +559,7 @@ object DeviceLinkManager {
         userConfirmed: Boolean,
         confirmedPlatform: String,
         confirmedText: String,
+        firebaseIdToken: String,
         onCall: ((Call) -> Unit)? = null,
         done: (Result<String>) -> Unit
     ): Call? {
@@ -582,9 +583,16 @@ object DeviceLinkManager {
             done(Result.failure(IllegalArgumentException("Unsupported platform or post length (limit: ${if (limit == 0) 0 else limit} characters)")))
             return null
         }
+        if (firebaseIdToken.isBlank() || firebaseIdToken.length > 8192) {
+            done(Result.failure(IllegalStateException("Sign in to the authorized Firebase owner account before social publishing.")))
+            return null
+        }
         val body = JSONObject().put("platform", normalizedPlatform).put("text", exactText)
             .put("preview", exactText).put("confirmed", true)
-        return postAuthenticated(baseUrl, "/api/social/publish", gatewayToken, body, done, onCall)
+        return postAuthenticated(
+            baseUrl, "/api/social/publish", gatewayToken, body, done, onCall,
+            extraHeaders = mapOf("X-Firebase-ID-Token" to firebaseIdToken)
+        )
     }
 
     fun providerStatus(baseUrl: String, gatewayToken: String, done: (Result<String>) -> Unit) {
@@ -628,7 +636,8 @@ object DeviceLinkManager {
         gatewayToken: String,
         body: JSONObject,
         done: (Result<String>) -> Unit,
-        onCall: ((Call) -> Unit)? = null
+        onCall: ((Call) -> Unit)? = null,
+        extraHeaders: Map<String, String> = emptyMap()
     ): Call? {
         if (!onlineAiAllowed()) {
             done(Result.failure(IllegalStateException("Online AI permission is off. Cloud request was blocked.")))
@@ -639,6 +648,11 @@ object DeviceLinkManager {
         val builder = Request.Builder().url("$safeBaseUrl$path")
             .post(body.toString().toRequestBody("application/json".toMediaType()))
         if (gatewayToken.isNotBlank()) builder.header("Authorization", "Bearer $gatewayToken")
+        extraHeaders.forEach { (name, value) ->
+            if (name.matches(Regex("[A-Za-z0-9-]{1,64}")) && value.length <= 8192) {
+                builder.header(name, value)
+            }
+        }
         val call = requestClient.newCall(builder.build())
         enqueueOnlineAiCall(call, done, onCall) { response, raw ->
             if (!response.isSuccessful) Result.failure(IllegalStateException(runCatching {
