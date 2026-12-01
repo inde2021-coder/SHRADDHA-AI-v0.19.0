@@ -10,6 +10,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import org.json.JSONArray
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -65,9 +66,17 @@ object VoiceGatewaySettings {
         .callTimeout(25, TimeUnit.SECONDS)
         .build()
 
-    private fun keyForEncryption(): SecretKey {
+    internal fun requireFreshKeyAllowed(hasCiphertext: Boolean, hasIv: Boolean) {
+        require(!hasCiphertext && !hasIv) {
+            "Voice Gateway encryption key is missing; refusing to replace existing encrypted settings."
+        }
+    }
+
+    private fun keyForEncryption(context: Context): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        requireFreshKeyAllowed(prefs.contains(PAYLOAD), prefs.contains(IV))
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         generator.init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -76,11 +85,11 @@ object VoiceGatewaySettings {
         return generator.generateKey()
     }
 
-    private fun encrypt(value: String): Pair<String, String> {
+    private fun encrypt(context: Context, value: String): Pair<String, String> {
         val clear = value.toByteArray(Charsets.UTF_8)
         try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, keyForEncryption())
+            cipher.init(Cipher.ENCRYPT_MODE, keyForEncryption(context))
             val encrypted = cipher.doFinal(clear)
             val iv = cipher.iv
             try {
@@ -146,7 +155,7 @@ object VoiceGatewaySettings {
         require(uri.host != null && uri.userInfo == null && uri.query == null && uri.fragment == null) { "Backend URL must be a base HTTPS URL without credentials, query or fragment" }
         val secret = gatewayToken.trim()
         require(secret.length in 16..512) { "Gateway token must contain 16-512 characters" }
-        val (payload, iv) = encrypt(JSONObject().put("baseUrl", url).put("gatewayToken", secret).toString())
+        val (payload, iv) = encrypt(context, JSONObject().put("baseUrl", url).put("gatewayToken", secret).toString())
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(PAYLOAD, payload).putString(IV, iv).commit()) {
             "Could not persist the encrypted Voice Gateway settings."
@@ -172,7 +181,7 @@ object VoiceGatewaySettings {
         val healthRequest = Request.Builder().url("$base/health").get().build()
         `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(healthRequest)) { activeCall -> activeCall.execute().use { response ->
             if (!response.isSuccessful) throw IllegalStateException("Backend health check failed (HTTP ${response.code}). Check the URL and deployment.")
-            val health = JSONObject(response.body?.string().orEmpty())
+            val health = JSONObject(BoundedHttpResponse.read(response.body))
             if (!health.optBoolean("ok")) throw IllegalStateException("Backend responded, but its health status is not OK.")
         }
         }
@@ -180,7 +189,7 @@ object VoiceGatewaySettings {
             .header("Authorization", "Bearer ${config.gatewayToken}").get().build()
         `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
         `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(providerRequest)) { activeCall -> activeCall.execute().use { response ->
-            val raw = response.body?.string().orEmpty()
+            val raw = BoundedHttpResponse.read(response.body)
             if (!response.isSuccessful) {
                 val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
                 val reason = when (response.code) {
@@ -220,7 +229,7 @@ object VoiceGatewaySettings {
             .get().build()
         `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
         `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(request)) { activeCall -> activeCall.execute().use { response ->
-            val raw = response.body?.string().orEmpty()
+            val raw = BoundedHttpResponse.read(response.body)
             if (!response.isSuccessful) {
                 val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
                 throw GatewayRequestException(response.code, message.ifBlank { "Cloud provider status failed (HTTP " + response.code + ")." })
@@ -285,7 +294,7 @@ object VoiceGatewaySettings {
             .post(body).build()
         `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
         `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(request)) { activeCall -> activeCall.execute().use { response ->
-            val raw = response.body?.string().orEmpty()
+            val raw = BoundedHttpResponse.read(response.body)
             if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(context)) {
                 throw IllegalStateException("Online AI consent was revoked while the cloud request was running. The response was discarded.")
             }
@@ -334,7 +343,7 @@ object VoiceGatewaySettings {
             .post(body).build()
         `in`.shraddha.ai.future.OnlineAiConsent.requireAllowed(context)
         `in`.shraddha.ai.future.OnlineAiRequestRegistry.execute(context, http.newCall(request)) { activeCall -> activeCall.execute().use { response ->
-            val raw = response.body?.string().orEmpty()
+            val raw = BoundedHttpResponse.read(response.body)
             if (!response.isSuccessful) {
                 val message = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
                 throw IllegalStateException(message.ifBlank { "Gemini Live token request failed (HTTP ${response.code})" })
