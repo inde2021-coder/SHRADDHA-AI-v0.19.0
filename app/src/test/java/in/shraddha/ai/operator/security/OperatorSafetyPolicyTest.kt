@@ -122,4 +122,21 @@ class OperatorSafetyPolicyTest {
         }
     }
 
+    @Test fun oneToOneSendGateRejectsMultipleRecipientsInEnglishHindiAndMarathi() {
+        listOf("Rahul and Sita", "Rahul, Sita", "सर्वांना", "राम और सीता", "सर्वांना टीम").forEach { recipient ->
+            assertEquals(recipient, OperatorSafetyPolicy.Risk.CONFIRM,
+                OperatorSafetyPolicy.assess(
+                    "CLICK_TEXT", "Send", "", "Hello",
+                    explicitlyAuthorizedByUser = true, requiredContextText = recipient
+                ).risk)
+        }
+    }
+
+    @Test fun retainsMarathiExternalSideEffectGates() {
+        listOf("पाठवा", "पुष्टी करा", "भरणा", "खरेदी", "सामायिक करा").forEach { action ->
+            assertEquals(action, OperatorSafetyPolicy.Risk.CONFIRM,
+                OperatorSafetyPolicy.assess("CLICK_TEXT", action, "", "Done").risk)
+        }
+    }
+
 }
