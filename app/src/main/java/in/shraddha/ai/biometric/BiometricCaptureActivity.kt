@@ -134,9 +134,7 @@ class BiometricCaptureActivity : AppCompatActivity() {
         setContentView(LinearLayout(this).apply { setPadding(24, 32, 24, 32); setBackgroundColor(Color.rgb(7, 11, 20)); addView(message) })
         modelLoadThread = Thread({
             try {
-                BiometricModelInstaller.ensureInstalled(applicationContext)
-                val modelDirectory = File(filesDir, "biometric-models")
-                val model = File(modelDirectory, if (kind == "face") "sface.onnx" else "ecapa-any-length.onnx")
+                val model = BiometricModelInstaller.ensureInstalled(applicationContext, kind)
                 check(model.isFile) { "Verified biometric model is not available in private storage." }
                 if (kind == "face") engine.loadFaceModel(model.absolutePath) else engine.loadSpeakerModel(model.absolutePath)
                 runOnUiThread { if (!isFinishing) { if (kind == "speaker") buildSpeakerScreen(mode, id, name, threshold) else buildFaceScreen(mode, id, name, threshold) } }
