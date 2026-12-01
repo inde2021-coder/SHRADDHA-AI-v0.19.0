@@ -116,6 +116,7 @@ def _read_xlsx(source: Path) -> dict[str, Any]:
     )
     sheets = []
     total_cells = 0
+    sheet_names = list(workbook.sheetnames)
     try:
         for worksheet in workbook.worksheets[:MAX_XLSX_SHEETS]:
             rows = []
@@ -133,7 +134,8 @@ def _read_xlsx(source: Path) -> dict[str, Any]:
                 "sheet": worksheet.title,
                 "rows": rows,
                 "rows_returned": len(rows),
-                "truncated": worksheet.max_row > MAX_XLSX_ROWS or worksheet.max_column > MAX_XLSX_COLUMNS,
+                "truncated": (worksheet.max_row or 0) > MAX_XLSX_ROWS or
+                             (worksheet.max_column or 0) > MAX_XLSX_COLUMNS,
             })
             if total_cells >= 40_000:
                 break
@@ -141,7 +143,7 @@ def _read_xlsx(source: Path) -> dict[str, Any]:
         workbook.close()
     return {
         "sheets": sheets,
-        "sheet_count": len(workbook.sheetnames),
-        "truncated": len(workbook.sheetnames) > MAX_XLSX_SHEETS or total_cells >= 40_000,
+        "sheet_count": len(sheet_names),
+        "truncated": len(sheet_names) > MAX_XLSX_SHEETS or total_cells >= 40_000,
         "formula_policy": "Formulas are returned as formula text; they are not recalculated.",
     }

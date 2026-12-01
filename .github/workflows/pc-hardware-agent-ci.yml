@@ -10,6 +10,10 @@ on:
       - integration/shraddha-complete-coding-final
       - integration/shraddha-complete-coding-v2
       - integration/shraddha-complete-coding-final
+      - feat/android-voice-windows-file-workflows
+      - fix/atomic-no-overwrite-document-creation
+      - feat/website-approval-windows-file-workflows
+      - feat/universal-public-website-reader
     paths:
       - "pc_companion/**"
       - "tests/test_pawari_dataset_validator.py"
@@ -28,6 +32,8 @@ on:
       - feature/akkps-universal-browser-operator
       - integration/shraddha-complete-coding-v2
       - feat/android-voice-windows-file-workflows
+      - feat/general-read-only-browser-reader
+      - feat/natural-browser-runner-commands
     paths:
       - "pc_companion/**"
       - "tests/test_pawari_dataset_validator.py"
@@ -46,7 +52,7 @@ permissions:
 
 concurrency:
   group: pc-hardware-agent-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   windows-hardware-agent:

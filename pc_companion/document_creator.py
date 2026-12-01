@@ -1,8 +1,11 @@
 """Create new PDF, DOCX and XLSX files from explicit structured content."""
 from __future__ import annotations
 
+import os
+import tempfile
+from io import BytesIO
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 
 def create_document(path: str | Path, document: dict[str, Any]) -> dict[str, Any]:
@@ -12,19 +15,46 @@ def create_document(path: str | Path, document: dict[str, Any]) -> dict[str, Any
     if not isinstance(document, dict):
         raise ValueError("Document content must be a JSON object.")
     fmt = target.suffix.casefold()
-    target.parent.mkdir(parents=True, exist_ok=True)
-    if fmt == ".docx":
-        _create_docx(target, document)
-    elif fmt == ".pdf":
-        _create_pdf(target, document)
-    elif fmt == ".xlsx":
-        _create_xlsx(target, document)
-    else:
+    if fmt not in {".docx", ".pdf", ".xlsx"}:
         raise ValueError("Document creation supports .pdf, .docx and .xlsx only.")
-    return {"created": True, "path": str(target), "format": fmt.lstrip(".").upper(), "size_bytes": target.stat().st_size}
+    target.parent.mkdir(parents=True, exist_ok=True)
+    output = BytesIO()
+    if fmt == ".docx":
+        _create_docx(output, document)
+    elif fmt == ".pdf":
+        _create_pdf(output, document)
+    elif fmt == ".xlsx":
+        _create_xlsx(output, document)
+    payload = output.getvalue()
+
+    # Build the complete file beside the destination, then publish it with an
+    # atomic no-replace hard link. The final name is never visible while bytes
+    # are still being written, and a concurrent destination always wins.
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=target.parent,
+            prefix=f".{target.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as stream:
+            temporary_path = Path(stream.name)
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.link(temporary_path, target)
+    finally:
+        if temporary_path is not None:
+            try:
+                temporary_path.unlink()
+            except FileNotFoundError:
+                pass
+
+    return {"created": True, "path": str(target), "format": fmt.lstrip(".").upper(), "size_bytes": len(payload)}
 
 
-def _create_docx(target: Path, data: dict[str, Any]) -> None:
+def _create_docx(output: BinaryIO, data: dict[str, Any]) -> None:
     try:
         from docx import Document
     except ImportError as exc:
@@ -51,10 +81,10 @@ def _create_docx(target: Path, data: dict[str, Any]) -> None:
                 cells = table.add_row().cells
                 for index, value in enumerate(row[:width]):
                     cells[index].text = str(value)[:2000]
-    doc.save(str(target))
+    doc.save(output)
 
 
-def _create_pdf(target: Path, data: dict[str, Any]) -> None:
+def _create_pdf(output: BinaryIO, data: dict[str, Any]) -> None:
     try:
         from reportlab.lib.pagesizes import A4
         from reportlab.lib.styles import getSampleStyleSheet
@@ -72,10 +102,10 @@ def _create_pdf(target: Path, data: dict[str, Any]) -> None:
         value = item.get("text", "") if isinstance(item, dict) else item
         story.append(Paragraph(escape(str(value)[:8000]).replace("\n", "<br/>"), styles["BodyText"]))
         story.append(Spacer(1, 6))
-    SimpleDocTemplate(str(target), pagesize=A4, title=title[:200]).build(story)
+    SimpleDocTemplate(output, pagesize=A4, title=title[:200]).build(story)
 
 
-def _create_xlsx(target: Path, data: dict[str, Any]) -> None:
+def _create_xlsx(output: BinaryIO, data: dict[str, Any]) -> None:
     try:
         from openpyxl import Workbook
     except ImportError as exc:
@@ -92,4 +122,4 @@ def _create_xlsx(target: Path, data: dict[str, Any]) -> None:
         for row in sheet_data.get("rows", [])[:1000]:
             if isinstance(row, list):
                 sheet.append([str(value)[:8000] if value is not None else None for value in row[:100]])
-    workbook.save(str(target))
+    workbook.save(output)
