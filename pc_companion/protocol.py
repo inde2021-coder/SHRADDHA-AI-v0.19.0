@@ -212,7 +212,7 @@ def validate_remote_action(action):
         path = action.get("path", "")
         if not isinstance(path, str) or not path.strip() or len(path) > 260:
             return None
-        normalized = path.strip().replace("\\\\", "/")
+        normalized = path.strip().replace("\\", "/")
         if normalized.startswith("/") or re.match(r"^[A-Za-z]:", normalized):
             return None
         parts = normalized.split("/")
