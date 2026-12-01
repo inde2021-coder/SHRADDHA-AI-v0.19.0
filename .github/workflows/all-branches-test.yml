@@ -89,19 +89,19 @@ jobs:
 
   windows-python:
     needs: discover
-    name: Windows Python tests \${{ matrix.branch }}
+    name: Windows Python tests ${{ matrix.branch }}
     runs-on: windows-latest
     timeout-minutes: 50
     strategy:
       fail-fast: false
       max-parallel: 5
       matrix:
-        branch: \${{ fromJson(needs.discover.outputs.branches) }}
+        branch: ${{ fromJson(needs.discover.outputs.branches) }}
     steps:
       - name: Checkout branch under test
         uses: actions/checkout@v6
         with:
-          ref: \${{ matrix.branch }}
+          ref: ${{ matrix.branch }}
           fetch-depth: 1
 
       - name: Set up Python
