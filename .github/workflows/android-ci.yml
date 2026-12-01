@@ -94,6 +94,7 @@ jobs:
             validation:
               - '.github/workflows/android-ci.yml'
               - 'app/src/androidTest/**'
+              - 'app/src/main/java/in/shraddha/ai/brain/LocalKnowledgeDocumentStore.kt'
 
   android:
     needs: changes
