@@ -267,11 +267,15 @@ object DeviceLinkManager {
                             }
                             when (kind) {
                                 "remote_action" -> {
-                                    if (payload.optString("kind").isNotBlank() &&
-                                        remoteActionReplayGuard.claim(peerId, actionId)) {
+                                    // Persist the replay receipt against the verified E2E key epoch
+                                    // before dispatch; fail closed if app context or durable storage is unavailable.
+                                    val replayClaimed = appContext?.let { context ->
+                                        remoteActionReplayGuard.claimPersisted(context, peerId, actionId, state.fingerprint)
+                                    } == true
+                                    if (payload.optString("kind").isNotBlank() && replayClaimed) {
                                         onRemoteActionWithId?.invoke(peerId, actionId, payload)
                                     } else {
-                                        onStatus?.invoke("Duplicate or invalid remote action blocked.")
+                                        onStatus?.invoke("Duplicate, invalid, or unpersistable remote action blocked.")
                                     }
                                 }
                                 "remote_action_result" -> {
