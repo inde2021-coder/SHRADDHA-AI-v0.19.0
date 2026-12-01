@@ -899,6 +899,26 @@ test('Office workflow results remain correlated until Android receipt acknowledg
     }, 300);
     memberSocket.send(JSON.stringify(resultEnvelope));
     await assert.rejects(rejectedReplay, /Timed out waiting/);
+
+    // Revoking the controller's lease invalidates all outstanding workflow receipts.
+    const revokeActionId = 'office_revoke_action_12345';
+    const revokeActionPromise = waitType(memberSocket, 'e2e_message');
+    ownerSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: member.deviceId, messageKind: 'remote_action',
+      actionId: revokeActionId, actionKind: 'office_workflow', nonce, ciphertext
+    }));
+    await revokeActionPromise;
+    const revokeNotice = waitType(ownerSocket, 'control_result');
+    memberSocket.send(JSON.stringify({ type: 'control_revoke', requesterDeviceId: owner.deviceId }));
+    await revokeNotice;
+    const blockedAfterRevoke = nextWsMessage(ownerSocket, data => {
+      try { return JSON.parse(data.toString()).type === 'e2e_message'; } catch { return false; }
+    }, 300);
+    memberSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: owner.deviceId, messageKind: 'remote_action_result',
+      actionId: revokeActionId, actionKind: 'office_workflow', nonce, ciphertext
+    }));
+    await assert.rejects(blockedAfterRevoke, /Timed out waiting/);
   } finally {
     const closes = [ownerSocket, memberSocket].map(socket => socket.readyState === WebSocket.CLOSED ? Promise.resolve() : new Promise(resolve => { socket.once('close', resolve); socket.close(); }));
     await Promise.all(closes);
