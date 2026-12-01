@@ -46,7 +46,7 @@ class IndicConformerDeviceSmokeTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val code = language.code
-        val args = instrumentation.arguments
+        val args = InstrumentationRegistry.getArguments()
         val fixturePath = args.getString("shraddha_asr_${code}_pcm_f32")
         val expectedPhrase = args.getString("shraddha_asr_${code}_expected")
         assumeTrue(

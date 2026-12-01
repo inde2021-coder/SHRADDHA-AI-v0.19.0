@@ -46,7 +46,7 @@ object ChildLearningPolicy {
             else -> Step.RETRY
         }
         val words = when (band) {
-            AgeBand.TODDLER_2_TO_4 -> 5
+            AgeBand.TODDLER_2_TO_4 -> 8
             AgeBand.PRESCHOOL_3_TO_5 -> 8
             AgeBand.EARLY_PRIMARY_6_TO_8 -> 14
             AgeBand.PRIMARY_9_TO_10 -> 22

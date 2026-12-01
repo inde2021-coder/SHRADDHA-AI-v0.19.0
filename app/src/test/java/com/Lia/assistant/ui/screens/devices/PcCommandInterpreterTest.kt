@@ -115,4 +115,88 @@ class PcCommandInterpreterTest {
         assertEquals("profile", PcCommandInterpreter.parse("open AKKPS Profile").getOrThrow().getString("module"))
         assertEquals("data sync", PcCommandInterpreter.parse("open AKKPS Data Sync").getOrThrow().getString("module"))
     }
+
+    @Test fun parsesOfficeWorkflowAndPreservesPlanJson() {
+        val plan = """[{"op":"docx_create","destination":"Documents/report.docx","title":"Report","paragraphs":["Summary"]}]"""
+        val parsed = PcCommandInterpreter.parse("office workflow $plan").getOrThrow()
+        assertEquals("office_workflow", parsed.getString("kind"))
+        assertEquals(plan, parsed.getString("plan_json"))
+    }
+
+    @Test fun rejectsInvalidOfficeWorkflowOperationsAndCredentialFields() {
+        assertFalse(PcCommandInterpreter.parse("office workflow [{\"op\":\"run_shell\"}]").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("office workflow [{\"op\":\"docx_create\",\"token\":\"secret\"}]").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("office workflow [{\"op\":\"xlsx_create\",\"metadata\":{\"api_key\":\"secret\"}}]").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("office workflow []").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("office workflow {bad json}").isSuccess)
+    }
+
+    @Test fun parsesGitHubAndVercelWebsiteRequestsWithoutCredentials() {
+        val github = PcCommandInterpreter.parse(
+            """website request {"provider":"github","action":"create_issue","repo":"owner/repo","payload":{"title":"Bug","body":"Details"}}"""
+        ).getOrThrow()
+        assertEquals("website_operator", github.getString("kind"))
+        assertTrue(github.getString("request_json").contains("\"create_issue\""))
+
+        val vercel = PcCommandInterpreter.parse(
+            """website request {"provider":"vercel","action":"deploy","project_id":"prj_123","repo_id":"12345","ref":"main","target":"preview"}"""
+        ).getOrThrow()
+        assertEquals("website_operator", vercel.getString("kind"))
+        assertTrue(vercel.getString("request_json").contains("\"preview\""))
+    }
+
+    @Test fun rejectsUnsupportedWebsiteProvidersAndEmbeddedSecrets() {
+        assertFalse(PcCommandInterpreter.parse(
+            """website request {"provider":"instagram","action":"like"}"""
+        ).isSuccess)
+        assertFalse(PcCommandInterpreter.parse(
+            """website request {"provider":"github","action":"create_issue","repo":"owner/repo","token":"do-not-send"}"""
+        ).isSuccess)
+        assertFalse(PcCommandInterpreter.parse(
+            """website request {"provider":"vercel","action":"deploy","project_id":"p","repo_id":"123","ref":"main","api_key":"hidden"}"""
+        ).isSuccess)
+    }
+
+
+    @Test fun parsesAndValidatesMultiSiteBrowserWorkflowPlans() {
+        val plan = """{"hosts":["example.com","docs.example.org"],"steps":[{"op":"navigate","url":"https://example.com/start"},{"op":"wait_for","text":"Results loaded","timeout_ms":5000},{"op":"select","label":"Category","option":"Reports"},{"op":"extract_link","text":"Open documentation"},{"op":"navigate","url":"@step:4"},{"op":"inspect"},{"op":"fill","label":"Search query","value":"reviewed text"},{"op":"click","text":"Search"}]}"""
+        val parsed = PcCommandInterpreter.parse("browser workflow $plan").getOrThrow()
+        assertEquals("browser_workflow", parsed.getString("kind"))
+        assertEquals(2, org.json.JSONObject(parsed.getString("request_json")).getJSONArray("hosts").length())
+        assertEquals(8, org.json.JSONObject(parsed.getString("request_json")).getJSONArray("steps").length())
+    }
+
+    @Test fun rejectsUnsafeMultiSiteBrowserWorkflowPlans() {
+        val invalid = listOf(
+            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"http://example.com"}]}""",
+            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://evil.example"}]}""",
+            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://user:pass@example.com"}]}""",
+            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://example.com"},{"op":"fill","label":"Password","value":"secret"}]}""",
+            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://example.com"},{"op":"fill","label":"Query","value":"@step:3"},{"op":"extract","label":"Reference"}]}""",
+            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://example.com"},{"op":"script","code":"alert(1)"}]}""",
+            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://example.com","headers":{"Authorization":"x"}}]}""",
+            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://example.com"},{"op":"extract","label":"OTP"}]}""",
+            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://example.com"},{"op":"fill","label":"Search","value":"OTP: 123456"}]}""",
+            """{"hosts":["example.com"],"steps":[{"op":"navigate","url":"https://example.com"},{"op":"fill","label":"Search","value":"123456789012"}]}"""
+        )
+        invalid.forEach { assertFalse(PcCommandInterpreter.parse("browser workflow $it").isSuccess) }
+        assertFalse(PcCommandInterpreter.parse("browser workflow {bad json}").isSuccess)
+    }
+
+    @Test fun parsesOfficeRecoveryListVoiceCommandsWithoutRecoveryId() {
+        val english = PcCommandInterpreter.parse("show recoverable office workflows").getOrThrow()
+        assertEquals("office_workflow_recoveries", english.getString("kind"))
+        val hindi = PcCommandInterpreter.parse("ऑफिस रिकवरी सूची खोलो").getOrThrow()
+        assertEquals("office_workflow_recoveries", hindi.getString("kind"))
+        assertFalse(english.has("recovery_id"))
+    }
+
+    @Test fun parsesOnlyExactOfficeRecoveryIds() {
+        val id = "a".repeat(64)
+        val action = PcCommandInterpreter.parse("office workflow resume $id").getOrThrow()
+        assertEquals("office_workflow_resume", action.getString("kind"))
+        assertEquals(id, action.getString("recovery_id"))
+        assertTrue(PcCommandInterpreter.parse("office workflow resume short-id").isFailure)
+        assertFalse(PcCommandInterpreter.parse("office workflow resume ${"A".repeat(64)}").isSuccess)
+    }
 }
