@@ -18,6 +18,8 @@ class DocumentCreatorAtomicWriteTests(unittest.TestCase):
                 result = create_document(target, {"title": "Report"})
 
             self.assertTrue(result["created"])
+            self.assertEqual(result["path"], str(target))
+            self.assertEqual(result["format"], "PDF")
             self.assertEqual(target.read_bytes(), b"%PDF-test-payload")
             self.assertEqual(result["size_bytes"], len(b"%PDF-test-payload"))
 
