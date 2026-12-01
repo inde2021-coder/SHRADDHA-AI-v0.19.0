@@ -43,7 +43,7 @@ class AppTrainingActivity : Activity() {
         workflow = field("वर्कफ़्लो नाम (जैसे नया ग्राहक जोड़ना)"); root.addView(workflow)
         action = spinner(listOf("CLICK", "TYPE", "SELECT_FILE", "BACK", "SCROLL")); root.addView(action)
         inputKey = field("TYPE के लिए Variable key / value (जैसे customer_name)"); root.addView(inputKey)
-        expected = field("वैकल्पिक: चरण के बाद दिखने वाला अपेक्षित टेक्स्ट"); root.addView(expected)
+        expected = field("आवश्यक: चरण के बाद स्क्रीन पर दिखने वाला सटीक टेक्स्ट"); root.addView(expected)
         root.addView(button("वर्तमान लक्ष्य के लिए Workflow Step जोड़ें") { addStep() })
         root.addView(button("पूरा Workflow इस ऐप में सहेजें") { saveWorkflow() })
         root.addView(button("सहेजे गए ऐप प्रोफ़ाइल देखें") { showProfiles() })
@@ -77,6 +77,8 @@ class AppTrainingActivity : Activity() {
         val type = action.selectedItem.toString(); val label = target.text.toString().trim()
         val key = inputKey.text.toString().trim()
         val expectedText = expected.text.toString().trim()
+        if (expectedText.isBlank()) return report("हर Workflow Step के बाद स्क्रीन पर दिखने वाला exact verification text आवश्यक है। इससे Shraddha कार्रवाई का परिणाम जाँच सकेगी।")
+        if (expectedText.length > 300) return report("Verification text अधिकतम 300 अक्षरों का रखें।")
         if (type in listOf("CLICK", "TYPE") && label.isBlank()) return report("पहले target label लिखें और उसे anchor के रूप में सहेजें।")
         if (type == "SELECT_FILE" && key.isBlank()) return report("फ़ाइल का सटीक नाम/variable key दें, जैसे Rahul.jpg।")
         if (type == "TYPE" && key.isBlank()) return report("TYPE चरण के लिए variable key आवश्यक है; वास्तविक संवेदनशील डेटा सेव न करें।")
@@ -91,6 +93,9 @@ class AppTrainingActivity : Activity() {
         val snapshot = ShraddhaAccessibilityService.captureVisibleScreen() ?: return report("पहले प्रशिक्षित ऐप खोलें।")
         currentPackage = snapshot.packageName
         val name = workflow.text.toString().trim(); if (name.isBlank() || pending.isEmpty()) return report("Workflow नाम और कम से कम एक step आवश्यक है।")
+        if (pending.any { it.expectedText.isBlank() || it.expectedText.length > 300 }) {
+            return report("Workflow save नहीं हुआ: हर चरण के लिए 1–300 अक्षरों का स्पष्ट screen verification text आवश्यक है।")
+        }
         val ok = runCatching { store.saveWorkflow(currentPackage, appLabel.text.toString().ifBlank { currentPackage }, name, pending.toList()); true }.getOrDefault(false)
         if (ok) { val count = pending.size; pending.clear(); report("'$name' सेव हुआ। $count चरण।\nअब रन करते समय हर स्क्रीन पर लक्ष्य दोबारा खोजा जाएगा।") } else report("Workflow सेव नहीं हुआ।")
     }
