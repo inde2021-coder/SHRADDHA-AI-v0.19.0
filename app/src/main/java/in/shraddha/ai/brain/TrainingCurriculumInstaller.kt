@@ -96,6 +96,7 @@ object TrainingCurriculumInstaller {
      */
     @Synchronized
     fun install(context: Context): Result<InstallReport> = runCatching {
+        if (checkedThisProcess) return@runCatching InstallReport(0, 0, catalog.size, catalog.size)
         val app = context.applicationContext
         val store = LocalKnowledgeDocumentStore(app)
         val existing = store.listDocuments().getOrThrow().associateBy { it.id }
@@ -125,8 +126,11 @@ object TrainingCurriculumInstaller {
             )
         }
         val report = store.importBundledCurriculumBatch(bundledDocuments).getOrThrow()
+        checkedThisProcess = true
         InstallReport(report.installed, report.updated, report.unchanged, catalog.size)
     }
+
+    @Volatile private var checkedThisProcess = false
 
     private const val MAX_PACK_CHARS = 100_000
 }
