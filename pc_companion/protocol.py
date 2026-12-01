@@ -11,14 +11,19 @@ _ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open
 _ALLOWED_CHORDS = {"enter", "escape", "tab", "ctrl+c", "ctrl+f", "ctrl+l", "ctrl+z", "alt+tab", "alt+left", "alt+right", "ctrl+s", "ctrl+a", "ctrl+v", "ctrl+x", "shift+tab"}
 _DEVICE_ID = re.compile(r"^[a-f0-9]{24}$")
 _SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
-_SECRET_TEXT = re.compile(r"(?i)(?:\b(?:password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|security code|verification code|captcha|secret key|recovery phrase)\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी)")
-
-_SECRET_COMPACT = re.compile(
-    r"(?i)(?:password|passcode|onetimepassword|onetimecode|otp|"
-    r"verificationcode|securitycode|secretkey|recoveryphrase|"
-    r"recoverycode|captcha|cvv|cvc|upipin|bankpin)"
+_SECRET_TEXT = re.compile(
+    r"(?i)(?:\b(?:password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|api[ -]?key|access[ -]?token|bearer[ -]?token|private[ -]?key|client[ -]?secret|refresh[ -]?token|security code|verification code|captcha|secret key|recovery phrase|seed phrase|two.factor|2fa|mfa|bank|payment|upi|account|card|wallet)\b|"
+    r"पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी|बैंक|बँक|भुगतान|पेमेंट|भरणा|यूपीआई|खाता|खाते|कार्ड|वॉलेट)"
 )
 
+_SECRET_COMPACT = {
+    "password", "passcode", "onetimepassword", "onetimecode", "otp",
+    "verificationcode", "securitycode", "apikey", "accesstoken", "bearertoken",
+    "privatekey", "clientsecret", "refreshtoken", "secretkey", "recoveryphrase",
+    "seedphrase", "twofactor", "2fa", "mfa", "recoverycode", "captcha",
+    "cvv", "cvc", "upipin", "bankpin", "bank", "payment", "upi", "account",
+    "card", "wallet", "pin"
+}
 
 def _contains_secret_text(value):
     visible = "".join(
