@@ -1,9 +1,11 @@
 """Create new PDF, DOCX and XLSX files from explicit structured content."""
 from __future__ import annotations
 
+import os
+import tempfile
+from io import BytesIO
 from pathlib import Path
 from typing import Any, BinaryIO
-from io import BytesIO
 
 
 def create_document(path: str | Path, document: dict[str, Any]) -> dict[str, Any]:
@@ -24,10 +26,31 @@ def create_document(path: str | Path, document: dict[str, Any]) -> dict[str, Any
     else:
         raise ValueError("Document creation supports .pdf, .docx and .xlsx only.")
     payload = output.getvalue()
-    # Exclusive creation is the final authority: a file created after preview
-    # can never be silently replaced, even in a check/write race.
-    with target.open("xb") as stream:
-        stream.write(payload)
+
+    # Build the complete file beside the destination, then publish it with an
+    # atomic no-replace hard link. The final name is never visible while bytes
+    # are still being written, and a concurrent destination always wins.
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=target.parent,
+            prefix=f".{target.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as stream:
+            temporary_path = Path(stream.name)
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.link(temporary_path, target)
+    finally:
+        if temporary_path is not None:
+            try:
+                temporary_path.unlink()
+            except FileNotFoundError:
+                pass
+
     return {"created": True, "path": str(target), "format": fmt.lstrip(".").upper(), "size_bytes": len(payload)}
 
 
