@@ -130,7 +130,7 @@ class ProtocolTests(unittest.TestCase):
             validate_remote_action({"kind": "workspace_create", "path": "Documents/new.txt", "content": "hello"}),
             {"kind": "workspace_create", "path": "Documents/new.txt", "content": "hello"}
         )
-        for path in ("../secret.txt", "C:/Windows/win.ini", "Network/share", "Documents/../outside.txt"):
+        for path in ("../secret.txt", "C:/Windows/win.ini", "Network/share", "Documents/../outside.txt", "Documents/..\\outside.txt", "Documents\\..\\outside.txt"):
             self.assertIsNone(validate_remote_action({"kind": "workspace_read", "path": path}))
         self.assertIsNone(validate_remote_action({"kind": "workspace_create", "path": "Documents/new.txt", "content": "x" * 128001}))
 
