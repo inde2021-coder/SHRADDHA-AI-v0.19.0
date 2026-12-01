@@ -148,7 +148,6 @@ class LocalKnowledgeDocumentStore(context: Context) {
                         .put("id", document.id)
                         .put("title", document.title.trim())
                         .put("sourceLabel", document.sourceLabel.trim())
-                        .put("sourceUri", JSONObject.NULL)
                         .put("content", document.content.trim())
                         .put("importedAt", document.importedAt)
                     writes[DOC_PREFIX + document.id] = record.toString()
