@@ -61,8 +61,9 @@ object OperatorSafetyPolicy {
         val exactSendControl = normalizedTarget in setOf("send", "send message", "भेजें", "भेजो", "सेंड")
         val normalizedRecipient = normalize(requiredContextText).trim()
         val broadcastOrGroupContext = Regex(
-            """(?i)(?:\b(?:all|everyone|everybody|group|broadcast|team)\b|सभी|सबको|ग्रुप|समूह)"""
-        ).containsMatchIn(normalizedRecipient)
+            """(?i)(?:\b(?:all|everyone|everybody|group|broadcast|team)\b|सभी|सबको|ग्रुप|समूह|सर्व|सर्वांना|गट|टीम)"""
+        ).containsMatchIn(normalizedRecipient) ||
+            Regex("""(?i)(?:\s+and\s+|\s*&\s*|,\s*|\s+और\s+)""").containsMatchIn(normalizedRecipient)
         val verifiedSendIntent = normalizedAction in setOf("click_text", "click", "tap") &&
             exactSendControl &&
             explicitlyAuthorizedByUser &&
