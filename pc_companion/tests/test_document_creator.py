@@ -62,6 +62,37 @@ class DocumentCreatorAtomicWriteTests(unittest.TestCase):
             self.assertFalse(target.exists())
             self.assertEqual(list(Path(directory).glob(".report.pdf.*.tmp")), [])
 
+
+    def test_final_name_is_published_only_after_complete_temp_file_is_flushed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "report.pdf"
+            real_link = __import__("os").link
+
+            def verify_then_publish(temp_path, final_path):
+                self.assertFalse(target.exists())
+                self.assertEqual(Path(temp_path).read_bytes(), b"complete payload")
+                real_link(temp_path, final_path)
+
+            with patch("pc_companion.document_creator._create_pdf", side_effect=lambda output, _doc: output.write(b"complete payload")):
+                with patch("pc_companion.document_creator.os.link", side_effect=verify_then_publish):
+                    result = create_document(target, {"title": "Report"})
+
+            self.assertTrue(result["created"])
+            self.assertEqual(target.read_bytes(), b"complete payload")
+            self.assertEqual(list(Path(directory).glob(".report.pdf.*.tmp")), [])
+
+    def test_flush_failure_cleans_temp_file_and_never_publishes_destination(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "report.pdf"
+
+            with patch("pc_companion.document_creator._create_pdf", side_effect=lambda output, _doc: output.write(b"complete payload")):
+                with patch("pc_companion.document_creator.os.fsync", side_effect=OSError("disk flush failed")):
+                    with self.assertRaises(OSError):
+                        create_document(target, {"title": "Report"})
+
+            self.assertFalse(target.exists())
+            self.assertEqual(list(Path(directory).glob(".report.pdf.*.tmp")), [])
+
     def test_invalid_document_payload_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "report.pdf"
