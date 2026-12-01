@@ -124,13 +124,17 @@ object OperatorPostconditionPolicy {
                 }
         }
         if (oldControls.size != 1) return false
-        val oldBounds = oldControls.single().bounds
-        val expanded = Rect(oldBounds).apply { inset(-48, -48) }
+        val oldControl = oldControls.single()
+        val left = oldControl.screenLeft - 48
+        val top = oldControl.screenTop - 48
+        val right = oldControl.screenRight + 48
+        val bottom = oldControl.screenBottom + 48
         return after.elements.any { element ->
+            val overlapsOriginalControlRegion =
+                element.screenLeft <= right && element.screenRight >= left &&
+                    element.screenTop <= bottom && element.screenBottom >= top
             !element.password && !element.editable &&
-                containsExpected(element, expected) &&
-                (Rect.intersects(expanded, element.bounds) ||
-                    expanded.contains(element.bounds.centerX(), element.bounds.centerY()))
+                containsExpected(element, expected) && overlapsOriginalControlRegion
         }
     }
 }
