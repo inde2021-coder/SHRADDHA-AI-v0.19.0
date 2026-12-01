@@ -100,12 +100,14 @@ class DocumentCreatorAtomicWriteTests(unittest.TestCase):
                 create_document(target, ["not", "an", "object"])
             self.assertFalse(target.exists())
 
-    def test_unsupported_format_is_rejected_without_creating_destination(self):
+    def test_unsupported_format_is_rejected_without_creating_destination_or_parent(self):
         with tempfile.TemporaryDirectory() as directory:
-            target = Path(directory) / "report.txt"
+            parent = Path(directory) / "not-created"
+            target = parent / "report.txt"
             with self.assertRaises(ValueError):
                 create_document(target, {"title": "Report"})
             self.assertFalse(target.exists())
+            self.assertFalse(parent.exists())
 
 
 if __name__ == "__main__":
