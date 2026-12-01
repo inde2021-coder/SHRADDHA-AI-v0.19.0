@@ -167,9 +167,8 @@ class WebPageReaderTests(unittest.TestCase):
                     "links": [{"text": "Settings", "href": "https://github.com/org/repo/settings?token=secret"}],
                     "controls": [],
                 }
-        summary = inspect_page(FakePage())
-        self.assertNotIn("access_token", summary["url"])
-        self.assertNotIn("token=", summary["links"][0]["url"])
+        with self.assertRaises(ValueError):
+            inspect_page(FakePage())
 
     def test_generic_browser_clicks_block_mutations_and_social_actions(self):
         for label in ("Send", "Submit", "Like", "Share", "Comment", "Follow", "Delete", "Publish", "Deploy", "Merge", "Login", "Continue", "Next", "OK", "Apply", "भुगतान", "जारी रखें"):
