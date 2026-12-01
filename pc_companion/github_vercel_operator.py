@@ -110,9 +110,12 @@ class GitHubVercelOperator:
 
     @staticmethod
     def _repo(repo: str) -> str:
-        if not REPO_RE.fullmatch(str(repo)):
+        if not isinstance(repo, str) or not REPO_RE.fullmatch(repo):
             raise ValueError("Repository owner/name format अमान्य है।")
-        return str(repo)
+        owner, name = repo.split("/", 1)
+        if owner in {".", ".."} or name in {".", ".."}:
+            raise ValueError("Repository owner/name path segment अमान्य है।")
+        return repo
 
     def github_read(self, kind: str, repo: str, *, number: int | None = None,
                     per_page: int = 20) -> dict[str, Any]:
@@ -218,14 +221,24 @@ class GitHubVercelOperator:
     def preview_vercel_deployment(self, project_id: str, *,
                                   git_source: dict[str, Any],
                                   target: str = "preview") -> dict[str, Any]:
-        if not VERCEL_ID_RE.fullmatch(str(project_id)):
+        if not isinstance(project_id, str) or not VERCEL_ID_RE.fullmatch(project_id):
             raise ValueError("Vercel project ID invalid.")
         if target not in {"preview", "production"}:
             raise ValueError("Deployment target preview या production होना चाहिए।")
         if not isinstance(git_source, dict) or set(git_source) - {"type", "repoId", "ref", "sha"}:
             raise ValueError("Only reviewed Git source fields are accepted.")
-        if git_source.get("type") != "github" or not git_source.get("repoId") or not git_source.get("ref"):
-            raise ValueError("GitHub repoId और ref आवश्यक हैं।")
+        repo_id = git_source.get("repoId")
+        ref = git_source.get("ref")
+        sha = git_source.get("sha")
+        if (git_source.get("type") != "github" or
+                not isinstance(repo_id, str) or not repo_id or len(repo_id) > 64 or
+                not re.fullmatch(r"[A-Za-z0-9_-]+", repo_id) or
+                not isinstance(ref, str) or not ref or len(ref) > 255 or
+                any(ord(ch) < 32 or ord(ch) == 127 for ch in ref)):
+            raise ValueError("GitHub repoId और bounded ref string आवश्यक हैं।")
+        if sha is not None and (not isinstance(sha, str) or
+                                not re.fullmatch(r"[0-9a-fA-F]{40}", sha)):
+            raise ValueError("Optional Git source SHA 40-character commit SHA होना चाहिए।")
         payload = {"name": "shraddha-approved-deployment",
                    "target": "production" if target == "production" else None,
                    "gitSource": git_source}
