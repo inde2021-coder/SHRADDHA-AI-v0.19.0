@@ -12,6 +12,7 @@ import queue
 import ssl
 import threading
 import time
+import uuid
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -29,6 +30,10 @@ from PIL import Image, ImageTk
 from actions import execute_action
 from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_action_approval_summary, claim_remote_action_id, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
+try:
+    from .workflow_sync_protocol import WorkflowSyncEnvelope, WorkflowSyncEvent, safe_progress_snapshot
+except ImportError:  # Running agent.py directly from the companion folder.
+    from workflow_sync_protocol import WorkflowSyncEnvelope, WorkflowSyncEvent, safe_progress_snapshot
 from windows_hardware import get_hardware_status, execute_hardware_action
 from reconnect import reconnect_delay_ms
 try:
@@ -122,6 +127,10 @@ class PcCompanionApp:
         self.remote_action_var = tk.StringVar(value="home")
         self.remote_value_var = tk.StringVar()
         self.config = self._load_config()
+        saved_workflow_receipts = self.config.get("workflowSyncReceipts", {})
+        self.workflow_sync_receipts = dict(saved_workflow_receipts) if isinstance(saved_workflow_receipts, dict) else {}
+        self.pending_workflow_sync = {}
+        self.workflow_sync_outbox_lock = threading.RLock()
         now_epoch = time.time()
         for item in self.config.get("remoteActionReceipts", []):
             try:
@@ -146,6 +155,7 @@ class PcCompanionApp:
         self.screen_thread = threading.Thread(target=self._screen_loop, daemon=True)
         self.screen_thread.start()
         self.root.after(120, self._drain_events)
+        self.root.after(30000, self._retry_office_result_outbox)
         # Reconnect saved pair automatically after app launch; no LAN discovery is required.
         self.root.after(1500, self._auto_connect_saved_pair)
         self.root.bind("<F12>", lambda _event: self.disconnect(emergency=True))
@@ -179,6 +189,10 @@ class PcCompanionApp:
         browser_row = ttk.Frame(frame)
         browser_row.pack(fill="x", pady=(0, 4))
         ttk.Button(browser_row, text="Browser Reader • Read-only", command=self._open_browser_reader).pack(side="left")
+        ttk.Button(browser_row, text="GitHub / Vercel Operator", command=self._open_website_operator).pack(side="left", padx=8)
+        ttk.Button(browser_row, text="Windows File Workflows", command=self._open_file_workflows).pack(side="left", padx=8)
+        ttk.Button(browser_row, text="PDF / Word / Excel / PowerPoint", command=self._open_office_workflows).pack(side="left", padx=8)
+        ttk.Button(browser_row, text="Office Sync / Recovery Status", command=self._show_workflow_sync_status).pack(side="left", padx=8)
         ttk.Separator(frame).pack(fill="x", pady=8)
         ttk.Checkbutton(frame, text="Allow paired-device PC + AKKPS actions (approve each request on this PC)",
                         variable=self.remote_var, command=self._publish_permissions).pack(anchor="w", pady=4)
@@ -202,6 +216,108 @@ class PcCompanionApp:
                   wraplength=510, font=("Segoe UI", 9)).pack(anchor="w", pady=(6, 0))
         ttk.Label(frame, text="E2E safety: screen frames are sent only after both devices confirm the same fingerprint over a separate trusted channel. Reject mismatches. Keys are ephemeral and must be verified again after reconnect.",
                   wraplength=510, foreground="#146c43", font=("Segoe UI", 9)).pack(anchor="w", pady=(5, 0))
+
+    def _open_file_workflows(self):
+        try:
+            try:
+                from .file_workflows_ui import FileWorkflowWindow
+            except ImportError:
+                from file_workflows_ui import FileWorkflowWindow
+            FileWorkflowWindow(self.root)
+        except Exception as exc:
+            messagebox.showerror("Windows File Workflows", str(exc), parent=self.root)
+
+    def _open_website_operator(self):
+        try:
+            try:
+                from .github_vercel_ui import WebsiteOperatorWindow
+            except ImportError:
+                from github_vercel_ui import WebsiteOperatorWindow
+            WebsiteOperatorWindow(self.root)
+        except Exception as exc:
+            messagebox.showerror("GitHub / Vercel Operator", str(exc), parent=self.root)
+
+    def _open_office_workflows(self):
+        try:
+            try:
+                from .office_workflows_ui import OfficeWorkflowWindow
+            except ImportError:
+                from office_workflows_ui import OfficeWorkflowWindow
+            OfficeWorkflowWindow(self.root)
+        except Exception as exc:
+            messagebox.showerror("Office Document Workflows", str(exc), parent=self.root)
+
+
+    def _show_workflow_sync_status(self):
+        """Inspect persisted Android workflow checkpoints without exposing file contents."""
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Shraddha AI • Office Sync / Recovery Status")
+        dialog.geometry("820x480")
+        dialog.transient(self.root)
+        ttk.Label(dialog, text="Persisted Android → Windows workflow checkpoints",
+                  font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=12, pady=(12, 4))
+        columns = ("workflow", "revision", "event", "status", "steps", "recovery")
+        table = ttk.Treeview(dialog, columns=columns, show="headings", height=11)
+        headings = {
+            "workflow": ("Workflow", 150), "revision": ("Revision", 70),
+            "event": ("Last event", 115), "status": ("Status", 100),
+            "steps": ("Progress", 90), "recovery": ("Recoverable", 100),
+        }
+        for key, (label, width) in headings.items():
+            table.heading(key, text=label)
+            table.column(key, width=width, anchor="w")
+        table.pack(fill="both", expand=True, padx=12, pady=6)
+        details = tk.Text(dialog, height=6, wrap="word", state="disabled")
+        details.pack(fill="x", padx=12, pady=(0, 12))
+        rows = []
+        for receipt_key, receipt in self.workflow_sync_receipts.items():
+            if not isinstance(receipt, dict):
+                continue
+            snapshot = receipt.get("snapshot", {})
+            if not isinstance(snapshot, dict):
+                snapshot = {}
+            completed = snapshot.get("completed_steps", 0)
+            total = snapshot.get("total_steps", 0)
+            progress = f"{completed}/{total}" if type(completed) is int and type(total) is int else "—"
+            workflow_id = receipt_key.split("|", 1)[-1][:32]
+            run_id = str(receipt.get("runId", ""))
+            item_id = table.insert("", "end", values=(
+                workflow_id, receipt.get("revision", "—"), receipt.get("event", "—"),
+                snapshot.get("status", "—"), progress,
+                "Yes" if snapshot.get("recoverable") else "No",
+            ))
+            rows.append((item_id, run_id, snapshot, receipt))
+        def show_selected(_event=None):
+            selection = table.selection()
+            if not selection:
+                return
+            row = next((item for item in rows if item[0] == selection[0]), None)
+            if not row:
+                return
+            _item_id, run_id, snapshot, receipt = row
+            output_names = [str(item.get("file_name", "")) for item in snapshot.get("outputs", [])
+                            if isinstance(item, dict) and item.get("file_name")]
+            summary = [
+                f"Run ID: {run_id or '—'}",
+                f"Last update: {receipt.get('receivedAtMillis', '—')} ms",
+                f"Next step: {snapshot.get('next_step', '—')} | Active step: {snapshot.get('active_step', '—')}",
+                f"Message: {snapshot.get('message', 'No message in the safe checkpoint snapshot.')}",
+                "Output files: " + (", ".join(output_names) if output_names else "No output filenames recorded."),
+                "This view is a checkpoint receipt, not proof that a local file still exists or is independently valid.",
+            ]
+            details.configure(state="normal")
+            details.delete("1.0", "end")
+            details.insert("1.0", "\\n".join(summary))
+            details.configure(state="disabled")
+        table.bind("<<TreeviewSelect>>", show_selected)
+        if rows:
+            table.selection_set(rows[-1][0])
+            table.focus(rows[-1][0])
+            show_selected()
+        else:
+            details.configure(state="normal")
+            details.insert("1.0", "अभी कोई Android workflow checkpoint synchronize नहीं हुआ है।")
+            details.configure(state="disabled")
 
     def _open_browser_reader(self):
         try:
@@ -433,6 +549,7 @@ class PcCompanionApp:
     def _on_open(self, _ws):
         self.reconnect_attempts = 0
         self.events.put(("opened", None))
+        self._flush_office_result_outbox()
 
     def _on_message(self, _ws, message):
         if isinstance(message, (bytes, bytearray)):
@@ -689,6 +806,8 @@ class PcCompanionApp:
                     trusted = False
             if trusted:
                 self.status_var.set("Peer fingerprint confirmed. Mutual trust: READY")
+                self._flush_office_result_outbox(peer_id)
+                self._flush_workflow_sync_outbox(peer_id)
             elif state and state["fingerprint"] == msg.get("fingerprint"):
                 self.status_var.set("Peer fingerprint confirmed; waiting for local confirmation.")
             else:
@@ -712,6 +831,130 @@ class PcCompanionApp:
             action_kind = str(msg.get("actionKind", ""))
             if message_kind == "file_transfer_chunk":
                 self._handle_incoming_file_chunk(msg, peer_id)
+                return
+            if message_kind == "remote_action_result_ack":
+                if (action_kind not in {"office_workflow", "office_workflow_resume", "browser_workflow"} or not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id)):
+                    self.status_var.set("Blocked malformed Office result acknowledgement.")
+                    return
+                with self.e2e_lock:
+                    state = self.peer_keys.get(peer_id)
+                    key = bytes(state["key"]) if state and state["local_confirmed"] and state["remote_confirmed"] else None
+                if key is None:
+                    self.status_var.set("Blocked Office result acknowledgement from an unverified peer.")
+                    return
+                try:
+                    aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|remote_action_result_ack|{action_id}".encode("utf-8")
+                    plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
+                    acknowledgement = json.loads(plain.decode("utf-8"))
+                    if not isinstance(acknowledgement, dict) or acknowledgement.get("received") is not True:
+                        raise ValueError("Office result acknowledgement payload is invalid.")
+                    removed = self._ack_office_result(peer_id, action_id, action_kind)
+                    self.status_var.set("Android acknowledged the final Office workflow result." if removed else
+                                        "Office result acknowledgement received; no matching pending result remained.")
+                except Exception as exc:
+                    self.status_var.set("Office result acknowledgement rejected: " + str(exc)[:120])
+                return
+            if message_kind == "workflow_sync_ack":
+                request_id = str(msg.get("requestId", ""))
+                if not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", request_id):
+                    self.status_var.set("Blocked malformed workflow sync acknowledgement ID.")
+                    return
+                with self.e2e_lock:
+                    state = self.peer_keys.get(peer_id)
+                    key = bytes(state["key"]) if state and state["local_confirmed"] and state["remote_confirmed"] else None
+                if key is None:
+                    self.status_var.set("Blocked workflow sync acknowledgement from an unverified peer.")
+                    return
+                try:
+                    aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|workflow_sync_ack|{request_id}".encode("utf-8")
+                    plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
+                    acknowledgement = json.loads(plain.decode("utf-8"))
+                    if not isinstance(acknowledgement, dict) or acknowledgement.get("received") is not True:
+                        raise ValueError("Workflow sync acknowledgement payload is invalid.")
+                    ack_run_id = acknowledgement.get("runId")
+                    ack_workflow_id = acknowledgement.get("workflowId")
+                    ack_revision = acknowledgement.get("revision")
+                    if (not isinstance(ack_run_id, str) or not re.fullmatch(r"[a-f0-9]{64}", ack_run_id) or
+                        not isinstance(ack_workflow_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", ack_workflow_id) or
+                        not isinstance(ack_revision, int) or isinstance(ack_revision, bool) or ack_revision < 0):
+                        raise ValueError("Workflow sync acknowledgement metadata is malformed.")
+                    pending_key = (peer_id, request_id)
+                    pending = self.pending_workflow_sync.get(pending_key)
+                    expected = {
+                        "runId": ack_run_id,
+                        "workflowId": ack_workflow_id,
+                        "revision": ack_revision,
+                    }
+                    if pending is not None and any(pending.get(key) != value for key, value in expected.items()):
+                        raise ValueError("Workflow sync acknowledgement does not match the pending checkpoint.")
+                    if not self._ack_workflow_sync(peer_id, request_id, expected=expected):
+                        raise ValueError("Workflow sync acknowledgement could not be committed to the durable outbox.")
+                    self.pending_workflow_sync.pop(pending_key, None)
+                    self.status_var.set("Duplicate workflow checkpoint acknowledgement safely ignored." if pending is None else
+                                        "Android received the live Windows workflow checkpoint.")
+                except Exception as exc:
+                    self.status_var.set("Workflow sync acknowledgement rejected: " + str(exc)[:120])
+                return
+            if message_kind == "workflow_sync":
+                request_id = str(msg.get("requestId", ""))
+                if not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", request_id):
+                    self.status_var.set("Blocked malformed workflow synchronization message ID.")
+                    return
+                with self.e2e_lock:
+                    state = self.peer_keys.get(peer_id)
+                    if not state or not state["local_confirmed"] or not state["remote_confirmed"]:
+                        state = None
+                    key = bytes(state["key"]) if state else None
+                if key is None:
+                    self.status_var.set("Blocked workflow sync from an unverified peer.")
+                    return
+                try:
+                    aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|workflow_sync|{request_id}".encode("utf-8")
+                    plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
+                    envelope = WorkflowSyncEnvelope.from_json(plain.decode("utf-8"))
+                    if envelope.message_id != request_id:
+                        raise ValueError("Message ID does not match encrypted relay correlation.")
+                except Exception as exc:
+                    self.status_var.set("Workflow sync rejected: " + str(exc)[:120])
+                    return
+                receipt_key = peer_id + "|" + envelope.workflow_id
+                previous = self.workflow_sync_receipts.get(receipt_key)
+                if previous is not None:
+                    if not isinstance(previous, dict) or not isinstance(previous.get("revision"), int) or isinstance(previous.get("revision"), bool):
+                        self.status_var.set("Blocked malformed local workflow sync receipt; manual recovery is required.")
+                        return
+                    same_run = previous.get("runId") == envelope.run_id
+                    if same_run and envelope.revision <= previous["revision"]:
+                        self.status_var.set("Ignored duplicate or stale workflow checkpoint.")
+                        self._send_e2e_message(peer_id, "workflow_sync_ack", {"received": True, "runId": envelope.run_id, "workflowId": envelope.workflow_id, "revision": envelope.revision}, request_id)
+                        return
+                    if not same_run and not (envelope.event.value == "PLAN_SNAPSHOT" and envelope.revision == 0):
+                        self.status_var.set("Blocked workflow run replacement without a fresh plan snapshot.")
+                        return
+                # Persist a bounded, content-free progress snapshot as well as the
+                # replay receipt. Never mirror document text, cell values, formulas,
+                # tokens, or arbitrary payload fields from the phone to this config.
+                safe_payload = safe_progress_snapshot(envelope.payload)
+                self.workflow_sync_receipts[receipt_key] = {
+                    "runId": envelope.run_id, "revision": envelope.revision,
+                    "messageId": envelope.message_id, "event": envelope.event.value,
+                    "receivedAtMillis": envelope.created_at_millis,
+                    "snapshot": safe_payload,
+                }
+                self.config["workflowSyncReceipts"] = dict(list(self.workflow_sync_receipts.items())[-256:])
+                try:
+                    self._save_config()
+                except Exception:
+                    if previous is None:
+                        self.workflow_sync_receipts.pop(receipt_key, None)
+                    else:
+                        self.workflow_sync_receipts[receipt_key] = previous
+                    self.config["workflowSyncReceipts"] = dict(self.workflow_sync_receipts)
+                    self.status_var.set("Workflow sync receipt could not be persisted; message not acknowledged.")
+                    return
+                ack = {"received": True, "runId": envelope.run_id, "workflowId": envelope.workflow_id, "revision": envelope.revision}
+                sent = self._send_e2e_message(peer_id, "workflow_sync_ack", ack, request_id)
+                self.status_var.set("Workflow checkpoint synchronized and persisted." if sent else "Workflow checkpoint persisted; acknowledgement delivery is pending.")
                 return
             if message_kind == "remote_action_result":
                 self._handle_phone_remote_action_result(msg, peer_id, action_id, action_kind)
@@ -827,7 +1070,7 @@ class PcCompanionApp:
                                        {"ok": False, "result": "Local approval summary validation failed."},
                                        action_id, action_kind)
                 return
-            if action.get("kind") in {"akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow"}:
+            if action.get("kind") in {"akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow", "office_workflow", "office_workflow_resume", "office_workflow_recoveries", "website_operator", "browser_workflow"}:
                 try:
                     self._invoke_on_ui_thread(
                         lambda: self._approve_and_execute_akkps_remote(action, peer_id, action_id, action_kind, approval_summary)
@@ -1379,13 +1622,269 @@ class PcCompanionApp:
             "type": "e2e_message", "targetDeviceId": target_id, "messageKind": kind,
             "nonce": nonce, "ciphertext": ciphertext
         }
-        if kind in {"translation_response"}:
+        if kind in {"translation_response", "workflow_sync", "workflow_sync_ack"}:
             envelope["requestId"] = action_id
         else:
             envelope["actionId"] = action_id
         if action_kind:
             envelope["actionKind"] = action_kind
         return self._send_json(envelope)
+
+    def _workflow_sync_outbox_path(self):
+        return CONFIG_PATH.parent / "workflow-sync-outbox.json"
+
+    def _persist_workflow_sync_outbox(self, items):
+        if len(items) > 128:
+            raise ValueError("Workflow sync outbox is full; pending checkpoints were not discarded.")
+        path = self._workflow_sync_outbox_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
+        encoded = json.dumps(items, ensure_ascii=False, separators=(",", ":"))
+        if len(encoded.encode("utf-8")) > 512 * 1024:
+            raise ValueError("Workflow sync outbox exceeded its size limit.")
+        with temporary.open("w", encoding="utf-8", newline="") as stream:
+            stream.write(encoded)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+
+    def _ack_workflow_sync(self, peer_id, message_id, expected=None):
+        """Idempotently remove one authenticated checkpoint from the durable outbox."""
+        try:
+            with self.workflow_sync_outbox_lock:
+                path = self._workflow_sync_outbox_path()
+                if not path.exists():
+                    return True
+                items = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(items, list):
+                    raise ValueError("Workflow sync outbox format is invalid.")
+                kept = []
+                matched = False
+                for item in items:
+                    envelope = item.get("envelope") if isinstance(item, dict) else None
+                    same_message = (
+                        isinstance(item, dict) and item.get("peer_id") == peer_id and
+                        isinstance(envelope, dict) and envelope.get("messageId") == message_id
+                    )
+                    if same_message:
+                        if expected and any(envelope.get(key) != value for key, value in expected.items()):
+                            raise ValueError("Acknowledgement metadata does not match the durable checkpoint.")
+                        matched = True
+                    else:
+                        kept.append(item)
+                if matched:
+                    self._persist_workflow_sync_outbox(kept)
+                return True
+        except Exception as exc:
+            self.events.put(("status", "Workflow sync acknowledgement could not update outbox: " + str(exc)[:100]))
+            return False
+
+    def _flush_workflow_sync_outbox(self, peer_id=None):
+        try:
+            with self.workflow_sync_outbox_lock:
+                path = self._workflow_sync_outbox_path()
+                if not path.exists():
+                    return 0
+                items = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(items, list):
+                    raise ValueError("Workflow sync outbox format is invalid.")
+            sent_count = 0
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                target = str(item.get("peer_id", ""))
+                envelope_data = item.get("envelope")
+                if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", target):
+                    continue
+                if peer_id and target != peer_id:
+                    continue
+                if not isinstance(envelope_data, dict):
+                    continue
+                try:
+                    validated = WorkflowSyncEnvelope.from_json(
+                        json.dumps(envelope_data, ensure_ascii=False, separators=(",", ":"))
+                    )
+                except Exception:
+                    continue
+                if safe_progress_snapshot(validated.payload) != validated.payload:
+                    continue
+                message_id = validated.message_id
+                envelope = validated.to_dict()
+                with self.e2e_lock:
+                    state = self.peer_keys.get(target)
+                    trusted = bool(state and state["local_confirmed"] and state["remote_confirmed"])
+                if not trusted:
+                    continue
+                pending_key = (target, message_id)
+                self.pending_workflow_sync[pending_key] = {
+                    "runId": envelope.get("runId"), "workflowId": envelope.get("workflowId"),
+                    "revision": envelope.get("revision"), "createdAtMillis": int(time.time() * 1000),
+                }
+                if self._send_e2e_message(target, "workflow_sync", envelope, message_id):
+                    sent_count += 1
+                else:
+                    self.pending_workflow_sync.pop(pending_key, None)
+            return sent_count
+        except Exception as exc:
+            self.events.put(("status", "Workflow sync outbox retry failed: " + str(exc)[:100]))
+            return 0
+
+    def _send_workflow_progress(self, peer_id, event, snapshot, workflow_id="office-run"):
+        """Persist and send one content-free, encrypted Windows workflow checkpoint."""
+        try:
+            if not isinstance(snapshot, dict):
+                return False
+            if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", str(peer_id)):
+                return False
+            run_id = str(snapshot.get("run_id", ""))
+            revision = snapshot.get("revision")
+            if not isinstance(revision, int) or isinstance(revision, bool):
+                return False
+            envelope = WorkflowSyncEnvelope.create(
+                run_id=run_id, workflow_id=workflow_id, revision=revision,
+                event=WorkflowSyncEvent(str(event)),
+                payload=safe_progress_snapshot(snapshot),
+                now_millis=int(time.time() * 1000),
+            ).to_dict()
+            message_id = envelope["messageId"]
+            with self.workflow_sync_outbox_lock:
+                path = self._workflow_sync_outbox_path()
+                items = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+                if not isinstance(items, list):
+                    raise ValueError("Workflow sync outbox format is invalid.")
+                if not any(isinstance(item, dict) and item.get("peer_id") == peer_id and
+                           isinstance(item.get("envelope"), dict) and item["envelope"].get("messageId") == message_id
+                           for item in items):
+                    if len(items) >= 128:
+                        raise ValueError("Workflow sync outbox is full; newest checkpoint was not silently dropped.")
+                    items.append({"peer_id": peer_id, "envelope": envelope})
+                    self._persist_workflow_sync_outbox(items)
+            now = int(time.time() * 1000)
+            for key, value in list(self.pending_workflow_sync.items()):
+                if now - int(value.get("createdAtMillis", now)) > 10 * 60 * 1000:
+                    self.pending_workflow_sync.pop(key, None)
+            with self.e2e_lock:
+                state = self.peer_keys.get(peer_id)
+                trusted = bool(state and state["local_confirmed"] and state["remote_confirmed"])
+            if trusted:
+                pending_key = (peer_id, message_id)
+                self.pending_workflow_sync[pending_key] = {
+                    "runId": envelope.get("runId"), "workflowId": envelope.get("workflowId"),
+                    "revision": envelope.get("revision"), "createdAtMillis": now,
+                }
+                if not self._send_e2e_message(peer_id, "workflow_sync", envelope, message_id):
+                    self.pending_workflow_sync.pop(pending_key, None)
+            return True
+        except Exception as exc:
+            self.events.put(("status", "Live workflow progress could not be queued: " + str(exc)[:120]))
+            return False
+
+    def _retry_office_result_outbox(self):
+        if self.stop_event.is_set():
+            return
+        self._flush_office_result_outbox()
+        self.root.after(30000, self._retry_office_result_outbox)
+
+    def _office_result_outbox_path(self):
+        return CONFIG_PATH.parent / "office-result-outbox.json"
+
+    def _persist_office_result_outbox(self, items):
+        if len(items) > 100:
+            raise ValueError("Office result outbox is full; pending results were not discarded.")
+        path = self._office_result_outbox_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
+        encoded = json.dumps(items, ensure_ascii=False, separators=(",", ":"))
+        if len(encoded.encode("utf-8")) > 256 * 1024:
+            raise ValueError("Office result outbox exceeded its size limit.")
+        temporary.write_text(encoded, encoding="utf-8")
+        os.replace(temporary, path)
+
+    def _queue_office_result(self, peer_id, action_id, payload, action_kind="office_workflow"):
+        if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", str(peer_id)) or not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", str(action_id)):
+            return False
+        try:
+            path = self._office_result_outbox_path()
+            items = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+            if not isinstance(items, list):
+                raise ValueError("Office result outbox format is invalid.")
+            clean_payload = {
+                "ok": bool(payload.get("ok")),
+                "result": str(payload.get("result", ""))[:12500],
+            }
+            if action_kind not in {"office_workflow", "office_workflow_resume", "browser_workflow"}:
+                return False
+            item = {"peer_id": peer_id, "action_id": action_id, "action_kind": action_kind, "payload": clean_payload}
+            key = (peer_id, action_id)
+            items = [entry for entry in items if not (isinstance(entry, dict) and (entry.get("peer_id"), entry.get("action_id")) == key)]
+            items.append(item)
+            self._persist_office_result_outbox(items)
+            return True
+        except Exception as exc:
+            self.events.put(("status", "Office result could not be queued safely: " + str(exc)[:120]))
+            return False
+
+    def _send_or_queue_office_result(self, peer_id, action_id, payload, action_kind="office_workflow"):
+        queued = self._queue_office_result(peer_id, action_id, payload, action_kind)
+        if queued:
+            self._flush_office_result_outbox(peer_id)
+        return queued
+
+    def _ack_office_result(self, peer_id, action_id, action_kind):
+        try:
+            path = self._office_result_outbox_path()
+            if not path.exists():
+                return False
+            items = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(items, list):
+                return False
+            remaining = [item for item in items if not (
+                isinstance(item, dict) and item.get("peer_id") == peer_id and item.get("action_id") == action_id and item.get("action_kind") == action_kind
+            )]
+            changed = len(remaining) != len(items)
+            if changed:
+                self._persist_office_result_outbox(remaining)
+            return changed
+        except Exception as exc:
+            self.events.put(("status", "Office result acknowledgement could not be saved: " + str(exc)[:120]))
+            return False
+
+    def _flush_office_result_outbox(self, peer_id=None):
+        path = self._office_result_outbox_path()
+        if not path.exists():
+            return
+        try:
+            items = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(items, list):
+                raise ValueError("Office result outbox format is invalid.")
+            remaining = []
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                target = item.get("peer_id")
+                action_id = item.get("action_id")
+                kind = item.get("action_kind")
+                payload = item.get("payload")
+                if (not isinstance(target, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", target) or
+                        not isinstance(action_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) or
+                        kind not in {"office_workflow", "office_workflow_resume", "browser_workflow"} or not isinstance(payload, dict) or
+                        not isinstance(payload.get("result"), str) or len(payload["result"]) > 12500 or
+                        not isinstance(payload.get("ok"), bool)):
+                    continue
+                if peer_id and target != peer_id:
+                    remaining.append(item)
+                    continue
+                last_attempt = item.get("last_attempt_epoch", 0)
+                if isinstance(last_attempt, (int, float)) and time.time() - last_attempt < 20:
+                    remaining.append(item)
+                    continue
+                if self._send_e2e_message(target, "remote_action_result", payload, action_id, kind):
+                    item["last_attempt_epoch"] = time.time()
+                    item["attempt_count"] = min(1000, int(item.get("attempt_count", 0)) + 1)
+                remaining.append(item)
+            self._persist_office_result_outbox(remaining)
+        except Exception as exc:
+            self.events.put(("status", "Office result retry paused: " + str(exc)[:120]))
 
     def _invoke_on_ui_thread(self, callback, timeout_seconds=180):
         """Run browser/Tk work on the thread that created the Tk root and Playwright session."""
@@ -1419,6 +1918,223 @@ class PcCompanionApp:
         return outcome.get("value")
 
     def _approve_and_execute_akkps_remote(self, action, peer_id, action_id, action_kind, approval_summary):
+        """Require a fresh local confirmation before opening a paired-device workflow."""
+        approval_detail = (
+            "\\n\\nOpen the local Office recovery list? It shows validated recovery metadata only. "
+            "No document contents are sent and no workflow step will run. Selecting a run creates a preview; "
+            "continuation still requires a separate Windows approval."
+            if action_kind == "office_workflow_recoveries" else
+            "\\n\\nApprove loading this exact multi-site browser plan? Each click/fill requires a fresh local approval; website navigation is limited to the listed HTTPS hosts. No password, OTP or CAPTCHA automation is allowed."
+            if action_kind == "browser_workflow" else
+            "\\n\\nApprove loading this exact request into the local workflow window? "
+            "A second approval is required before any file/provider change."
+        )
+        approved = messagebox.askyesno(
+            "Shraddha AI • Review Android request",
+            approval_summary + approval_detail,
+            parent=self.root
+        )
+        if not approved:
+            self.status_var.set("Android workflow request rejected locally.")
+            rejection = {"ok": False, "result": "Rejected by local Windows user."}
+            if action_kind in {"office_workflow", "office_workflow_resume", "browser_workflow"}:
+                self._send_or_queue_office_result(peer_id, action_id, rejection, action_kind)
+            else:
+                self._send_e2e_message(peer_id, "remote_action_result", rejection, action_id, action_kind)
+            return
+        try:
+            if action_kind == "office_workflow_recoveries":
+                try:
+                    from .office_workflows_ui import OfficeWorkflowWindow
+                except ImportError:
+                    from office_workflows_ui import OfficeWorkflowWindow
+                def report_recovery_preview(metadata):
+                    # Only bounded journal metadata crosses the encrypted peer link.
+                    # Document contents, paths, error text and approval tokens stay local.
+                    allowed = {
+                        "recovery_id": str(metadata.get("recovery_id", ""))[:64],
+                        "state": str(metadata.get("state", ""))[:24],
+                        "completed_steps": metadata.get("completed_steps", 0),
+                        "total_steps": metadata.get("total_steps", 0),
+                        "remaining_steps": metadata.get("remaining_steps", 0),
+                        "next_operation": str(metadata.get("next_operation", ""))[:48],
+                        "requires_inspection": metadata.get("requires_inspection") is True,
+                        "execution_approved": False,
+                    }
+                    if metadata.get("status") == "empty":
+                        allowed = {"status": "empty", "execution_approved": False}
+                    preview_text = "RECOVERY_PREVIEW:" + json.dumps(allowed, ensure_ascii=False, separators=(",", ":"))
+                    sent = self._send_e2e_message(
+                        peer_id, "remote_action_result",
+                        {"ok": True, "result": preview_text}, action_id, action_kind
+                    )
+                    self.root.after(0, lambda: self.status_var.set(
+                        "Selected recovery preview metadata sent securely to Android." if sent else
+                        "Recovery preview is ready locally; encrypted Android metadata delivery failed."
+                    ))
+                OfficeWorkflowWindow(
+                    self.root, initial_recovery_list=True,
+                    on_recovery_preview=report_recovery_preview
+                )
+                self.status_var.set("Office recovery list opened on Windows. Select a run to inspect its resume preview; no step will execute automatically.")
+                self._send_e2e_message(
+                    peer_id, "remote_action_result",
+                    {"ok": True, "result": "Windows Office recovery list opened. Select a workflow locally to inspect its resume preview; execution still requires a separate Windows approval."},
+                    action_id, action_kind
+                )
+                return
+            if action_kind in {"office_workflow", "office_workflow_resume"}:
+                plan = json.loads(action["plan_json"]) if action_kind == "office_workflow" else None
+                recovery_id = action.get("recovery_id") if action_kind == "office_workflow_resume" else None
+                try:
+                    from .office_workflows_ui import OfficeWorkflowWindow
+                except ImportError:
+                    from office_workflows_ui import OfficeWorkflowWindow
+                def report_office_progress(event_name, progress_payload):
+                    # The engine persists a monotonic revision in the recovery
+                    # journal before each callback. Reuse it across reconnects.
+                    self._send_workflow_progress(peer_id, event_name, progress_payload)
+
+                def report_office_result(outcome):
+                    status = str(outcome.get("status", "unknown"))[:32]
+                    completed = outcome.get("completed_steps", 0)
+                    if type(completed) is not int or not 0 <= completed <= 30:
+                        completed = 0
+                    total_steps = outcome.get("total_steps", completed)
+                    if type(total_steps) is not int or not completed <= total_steps <= 30:
+                        total_steps = completed
+                    remaining = outcome.get("remaining_steps", max(0, total_steps - completed))
+                    if type(remaining) is not int or not 0 <= remaining <= 30:
+                        remaining = max(0, total_steps - completed)
+                    recovery_id_value = str(outcome.get("recovery_id", ""))[:64]
+                    summary = {
+                        "schema_version": 2,
+                        "status": status,
+                        "run_id": str(outcome.get("run_id", recovery_id_value))[:64],
+                        "completed_steps": completed,
+                        "total_steps": total_steps,
+                        "remaining_steps": remaining,
+                        "next_step": str(outcome.get("next_step", ""))[:64] or None,
+                        "active_step": outcome.get("active_step") if type(outcome.get("active_step")) is int else None,
+                        "recovery_id": recovery_id_value,
+                        "recoverable": bool(outcome.get("recoverable", status == "interrupted")),
+                        "outputs": [
+                            {
+                                "step": item.get("step"),
+                                "operation": str(item.get("operation", ""))[:48],
+                                "file_name": Path(str(item.get("output", ""))).name[:180],
+                                "verified": item.get("verified") is True,
+                                "format": str(item.get("verification", {}).get("format", ""))[:16]
+                                if isinstance(item.get("verification"), dict) else "",
+                            }
+                            for item in outcome.get("results", [])[:30]
+                            if isinstance(item, dict)
+                        ],
+                        "message": str(outcome.get("message", ""))[:900],
+                    }
+                    if status == "interrupted":
+                        summary["error"] = str(outcome.get("error", ""))[:900]
+                    payload_text = json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
+                    if len(payload_text) > 12500:
+                        summary.pop("outputs", None)
+                        payload_text = json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
+                    if len(payload_text) > 12500:
+                        summary["message"] = "Workflow finished; detailed per-step output is available in the Windows Office window."
+                        summary.pop("error", None)
+                        payload_text = json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
+                        payload_text = json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
+                    sent = self._send_or_queue_office_result(
+                        peer_id, action_id,
+                        {"ok": status == "completed", "result": payload_text},
+                        action_kind
+                    )
+                    self.root.after(0, lambda: self.status_var.set(
+                        "Final Office result queued for Android receipt confirmation." if sent else
+                        "Office workflow finished, but its final result could not be saved for delivery."
+                    ))
+                OfficeWorkflowWindow(self.root, initial_plan=plan, initial_recovery_id=recovery_id, on_result=report_office_result, on_progress=report_office_progress)
+                self.status_var.set(
+                    "Office recovery loaded. Android result will be sent after continuation, cancellation or interruption."
+                    if recovery_id else
+                    "Office workflow loaded. Android result will be sent only after completion, cancellation or interruption."
+                )
+                return
+            elif action_kind == "browser_workflow":
+                request = json.loads(action["request_json"])
+                try:
+                    from .browser_workflows_ui import BrowserWorkflowWindow
+                except ImportError:
+                    from browser_workflows_ui import BrowserWorkflowWindow
+
+                def report_browser_result(outcome):
+                    if hasattr(outcome, "run_id"):
+                        total_steps = len(request.get("steps", []))
+                        completed_steps = min(int(outcome.next_step), total_steps)
+                        payload = {
+                            "status": str(outcome.status)[:16],
+                            "run_id": str(outcome.run_id)[:64],
+                            "revision": int(outcome.revision),
+                            "next_step": int(outcome.next_step),
+                            "completed_steps": completed_steps,
+                            "total_steps": total_steps,
+                            "remaining_steps": max(0, total_steps - completed_steps),
+                            "recoverable": outcome.status in {"paused", "failed", "running"},
+                            "outputs": {
+                                str(key)[:16]: str(value)[:700]
+                                for key, value in list(outcome.outputs.items())[-10:]
+                            },
+                        }
+                    else:
+                        status = str(outcome.get("status", "failed"))[:16]
+                        payload = {"status": status}
+                        if status == "failed":
+                            payload["error"] = str(outcome.get("error", "Browser workflow failed."))[:400]
+                    result_text = "BROWSER_WORKFLOW:" + json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+                    sent = self._send_or_queue_office_result(
+                        peer_id, action_id,
+                        {"ok": payload.get("status") == "completed", "result": result_text},
+                        action_kind
+                    )
+                    self.root.after(0, lambda: self.status_var.set(
+                        "Browser workflow result sent to Android." if sent else
+                        "Browser workflow finished; encrypted Android result delivery failed."
+                    ))
+
+                def report_browser_progress(event_name, progress_payload):
+                    self._send_workflow_progress(
+                        peer_id, event_name, progress_payload, workflow_id="browser-run"
+                    )
+
+                BrowserWorkflowWindow(
+                    self.root, initial_plan=request,
+                    on_result=report_browser_result, on_progress=report_browser_progress
+                )
+                self.status_var.set("Multi-site browser workflow preview opened. Per-step progress sync is enabled; no browser action runs until local Start approval.")
+                return
+            elif action_kind == "website_operator":
+                request = json.loads(action["request_json"])
+                try:
+                    from .github_vercel_ui import WebsiteOperatorWindow
+                except ImportError:
+                    from github_vercel_ui import WebsiteOperatorWindow
+                WebsiteOperatorWindow(self.root, initial_request=request)
+                result = "GitHub/Vercel request loaded. Review and preview it locally; provider action requires a separate approval."
+            else:
+                self._execute(action, peer_id, action_id)
+                return
+            self.status_var.set(result)
+            self._send_e2e_message(peer_id, "remote_action_result",
+                                   {"ok": True, "result": result}, action_id, action_kind)
+        except Exception as exc:
+            result = "Could not load approved workflow: " + str(exc)[:240]
+            self.status_var.set(result)
+            failure = {"ok": False, "result": result}
+            if action_kind in {"office_workflow", "office_workflow_resume", "browser_workflow"}:
+                self._send_or_queue_office_result(peer_id, action_id, failure, action_kind)
+            else:
+                self._send_e2e_message(peer_id, "remote_action_result", failure, action_id, action_kind)
+
+
         """Show the per-action approval and run AKKPS browser work on the Playwright owner thread."""
         approved = messagebox.askyesno(
             "Shraddha AI - Approve this exact AKKPS action",

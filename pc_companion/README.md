@@ -77,6 +77,43 @@ The Windows companion includes an optional **Browser Reader** for user-directed,
 
 This is a read-only browser assistant, not a general website automation or account-action tool. GitHub/Vercel changes, publishing and other state-changing operations still require their own explicitly reviewed workflows.
 
+## Windows file workflows and website action approval
+
+The companion now has a **Windows File Workflows** window for bounded, multi-step work inside the current user's Documents, Downloads and Desktop folders:
+
+- Search filenames and read bounded UTF-8 text documents (TXT, MD, CSV, JSON, LOG, XML, YAML and DOCX).
+- Preview ordered copy, move, rename, create-folder and new-text-file steps as one plan.
+- Require a separate local Windows Yes/No approval before execution; approvals are short-lived, one-use and bound to the exact preview.
+- Re-check paths immediately before each step; refuse path traversal, symlink/junction escapes, network/absolute paths and existing destinations. No delete or overwrite operation is exposed.
+- Stop the sequence on the first failure and report the outcome of each completed step.
+
+The website_action_gate.py module adds a separate approval boundary for future GitHub/Vercel adapters. It creates a short-lived, one-use approval for an exact action, HTTPS target and payload; it rejects credentials/secrets in payloads and requires the adapter caller to pass the local approval result. It does not itself sign in, deploy, merge, publish or mutate an account. The existing general Browser Reader remains read-only. Provider-specific GitHub/Vercel mutation adapters must be separately integrated before those actions become available.
+
+Example file plan JSON:
+
+```json
+[
+  {"op":"copy","source":"Documents/report.md","destination":"Documents/report-copy.md"},
+  {"op":"create_folder","path":"Documents/Archive"},
+  {"op":"move","source":"Documents/report-copy.md","destination":"Documents/Archive/report-copy.md"}
+]
+```
+
+The file workflow engine is implemented in the Windows companion with an Android paired-device voice entry point. Recovery-list opening, metadata-only resume preview, encrypted progress snapshots and final-result receipt acknowledgements are wired through the peer channel. Physical paired-device end-to-end verification remains pending.
+
+## GitHub and Vercel operator
+
+The **GitHub / Vercel Operator** window adds bounded provider API access:
+
+- Save user-owned GitHub and Vercel tokens through Python keyring into Windows Credential Manager; token fields clear after save. Create least-privilege provider tokens yourself and never paste them into chat.
+- Read GitHub repository metadata, issues, pull requests, workflows, deployments and releases (bounded list sizes), plus individual issue/PR records.
+- Read Vercel teams, projects, deployments and an individual project.
+- Preview GitHub issue creation, pull-request creation and issue/PR comments. The full payload and target are shown before a local Yes/No confirmation.
+- Preview Vercel Preview or Production deployment from a GitHub repo ID and ref. Production is never selected implicitly.
+- Mutation approvals are one-use, short-lived and bound to the exact target/payload. Provider API errors are surfaced; after an uncertain response, reopen the provider page before retrying to avoid duplicates.
+
+The general Browser Reader remains read-only. A separate **Multi-site Browser Workflow** accepts a user-reviewed plan of up to 30 ordered steps across 1–12 exact HTTPS hostnames: navigate, inspect visible page text, extract an exact label, fill a reviewed non-sensitive field, and click exact visible text. Later steps may consume earlier outputs with `@step:N`; forward references are rejected. Every click/fill requires a fresh local Windows approval. Checkpoints persist after each step, the current safe page URL is restored on resume, and content-free progress events plus final results are synchronized to Android with receipt acknowledgement. Sensitive authentication/payment labels and long number strings are redacted or blocked. Login, OTP, CAPTCHA, file uploads/downloads, arbitrary JavaScript, browser extensions, GitHub merge/delete, repository settings, Vercel project settings and rollback are not automated. The user must sign in manually in the visible Edge profile. GitHub/Vercel tokens remain local to Windows; do not sync them to Firebase or Android. CI validation is in progress; paired physical-device E2E testing remains pending.
+
 ## PC hardware agent
 
 The Windows companion includes a separate, allowlisted hardware adapter:
@@ -104,3 +141,9 @@ The Windows GitHub Actions workflow builds and publishes the EXE as a separate a
 
 
 CI verification is run on the work branch for the companion's protocol/action unit tests and Windows executable packaging; this does not replace paired physical-device testing.
+
+## Android Office recovery picker and bounded resume preview
+
+The paired Android voice command `office workflow recoveries` opens the Windows recovery picker after the existing local Windows consent gate. The recovery list and full resume plan stay on Windows. After the Windows user selects a recovery and the local preview is prepared, the companion may send Android a separately encrypted, bounded metadata summary: recovery identifier, state, completed/total/remaining step counts, next operation, and whether manual inspection is required.
+
+The preview contract explicitly excludes document contents, source/output paths, error text, approval tokens and workflow plan JSON. Android validates the matching action ID and paired peer before displaying the summary. The preview is informational only: execution remains disabled until the Windows user separately approves the exact resume plan. If a step was interrupted in flight, manual inspection and explicit retry confirmation remain required. A disconnect is an uncertain outcome; Android does not automatically resend the request.

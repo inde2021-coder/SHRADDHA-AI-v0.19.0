@@ -71,6 +71,7 @@ test('advanced consent-gated PC companion actions are relayed only from the expl
     'tap','swipe','scroll','back','home','type','click_text','open_app','ocr',
     'file_list','file_read','file_search','file_write','offline_chat','code_assistant',
     'media_control','system_control','screenshot','clipboard_transform','web_search',
+    'office_workflow','office_workflow_resume','website_operator',
     'akkps_open','akkps_runner','akkps_inspect','akkps_module','akkps_workflow'
   ]) {
     assert.equal(ALLOWED_REMOTE_ACTION_KINDS.has(kind), true, kind);
@@ -227,4 +228,54 @@ test('file transfer admission rejects duplicate IDs and caps active receiver tra
   assert.equal(canStartFileTransfer({}, 'transfer_123456'), false);
   assert.equal(canStartFileTransfer({ incomingTransfers: new Map() }, 'bad'), false);
   assert.equal(canStartFileTransfer({ incomingTransfers: new Map() }, 'transfer_123456', 0), false);
+});
+
+test('revoking an offline paired device clears correlated workflow state from every peer', () => {
+  const map = entries => new Map(entries);
+  const owner = { role: 'owner' };
+  const target = {
+    role: 'member',
+    controlGrants: map([['owner', 500]]),
+    pendingControlRequests: map([['owner', { expiresAt: 500 }]]),
+    pendingRemoteActions: map([['target-action-1234', { requesterId: 'owner', expiresAt: 500 }]]),
+    pendingOfficeResultActions: map([['target-result-1234', { targetDeviceId: 'peer', expiresAt: 500 }]]),
+    pendingOfficeResultAcks: map([['target-ack-1234', { fromDeviceId: 'owner', expiresAt: 500 }]]),
+    pendingWorkflowSync: map([['target-sync-1234', { fromDeviceId: 'owner', expiresAt: 500 }]]),
+    completedWorkflowSync: map([['owner:target-sync-1234', 500]]),
+    grants: map([['owner:documents', { expiresAt: 500 }]]),
+    pendingDataShares: map([['owner:documents', { expiresAt: 500 }]]),
+    incomingTransfers: map([['transfer_12345678', { expiresAt: 500 }]]),
+    pendingTaskHandoffs: map([['task-1234567890', { expiresAt: 500 }]]),
+    socket: null
+  };
+  const peer = {
+    role: 'member',
+    controlGrants: map([['target', 500]]),
+    pendingControlRequests: map([['target', { expiresAt: 500 }]]),
+    pendingRemoteActions: map([['peer-action-1234', { requesterId: 'target', expiresAt: 500 }]]),
+    pendingOfficeResultActions: map([['peer-result-1234', { targetDeviceId: 'target', expiresAt: 500 }]]),
+    pendingOfficeResultAcks: map([['peer-ack-1234', { fromDeviceId: 'target', expiresAt: 500 }]]),
+    pendingWorkflowSync: map([['peer-sync-1234', { fromDeviceId: 'target', expiresAt: 500 }]]),
+    completedWorkflowSync: map([['target:peer-sync-1234', 500], ['other:keep-this', 500]]),
+    grants: map([['target:documents', { expiresAt: 500 }], ['other:documents', { expiresAt: 500 }]]),
+    pendingDataShares: map([['target:documents', { expiresAt: 500 }], ['other:documents', { expiresAt: 500 }]])
+  };
+  const session = { devices: map([['owner', owner], ['target', target], ['peer', peer]]) };
+
+  assert.equal(revokePairedDevice(session, 'target', 'owner'), true);
+  assert.equal(session.devices.has('target'), false);
+  for (const key of [
+    'controlGrants', 'pendingControlRequests', 'pendingRemoteActions',
+    'pendingOfficeResultActions', 'pendingOfficeResultAcks', 'pendingWorkflowSync',
+    'completedWorkflowSync', 'grants', 'pendingDataShares', 'incomingTransfers',
+    'pendingTaskHandoffs'
+  ]) assert.equal(target[key].size, 0, key);
+  for (const key of [
+    'controlGrants', 'pendingControlRequests', 'pendingRemoteActions',
+    'pendingOfficeResultActions', 'pendingOfficeResultAcks', 'pendingWorkflowSync',
+    'completedWorkflowSync'
+  ]) assert.equal(peer[key].size, key === 'completedWorkflowSync' ? 1 : 0, key);
+  assert.equal(peer.completedWorkflowSync.has('other:keep-this'), true);
+  assert.deepEqual([...peer.grants.keys()], ['other:documents']);
+  assert.deepEqual([...peer.pendingDataShares.keys()], ['other:documents']);
 });

@@ -168,6 +168,9 @@ class OperatorActivity : Activity() {
             "सीखा Workflow चलाएँ" to { chooseLearnedWorkflow() },
             "App Training Lab" to { startActivity(android.content.Intent(this, AppTrainingActivity::class.java)) })
         row(toolsCard,
+            "Vercel Projects / Deployments" to { startActivity(android.content.Intent(this, VercelManagementActivity::class.java)) },
+            "Advanced AI Task Planner" to { startActivity(android.content.Intent(this, `in`.shraddha.ai.brain.TaskPlanPreviewActivity::class.java)) })
+        row(toolsCard,
             "AKKPS Runner Data Entry" to { startActivity(android.content.Intent(this, `in`.shraddha.ai.operator.website.AkkpsRunnerActivity::class.java)) },
             "AKKPS वेबसाइट पर Login" to { startActivity(android.content.Intent(this, `in`.shraddha.ai.operator.website.AkkpsRunnerActivity::class.java)) })
         row(toolsCard,
