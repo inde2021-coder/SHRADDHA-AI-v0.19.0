@@ -114,6 +114,51 @@ class LocalKnowledgeDocumentStore(context: Context) {
         ).getOrThrow()
     }
 
+    internal data class BundledImportReport(val installed: Int, val updated: Int, val unchanged: Int)
+
+    /** Persist the complete APK curriculum and index in one encrypted transaction. */
+    internal fun importBundledCurriculumBatch(documents: List<Document>): Result<BundledImportReport> = runCatching {
+        synchronized(BUNDLED_IMPORT_LOCK) {
+            require(documents.isNotEmpty())
+            require(documents.map { it.id }.distinct().size == documents.size)
+            val existing = listDocuments().getOrThrow().associateBy { it.id }
+            val ids = readIndex().toMutableSet()
+            val writes = linkedMapOf<String, String>()
+            var installed = 0
+            var updated = 0
+            var unchanged = 0
+            documents.forEach { document ->
+                require(document.id.matches(Regex("curriculum_[a-z0-9_]{3,60}")))
+                require(document.title.isNotBlank() && document.title.length <= 160)
+                require(document.sourceLabel.startsWith("Shraddha AI built-in curriculum v"))
+                require(document.sourceUri == null)
+                require(document.content.isNotBlank() && document.content.length <= MAX_BUNDLED_DOCUMENT_CHARS)
+                val old = existing[document.id]
+                if (old != null && old.title == document.title &&
+                    old.sourceLabel == document.sourceLabel && old.content == document.content) {
+                    unchanged++
+                } else {
+                    val record = JSONObject()
+                        .put("schemaVersion", 1)
+                        .put("id", document.id)
+                        .put("title", document.title.trim())
+                        .put("sourceLabel", document.sourceLabel.trim())
+                        .put("content", document.content.trim())
+                        .put("importedAt", document.importedAt)
+                    writes[DOC_PREFIX + document.id] = record.toString()
+                    if (old == null) installed++ else updated++
+                }
+                ids += document.id
+            }
+            require(ids.size <= MAX_DOCUMENTS) { "Knowledge document limit reached." }
+            if (writes.isNotEmpty() || ids.size != readIndex().size) {
+                writes[INDEX_KEY] = JSONArray(ids.sorted()).toString()
+                store.putAll(writes).getOrThrow()
+            }
+            BundledImportReport(installed, updated, unchanged)
+        }
+    }
+
     /**
      * OCR-imports a user-selected PDF through Android's document provider. Pages are rendered
      * one at a time and processed with Latin + Devanagari ML Kit recognizers to bound memory.
@@ -507,6 +552,7 @@ class LocalKnowledgeDocumentStore(context: Context) {
         left.indices.sumOf { left[it] * right[it] }.coerceIn(-1.0, 1.0)
 
     companion object {
+        private val BUNDLED_IMPORT_LOCK = Any()
         private const val VECTOR_SIZE = 384
         private const val MAX_PDF_PAGES = 40
         private const val INDEX_KEY = "knowledge_docs_index_v1"
