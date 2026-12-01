@@ -12,12 +12,12 @@ import org.json.JSONArray
 
 /** Retry only transient provider/network failures; validation and policy errors fail closed. */
 internal fun isRetryableProviderFailure(error: Throwable): Boolean {
-    if (error is java.io.IOException) return true
     val description = sequenceOf(error.message, error.cause?.message, error.javaClass.simpleName)
         .filterNotNull()
         .joinToString(" ")
-    return Regex("(?i)(\\b(?:408|425|429|5[0-9]{2})\\b|timeout|timed out|temporarily unavailable)")
-        .containsMatchIn(description)
+    // Use the same classifier as provider failover: quota/billing/credential/policy
+    // failures must not trigger another paid retry just because the status is HTTP 429.
+    return MainBrainProviderGateway.isTransientProviderFailure(description)
 }
 
 /** WorkManager adapter for the shared Main Brain scheduler and provider council. */
@@ -268,8 +268,9 @@ class BackgroundAgentWorker(
                                 attempt = attempt,
                                 providerUsage = usageSnapshot
                             ).getOrThrow()
-                            // AgentCouncil records/enforces this usage immediately after this
-                            // callback returns; this worker persists the audit evidence first.
+                            // MainBrainProviderGateway and its direct provider adapters have
+                            // already accounted for this response before returning. This callback
+                            // persists recovery evidence only; charging again here would double-count.
                         }
                     }
                 )
@@ -390,8 +391,7 @@ class BackgroundAgentWorker(
             },
             onFailure = { error ->
                 val message = (error.message ?: "Multi-agent execution failed").take(1000)
-                val retryable = error is java.io.IOException ||
-                    Regex("(?i)(\\b429\\b|\\b5[0-9]{2}\\b|timeout|timed out|temporarily unavailable)").containsMatchIn(message)
+                val retryable = isRetryableProviderFailure(error)
                 if (retryable && runAttemptCount < 2) {
                     evidence.saveStatus(
                         schedulerTaskId,
