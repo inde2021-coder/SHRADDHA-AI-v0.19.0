@@ -125,6 +125,8 @@ object DeviceLinkManager {
         @Volatile var result: RemoteActionResult? = null
     }
     private val pendingRemoteActions = ConcurrentHashMap<String, PendingRemoteAction>()
+    private data class PendingTranslation(val peerId: String, val createdAt: Long, val source: String, val target: String)
+    private val pendingTranslations = ConcurrentHashMap<String, PendingTranslation>()
 
     data class PairedDeviceSnapshot(val id: String, val name: String, val online: Boolean, val platform: String)
     private val pairedDeviceSnapshots = ConcurrentHashMap<String, PairedDeviceSnapshot>()
@@ -253,7 +255,7 @@ object DeviceLinkManager {
                                 "file_transfer_chunk" -> "$transferId:$index"
                                 "clipboard_payload" -> msg.optString("requestId")
                                 "data_share_payload" -> msg.optString("requestId") + "|" + msg.optString("category")
-                                "task_handoff", "task_handoff_response" -> msg.optString("requestId")
+                                "task_handoff", "task_handoff_response", "translation_request", "translation_response" -> msg.optString("requestId")
                                 else -> ""
                             }
                             val aad = "$sessionId|$peerId|$deviceId|$kind|$correlation".toByteArray(Charsets.UTF_8)
@@ -965,6 +967,46 @@ object DeviceLinkManager {
 
     @Deprecated("Plaintext peer chat is disabled; use a mutually verified E2E peer channel.")
     fun sendChat(message: String): Boolean = false
+    fun requestPcTranslation(targetDeviceId: String, text: String, sourceLanguage: String, targetLanguage: String): String? {
+        val cleanText = text.trim()
+        val source = sourceLanguage.trim().lowercase()
+        val target = targetLanguage.trim().lowercase()
+        val allowed = setOf("hi", "mr", "sa", "en")
+        if (targetDeviceId.isBlank() || cleanText.isBlank() || cleanText.length > 5000 ||
+            source !in allowed || target !in allowed || source == target ||
+            cleanText.contains(0.toChar())) return null
+        val now = System.currentTimeMillis()
+        pendingTranslations.entries.removeIf { entry ->
+            val age = now - entry.value.createdAt
+            age !in 0..TranslationResponsePolicy.MAX_PENDING_AGE_MS
+        }
+        if (pendingTranslations.size >= 20) {
+            onStatus?.invoke("Too many offline translation requests are pending. Wait for a response first.")
+            return null
+        }
+        val requestId = UUID.randomUUID().toString().replace("-", "")
+        val payload = JSONObject().put("text", cleanText).put("sourceLanguage", source)
+            .put("targetLanguage", target).put("requestedAt", now)
+        pendingTranslations[requestId] = PendingTranslation(targetDeviceId, now, source, target)
+        return if (sendEncryptedPeerMessage(targetDeviceId, "translation_request", payload, requestId)) requestId
+        else { pendingTranslations.remove(requestId); null }
+    }
+
+    fun consumePcTranslationResponse(
+        peerDeviceId: String, requestId: String, sourceLanguage: String, targetLanguage: String,
+        ok: Boolean, translation: String, error: String
+    ): Boolean {
+        if (peerDeviceId.isBlank() || !requestId.matches(Regex("^[A-Za-z0-9_-]{12,64}$"))) return false
+        val pending = pendingTranslations[requestId] ?: return false
+        val valid = TranslationResponsePolicy.isValid(
+            requestId, peerDeviceId, System.currentTimeMillis(),
+            TranslationResponsePolicy.Expected(pending.peerId, pending.createdAt, pending.source, pending.target),
+            sourceLanguage, targetLanguage, ok, translation, error
+        )
+        pendingTranslations.remove(requestId, pending)
+        return valid
+    }
+
     fun sendTaskHandoff(targetDeviceId: String, title: String, description: String, steps: List<String>): Boolean {
         if (targetDeviceId.isBlank() || title.isBlank() || description.isBlank()) return false
         val taskId = java.util.UUID.randomUUID().toString().replace("-", "")
