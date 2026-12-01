@@ -1841,8 +1841,8 @@ wss.on('connection', (ws, ctx) => {
       for (const [requestId, receipt] of peer.pendingWorkflowSync || []) {
         if (receipt.fromDeviceId === deviceId) peer.pendingWorkflowSync.delete(requestId);
       }
-      for (const [actionId, receipt] of device.pendingOfficeResultActions || []) {
-        if (receipt.targetDeviceId === id) device.pendingOfficeResultActions.delete(actionId);
+      for (const [actionId, receipt] of peer.pendingOfficeResultActions || []) {
+        if (receipt.targetDeviceId === deviceId) peer.pendingOfficeResultActions.delete(actionId);
       }
       peer.grants.delete(`${deviceId}:contacts`);
       peer.grants.delete(`${deviceId}:media`);
