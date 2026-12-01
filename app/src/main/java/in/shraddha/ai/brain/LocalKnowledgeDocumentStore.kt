@@ -141,8 +141,8 @@ class LocalKnowledgeDocumentStore(context: Context) {
                 require(document.sourceUri == null)
                 require(document.content.isNotBlank() && document.content.length <= MAX_BUNDLED_DOCUMENT_CHARS)
                 val old = existing[document.id]
-                if (old != null && old.title == document.title &&
-                    old.sourceLabel == document.sourceLabel && old.content == document.content) {
+                if (old != null && old.title == document.title.trim() &&
+                    old.sourceLabel == document.sourceLabel.trim() && old.content == document.content.trim()) {
                     unchanged++
                 } else {
                     val record = JSONObject()
