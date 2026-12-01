@@ -82,6 +82,35 @@ class CommandExecutionJournalInstrumentedTest {
         assertFalse(journal.hasUnresolvedSideEffects())
     }
 
+    @Test fun repeatedCapabilityAcrossHistoryReconcilesTheExactUncertainStep() {
+        val capability = "u_visible_0123456789abcdef0123456789abcdef"
+        val completed = requireNotNull(journal.createPlanIfNew(
+            "First workflow using shared capability",
+            listOf(CommandTaskStep("visible_step_old", capability, "CLICK_TEXT"))
+        ))
+        assertNotNull(journal.markRunning(completed.id, "visible_step_old"))
+        assertNotNull(journal.finish(
+            completed.id, "visible_step_old", CommandStepState.SUCCEEDED, "verified"
+        ))
+
+        val interrupted = requireNotNull(journal.createPlanIfNew(
+            "Second workflow using shared capability",
+            listOf(CommandTaskStep("visible_step_new", capability, "CLICK_TEXT"))
+        ))
+        assertNotNull(journal.markRunning(interrupted.id, "visible_step_new"))
+        assertNotNull(journal.finish(
+            interrupted.id, "visible_step_new", CommandStepState.UNCERTAIN, "process_interrupted"
+        ))
+
+        val reconciled = journal.reconcileForCapability(
+            capability, "visible_step_new", CommandStepState.SUCCEEDED, "operator_screen_journal_verified"
+        )
+        assertEquals(CommandStepState.SUCCEEDED, requireNotNull(reconciled).state)
+        assertEquals(CommandStepState.SUCCEEDED,
+            requireNotNull(journal.get(completed.id)).steps.single().state)
+        assertFalse(journal.hasUnresolvedSideEffects())
+    }
+
     @Test fun runningStepMustBeDurablyClaimedAndCannotBeClaimedTwice() {
         val created = requireNotNull(plan())
         assertEquals(CommandStepState.RUNNING, requireNotNull(journal.markRunning(created.id, "step-1")).state)
