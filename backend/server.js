@@ -478,10 +478,7 @@ const server = http.createServer(async (req, res) => {
         duplicate: true, reason: claim.reason
       });
       try {
-        const publishEnv = intent.platform === 'x'
-          ? { ...process.env, X_USER_ACCESS_TOKEN: await xOAuthManager().accessToken(socialOwnerUid) }
-          : process.env;
-        const published = await publishSocialPost(body, intent, publishEnv);
+        const published = await publishSocialPost(body, intent);
         try {
           const receiptSaved = await replayGuard.markSent(requestId, fingerprint);
           if (!receiptSaved) return json(res, 200, { ...published, replayState: 'accepted_receipt_pending' });
