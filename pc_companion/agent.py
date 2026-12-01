@@ -151,7 +151,7 @@ class PcCompanionApp:
         self.status_var = tk.StringVar(value="Not connected")
         self._build_ui()
         if any(item.get("state") in {"interrupted", "uncertain"} for item in self.recovered_remote_workflows.values()):
-            self.status_var.set("Previous PC workflow was interrupted. Inspect the phone/PC before issuing a new command; in-flight actions are never replayed automatically.")
+            self.status_var.set("Previous PC workflow needs review. Open Workflow Recovery; uncertain actions are never replayed automatically.")
 
         self.screen_thread = threading.Thread(target=self._screen_loop, daemon=True)
         self.screen_thread.start()
@@ -210,11 +210,96 @@ class PcCompanionApp:
         ttk.Button(workflow_controls, text="Pause workflow", command=self.pause_remote_workflow).pack(side="left", padx=(0, 4))
         ttk.Button(workflow_controls, text="Resume workflow", command=self.resume_remote_workflow).pack(side="left", padx=4)
         ttk.Button(workflow_controls, text="Cancel workflow", command=self.cancel_remote_workflow).pack(side="left", padx=4)
+        ttk.Button(frame, text="Review Workflow Recovery", command=self.open_workflow_recovery).pack(anchor="w", pady=(4, 2))
         ttk.Label(frame, textvariable=self.status_var, foreground="#146c43", wraplength=510).pack(anchor="w", pady=(10, 4))
         ttk.Label(frame, text="Safety: every control request opens a local approval dialog. F12 or Disconnect stops access. Screen sharing is off by default.",
                   wraplength=510, font=("Segoe UI", 9)).pack(anchor="w", pady=(6, 0))
         ttk.Label(frame, text="E2E safety: screen frames are sent only after both devices confirm the same fingerprint over a separate trusted channel. Reject mismatches. Keys are ephemeral and must be verified again after reconnect.",
                   wraplength=510, foreground="#146c43", font=("Segoe UI", 9)).pack(anchor="w", pady=(5, 0))
+
+
+    def open_workflow_recovery(self):
+        """Show persisted workflow metadata and require explicit human reconciliation."""
+        records = self.remote_workflow_journal.recover()
+        self.recovered_remote_workflows = records
+        window = tk.Toplevel(self.root)
+        window.title("Shraddha AI • Workflow Recovery")
+        window.geometry("760x360")
+        window.transient(self.root)
+        container = ttk.Frame(window, padding=12)
+        container.pack(fill="both", expand=True)
+        ttk.Label(
+            container,
+            text="Inspect the paired phone/PC before resolving an uncertain step. Nothing is replayed here.",
+            wraplength=720
+        ).pack(anchor="w", pady=(0, 8))
+        columns = ("peer", "state", "step", "updated")
+        tree = ttk.Treeview(container, columns=columns, show="tree headings", height=9)
+        tree.heading("#0", text="Workflow ID")
+        tree.column("#0", width=230, stretch=False)
+        tree.heading("peer", text="Paired device ID")
+        tree.column("peer", width=180, stretch=False)
+        tree.heading("state", text="Recovery state")
+        tree.column("state", width=110, stretch=False)
+        tree.heading("step", text="Step")
+        tree.column("step", width=75, stretch=False)
+        tree.heading("updated", text="Last update")
+        tree.column("updated", width=125, stretch=True)
+        tree.pack(fill="both", expand=True)
+
+        def refresh():
+            for row in tree.get_children():
+                tree.delete(row)
+            for workflow_id, item in self.recovered_remote_workflows.items():
+                if item.get("state") not in {"uncertain", "interrupted"}:
+                    continue
+                step = str(item.get("next_index", 0) + 1) + "/" + str(item.get("total", 0))
+                updated = time.strftime("%Y-%m-%d %H:%M", time.localtime(item.get("updated_at", 0)))
+                tree.insert("", "end", iid=workflow_id, text=workflow_id,
+                            values=(item.get("peer_id", ""), item.get("state", ""), step, updated))
+
+        def reconcile(resolution):
+            selected = tree.selection()
+            if not selected:
+                messagebox.showinfo("Select workflow", "Select a recovered workflow first.", parent=window)
+                return
+            workflow_id = selected[0]
+            item = self.recovered_remote_workflows.get(workflow_id)
+            if not item or item.get("state") != "uncertain":
+                messagebox.showwarning(
+                    "Not reconcilable",
+                    "Only an uncertain in-flight step can be reconciled. An interrupted safe-boundary workflow is not resumed here.",
+                    parent=window
+                )
+                return
+            peer_id = item["peer_id"]
+            if resolution == "completed":
+                explanation = "I inspected the paired device and confirmed this uncertain step DID complete."
+            else:
+                explanation = "I inspected the paired device and confirmed this uncertain step DID NOT execute."
+            prompt = (
+                "Workflow: " + workflow_id + "\nPaired device: " + peer_id + "\n\n" + explanation + "\n\n"
+                "This only updates the recovery journal; it will NOT send or replay any action. Continue?"
+            )
+            if not messagebox.askyesno("Confirm manual reconciliation", prompt, parent=window):
+                return
+            try:
+                updated = self.remote_workflow_journal.reconcile_uncertain(workflow_id, peer_id, resolution)
+            except Exception as exc:
+                messagebox.showerror("Recovery not saved", str(exc)[:240], parent=window)
+                return
+            self.recovered_remote_workflows[workflow_id] = updated
+            self.status_var.set(
+                "Workflow " + workflow_id + " manually reconciled as " + resolution + ". No action was executed."
+            )
+            refresh()
+
+        actions = ttk.Frame(container)
+        actions.pack(fill="x", pady=(8, 0))
+        ttk.Button(actions, text="Mark step completed", command=lambda: reconcile("completed")).pack(side="left")
+        ttk.Button(actions, text="Mark not executed", command=lambda: reconcile("not_executed")).pack(side="left", padx=8)
+        ttk.Button(actions, text="Refresh", command=refresh).pack(side="right")
+        refresh()
 
     def _run_workspace_action(self, kind, action):
         try:
