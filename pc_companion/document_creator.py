@@ -15,6 +15,8 @@ def create_document(path: str | Path, document: dict[str, Any]) -> dict[str, Any
     if not isinstance(document, dict):
         raise ValueError("Document content must be a JSON object.")
     fmt = target.suffix.casefold()
+    if fmt not in {".docx", ".pdf", ".xlsx"}:
+        raise ValueError("Document creation supports .pdf, .docx and .xlsx only.")
     target.parent.mkdir(parents=True, exist_ok=True)
     output = BytesIO()
     if fmt == ".docx":
@@ -23,8 +25,6 @@ def create_document(path: str | Path, document: dict[str, Any]) -> dict[str, Any
         _create_pdf(output, document)
     elif fmt == ".xlsx":
         _create_xlsx(output, document)
-    else:
-        raise ValueError("Document creation supports .pdf, .docx and .xlsx only.")
     payload = output.getvalue()
 
     # Build the complete file beside the destination, then publish it with an
