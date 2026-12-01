@@ -31,10 +31,10 @@ class ExternalActionEvidencePolicyTest {
 
     @Test fun instagramDirectMessageRequiresNewMessageInSameConversation() {
         val before = screen("com.instagram.android", element("Rahul"))
-        val after = screen("com.instagram.android", element("Rahul"), element("Hello Rahul"))
+        val after = screen("com.instagram.android", element("Rahul"), element("Hello Rahul", description = "You: Hello Rahul"))
         assertTrue(verify("com.instagram.android", before, after))
         assertFalse(verify("com.instagram.android", before,
-            screen("com.instagram.android", element("Rahul"), element("Hello Rahul", description = "You • Sent"), element("Hello Rahul", description = "You • Sent"))))
+            screen("com.instagram.android", element("Rahul"), element("Hello Rahul", description = "You: Hello Rahul"), element("Hello Rahul", description = "You: Hello Rahul"))))
     }
 
     @Test fun emailRequiresSentFolderAndMessageAndRecipientEvidence() {
@@ -47,15 +47,21 @@ class ExternalActionEvidencePolicyTest {
 
     @Test fun rejectsUnknownProviderCrossAppEvidenceAndMissingRecipient() {
         val before = screen("com.example.mail", element("Rahul"))
-        val after = screen("com.example.mail", element("Rahul"), element("Hello Rahul"))
+        val after = screen("com.example.mail", element("Rahul"), element("Hello Rahul", description = "You • Sent"))
         assertFalse(verify("com.example.mail", before, after))
         val whatsappBefore = screen("com.whatsapp", element("Rahul"))
-        val otherAppAfter = screen("com.android.systemui", element("Rahul"), element("Hello Rahul"))
+        val otherAppAfter = screen("com.android.systemui", element("Rahul"), element("Hello Rahul", description = "You • Sent"))
         assertFalse(verify("com.whatsapp", whatsappBefore, otherAppAfter))
         assertFalse(ExternalActionEvidencePolicy.verifyMessageDelivery(
             whatsappBefore, after, "Hello Rahul", ""
         ))
     }
+    @Test fun incomingMessageWithMatchingBodyIsNotReportedAsOutgoingDelivery() {
+        val before = screen("com.whatsapp", element("Rahul"))
+        val incoming = screen("com.whatsapp", element("Rahul"), element("Hello Rahul", description = "Rahul • Received"))
+        assertFalse(verify("com.whatsapp", before, incoming))
+    }
+
     @Test fun rejectsNonFreshOrReversedTargetSnapshots() {
         val before = screen("com.whatsapp", element("Rahul"))
         val stale = ScreenSnapshot(
@@ -77,7 +83,7 @@ class ExternalActionEvidencePolicyTest {
             beforeWithOldCopy, afterWithNewCopy, "Hello Rahul", "Rahul"
         ))
         val before = screen("com.whatsapp", element("Rahul"))
-        val ambiguousRecipient = screen("com.whatsapp", element("Rahul"), element("Rahul"), element("Hello Rahul"))
+        val ambiguousRecipient = screen("com.whatsapp", element("Rahul"), element("Rahul"), element("Hello Rahul", description = "You • Sent"))
         assertFalse(ExternalActionEvidencePolicy.verifyMessageDelivery(
             before, ambiguousRecipient, "Hello Rahul", "Rahul"
         ))
