@@ -1781,7 +1781,9 @@ async def run_once(args) -> None:
             print("Waiting for Android receiver to approve this file transfer…")
         approved_until = 0.0
         approved_device_id = ""
-        seen_remote_actions = {}
+        # Persist remote action claims across reconnects and process restarts. A claimed
+        # action is never replayed after an uncertain outcome.
+        action_journal = PcActionJournal(default_pc_action_journal_path())
         seen_visual_sequences = {}
         screen_task = asyncio.create_task(share_screen_loop(ws, args.screen_fps, args.screen_target, peer_keys, session_id, device_id)) if share_screen else None
         try:
@@ -1869,8 +1871,9 @@ async def run_once(args) -> None:
                         continue
                     sender_id = str(message.get("fromDeviceId", ""))
                     action_id = str(message.get("actionId", ""))
-                    if message.get("requiresPerActionApproval") is not True or not claim_remote_action_id(seen_remote_actions, sender_id, action_id):
-                        print("Blocked remote action: invalid or replayed action ID, or missing per-action approval requirement.")
+                    if (message.get("requiresPerActionApproval") is not True or
+                            not action_journal.claim(sender_id, action_id, str((message.get("action") or {}).get("kind", "unknown"))[:32])):
+                        print("Blocked remote action: invalid or durably replayed action ID, or missing per-action approval requirement.")
                         continue
                     if not control_grant_allows(allow_control, approved_until, time.time(), approved_device_id, sender_id):
                         print("Blocked remote action: no active grant for this exact paired requester.")
@@ -1890,6 +1893,19 @@ async def run_once(args) -> None:
                             result = "action_error:" + type(exc).__name__
                     print("Remote action:", action_kind, "=>", result[:500])
                     result_payload = build_remote_action_result_payload(action_kind, result)
+                    # Persist only a bounded outcome code; never persist message contents.
+                    outcome_code = "verified" if result_payload.get("ok") is True else "not_verified"
+                    journal_finished = await asyncio.to_thread(
+                        action_journal.finish, sender_id, action_id, outcome_code
+                    )
+                    if not journal_finished:
+                        # The external action may have happened, but durable completion
+                        # could not be recorded. Report uncertainty, never success.
+                        result_payload = {
+                            "ok": False,
+                            "action_kind": action_kind,
+                            "result": "outcome_uncertain_journal_write_failed_do_not_retry"
+                        }
                     await send_e2e_message(ws, peer_keys, session_id, device_id, sender_id,
                                            "remote_action_result", action_id, result_payload,
                                            action_kind=action_kind)
