@@ -31,6 +31,7 @@ import com.Lia.assistant.ui.screens.splash.LiaSplash3D
 import com.Lia.assistant.ui.screens.splash.SplashSession
 import com.Lia.assistant.ui.theme.NovaTheme
 import com.Lia.assistant.voice.VoiceForegroundService
+import `in`.shraddha.ai.future.WellbeingSettingsProposalHandoff
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -38,6 +39,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_PROACTIVE_PROMPT = "com.Lia.assistant.extra.PROACTIVE_PROMPT"
         private const val PROACTIVE_CHANNEL_ID = "shraddha_proactive_companion"
+        private const val EXTRA_OPEN_WELLBEING_SETTINGS = "com.Lia.assistant.extra.OPEN_WELLBEING_SETTINGS"
     }
 
     private fun showProactiveConversationNotification(peerId: String, prompt: String) {
@@ -70,6 +72,34 @@ class MainActivity : ComponentActivity() {
     }
 
 
+    private fun showWellbeingSettingsProposalNotification(peerId: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val channelId = "shraddha_wellbeing_settings"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(channelId, "Paired phone settings requests", NotificationManager.IMPORTANCE_DEFAULT)
+            )
+        }
+        val intent = Intent(this, MainActivity::class.java)
+            .putExtra(EXTRA_OPEN_WELLBEING_SETTINGS, true)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val pending = PendingIntent.getActivity(
+            this, ("wellbeing-settings:" + peerId).hashCode(), intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Shraddha — settings approval")
+            .setContentText("A paired phone wants to share SIM check-in settings. Review before applying.")
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        NotificationManagerCompat.from(this).notify(("wellbeing-settings:" + peerId).hashCode(), notification)
+    }
+
     private lateinit var appState: NovaAppState
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -82,6 +112,22 @@ class MainActivity : ComponentActivity() {
         }
         `in`.shraddha.ai.link.DeviceLinkManager.onProactiveConversation = { peerId, prompt ->
             runOnUiThread { showProactiveConversationNotification(peerId, prompt) }
+        }
+        `in`.shraddha.ai.link.DeviceLinkManager.onWellbeingSettingsProposal = { peerId, payload ->
+            runOnUiThread {
+                val proposal = WellbeingSettingsProposalHandoff.Proposal(
+                    sourceDeviceId = peerId,
+                    primaryNumber = payload.optString("primaryNumber"),
+                    alternateNumber = payload.optString("alternateNumber"),
+                    thresholdHours = payload.optInt("thresholdHours", -1),
+                    quietStartMinutes = payload.optInt("quietStartMinutes", -1),
+                    quietEndMinutes = payload.optInt("quietEndMinutes", -1),
+                    createdAt = payload.optLong("createdAt", 0L)
+                )
+                if (WellbeingSettingsProposalHandoff.offer(proposal)) {
+                    showWellbeingSettingsProposalNotification(peerId)
+                }
+            }
         }
         title = appState.assistantName
         handleIntent(intent)
@@ -125,6 +171,10 @@ class MainActivity : ComponentActivity() {
         intent?.getStringExtra(EXTRA_PROACTIVE_PROMPT)?.let { prompt ->
             com.Lia.assistant.ui.navigation.ProactiveConversationHandoff.offer(prompt)
             intent.removeExtra(EXTRA_PROACTIVE_PROMPT)
+        }
+        if (intent?.getBooleanExtra(EXTRA_OPEN_WELLBEING_SETTINGS, false) == true) {
+            WellbeingSettingsProposalHandoff.openSettings.value = true
+            intent.removeExtra(EXTRA_OPEN_WELLBEING_SETTINGS)
         }
     }
 
