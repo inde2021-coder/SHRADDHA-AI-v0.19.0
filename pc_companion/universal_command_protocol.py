@@ -169,7 +169,7 @@ class BrowserProtocolClient:
         return CommandResponse(command_id, outcome, reason, evidence)
 
     def _claim(self, request):
-        with self._connect() as db:
+        with closing(self._connect()) as db, db:
             cursor = db.execute(
                 "INSERT OR IGNORE INTO browser_command_receipts "
                 "(idempotency_key, command_id, outcome, reason, evidence_json) "
@@ -187,7 +187,7 @@ class BrowserProtocolClient:
 
     def _finish(self, request, response):
         evidence = [asdict(item) for item in response.evidence[:MAX_EVIDENCE_ITEMS]]
-        with self._connect() as db:
+        with closing(self._connect()) as db, db:
             cursor = db.execute(
                 "UPDATE browser_command_receipts SET outcome = ?, reason = ?, evidence_json = ? "
                 "WHERE idempotency_key = ? AND command_id = ? AND outcome = 'ACCEPTED'",
