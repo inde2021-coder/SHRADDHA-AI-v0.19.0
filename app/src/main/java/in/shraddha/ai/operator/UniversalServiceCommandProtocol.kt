@@ -49,7 +49,7 @@ object UniversalServiceRoutes {
         val route = forPackage(packageName) ?: return null
         if (step.action !in route.actions) return null
         val target = step.target.trim().lowercase(Locale.ROOT)
-        // Social mutations are Instagram-only. Message delivery is limited to
+        // Social mutations are limited to Instagram and Facebook. Message delivery is limited to
         // supported messaging/mail providers; other apps cannot impersonate them.
         if (isSocialMutation(target) && route.service !in setOf(UniversalService.INSTAGRAM, UniversalService.FACEBOOK)) return null
         if (isSendTarget(target) && route.service !in setOf(UniversalService.WHATSAPP, UniversalService.INSTAGRAM, UniversalService.EMAIL)) return null
