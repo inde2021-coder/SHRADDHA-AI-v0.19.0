@@ -1,7 +1,7 @@
 # Proactive Desktop Companion — implementation specification
 
 ## Status
-Implementation in progress. Local Windows idle/return detection, persistent policy state, encrypted timestamp-only paired-device heartbeats, a CLI opt-in and a neutral Windows toast are implemented. The full settings UI, context-card generation, direct chat/conversation injection, meeting/focus integration, pause/snooze/clear controls and physical-PC validation are not yet complete.
+Implementation in progress. Local Windows idle/return detection, persistent policy state, encrypted timestamp-only paired-device heartbeats, a CLI opt-in, a Windows toast and an encrypted handoff to the paired Android Shraddha chat are implemented. The full settings UI, context-card generation, meeting/focus integration, pause/snooze/clear controls and physical-device validation are not yet complete.
 
 ## Goal
 Make the Windows Shraddha companion notice a user's return after a meaningful absence and optionally start a short, context-aware conversation without requiring the user to initiate it.
@@ -49,10 +49,10 @@ Make the Windows Shraddha companion notice a user's return after a meaningful ab
 - On Android, the SIM caller is authorized locally on the phone where the check-in is enabled. To use a second phone, enable the check-in on that phone; paired Android devices already exchange encrypted activity timestamps, but caller settings are not remotely synchronized.
 
 ## Remaining acceptance work
-- Replace the toast-only output with the existing authenticated Shraddha chat/conversation surface; current code does not start an AI voice conversation.
+- Verify the encrypted desktop-to-Android chat handoff on a real paired Windows PC and Android phone. The user taps the Android notification; ChatScreen then submits the prompt through the normal selected AI provider/local-model pipeline. This is a chat handoff, not an unattended voice conversation.
 - Add Windows settings UI for opt-in, thresholds, quiet hours, pause/snooze and clearing local history; currently the Windows opt-in is a CLI flag.
 - Integrate meeting/focus/full-screen suppression and a global pause state.
-- Verify Android multi-device activity aggregation and reconnect/clock-skew behavior on real paired devices.
+- Android devices exchange encrypted activity timestamps with mutually verified peers. The phone intended to place a SIM call must be individually paired and have the wellbeing check-in enabled on that phone; remote caller-setting synchronization and automatic phone failover are not implemented. Verify activity aggregation, reconnect and clock-skew behavior on real paired devices.
 - Run the full Windows + Android CI matrix and validate on the target PC and Android 15 phone.
 
 ## Existing foundations and gaps
