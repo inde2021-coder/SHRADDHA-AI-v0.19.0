@@ -1764,6 +1764,43 @@ def save_pairing(pair: dict, base_url: str) -> None:
         raise RuntimeError(f"Could not store pairing securely in Windows Credential Manager: {exc}") from exc
 
 
+
+async def proactive_presence_loop(away_after_seconds: int, long_absence_hours: int) -> None:
+    """Opt-in local Windows idle/return monitor; no content or input capture."""
+    from proactive_presence import PresenceStore, windows_idle_seconds
+
+    store = PresenceStore(default_state_path())
+    store.configure(True)
+    print("Proactive Companion is ON (local Windows idle signal only).")
+    try:
+        while True:
+            idle = await asyncio.to_thread(windows_idle_seconds)
+            decision = await asyncio.to_thread(
+                store.evaluate,
+                idle_seconds=idle,
+                away_after_seconds=away_after_seconds,
+                long_absence_seconds=max(away_after_seconds, long_absence_hours * 3600),
+            )
+            if decision.should_notify:
+                message = (
+                    "आप वापस आ गए हैं। क्या मैं पिछला काम वहीं से आगे बढ़ाऊँ?"
+                    if decision.reason == "short_return"
+                    else "काफी समय बाद वापसी हुई है। आप कैसे हैं? क्या किसी काम में मदद करूँ?"
+                )
+                print("Shraddha:", message)
+                try:
+                    from winotify import Notification
+                    toast = Notification(app_id="Shraddha AI", title="Shraddha AI", msg=message)
+                    toast.show()
+                except ImportError:
+                    print("Windows toast unavailable; install requirements-proactive.txt for notifications.")
+                except Exception as exc:
+                    print("Could not show Windows notification:", str(exc)[:160])
+            await asyncio.sleep(15)
+    finally:
+        store.configure(False)
+
+
 async def run_once(args) -> None:
     try:
         import websockets
@@ -1871,6 +1908,7 @@ async def run_once(args) -> None:
         )
         seen_visual_sequences = {}
         screen_task = asyncio.create_task(share_screen_loop(ws, args.screen_fps, args.screen_target, peer_keys, session_id, device_id)) if share_screen else None
+        proactive_task = asyncio.create_task(proactive_presence_loop(args.proactive_away_seconds, args.proactive_long_absence_hours)) if args.enable_proactive_companion else None
         try:
             async for raw in ws:
                 if isinstance(raw, bytes):
@@ -2259,6 +2297,12 @@ async def run_once(args) -> None:
                         clear_peer_key(peer_keys, peer_id)
                     print("Paired device", message.get("name"), "online" if message.get("online") else "offline")
         finally:
+            if proactive_task:
+                proactive_task.cancel()
+                try:
+                    await proactive_task
+                except asyncio.CancelledError:
+                    pass
             if screen_task:
                 screen_task.cancel()
                 try:
