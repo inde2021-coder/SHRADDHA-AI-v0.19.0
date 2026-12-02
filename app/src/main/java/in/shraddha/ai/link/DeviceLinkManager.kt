@@ -110,6 +110,7 @@ object DeviceLinkManager {
     @Volatile var onScreenFrame: ((String, ByteArray) -> Unit)? = null
     @Volatile var onCameraFrame: ((String, ByteArray) -> Unit)? = null
     @Volatile var onPeerMessage: ((JSONObject) -> Unit)? = null
+    @Volatile var onPresenceActivity: ((String, Long) -> Unit)? = null
     @Volatile var onFileTransferMessage: ((JSONObject) -> Unit)? = null
     @Volatile var onRemoteActionResult: ((String, String, String) -> Unit)? = null
     @Volatile var onRemoteActionEvidenceResultWithId: ((String, String, String, Boolean, String, RemoteActionEvidenceContract.Evidence?) -> Unit)? = null
@@ -276,6 +277,7 @@ object DeviceLinkManager {
                                     val observedAt = payload.optLong("observedAt", 0L)
                                     if (observedAt > 0L && observedAt <= System.currentTimeMillis() + 60_000L) {
                                         payload.put("type", "presence_activity").put("fromDeviceId", peerId)
+                                        onPresenceActivity?.invoke(peerId, observedAt)
                                         onPeerMessage?.invoke(payload)
                                     }
                                 }
