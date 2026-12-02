@@ -7,9 +7,9 @@ class UniversalCommandAdapterRegistryTest {
     private class FakeAdapter(
         override val id: String,
         override val supportedActions: Set<OperatorActionType>,
-        private val result: Boolean
+        private val result: Boolean,
+        override val platform: UniversalCommandPlatform = UniversalCommandPlatform.ANDROID_ACCESSIBILITY
     ) : UniversalCommandAdapter {
-        override val platform = UniversalCommandPlatform.ANDROID_ACCESSIBILITY
         var calls = 0
         override fun execute(step: OperatorStep, confirmed: Boolean): Boolean {
             calls++
@@ -34,13 +34,41 @@ class UniversalCommandAdapterRegistryTest {
         }
         registry.register(FakeAdapter("android_two", setOf(OperatorActionType.BACK), true))
         assertFalse(registry.execute(OperatorStep(OperatorActionType.BACK), false))
+        assertEquals(UniversalCommandDispatchStatus.AMBIGUOUS,
+            registry.executeDetailed(OperatorStep(OperatorActionType.BACK), false).status)
     }
 
-    @Test fun doesNotClaimUnsupportedActions() {
+    @Test fun unsupportedActionsReturnReasonAndConcreteAlternativeWithoutDispatch() {
         val registry = UniversalCommandAdapterRegistry()
         registry.register(FakeAdapter("android_test", setOf(OperatorActionType.OPEN_APP), true))
-        assertFalse(registry.execute(OperatorStep(OperatorActionType.TYPE_TEXT, target = "Message", value = "Hi"), false))
+        val report = registry.discover(OperatorActionType.TYPE_TEXT)
+        assertFalse(report.supported)
+        assertTrue(report.reason.contains("No registered adapter"))
+        assertTrue(report.alternative.contains("Accessibility"))
+        val result = registry.executeDetailed(
+            OperatorStep(OperatorActionType.TYPE_TEXT, target = "Message", value = "Hi"), false)
+        assertEquals(UniversalCommandDispatchStatus.UNSUPPORTED, result.status)
+        assertTrue(result.reason.contains("Windows/browser adapter"))
     }
+
+    @Test fun platformMismatchExplainsAvailablePlatform() {
+        val registry = UniversalCommandAdapterRegistry()
+        registry.register(FakeAdapter("android_test", setOf(OperatorActionType.CLICK_TEXT), true))
+        val report = registry.discover(OperatorActionType.CLICK_TEXT, UniversalCommandPlatform.WINDOWS_COMPANION)
+        assertFalse(report.supported)
+        assertTrue(report.reason.contains("not on the requested platform"))
+        assertTrue(report.alternative.contains("ANDROID_ACCESSIBILITY"))
+    }
+
+    @Test fun adapterFailureIsNotReportedAsSuccessOrSafeToRetry() {
+        val registry = UniversalCommandAdapterRegistry()
+        registry.register(FakeAdapter("android_test", setOf(OperatorActionType.CLICK_TEXT), false))
+        val result = registry.executeDetailed(OperatorStep(OperatorActionType.CLICK_TEXT, target = "Send"), true)
+        assertEquals(UniversalCommandDispatchStatus.ADAPTER_FAILED, result.status)
+        assertFalse(result.succeeded)
+        assertTrue(result.reason.contains("Do not report success"))
+    }
+
     @Test fun androidAdapterExecutesThroughTheRegisteredCallback() {
         var observed = ""
         val registry = UniversalCommandAdapterRegistry()
@@ -52,6 +80,6 @@ class UniversalCommandAdapterRegistryTest {
         assertEquals("SELECT_FILE:report.pdf:true", observed)
         assertEquals(1, registry.capabilities().size)
         assertTrue(OperatorActionType.SCROLL_BACKWARD in registry.capabilities().single().actions)
+        assertTrue(registry.discover(OperatorActionType.SELECT_FILE).supported)
     }
-
 }
