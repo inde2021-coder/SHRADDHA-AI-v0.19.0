@@ -64,6 +64,36 @@ class UniversalServiceCommandProtocolTest {
         assertFalse(valid.copy(payload = "x".repeat(4001)).isValid())
     }
 
+    @Test fun sharedProtocolUsesStrictCrossPlatformCommandIdValidation() {
+        val valid = UniversalCommandProtocol.Request(
+            commandId = "cmd_123", idempotencyKey = "idem-123",
+            target = "com.whatsapp", action = UniversalCommandProtocol.Action.SEND
+        )
+        assertTrue(valid.isValid())
+        assertFalse(valid.copy(commandId = "bad id").isValid())
+        assertFalse(valid.copy(idempotencyKey = "../replay").isValid())
+        assertFalse(valid.copy(commandId = "x".repeat(129)).isValid())
+    }
+
+    @Test fun verifiedEvidenceMustHaveBoundedFreshMetadata() {
+        val response = UniversalCommandProtocol.Response(
+            commandId = "cmd-1", outcome = UniversalCommandProtocol.Outcome.VERIFIED,
+            reason = "verified", evidence = listOf(UniversalCommandProtocol.Evidence(
+                source = "fresh_accessibility_snapshot", observedAtEpochMs = 100,
+                packageOrOrigin = "com.whatsapp", postcondition = "outgoing message visible",
+                matched = true
+            ))
+        )
+        assertTrue(response.mayReportSuccess())
+        assertFalse(response.copy(evidence = listOf(
+            response.evidence.single().copy(observedAtEpochMs = 0)
+        )).mayReportSuccess())
+        assertFalse(response.copy(evidence = listOf(
+            response.evidence.single().copy(source = "s".repeat(81))
+        )).mayReportSuccess())
+        assertFalse(response.copy(reason = "r".repeat(257)).mayReportSuccess())
+    }
+
     @Test fun acceptedOrUncertainExternalActionsNeverBecomeVerifiedWithoutEvidence() {
         val accepted = UniversalCommandProtocol.Response(
             commandId = "cmd-1", outcome = UniversalCommandProtocol.Outcome.ACCEPTED, reason = "queued"
