@@ -40,19 +40,20 @@ class OperatorPostconditionPolicyTest {
     )
 
     @Test fun likeMustChangeToLikedStateInTheSameVisibleControlRegion() {
-        val before = snapshot(element("Like", Rect(10, 100, 110, 150), clickable = true, left = 10, top = 100, right = 110, bottom = 150))
-        val after = snapshot(element("Unlike", Rect(10, 100, 110, 150), clickable = true, left = 10, top = 100, right = 110, bottom = 150))
+        val before = snapshot(element("Like", Rect(10, 100, 110, 150), clickable = true, left = 10, top = 100, right = 110, bottom = 150), element("Target post: sunset", Rect(0, 10, 300, 60)))
+        val after = snapshot(element("Unlike", Rect(10, 100, 110, 150), clickable = true, left = 10, top = 100, right = 110, bottom = 150), element("Target post: sunset", Rect(0, 10, 300, 60)))
         val step = OperatorStep(
             OperatorActionType.CLICK_TEXT,
             target = "Like",
-            expectedVisibleText = "Unlike"
+            expectedVisibleText = "Unlike",
+            requiredContextText = "Target post: sunset"
         )
         assertTrue(OperatorPostconditionPolicy.verify(step, before, after))
     }
 
     @Test fun unrelatedLikedTextElsewhereCannotVerifyLikeAction() {
-        val before = snapshot(element("Like", Rect(10, 100, 110, 150), clickable = true, left = 10, top = 100, right = 110, bottom = 150))
-        val after = snapshot(element("Liked", Rect(10, 500, 110, 550), left = 10, top = 500, right = 110, bottom = 550))
+        val before = snapshot(element("Like", Rect(10, 100, 110, 150), clickable = true, left = 10, top = 100, right = 110, bottom = 150), element("Target post: sunset", Rect(0, 10, 300, 60)))
+        val after = snapshot(element("Liked", Rect(10, 500, 110, 550), left = 10, top = 500, right = 110, bottom = 550), element("Target post: sunset", Rect(0, 10, 300, 60)))
         val step = OperatorStep(
             OperatorActionType.CLICK_TEXT,
             target = "Like",
@@ -62,26 +63,28 @@ class OperatorPostconditionPolicyTest {
     }
 
     @Test fun followRequiresFollowingStateNearTheOriginalFollowControl() {
-        val before = snapshot(element("Follow", Rect(200, 80, 300, 125), clickable = true, left = 200, top = 80, right = 300, bottom = 125))
-        val after = snapshot(element("Following", Rect(200, 80, 300, 125), clickable = true, left = 200, top = 80, right = 300, bottom = 125))
+        val before = snapshot(element("Follow", Rect(200, 80, 300, 125), clickable = true, left = 200, top = 80, right = 300, bottom = 125), element("Rahul profile", Rect(0, 10, 300, 60)))
+        val after = snapshot(element("Following", Rect(200, 80, 300, 125), clickable = true, left = 200, top = 80, right = 300, bottom = 125), element("Rahul profile", Rect(0, 10, 300, 60)))
         val step = OperatorStep(
             OperatorActionType.CLICK_TEXT,
             target = "Follow",
-            expectedVisibleText = "Following"
+            expectedVisibleText = "Following",
+            requiredContextText = "Rahul profile"
         )
         assertTrue(OperatorPostconditionPolicy.verify(step, before, after))
         assertFalse(OperatorPostconditionPolicy.verify(step.copy(expectedVisibleText = "Profile updated"), before, after))
     }
 
     @Test fun commentMustAppearAsNonEditableContent() {
-        val before = snapshot(element("Comment", Rect(0, 0, 100, 40), clickable = true))
+        val before = snapshot(element("Comment", Rect(0, 0, 100, 40), clickable = true), element("Target post: sunset", Rect(0, 10, 300, 60)))
         val step = OperatorStep(
             OperatorActionType.CLICK_TEXT,
             target = "Comment",
-            expectedVisibleText = "Nice photo!"
+            expectedVisibleText = "Nice photo!",
+            requiredContextText = "Target post: sunset"
         )
-        val composerOnly = snapshot(element("Nice photo!", Rect(0, 100, 300, 150), editable = true))
-        val posted = snapshot(element("Nice photo!", Rect(0, 200, 300, 250)))
+        val composerOnly = snapshot(element("Nice photo!", Rect(0, 100, 300, 150), editable = true), element("Target post: sunset", Rect(0, 10, 300, 60)))
+        val posted = snapshot(element("Nice photo!", Rect(0, 200, 300, 250)), element("Target post: sunset", Rect(0, 10, 300, 60)))
         assertFalse(OperatorPostconditionPolicy.verify(step, before, composerOnly))
         assertTrue(OperatorPostconditionPolicy.verify(step, before, posted))
     }
@@ -218,9 +221,10 @@ class OperatorPostconditionPolicyTest {
     @Test fun unsupportedOrAmbiguousSocialPostconditionsFailClosed() {
         val before = snapshot(
             element("Like", Rect(0, 0, 100, 40), clickable = true),
-            element("Like", Rect(0, 60, 100, 100), clickable = true)
+            element("Like", Rect(0, 60, 100, 100), clickable = true),
+            element("Target post: sunset", Rect(0, 110, 300, 160))
         )
-        val after = snapshot(element("Unlike", Rect(0, 0, 100, 40)))
+        val after = snapshot(element("Unlike", Rect(0, 0, 100, 40)), element("Target post: sunset", Rect(0, 110, 300, 160)))
         val step = OperatorStep(
             OperatorActionType.CLICK_TEXT,
             target = "Like",
@@ -231,8 +235,8 @@ class OperatorPostconditionPolicyTest {
     }
 
     @Test fun explicitlyAuthorizedLikeStillUsesLikeStateVerification() {
-        val before = snapshot(element("Like", Rect(10, 100, 110, 150), clickable = true))
-        val after = snapshot(element("Unlike", Rect(10, 100, 110, 150), clickable = true))
+        val before = snapshot(element("Like", Rect(10, 100, 110, 150), clickable = true), element("Target post: sunset", Rect(0, 10, 300, 60)))
+        val after = snapshot(element("Unlike", Rect(10, 100, 110, 150), clickable = true), element("Target post: sunset", Rect(0, 10, 300, 60)))
         val step = OperatorStep(
             OperatorActionType.CLICK_TEXT,
             target = "Like",
@@ -243,13 +247,14 @@ class OperatorPostconditionPolicyTest {
     }
 
     @Test fun explicitlyAuthorizedCommentStillUsesPostedContentVerification() {
-        val before = snapshot(element("Comment", Rect(0, 0, 100, 40), clickable = true))
-        val after = snapshot(element("Nice photo!", Rect(0, 200, 300, 250)))
+        val before = snapshot(element("Comment", Rect(0, 0, 100, 40), clickable = true), element("Target post: sunset", Rect(0, 10, 300, 60)))
+        val after = snapshot(element("Nice photo!", Rect(0, 200, 300, 250)), element("Target post: sunset", Rect(0, 10, 300, 60)))
         val step = OperatorStep(
             OperatorActionType.CLICK_TEXT,
             target = "Comment",
             expectedVisibleText = "Nice photo!",
-            explicitlyAuthorizedByUser = true
+            explicitlyAuthorizedByUser = true,
+            requiredContextText = "Target post: sunset"
         )
         assertTrue(OperatorPostconditionPolicy.verify(step, before, after))
     }
