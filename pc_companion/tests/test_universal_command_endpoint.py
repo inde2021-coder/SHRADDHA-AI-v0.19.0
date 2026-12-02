@@ -1,0 +1,133 @@
+import tempfile
+import unittest
+import asyncio
+from pathlib import Path
+
+from pc_companion.universal_command_endpoint import (
+    UniversalCommandEndpoint, legacy_pc_action_to_request,
+)
+from pc_companion.universal_command_protocol import CommandEvidence
+
+
+class UniversalCommandEndpointTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.endpoint = UniversalCommandEndpoint(Path(self.tmp.name) / "endpoint.sqlite3")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def request(self):
+        return {
+            "protocolVersion": 1, "commandId": "pc_action_0001",
+            "idempotencyKey": "pc_action_0001", "target": "windows.desktop",
+            "action": "CLICK", "payload": "{\"kind\":\"click_text\",\"label\":\"Open\"}",
+            "requiresUserConfirmation": True,
+        }
+
+    def test_common_wire_contract_requires_fresh_verification(self):
+        calls = []
+        response = self.endpoint.handle(
+            self.request(), lambda req: calls.append("dispatch") or True,
+            lambda req: CommandEvidence("windows_ui_snapshot", 1764650000000,
+                                       "windows.desktop", "target state changed", True),
+            user_confirmed=True,
+        )
+        self.assertEqual(response["protocolVersion"], 1)
+        self.assertEqual(response["outcome"], "VERIFIED")
+        self.assertEqual(calls, ["dispatch"])
+
+    def test_transport_ack_without_verifier_is_never_verified(self):
+        response = self.endpoint.handle(
+            self.request(), lambda req: True, lambda req: None, user_confirmed=True,
+        )
+        self.assertEqual(response["outcome"], "EXECUTED_UNVERIFIED")
+
+    def test_duplicate_uncertain_action_is_not_dispatched_twice(self):
+        calls = []
+        first = self.endpoint.handle(
+            self.request(), lambda req: calls.append("dispatch") or True,
+            lambda req: (_ for _ in ()).throw(RuntimeError("verification unavailable")),
+            user_confirmed=True,
+        )
+        second = self.endpoint.handle(
+            self.request(), lambda req: calls.append("retry") or True,
+            lambda req: None, user_confirmed=True,
+        )
+        self.assertEqual(first["outcome"], "UNKNOWN")
+        self.assertEqual(second["outcome"], "UNKNOWN")
+        self.assertEqual(calls, ["dispatch"])
+
+    def test_mutation_requires_confirmation_before_dispatch(self):
+        calls = []
+        response = self.endpoint.handle(
+            self.request(), lambda req: calls.append("dispatch") or True,
+            lambda req: None, user_confirmed=False,
+        )
+        self.assertEqual(response["outcome"], "REJECTED")
+        self.assertEqual(calls, [])
+
+    def test_legacy_windows_action_normalizes_to_shared_android_wire_shape(self):
+        request = legacy_pc_action_to_request(
+            "remote_action_0001", {"kind": "click_text", "label": "Save"}
+        )
+        self.assertEqual(set(request), {
+            "protocolVersion", "commandId", "idempotencyKey", "target",
+            "action", "payload", "requiresUserConfirmation",
+        })
+        self.assertEqual(request["action"], "CLICK")
+        self.assertTrue(request["requiresUserConfirmation"])
+
+    def test_shared_request_can_target_android_accessibility_endpoint(self):
+        request = legacy_pc_action_to_request(
+            "remote_action_0003", {"kind": "tap", "x": 0.5, "y": 0.5},
+            target="android.accessibility",
+        )
+        self.assertEqual(request["target"], "android.accessibility")
+        self.assertEqual(request["action"], "CLICK")
+
+    def test_unsupported_legacy_action_fails_closed(self):
+        with self.assertRaises(ValueError):
+            legacy_pc_action_to_request("remote_action_0002", {"kind": "file_write"})
+
+    def test_async_live_transport_endpoint_awaits_dispatch_and_verification(self):
+        async def scenario():
+            order = []
+            async def dispatch(request):
+                order.append("dispatch")
+                return True
+            async def verify(request):
+                order.append("verify")
+                return CommandEvidence("windows_accessibility", 1764650000000,
+                                       "windows.desktop", "new state observed", True)
+            response = await self.endpoint.handle_async(
+                self.request(), dispatch, verify, user_confirmed=True
+            )
+            self.assertEqual(response["outcome"], "VERIFIED")
+            self.assertEqual(order, ["dispatch", "verify"])
+        asyncio.run(scenario())
+
+    def test_async_endpoint_requires_local_confirmation_even_for_open_actions(self):
+        async def scenario():
+            request = self.request() | {"action": "OPEN"}
+            calls = []
+            response = await self.endpoint.handle_async(
+                request, lambda req: calls.append("dispatch") or True,
+                lambda req: None, user_confirmed=False
+            )
+            self.assertEqual(response["outcome"], "REJECTED")
+            self.assertEqual(calls, [])
+        asyncio.run(scenario())
+
+    def test_async_endpoint_does_not_report_success_on_transport_ack(self):
+        async def scenario():
+            response = await self.endpoint.handle_async(
+                self.request(), lambda request: asyncio.sleep(0, result=True),
+                lambda request: asyncio.sleep(0, result=None), user_confirmed=True
+            )
+            self.assertEqual(response["outcome"], "EXECUTED_UNVERIFIED")
+        asyncio.run(scenario())
+
+
+if __name__ == "__main__":
+    unittest.main()

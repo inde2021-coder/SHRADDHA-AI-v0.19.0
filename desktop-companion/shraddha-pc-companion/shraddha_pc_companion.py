@@ -21,6 +21,13 @@ import webbrowser
 import html
 from pathlib import Path
 import urllib.request
+
+# Resolve the shared protocol module when running from the source checkout.
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+from pc_companion.universal_command_endpoint import UniversalCommandEndpoint
+from pc_companion.universal_command_protocol import CommandEvidence, CommandRequest, CommandResponse
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 
@@ -147,9 +154,30 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
         raise ValueError("Encrypted peer payload must be an object")
     normalized = {"fromDeviceId": peer_id, **payload}
     if kind == "remote_action":
-        normalized.update({"type": "remote_action", "actionId": action_id, "action": payload,
+        if "protocolVersion" not in payload:
+            raise ValueError("Shared command protocol v1 is required")
+        request = CommandRequest.from_wire(payload)
+        if (request.commandId != action_id or request.idempotencyKey != action_id
+                or request.target != "windows.desktop"
+                or request.requiresUserConfirmation is not True):
+            raise ValueError("Shared command request binding mismatch")
+        legacy_action = json.loads(request.payload)
+        if not isinstance(legacy_action, dict):
+            raise ValueError("Shared command payload must be an action object")
+        normalized.update({"type": "remote_action", "actionId": action_id,
+                           "action": legacy_action, "universalCommandRequest": payload,
                            "requiresPerActionApproval": True})
     elif kind == "remote_action_result":
+        if "protocolVersion" not in payload:
+            raise ValueError("Shared command response v1 is required")
+        response_wire = {
+            key: payload.get(key) for key in
+            ("protocolVersion", "commandId", "outcome", "reason", "evidence")
+        }
+        response = CommandResponse.from_wire(response_wire)
+        if response.commandId != action_id:
+            raise ValueError("Shared command response correlation mismatch")
+        normalized["universalCommandResponse"] = response.to_wire()
         normalized.update({"type": "remote_action_result", "actionId": action_id,
                            "actionKind": str(message.get("actionKind", ""))})
     elif kind == "file_transfer_chunk":
@@ -183,6 +211,53 @@ def active_window_allows_remote_input(title: str) -> bool:
     return isinstance(title, str) and bool(title.strip()) and not is_sensitive_window(title)
 
 
+def verify_windows_command_postcondition(request, active_window_title: str = "", observed_at_epoch_ms=None):
+    """Verify only a fresh, recognizable foreground app-open state; never infer UI mutations."""
+    if getattr(request, "action", None) != "OPEN":
+        return ()
+    try:
+        action = json.loads(request.payload)
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return ()
+    if not isinstance(action, dict) or action.get("kind") != "open_app":
+        return ()
+    app_name = str(action.get("name", action.get("appName", ""))).strip().casefold()
+    title = active_window_title.strip().casefold() if isinstance(active_window_title, str) else ""
+    title_markers = {
+        "notepad": ("notepad",),
+        "calculator": ("calculator",),
+        "paint": ("paint",),
+        "task manager": ("task manager",),
+        "edge": ("microsoft edge",),
+        "chrome": ("google chrome",),
+        "powershell": ("powershell",),
+        "terminal": ("windows terminal",),
+        "settings": ("settings",),
+    }
+    markers = title_markers.get(app_name)
+    if not markers or not title or not any(marker in title for marker in markers):
+        return ()
+    timestamp = int(observed_at_epoch_ms if observed_at_epoch_ms is not None else time.time() * 1000)
+    evidence = CommandEvidence(
+        source="windows.active_window",
+        observedAtEpochMs=timestamp,
+        packageOrOrigin="windows.app:" + app_name[:64],
+        postcondition="requested application is the active foreground window",
+        matched=True,
+    )
+    return (evidence,) if evidence.valid() else ()
+
+
+def capture_active_window_title() -> str:
+    """Read only the active window title; unknown capture state is an empty result."""
+    try:
+        import pygetwindow
+        active = pygetwindow.getActiveWindow()
+        return active.title if active and isinstance(active.title, str) else ""
+    except Exception:
+        return ""
+
+
 def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = False, file_root: str = "", offline_model=None) -> bool:
     kind = action.get("kind")
     if kind not in SUPPORTED_ACTIONS:
@@ -213,7 +288,9 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
             return bool(file_root) and isinstance(relative, str) and 0 < len(relative) <= 500
         return True
     if kind == "open_app":
-        name = action.get("name")
+        # Android's allowlisted remote-action schema uses appName; older local
+        # callers use name. Accept both at the Windows dispatch boundary.
+        name = action.get("name", action.get("appName"))
         return isinstance(name, str) and name.strip().casefold() in {"notepad", "calculator", "paint", "file explorer", "explorer", "task manager", "settings", "edge", "chrome", "powershell", "terminal"}
     if kind == "media_control":
         return action.get("command") in {"play_pause", "next", "previous", "volume_up", "volume_down", "mute"}
@@ -384,7 +461,7 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             "chrome": ["chrome.exe"], "powershell": ["powershell.exe"],
             "terminal": ["wt.exe"]
         }
-        name = action["name"].strip().casefold()
+        name = str(action.get("name", action.get("appName", ""))).strip().casefold()
         if name == "settings":
             try:
                 os.startfile("ms-settings:")
@@ -660,8 +737,13 @@ def build_remote_action_result_payload(action_kind: str, result: str) -> dict:
         "typing_rejected_by_pc_user", "user_cancelled"
     )
     failure_markers = ("_failed", "_unavailable", "_denied", "_blocked")
+    accepted = not lowered.startswith(failure_prefixes) and not any(marker in lowered for marker in failure_markers)
     return {
-        "ok": not lowered.startswith(failure_prefixes) and not any(marker in lowered for marker in failure_markers),
+        # "ok" is retained for the existing Android transport contract. It means
+        # the companion accepted/executed the local command, not that the target
+        # application independently verified its postcondition.
+        "ok": accepted,
+        "outcome": "ACCEPTED" if accepted else "REJECTED",
         "action_kind": str(action_kind)[:32],
         "result": safe_result
     }
@@ -1383,7 +1465,7 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             "chrome": ["chrome.exe"], "powershell": ["powershell.exe"],
             "terminal": ["wt.exe"]
         }
-        name = action["name"].strip().casefold()
+        name = str(action.get("name", action.get("appName", ""))).strip().casefold()
         if name == "settings":
             try:
                 os.startfile("ms-settings:")
@@ -1781,7 +1863,12 @@ async def run_once(args) -> None:
             print("Waiting for Android receiver to approve this file transfer…")
         approved_until = 0.0
         approved_device_id = ""
-        seen_remote_actions = {}
+        # Persist remote action claims across reconnects and process restarts. A claimed
+        # action is never replayed after an uncertain outcome.
+        action_journal = PcActionJournal(default_pc_action_journal_path())
+        command_endpoint = UniversalCommandEndpoint(
+            default_pc_action_journal_path().with_name("universal_command_endpoint.sqlite3")
+        )
         seen_visual_sequences = {}
         screen_task = asyncio.create_task(share_screen_loop(ws, args.screen_fps, args.screen_target, peer_keys, session_id, device_id)) if share_screen else None
         try:
@@ -1869,19 +1956,54 @@ async def run_once(args) -> None:
                         continue
                     sender_id = str(message.get("fromDeviceId", ""))
                     action_id = str(message.get("actionId", ""))
-                    if message.get("requiresPerActionApproval") is not True or not claim_remote_action_id(seen_remote_actions, sender_id, action_id):
-                        print("Blocked remote action: invalid or replayed action ID, or missing per-action approval requirement.")
+                    action = message.get("action") or {}
+                    if not isinstance(action, dict):
+                        print("Blocked remote action: malformed action payload.")
+                        continue
+                    if (message.get("requiresPerActionApproval") is not True or
+                            not action_journal.claim(sender_id, action_id, str(action.get("kind", "unknown"))[:32])):
+                        print("Blocked remote action: invalid or durably replayed action ID, or missing per-action approval requirement.")
                         continue
                     if not control_grant_allows(allow_control, approved_until, time.time(), approved_device_id, sender_id):
                         print("Blocked remote action: no active grant for this exact paired requester.")
                         continue
-                    action = message.get("action") or {}
                     action_kind = str(action.get("kind", "unknown"))[:32]
                     approval_summary = remote_action_approval_summary(action)
-                    if not await asyncio.to_thread(
+                    locally_confirmed = await asyncio.to_thread(
                         confirm,
                         f"Review this exact remote action from paired device {sender_id}:\n\n{approval_summary}\n\nApprove only this one action?"
-                    ):
+                    )
+                    shared_request = message.get("universalCommandRequest")
+                    protocol_response = None
+                    if isinstance(shared_request, dict):
+                        result_holder = {}
+                        async def dispatch_shared(_request):
+                            try:
+                                dispatched_result = await execute_action(
+                                    action, args.allow_typing, args.allow_ocr, args.file_root, offline_model
+                                )
+                            except Exception as exc:
+                                dispatched_result = "action_error:" + type(exc).__name__
+                            result_holder["value"] = dispatched_result
+                            lowered_result = str(dispatched_result).strip().casefold()
+                            failed = lowered_result.startswith((
+                                "blocked", "denied", "action_error:", "failed", "error:",
+                                "unsupported", "unavailable", "invalid", "refused", "cancelled",
+                                "no_match", "ambiguous", "permission_denied", "not_executed"
+                            ))
+                            return not failed
+                        async def verify_shared(_request):
+                            title = await asyncio.to_thread(capture_active_window_title)
+                            return verify_windows_command_postcondition(_request, title)
+                        protocol_response = await command_endpoint.handle_async(
+                            shared_request, dispatch_shared, verify_shared,
+                            user_confirmed=bool(locally_confirmed)
+                        )
+                        result = result_holder.get(
+                            "value", "denied_by_local_user" if not locally_confirmed
+                            else "shared_endpoint_did_not_dispatch"
+                        )
+                    elif not locally_confirmed:
                         result = "denied_by_local_user"
                     else:
                         try:
@@ -1890,14 +2012,44 @@ async def run_once(args) -> None:
                             result = "action_error:" + type(exc).__name__
                     print("Remote action:", action_kind, "=>", result[:500])
                     result_payload = build_remote_action_result_payload(action_kind, result)
+                    if isinstance(protocol_response, dict):
+                        result_payload.update(protocol_response)
+                    # Persist only a bounded outcome code; never persist message contents.
+                    protocol_outcome = protocol_response.get("outcome") if isinstance(protocol_response, dict) else ""
+                    outcome_code = (
+                        "unknown" if protocol_outcome == "UNKNOWN" else
+                        "rejected" if protocol_outcome == "REJECTED" else
+                        "accepted_unverified" if result_payload.get("ok") is True else "not_verified"
+                    )
+                    journal_finished = await asyncio.to_thread(
+                        action_journal.finish, sender_id, action_id, outcome_code
+                    )
+                    if not journal_finished:
+                        # The external action may have happened, but durable completion
+                        # could not be recorded. Report uncertainty, never success.
+                        result_payload = {
+                            "ok": False,
+                            "action_kind": action_kind,
+                            "result": "outcome_uncertain_journal_write_failed_do_not_retry"
+                        }
+                        if isinstance(shared_request, dict):
+                            result_payload.update({
+                                "protocolVersion": 1, "commandId": action_id,
+                                "outcome": "UNKNOWN",
+                                "reason": "outcome_uncertain_journal_write_failed_do_not_retry",
+                                "evidence": []
+                            })
                     await send_e2e_message(ws, peer_keys, session_id, device_id, sender_id,
                                            "remote_action_result", action_id, result_payload,
                                            action_kind=action_kind)
                 elif kind == "control_result":
                     if phone_action and message.get("targetDeviceId") == args.control_phone and message.get("approved") is True:
                         action_id = __import__("secrets").token_urlsafe(18)
+                        shared_request = legacy_pc_action_to_request(
+                            action_id, phone_action, target="android.accessibility"
+                        )
                         await send_e2e_message(ws, peer_keys, session_id, device_id, args.control_phone,
-                                               "remote_action", action_id, phone_action,
+                                               "remote_action", action_id, shared_request,
                                                action_kind=str(phone_action.get("kind", "unknown")))
                         phone_action_sent = True
                         print("Android owner approved. Sending one locally-confirmed action…")

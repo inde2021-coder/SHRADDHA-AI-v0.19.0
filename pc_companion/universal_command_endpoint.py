@@ -1,0 +1,140 @@
+"""Shared v1 command endpoint used by paired Windows and browser transports.
+
+The endpoint accepts the same camelCase wire schema as Android's
+UniversalCommandProtocol. It persists idempotency claims before dispatch and
+never upgrades a transport acknowledgement to VERIFIED without fresh evidence.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Callable
+import json
+import os
+import inspect
+
+from pc_companion.universal_command_protocol import (
+    BrowserProtocolClient, CommandEvidence, CommandRequest, CommandResponse,
+)
+
+class UniversalCommandEndpoint:
+    """Durable endpoint boundary; callers provide platform dispatch and verifier."""
+
+    def __init__(self, journal_path=None):
+        if journal_path is None:
+            base = Path(os.environ.get("APPDATA") or (Path.home() / ".local" / "share"))
+            folder = base / "ShraddhaAI"
+            folder.mkdir(parents=True, exist_ok=True)
+            journal_path = folder / "universal_command_endpoint.sqlite3"
+        self._client = BrowserProtocolClient(journal_path)
+
+    def handle(self, wire_request: dict, dispatch: Callable,
+               verify: Callable, user_confirmed: bool = False) -> dict:
+        """Return a v1 wire response. Evidence must be fresh and platform-specific."""
+        response = self._client.execute(
+            wire_request, dispatch=dispatch, verify=verify,
+            user_confirmed=user_confirmed,
+        )
+        return response.to_wire()
+
+    async def handle_async(self, wire_request: dict, dispatch: Callable,
+                           verify: Callable, user_confirmed: bool = False) -> dict:
+        """Async platform adapter for the live paired-device WebSocket handler."""
+        try:
+            request = CommandRequest.from_wire(wire_request)
+        except (TypeError, ValueError) as exc:
+            return CommandResponse(
+                commandId=str(wire_request.get("commandId", ""))[:128]
+                if isinstance(wire_request, dict) else "",
+                outcome="REJECTED", reason=str(exc)[:256],
+            ).to_wire()
+
+        try:
+            claimed, prior = self._client._claim(request)
+        except Exception:
+            return CommandResponse(request.commandId, "REJECTED",
+                                   "durable_journal_unavailable_do_not_execute").to_wire()
+        if not claimed:
+            if prior is not None and prior.commandId != request.commandId:
+                response = CommandResponse(request.commandId, "REJECTED",
+                                           "idempotency_key_command_id_mismatch")
+            elif prior is not None and prior.outcome in {"VERIFIED", "REJECTED"}:
+                response = prior
+            else:
+                response = CommandResponse(request.commandId, "UNKNOWN",
+                                           "uncertain_prior_attempt_do_not_retry")
+            return response.to_wire()
+
+        if user_confirmed is not True or (
+            request.action in {"SEND", "LIKE", "FOLLOW", "COMMENT", "SHARE",
+                               "TYPE", "CLICK", "SELECT_FILE"}
+            and request.requiresUserConfirmation is not True
+        ):
+            response = CommandResponse(request.commandId, "REJECTED",
+                                       "explicit_user_confirmation_required")
+        else:
+            try:
+                dispatched = dispatch(request)
+                if inspect.isawaitable(dispatched):
+                    dispatched = await dispatched
+                if dispatched is not True:
+                    response = CommandResponse(request.commandId, "EXECUTED_UNVERIFIED",
+                                               "dispatch_not_confirmed")
+                else:
+                    evidence = verify(request)
+                    if inspect.isawaitable(evidence):
+                        evidence = await evidence
+                    if isinstance(evidence, CommandEvidence):
+                        evidence = (evidence,)
+                    elif not isinstance(evidence, (list, tuple)):
+                        evidence = ()
+                    matched = (
+                        0 < len(evidence) <= 64
+                        and all(isinstance(item, CommandEvidence) and item.valid() and item.matched
+                                for item in evidence)
+                    )
+                    response = CommandResponse(
+                        request.commandId, "VERIFIED" if matched else "EXECUTED_UNVERIFIED",
+                        "fresh_postcondition_matched" if matched else "postcondition_not_verified",
+                        tuple(evidence[:64]),
+                    )
+            except Exception as exc:
+                response = CommandResponse(request.commandId, "UNKNOWN",
+                                           "dispatch_or_verification_uncertain:" + type(exc).__name__)
+
+        try:
+            if not self._client._finish(request, response):
+                return CommandResponse(request.commandId, "UNKNOWN",
+                                       "outcome_uncertain_journal_write_failed_do_not_retry").to_wire()
+        except Exception:
+            return CommandResponse(request.commandId, "UNKNOWN",
+                                   "outcome_uncertain_journal_write_failed_do_not_retry").to_wire()
+        return response.to_wire()
+
+
+def legacy_pc_action_to_request(action_id: str, action: dict, target: str = "windows.desktop") -> dict:
+    """Normalize a paired-PC action into the common v1 request envelope."""
+    if not isinstance(action, dict):
+        raise ValueError("action_must_be_object")
+    kind = action.get("kind")
+    mapping = {
+        "open_app": "OPEN", "click_text": "CLICK", "tap": "CLICK",
+        "swipe": "CLICK", "key_press": "CLICK", "type": "TYPE", "scroll": "SCROLL",
+        "back": "BACK", "home": "BACK", "browser_workspace": "OPEN",
+        "browser_read": "CLICK", "browser_extract": "CLICK", "browser_fill": "TYPE",
+        "workspace_list": "CLICK", "workspace_read": "CLICK", "workspace_create": "TYPE",
+    }
+    protocol_action = mapping.get(kind)
+    if protocol_action is None:
+        raise ValueError("unsupported_pc_action_for_shared_protocol")
+    payload = json.dumps(action, ensure_ascii=False, separators=(",", ":"))
+    request = {
+        "protocolVersion": 1,
+        "commandId": action_id,
+        "idempotencyKey": action_id,
+        "target": target,
+        "action": protocol_action,
+        "payload": payload,
+        "requiresUserConfirmation": True,
+    }
+    CommandRequest.from_wire(request)
+    return request

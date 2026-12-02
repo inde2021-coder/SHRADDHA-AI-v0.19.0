@@ -3,11 +3,16 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 
 try:
     from .web_page_reader import inspect_page, validate_page_url, resolve_public_ipv4
 except ImportError:
     from web_page_reader import inspect_page, validate_page_url, resolve_public_ipv4
+try:
+    from .universal_command_protocol import BrowserProtocolClient, CommandEvidence, browser_click_postcondition
+except ImportError:
+    from universal_command_protocol import BrowserProtocolClient, CommandEvidence, browser_click_postcondition
 
 _SENSITIVE = re.compile(
     r"(?i)\b(password|otp|captcha|payment|checkout|delete|remove|publish|post|deploy|merge|transfer|"
@@ -37,6 +42,7 @@ class GeneralBrowserWindow:
         self._pinned_host = None
         self._pinned_port = None
         self._pinned_ip = None
+        self.command_protocol = BrowserProtocolClient()
         self._build()
         self.window.protocol("WM_DELETE_WINDOW", self.close)
         if not self.open_page(show_errors=False):
@@ -170,10 +176,14 @@ class GeneralBrowserWindow:
         return json.dumps(summary, ensure_ascii=False)[:12000]
 
     def click_target(self):
+        """Run one safe browser click through the shared, evidence-gated protocol."""
         try:
             if self.page is None:
                 raise RuntimeError("Open a website first.")
             from tkinter import simpledialog
+            import uuid
+            import time
+            import json
             label = simpledialog.askstring("Exact visible control", "Enter the exact button or link text:", parent=self.window)
             if not label:
                 return
@@ -188,10 +198,53 @@ class GeneralBrowserWindow:
                 role = "link"
             if count != 1:
                 raise RuntimeError("The exact label must match exactly one visible button or link.")
+            if not matches.first.is_visible() or not matches.first.is_enabled():
+                raise RuntimeError("The exact control is hidden or disabled.")
             if not messagebox.askyesno("Confirm website action", f'Click this exact {role}?\n\n{label}\n\nReview the page before confirming.', parent=self.window):
                 return
-            matches.click(timeout=10000)
-            self._show(f"Clicked {role}: {label}\nRe-read the page to verify the result. No success is assumed.")
+
+            before_url = self.page.url
+            before_pressed = None
+            if role == "button":
+                before_pressed = matches.first.get_attribute("aria-pressed")
+            link_target = matches.first.get_attribute("href") if role == "link" else None
+            command_id = "browser_" + uuid.uuid4().hex
+            request = {
+                "protocolVersion": 1,
+                "commandId": command_id,
+                "idempotencyKey": command_id,
+                "target": before_url,
+                "action": "CLICK",
+                "payload": label,
+                "requiresUserConfirmation": True,
+            }
+
+            def dispatch(_request):
+                matches.click(timeout=10000)
+                return True
+
+            def verify(_request):
+                self.page.wait_for_timeout(700)
+                after_url = self.page.url
+                after_pressed = matches.first.get_attribute("aria-pressed") if role == "button" else None
+                condition = browser_click_postcondition(
+                    role, before_url, after_url, before_pressed, after_pressed
+                )
+                if condition is None:
+                    return ()
+                parsed = urlsplit(after_url)
+                return (CommandEvidence(
+                    source="fresh_browser_dom_snapshot",
+                    observedAtEpochMs=int(time.time() * 1000),
+                    packageOrOrigin=(parsed.scheme + "://" + (parsed.netloc or ""))[:512],
+                    postcondition=condition,
+                    matched=True,
+                ),)
+
+            response = self.command_protocol.execute(
+                request, dispatch, verify, user_confirmed=True
+            )
+            self._show(json.dumps(response.to_wire(), ensure_ascii=False, indent=2))
         except Exception as exc:
             messagebox.showerror("Website action blocked/failed", str(exc)[:500], parent=self.window)
 

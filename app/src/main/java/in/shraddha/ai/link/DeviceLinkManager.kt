@@ -1,5 +1,7 @@
 package `in`.shraddha.ai.link
 
+import `in`.shraddha.ai.operator.UniversalCommandProtocol
+
 import android.content.Context
 import android.util.Base64
 import android.os.Handler
@@ -271,12 +273,37 @@ object DeviceLinkManager {
                             }
                             when (kind) {
                                 "remote_action" -> {
+                                    if (!payload.has("protocolVersion")) {
+                                        onStatus?.invoke("Legacy remote action blocked: shared protocol v1 is required.")
+                                        return
+                                    }
+                                    val actionPayload = run {
+                                        val wire = linkedMapOf<String, Any?>()
+                                        val wireKeys = payload.keys()
+                                        while (wireKeys.hasNext()) {
+                                            val key = wireKeys.next()
+                                            val value = payload.opt(key)
+                                            wire[key] = if (value == JSONObject.NULL) null else value
+                                        }
+                                        val request = UniversalCommandProtocol.Request.fromWire(wire)
+                                        if (request == null || request.commandId != actionId ||
+                                            request.idempotencyKey != actionId ||
+                                            request.target != "android.accessibility" ||
+                                            !request.requiresUserConfirmation) {
+                                            onStatus?.invoke("Malformed shared command request blocked.")
+                                            return
+                                        }
+                                        runCatching { JSONObject(request.payload) }.getOrNull() ?: run {
+                                            onStatus?.invoke("Malformed shared command payload blocked.")
+                                            return
+                                        }
+                                    }
                                     val actionFields = linkedMapOf<String, Any?>()
-                                    val keys = payload.keys()
+                                    val keys = actionPayload.keys()
                                     while (keys.hasNext()) {
                                         val key = keys.next()
-                                        val value = payload.opt(key)
-                                        actionFields[key] = if (value == JSONObject.NULL) null else value
+                                        val value = actionPayload.opt(key)
+                                        actionFields[key] = policyValue(value)
                                     }
                                     val validAction = RemoteActionRequestPolicy.isValid(actionFields)
                                     val replayContext = appContext
@@ -284,14 +311,15 @@ object DeviceLinkManager {
                                         replayContext != null &&
                                         remoteActionReplayGuard.claimPersisted(replayContext, peerId, actionId, state.fingerprint)
                                     if (replayClaimed) {
-                                        onRemoteActionWithId?.invoke(peerId, actionId, payload)
+                                        onRemoteActionWithId?.invoke(peerId, actionId, actionPayload)
                                     } else {
                                         onStatus?.invoke("Duplicate, malformed, or unsupported remote action blocked.")
                                     }
                                 }
                                 "remote_action_result" -> {
                                     val actionKind = msg.optString("actionKind").trim()
-                                    if (!actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) ||
+                                    if (!payload.has("protocolVersion") ||
+                                        !actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) ||
                                         actionKind.isBlank() || actionKind.length > 32 ||
                                         !payload.has("ok") || !payload.has("result") ||
                                         !RemoteActionResultPolicy.payloadKindMatches(actionKind, payload.optString("action_kind")) ||
@@ -302,7 +330,34 @@ object DeviceLinkManager {
                                     val evidence = if (payload.has("evidence")) {
                                         RemoteActionEvidenceContract.parse(payload, actionId, actionKind)
                                     } else null
-                                    val reportedSuccess = payload.optBoolean("ok", false)
+                                    val sharedResponse = if (payload.has("protocolVersion")) {
+                                        val rawEvidence = payload.optJSONArray("evidence") ?: JSONArray()
+                                        val evidenceItems = mutableListOf<Map<String, Any?>>()
+                                        for (index in 0 until rawEvidence.length()) {
+                                            val item = rawEvidence.optJSONObject(index) ?: continue
+                                            evidenceItems += mapOf(
+                                                "source" to item.optString("source"),
+                                                "observedAtEpochMs" to item.optLong("observedAtEpochMs", -1L),
+                                                "packageOrOrigin" to item.optString("packageOrOrigin"),
+                                                "postcondition" to item.optString("postcondition"),
+                                                "matched" to item.optBoolean("matched", false)
+                                            )
+                                        }
+                                        UniversalCommandProtocol.Response.fromWire(mapOf(
+                                            "protocolVersion" to payload.optInt("protocolVersion", -1),
+                                            "commandId" to payload.optString("commandId"),
+                                            "outcome" to payload.optString("outcome"),
+                                            "reason" to payload.optString("reason"),
+                                            "evidence" to evidenceItems
+                                        ))
+                                    } else null
+                                    if (payload.has("protocolVersion") &&
+                                        (sharedResponse == null || sharedResponse.commandId != actionId)) {
+                                        onStatus?.invoke("Malformed shared-protocol response blocked.")
+                                        return
+                                    }
+                                    val reportedSuccess = sharedResponse?.mayReportSuccess()
+                                        ?: payload.optBoolean("ok", false)
                                     val operation = payload.optString("operation").trim()
                                     val evidenceRequired = actionKind == "akkps_workflow" &&
                                         RemoteActionEvidenceContract.requiresTargetEvidence(operation)
@@ -310,8 +365,8 @@ object DeviceLinkManager {
                                         reportedSuccess = reportedSuccess,
                                         evidenceRequired = evidenceRequired,
                                         evidenceAccepted = evidence != null,
-                                        companionResult = payload.optString("result"),
-                                        reportedOutcome = payload.optString("outcome"),
+                                        companionResult = sharedResponse?.reason ?: payload.optString("result"),
+                                        reportedOutcome = sharedResponse?.outcome?.name ?: payload.optString("outcome"),
                                     )
                                     val succeeded = decision.success
                                     val resultText = decision.result
@@ -899,6 +954,21 @@ object DeviceLinkManager {
     fun sendSignal(targetDeviceId: String, signal: JSONObject): Boolean = socket?.send(JSONObject().put("type", "signal").put("targetDeviceId", targetDeviceId).put("signal", signal).toString()) == true
     fun requestRemoteControl(targetDeviceId: String, minutes: Int = 5): Boolean = socket?.send(JSONObject().put("type", "control_request").put("targetDeviceId", targetDeviceId).put("minutes", minutes.coerceIn(1, 5)).toString()) == true
     fun respondRemoteControl(requesterDeviceId: String, approved: Boolean, minutes: Int = 5): Boolean = socket?.send(JSONObject().put("type", "control_response").put("requesterDeviceId", requesterDeviceId).put("approved", approved).put("minutes", minutes.coerceIn(1, 5)).toString()) == true
+    private fun policyValue(value: Any?): Any? = when (value) {
+        JSONObject.NULL -> null
+        is JSONArray -> (0 until value.length()).map { policyValue(value.opt(it)) }
+        is JSONObject -> {
+            val mapped = linkedMapOf<String, Any?>()
+            val keys = value.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                mapped[key] = policyValue(value.opt(key))
+            }
+            mapped
+        }
+        else -> value
+    }
+
     fun sendAction(targetDeviceId: String, action: JSONObject): Boolean {
         val actionId = java.util.UUID.randomUUID().toString().replace("-", "")
         return sendActionWithId(targetDeviceId, actionId, action)
@@ -910,7 +980,37 @@ object DeviceLinkManager {
         if (targetDeviceId.isBlank() || !actionId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
         val kind = action.optString("kind").trim()
         if (kind.isBlank() || kind.length > 64) return false
-        return sendEncryptedPeerMessage(targetDeviceId, "remote_action", action, actionId, -1, kind)
+        val actionFields = linkedMapOf<String, Any?>()
+        val actionKeys = action.keys()
+        while (actionKeys.hasNext()) {
+            val key = actionKeys.next()
+            val value = action.opt(key)
+            actionFields[key] = if (value == JSONObject.NULL) null else value
+        }
+        if (!RemoteActionRequestPolicy.isValid(actionFields)) return false
+        val protocolAction = when (kind) {
+            "open_app" -> UniversalCommandProtocol.Action.OPEN
+            "type" -> UniversalCommandProtocol.Action.TYPE
+            "scroll" -> UniversalCommandProtocol.Action.SCROLL
+            "back", "home" -> UniversalCommandProtocol.Action.BACK
+            "tap", "swipe", "click_text", "browser_workspace", "browser_read",
+            "browser_extract", "browser_fill", "workspace_list", "workspace_read",
+            "workspace_create" -> UniversalCommandProtocol.Action.CLICK
+            else -> return false
+        }
+        val request = UniversalCommandProtocol.Request(
+            commandId = actionId,
+            idempotencyKey = actionId,
+            target = "windows.desktop",
+            action = protocolAction,
+            payload = action.toString(),
+            requiresUserConfirmation = true
+        )
+        if (!request.isValid()) return false
+        return sendEncryptedPeerMessage(
+            targetDeviceId, "remote_action", JSONObject(request.toWire()),
+            actionId, -1, kind
+        )
     }
     /**
      * Dispatch one paired-PC action and wait for its authenticated, actionId-correlated result.
@@ -962,9 +1062,18 @@ object DeviceLinkManager {
     ): Boolean {
         if (!actionId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
         if (actionKind.isBlank() || actionKind.length > 32 || result.length > 14000) return false
+        val protocolResponse = UniversalCommandProtocol.Response(
+            commandId = actionId,
+            outcome = if (ok) UniversalCommandProtocol.Outcome.EXECUTED_UNVERIFIED
+                else UniversalCommandProtocol.Outcome.REJECTED,
+            reason = result.take(256),
+            evidence = emptyList()
+        )
+        val resultPayload = JSONObject().put("ok", false).put("result", result)
+            .put("action_kind", actionKind)
+        protocolResponse.toWire().forEach { (key, value) -> resultPayload.put(key, value) }
         return sendEncryptedPeerMessage(
-            targetDeviceId, "remote_action_result",
-            JSONObject().put("ok", ok).put("result", result).put("action_kind", actionKind),
+            targetDeviceId, "remote_action_result", resultPayload,
             actionId, -1, actionKind
         )
     }

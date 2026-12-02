@@ -52,6 +52,9 @@ object OperatorPostconditionPolicy {
         if (before.elements.any { !it.password && containsExpected(it, expected) }) return false
 
         val target = normalize(step.target)
+        if (isSocialTarget(target) &&
+            (!hasUniqueVisibleContext(before, step.requiredContextText) ||
+                !hasUniqueVisibleContext(after, step.requiredContextText))) return false
         return when {
             isLikeTarget(target) -> {
                 isExpectedLikeState(expected) &&
@@ -83,6 +86,9 @@ object OperatorPostconditionPolicy {
         val normalized = normalize(target)
         return normalized.contains("send") || normalized.contains("भेज") || normalized.contains("सेंड")
     }
+
+    private fun isSocialTarget(target: String): Boolean =
+        isLikeTarget(target) || isFollowTarget(target) || isShareTarget(target) || isCommentTarget(target)
 
     private fun isLikeTarget(target: String) =
         target in setOf("like", "like button", "लाइक", "पसंद")

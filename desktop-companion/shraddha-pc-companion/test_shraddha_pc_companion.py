@@ -1,6 +1,35 @@
 import unittest
 from types import SimpleNamespace
-from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, list_safe_files, read_safe_text_file, write_safe_text_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal
+from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, list_safe_files, read_safe_text_file, write_safe_text_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal, verify_windows_command_postcondition
+
+
+class WindowsPostconditionVerificationTests(unittest.TestCase):
+    def test_open_app_requires_matching_active_window_evidence(self):
+        request = SimpleNamespace(action="OPEN", commandId="open-1",
+                                  payload='{"kind":"open_app","appName":"Chrome"}')
+        evidence = verify_windows_command_postcondition(
+            request, "Documentation - Google Chrome", observed_at_epoch_ms=123456
+        )
+        self.assertEqual(len(evidence), 1)
+        self.assertTrue(evidence[0].valid())
+        self.assertTrue(evidence[0].matched)
+        self.assertEqual(evidence[0].source, "windows.active_window")
+        self.assertEqual(evidence[0].observedAtEpochMs, 123456)
+
+    def test_open_app_does_not_verify_wrong_or_unknown_foreground_window(self):
+        request = SimpleNamespace(action="OPEN", commandId="open-2",
+                                  payload='{"kind":"open_app","name":"Notepad"}')
+        self.assertEqual(verify_windows_command_postcondition(request, "Chrome"), ())
+        self.assertEqual(verify_windows_command_postcondition(request, ""), ())
+
+    def test_generic_mutations_never_receive_app_launch_evidence(self):
+        request = SimpleNamespace(action="CLICK", commandId="click-1",
+                                  payload='{"kind":"click_text","label":"Like"}')
+        self.assertEqual(verify_windows_command_postcondition(request, "Instagram"), ())
+
+    def test_malformed_payload_fails_closed(self):
+        request = SimpleNamespace(action="OPEN", commandId="open-3", payload="{")
+        self.assertEqual(verify_windows_command_postcondition(request, "Notepad"), ())
 
 
 class RemoteInputWindowSafetyTests(unittest.TestCase):
@@ -15,6 +44,14 @@ class RemoteInputWindowSafetyTests(unittest.TestCase):
         self.assertFalse(active_window_allows_remote_input("बँक पेमेंट"))
         self.assertTrue(active_window_allows_remote_input("Notepad"))
         self.assertTrue(active_window_allows_remote_input("Chrome - documentation"))
+
+    def test_remote_open_app_accepts_android_app_name_and_legacy_name(self):
+        allowed = {"notepad", "calculator", "paint", "file explorer", "explorer", "task manager", "settings", "edge", "chrome", "powershell", "terminal"}
+        for name in allowed:
+            with self.subTest(name=name):
+                self.assertTrue(validate_action({"kind": "open_app", "appName": name}))
+                self.assertTrue(validate_action({"kind": "open_app", "name": name}))
+        self.assertFalse(validate_action({"kind": "open_app", "appName": "unknown executable"}))
 
     def test_remote_action_approval_summary_shows_details_and_redacts_secrets(self):
         typed = remote_action_approval_summary({"kind": "type", "text": "Enter OTP: 123456"})
@@ -33,11 +70,14 @@ class RemoteInputWindowSafetyTests(unittest.TestCase):
     def test_remote_action_result_payload_matches_android_authenticated_contract(self):
         success = build_remote_action_result_payload("tap", "Mouse click completed.")
         self.assertTrue(success["ok"])
+        self.assertEqual(success["outcome"], "ACCEPTED")
+        self.assertNotEqual(success["outcome"], "VERIFIED")
         self.assertEqual(success["action_kind"], "tap")
         self.assertEqual(success["result"], "Mouse click completed.")
 
         blocked = build_remote_action_result_payload("type", "blocked_unknown_or_sensitive_window")
         self.assertFalse(blocked["ok"])
+        self.assertEqual(blocked["outcome"], "REJECTED")
         self.assertEqual(blocked["action_kind"], "type")
         failed_launch = build_remote_action_result_payload("open_app", "app_launch_failed:OSError")
         self.assertFalse(failed_launch["ok"])
@@ -46,10 +86,89 @@ class RemoteInputWindowSafetyTests(unittest.TestCase):
 
 
 class DeviceE2ECryptoTests(unittest.TestCase):
+
+    def test_shared_v1_remote_command_roundtrips_through_e2e_decrypt(self):
+        import base64, json
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from shraddha_pc_companion import decrypt_e2e_message, e2e_associated_data
+        from pc_companion.universal_command_endpoint import legacy_pc_action_to_request
+
+        key = b"q" * 32
+        action_id = "0123456789abcdef0123456789abcdef"
+        request = legacy_pc_action_to_request(
+            action_id, {"kind": "click_text", "text": "Open"}, target="windows.desktop"
+        )
+        nonce = b"r" * 12
+        aad = e2e_associated_data("session-1", "android-1", "windows-1", "remote_action", action_id)
+        ciphertext = AESGCM(key).encrypt(nonce, json.dumps(request, separators=(",", ":")).encode(), aad)
+        envelope = {
+            "fromDeviceId": "android-1", "messageKind": "remote_action",
+            "actionId": action_id, "actionKind": "click_text",
+            "nonce": base64.b64encode(nonce).decode(),
+            "ciphertext": base64.b64encode(ciphertext).decode(),
+        }
+        decoded = decrypt_e2e_message(
+            envelope, {"android-1": {"key": key, "local_confirmed": True, "remote_confirmed": True}},
+            "session-1", "windows-1"
+        )
+        self.assertEqual(decoded["action"], {"kind": "click_text", "text": "Open"})
+        self.assertEqual(decoded["universalCommandRequest"], request)
+
+
+    def test_legacy_remote_action_payload_without_shared_protocol_is_rejected(self):
+        import base64, json
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from shraddha_pc_companion import decrypt_e2e_message, e2e_associated_data
+
+        key = b"u" * 32
+        action_id = "legacy_action_123456"
+        nonce = b"v" * 12
+        aad = e2e_associated_data("session-1", "android-1", "windows-1", "remote_action", action_id)
+        ciphertext = AESGCM(key).encrypt(nonce, json.dumps({"kind": "back"}).encode(), aad)
+        envelope = {
+            "fromDeviceId": "android-1", "messageKind": "remote_action",
+            "actionId": action_id, "actionKind": "back",
+            "nonce": base64.b64encode(nonce).decode(),
+            "ciphertext": base64.b64encode(ciphertext).decode(),
+        }
+        with self.assertRaises(ValueError):
+            decrypt_e2e_message(
+                envelope, {"android-1": {"key": key, "local_confirmed": True, "remote_confirmed": True}},
+                "session-1", "windows-1"
+            )
+
+    def test_shared_v1_remote_result_is_validated_after_e2e_decrypt(self):
+        import base64, json
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from shraddha_pc_companion import decrypt_e2e_message, e2e_associated_data
+        from pc_companion.universal_command_protocol import CommandResponse
+
+        key = b"s" * 32
+        action_id = "0123456789abcdef0123456789abcdef"
+        response = CommandResponse(
+            action_id, "EXECUTED_UNVERIFIED", "postcondition_not_verified", ()
+        ).to_wire()
+        payload = {"ok": False, "result": "UI action dispatched", "action_kind": "click_text", **response}
+        nonce = b"t" * 12
+        aad = e2e_associated_data("session-1", "windows-1", "android-1", "remote_action_result", action_id)
+        ciphertext = AESGCM(key).encrypt(nonce, json.dumps(payload, separators=(",", ":")).encode(), aad)
+        envelope = {
+            "fromDeviceId": "windows-1", "messageKind": "remote_action_result",
+            "actionId": action_id, "actionKind": "click_text",
+            "nonce": base64.b64encode(nonce).decode(),
+            "ciphertext": base64.b64encode(ciphertext).decode(),
+        }
+        decoded = decrypt_e2e_message(
+            envelope, {"windows-1": {"key": key, "local_confirmed": True, "remote_confirmed": True}},
+            "session-1", "android-1"
+        )
+        self.assertEqual(decoded["universalCommandResponse"]["outcome"], "EXECUTED_UNVERIFIED")
+
     def test_live_relay_transport_matches_android_kdf_and_aad(self):
-        import base64
+        import base64, json
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
         from shraddha_pc_companion import create_e2e_identity, derive_e2e_peer_key, e2e_associated_data, decrypt_e2e_message
+        from pc_companion.universal_command_endpoint import legacy_pc_action_to_request
         android_private, android_public = create_e2e_identity()
         windows_private, windows_public = create_e2e_identity()
         android_key, android_fp = derive_e2e_peer_key(android_private, windows_public, "session-1", "android-1", "windows-1")
@@ -57,10 +176,16 @@ class DeviceE2ECryptoTests(unittest.TestCase):
         self.assertEqual(android_key, windows_key)
         self.assertEqual(android_fp, windows_fp)
         self.assertRegex(android_fp, r"^(?:[A-F0-9]{4}-){7}[A-F0-9]{4}$")
-        aad = e2e_associated_data("session-1", "android-1", "windows-1", "remote_action", "action1234567890")
+        action_id = "action1234567890"
+        shared_request = legacy_pc_action_to_request(
+            action_id, {"kind": "back"}, target="windows.desktop"
+        )
+        aad = e2e_associated_data("session-1", "android-1", "windows-1", "remote_action", action_id)
         nonce = bytes([1]) * 12
-        encrypted = AESGCM(android_key).encrypt(nonce, b'{"kind":"back"}', aad)
-        self.assertEqual(AESGCM(windows_key).decrypt(nonce, encrypted, aad), b'{"kind":"back"}')
+        encrypted = AESGCM(android_key).encrypt(
+            nonce, json.dumps(shared_request, separators=(",", ":")).encode(), aad
+        )
+        self.assertEqual(json.loads(AESGCM(windows_key).decrypt(nonce, encrypted, aad)), shared_request)
         envelope = {"fromDeviceId": "android-1", "messageKind": "remote_action", "actionId": "action1234567890",
                     "actionKind": "back", "nonce": base64.b64encode(nonce).decode("ascii").rstrip("="),
                     "ciphertext": base64.b64encode(encrypted).decode("ascii").rstrip("=")}
