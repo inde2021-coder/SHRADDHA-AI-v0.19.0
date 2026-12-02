@@ -16,6 +16,14 @@ class RemoteInputWindowSafetyTests(unittest.TestCase):
         self.assertTrue(active_window_allows_remote_input("Notepad"))
         self.assertTrue(active_window_allows_remote_input("Chrome - documentation"))
 
+    def test_remote_open_app_accepts_android_app_name_and_legacy_name(self):
+        allowed = {"notepad", "calculator", "paint", "file explorer", "explorer", "task manager", "settings", "edge", "chrome", "powershell", "terminal"}
+        for name in allowed:
+            with self.subTest(name=name):
+                self.assertTrue(validate_action({"kind": "open_app", "appName": name}))
+                self.assertTrue(validate_action({"kind": "open_app", "name": name}))
+        self.assertFalse(validate_action({"kind": "open_app", "appName": "unknown executable"}))
+
     def test_remote_action_approval_summary_shows_details_and_redacts_secrets(self):
         typed = remote_action_approval_summary({"kind": "type", "text": "Enter OTP: 123456"})
         self.assertIn("Action: type", typed)
