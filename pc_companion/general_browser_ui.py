@@ -105,8 +105,12 @@ class GeneralBrowserWindow:
                 profile.mkdir(parents=True, exist_ok=True)
                 self.context = self._playwright.chromium.launch_persistent_context(
                     user_data_dir=str(profile), channel="msedge", headless=False,
+                    # Routing and DNS pinning are security boundaries: prevent
+                    # service workers and system proxies from bypassing them.
+                    service_workers="block",
                     args=[
                         "--disable-features=msEdgeSidebarV2",
+                        "--no-proxy-server",
                         f"--host-resolver-rules=MAP {pinned_host} {pinned_ip}, EXCLUDE localhost"
                     ]
                 )
