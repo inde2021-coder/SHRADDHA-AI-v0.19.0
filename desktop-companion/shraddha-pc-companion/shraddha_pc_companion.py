@@ -138,7 +138,7 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
     index = int(message.get("index", -1))
     if kind == "file_transfer_chunk":
         correlation = f"{transfer_id}:{index}"
-    elif kind in {"clipboard_payload", "data_share_payload", "task_handoff", "task_handoff_response", "translation_request", "translation_response"}:
+    elif kind in {"clipboard_payload", "data_share_payload", "task_handoff", "task_handoff_response", "presence_activity", "translation_request", "translation_response"}:
         correlation = str(message.get("requestId", ""))
         if kind == "data_share_payload":
             correlation += "|" + str(message.get("category", ""))
