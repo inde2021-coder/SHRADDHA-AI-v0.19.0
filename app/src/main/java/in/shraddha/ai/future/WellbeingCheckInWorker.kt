@@ -52,15 +52,26 @@ class WellbeingCheckInWorker(context: Context, params: WorkerParameters) : Worke
             Intent(applicationContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notification = NotificationCompat.Builder(applicationContext, channelId)
+        val alternate = settings.alternateNumber.takeIf { WellbeingCheckInPolicy.validPhoneNumber(it) && it != destination }
+        val notificationBuilder = NotificationCompat.Builder(applicationContext, channelId)
             .setSmallIcon(applicationContext.applicationInfo.icon)
             .setContentTitle("Shraddha AI — wellbeing check-in")
             .setContentText("आपसे काफी समय से बातचीत नहीं हुई। क्या आप ठीक हैं?")
             .setStyle(NotificationCompat.BigTextStyle().bigText("आपसे काफी समय से बातचीत नहीं हुई। क्या आप ठीक हैं? चाहें तो नीचे दिए बटन से अपने फोन की SIM से कॉल करें।"))
             .setContentIntent(openIntent)
-            .addAction(0, "SIM से कॉल करें", pending)
+            .addAction(0, "प्राथमिक नंबर पर SIM कॉल", pending)
             .setAutoCancel(true)
-            .build()
+        if (alternate != null) {
+            val alternateIntent = store.callIntent(applicationContext, alternate)
+            if (alternateIntent != null) {
+                val alternatePending = PendingIntent.getActivity(
+                    applicationContext, 4814, alternateIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                notificationBuilder.addAction(0, "वैकल्पिक नंबर", alternatePending)
+            }
+        }
+        val notification = notificationBuilder.build()
         return try {
             manager.notify(4812, notification)
             store.markPrompted()
