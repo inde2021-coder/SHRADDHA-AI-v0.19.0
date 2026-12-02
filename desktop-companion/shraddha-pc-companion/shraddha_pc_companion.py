@@ -660,8 +660,13 @@ def build_remote_action_result_payload(action_kind: str, result: str) -> dict:
         "typing_rejected_by_pc_user", "user_cancelled"
     )
     failure_markers = ("_failed", "_unavailable", "_denied", "_blocked")
+    accepted = not lowered.startswith(failure_prefixes) and not any(marker in lowered for marker in failure_markers)
     return {
-        "ok": not lowered.startswith(failure_prefixes) and not any(marker in lowered for marker in failure_markers),
+        # "ok" is retained for the existing Android transport contract. It means
+        # the companion accepted/executed the local command, not that the target
+        # application independently verified its postcondition.
+        "ok": accepted,
+        "outcome": "ACCEPTED" if accepted else "REJECTED",
         "action_kind": str(action_kind)[:32],
         "result": safe_result
     }
@@ -1897,7 +1902,7 @@ async def run_once(args) -> None:
                     print("Remote action:", action_kind, "=>", result[:500])
                     result_payload = build_remote_action_result_payload(action_kind, result)
                     # Persist only a bounded outcome code; never persist message contents.
-                    outcome_code = "verified" if result_payload.get("ok") is True else "not_verified"
+                    outcome_code = "accepted_unverified" if result_payload.get("ok") is True else "not_verified"
                     journal_finished = await asyncio.to_thread(
                         action_journal.finish, sender_id, action_id, outcome_code
                     )
