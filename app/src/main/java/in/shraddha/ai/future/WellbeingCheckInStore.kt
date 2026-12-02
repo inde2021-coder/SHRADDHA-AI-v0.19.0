@@ -46,6 +46,7 @@ class WellbeingCheckInStore(context: Context) {
         quietEndMinutes: Int = 7 * 60
     ): Boolean {
         if (thresholdHours !in 24..720 ||
+            (enabled && !WellbeingCheckInPolicy.validPhoneNumber(primaryNumber)) ||
             (primaryNumber.isNotBlank() && !WellbeingCheckInPolicy.validPhoneNumber(primaryNumber)) ||
             (alternateNumber.isNotBlank() && !WellbeingCheckInPolicy.validPhoneNumber(alternateNumber)) ||
             quietStartMinutes !in 0..1439 || quietEndMinutes !in 0..1439) return false
