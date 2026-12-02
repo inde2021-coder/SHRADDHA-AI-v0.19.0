@@ -120,6 +120,16 @@ class ShraddhaIntegrationHub(
         return update(now, "ACTION_FAILED") { workflowEngine.markFailed(it, reason) }
     }
 
+    /** Stop the active workflow; the current dispatched step is never replayed. */
+    @Synchronized
+    fun cancel(now: Long = System.currentTimeMillis()): Session {
+        val current = requireSession()
+        require(current.workflow.status !in setOf(
+            WorkflowStatus.COMPLETED, WorkflowStatus.FAILED, WorkflowStatus.CANCELLED
+        )) { "Workflow is already terminal" }
+        return update(now, "WORKFLOW_CANCELLED") { workflowEngine.cancel(it) }
+    }
+
     /** Final self-review can downgrade a nominally completed workflow; it never auto-fixes code/actions. */
     @Synchronized
     fun reviewCompletion(checks: List<SelfReviewEngine.Check>, now: Long = System.currentTimeMillis()): Session {
