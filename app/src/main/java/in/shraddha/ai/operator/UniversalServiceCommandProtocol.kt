@@ -145,8 +145,9 @@ object UniversalCommandProtocol {
                     idempotencyKey = value["idempotencyKey"] as? String ?: return null,
                     target = value["target"] as? String ?: return null,
                     action = action,
-                    payload = value["payload"] as? String ?: "",
-                    requiresUserConfirmation = value["requiresUserConfirmation"] as? Boolean ?: false
+                    payload = if ("payload" in value) value["payload"] as? String ?: return null else "",
+                    requiresUserConfirmation = if ("requiresUserConfirmation" in value)
+                        value["requiresUserConfirmation"] as? Boolean ?: return null else false
                 )
                 return request.takeIf { it.isValid() }
             }
