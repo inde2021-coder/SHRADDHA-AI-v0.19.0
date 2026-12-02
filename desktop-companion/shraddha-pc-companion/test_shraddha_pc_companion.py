@@ -148,7 +148,7 @@ class DeviceE2ECryptoTests(unittest.TestCase):
         encrypted = AESGCM(android_key).encrypt(
             nonce, json.dumps(shared_request, separators=(",", ":")).encode(), aad
         )
-        self.assertEqual(AESGCM(windows_key).decrypt(nonce, encrypted, aad), b'{"kind":"back"}')
+        self.assertEqual(json.loads(AESGCM(windows_key).decrypt(nonce, encrypted, aad)), shared_request)
         envelope = {"fromDeviceId": "android-1", "messageKind": "remote_action", "actionId": "action1234567890",
                     "actionKind": "back", "nonce": base64.b64encode(nonce).decode("ascii").rstrip("="),
                     "ciphertext": base64.b64encode(encrypted).decode("ascii").rstrip("=")}
