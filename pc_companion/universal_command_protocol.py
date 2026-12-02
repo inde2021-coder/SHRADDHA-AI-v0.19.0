@@ -106,6 +106,40 @@ class CommandResponse:
     evidence: tuple = ()
     protocolVersion: int = PROTOCOL_VERSION
 
+    @classmethod
+    def from_wire(cls, value):
+        if not isinstance(value, dict):
+            raise ValueError("response_must_be_object")
+        allowed = {"protocolVersion", "commandId", "outcome", "reason", "evidence"}
+        if set(value) - allowed:
+            raise ValueError("unknown_response_fields")
+        version = value.get("protocolVersion")
+        command_id = value.get("commandId")
+        outcome = value.get("outcome")
+        reason = value.get("reason")
+        raw_evidence = value.get("evidence", [])
+        if type(version) is not int or version != PROTOCOL_VERSION:
+            raise ValueError("unsupported_protocol_version")
+        if not isinstance(command_id, str) or not _ID.fullmatch(command_id):
+            raise ValueError("invalid_command_id")
+        if outcome not in OUTCOMES:
+            raise ValueError("invalid_outcome")
+        if not isinstance(reason, str) or len(reason) > 256:
+            raise ValueError("invalid_reason")
+        if not isinstance(raw_evidence, list) or len(raw_evidence) > MAX_EVIDENCE_ITEMS:
+            raise ValueError("invalid_evidence")
+        evidence = []
+        for item in raw_evidence:
+            if not isinstance(item, dict) or set(item) != {
+                "source", "observedAtEpochMs", "packageOrOrigin", "postcondition", "matched"
+            }:
+                raise ValueError("invalid_evidence_item")
+            evidence_item = CommandEvidence(**item)
+            if not evidence_item.valid():
+                raise ValueError("invalid_evidence_item")
+            evidence.append(evidence_item)
+        return cls(command_id, outcome, reason, tuple(evidence), version)
+
     def may_report_success(self):
         return (
             self.protocolVersion == PROTOCOL_VERSION
