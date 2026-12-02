@@ -27,7 +27,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 from pc_companion.universal_command_endpoint import UniversalCommandEndpoint
-from pc_companion.universal_command_protocol import CommandRequest
+from pc_companion.universal_command_protocol import CommandRequest, CommandResponse
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 
@@ -171,6 +171,15 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
             normalized.update({"type": "remote_action", "actionId": action_id, "action": payload,
                                "requiresPerActionApproval": True})
     elif kind == "remote_action_result":
+        if "protocolVersion" in payload:
+            response_wire = {
+                key: payload.get(key) for key in
+                ("protocolVersion", "commandId", "outcome", "reason", "evidence")
+            }
+            response = CommandResponse.from_wire(response_wire)
+            if response.commandId != action_id:
+                raise ValueError("Shared command response correlation mismatch")
+            normalized["universalCommandResponse"] = response.to_wire()
         normalized.update({"type": "remote_action_result", "actionId": action_id,
                            "actionKind": str(message.get("actionKind", ""))})
     elif kind == "file_transfer_chunk":
