@@ -33,6 +33,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         appState = NovaAppState(this)
+        `in`.shraddha.ai.link.DeviceLinkManager.onPresenceActivity = { _, observedAt ->
+            `in`.shraddha.ai.future.WellbeingCheckInStore(applicationContext).recordActivity(observedAt)
+        }
         title = appState.assistantName
         handleIntent(intent)
 
@@ -64,6 +67,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onUserInteraction() {
         super.onUserInteraction()
+        `in`.shraddha.ai.future.WellbeingCheckInStore(applicationContext).recordActivity()
         `in`.shraddha.ai.link.DeviceLinkManager.sendPresenceActivity()
     }
 
@@ -75,6 +79,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        `in`.shraddha.ai.future.WellbeingCheckInStore(applicationContext).recordActivity()
         `in`.shraddha.ai.link.DeviceLinkManager.sendPresenceActivity()
         lifecycleScope.launch {
             val isAllowed = AccessKeyManager.liveCheck(this@MainActivity)
