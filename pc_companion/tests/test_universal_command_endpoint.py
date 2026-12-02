@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+import asyncio
 from pathlib import Path
 
 from pc_companion.universal_command_endpoint import (
@@ -80,6 +81,32 @@ class UniversalCommandEndpointTests(unittest.TestCase):
     def test_unsupported_legacy_action_fails_closed(self):
         with self.assertRaises(ValueError):
             legacy_pc_action_to_request("remote_action_0002", {"kind": "file_write"})
+
+    def test_async_live_transport_endpoint_awaits_dispatch_and_verification(self):
+        async def scenario():
+            order = []
+            async def dispatch(request):
+                order.append("dispatch")
+                return True
+            async def verify(request):
+                order.append("verify")
+                return CommandEvidence("windows_accessibility", 1764650000000,
+                                       "windows.desktop", "new state observed", True)
+            response = await self.endpoint.handle_async(
+                self.request(), dispatch, verify, user_confirmed=True
+            )
+            self.assertEqual(response["outcome"], "VERIFIED")
+            self.assertEqual(order, ["dispatch", "verify"])
+        asyncio.run(scenario())
+
+    def test_async_endpoint_does_not_report_success_on_transport_ack(self):
+        async def scenario():
+            response = await self.endpoint.handle_async(
+                self.request(), lambda request: asyncio.sleep(0, result=True),
+                lambda request: asyncio.sleep(0, result=None), user_confirmed=True
+            )
+            self.assertEqual(response["outcome"], "EXECUTED_UNVERIFIED")
+        asyncio.run(scenario())
 
 
 if __name__ == "__main__":
