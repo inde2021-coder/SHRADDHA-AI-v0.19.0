@@ -3,7 +3,7 @@ import { extractBearerToken } from './auth-header.js';
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { validateSharedFileEnvelope, matchesOneTimeShareGrant, isAllowedSharedPayloadType, isAllowedShareCategory, validEncryptedTransferChunkEnvelope } from './relay-file-validation.js';
 import { WebSocketServer, WebSocket } from 'ws';
-import { canShareVisualFrame, resolveControlApproval, consumeVisualFrameBudget, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer, validVoiceCallSignalEnvelope, authorizeVoiceCallSignal } from './relay-policy.js';
+import { canShareVisualFrame, resolveControlApproval, consumeVisualFrameBudget, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer, validVoiceCallSignalEnvelope, authorizeVoiceCallSignal, clearVoiceCallsForDevice } from './relay-policy.js';
 import { buildEphemeralTokenRequest } from './gemini-live-token.js';
 import { synthesizeShraddhaPcm } from './voice-synthesis.js';
 import { resolveProviderOrder, configuredProviderMap } from './provider-routing.js';
@@ -1705,13 +1705,7 @@ wss.on('connection', (ws, ctx) => {
     device.pendingDataShares.clear();
     // A disconnected endpoint cannot keep a call lease alive or block the
     // other participant from placing a fresh call.
-    if (session.voiceCalls instanceof Map) {
-      for (const [callId, call] of session.voiceCalls) {
-        if (call?.callerId === deviceId || call?.calleeId === deviceId) {
-          session.voiceCalls.delete(callId);
-        }
-      }
-    }
+    clearVoiceCallsForDevice(session, deviceId);
     for (const [id, peer] of session.devices) {
       if (id === deviceId) continue;
       peer.controlGrants.delete(deviceId);
