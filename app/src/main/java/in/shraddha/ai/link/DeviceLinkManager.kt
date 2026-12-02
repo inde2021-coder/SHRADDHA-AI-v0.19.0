@@ -302,7 +302,34 @@ object DeviceLinkManager {
                                     val evidence = if (payload.has("evidence")) {
                                         RemoteActionEvidenceContract.parse(payload, actionId, actionKind)
                                     } else null
-                                    val reportedSuccess = payload.optBoolean("ok", false)
+                                    val sharedResponse = if (payload.has("protocolVersion")) {
+                                        val rawEvidence = payload.optJSONArray("evidence") ?: JSONArray()
+                                        val evidenceItems = mutableListOf<Map<String, Any?>>()
+                                        for (index in 0 until rawEvidence.length()) {
+                                            val item = rawEvidence.optJSONObject(index) ?: continue
+                                            evidenceItems += mapOf(
+                                                "source" to item.optString("source"),
+                                                "observedAtEpochMs" to item.optLong("observedAtEpochMs", -1L),
+                                                "packageOrOrigin" to item.optString("packageOrOrigin"),
+                                                "postcondition" to item.optString("postcondition"),
+                                                "matched" to item.optBoolean("matched", false)
+                                            )
+                                        }
+                                        UniversalCommandProtocol.Response.fromWire(mapOf(
+                                            "protocolVersion" to payload.optInt("protocolVersion", -1),
+                                            "commandId" to payload.optString("commandId"),
+                                            "outcome" to payload.optString("outcome"),
+                                            "reason" to payload.optString("reason"),
+                                            "evidence" to evidenceItems
+                                        ))
+                                    } else null
+                                    if (payload.has("protocolVersion") &&
+                                        (sharedResponse == null || sharedResponse.commandId != actionId)) {
+                                        onStatus?.invoke("Malformed shared-protocol response blocked.")
+                                        return
+                                    }
+                                    val reportedSuccess = sharedResponse?.mayReportSuccess()
+                                        ?: payload.optBoolean("ok", false)
                                     val operation = payload.optString("operation").trim()
                                     val evidenceRequired = actionKind == "akkps_workflow" &&
                                         RemoteActionEvidenceContract.requiresTargetEvidence(operation)
@@ -310,8 +337,8 @@ object DeviceLinkManager {
                                         reportedSuccess = reportedSuccess,
                                         evidenceRequired = evidenceRequired,
                                         evidenceAccepted = evidence != null,
-                                        companionResult = payload.optString("result"),
-                                        reportedOutcome = payload.optString("outcome"),
+                                        companionResult = sharedResponse?.reason ?: payload.optString("result"),
+                                        reportedOutcome = sharedResponse?.outcome?.name ?: payload.optString("outcome"),
                                     )
                                     val succeeded = decision.success
                                     val resultText = decision.result
