@@ -60,7 +60,7 @@ jobs:
           for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             value="${!name}"
             value="${value%%$'\\r'}"
-            value="${value%%$'\\n'}"
+            value="${value%%$'\n'}"
             printf -v "$name" '%s' "$value"
             export "$name"
             if [[ -z "$value" ]]; then
@@ -120,8 +120,8 @@ jobs:
           fi
 
           # Pass the validated values to Gradle without printing them.
-          printf 'ANDROID_KEYSTORE_PASSWORD=%s\\n' "$resolved_store_password" >> "$GITHUB_ENV"
-          printf 'ANDROID_KEY_PASSWORD=%s\\n' "$resolved_key_password" >> "$GITHUB_ENV"
+          printf 'ANDROID_KEYSTORE_PASSWORD=%s\n' "$resolved_store_password" >> "$GITHUB_ENV"
+          printf 'ANDROID_KEY_PASSWORD=%s\n' "$resolved_key_password" >> "$GITHUB_ENV"
           echo "ANDROID_KEYSTORE_TYPE=$store_type" >> "$GITHUB_ENV"
           echo "Detected keystore format: $store_type"
           echo "Signing keystore, alias, and private-key password validated."
