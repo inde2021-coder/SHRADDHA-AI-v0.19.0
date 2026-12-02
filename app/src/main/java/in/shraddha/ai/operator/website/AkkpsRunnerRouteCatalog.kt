@@ -74,11 +74,16 @@ object AkkpsRunnerRouteCatalog {
             return AkkpsRunnerRouteMatch(it, path)
         }
 
+        // Post-login references include dedicated edit forms reached from record details.
+        // Treat these as detail workflows so the same reviewed field-fill path is available,
+        // without widening the allowlist to unrelated or administrative routes.
         val detailPatterns = listOf(
             Regex("^/runner/farmers/[^/]+$") to AkkpsRunnerModule.FARMERS,
+            Regex("^/runner/farmers/[^/]+/edit$") to AkkpsRunnerModule.FARMERS,
             Regex("^/runner/plots/[^/]+$") to AkkpsRunnerModule.PLOTS,
             Regex("^/runner/plots/[^/]+/(?:boundary|create-boundary|create-land-map|land-map|map|edit)$") to AkkpsRunnerModule.PLOTS,
-            Regex("^/runner/awd-reports/[^/]+$") to AkkpsRunnerModule.AWD_REPORTS
+            Regex("^/runner/awd-reports/[^/]+$") to AkkpsRunnerModule.AWD_REPORTS,
+            Regex("^/runner/awd-reports/[^/]+/edit$") to AkkpsRunnerModule.AWD_REPORTS
         )
         detailPatterns.firstOrNull { (pattern, _) -> pattern.matches(path) }?.let { (_, module) ->
             return AkkpsRunnerRouteMatch(module, path, isDetailRoute = true)

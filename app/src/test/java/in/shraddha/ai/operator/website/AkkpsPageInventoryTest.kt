@@ -34,6 +34,23 @@ class AkkpsPageInventoryTest {
     }
 
     @Test
+    fun formActionPathsAreStoredWithoutQueriesOrRecordIdentifiers() {
+        val safeForms = AkkpsPageInventory.safeForms(
+            JSONArray().put(
+                JSONObject()
+                    .put("index", 0)
+                    .put("method", "POST")
+                    .put("path", "/runner/farmers/123456?token=private-value")
+                    .put("fieldCount", 4)
+            )
+        )
+        val form = safeForms.optJSONObject(0)
+        assertEquals("/runner/farmers/:id", form?.optString("path"))
+        assertFalse(safeForms.toString().contains("private-value"))
+        assertEquals("POST", form?.optString("method"))
+    }
+
+    @Test
     fun summaryContainsOnlyStructureCountsAndModuleTitle() {
         val page = JSONObject()
             .put("title", "FARMERS")
@@ -53,5 +70,22 @@ class AkkpsPageInventoryTest {
         assertTrue(summary.contains("Visible fields: 2"))
         assertTrue(summary.contains("Required: 1"))
         assertFalse(summary.contains("Ram"))
+    }
+    @Test
+    fun persistedFieldInventoryExcludesCredentialPaymentAndDocumentControls() {
+        val fields = JSONArray()
+            .put(JSONObject().put("label", "Farmer Name").put("type", "text").put("tag", "input"))
+            .put(JSONObject().put("label", "Password").put("type", "password").put("tag", "input"))
+            .put(JSONObject().put("label", "Bank Account Number").put("type", "text").put("tag", "input"))
+            .put(JSONObject().put("label", "Identity Document").put("type", "file").put("tag", "input"))
+            .put(JSONObject().put("label", "Village").put("type", "text").put("tag", "input"))
+
+        val safe = AkkpsPageInventory.safeFieldLabels(fields)
+        assertEquals(2, safe.length())
+        assertTrue(safe.toString().contains("Farmer Name"))
+        assertTrue(safe.toString().contains("Village"))
+        assertFalse(safe.toString().contains("Password"))
+        assertFalse(safe.toString().contains("Bank Account"))
+        assertFalse(safe.toString().contains("Identity Document"))
     }
 }

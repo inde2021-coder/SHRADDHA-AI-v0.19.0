@@ -1910,11 +1910,20 @@ class AkkpsRunnerActivity : Activity() {
                 aria:n(e.getAttribute('aria-label')),label:labelFor(e),
                 required:!!e.required,disabled:!!e.disabled,readOnly:!!e.readOnly
               }));
-              const forms=[...document.forms].filter(visible).map((f,i)=>({
-                index:i,name:n(f.getAttribute('name')),id:n(f.id),method:(f.method||'get').toUpperCase(),
-                fieldCount:[...f.querySelectorAll('input,textarea,select')].filter(visible).length,
-                requiredCount:[...f.querySelectorAll('input[required],textarea[required],select[required]')].filter(visible).length
-              }));
+              const forms=[...document.forms].filter(visible).map((f,i)=>{
+                let actionPath='';
+                try{
+                  const actionUrl=new URL(f.getAttribute('action')||location.href,location.href);
+                  if(actionUrl.origin===location.origin&&actionUrl.protocol==='https:'&&
+                    !actionUrl.username&&!actionUrl.password) actionPath=actionUrl.pathname;
+                }catch(_){}
+                return {
+                  index:i,name:n(f.getAttribute('name')),id:n(f.id),method:(f.method||'get').toUpperCase(),
+                  path:actionPath,
+                  fieldCount:[...f.querySelectorAll('input,textarea,select')].filter(visible).length,
+                  requiredCount:[...f.querySelectorAll('input[required],textarea[required],select[required]')].filter(visible).length
+                };
+              });
               const tables=[...document.querySelectorAll('table')].filter(visible).slice(0,20).map((t,i)=>({
                 index:i,caption:n(t.caption?.innerText),
                 headers:[...t.querySelectorAll('thead th')].slice(0,20).map(x=>n(x.innerText)).filter(Boolean),

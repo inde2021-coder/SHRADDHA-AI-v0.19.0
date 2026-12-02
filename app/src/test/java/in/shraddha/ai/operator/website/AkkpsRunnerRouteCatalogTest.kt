@@ -37,6 +37,23 @@ class AkkpsRunnerRouteCatalogTest {
         assertTrue(AkkpsRunnerRouteCatalog.match("/runner/awd-reports/report-123")?.isDetailRoute == true)
     }
 
+    @Test fun recognizesScreenshotReferencedPostLoginEditForms() {
+        val farmerEdit = AkkpsRunnerRouteCatalog.match("/runner/farmers/farmer-123/edit")
+        assertTrue(farmerEdit?.let { it.module == AkkpsRunnerModule.FARMERS && it.isDetailRoute && !it.isCreateRoute } == true)
+
+        val plotEdit = AkkpsRunnerRouteCatalog.match("/runner/plots/plot-123/edit")
+        assertTrue(plotEdit?.let { it.module == AkkpsRunnerModule.PLOTS && it.isDetailRoute && !it.isCreateRoute } == true)
+
+        val awdEdit = AkkpsRunnerRouteCatalog.match("/runner/awd-reports/report-123/edit")
+        assertTrue(awdEdit?.let { it.module == AkkpsRunnerModule.AWD_REPORTS && it.isDetailRoute && !it.isCreateRoute } == true)
+    }
+
+    @Test fun editRouteMatchingDoesNotAdmitArbitraryNestedRunnerPaths() {
+        assertNull(AkkpsRunnerRouteCatalog.match("/runner/farmers/farmer-123/delete"))
+        assertNull(AkkpsRunnerRouteCatalog.match("/runner/awd-reports/report-123/export"))
+        assertNull(AkkpsRunnerRouteCatalog.match("/runner/plots/plot-123/admin"))
+    }
+
     @Test fun rejectsAdminCoordinatorAndLookalikePaths() {
         assertNull(AkkpsRunnerRouteCatalog.match("/admin/farmers"))
         assertNull(AkkpsRunnerRouteCatalog.match("/coordinator/farmers"))
