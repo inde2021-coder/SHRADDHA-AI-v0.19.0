@@ -40,6 +40,7 @@ import com.Lia.assistant.ui.components.NovaTextField
 import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
+import com.Lia.assistant.ui.screens.phone.PairedPhoneVoiceCallCard
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -135,6 +136,8 @@ fun PhoneCallAgentScreen(navController: NavController) {
                 )
             }
         }
+
+        PairedPhoneVoiceCallCard()
 
         NovaGlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
