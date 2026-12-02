@@ -78,6 +78,14 @@ class UniversalCommandEndpointTests(unittest.TestCase):
         self.assertEqual(request["action"], "CLICK")
         self.assertTrue(request["requiresUserConfirmation"])
 
+    def test_shared_request_can_target_android_accessibility_endpoint(self):
+        request = legacy_pc_action_to_request(
+            "remote_action_0003", {"kind": "tap", "x": 0.5, "y": 0.5},
+            target="android.accessibility",
+        )
+        self.assertEqual(request["target"], "android.accessibility")
+        self.assertEqual(request["action"], "CLICK")
+
     def test_unsupported_legacy_action_fails_closed(self):
         with self.assertRaises(ValueError):
             legacy_pc_action_to_request("remote_action_0002", {"kind": "file_write"})
