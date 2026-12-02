@@ -117,8 +117,10 @@ def legacy_pc_action_to_request(action_id: str, action: dict, target: str = "win
     kind = action.get("kind")
     mapping = {
         "open_app": "OPEN", "click_text": "CLICK", "tap": "CLICK",
-        "key_press": "CLICK", "type": "TYPE", "scroll": "SCROLL",
-        "back": "BACK", "home": "BACK",
+        "swipe": "CLICK", "key_press": "CLICK", "type": "TYPE", "scroll": "SCROLL",
+        "back": "BACK", "home": "BACK", "browser_workspace": "OPEN",
+        "browser_read": "CLICK", "browser_extract": "CLICK", "browser_fill": "TYPE",
+        "workspace_list": "CLICK", "workspace_read": "CLICK", "workspace_create": "TYPE",
     }
     protocol_action = mapping.get(kind)
     if protocol_action is None:
