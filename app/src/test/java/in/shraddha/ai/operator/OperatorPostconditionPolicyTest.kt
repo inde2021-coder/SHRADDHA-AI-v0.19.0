@@ -86,6 +86,30 @@ class OperatorPostconditionPolicyTest {
         assertTrue(OperatorPostconditionPolicy.verify(step, before, posted))
     }
 
+
+    @Test fun shareRequiresNewConfirmationBoundToTheSamePost() {
+        val before = snapshot(
+            element("Share", Rect(0, 0, 100, 40), clickable = true),
+            element("Target post: sunset", Rect(0, 50, 300, 100))
+        )
+        val after = snapshot(
+            element("Shared", Rect(0, 0, 100, 40)),
+            element("Target post: sunset", Rect(0, 50, 300, 100))
+        )
+        val step = OperatorStep(
+            OperatorActionType.CLICK_TEXT,
+            target = "Share",
+            expectedVisibleText = "Shared",
+            requiredContextText = "Target post: sunset"
+        )
+        assertTrue(OperatorPostconditionPolicy.verify(step, before, after))
+        val wrongTarget = snapshot(
+            element("Shared", Rect(0, 0, 100, 40)),
+            element("Target post: different", Rect(0, 50, 300, 100))
+        )
+        assertFalse(OperatorPostconditionPolicy.verify(step, before, wrongTarget))
+    }
+
     @Test fun sendRequiresOneUniqueVisibleRecipientContext() {
         val exact = snapshot(element("Rahul", Rect(10, 10, 160, 50)))
         assertTrue(OperatorPostconditionPolicy.hasUniqueVisibleContext(exact, "Rahul"))
