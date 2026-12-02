@@ -1039,10 +1039,11 @@ object DeviceLinkManager {
             reason = result.take(256),
             evidence = emptyList()
         )
+        val resultPayload = JSONObject().put("ok", false).put("result", result)
+            .put("action_kind", actionKind)
+        protocolResponse.toWire().forEach { (key, value) -> resultPayload.put(key, value) }
         return sendEncryptedPeerMessage(
-            targetDeviceId, "remote_action_result",
-            JSONObject().put("ok", false).put("result", result)
-                .put("action_kind", actionKind).put("protocolResponse", JSONObject(protocolResponse.toWire())),
+            targetDeviceId, "remote_action_result", resultPayload,
             actionId, -1, actionKind
         )
     }
