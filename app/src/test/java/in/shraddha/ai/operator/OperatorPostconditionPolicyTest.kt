@@ -57,7 +57,8 @@ class OperatorPostconditionPolicyTest {
         val step = OperatorStep(
             OperatorActionType.CLICK_TEXT,
             target = "Like",
-            expectedVisibleText = "Liked"
+            expectedVisibleText = "Liked",
+            requiredContextText = "Target post: sunset"
         )
         assertFalse(OperatorPostconditionPolicy.verify(step, before, after))
     }
@@ -111,6 +112,18 @@ class OperatorPostconditionPolicyTest {
             element("Target post: different", Rect(0, 50, 300, 100))
         )
         assertFalse(OperatorPostconditionPolicy.verify(step, before, wrongTarget))
+    }
+
+
+    @Test fun socialActionCannotVerifyWithoutUniqueTargetContext() {
+        val before = snapshot(element("Like", Rect(10, 100, 110, 150), clickable = true))
+        val after = snapshot(element("Unlike", Rect(10, 100, 110, 150), clickable = true))
+        val step = OperatorStep(
+            OperatorActionType.CLICK_TEXT,
+            target = "Like",
+            expectedVisibleText = "Unlike"
+        )
+        assertFalse(OperatorPostconditionPolicy.verify(step, before, after))
     }
 
     @Test fun sendRequiresOneUniqueVisibleRecipientContext() {
@@ -241,7 +254,8 @@ class OperatorPostconditionPolicyTest {
             OperatorActionType.CLICK_TEXT,
             target = "Like",
             expectedVisibleText = "Unlike",
-            explicitlyAuthorizedByUser = true
+            explicitlyAuthorizedByUser = true,
+            requiredContextText = "Target post: sunset"
         )
         assertTrue(OperatorPostconditionPolicy.verify(step, before, after))
     }
