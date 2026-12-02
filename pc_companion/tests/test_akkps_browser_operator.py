@@ -493,6 +493,47 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
             self.assertIsNone(operator._pending_document_upload)
             self.assertIsNone(operator._pending_boundary_upload)
 
+    def test_close_clears_state_even_when_context_shutdown_fails(self):
+        class FailingContext:
+            def close(self):
+                raise RuntimeError("context close failed")
+
+        class FakePlaywright:
+            def __init__(self):
+                self.stopped = False
+
+            def stop(self):
+                self.stopped = True
+
+        with tempfile.TemporaryDirectory() as folder:
+            operator = AkkpsBrowserOperator(folder)
+            playwright = FakePlaywright()
+            operator._context = FailingContext()
+            operator._playwright = playwright
+            operator._page = object()
+            operator._last_repeater_snapshot = {"section": "AWD"}
+            operator._boundary_pre_save_signature = "fingerprint"
+            operator._boundary_pre_save_plot_id = "PLOT-1"
+            operator._pending_boundary_reopen = {"record_id": "BOUNDARY-1"}
+            operator._boundary_reopen_in_progress = True
+            operator._pending_document_upload = {"file_name": "document.pdf"}
+            operator._pending_boundary_upload = {"file_name": "boundary.kml"}
+
+            with self.assertRaisesRegex(RuntimeError, "context close failed"):
+                operator.close()
+
+            self.assertTrue(playwright.stopped)
+            self.assertIsNone(operator._context)
+            self.assertIsNone(operator._playwright)
+            self.assertIsNone(operator._page)
+            self.assertIsNone(operator._last_repeater_snapshot)
+            self.assertIsNone(operator._boundary_pre_save_signature)
+            self.assertIsNone(operator._boundary_pre_save_plot_id)
+            self.assertIsNone(operator._pending_boundary_reopen)
+            self.assertFalse(operator._boundary_reopen_in_progress)
+            self.assertIsNone(operator._pending_document_upload)
+            self.assertIsNone(operator._pending_boundary_upload)
+
     def test_requires_browser_before_page_access(self):
         with tempfile.TemporaryDirectory() as folder:
             operator = AkkpsBrowserOperator(folder)
