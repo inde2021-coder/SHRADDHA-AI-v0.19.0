@@ -3,7 +3,7 @@ import { extractBearerToken } from './auth-header.js';
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { validateSharedFileEnvelope, matchesOneTimeShareGrant, isAllowedSharedPayloadType, isAllowedShareCategory, validEncryptedTransferChunkEnvelope } from './relay-file-validation.js';
 import { WebSocketServer, WebSocket } from 'ws';
-import { canShareVisualFrame, resolveControlApproval, consumeVisualFrameBudget, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer } from './relay-policy.js';
+import { canShareVisualFrame, resolveControlApproval, consumeVisualFrameBudget, revokePairedDevice, ALLOWED_REMOTE_ACTION_KINDS, canUseRemoteControl, validMissingTransferIndexes, pruneExpiredDeviceState, resolveFileTransferCancellation, canQueueRelayPayload, canCompleteFileTransfer, recordPersistedFileTransferChunks, canStartFileTransfer, validVoiceCallSignalEnvelope, authorizeVoiceCallSignal } from './relay-policy.js';
 import { buildEphemeralTokenRequest } from './gemini-live-token.js';
 import { synthesizeShraddhaPcm } from './voice-synthesis.js';
 import { resolveProviderOrder, configuredProviderMap } from './provider-routing.js';
@@ -1317,10 +1317,14 @@ wss.on('connection', (ws, ctx) => {
       const messageKind = String(msg.messageKind || '');
       const nonce = String(msg.nonce || '');
       const ciphertext = String(msg.ciphertext || '');
-      if (!target || targetId === deviceId || !['remote_action','remote_action_result','file_transfer_chunk','clipboard_payload','data_share_payload','task_handoff','task_handoff_response','translation_request','translation_response'].includes(messageKind) ||
+      if (!target || targetId === deviceId || !['remote_action','remote_action_result','file_transfer_chunk','clipboard_payload','data_share_payload','task_handoff','task_handoff_response','translation_request','translation_response','voice_call_invite','voice_call_accept','voice_call_reject','voice_call_busy','voice_call_offer','voice_call_answer','voice_call_ice','voice_call_end'].includes(messageKind) ||
           !/^[A-Za-z0-9+/]{16,24}={0,2}$/.test(nonce) || ciphertext.length < 22 || ciphertext.length > 3_400_000 ||
           !/^[A-Za-z0-9+/]+=*$/.test(ciphertext)) return;
-      if (messageKind === 'remote_action') {
+      if (messageKind.startsWith('voice_call_')) {
+        const callId = String(msg.requestId || '');
+        if (!validVoiceCallSignalEnvelope(messageKind, callId, nonce, ciphertext) ||
+            !authorizeVoiceCallSignal(session, deviceId, targetId, messageKind, callId, Date.now())) return;
+      } else if (messageKind === 'remote_action') {
         const actionId = String(msg.actionId || '');
         const actionKind = String(msg.actionKind || '');
         if (!canUseRemoteControl(session, deviceId, targetId, Date.now()) ||
