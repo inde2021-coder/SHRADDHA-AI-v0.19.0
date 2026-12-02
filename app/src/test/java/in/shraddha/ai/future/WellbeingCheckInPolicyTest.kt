@@ -43,6 +43,9 @@ class WellbeingCheckInPolicyTest {
         assertTrue(WellbeingCheckInPolicy.validPhoneNumber("+919876543210"))
         assertFalse(WellbeingCheckInPolicy.validPhoneNumber("123"))
         assertFalse(WellbeingCheckInPolicy.validPhoneNumber("call Ravi"))
+        assertFalse(WellbeingCheckInPolicy.validPhoneNumber("abc1234567"))
+        assertFalse(WellbeingCheckInPolicy.validPhoneNumber("++919876543210"))
+        assertTrue(WellbeingCheckInPolicy.validPhoneNumber("+91 98765-43210"))
     }
 
     @Test fun quietHoursSupportMidnightWrap() {
