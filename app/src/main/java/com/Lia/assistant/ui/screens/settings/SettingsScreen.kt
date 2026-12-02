@@ -995,6 +995,35 @@ private fun SettingsScreenContent(
         )
     }
 
+    if (pendingWellbeingProposal != null) {
+        AlertDialog(
+            onDismissRequest = { WellbeingSettingsProposalHandoff.clear() },
+            title = { Text("Review paired-phone settings") },
+            text = { Column {
+                Text("Verified device " + pendingWellbeingProposal.sourceDeviceId.take(16) + " proposes settings. Nothing changes until approval.")
+                Text("Primary: " + pendingWellbeingProposal.primaryNumber)
+                Text("Alternate: " + pendingWellbeingProposal.alternateNumber.ifBlank { "Not set" })
+                Text("Inactivity: " + pendingWellbeingProposal.thresholdHours + " hours")
+                Text("Quiet hours (minutes after midnight): " + pendingWellbeingProposal.quietStartMinutes + "–" + pendingWellbeingProposal.quietEndMinutes)
+                Text("Your local enable/disable choice and SIM caller identity will not change.", color = colors.textSecondary, fontSize = 11.sp)
+            } },
+            confirmButton = { NovaButton(text = "Approve", onClick = {
+                val local = wellbeingStore.settings()
+                val localId = DeviceLinkManager.deviceId.orEmpty()
+                val accepted = wellbeingStore.configure(local.enabled, pendingWellbeingProposal.primaryNumber, pendingWellbeingProposal.alternateNumber, localId, pendingWellbeingProposal.thresholdHours, pendingWellbeingProposal.quietStartMinutes, pendingWellbeingProposal.quietEndMinutes)
+                if (accepted) {
+                    wellbeingPrimary = pendingWellbeingProposal.primaryNumber
+                    wellbeingAlternate = pendingWellbeingProposal.alternateNumber
+                    wellbeingThreshold = pendingWellbeingProposal.thresholdHours.toString()
+                    wellbeingCallerDevice = localId
+                    wellbeingSyncStatus = "Approved. Local calling consent was preserved."
+                    WellbeingSettingsProposalHandoff.clear()
+                } else wellbeingSyncStatus = "Could not apply the proposed settings."
+            }) },
+            dismissButton = { NovaButton(text = "Reject", onClick = { WellbeingSettingsProposalHandoff.clear() }, type = NovaButtonType.TEXT) },
+            containerColor = colors.surfaceRaised
+        )
+    }
     if (showHomeDesignDialog) {
         val designs = listOf(
             "SHRADDHA_SIGNATURE" to ("Shraddha Signature" to "Elegant layered glass cards and spacious hero"),
