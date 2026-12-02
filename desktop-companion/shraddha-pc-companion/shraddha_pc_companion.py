@@ -1821,6 +1821,8 @@ async def proactive_presence_loop(away_after_seconds: int, long_absence_hours: i
                 except Exception as exc:
                     print("Could not show Windows notification:", str(exc)[:160])
             await asyncio.sleep(15)
+    finally:
+        print("Proactive presence monitor stopped.")
 
 
 async def run_once(args) -> None:
