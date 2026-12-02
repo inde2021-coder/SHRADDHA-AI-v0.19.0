@@ -23,7 +23,7 @@ object WellbeingCheckInPolicy {
 
     fun validPhoneNumber(value: String): Boolean {
         val candidate = value.trim()
-        if (!candidate.matches(Regex("""\\+?[0-9\\s().-]+"""))) return false
+        if (!candidate.matches(Regex("""\+?[0-9\s().-]+"""))) return false
         val digits = candidate.count(Char::isDigit)
         return digits in 7..15
     }
