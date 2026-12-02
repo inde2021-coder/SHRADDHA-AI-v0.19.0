@@ -1,7 +1,7 @@
 # Proactive Desktop Companion — implementation specification
 
 ## Status
-Approved product direction; implementation is not complete yet. This document deliberately does not claim that presence detection or proactive conversations already work.
+Implementation in progress. Local Windows idle/return detection, persistent policy state, encrypted timestamp-only paired-device heartbeats, a CLI opt-in and a neutral Windows toast are implemented. The full settings UI, context-card generation, direct chat/conversation injection, meeting/focus integration, pause/snooze/clear controls and physical-PC validation are not yet complete.
 
 ## Goal
 Make the Windows Shraddha companion notice a user's return after a meaningful absence and optionally start a short, context-aware conversation without requiring the user to initiate it.
@@ -38,6 +38,21 @@ Make the Windows Shraddha companion notice a user's return after a meaningful ab
 4. Connect policy events to the existing authenticated desktop companion relay and the approved conversation/notification surface. Do not invent a new unauthenticated endpoint.
 5. Add settings UI/CLI flags for enable, thresholds, quiet hours, pause, snooze, and clear history.
 6. Add tests, Windows packaging coverage, and a physical-PC soak test for false triggers and battery/CPU overhead.
+
+## Implemented in the current feature branch
+- Windows `GetLastInputInfo` adapter and SQLite state for explicit opt-in, away/return transitions, cooldowns and daily notification caps.
+- CLI opt-in via `--enable-proactive-companion`; disabled unless this flag is supplied.
+- Configurable away/long-absence thresholds and local quiet-hours command-line values.
+- Neutral Hindi return toast (or console fallback when the optional Windows toast dependency is unavailable).
+- Encrypted `presence_activity` messages carry only an activity timestamp between mutually verified paired devices. The receiver rejects stale/future timestamps.
+- Android app resume/user interaction and the Windows companion's local activity send the coarse heartbeat.
+
+## Remaining acceptance work
+- Replace the toast-only output with the existing authenticated Shraddha chat/conversation surface; current code does not start an AI voice conversation.
+- Add Windows settings UI for opt-in, thresholds, quiet hours, pause/snooze and clearing local history; currently the Windows opt-in is a CLI flag.
+- Integrate meeting/focus/full-screen suppression and a global pause state.
+- Verify Android multi-device activity aggregation and reconnect/clock-skew behavior on real paired devices.
+- Run the full Windows + Android CI matrix and validate on the target PC and Android 15 phone.
 
 ## Existing foundations and gaps
 The repository already has a Windows companion, authenticated device pairing, local action journaling, task handoff messages, and Android ambient-intelligence policy code. These are useful foundations, but the current desktop companion documentation and code do not establish an integrated idle/return detector that autonomously initiates a context-aware conversation. Existing Android Live Eyes / Visual Lens camera functionality is separate and must not be silently repurposed as desktop presence monitoring.
