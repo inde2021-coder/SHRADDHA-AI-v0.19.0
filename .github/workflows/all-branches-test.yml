@@ -30,10 +30,13 @@ jobs:
             const all = await github.paginate(github.rest.repos.listBranches, {
               owner: context.repo.owner, repo: context.repo.repo, per_page: 100
             });
-            const names = [...new Set(['main', ...all.map(branch => branch.name)])].sort();
+            const isPullRequest = context.eventName === 'pull_request';
+            const names = isPullRequest
+              ? [...new Set(['main', context.payload.pull_request.head.ref])].sort()
+              : [...new Set(['main', ...all.map(branch => branch.name)])].sort();
             const branches = names.filter((_, index) => index % 2 === 0);
             core.setOutput('branches', JSON.stringify(branches));
-            core.info(`Discovered ${names.length} repository branches; testing even-index shard (${branches.length} branches).`);
+            core.info(`Discovered ${names.length} branches for ${isPullRequest ? 'pull-request validation' : 'full repository audit'}; testing even-index shard (${branches.length} branches).`);
 
   test:
     needs: discover
