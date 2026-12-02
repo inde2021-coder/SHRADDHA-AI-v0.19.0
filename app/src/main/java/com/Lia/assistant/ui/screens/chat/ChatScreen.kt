@@ -279,6 +279,12 @@ fun ChatScreen(
         }
     }
 
+    // Continue a desktop return prompt through the same selected Shraddha AI chat pipeline.
+    LaunchedEffect(`in`.shraddha.ai.ui.navigation.ProactiveConversationHandoff.pendingPrompt.value) {
+        val proactivePrompt = `in`.shraddha.ai.ui.navigation.ProactiveConversationHandoff.consume()
+        if (!proactivePrompt.isNullOrBlank()) sendMessage(proactivePrompt)
+    }
+
     // Receive text entered on the home screen's "Ask me anything" field.
     LaunchedEffect(Unit) {
         val pendingPrompt = navController.previousBackStackEntry
