@@ -209,6 +209,8 @@ class BrowserSocialPostconditionTests(unittest.TestCase):
     def base(self):
         return {
             "target_id": "instagram:post:abc123",
+            "provider_origin": "https://www.instagram.com",
+            "unique_context": True,
             "observed_at_ms": 1764650000000,
         }
 
@@ -270,6 +272,38 @@ class BrowserSocialPostconditionTests(unittest.TestCase):
         )
         self.assertIsNone(browser_social_postcondition(
             "SHARE", before, after | {"share_target_id": "instagram:post:other"}
+        ))
+
+    def test_provider_origin_and_unique_context_are_required(self):
+        before = self.base() | {"liked": False}
+        after = self.base() | {"observed_at_ms": 1764650000001, "liked": True}
+        self.assertIsNone(browser_social_postcondition(
+            "LIKE", before | {"provider_origin": "https://evil.example"}, after | {"provider_origin": "https://evil.example"}
+        ))
+        self.assertIsNone(browser_social_postcondition(
+            "LIKE", before | {"target_id": "facebook:post:abc"}, after
+        ))
+        self.assertIsNone(browser_social_postcondition(
+            "LIKE", before | {"unique_context": False}, after
+        ))
+        self.assertIsNone(browser_social_postcondition(
+            "LIKE", before | {"provider_origin": "http://www.instagram.com"},
+            after | {"provider_origin": "http://www.instagram.com"}
+        ))
+
+    def test_facebook_provider_origin_is_supported_only_for_facebook_targets(self):
+        before = self.base() | {
+            "target_id": "facebook:post:fb123",
+            "provider_origin": "https://www.facebook.com",
+            "liked": False,
+        }
+        after = before | {"observed_at_ms": 1764650000001, "liked": True}
+        self.assertEqual(
+            browser_social_postcondition("LIKE", before, after),
+            "target post changed from not-liked to liked",
+        )
+        self.assertIsNone(browser_social_postcondition(
+            "LIKE", before, after | {"target_id": "instagram:post:abc123"}
         ))
 
     def test_social_verifier_fails_closed_for_stale_wrong_target_or_toast_only(self):
