@@ -142,6 +142,7 @@ private fun SettingsScreenContent(
     var wellbeingPrimary by remember { mutableStateOf(initialWellbeing.primaryNumber) }
     var wellbeingAlternate by remember { mutableStateOf(initialWellbeing.alternateNumber) }
     var wellbeingCallerDevice by remember { mutableStateOf(initialWellbeing.callerDeviceId) }
+    var wellbeingPhoneAccount by remember { mutableStateOf(initialWellbeing.phoneAccountId) }
     var wellbeingThreshold by remember { mutableStateOf(initialWellbeing.thresholdHours.toString()) }
     var showWellbeingDialog by remember { mutableStateOf(false) }
     var wellbeingError by remember { mutableStateOf<String?>(null) }
@@ -944,6 +945,8 @@ private fun SettingsScreenContent(
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(value = wellbeingCallerDevice, onValueChange = { wellbeingCallerDevice = it }, label = { Text("Authorized caller phone device ID") }, singleLine = true)
                     Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(value = wellbeingPhoneAccount, onValueChange = { wellbeingPhoneAccount = it.take(200) }, label = { Text("SIM / phone account ID (optional)") }, singleLine = true)
+                    Spacer(Modifier.height(8.dp))
                     OutlinedTextField(value = wellbeingThreshold, onValueChange = { wellbeingThreshold = it.filter(Char::isDigit).take(3) }, label = { Text("Inactive hours (24–720)") }, singleLine = true)
                     if (wellbeingError != null) {
                         Spacer(Modifier.height(6.dp))
@@ -960,6 +963,7 @@ private fun SettingsScreenContent(
                         primaryNumber = wellbeingPrimary,
                         alternateNumber = wellbeingAlternate,
                         callerDeviceId = caller,
+                        phoneAccountId = wellbeingPhoneAccount,
                         thresholdHours = threshold
                     )
                     if (saved && wellbeingPrimary.isNotBlank()) {
