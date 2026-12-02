@@ -261,6 +261,21 @@ class CommandExecutionJournalInstrumentedTest {
         assertEquals("send", requireNotNull(journal.get(first.id)).steps.single().action)
     }
 
+    @Test fun dispatchedActionWithUnverifiedOutcomeStaysUncertainAndBlocksRetries() {
+        val created = requireNotNull(plan())
+        assertNotNull(journal.markRunning(created.id, "step-1"))
+
+        val saved = journal.finishAfterDispatch(created.id, "step-1", independentlyVerified = false)
+        assertEquals(CommandStepState.UNCERTAIN, requireNotNull(saved).state)
+        assertEquals("verification_uncertain", saved.resultCode)
+        assertTrue(journal.hasUnresolvedSideEffects())
+        assertNull("A possibly completed external action must not be retried.", journal.markRunning(created.id, "step-1"))
+        assertNull("Unresolved external effects must block a different command too.", journal.createPlan(
+            "send a different message to another recipient",
+            listOf(CommandTaskStep("step-2", "messaging", "send"))
+        ))
+    }
+
     @Test fun uncertainSideEffectCannotBeRetriedUntilIndependentReconciliation() {
         val created = requireNotNull(plan())
         journal.markRunning(created.id, "step-1")

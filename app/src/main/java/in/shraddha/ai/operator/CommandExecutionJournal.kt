@@ -182,6 +182,19 @@ class CommandExecutionJournal(context: Context) {
         }
     }
 
+    /**
+     * Complete a dispatched step conservatively. A false verification result is UNCERTAIN,
+     * not FAILED: the external side effect may already have happened and must not be retried.
+     */
+    @Synchronized
+    fun finishAfterDispatch(planId: String, stepId: String, independentlyVerified: Boolean): CommandTaskStep? =
+        finish(
+            planId,
+            stepId,
+            if (independentlyVerified) CommandStepState.SUCCEEDED else CommandStepState.UNCERTAIN,
+            if (independentlyVerified) "independently_verified" else "verification_uncertain"
+        )
+
     /** Reconcile an uncertain side effect using independent adapter evidence; never replays it. */
     @Synchronized
     fun reconcile(planId: String, stepId: String, verifiedState: CommandStepState, evidenceCode: String): CommandTaskStep? {
