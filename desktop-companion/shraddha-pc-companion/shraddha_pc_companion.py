@@ -241,7 +241,9 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
             return bool(file_root) and isinstance(relative, str) and 0 < len(relative) <= 500
         return True
     if kind == "open_app":
-        name = action.get("name")
+        # Android's allowlisted remote-action schema uses appName; older local
+        # callers use name. Accept both at the Windows dispatch boundary.
+        name = action.get("name", action.get("appName"))
         return isinstance(name, str) and name.strip().casefold() in {"notepad", "calculator", "paint", "file explorer", "explorer", "task manager", "settings", "edge", "chrome", "powershell", "terminal"}
     if kind == "media_control":
         return action.get("command") in {"play_pause", "next", "previous", "volume_up", "volume_down", "mute"}
@@ -412,7 +414,7 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             "chrome": ["chrome.exe"], "powershell": ["powershell.exe"],
             "terminal": ["wt.exe"]
         }
-        name = action["name"].strip().casefold()
+        name = str(action.get("name", action.get("appName", ""))).strip().casefold()
         if name == "settings":
             try:
                 os.startfile("ms-settings:")
@@ -1416,7 +1418,7 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             "chrome": ["chrome.exe"], "powershell": ["powershell.exe"],
             "terminal": ["wt.exe"]
         }
-        name = action["name"].strip().casefold()
+        name = str(action.get("name", action.get("appName", ""))).strip().casefold()
         if name == "settings":
             try:
                 os.startfile("ms-settings:")
