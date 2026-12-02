@@ -464,4 +464,70 @@ class UniversalVisibleTaskPlannerTest {
         )
     }
 
+
+    @Test fun countedFeedLikesRequireExactCountAndForwardAdvanceBetweenItems() {
+        val feed = snapshot.copy(
+            packageName = "com.instagram.android",
+            elements = snapshot.elements + listOf(
+                ScreenElement("like", "Like", "", "Button", Rect(0,100,100,140), true, false, false, false),
+                ScreenElement("feed", "Reels feed", "", "RecyclerView", Rect(0,150,300,600), false, false, true, false)
+            )
+        )
+        val exactThree = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"},
+            {"action":"SCROLL_FORWARD","expectedVisibleText":"Next reel"},
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"},
+            {"action":"SCROLL_FORWARD","expectedVisibleText":"Next reel"},
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}
+        ]}"""
+        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
+            exactThree, "Instagram पर पहली 3 Reels Like करो", feed
+        )
+        assertNull(accepted.error)
+        assertEquals(3, accepted.steps.count {
+            it.action == OperatorActionType.CLICK_TEXT && it.target.equals("Like", true)
+        })
+        val tooFew = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"},
+            {"action":"SCROLL_FORWARD","expectedVisibleText":"Next reel"},
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}
+        ]}"""
+        assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(
+            tooFew, "Instagram पर पहली 3 Reels Like करो", feed
+        ).error)
+    }
+
+    @Test fun countedFeedLikeCannotRepeatOnSameItemWithoutScrolling() {
+        val feed = snapshot.copy(
+            packageName = "com.instagram.android",
+            elements = snapshot.elements + ScreenElement(
+                "like", "Like", "", "Button", Rect(0,100,100,140), true, false, false, false
+            )
+        )
+        val repeated = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"},
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"},
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}
+        ]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            repeated, "Like the first three Reels", feed
+        )
+        assertNotNull(result.error)
+    }
+
+    @Test fun countedFeedLikeAcceptsEnglishNumberWordsAndDevanagariDigits() {
+        val feed = snapshot.copy(
+            packageName = "com.instagram.android",
+            elements = snapshot.elements + ScreenElement(
+                "like", "Like", "", "Button", Rect(0,100,100,140), true, false, false, false
+            )
+        )
+        val two = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"},
+            {"action":"SCROLL_FORWARD","expectedVisibleText":"Next reel"},
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}
+        ]}"""
+        assertNull(UniversalVisibleTaskPlanner.parseAndValidate(two, "Like the first two Reels", feed).error)
+        assertNull(UniversalVisibleTaskPlanner.parseAndValidate(two, "पहली २ रील लाइक करो", feed).error)
+    }
 }
