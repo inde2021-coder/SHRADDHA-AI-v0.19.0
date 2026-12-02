@@ -1032,9 +1032,17 @@ object DeviceLinkManager {
     ): Boolean {
         if (!actionId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
         if (actionKind.isBlank() || actionKind.length > 32 || result.length > 14000) return false
+        val protocolResponse = UniversalCommandProtocol.Response(
+            commandId = actionId,
+            outcome = if (ok) UniversalCommandProtocol.Outcome.EXECUTED_UNVERIFIED
+                else UniversalCommandProtocol.Outcome.REJECTED,
+            reason = result.take(256),
+            evidence = emptyList()
+        )
         return sendEncryptedPeerMessage(
             targetDeviceId, "remote_action_result",
-            JSONObject().put("ok", ok).put("result", result).put("action_kind", actionKind),
+            JSONObject().put("ok", false).put("result", result)
+                .put("action_kind", actionKind).put("protocolResponse", JSONObject(protocolResponse.toWire())),
             actionId, -1, actionKind
         )
     }
