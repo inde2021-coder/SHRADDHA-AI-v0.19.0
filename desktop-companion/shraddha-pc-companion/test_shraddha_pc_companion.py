@@ -105,9 +105,10 @@ class DeviceE2ECryptoTests(unittest.TestCase):
         self.assertEqual(decoded["universalCommandResponse"]["outcome"], "EXECUTED_UNVERIFIED")
 
     def test_live_relay_transport_matches_android_kdf_and_aad(self):
-        import base64
+        import base64, json
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
         from shraddha_pc_companion import create_e2e_identity, derive_e2e_peer_key, e2e_associated_data, decrypt_e2e_message
+        from pc_companion.universal_command_endpoint import legacy_pc_action_to_request
         android_private, android_public = create_e2e_identity()
         windows_private, windows_public = create_e2e_identity()
         android_key, android_fp = derive_e2e_peer_key(android_private, windows_public, "session-1", "android-1", "windows-1")
@@ -115,9 +116,15 @@ class DeviceE2ECryptoTests(unittest.TestCase):
         self.assertEqual(android_key, windows_key)
         self.assertEqual(android_fp, windows_fp)
         self.assertRegex(android_fp, r"^(?:[A-F0-9]{4}-){7}[A-F0-9]{4}$")
-        aad = e2e_associated_data("session-1", "android-1", "windows-1", "remote_action", "action1234567890")
+        action_id = "action1234567890"
+        shared_request = legacy_pc_action_to_request(
+            action_id, {"kind": "back"}, target="windows.desktop"
+        )
+        aad = e2e_associated_data("session-1", "android-1", "windows-1", "remote_action", action_id)
         nonce = bytes([1]) * 12
-        encrypted = AESGCM(android_key).encrypt(nonce, b'{"kind":"back"}', aad)
+        encrypted = AESGCM(android_key).encrypt(
+            nonce, json.dumps(shared_request, separators=(",", ":")).encode(), aad
+        )
         self.assertEqual(AESGCM(windows_key).decrypt(nonce, encrypted, aad), b'{"kind":"back"}')
         envelope = {"fromDeviceId": "android-1", "messageKind": "remote_action", "actionId": "action1234567890",
                     "actionKind": "back", "nonce": base64.b64encode(nonce).decode("ascii").rstrip("="),
