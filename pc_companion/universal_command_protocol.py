@@ -171,6 +171,55 @@ def browser_click_postcondition(role, before_url, after_url, before_pressed=None
     return None
 
 
+
+def browser_social_postcondition(action, before, after):
+    """Verify a social mutation from same-target, fresh before/after browser state.
+
+    Snapshots are structured DOM/accessibility observations supplied by a browser
+    adapter. A click acknowledgement or generic success toast is never sufficient.
+    """
+    if action not in {"LIKE", "FOLLOW", "COMMENT", "SHARE"}:
+        return None
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return None
+    target_before = before.get("target_id")
+    target_after = after.get("target_id")
+    if not isinstance(target_before, str) or not target_before.strip() or target_after != target_before:
+        return None
+    before_at = before.get("observed_at_ms")
+    after_at = after.get("observed_at_ms")
+    if (not isinstance(before_at, int) or isinstance(before_at, bool) or
+            not isinstance(after_at, int) or isinstance(after_at, bool) or after_at <= before_at):
+        return None
+
+    if action == "LIKE":
+        if before.get("liked") is False and after.get("liked") is True:
+            return "target post changed from not-liked to liked"
+        return None
+    if action == "FOLLOW":
+        if before.get("following") is False and after.get("following") is True:
+            return "target profile changed from not-following to following"
+        return None
+    if action == "COMMENT":
+        expected = before.get("expected_comment")
+        before_comments = before.get("own_comments")
+        after_comments = after.get("own_comments")
+        if (isinstance(expected, str) and expected.strip() and
+                isinstance(before_comments, list) and isinstance(after_comments, list) and
+                expected not in before_comments and after_comments.count(expected) == 1):
+            return "exact new comment is visible once on the same target"
+        return None
+    if action == "SHARE":
+        receipt_before = before.get("share_receipt_id")
+        receipt_after = after.get("share_receipt_id")
+        if (isinstance(receipt_after, str) and receipt_after.strip() and
+                receipt_after != receipt_before and after.get("share_target_id") == target_before and
+                after.get("share_confirmed") is True):
+            return "new share receipt confirms the same target"
+        return None
+    return None
+
+
 class BrowserProtocolClient:
     """Browser-side protocol adapter with durable, content-free replay receipts.
 
