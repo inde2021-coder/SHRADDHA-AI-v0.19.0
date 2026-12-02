@@ -910,7 +910,29 @@ object DeviceLinkManager {
         if (targetDeviceId.isBlank() || !actionId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
         val kind = action.optString("kind").trim()
         if (kind.isBlank() || kind.length > 64) return false
-        return sendEncryptedPeerMessage(targetDeviceId, "remote_action", action, actionId, -1, kind)
+        val protocolAction = when (kind) {
+            "open_app" -> UniversalCommandProtocol.Action.OPEN
+            "type" -> UniversalCommandProtocol.Action.TYPE
+            "scroll" -> UniversalCommandProtocol.Action.SCROLL
+            "back", "home" -> UniversalCommandProtocol.Action.BACK
+            "tap", "swipe", "click_text", "browser_workspace", "browser_read",
+            "browser_extract", "browser_fill", "workspace_list", "workspace_read",
+            "workspace_create" -> UniversalCommandProtocol.Action.CLICK
+            else -> return false
+        }
+        val request = UniversalCommandProtocol.Request(
+            commandId = actionId,
+            idempotencyKey = actionId,
+            target = "windows.desktop",
+            action = protocolAction,
+            payload = action.toString(),
+            requiresUserConfirmation = true
+        )
+        if (!request.isValid()) return false
+        return sendEncryptedPeerMessage(
+            targetDeviceId, "remote_action", JSONObject(request.toWire()),
+            actionId, -1, kind
+        )
     }
     /**
      * Dispatch one paired-PC action and wait for its authenticated, actionId-correlated result.
