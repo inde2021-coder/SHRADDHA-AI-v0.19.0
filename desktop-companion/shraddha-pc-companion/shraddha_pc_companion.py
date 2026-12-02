@@ -1765,16 +1765,29 @@ def save_pairing(pair: dict, base_url: str) -> None:
 
 
 
-async def proactive_presence_loop(away_after_seconds: int, long_absence_hours: int, quiet_start: str, quiet_end: str) -> None:
+async def proactive_presence_loop(away_after_seconds: int, long_absence_hours: int, quiet_start: str, quiet_end: str, ws, peer_keys: dict, session_id: str, device_id: str) -> None:
     """Opt-in local Windows idle/return monitor; no content or input capture."""
     from proactive_presence import PresenceStore, default_state_path, windows_idle_seconds
 
     store = PresenceStore(default_state_path())
     store.configure(True)
-    print("Proactive Companion is ON (local Windows idle signal only).")
+    print("Proactive Companion is ON (local Windows idle signal and encrypted paired-device heartbeat).")
+    last_peer_heartbeat = 0.0
     try:
         while True:
             idle = await asyncio.to_thread(windows_idle_seconds)
+            if idle is not None and idle < 60 and time.time() - last_peer_heartbeat >= 60:
+                for peer_id, peer_state in list(peer_keys.items()):
+                    if peer_state.get("local_confirmed") and peer_state.get("remote_confirmed"):
+                        try:
+                            await send_e2e_message(
+                                ws, peer_keys, session_id, device_id, peer_id,
+                                "presence_activity", uuid.uuid4().hex,
+                                {"observedAt": int(time.time() * 1000)},
+                            )
+                        except Exception:
+                            pass
+                last_peer_heartbeat = time.time()
             local_hm = time.strftime("%H:%M", time.localtime())
             quiet = False
             try:
@@ -1916,7 +1929,7 @@ async def run_once(args) -> None:
         )
         seen_visual_sequences = {}
         screen_task = asyncio.create_task(share_screen_loop(ws, args.screen_fps, args.screen_target, peer_keys, session_id, device_id)) if share_screen else None
-        proactive_task = asyncio.create_task(proactive_presence_loop(args.proactive_away_seconds, args.proactive_long_absence_hours, args.proactive_quiet_start, args.proactive_quiet_end)) if args.enable_proactive_companion else None
+        proactive_task = asyncio.create_task(proactive_presence_loop(args.proactive_away_seconds, args.proactive_long_absence_hours, args.proactive_quiet_start, args.proactive_quiet_end, ws, peer_keys, session_id, device_id)) if args.enable_proactive_companion else None
         try:
             async for raw in ws:
                 if isinstance(raw, bytes):
