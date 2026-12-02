@@ -515,6 +515,31 @@ if __name__ == "__main__":
     unittest.main()
 
 
+    def test_remote_action_dispatch_uses_persistent_journal_not_session_memory(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "actions.sqlite3"
+            first_process = PcActionJournal(path)
+            self.assertTrue(first_process.claim("android-device", "action-id-00000001", "tap"))
+            self.assertEqual(first_process.get("android-device", "action-id-00000001")["state"], "running")
+
+            # Simulate process restart: a new journal instance still rejects replay.
+            restarted_process = PcActionJournal(path)
+            self.assertFalse(restarted_process.claim("android-device", "action-id-00000001", "tap"))
+            self.assertTrue(restarted_process.finish("android-device", "action-id-00000001", "not_verified"))
+            self.assertEqual(restarted_process.get("android-device", "action-id-00000001")["outcome_code"], "not_verified")
+            self.assertFalse(restarted_process.claim("android-device", "action-id-00000001", "tap"))
+
+    def test_remote_action_journal_is_scoped_to_requesting_device(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as directory:
+            journal = PcActionJournal(Path(directory) / "actions.sqlite3")
+            self.assertTrue(journal.claim("android-device-1", "action-id-00000002", "tap"))
+            self.assertTrue(journal.claim("android-device-2", "action-id-00000002", "tap"))
+
+
 class PcActionJournalTests(unittest.TestCase):
     def test_action_id_claim_survives_process_restart_and_completed_action_cannot_replay(self):
         import tempfile
