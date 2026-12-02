@@ -64,9 +64,10 @@ class UniversalCommandEndpoint:
                                            "uncertain_prior_attempt_do_not_retry")
             return response.to_wire()
 
-        if request.action in {"SEND", "LIKE", "FOLLOW", "COMMENT", "SHARE",
-                              "TYPE", "CLICK", "SELECT_FILE"} and (
-            request.requiresUserConfirmation is not True or user_confirmed is not True
+        if user_confirmed is not True or (
+            request.action in {"SEND", "LIKE", "FOLLOW", "COMMENT", "SHARE",
+                               "TYPE", "CLICK", "SELECT_FILE"}
+            and request.requiresUserConfirmation is not True
         ):
             response = CommandResponse(request.commandId, "REJECTED",
                                        "explicit_user_confirmation_required")
