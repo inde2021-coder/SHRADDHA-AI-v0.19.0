@@ -3,6 +3,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 
 try:
     from .web_page_reader import inspect_page, validate_page_url, resolve_public_ipv4
@@ -230,7 +231,7 @@ class GeneralBrowserWindow:
                 return (CommandEvidence(
                     source="fresh_browser_dom_snapshot",
                     observedAtEpochMs=int(time.time() * 1000),
-                    packageOrOrigin=after_url[:512],
+                    packageOrOrigin=(urlsplit(after_url).scheme + "://" + (urlsplit(after_url).netloc or ""))[:512],
                     postcondition=condition,
                     matched=True,
                 ),)
@@ -239,10 +240,6 @@ class GeneralBrowserWindow:
                 request, dispatch, verify, user_confirmed=True
             )
             self._show(json.dumps(response.to_wire(), ensure_ascii=False, indent=2))
-            if response.may_report_success():
-                self.status_message = f"Verified browser change for: {label}"
-            else:
-                self.status_message = "Browser action outcome is not verified; do not retry automatically."
         except Exception as exc:
             messagebox.showerror("Website action blocked/failed", str(exc)[:500], parent=self.window)
 
