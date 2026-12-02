@@ -224,6 +224,11 @@ fun PairedPhoneVoiceCallCard() {
                 color = colors.textSecondary,
                 fontSize = 11.sp
             )
+            Text(
+                "गोपनीयता: Direct peer-to-peer कॉल में दूसरे फोन को आपका public network IP दिख सकता है। TURN relay अभी configure नहीं है।",
+                color = colors.textSecondary,
+                fontSize = 11.sp
+            )
         }
     }
 }
