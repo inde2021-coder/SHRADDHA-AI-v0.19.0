@@ -958,6 +958,14 @@ object DeviceLinkManager {
         if (targetDeviceId.isBlank() || !actionId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
         val kind = action.optString("kind").trim()
         if (kind.isBlank() || kind.length > 64) return false
+        val actionFields = linkedMapOf<String, Any?>()
+        val actionKeys = action.keys()
+        while (actionKeys.hasNext()) {
+            val key = actionKeys.next()
+            val value = action.opt(key)
+            actionFields[key] = if (value == JSONObject.NULL) null else value
+        }
+        if (!RemoteActionRequestPolicy.isValid(actionFields)) return false
         val protocolAction = when (kind) {
             "open_app" -> UniversalCommandProtocol.Action.OPEN
             "type" -> UniversalCommandProtocol.Action.TYPE
