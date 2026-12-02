@@ -1871,14 +1871,17 @@ async def run_once(args) -> None:
                         continue
                     sender_id = str(message.get("fromDeviceId", ""))
                     action_id = str(message.get("actionId", ""))
+                    action = message.get("action") or {}
+                    if not isinstance(action, dict):
+                        print("Blocked remote action: malformed action payload.")
+                        continue
                     if (message.get("requiresPerActionApproval") is not True or
-                            not action_journal.claim(sender_id, action_id, str((message.get("action") or {}).get("kind", "unknown"))[:32])):
+                            not action_journal.claim(sender_id, action_id, str(action.get("kind", "unknown"))[:32])):
                         print("Blocked remote action: invalid or durably replayed action ID, or missing per-action approval requirement.")
                         continue
                     if not control_grant_allows(allow_control, approved_until, time.time(), approved_device_id, sender_id):
                         print("Blocked remote action: no active grant for this exact paired requester.")
                         continue
-                    action = message.get("action") or {}
                     action_kind = str(action.get("kind", "unknown"))[:32]
                     approval_summary = remote_action_approval_summary(action)
                     if not await asyncio.to_thread(
