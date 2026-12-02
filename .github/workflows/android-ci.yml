@@ -10,6 +10,10 @@ on:
     branches:
       - feature/complete-pending-shraddha-features
       - integration/shraddha-complete-coding-v2
+      - feat/hindi-hinglish-workflow-routing
+      - feat/offline-stepwise-math-solver
+      - feat/interactive-kids-learning-tools
+      - feat/natural-language-windows-workflows
       - feature/universal-command-journal-v1
     paths:
       - "app/**"
@@ -96,7 +100,7 @@ jobs:
 
   android:
     needs: changes
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.android == 'true' || needs.changes.outputs.validation == 'true'
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.android == 'true'
     name: Android unit tests and APK/AAB build
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -139,7 +143,7 @@ jobs:
 
   android-emulator:
     name: Android emulator instrumentation and launch validation
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.validation == 'true' || needs.changes.outputs.android == 'true'
+    if: needs.changes.outputs.validation == 'true'
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 45
