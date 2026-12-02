@@ -11,7 +11,8 @@ import java.util.UUID
  * Only coarse activity timestamps and explicitly selected call destinations are stored.
  */
 class WellbeingCheckInStore(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("shraddha_wellbeing_checkin", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("shraddha_wellbeing_checkin", Context.MODE_PRIVATE)
 
     data class Settings(
         val enabled: Boolean,
@@ -60,8 +61,8 @@ class WellbeingCheckInStore(context: Context) {
             .putInt("quiet_start", quietStartMinutes)
             .putInt("quiet_end", quietEndMinutes)
             .apply()
-        if (enabled) WellbeingCheckInScheduler.schedule(context.applicationContext)
-        else WellbeingCheckInScheduler.cancel(context.applicationContext)
+        if (enabled) WellbeingCheckInScheduler.schedule(appContext)
+        else WellbeingCheckInScheduler.cancel(appContext)
         return true
     }
 
