@@ -18,6 +18,29 @@ _TOKEN = re.compile(r"(?i)\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9
 _ALLOWED_SCHEMES = {"https"}
 
 
+def resolve_public_ipv4(host, port=443):
+    """Resolve a hostname once and return a public IPv4 address for browser pinning.
+
+    All A/AAAA answers must be globally routable. Chromium is then configured
+    to use the returned address for this hostname, preventing a second DNS
+    lookup from rebinding the connection to a private address.
+    """
+    try:
+        answers = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        addresses = {
+            ipaddress.ip_address(answer[4][0].split("%", 1)[0])
+            for answer in answers
+        }
+    except (OSError, ValueError):
+        raise ValueError("Website host could not be verified as publicly routable.")
+    if not addresses or any(not address.is_global for address in addresses):
+        raise ValueError("Website host resolves to a private or non-public network address.")
+    ipv4 = sorted((address for address in addresses if address.version == 4), key=int)
+    if not ipv4:
+        raise ValueError("Website host has no public IPv4 address that can be safely pinned.")
+    return str(ipv4[0])
+
+
 def validate_page_url(url, resolve_host=True):
     parsed = urlsplit(str(url or ""))
     if (parsed.scheme not in _ALLOWED_SCHEMES or not parsed.hostname
@@ -45,18 +68,7 @@ def validate_page_url(url, resolve_host=True):
     if address is not None and not address.is_global:
         raise ValueError("Private/local IP addresses cannot be inspected.")
     if address is None and resolve_host:
-        # Validate DNS answers before Chromium is allowed to request a host.
-        # Reject mixed public/private answers rather than trusting only one.
-        try:
-            answers = socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
-            resolved = {
-                ipaddress.ip_address(answer[4][0].split("%", 1)[0])
-                for answer in answers
-            }
-        except (OSError, ValueError):
-            raise ValueError("Website host could not be verified as publicly routable.")
-        if not resolved or any(not item.is_global for item in resolved):
-            raise ValueError("Website host resolves to a private or non-public network address.")
+        resolve_public_ipv4(host, parsed.port or 443)
     return parsed
 
 
