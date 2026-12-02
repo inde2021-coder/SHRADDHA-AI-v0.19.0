@@ -52,6 +52,9 @@ object OperatorPostconditionPolicy {
         if (before.elements.any { !it.password && containsExpected(it, expected) }) return false
 
         val target = normalize(step.target)
+        if (isSocialTarget(target) &&
+            (!hasUniqueVisibleContext(before, step.requiredContextText) ||
+                !hasUniqueVisibleContext(after, step.requiredContextText))) return false
         return when {
             isLikeTarget(target) -> {
                 isExpectedLikeState(expected) &&
