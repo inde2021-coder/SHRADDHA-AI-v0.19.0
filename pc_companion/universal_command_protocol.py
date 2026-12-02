@@ -214,6 +214,9 @@ class BrowserProtocolClient:
             return CommandResponse(request.commandId, "REJECTED",
                                    "durable_journal_unavailable_do_not_execute")
         if not claimed:
+            if prior is not None and prior.commandId != request.commandId:
+                return CommandResponse(request.commandId, "REJECTED",
+                                       "idempotency_key_command_id_mismatch")
             if prior is not None and prior.outcome in {"VERIFIED", "REJECTED"}:
                 return prior
             return CommandResponse(request.commandId, "UNKNOWN",
