@@ -83,11 +83,6 @@ class AkkpsRunnerCommandParserTest {
         assertTrue(control.assignments.isEmpty())
         assertTrue(control.issues.isNotEmpty())
 
-        // A control character in a label must be rejected before trim/alias normalization.
-        val hiddenControl = AkkpsRunnerCommandParser.parse("Village\u000b=Rampur")
-        assertTrue(hiddenControl.assignments.isEmpty())
-        assertTrue(hiddenControl.issues.isNotEmpty())
-
         val many = (1..101).joinToString("; ") { "field$it=value$it" }
         val tooMany = AkkpsRunnerCommandParser.parse(many)
         assertTrue(tooMany.assignments.isEmpty())

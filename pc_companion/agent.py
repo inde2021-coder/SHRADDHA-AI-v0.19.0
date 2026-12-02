@@ -8,7 +8,6 @@ import base64
 import struct
 import os
 import re
-import math
 import queue
 import ssl
 import threading
@@ -28,7 +27,7 @@ import websocket
 from PIL import Image, ImageTk
 
 from actions import execute_action
-from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_action_approval_summary, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
+from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, remote_action_approval_summary, claim_remote_action_id, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
 from reconnect import reconnect_delay_ms
@@ -107,9 +106,6 @@ class PcCompanionApp:
         self.peer_keys = {}
         self.e2e_lock = threading.RLock()
         self.seen_remote_actions = {}
-        self.seen_translation_requests = {}
-        self.translation_runtime = None
-        self.translation_runtime_lock = threading.Lock()
         self.frame_window = None
         self.frame_label = None
         self.frame_photo = None
@@ -123,32 +119,12 @@ class PcCompanionApp:
         self.remote_action_var = tk.StringVar(value="home")
         self.remote_value_var = tk.StringVar()
         self.config = self._load_config()
-        self.legacy_remote_actions = set()
-        for item in self.config.get("remoteActionReceiptsLegacy", [])[-4096:]:
+        now_epoch = time.time()
+        for item in self.config.get("remoteActionReceipts", []):
             try:
-                peer, action_id = item
-                if (isinstance(peer, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", peer) and
-                        isinstance(action_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id)):
-                    self.legacy_remote_actions.add((peer, action_id))
-            except (TypeError, ValueError):
-                continue
-        for item in self.config.get("remoteActionReceipts", [])[-4096:]:
-            try:
-                peer, action_id, claimed_at = item
-                if (isinstance(peer, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", peer) and
-                        isinstance(action_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) and
-                        isinstance(claimed_at, (int, float)) and not isinstance(claimed_at, bool) and
-                        math.isfinite(claimed_at) and claimed_at > 0):
-                    self.legacy_remote_actions.add((peer, action_id))
-            except (TypeError, ValueError):
-                continue
-        for item in self.config.get("remoteActionReceiptsV2", [])[-4096:]:
-            try:
-                peer, fingerprint, action_id = item
-                if (isinstance(peer, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", peer) and
-                        isinstance(fingerprint, str) and re.fullmatch(r"(?:[A-F0-9]{4}-){7}[A-F0-9]{4}", fingerprint) and
-                        isinstance(action_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id)):
-                    self.seen_remote_actions[(peer, fingerprint, action_id)] = True
+                peer, action_id, timestamp = item
+                if isinstance(peer, str) and isinstance(action_id, str) and now_epoch - float(timestamp) <= 600:
+                    self.seen_remote_actions[(peer, action_id)] = now_epoch - max(0.0, now_epoch - float(timestamp))
             except (TypeError, ValueError):
                 continue
         self.monitor_labels = self._monitor_labels()
@@ -285,26 +261,21 @@ class PcCompanionApp:
         except Exception:
             return None
 
-    def _claim_remote_action(self, peer_id, action_id, fingerprint):
-        if (peer_id, action_id) in self.legacy_remote_actions:
+    def _claim_remote_action(self, peer_id, action_id):
+        now = time.time()
+        key = (peer_id, action_id)
+        if not claim_remote_action_id(self.seen_remote_actions, peer_id, action_id, now, ttl_seconds=600, max_entries=4096):
             return False
-        if not claim_remote_action_id_for_key_epoch(
-                self.seen_remote_actions, peer_id, fingerprint, action_id, max_entries=4096):
-            return False
-        # Keep replay receipts for the full verified E2E key epoch. A ten-minute
-        # expiry would allow captured ciphertext to execute again in a long session.
-        self.config["remoteActionReceiptsV2"] = [
-            [peer, key_fingerprint, action]
-            for (peer, key_fingerprint, action) in self.seen_remote_actions
-        ]
-        self.config["remoteActionReceiptsLegacy"] = [
-            [peer, action_id] for peer, action_id in sorted(self.legacy_remote_actions)
+        # Persist bounded replay receipts so restarting the Windows companion does not
+        # reopen the ten-minute replay window for an already accepted remote command.
+        self.config["remoteActionReceipts"] = [
+            [peer, action, timestamp]
+            for (peer, action), timestamp in sorted(self.seen_remote_actions.items(), key=lambda item: item[1])
         ][-4096:]
-        self.config.pop("remoteActionReceipts", None)
         try:
             self._save_config()
         except Exception as exc:
-            self.seen_remote_actions.pop((peer_id, fingerprint, action_id), None)
+            self.seen_remote_actions.pop(key, None)
             self.events.put(("status", "Remote action rejected: replay protection could not be persisted."))
             return False
         return True
@@ -729,79 +700,6 @@ class PcCompanionApp:
             if message_kind == "remote_action_result":
                 self._handle_phone_remote_action_result(msg, peer_id, action_id, action_kind)
                 return
-            if message_kind == "translation_request":
-                request_id = str(msg.get("requestId", ""))
-                if not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", request_id):
-                    self.status_var.set("Blocked malformed translation request ID.")
-                    return
-                with self.e2e_lock:
-                    state = self.peer_keys.get(peer_id)
-                    if not state or not state["local_confirmed"] or not state["remote_confirmed"]:
-                        state = None
-                    key = bytes(state["key"]) if state else None
-                if key is None:
-                    self.status_var.set("Blocked translation: peer fingerprint is not mutually verified.")
-                    return
-                try:
-                    aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|translation_request|{request_id}".encode("utf-8")
-                    plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
-                    payload = json.loads(plain.decode("utf-8"))
-                    if not isinstance(payload, dict):
-                        raise ValueError("Invalid translation payload.")
-                    text_value = payload.get("text")
-                    source = str(payload.get("sourceLanguage", "")).strip().lower()
-                    target = str(payload.get("targetLanguage", "")).strip().lower()
-                    if not isinstance(text_value, str) or not text_value.strip() or len(text_value) > 5000 or "\x00" in text_value:
-                        raise ValueError("Translation text must contain 1–5000 valid characters.")
-                    if source not in {"hi", "mr", "sa", "en"} or target not in {"hi", "mr", "sa", "en"} or source == target:
-                        raise ValueError("Unsupported translation language pair.")
-                except Exception as exc:
-                    self.status_var.set(f"Translation request rejected: {str(exc)[:140]}")
-                    return
-                now = time.time()
-                with self.e2e_lock:
-                    self.seen_translation_requests = {k: v for k, v in self.seen_translation_requests.items() if now - v < 900}
-                    replay_key = (peer_id, request_id)
-                    if replay_key in self.seen_translation_requests:
-                        self.status_var.set("Blocked replayed translation request.")
-                        return
-                    self.seen_translation_requests[replay_key] = now
-                def approve_translation():
-                    approved = messagebox.askyesno(
-                        "Shraddha AI • Offline translation request",
-                        f"Paired device requests local translation ({source} → {target}).\n\n"
-                        f"Text ({len(text_value)} characters):\n{text_value[:1200]}\n\n"
-                        "Approve processing on this Windows PC? The text stays in the local model runtime.",
-                        parent=self.root
-                    )
-                    if not approved:
-                        self._send_e2e_message(peer_id, "translation_response",
-                            {"ok": False, "error": "Translation was declined on the Windows PC.", "sourceLanguage": source, "targetLanguage": target}, request_id)
-                        self.status_var.set("Translation request declined locally.")
-                        return
-                    self.status_var.set("Loading local offline translation model…")
-                    def translate_worker():
-                        try:
-                            try:
-                                from .language_runtime import IndicTrans2Runtime
-                            except ImportError:
-                                from language_runtime import IndicTrans2Runtime
-                            with self.translation_runtime_lock:
-                                if self.translation_runtime is None:
-                                    self.translation_runtime = IndicTrans2Runtime()
-                                runtime = self.translation_runtime
-                            result = runtime.translate(text_value, source, target)
-                            response = {"ok": True, "translation": result[:20000], "sourceLanguage": source, "targetLanguage": target}
-                        except Exception as exc:
-                            response = {"ok": False, "error": str(exc)[:500], "sourceLanguage": source, "targetLanguage": target}
-                        sent = self._send_e2e_message(peer_id, "translation_response", response, request_id)
-                        self.root.after(0, lambda: self.status_var.set(
-                            "Offline translation result sent securely." if sent else
-                            "Translation finished, but the encrypted response could not be delivered."
-                        ))
-                    threading.Thread(target=translate_worker, daemon=True).start()
-                self._invoke_on_ui_thread(approve_translation)
-                return
             if message_kind != "remote_action" or not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id):
                 self.status_var.set("Ignored unsupported encrypted peer message.")
                 return
@@ -823,7 +721,7 @@ class PcCompanionApp:
             except Exception as exc:
                 self.status_var.set(f"Encrypted action rejected: {str(exc)[:140]}")
                 return
-            if not self._claim_remote_action(peer_id, action_id, state["fingerprint"]):
+            if not self._claim_remote_action(peer_id, action_id):
                 self.status_var.set("Blocked replayed remote action ID.")
                 self._send_e2e_message(peer_id, "remote_action_result", {"ok": False, "reason": "Duplicate action ID rejected."}, action_id, action_kind)
                 return
@@ -938,10 +836,9 @@ class PcCompanionApp:
             aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|remote_action_result|{action_id}".encode("utf-8")
             plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
             result = json.loads(plain.decode("utf-8"))
-            if not valid_phone_remote_action_result(result, action_kind):
-                raise ValueError("Encrypted Android action result failed its authenticated payload contract.")
-            outcome = "reported success" if result["ok"] else "reported failure"
-            self.status_var.set(f"Android {action_kind}: {outcome} — {result['result'][:220]}")
+            if not remote_action_result_kind_matches(result, action_kind):
+                raise ValueError("Encrypted action result kind does not match its authenticated envelope.")
+            self.status_var.set(f"Android {action_kind}: {str(result.get('result', 'No result'))[:220]}")
         except Exception as exc:
             self.status_var.set(f"Could not verify Android action result: {str(exc)[:120]}")
 
@@ -1388,17 +1285,11 @@ class PcCompanionApp:
             payload = dict(payload)
             payload["action_kind"] = action_kind
         nonce, ciphertext = DeviceE2ECrypto.encrypt(key, json.dumps(payload, separators=(",", ":")).encode("utf-8"), aad)
-        envelope = {
+        return self._send_json({
             "type": "e2e_message", "targetDeviceId": target_id, "messageKind": kind,
+            "actionId": action_id, "actionKind": action_kind,
             "nonce": nonce, "ciphertext": ciphertext
-        }
-        if kind in {"translation_response"}:
-            envelope["requestId"] = action_id
-        else:
-            envelope["actionId"] = action_id
-        if action_kind:
-            envelope["actionKind"] = action_kind
-        return self._send_json(envelope)
+        })
 
     def _invoke_on_ui_thread(self, callback, timeout_seconds=180):
         """Run browser/Tk work on the thread that created the Tk root and Playwright session."""

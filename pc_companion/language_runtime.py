@@ -5,14 +5,12 @@ This module deliberately fails closed for unsupported language/model combination
 """
 from __future__ import annotations
 
-import array
 import os
 import wave
-import threading
 from pathlib import Path
 from typing import Optional
 
-SUPPORTED_TRANSLATION = {"hi": "hin_Deva", "en": "eng_Latn", "mr": "mar_Deva", "sa": "san_Deva"}
+SUPPORTED_TRANSLATION = {"hi": "hin_Deva", "en": "eng_Latn", "mr": "mar_Deva"}
 SUPPORTED_ASR = {"hi", "mr", "en"}
 SUPPORTED_INDICF5_TTS = {"hi", "mr"}
 
@@ -25,17 +23,14 @@ def _required_file(env_name: str) -> Path:
     raw = os.environ.get(env_name, "").strip()
     if not raw:
         raise LanguageRuntimeError(f"{env_name} is not configured. Install the licensed model locally first.")
-    candidate = Path(raw).expanduser()
-    # Check before resolve(): resolving first would conceal a symlinked model file.
-    if candidate.is_symlink():
-        raise LanguageRuntimeError(f"{env_name} must point to a regular local file, not a symbolic link.")
-    path = candidate.resolve()
+    path = Path(raw).expanduser().resolve()
     if not path.is_file():
         raise LanguageRuntimeError(f"Configured model file does not exist: {path}")
     return path
 
 
-def _read_pcm16_mono(path: Path) -> tuple[array.array, int]:
+def _read_pcm16_mono(path: Path) -> tuple[list[float], int]:
+    import array
     with wave.open(str(path), "rb") as wav:
         channels, width, rate = wav.getnchannels(), wav.getsampwidth(), wav.getframerate()
         frame_count = wav.getnframes()
@@ -48,17 +43,12 @@ def _read_pcm16_mono(path: Path) -> tuple[array.array, int]:
     samples.frombytes(frames)
     if __import__("sys").byteorder != "little":
         samples.byteswap()
+    if channels == 2:
+        mono = [(samples[i] + samples[i + 1]) / 65536.0 for i in range(0, len(samples), 2)]
+    else:
+        mono = [sample / 32768.0 for sample in samples]
     if rate != 16000:
         raise LanguageRuntimeError(f"ASR input must be 16 kHz mono after downmix/resampling; file is {rate} Hz.")
-    # Keep decoded audio in a packed float32 buffer. A Python list of millions
-    # of boxed float objects can consume hundreds of MB for a permitted
-    # 10-minute recording, before NumPy makes its own inference array.
-    mono = array.array(
-        "f",
-        ((samples[i] + samples[i + 1]) / 65536.0 for i in range(0, len(samples), 2))
-        if channels == 2
-        else (sample / 32768.0 for sample in samples),
-    )
     return mono, rate
 
 
@@ -100,72 +90,13 @@ class IndicConformerRuntime:
 
 
 class IndicTrans2Runtime:
-    """Local IndicTrans2 adapter with the correct checkpoint per translation direction."""
+    """Local-only IndicTrans2 Transformers adapter; no cloud fallback or model download."""
 
-    MODEL_ENV = {
-        "en-indic": "SHRADDHA_TRANSLATION_EN_INDIC_MODEL_DIR",
-        "indic-en": "SHRADDHA_TRANSLATION_INDIC_EN_MODEL_DIR",
-        "indic-indic": "SHRADDHA_TRANSLATION_INDIC_INDIC_MODEL_DIR",
-    }
-
-    def __init__(self, model_dir: str | Path | None = None):
-        self.root_dir = Path(model_dir).expanduser() if model_dir else None
-        self._loaded_key: str | None = None
-        self._model = None
-        self._tokenizer = None
-        self._processor = None
-        self._torch = None
-        self._device = "cpu"
-        self._lock = threading.RLock()
-
-    def _checkpoint_dir(self, direction: str) -> Path:
-        configured = os.environ.get(self.MODEL_ENV[direction], "").strip()
-        if configured:
-            candidate = Path(configured).expanduser()
-        elif self.root_dir is not None:
-            candidate = self.root_dir / direction
-        else:
-            raise LanguageRuntimeError(
-                f"{self.MODEL_ENV[direction]} is not configured. Install the matching local IndicTrans2 checkpoint first."
-            )
-        # Check the configured entry point before resolving it: resolve() would hide
-        # a symlinked checkpoint directory and make the later check ineffective.
-        if candidate.is_symlink():
-            raise LanguageRuntimeError("IndicTrans2 checkpoint directory must not be a symbolic link.")
-        path = candidate.resolve()
-        if not path.is_dir():
-            raise LanguageRuntimeError(f"Local IndicTrans2 {direction} checkpoint directory is missing: {path}")
-        # Require safe tensor weights up front; never let Transformers fall back to pickle .bin files.
-        config = path / "config.json"
-        safe_weights = tuple(path.glob("*.safetensors"))
-        if not config.is_file() or not safe_weights:
-            raise LanguageRuntimeError(
-                f"Local IndicTrans2 {direction} checkpoint must contain config.json and at least one .safetensors weight file: {path}"
-            )
-        # Reject symlinks anywhere in the checkpoint tree, not only the top-level
-        # config/weights. Tokenizer assets and nested shard indexes are also opened
-        # by Transformers and must not be able to escape the approved local folder.
-        for current_root, directory_names, file_names in os.walk(path, followlinks=False):
-            current = Path(current_root)
-            for name in directory_names:
-                if (current / name).is_symlink():
-                    raise LanguageRuntimeError("IndicTrans2 checkpoint directories must not contain symbolic links.")
-            for name in file_names:
-                if (current / name).is_symlink():
-                    raise LanguageRuntimeError("IndicTrans2 checkpoint files must not contain symbolic links.")
-        return path
-
-    def _load_direction(self, direction: str) -> None:
-        with self._lock:
-            self._load_direction_locked(direction)
-
-    def _load_direction_locked(self, direction: str) -> None:
-        path = self._checkpoint_dir(direction)
-        key = f"{direction}:{path}"
-        if self._loaded_key == key and self._model is not None:
-            return
+    def __init__(self, model_dir: str | Path):
+        self.model_dir = Path(model_dir).expanduser().resolve()
+        if not self.model_dir.is_dir() or not any(self.model_dir.iterdir()):
+            raise LanguageRuntimeError("IndicTrans2 local model directory is missing or empty.")
         try:
-            import gc
             import torch
             from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
             from IndicTransToolkit import IndicProcessor
@@ -173,70 +104,42 @@ class IndicTrans2Runtime:
             raise LanguageRuntimeError(
                 "Install transformers, sentencepiece, torch and IndicTransToolkit from requirements-language.txt."
             ) from exc
-        self._model = None
-        self._tokenizer = None
-        self._processor = None
-        self._loaded_key = None
-        gc.collect()
         try:
-            device = "cuda" if torch.cuda.is_available() else "cpu"
-            tokenizer = AutoTokenizer.from_pretrained(str(path), local_files_only=True)
-            model = AutoModelForSeq2SeqLM.from_pretrained(
-                str(path), local_files_only=True, use_safetensors=True
-            ).to(device)
-            model.eval()
-            self._torch = torch
-            self._device = device
-            self._tokenizer = tokenizer
-            self._model = model
-            self._processor = IndicProcessor(inference=True)
-            self._loaded_key = key
+            self.device = "cuda" if torch.cuda.is_available() else "cpu"
+            # Never execute Python code shipped inside a downloaded model repository.
+            self.tokenizer = AutoTokenizer.from_pretrained(str(self.model_dir), local_files_only=True)
+            self.model = AutoModelForSeq2SeqLM.from_pretrained(
+                str(self.model_dir), local_files_only=True, use_safetensors=True
+            ).to(self.device)
+            self.processor = IndicProcessor(inference=True)
         except Exception as exc:
-            raise LanguageRuntimeError(f"Could not load local IndicTrans2 {direction} checkpoint: {exc}") from exc
+            raise LanguageRuntimeError(f"Could not load the local IndicTrans2 checkpoint: {exc}") from exc
 
     def translate(self, text: str, source: str, target: str) -> str:
-        with self._lock:
-            return self._translate_locked(text, source, target)
-
-    def _translate_locked(self, text: str, source: str, target: str) -> str:
-        source_key = source.strip().lower() if isinstance(source, str) else ""
-        target_key = target.strip().lower() if isinstance(target, str) else ""
-        source_code = SUPPORTED_TRANSLATION.get(source_key)
-        target_code = SUPPORTED_TRANSLATION.get(target_key)
+        source_code, target_code = SUPPORTED_TRANSLATION.get(source), SUPPORTED_TRANSLATION.get(target)
         if not source_code or not target_code:
-            raise LanguageRuntimeError("Supported languages: Hindi, English, Marathi and Sanskrit. Pawari remains disabled until community validation.")
-        if not isinstance(text, str) or not text.strip() or len(text) > 5000 or "\x00" in text:
-            raise LanguageRuntimeError("Translation text must contain 1–5000 valid characters.")
-        if source_key == target_key:
+            raise LanguageRuntimeError("IndicTrans2 adapter supports Hindi, English and Marathi only; Sanskrit and Pawari remain disabled until validated.")
+        if not isinstance(text, str) or not text.strip() or len(text) > 5000:
+            raise LanguageRuntimeError("Translation text must contain 1–5000 characters.")
+        if source == target:
             return text.strip()
-        direction = "en-indic" if source_key == "en" else "indic-en" if target_key == "en" else "indic-indic"
-        self._load_direction(direction)
         try:
-            batch = self._processor.preprocess_batch([text.strip()], src_lang=source_code, tgt_lang=target_code)
-            # Never silently truncate a long sentence: truncation can reverse or
-            # omit meaning in legal, agricultural and form-entry text. Fail closed
-            # with a clear limit before allocating the generation tensors.
-            encoded = self._tokenizer(batch, truncation=False, padding="longest", return_tensors="pt")
-            token_count = int(encoded["input_ids"].shape[-1])
-            if token_count > 1024:
-                raise LanguageRuntimeError(
-                    f"Translation input is too long for this local checkpoint ({token_count} tokens; limit 1024). Split it into smaller passages."
-                )
-            inputs = encoded.to(self._device)
-            with self._torch.inference_mode():
-                generated = self._model.generate(**inputs, num_beams=5, num_return_sequences=1, max_new_tokens=512)
-            decoded = self._tokenizer.batch_decode(generated, skip_special_tokens=True, clean_up_tokenization_spaces=True)
-            output = self._processor.postprocess_batch(decoded, lang=target_code)
+            import torch
+            batch = self.processor.preprocess_batch([text.strip()], src_lang=source_code, tgt_lang=target_code)
+            inputs = self.tokenizer(batch, truncation=True, padding="longest", return_tensors="pt").to(self.device)
+            with torch.inference_mode():
+                generated = self.model.generate(**inputs, num_beams=5, num_return_sequences=1, max_length=512)
+            decoded = self.tokenizer.batch_decode(generated, skip_special_tokens=True, clean_up_tokenization_spaces=True)
+            output = self.processor.postprocess_batch(decoded, lang=target_code)
             result = output[0].strip() if output else ""
             if not result:
                 raise LanguageRuntimeError("IndicTrans2 returned an empty translation.")
-            if len(result) > 20_000:
-                raise LanguageRuntimeError("IndicTrans2 output exceeded the 20,000-character safety limit.")
             return result
         except LanguageRuntimeError:
             raise
         except Exception as exc:
             raise LanguageRuntimeError(f"IndicTrans2 translation failed: {exc}") from exc
+
 
 class IndicF5Runtime:
     """Local IndicF5 adapter; requires a local checkpoint and a consented reference clip."""
@@ -247,18 +150,9 @@ class IndicF5Runtime:
             raise LanguageRuntimeError(
                 "SHRADDHA_INDICF5_MODEL_DIR is not configured. Select a locally installed, licensed IndicF5 checkpoint."
             )
-        candidate = Path(configured).expanduser()
-        if candidate.is_symlink():
-            raise LanguageRuntimeError("IndicF5 model directory must not be a symbolic link.")
-        self.model_dir = candidate.resolve()
+        self.model_dir = Path(configured).expanduser().resolve()
         if not self.model_dir.is_dir() or not any(self.model_dir.iterdir()):
             raise LanguageRuntimeError("Configured IndicF5 model directory is missing or empty.")
-        # Transformers reads nested configuration/tokenizer assets as well as weights.
-        # Reject links throughout the model tree so an asset cannot escape the approved folder.
-        for current_root, directory_names, file_names in os.walk(self.model_dir, followlinks=False):
-            current = Path(current_root)
-            if any((current / name).is_symlink() for name in directory_names + file_names):
-                raise LanguageRuntimeError("IndicF5 model files and directories must not contain symbolic links.")
         try:
             import torch
             from transformers import AutoModel

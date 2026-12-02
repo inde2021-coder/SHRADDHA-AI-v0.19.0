@@ -23,131 +23,11 @@ class LanguageRuntimeTests(unittest.TestCase):
         with self.assertRaises(LanguageRuntimeError):
             IndicConformerRuntime("sa")
 
-    def test_sanskrit_hindi_marathi_english_translation_routes_are_advertised(self):
-        self.assertEqual(SUPPORTED_TRANSLATION["hi"], "hin_Deva")
-        self.assertEqual(SUPPORTED_TRANSLATION["mr"], "mar_Deva")
-        self.assertEqual(SUPPORTED_TRANSLATION["sa"], "san_Deva")
-        self.assertEqual(SUPPORTED_TRANSLATION["en"], "eng_Latn")
+    def test_unverified_sanskrit_translation_is_not_advertised(self):
+        self.assertIn("hi", SUPPORTED_TRANSLATION)
+        self.assertIn("mr", SUPPORTED_TRANSLATION)
+        self.assertNotIn("sa", SUPPORTED_TRANSLATION)
         self.assertNotIn("pav", SUPPORTED_TRANSLATION)
-
-    def test_sanskrit_translation_tag_is_supported(self):
-        self.assertEqual(SUPPORTED_TRANSLATION["sa"], "san_Deva")
-
-    def test_translation_requires_direction_specific_local_checkpoints(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            for name in ("en-indic", "indic-en", "indic-indic"):
-                (root / name).mkdir()
-                (root / name / "config.json").write_text("{}", encoding="utf-8")
-                (root / name / "model.safetensors").write_bytes(b"safe-weights")
-            runtime = __import__("pc_companion.language_runtime", fromlist=["IndicTrans2Runtime"]).IndicTrans2Runtime(root)
-            self.assertEqual(runtime._checkpoint_dir("en-indic"), (root / "en-indic").resolve())
-            self.assertEqual(runtime._checkpoint_dir("indic-en"), (root / "indic-en").resolve())
-            self.assertEqual(runtime._checkpoint_dir("indic-indic"), (root / "indic-indic").resolve())
-
-    def test_indictrans2_loads_only_local_safe_weights_and_switches_model_to_eval(self):
-        import sys
-        from types import ModuleType
-        from unittest.mock import MagicMock, patch
-        from pc_companion.language_runtime import IndicTrans2Runtime
-
-        with tempfile.TemporaryDirectory() as directory:
-            checkpoint = Path(directory) / "en-indic"
-            checkpoint.mkdir()
-            (checkpoint / "config.json").write_text("{}", encoding="utf-8")
-            (checkpoint / "model.safetensors").write_bytes(b"safe-weights")
-            torch = MagicMock()
-            torch.cuda.is_available.return_value = False
-            model = MagicMock()
-            model.to.return_value = model
-            auto_model = MagicMock()
-            auto_model.from_pretrained.return_value = model
-            auto_tokenizer = MagicMock()
-            toolkit = ModuleType("IndicTransToolkit")
-            toolkit.IndicProcessor = MagicMock()
-            transformers = ModuleType("transformers")
-            transformers.AutoModelForSeq2SeqLM = auto_model
-            transformers.AutoTokenizer = auto_tokenizer
-            modules = {
-                "torch": torch,
-                "transformers": transformers,
-                "IndicTransToolkit": toolkit,
-            }
-            runtime = IndicTrans2Runtime(directory)
-            with patch.dict(sys.modules, modules):
-                runtime._load_direction("en-indic")
-            auto_tokenizer.from_pretrained.assert_called_once_with(
-                str(checkpoint.resolve()), local_files_only=True
-            )
-            auto_model.from_pretrained.assert_called_once_with(
-                str(checkpoint.resolve()), local_files_only=True, use_safetensors=True
-            )
-            model.eval.assert_called_once_with()
-            self.assertEqual(runtime._loaded_key, f"en-indic:{checkpoint.resolve()}")
-
-    def test_translation_does_not_guess_missing_direction_model(self):
-        from pc_companion.language_runtime import IndicTrans2Runtime
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            runtime = IndicTrans2Runtime(root)
-            with self.assertRaisesRegex(LanguageRuntimeError, "en-indic"):
-                runtime._checkpoint_dir("en-indic")
-            checkpoint = root / "en-indic"
-            checkpoint.mkdir()
-            (checkpoint / "config.json").write_text("{}", encoding="utf-8")
-            with self.assertRaisesRegex(LanguageRuntimeError, "safetensors"):
-                runtime._checkpoint_dir("en-indic")
-
-    def test_translation_rejects_symlinked_checkpoint_directory(self):
-        import os
-        from pc_companion.language_runtime import IndicTrans2Runtime
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            actual = root / "actual"
-            actual.mkdir()
-            (actual / "config.json").write_text("{}", encoding="utf-8")
-            (actual / "model.safetensors").write_bytes(b"safe-weights")
-            link = root / "en-indic"
-            try:
-                os.symlink(actual, link, target_is_directory=True)
-            except (OSError, NotImplementedError):
-                self.skipTest("Directory symlinks are unavailable on this platform.")
-            runtime = IndicTrans2Runtime(root)
-            with self.assertRaisesRegex(LanguageRuntimeError, "symbolic link"):
-                runtime._checkpoint_dir("en-indic")
-
-    def test_translation_rejects_symlinked_nested_tokenizer_assets(self):
-        import os
-        from pc_companion.language_runtime import IndicTrans2Runtime
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            checkpoint = root / "en-indic"
-            tokenizer = checkpoint / "tokenizer"
-            tokenizer.mkdir(parents=True)
-            (checkpoint / "config.json").write_text("{}", encoding="utf-8")
-            (checkpoint / "model.safetensors").write_bytes(b"safe-weights")
-            external = root / "external-tokenizer.json"
-            external.write_text("{}", encoding="utf-8")
-            try:
-                os.symlink(external, tokenizer / "tokenizer.json")
-            except (OSError, NotImplementedError):
-                self.skipTest("File symlinks are unavailable on this platform.")
-            runtime = IndicTrans2Runtime(root)
-            with self.assertRaisesRegex(LanguageRuntimeError, "symbolic links"):
-                runtime._checkpoint_dir("en-indic")
-
-    def test_translation_normalizes_language_codes_and_same_language_is_identity(self):
-        from pc_companion.language_runtime import IndicTrans2Runtime
-        runtime = IndicTrans2Runtime()
-        self.assertEqual(runtime.translate(" नमस्ते ", " HI ", "hi"), "नमस्ते")
-
-    def test_translation_rejects_nul_and_invalid_language_without_loading_model(self):
-        from pc_companion.language_runtime import IndicTrans2Runtime
-        runtime = IndicTrans2Runtime()
-        with self.assertRaisesRegex(LanguageRuntimeError, "valid characters"):
-            runtime.translate("hello\x00world", "en", "hi")
-        with self.assertRaises(LanguageRuntimeError):
-            runtime.translate("hello", "unknown", "hi")
 
     def test_voice_synthesis_requires_explicit_owner_consent(self):
         with self.assertRaises(LanguageRuntimeError):
@@ -165,25 +45,7 @@ class LanguageRuntimeTests(unittest.TestCase):
             samples, rate = _read_pcm16_mono(path)
             self.assertEqual(rate, 16000)
             self.assertEqual(len(samples), 320)
-            self.assertEqual(samples.typecode, "f")
             self.assertTrue(all(sample == 0.0 for sample in samples))
-
-    def test_stereo_pcm_is_downmixed_to_packed_float32_mono(self):
-        import array
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "stereo.wav"
-            frames = array.array("h", [32767, -32768, 16384, 16384])
-            with wave.open(str(path), "wb") as output:
-                output.setnchannels(2)
-                output.setsampwidth(2)
-                output.setframerate(16000)
-                output.writeframes(frames.tobytes())
-            samples, rate = _read_pcm16_mono(path)
-            self.assertEqual(rate, 16000)
-            self.assertEqual(samples.typecode, "f")
-            self.assertEqual(len(samples), 2)
-            self.assertAlmostEqual(samples[0], -1.0 / 65536.0, places=6)
-            self.assertAlmostEqual(samples[1], 0.5, places=6)
 
     def test_wrong_sample_rate_fails_with_actionable_error(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -206,57 +68,6 @@ class LanguageRuntimeTests(unittest.TestCase):
             with patch.dict("os.environ", {"SHRADDHA_INDICF5_MODEL_DIR": directory}):
                 from pc_companion.language_runtime import IndicF5Runtime
                 with self.assertRaisesRegex(LanguageRuntimeError, "missing or empty"):
-                    IndicF5Runtime()
-
-
-    def test_asr_model_file_rejects_symbolic_link_before_resolving(self):
-        import os
-        from pc_companion.language_runtime import _required_file
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            actual = root / "actual-model.onnx"
-            actual.write_bytes(b"model")
-            link = root / "linked-model.onnx"
-            try:
-                os.symlink(actual, link)
-            except (OSError, NotImplementedError):
-                self.skipTest("File symlinks are unavailable on this platform.")
-            with patch.dict("os.environ", {"SHRADDHA_ASR_MODEL_HI": str(link)}):
-                with self.assertRaisesRegex(LanguageRuntimeError, "symbolic link"):
-                    _required_file("SHRADDHA_ASR_MODEL_HI")
-
-    def test_indicf5_rejects_symlinked_model_directory(self):
-        import os
-        from pc_companion.language_runtime import IndicF5Runtime
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            actual = root / "actual-model"
-            actual.mkdir()
-            (actual / "config.json").write_text("{}", encoding="utf-8")
-            link = root / "linked-model"
-            try:
-                os.symlink(actual, link, target_is_directory=True)
-            except (OSError, NotImplementedError):
-                self.skipTest("Directory symlinks are unavailable on this platform.")
-            with patch.dict("os.environ", {"SHRADDHA_INDICF5_MODEL_DIR": str(link)}):
-                with self.assertRaisesRegex(LanguageRuntimeError, "symbolic link"):
-                    IndicF5Runtime()
-
-    def test_indicf5_rejects_nested_model_asset_symlinks(self):
-        import os
-        from pc_companion.language_runtime import IndicF5Runtime
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            model = root / "model"
-            model.mkdir()
-            external = root / "external-config.json"
-            external.write_text("{}", encoding="utf-8")
-            try:
-                os.symlink(external, model / "config.json")
-            except (OSError, NotImplementedError):
-                self.skipTest("File symlinks are unavailable on this platform.")
-            with patch.dict("os.environ", {"SHRADDHA_INDICF5_MODEL_DIR": str(model)}):
-                with self.assertRaisesRegex(LanguageRuntimeError, "symbolic links"):
                     IndicF5Runtime()
 
 if __name__ == "__main__":

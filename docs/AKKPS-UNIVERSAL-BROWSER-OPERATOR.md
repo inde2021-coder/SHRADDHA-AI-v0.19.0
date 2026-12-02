@@ -99,27 +99,3 @@ No stealth, CAPTCHA bypass, MFA bypass, or access-control bypass is implemented.
 
 
 KML attachment is bound to the active Plot ID and exact visible field. The KML filename must contain the Plot ID; before Upload, the companion rechecks the same field, file name, size, last-modified time, page URL and recent confirmation window. Navigation, browser close, changed attachment or expired review clears/invalidates this pending upload context. The Android typed command surface allows a larger bounded JSON payload for AWD fill; it does not bypass Windows protocol validation.
-
-## GPS perimeter capture and resumable drafts (2026-11-29)
-
-- Android GPS Walk now passes every location fix through the perimeter tracker before it enters the editable boundary. Fixes with poor accuracy, duplicate/too-close positions, out-of-order timestamps, or implausible movement are rejected.
-- A resumed encrypted draft seeds the tracker with its recorded points without fabricating historical timestamps. The first new fix after resume is checked for coordinate validity, minimum spacing, and a bounded 25 m resume gap; a distant jump is rejected rather than accepted as a new starting point. Subsequent fixes also undergo speed plausibility checks.
-- A GPS-origin boundary cannot be locally finalized until at least four accepted points form a valid polygon and the last recorded point returns within the configured closure distance of the first point. The workflow never invents a straight closing edge. The capture stops at the shared 500-point geometry limit rather than allowing an oversized in-memory draft.
-- Imported KML and reviewed satellite/GeoJSON candidates remain separate input paths; replacing the boundary source clears the GPS tracker so GPS closure rules are not accidentally applied to imported geometry.
-- This is local capture/geometry validation only. It does not infer a field boundary from satellite imagery or prove AKKPS server persistence. The farmer/owner must inspect the perimeter and separately authorize any portal upload.
-
-## Remote Windows result verification boundary
-
-- A paired Windows device's authenticated, action-ID-bound browser/accessibility evidence is still companion-originated evidence; it is not independent proof from Android or the AKKPS server.
-- Android therefore keeps evidence-required AKKPS mutations in `REVIEW_REQUIRED` even when the evidence envelope is valid. It never upgrades the companion report to independently verified success.
-- Android ignores the companion's automatic-retry request for every remote action result. Interrupted or uncertain remote side effects must be reconciled against the target application before a user explicitly starts a new attempt.
-- This is intentionally fail-closed until an Android-side verifier or independently authenticated target-service read-back is implemented.
-
-## Durable Android remote-action replay barrier (2026-11-29)
-
-- Authenticated inbound E2E remote actions now claim the `(peer ID, action ID)` pair in local persistent replay state before the Android callback is allowed to dispatch the action.
-- The claim is committed synchronously before execution. A newly created guard after process recreation still rejects the same action ID for the configured replay TTL.
-- Entries are bounded; when capacity is full, new actions fail closed instead of evicting still-live IDs and reopening a replay window.
-- Malformed/corrupt replay state and wall-clock rollback fail closed. Expired claims are pruned only when their age is non-negative and exceeds the TTL.
-- This protects the Android receive boundary against replayed authenticated ciphertext across app process restarts. It does not make a Windows companion result independent proof of the target application's state; evidence-required remote mutations remain review-required until an independent verifier exists.
-- Android's action-ID wait API now returns an explicit `UNCERTAIN_TIMEOUT` result when a dispatched Windows command has no authenticated reply before the deadline or the wait is interrupted. It sets `automaticRetry=false` and instructs the caller to inspect the target application before any manual retry.

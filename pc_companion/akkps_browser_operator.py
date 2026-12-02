@@ -28,11 +28,7 @@ RUNNER_MODULES = {
 }
 SENSITIVE_TYPES = {"password", "hidden", "file"}
 UNFILLABLE_TYPES = {"button", "submit", "reset", "image"}
-SENSITIVE_LABEL = re.compile(
-    r"\b(password|passcode|otp|one.?time|pin|cvv|cvc|captcha|verification|security.?code|secret.?key|recovery.?phrase|bank|payment|upi|account|card|wallet)\b|"
-    r"पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|गुप्त कुंजी|सत्यापन कोड|"
-    r"बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|खाते|कार्ड|वॉलेट|सुरक्षित", re.I
-)
+SENSITIVE_LABEL = re.compile(r"\b(password|passcode|otp|one.?time|pin|cvv|cvc|captcha|verification|security.?code|secret.?key|recovery.?phrase)\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|गुप्त कुंजी|सत्यापन कोड", re.I)
 
 
 def _repeater_row_shape_unchanged(actual_count: int, expected_count: int) -> bool:
@@ -57,25 +53,6 @@ def _visible_state_evidence_observation(page, before_state, after_state, summary
         "target_window": str(page.title() or "")[:240],
         "state_summary": str(summary or "Visible target form state changed.")[:1000]
     }
-
-def _validate_reviewed_field_payload(values: dict[str, str]) -> None:
-    """Bound user-reviewed form data before it reaches Playwright or audit output."""
-    if not isinstance(values, dict) or not values or len(values) > 100:
-        raise ValueError("Provide 1–100 field-label/value pairs.")
-    total = 0
-    for label, value in values.items():
-        if not isinstance(label, str) or not isinstance(value, str):
-            raise ValueError("Every field label and value must be text.")
-        if not label.strip() or len(label) > 120 or len(value) > 2000:
-            raise ValueError("Field labels are limited to 120 characters and values to 2,000 characters.")
-        if any(ord(ch) < 32 and ch != "\t" for ch in label + value) or any(ord(ch) == 127 for ch in label + value):
-            raise ValueError("Control characters are not allowed in reviewed form fields.")
-        if SENSITIVE_LABEL.search(label):
-            raise ValueError("Password, OTP, PIN, CAPTCHA and other security fields cannot be auto-filled.")
-        total += len(label) + len(value)
-    if total > 20000:
-        raise ValueError("The reviewed form batch exceeds the 20,000-character safety limit.")
-
 
 def validate_akkps_url(url: str) -> str:
     """Allow only HTTPS pages on the two explicitly configured AKKPS domains."""
@@ -671,7 +648,6 @@ class AkkpsBrowserOperator:
 
     def preview(self, values: dict[str, str]):
         """Validate proposed fields and return a preview without changing the website."""
-        _validate_reviewed_field_payload(values)
         inventory = self.inventory()
         grouped = {}
         for field in inventory.fields:
@@ -713,7 +689,8 @@ class AkkpsBrowserOperator:
 
     def fill_reviewed_fields(self, values: dict[str, str]):
         """Pre-validate every exact label, then fill a reviewed batch without submitting."""
-        _validate_reviewed_field_payload(values)
+        if not isinstance(values, dict) or not values or len(values) > 100:
+            raise ValueError("Provide 1–100 field-label/value pairs.")
         preview = self.preview(values)
         forms = self.page.locator("form:visible")
         if forms.count() != 1:
@@ -747,42 +724,13 @@ class AkkpsBrowserOperator:
         validate_runner_url(self.page.url)
         if self.page.locator("form:visible").count() != 1:
             raise RuntimeError("The form changed before field entry; no fields were filled.")
-        snapshots = []
-        for label, _value, field in planned:
-            is_select = field.evaluate("(e) => e.tagName.toLowerCase()") == "select"
-            old_value = (field.locator("option:checked").first.inner_text().strip() if is_select else field.input_value())
-            snapshots.append((label, field, is_select, old_value))
         filled = []
-        try:
-            for label, value, field in planned:
-                is_select = field.evaluate("(e) => e.tagName.toLowerCase()") == "select"
-                if is_select:
-                    field.select_option(label=value)
-                    actual = field.locator("option:checked").first.inner_text().strip()
-                else:
-                    field.fill(value)
-                    actual = field.input_value()
-                if actual != value:
-                    raise RuntimeError(f"Field {label!r} did not retain the reviewed value.")
-                filled.append(label)
-        except Exception as exc:
-            rollback_errors = []
-            for label, field, is_select, old_value in reversed(snapshots):
-                try:
-                    if is_select:
-                        field.select_option(label=old_value)
-                        restored = field.locator('option:checked').first.inner_text().strip()
-                    else:
-                        field.fill(old_value)
-                        restored = field.input_value()
-                    if restored != old_value:
-                        raise RuntimeError("restored value mismatch")
-                except Exception:
-                    rollback_errors.append(label)
-            if rollback_errors:
-                raise RuntimeError("AKKPS batch entry failed and rollback could not be verified for: " + ", ".join(rollback_errors) + ". Review the visible form before continuing.") from exc
-            raise RuntimeError("AKKPS batch entry failed; previously changed fields were restored and verified. " + str(exc)) from exc
-
+        for label, value, field in planned:
+            if field.evaluate("(e) => e.tagName.toLowerCase()") == "select":
+                field.select_option(label=value)
+            else:
+                field.fill(value)
+            filled.append(label)
         return {"page": preview["page"], "filled_fields": filled,
                 "submitted": False, "requires_separate_submit_confirmation": True}
 

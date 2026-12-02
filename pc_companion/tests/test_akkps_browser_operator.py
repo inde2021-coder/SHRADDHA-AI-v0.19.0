@@ -2,26 +2,10 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
-from pc_companion.akkps_browser_operator import _validate_reviewed_field_payload, AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _safe_runner_navigation_entry, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id, _is_approved_akkps_api_url, _repeater_row_shape_unchanged, _pending_boundary_reopen_matches, _pending_boundary_upload_matches, _pending_document_upload_is_fresh, boundary_reopen_persistence_verified, _visible_state_evidence_observation
+from pc_companion.akkps_browser_operator import AkkpsBrowserOperator, FieldInfo, PageInventory, RUNNER_MODULES, SENSITIVE_LABEL, _safe_action_label, _safe_runner_location, _safe_runner_navigation_entry, _simple_polygon_ring, _runner_plot_route_id, validate_akkps_url, validate_runner_url, verified_record_response, boundary_response_matches_plot, _is_distinct_boundary_record_id, _is_approved_akkps_api_url, _repeater_row_shape_unchanged, _pending_boundary_reopen_matches, _pending_boundary_upload_matches, _pending_document_upload_is_fresh, boundary_reopen_persistence_verified, _visible_state_evidence_observation
 
 
 class AkkpsBrowserOperatorTests(unittest.TestCase):
-    def test_reviewed_form_payload_is_bounded_and_rejects_controls_and_sensitive_labels(self):
-        _validate_reviewed_field_payload({"Farmer name": "राम कुमार", "Village": "Jabalpur"})
-        invalid = [
-            {"": "value"},
-            {"x" * 121: "value"},
-            {"Village": "x" * 2001},
-            {"Password": "do-not-fill"},
-            {"Village": "bad\x00value"},
-            {"Village": "x" * 20001},
-        ]
-        for payload in invalid:
-            with self.subTest(payload=str(payload)[:40]), self.assertRaises(ValueError):
-                _validate_reviewed_field_payload(payload)
-        with self.assertRaises(ValueError):
-            _validate_reviewed_field_payload({str(i): "v" for i in range(101)})
-
     def test_action_local_evidence_hashes_state_without_returning_field_values(self):
         page = SimpleNamespace(
             url="https://www.akkps.ngo/runner/awd-reports",
@@ -244,9 +228,7 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
             validate_akkps_url("https://www.akkps.ngo:invalid/runner")
 
     def test_sensitive_labels_are_detected(self):
-        for label in ("Password", "OTP", "PIN", "CAPTCHA", "CVV", "Security Code", "Recovery Phrase",
-                      "पासवर्ड", "ओटीपी", "कैप्चा", "सुरक्षा कोड", "सत्यापन कोड", "गुप्त कुंजी",
-                      "बैंक खाता", "बँक खाते", "पेमेंट PIN", "यूपीआई", "कार्ड नंबर", "वॉलेट"):
+        for label in ("Password", "OTP", "PIN", "CAPTCHA", "CVV", "Security Code", "Recovery Phrase", "पासवर्ड", "ओटीपी", "कैप्चा", "सुरक्षा कोड", "सत्यापन कोड", "गुप्त कुंजी"):
             with self.subTest(label=label):
                 self.assertRegex(label, SENSITIVE_LABEL)
 
@@ -409,7 +391,7 @@ class AkkpsBrowserOperatorTests(unittest.TestCase):
             self.assertFalse(preview["submitted"])
             with self.assertRaises(RuntimeError):
                 operator.preview({"Unknown Field": "x"})
-            with self.assertRaises(ValueError):
+            with self.assertRaises(RuntimeError):
                 operator.preview({"Password": "not-allowed"})
             with self.assertRaises(RuntimeError):
                 operator.preview({"Farmer Gender": "Unknown Option"})

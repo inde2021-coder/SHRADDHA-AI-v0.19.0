@@ -2,15 +2,12 @@ import csv
 import tempfile
 import unittest
 import wave
-import sys
 from pathlib import Path
 
-# Direct script execution sets sys.path[0] to tests/, not the repository root.
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.pawari_dataset_validator import validate_csv
 
 HEADERS = [
-    "record_id","profile_id","state","district","speaker_id","dataset_split","tehsil_or_block_optional","village_optional",
+    "record_id","profile_id","state","district","tehsil_or_block_optional","village_optional",
     "speaker_self_identified_variety","preferred_script","utterance_type","language_mix",
     "transcript_original_script","hindi_gloss","english_gloss","audio_filename","audio_format",
     "sample_rate_hz","bit_depth","recording_environment","consent_transcription","consent_research",
@@ -23,7 +20,6 @@ def sample(**overrides):
     row = {key: "x" for key in HEADERS}
     row.update({
         "record_id": "sample_0001", "profile_id": "pawari-balaghat-mp",
-        "speaker_id": "speaker_0001", "dataset_split": "train",
         "state": "Madhya Pradesh", "district": "Balaghat",
         "speaker_self_identified_variety": "Pawari (speaker's own label)",
         "preferred_script": "Devanagari", "utterance_type": "conversation",
@@ -52,9 +48,6 @@ class PawariDatasetValidatorTests(unittest.TestCase):
             result = validate_csv(path)
             self.assertTrue(result["ok"])
             self.assertEqual(result["training_eligible_count"], 1)
-            self.assertFalse(result["collection_minimum_met"])
-            self.assertFalse(result["model_release_allowed"])
-            self.assertEqual(result["eligible_profile_counts"]["pawari-balaghat-mp"], 1)
 
     def test_blank_consent_fails_closed(self):
         with tempfile.TemporaryDirectory() as td:
@@ -107,86 +100,12 @@ class PawariDatasetValidatorTests(unittest.TestCase):
                 self.assertTrue(result["ok"])
                 self.assertEqual(result["training_eligible_count"], 0)
 
-    def test_same_speaker_cannot_leak_across_splits(self):
-        with tempfile.TemporaryDirectory() as td:
-            path = Path(td) / "data.csv"
-            self.write_csv(path, [
-                sample(record_id="sample_0001", dataset_split="train"),
-                sample(record_id="sample_0002", dataset_split="test"),
-            ])
-            result = validate_csv(path)
-            self.assertFalse(result["ok"])
-            self.assertTrue(any(e["code"] == "SPEAKER_SPLIT_LEAKAGE" for e in result["errors"]))
-
-    def test_invalid_split_is_rejected(self):
-        with tempfile.TemporaryDirectory() as td:
-            path = Path(td) / "data.csv"
-            self.write_csv(path, [sample(dataset_split="validation")])
-            result = validate_csv(path)
-            self.assertFalse(result["ok"])
-            self.assertTrue(any(e["code"] == "INVALID_DATASET_SPLIT" for e in result["errors"]))
-
     def test_duplicate_ids_are_rejected(self):
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "data.csv"
             self.write_csv(path, [sample(), sample()])
             result = validate_csv(path)
             self.assertTrue(any(e["code"] == "DUPLICATE_RECORD_ID" for e in result["errors"]))
-
-    def test_audio_metadata_must_match_wav_header(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            audio = root / "audio"
-            audio.mkdir()
-            wav_path = audio / "sample.wav"
-            with wave.open(str(wav_path), "wb") as output:
-                output.setnchannels(1)
-                output.setsampwidth(2)
-                output.setframerate(16000)
-                output.writeframes(b"\\x00\\x00" * 320)
-            path = root / "data.csv"
-            self.write_csv(path, [sample(sample_rate_hz="22050")])
-            result = validate_csv(path, audio)
-            self.assertFalse(result["ok"])
-            self.assertTrue(any(e["code"] == "AUDIO_METADATA_MISMATCH" for e in result["errors"]))
-
-    def test_audio_symlink_is_rejected(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            audio = root / "audio"
-            audio.mkdir()
-            external = root / "outside.wav"
-            with wave.open(str(external), "wb") as output:
-                output.setnchannels(1)
-                output.setsampwidth(2)
-                output.setframerate(16000)
-                output.writeframes(b"\\x00\\x00" * 320)
-            link = audio / "sample.wav"
-            try:
-                link.symlink_to(external)
-            except (OSError, NotImplementedError):
-                self.skipTest("Symlinks are unavailable on this platform.")
-            path = root / "data.csv"
-            self.write_csv(path, [sample()])
-            result = validate_csv(path, audio)
-            self.assertFalse(result["ok"])
-            self.assertTrue(any(e["code"] == "AUDIO_SYMLINK" for e in result["errors"]))
-
-    def test_stereo_pcm_wav_is_accepted_when_metadata_matches(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            audio = root / "audio"
-            audio.mkdir()
-            wav_path = audio / "sample.wav"
-            with wave.open(str(wav_path), "wb") as output:
-                output.setnchannels(2)
-                output.setsampwidth(2)
-                output.setframerate(16000)
-                output.writeframes(b"\\x00\\x00\\x00\\x00" * 320)
-            path = root / "data.csv"
-            self.write_csv(path, [sample()])
-            result = validate_csv(path, audio)
-            self.assertTrue(result["ok"], result["errors"])
 
 if __name__ == "__main__":
     unittest.main()

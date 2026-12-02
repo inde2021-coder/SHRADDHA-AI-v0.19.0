@@ -21,7 +21,7 @@ CONSENT_FIELDS = (
 )
 REVIEW_FIELDS = ("reviewer_1_status", "reviewer_2_status")
 REQUIRED = (
-    "record_id", "profile_id", "state", "district", "speaker_id", "dataset_split", "speaker_self_identified_variety",
+    "record_id", "profile_id", "state", "district", "speaker_self_identified_variety",
     "preferred_script", "utterance_type", "transcript_original_script", "audio_filename",
     "audio_format", "sample_rate_hz", "bit_depth", *CONSENT_FIELDS, *REVIEW_FIELDS,
 )
@@ -32,9 +32,7 @@ def validate_csv(csv_path: Path, audio_dir: Path | None = None) -> dict:
     errors: list[dict] = []
     warnings: list[dict] = []
     accepted: list[str] = []
-    eligible_profile_counts = {profile_id: 0 for profile_id in PROFILES}
     seen: set[str] = set()
-    speaker_splits: dict[str, str] = {}
     total = 0
 
     def issue(row: int, code: str, message: str) -> None:
@@ -58,21 +56,11 @@ def validate_csv(csv_path: Path, audio_dir: Path | None = None) -> dict:
             before = len(errors)
             rid = (row.get("record_id") or "").strip()
             profile = (row.get("profile_id") or "").strip()
-            speaker_id = (row.get("speaker_id") or "").strip()
-            split = (row.get("dataset_split") or "").strip().lower()
             if not ID_RE.fullmatch(rid):
                 issue(row_no, "INVALID_RECORD_ID", "record_id must be 6-80 safe ASCII characters; do not use personal identifiers.")
             elif rid in seen:
                 issue(row_no, "DUPLICATE_RECORD_ID", "record_id is duplicated.")
             seen.add(rid)
-            if not ID_RE.fullmatch(speaker_id):
-                issue(row_no, "INVALID_SPEAKER_ID", "speaker_id must be a pseudonymous 6-80 character ID; never use a name or contact detail.")
-            if split not in {"train", "dev", "test"}:
-                issue(row_no, "INVALID_DATASET_SPLIT", "dataset_split must be train, dev or test.")
-            elif ID_RE.fullmatch(speaker_id):
-                previous_split = speaker_splits.setdefault(speaker_id, split)
-                if previous_split != split:
-                    issue(row_no, "SPEAKER_SPLIT_LEAKAGE", "A speaker appears in more than one dataset split; keep all recordings from a speaker in one split.")
 
             if profile not in PROFILES:
                 issue(row_no, "UNKNOWN_PROFILE", "profile_id must be one of the four approved district profiles.")
@@ -115,27 +103,13 @@ def validate_csv(csv_path: Path, audio_dir: Path | None = None) -> dict:
 
             if audio_dir is not None and filename and Path(filename).name == filename:
                 audio_path = audio_dir / filename
-                if audio_path.is_symlink():
-                    issue(row_no, "AUDIO_SYMLINK", "Audio source must be a regular file, not a symbolic link.")
-                elif not audio_path.is_file():
+                if not audio_path.is_file():
                     issue(row_no, "AUDIO_MISSING", f"Audio file not found: {filename}")
-                elif audio_path.resolve().parent != audio_dir.resolve():
-                    issue(row_no, "AUDIO_PATH_ESCAPE", "Audio file resolves outside the approved source audio directory.")
                 else:
                     try:
                         with wave.open(str(audio_path), "rb") as wav:
-                            actual_rate = wav.getframerate()
-                            actual_bits = wav.getsampwidth() * 8
-                            actual_channels = wav.getnchannels()
-                            actual_frames = wav.getnframes()
-                            declared_rate = int(row.get("sample_rate_hz") or "0")
-                            declared_bits = int(row.get("bit_depth") or "0")
-                            if (wav.getcomptype() != "NONE" or actual_bits < 16 or actual_rate < 16000
-                                    or actual_channels not in (1, 2) or actual_frames <= 0
-                                    or actual_frames > actual_rate * 600):
-                                issue(row_no, "AUDIO_WAV_INVALID", "Audio must be non-empty, uncompressed PCM WAV, mono/stereo, >=16-bit, >=16 kHz and no longer than 10 minutes.")
-                            if actual_rate != declared_rate or actual_bits != declared_bits:
-                                issue(row_no, "AUDIO_METADATA_MISMATCH", "CSV sample_rate_hz/bit_depth must exactly match the WAV file metadata.")
+                            if wav.getcomptype() != "NONE" or wav.getsampwidth() * 8 < 16 or wav.getframerate() < 16000:
+                                issue(row_no, "AUDIO_WAV_INVALID", "Audio must be uncompressed PCM WAV, >=16-bit and >=16 kHz.")
                     except (wave.Error, OSError):
                         issue(row_no, "AUDIO_WAV_INVALID", "Audio file is not a readable WAV.")
 
@@ -146,8 +120,6 @@ def validate_csv(csv_path: Path, audio_dir: Path | None = None) -> dict:
                 # both independent reviews, and no withdrawal. Public release / voice synthesis are separate.
                 if consents["consent_transcription"] == "YES" and consents["consent_research"] == "YES" and consents["consent_commercial_training"] == "YES" and "WITHDRAWN" not in consents.values() and reviews == ["APPROVED", "APPROVED"]:
                     accepted.append(rid)
-                    if profile in eligible_profile_counts:
-                        eligible_profile_counts[profile] += 1
                 else:
                     warnings.append({"row": row_no, "code": "NOT_TRAINING_ELIGIBLE", "message": "Valid record, but transcription/research/commercial-training consent is missing, any consent was withdrawn, or two approvals are not present."})
 
@@ -159,14 +131,7 @@ def validate_csv(csv_path: Path, audio_dir: Path | None = None) -> dict:
         "eligible_record_ids": accepted,
         "errors": errors,
         "warnings": warnings,
-        "speaker_count": len(speaker_splits),
-        "split_speaker_counts": {split: len({speaker for speaker, assigned in speaker_splits.items() if assigned == split}) for split in ("train", "dev", "test")},
-        "eligible_profile_counts": eligible_profile_counts,
-        "collection_minimum_met": all(count >= 100 for count in eligible_profile_counts.values()),
-        "speaker_split_coverage": all(any(assigned == split for assigned in speaker_splits.values()) for split in ("train", "dev", "test")),
-        "model_release_allowed": False,
-        "model_release_blocker": "Separate dataset licence review, community sign-off, native-speaker pronunciation review and held-out ASR/TTS/translation evaluation are required; this CSV validator cannot grant release approval.",
-        "note": "Validation does not itself authorize publication or model training; confirm licence, consent evidence and community release approval separately. Speaker IDs must be pseudonymous and speaker-disjoint across train/dev/test.",
+        "note": "Validation does not itself authorize publication or model training; confirm licence, consent evidence and community release approval separately.",
     }
 
 

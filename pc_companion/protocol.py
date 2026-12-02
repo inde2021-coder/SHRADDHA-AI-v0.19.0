@@ -4,7 +4,6 @@ import math
 import re
 import time
 import urllib.parse
-import unicodedata
 
 _ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow"}
 _ALLOWED_CHORDS = {"enter", "escape", "tab", "ctrl+c", "ctrl+f", "ctrl+z", "alt+tab", "alt+left", "alt+right", "ctrl+s", "ctrl+a", "ctrl+v", "ctrl+x", "shift+tab"}
@@ -15,33 +14,6 @@ _SECRET_TEXT = re.compile(
     r"पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी|बैंक|बँक|भुगतान|पेमेंट|भरणा|यूपीआई|खाता|खाते|कार्ड|वॉलेट)"
 )
 
-_SECRET_COMPACT = {
-    "password", "passcode", "onetimepassword", "onetimecode", "otp",
-    "verificationcode", "securitycode", "apikey", "accesstoken", "bearertoken", "privatekey", "clientsecret", "refreshtoken", "secretkey", "recoveryphrase", "seedphrase", "twofactor", "2fa", "mfa",
-    "recoverycode", "captcha", "cvv", "cvc", "upipin", "bankpin",
-    "bank", "payment", "upi", "account", "card", "wallet", "pin"
-}
-
-
-def _contains_secret_text(value):
-    visible = "".join(
-        char for char in unicodedata.normalize("NFKC", value)
-        if unicodedata.category(char) != "Cf"
-    )
-    if _SECRET_TEXT.search(visible):
-        return True
-    tokens = re.findall(r"[a-z]+|[0-9]+", visible.casefold())
-    if any(
-        "".join(tokens[index:index + count]) in _SECRET_COMPACT
-        for index in range(len(tokens))
-        for count in range(1, 13)
-    ):
-        return True
-    compact_hindi = re.sub(r"[^\u0900-\u097F]", "", visible)
-    return bool(re.search(r"(?:पासवर्ड|पासकोड|ओटीपी|यूपीआईपिन|बैंकपिन|पिन|कैप्चा|सत्यापनकोड|सुरक्षाकोड|गुप्तकुंजी|रिकवरीकोड)", compact_hindi))
-
-
-
 
 def valid_pairing_ids(session_id, device_id):
     """Validate the opaque identifiers accepted by the relay before making requests."""
@@ -51,7 +23,7 @@ def valid_pairing_ids(session_id, device_id):
 
 def claim_remote_action_id(seen_actions, peer_id, action_id, now, ttl_seconds=600, max_entries=4096):
     """Claim an action ID without evicting any still-live replay receipt."""
-    if not isinstance(seen_actions, dict) or not isinstance(peer_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{1,80}", peer_id) is None:
+    if not isinstance(seen_actions, dict) or not isinstance(peer_id, str) or not peer_id.strip() or len(peer_id) > 80:
         return False
     if not isinstance(action_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) is None:
         return False
@@ -65,28 +37,6 @@ def claim_remote_action_id(seen_actions, peer_id, action_id, now, ttl_seconds=60
     if key in seen_actions or len(seen_actions) >= max_entries:
         return False
     seen_actions[key] = now
-    return True
-
-
-
-def claim_remote_action_id_for_key_epoch(seen_actions, peer_id, fingerprint, action_id, max_entries=4096):
-    """Claim an action ID for the full lifetime of a mutually verified E2E key epoch."""
-    fingerprint_pattern = r"(?:[A-F0-9]{4}-){7}[A-F0-9]{4}"
-    if (not isinstance(seen_actions, dict) or
-            not isinstance(peer_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{1,80}", peer_id) is None or
-            not isinstance(fingerprint, str) or re.fullmatch(fingerprint_pattern, fingerprint) is None or
-            not isinstance(action_id, str) or re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) is None or
-            not isinstance(max_entries, int) or isinstance(max_entries, bool) or not 1 <= max_entries <= 8192):
-        return False
-    # A new verified fingerprint is a new cryptographic epoch. Only then may the
-    # previous receipts for that peer be discarded; same-epoch receipts never expire.
-    for key in list(seen_actions):
-        if isinstance(key, tuple) and len(key) == 3 and key[0] == peer_id and key[1] != fingerprint:
-            seen_actions.pop(key, None)
-    key = (peer_id, fingerprint, action_id)
-    if key in seen_actions or len(seen_actions) >= max_entries:
-        return False
-    seen_actions[key] = True
     return True
 
 
@@ -146,7 +96,7 @@ def validate_remote_action(action):
         limit = 2000 if kind == "type" else 120
         if not isinstance(text, str) or not text.strip() or len(text) > limit:
             return None
-        if kind == "type" and _contains_secret_text(text):
+        if kind == "type" and _SECRET_TEXT.search(text):
             return None
         clean["text"] = text
     elif kind == "open_app":
@@ -217,7 +167,7 @@ def validate_remote_action(action):
         clean["operation"] = operation
         def safe_label(key, limit=100):
             value = action.get(key)
-            if not isinstance(value, str) or not value.strip() or len(value.strip()) > limit or _contains_secret_text(value):
+            if not isinstance(value, str) or not value.strip() or len(value.strip()) > limit or _SECRET_TEXT.search(value):
                 return None
             return value.strip()
         if operation == "add_awd_row":
@@ -234,8 +184,8 @@ def validate_remote_action(action):
             normalized = {}
             for label, value in values.items():
                 if (not isinstance(label, str) or not label.strip() or len(label.strip()) > 100 or
-                        _contains_secret_text(label) or not isinstance(value, str) or
-                        not value.strip() or len(value) > 2000 or _contains_secret_text(value)):
+                        _SECRET_TEXT.search(label) or not isinstance(value, str) or
+                        not value.strip() or len(value) > 2000 or _SECRET_TEXT.search(value)):
                     return None
                 normalized_label = label.strip()
                 if normalized_label in normalized:
@@ -374,18 +324,6 @@ def remote_action_result_kind_matches(payload, action_kind):
         and isinstance(action_kind, str)
         and 1 <= len(action_kind) <= 32
         and payload.get("action_kind") == action_kind
-    )
-
-
-def valid_phone_remote_action_result(payload, action_kind):
-    """Validate the minimal result contract emitted by the Android phone receiver."""
-    return (
-        isinstance(payload, dict)
-        and set(payload) == {"ok", "result", "action_kind"}
-        and type(payload.get("ok")) is bool
-        and isinstance(payload.get("result"), str)
-        and 1 <= len(payload["result"]) <= 14000
-        and remote_action_result_kind_matches(payload, action_kind)
     )
 
 
