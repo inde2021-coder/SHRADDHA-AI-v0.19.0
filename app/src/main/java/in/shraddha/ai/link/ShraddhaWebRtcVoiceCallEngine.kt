@@ -1,0 +1,361 @@
+package `in`.shraddha.ai.link
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Build
+import org.json.JSONObject
+import org.webrtc.AudioSource
+import org.webrtc.AudioTrack
+import org.webrtc.DataChannel
+import org.webrtc.IceCandidate
+import org.webrtc.IceCandidateErrorEvent
+import org.webrtc.MediaConstraints
+import org.webrtc.PeerConnection
+import org.webrtc.PeerConnectionFactory
+import org.webrtc.RtpReceiver
+import org.webrtc.RtpTransceiver
+import org.webrtc.SessionDescription
+import org.webrtc.JavaAudioDeviceModule
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Audio-only WebRTC media engine. Signaling is carried by DeviceLinkManager's
+ * mutually verified AES-GCM E2E channel; the relay never receives media keys or audio.
+ *
+ * Callers must request RECORD_AUDIO at runtime and run this engine only while a
+ * user-visible call UI/foreground microphone service is active.
+ */
+class ShraddhaWebRtcVoiceCallEngine(
+    context: Context,
+    private val onState: (String) -> Unit
+) {
+    private val appContext = context.applicationContext
+    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val closed = AtomicBoolean(false)
+    private var peerConnectionFactory: PeerConnectionFactory? = null
+    private var audioDeviceModule: JavaAudioDeviceModule? = null
+    private var peerConnection: PeerConnection? = null
+    private var audioSource: AudioSource? = null
+    private var audioTrack: AudioTrack? = null
+    private var activePeerId: String? = null
+    private var activeCallId: String? = null
+    private var isCaller = false
+    private var previousAudioMode = AudioManager.MODE_NORMAL
+    private var previousSpeakerState = false
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private var muted = false
+
+    @Synchronized
+    fun startOutgoing(peerId: String): String? {
+        if (closed.get() || peerId.isBlank() || !DeviceLinkManager.isE2ETrusted(peerId) ||
+            activeCallId != null) return null
+        val callId = UUID.randomUUID().toString().replace("-", "")
+        activePeerId = peerId
+        activeCallId = callId
+        isCaller = true
+        val sent = DeviceLinkManager.sendVoiceCallSignal(peerId, "voice_call_invite", callId)
+        if (!sent) {
+            resetSession()
+            onState("कॉल आमंत्रण नहीं भेजा जा सका")
+            return null
+        }
+        onState("कॉल लग रही है…")
+        return callId
+    }
+
+    @Synchronized
+    fun acceptIncoming(peerId: String, callId: String): Boolean {
+        if (closed.get() || peerId.isBlank() ||
+            !callId.matches(Regex("[A-Za-z0-9_-]{16,64}")) ||
+            activeCallId != null || !DeviceLinkManager.isE2ETrusted(peerId)) return false
+        activePeerId = peerId
+        activeCallId = callId
+        isCaller = false
+        if (!prepareMedia()) {
+            resetSession()
+            return false
+        }
+        if (!DeviceLinkManager.sendVoiceCallSignal(peerId, "voice_call_accept", callId)) {
+            resetSession()
+            onState("कॉल स्वीकार नहीं हो सकी")
+            return false
+        }
+        onState("कनेक्ट हो रहा है…")
+        return true
+    }
+
+    @Synchronized
+    fun rejectIncoming(peerId: String, callId: String): Boolean {
+        if (!callId.matches(Regex("[A-Za-z0-9_-]{16,64}") || peerId.isBlank()) return false
+        return DeviceLinkManager.sendVoiceCallSignal(peerId, "voice_call_reject", callId)
+    }
+
+    /** Route all authenticated call signals received from DeviceLinkManager here. */
+    @Synchronized
+    fun onSignal(peerId: String, kind: String, payload: JSONObject) {
+        if (closed.get()) return
+        val callId = payload.optString("_callId")
+        val expectedId = activeCallId
+        if (kind == "voice_call_invite") {
+            if (expectedId != null || !DeviceLinkManager.isE2ETrusted(peerId)) return
+            val createdAt = payload.optLong("createdAt", 0L)
+            if (createdAt <= 0L || System.currentTimeMillis() - createdAt !in -60_000L..45_000L) return
+            activePeerId = peerId
+            activeCallId = payload.optString("callId", callId)
+            isCaller = false
+            onState("INCOMING_CALL")
+            return
+        }
+        if (expectedId == null || activePeerId != peerId) return
+        val currentCallId = expectedId
+        when (kind) {
+            "voice_call_accept" -> {
+                if (!isCaller || !prepareMedia()) {
+                    finishLocal("मीडिया शुरू नहीं हो सका")
+                    return
+                }
+                createOffer(currentCallId)
+            }
+            "voice_call_reject" -> finishLocal("कॉल अस्वीकार की गई")
+            "voice_call_busy" -> finishLocal("दूसरा फोन व्यस्त है")
+            "voice_call_offer" -> {
+                if (isCaller || peerConnection == null) return
+                val sdp = payload.optString("sdp")
+                if (sdp.isBlank() || sdp.length > 80_000) {
+                    finishLocal("अमान्य कॉल प्रस्ताव")
+                    return
+                }
+                val description = SessionDescription(SessionDescription.Type.OFFER, sdp)
+                peerConnection?.setRemoteDescription(object : SdpObserverAdapter() {
+                    override fun onSetSuccess() { createAnswer(currentCallId) }
+                    override fun onSetFailure(error: String) { finishLocal("कॉल कनेक्ट नहीं हुई") }
+                }, description)
+            }
+            "voice_call_answer" -> {
+                if (!isCaller) return
+                val sdp = payload.optString("sdp")
+                if (sdp.isBlank() || sdp.length > 80_000) {
+                    finishLocal("अमान्य कॉल उत्तर")
+                    return
+                }
+                peerConnection?.setRemoteDescription(object : SdpObserverAdapter() {
+                    override fun onSetSuccess() { onState("CONNECTED") }
+                    override fun onSetFailure(error: String) { finishLocal("कॉल कनेक्ट नहीं हुई") }
+                }, SessionDescription(SessionDescription.Type.ANSWER, sdp))
+            }
+            "voice_call_ice" -> {
+                val candidate = payload.optString("candidate")
+                val mid = payload.optString("sdpMid").takeIf { it.isNotBlank() }
+                val line = payload.optString("sdpMLineIndex").toIntOrNull() ?: return
+                if (candidate.isNotBlank() && candidate.length <= 4096 && line in 0..65535) {
+                    peerConnection?.addIceCandidate(IceCandidate(mid, line, candidate))
+                }
+            }
+            "voice_call_end" -> finishLocal("कॉल समाप्त")
+        }
+    }
+
+    @Synchronized
+    fun setMuted(value: Boolean) {
+        muted = value
+        audioTrack?.setEnabled(!value)
+    }
+
+    @Synchronized
+    fun setSpeakerEnabled(enabled: Boolean) {
+        audioManager.isSpeakerphoneOn = enabled
+    }
+
+    @Synchronized
+    fun endCall() {
+        val peer = activePeerId
+        val call = activeCallId
+        if (peer != null && call != null) {
+            DeviceLinkManager.sendVoiceCallSignal(peer, "voice_call_end", call)
+        }
+        finishLocal("कॉल समाप्त")
+    }
+
+    @Synchronized
+    fun dispose() {
+        if (!closed.compareAndSet(false, true)) return
+        resetSession()
+        runCatching { peerConnectionFactory?.dispose() }
+        peerConnectionFactory = null
+        runCatching { audioDeviceModule?.release() }
+        audioDeviceModule = null
+    }
+
+    private fun prepareMedia(): Boolean = runCatching {
+        if (appContext.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            throw SecurityException("Microphone permission is required")
+        }
+        if (peerConnectionFactory == null) {
+            PeerConnectionFactory.initialize(
+                PeerConnectionFactory.InitializationOptions.builder(appContext).createInitializationOptions()
+            )
+            val adm = JavaAudioDeviceModule.builder(appContext)
+                .setUseHardwareAcousticEchoCanceler(true)
+                .setUseHardwareNoiseSuppressor(true)
+                .createAudioDeviceModule()
+            audioDeviceModule = adm
+            peerConnectionFactory = PeerConnectionFactory.builder()
+                .setAudioDeviceModule(adm)
+                .createPeerConnectionFactory()
+        }
+        previousAudioMode = audioManager.mode
+        previousSpeakerState = audioManager.isSpeakerphoneOn
+        audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+        audioManager.isSpeakerphoneOn = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .setOnAudioFocusChangeListener { }
+                .build()
+            audioFocusRequest = request
+            audioManager.requestAudioFocus(request)
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.requestAudioFocus(null, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN)
+        }
+        val iceServers = listOf(
+            PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer()
+        )
+        val config = PeerConnection.RTCConfiguration(iceServers).apply {
+            sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+            bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
+            rtcpMuxPolicy = PeerConnection.RtcpMuxPolicy.REQUIRE
+        }
+        peerConnection = peerConnectionFactory?.createPeerConnection(config, observer())
+            ?: throw IllegalStateException("Could not create WebRTC peer connection")
+        val constraints = MediaConstraints()
+        audioSource = peerConnectionFactory?.createAudioSource(constraints)
+            ?: throw IllegalStateException("Could not create microphone source")
+        audioTrack = peerConnectionFactory?.createAudioTrack("shraddha-audio", audioSource).also {
+            it?.setEnabled(!muted)
+        } ?: throw IllegalStateException("Could not create microphone track")
+        peerConnection?.addTrack(audioTrack, listOf("shraddha-audio"))
+        true
+    }.onFailure { onState(it.localizedMessage ?: "कॉल मीडिया शुरू नहीं हो सका") }.getOrDefault(false)
+
+    private fun observer() = object : PeerConnection.Observer {
+        override fun onSignalingChange(state: PeerConnection.SignalingState) = Unit
+        override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
+            when (state) {
+                PeerConnection.IceConnectionState.CONNECTED, PeerConnection.IceConnectionState.COMPLETED -> onState("CONNECTED")
+                PeerConnection.IceConnectionState.FAILED -> onState("ICE_FAILED")
+                PeerConnection.IceConnectionState.DISCONNECTED -> onState("RECONNECTING")
+                else -> Unit
+            }
+        }
+        override fun onStandardizedIceConnectionChange(state: PeerConnection.IceConnectionState) = Unit
+        override fun onConnectionChange(state: PeerConnection.PeerConnectionState) {
+            if (state == PeerConnection.PeerConnectionState.FAILED) onState("CONNECTION_FAILED")
+            if (state == PeerConnection.PeerConnectionState.CONNECTED) onState("CONNECTED")
+        }
+        override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
+        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) = Unit
+        override fun onIceCandidate(candidate: IceCandidate) {
+            val peer = activePeerId ?: return
+            val call = activeCallId ?: return
+            DeviceLinkManager.sendVoiceCallSignal(
+                peer, "voice_call_ice", call,
+                JSONObject()
+                    .put("candidate", candidate.sdp)
+                    .put("sdpMid", candidate.sdpMid ?: "")
+                    .put("sdpMLineIndex", candidate.sdpMLineIndex.toString())
+            )
+        }
+        override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) = Unit
+        override fun onIceCandidateError(event: IceCandidateErrorEvent) = Unit
+        override fun onAddStream(stream: org.webrtc.MediaStream) = Unit
+        override fun onRemoveStream(stream: org.webrtc.MediaStream) = Unit
+        override fun onDataChannel(channel: DataChannel) = Unit
+        override fun onRenegotiationNeeded() = Unit
+        override fun onAddTrack(receiver: RtpReceiver, streams: Array<out org.webrtc.MediaStream>) = Unit
+        override fun onTrack(transceiver: RtpTransceiver) = Unit
+    }
+
+    private fun createOffer(callId: String) {
+        val pc = peerConnection ?: return
+        pc.createOffer(object : SdpObserverAdapter() {
+            override fun onCreateSuccess(description: SessionDescription) {
+                pc.setLocalDescription(object : SdpObserverAdapter() {
+                    override fun onSetSuccess() {
+                        val peer = activePeerId ?: return
+                        if (!DeviceLinkManager.sendVoiceCallSignal(
+                                peer, "voice_call_offer", callId,
+                                JSONObject().put("sdp", description.description)
+                            )
+                        ) finishLocal("कॉल प्रस्ताव नहीं भेजा जा सका")
+                    }
+                    override fun onSetFailure(error: String) { finishLocal("कॉल प्रस्ताव सेट नहीं हुआ") }
+                }, description)
+            }
+            override fun onCreateFailure(error: String) { finishLocal("कॉल प्रस्ताव नहीं बन सका") }
+        }, MediaConstraints())
+    }
+
+    private fun createAnswer(callId: String) {
+        val pc = peerConnection ?: return
+        pc.createAnswer(object : SdpObserverAdapter() {
+            override fun onCreateSuccess(description: SessionDescription) {
+                pc.setLocalDescription(object : SdpObserverAdapter() {
+                    override fun onSetSuccess() {
+                        val peer = activePeerId ?: return
+                        if (!DeviceLinkManager.sendVoiceCallSignal(
+                                peer, "voice_call_answer", callId,
+                                JSONObject().put("sdp", description.description)
+                            )
+                        ) finishLocal("कॉल उत्तर नहीं भेजा जा सका")
+                    }
+                    override fun onSetFailure(error: String) { finishLocal("कॉल उत्तर सेट नहीं हुआ") }
+                }, description)
+            }
+            override fun onCreateFailure(error: String) { finishLocal("कॉल उत्तर नहीं बन सका") }
+        }, MediaConstraints())
+    }
+
+    private fun finishLocal(message: String) {
+        resetSession()
+        onState(message)
+    }
+
+    private fun resetSession() {
+        runCatching { peerConnection?.close() }
+        runCatching { peerConnection?.dispose() }
+        peerConnection = null
+        runCatching { audioTrack?.dispose() }
+        audioTrack = null
+        runCatching { audioSource?.dispose() }
+        audioSource = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+            audioFocusRequest = null
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.abandonAudioFocus(null)
+        }
+        audioManager.mode = previousAudioMode
+        audioManager.isSpeakerphoneOn = previousSpeakerState
+        activePeerId = null
+        activeCallId = null
+        isCaller = false
+        muted = false
+    }
+
+    private open class SdpObserverAdapter : org.webrtc.SdpObserver {
+        override fun onCreateSuccess(description: SessionDescription) = Unit
+        override fun onSetSuccess() = Unit
+        override fun onCreateFailure(error: String) = Unit
+        override fun onSetFailure(error: String) = Unit
+    }
+}
