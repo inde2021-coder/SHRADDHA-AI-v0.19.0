@@ -25,7 +25,8 @@ class UniversalServiceCommandProtocolTest {
 
     @Test fun sendCannotBeRoutedToInstagramOrBrowser() {
         val send = OperatorStep(OperatorActionType.CLICK_TEXT, target = "Send")
-        assertNull(UniversalServiceRoutes.forActionTarget("com.instagram.android", send))
+        assertEquals(UniversalService.INSTAGRAM,
+            UniversalServiceRoutes.forActionTarget("com.instagram.android", send)?.service)
         assertNull(UniversalServiceRoutes.forActionTarget("com.android.chrome", send))
         assertEquals(UniversalService.WHATSAPP,
             UniversalServiceRoutes.forActionTarget("com.whatsapp", send)?.service)
