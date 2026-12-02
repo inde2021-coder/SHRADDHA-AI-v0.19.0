@@ -10,18 +10,9 @@ try:
 except ImportError:
     from web_page_reader import inspect_page, validate_page_url, resolve_public_ipv4
 try:
-    from .universal_command_protocol import BrowserProtocolClient, CommandEvidence
+    from .universal_command_protocol import BrowserProtocolClient, CommandEvidence, browser_click_postcondition
 except ImportError:
-    from universal_command_protocol import BrowserProtocolClient, CommandEvidence
-
-def browser_click_postcondition(role, before_url, after_url, before_pressed=None, after_pressed=None):
-    """Return evidence only for a semantic browser state transition."""
-    if role == "link" and after_url != before_url:
-        return "browser navigated after exact link activation"
-    if role == "button" and after_pressed == "true" and before_pressed != "true":
-        return "button aria-pressed changed to true after activation"
-    return None
-
+    from universal_command_protocol import BrowserProtocolClient, CommandEvidence, browser_click_postcondition
 
 _SENSITIVE = re.compile(
     r"(?i)\b(password|otp|captcha|payment|checkout|delete|remove|publish|post|deploy|merge|transfer|"
