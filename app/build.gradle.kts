@@ -161,7 +161,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     // Open-source WebRTC media engine for peer-to-peer audio calls (BSD-3-Clause).
-    implementation("io.github.webrtc-sdk:android:150.7871.09")
+    implementation("io.github.webrtc-sdk:android-prefixed-stripped:150.7871.09")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.google.mlkit:text-recognition:16.0.1")
