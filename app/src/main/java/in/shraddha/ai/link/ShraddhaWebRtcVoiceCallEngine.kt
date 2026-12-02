@@ -376,6 +376,11 @@ class ShraddhaWebRtcVoiceCallEngine(
     }
 
     private fun finishLocal(message: String) {
+        val peer = activePeerId
+        val call = activeCallId
+        if (peer != null && call != null) {
+            DeviceLinkManager.sendVoiceCallSignal(peer, "voice_call_end", call)
+        }
         resetSession()
         onState(message)
     }
