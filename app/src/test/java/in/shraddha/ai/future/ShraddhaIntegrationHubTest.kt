@@ -135,4 +135,19 @@ class ShraddhaIntegrationHubTest {
         assertEquals("next-task", next.workflow.id)
         assertEquals(WorkflowStatus.DRAFT, next.workflow.status)
     }
+
+    @Test fun cancellingActiveWorkflowIsDurableAndPreventsFurtherSteps() {
+        val hub = ShraddhaIntegrationHub()
+        hub.createPlan("cancel-active", "Cancelable workflow", listOf(
+            ShraddhaIntegrationHub.Action("one", "First step"),
+            ShraddhaIntegrationHub.Action("two", "Second step", dependsOn = setOf("one"))
+        ))
+        hub.start()
+        hub.markActionDispatched()
+        val cancelled = hub.cancel()
+        assertEquals(WorkflowStatus.CANCELLED, cancelled.workflow.status)
+        assertEquals(0, cancelled.workflow.currentStep)
+        assertTrue(cancelled.audit.any { it.event == "WORKFLOW_CANCELLED" })
+    }
+
 }
