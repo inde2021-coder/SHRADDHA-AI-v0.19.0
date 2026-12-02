@@ -62,6 +62,11 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        `in`.shraddha.ai.link.DeviceLinkManager.sendPresenceActivity()
+    }
+
     private fun handleIntent(intent: Intent?) {
         if (intent?.getBooleanExtra("EXTRA_OPEN_FORGE", false) == true) {
             ForgeController.requestOpen()
@@ -70,6 +75,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        `in`.shraddha.ai.link.DeviceLinkManager.sendPresenceActivity()
         lifecycleScope.launch {
             val isAllowed = AccessKeyManager.liveCheck(this@MainActivity)
             if (!isAllowed) {
