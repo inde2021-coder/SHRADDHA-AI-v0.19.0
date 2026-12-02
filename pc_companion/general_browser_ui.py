@@ -5,9 +5,9 @@ from pathlib import Path
 import re
 
 try:
-    from .web_page_reader import inspect_page, validate_page_url
+    from .web_page_reader import inspect_page, validate_page_url, resolve_public_ipv4
 except ImportError:
-    from web_page_reader import inspect_page, validate_page_url
+    from web_page_reader import inspect_page, validate_page_url, resolve_public_ipv4
 
 _SENSITIVE = re.compile(
     r"(?i)\b(password|otp|captcha|payment|checkout|delete|remove|publish|post|deploy|merge|transfer|"
@@ -34,6 +34,9 @@ class GeneralBrowserWindow:
         self.context = None
         self.page = None
         self.last_error = ""
+        self._pinned_host = None
+        self._pinned_port = None
+        self._pinned_ip = None
         self._build()
         self.window.protocol("WM_DELETE_WINDOW", self.close)
         if not self.open_page(show_errors=False):
@@ -71,7 +74,13 @@ class GeneralBrowserWindow:
 
     def _guard_request(self, route, request):
         try:
-            validate_page_url(request.url)
+            parsed = validate_page_url(request.url, resolve_host=False)
+            # Only the origin pinned when this browser context was created is
+            # allowed. Cross-origin redirects/resources are blocked rather than
+            # performing fresh DNS lookups that could be rebound.
+            if (parsed.hostname.casefold() != self._pinned_host or
+                    (parsed.port or 443) != self._pinned_port):
+                raise ValueError("Cross-origin browser requests are blocked.")
         except Exception:
             route.abort()
             return
@@ -80,23 +89,33 @@ class GeneralBrowserWindow:
     def open_page(self, show_errors=True):
         try:
             target = self.url.get().strip()
-            validate_page_url(target)
+            parsed_target = validate_page_url(target, resolve_host=False)
+            pinned_host = parsed_target.hostname.casefold()
+            pinned_port = parsed_target.port or 443
+            pinned_ip = resolve_public_ipv4(pinned_host, pinned_port)
             from playwright.sync_api import sync_playwright
             if not hasattr(self, "_playwright"):
                 self._playwright = sync_playwright().start()
+            if (self.context is not None and
+                    (self._pinned_host != pinned_host or self._pinned_port != pinned_port or
+                     self._pinned_ip != pinned_ip)):
+                self.close_browser()
             if self.context is None:
                 profile = Path.home() / "AppData" / "Local" / "ShraddhaAI" / "GeneralBrowserProfile"
                 profile.mkdir(parents=True, exist_ok=True)
                 self.context = self._playwright.chromium.launch_persistent_context(
                     user_data_dir=str(profile), channel="msedge", headless=False,
-                    args=["--disable-features=msEdgeSidebarV2"]
+                    args=[
+                        "--disable-features=msEdgeSidebarV2",
+                        f"--host-resolver-rules=MAP {pinned_host} {pinned_ip}, EXCLUDE localhost"
+                    ]
                 )
-                # Validate every navigation/resource request, including redirects,
-                # so a public page cannot redirect the browser into a private LAN.
+                self._pinned_host, self._pinned_port, self._pinned_ip = pinned_host, pinned_port, pinned_ip
+                # Pin Chromium's DNS result and allow only this exact origin.
                 self.context.route("**/*", self._guard_request)
                 self.page = self.context.pages[0] if self.context.pages else self.context.new_page()
             self.page.goto(target, wait_until="domcontentloaded", timeout=45000)
-            validate_page_url(self.page.url)
+            validate_page_url(self.page.url, resolve_host=False)
             self.last_error = ""
             self._show("Opened: " + self.page.url + "\nSign in manually if needed, then choose Read current page.")
             return True
@@ -250,6 +269,7 @@ class GeneralBrowserWindow:
             self.context.close()
             self.context = None
             self.page = None
+        self._pinned_host = self._pinned_port = self._pinned_ip = None
         self._show("Browser session closed.")
 
     def close(self):
