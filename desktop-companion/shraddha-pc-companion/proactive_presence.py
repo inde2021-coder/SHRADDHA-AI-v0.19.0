@@ -121,7 +121,7 @@ class PresenceStore:
                 return PresenceDecision("unknown", False, "invalid_idle_signal")
             if idle_seconds >= away_after_seconds:
                 if not away_since:
-                    db.execute("UPDATE presence SET away_since=? WHERE id=1", (now,))
+                    db.execute("UPDATE presence SET away_since=? WHERE id=1", (last_activity,))
                 return PresenceDecision("away", False, "user_idle")
             # An active input is a return. It resets the local activity clock.
             db.execute("UPDATE presence SET last_activity=?, away_since=0 WHERE id=1", (now,))
