@@ -170,20 +170,24 @@ class BrowserProtocolClient:
 
     def _claim(self, request):
         with closing(self._connect()) as db, db:
-            cursor = db.execute(
-                "INSERT OR IGNORE INTO browser_command_receipts "
-                "(idempotency_key, command_id, outcome, reason, evidence_json) "
-                "VALUES (?, ?, 'ACCEPTED', 'claimed_before_dispatch', '[]')",
-                (request.idempotencyKey, request.commandId),
-            )
-            if cursor.rowcount == 1:
-                return True, None
+            db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 "SELECT command_id, outcome, reason, evidence_json "
                 "FROM browser_command_receipts WHERE idempotency_key = ?",
                 (request.idempotencyKey,),
             ).fetchone()
-        return False, self._decode_receipt(row) if row else None
+            if row is not None:
+                return False, self._decode_receipt(row)
+            count = db.execute("SELECT COUNT(*) FROM browser_command_receipts").fetchone()[0]
+            if count >= 8192:
+                return False, None
+            db.execute(
+                "INSERT INTO browser_command_receipts "
+                "(idempotency_key, command_id, outcome, reason, evidence_json) "
+                "VALUES (?, ?, 'ACCEPTED', 'claimed_before_dispatch', '[]')",
+                (request.idempotencyKey, request.commandId),
+            )
+        return True, None
 
     def _finish(self, request, response):
         evidence = [asdict(item) for item in response.evidence[:MAX_EVIDENCE_ITEMS]]
