@@ -142,7 +142,6 @@ private fun SettingsScreenContent(
     var wellbeingPrimary by remember { mutableStateOf(initialWellbeing.primaryNumber) }
     var wellbeingAlternate by remember { mutableStateOf(initialWellbeing.alternateNumber) }
     var wellbeingCallerDevice by remember { mutableStateOf(initialWellbeing.callerDeviceId) }
-    var wellbeingPhoneAccount by remember { mutableStateOf(initialWellbeing.phoneAccountId) }
     var wellbeingThreshold by remember { mutableStateOf(initialWellbeing.thresholdHours.toString()) }
     var showWellbeingDialog by remember { mutableStateOf(false) }
     var wellbeingError by remember { mutableStateOf<String?>(null) }
@@ -858,7 +857,7 @@ private fun SettingsScreenContent(
                         }
                     )
                     Text(
-                        "Only the selected paired Android phone can place a carrier call. Android may require you to tap the notification before the call starts. AI speech inside a normal SIM call is not enabled.",
+                        "The authorized Android phone opens its system dialer after you tap the notification. You choose the SIM and confirm the call. Carrier charges may apply. AI speech inside a normal SIM call is not enabled.",
                         color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
@@ -937,15 +936,13 @@ private fun SettingsScreenContent(
             title = { Text("SIM wellbeing check-in") },
             text = {
                 Column {
-                    Text("After the selected inactivity period, Shraddha will show a check-in notification. Tapping it starts a normal call from the selected Android phone's SIM. Carrier charges may apply.", color = colors.textSecondary, fontSize = 12.sp)
+                    Text("After the selected inactivity period, Shraddha will show a check-in notification. Tapping it opens the system dialer on this Android phone. You select the SIM and tap Call to confirm. Carrier charges may apply.", color = colors.textSecondary, fontSize = 12.sp)
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(value = wellbeingPrimary, onValueChange = { wellbeingPrimary = it }, label = { Text("Primary destination number") }, singleLine = true)
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(value = wellbeingAlternate, onValueChange = { wellbeingAlternate = it }, label = { Text("Alternate number (optional)") }, singleLine = true)
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(value = wellbeingCallerDevice, onValueChange = { wellbeingCallerDevice = it }, label = { Text("Authorized caller phone device ID") }, singleLine = true)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(value = wellbeingPhoneAccount, onValueChange = { wellbeingPhoneAccount = it.take(200) }, label = { Text("SIM / phone account ID (optional)") }, singleLine = true)
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(value = wellbeingThreshold, onValueChange = { wellbeingThreshold = it.filter(Char::isDigit).take(3) }, label = { Text("Inactive hours (24–720)") }, singleLine = true)
                     if (wellbeingError != null) {
@@ -963,7 +960,6 @@ private fun SettingsScreenContent(
                         primaryNumber = wellbeingPrimary,
                         alternateNumber = wellbeingAlternate,
                         callerDeviceId = caller,
-                        phoneAccountId = wellbeingPhoneAccount,
                         thresholdHours = threshold
                     )
                     if (saved && wellbeingPrimary.isNotBlank()) {
