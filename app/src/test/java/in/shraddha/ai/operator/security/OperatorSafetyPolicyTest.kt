@@ -16,14 +16,14 @@ class OperatorSafetyPolicyTest {
             OperatorSafetyPolicy.assess("TYPE", "UPI PIN", "1234").risk)
         assertEquals(OperatorSafetyPolicy.Risk.BLOCK,
             OperatorSafetyPolicy.assess("TYPE", "CVV", "123").risk)
-        listOf("API key", "Access token", "Bearer token", "Refresh token", "Client secret", "Private key", "Seed phrase", "MFA", "Bank account", "Payment account", "Card number", "Wallet", "खाता संख्या", "यूपीआई", "बैंक", "वॉलेट", "गुप्त कोड").forEach { label ->
-            assertEquals(label, OperatorSafetyPolicy.Risk.BLOCK,
-                OperatorSafetyPolicy.assess("TYPE", label, "example-value").risk)
-        }
+        assertEquals(OperatorSafetyPolicy.Risk.BLOCK,
+            OperatorSafetyPolicy.assess("TYPE", "बँक खाते", "123456").risk)
+        assertEquals(OperatorSafetyPolicy.Risk.BLOCK,
+            OperatorSafetyPolicy.assess("TYPE", "पेमेंट PIN", "1234").risk)
     }
 
     @Test fun requiresConfirmationForExternalSideEffects() {
-        listOf("send", "pay", "transfer", "purchase", "publish").forEach { action ->
+        listOf("send", "pay", "transfer", "purchase", "publish", "पेमेंट", "पैसे पाठवा", "खरेदी").forEach { action ->
             assertEquals(action, OperatorSafetyPolicy.Risk.CONFIRM,
                 OperatorSafetyPolicy.assess(action, "primary action", "").risk)
         }
@@ -62,17 +62,6 @@ class OperatorSafetyPolicyTest {
             OperatorSafetyPolicy.assess("open", "Shipping history", "").risk)
     }
 
-
-    @Test fun blocksGenericCodeFieldLabelsEvenWithoutAValue() {
-        assertEquals(
-            OperatorSafetyPolicy.Risk.BLOCK,
-            OperatorSafetyPolicy.assess("TYPE", "Code", "").risk
-        )
-        assertEquals(
-            OperatorSafetyPolicy.Risk.BLOCK,
-            OperatorSafetyPolicy.assess("TYPE", "Verification Code", "").risk
-        )
-    }
 
     @Test fun blocksAlternateOneTimeCodeLabelsAndSensitivePostconditions() {
         assertEquals("generic Code label", OperatorSafetyPolicy.Risk.BLOCK, OperatorSafetyPolicy.assess("TYPE", "Code", "123456", "Enter one time code").risk)
@@ -113,27 +102,45 @@ class OperatorSafetyPolicyTest {
                 "CLICK_TEXT", "Send", "", "Hello",
                 explicitlyAuthorizedByUser = true, requiredContextText = "Everyone"
             ).risk)
+        assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
+            OperatorSafetyPolicy.assess(
+                "CLICK_TEXT", "Send", "", "Hello",
+                explicitlyAuthorizedByUser = true, requiredContextText = "Alice and Bob"
+            ).risk)
+        assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
+            OperatorSafetyPolicy.assess(
+                "CLICK_TEXT", "Send", "", "Hello",
+                explicitlyAuthorizedByUser = true, requiredContextText = "राधा और मोहन"
+            ).risk)
     }
 
     @Test fun requiresApprovalForPublicShareFollowAndCommentActions() {
-        listOf("share", "follow", "comment", "like", "लाइक").forEach { action ->
+        listOf("share", "follow", "comment").forEach { action ->
             assertEquals(action, OperatorSafetyPolicy.Risk.CONFIRM,
                 OperatorSafetyPolicy.assess("CLICK_TEXT", action, "", "Completed").risk)
         }
     }
 
-    @Test fun oneToOneSendGateRejectsMultipleRecipientsInEnglishHindiAndMarathi() {
-        listOf("Rahul and Sita", "Rahul, Sita", "सर्वांना", "राम और सीता", "सर्वांना टीम").forEach { recipient ->
-            assertEquals(recipient, OperatorSafetyPolicy.Risk.CONFIRM,
-                OperatorSafetyPolicy.assess(
-                    "CLICK_TEXT", "Send", "", "Hello",
-                    explicitlyAuthorizedByUser = true, requiredContextText = recipient
-                ).risk)
+
+    @Test fun blocksUniversalSecretLabelsAddedByCommandJournal() {
+        listOf("API key", "Access token", "Bearer token", "Refresh token", "Client secret", "Private key", "Seed phrase", "MFA", "Bank account", "Payment account", "Card number", "Wallet", "खाता संख्या", "यूपीआई", "बैंक", "वॉलेट", "गुप्त कोड").forEach { label ->
+            assertEquals(label, OperatorSafetyPolicy.Risk.BLOCK,
+                OperatorSafetyPolicy.assess("TYPE", label, "example-value").risk)
         }
     }
-
-    @Test fun retainsMarathiExternalSideEffectGates() {
-        listOf("पाठवा", "पुष्टी करा", "भरणा", "खरेदी", "सामायिक करा").forEach { action ->
+    @Test fun blocksGenericCodeFieldLabelsEvenWithoutAValue() {
+        assertEquals(OperatorSafetyPolicy.Risk.BLOCK, OperatorSafetyPolicy.assess("TYPE", "Code", "").risk)
+        assertEquals(OperatorSafetyPolicy.Risk.BLOCK, OperatorSafetyPolicy.assess("TYPE", "Verification Code", "").risk)
+    }
+    @Test fun rejectsMultipleRecipientsAcrossEnglishHindiAndMarathi() {
+        listOf("Rahul and Sita", "Rahul, Sita", "सर्वांना", "राम और सीता", "सर्वांना टीम").forEach { recipient ->
+            assertEquals(recipient, OperatorSafetyPolicy.Risk.CONFIRM,
+                OperatorSafetyPolicy.assess("CLICK_TEXT", "Send", "", "Hello",
+                    explicitlyAuthorizedByUser = true, requiredContextText = recipient).risk)
+        }
+    }
+    @Test fun keepsLikeAndMarathiShareActionsBehindConfirmation() {
+        listOf("like", "लाइक", "पाठवा", "पुष्टी करा", "भरणा", "खरेदी", "सामायिक करा").forEach { action ->
             assertEquals(action, OperatorSafetyPolicy.Risk.CONFIRM,
                 OperatorSafetyPolicy.assess("CLICK_TEXT", action, "", "Done").risk)
         }
