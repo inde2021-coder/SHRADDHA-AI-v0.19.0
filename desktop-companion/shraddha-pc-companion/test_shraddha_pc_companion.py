@@ -49,6 +49,61 @@ class RemoteInputWindowSafetyTests(unittest.TestCase):
 
 
 class DeviceE2ECryptoTests(unittest.TestCase):
+
+    def test_shared_v1_remote_command_roundtrips_through_e2e_decrypt(self):
+        import base64, json
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from shraddha_pc_companion import decrypt_e2e_message, e2e_associated_data
+        from pc_companion.universal_command_endpoint import legacy_pc_action_to_request
+
+        key = b"q" * 32
+        action_id = "0123456789abcdef0123456789abcdef"
+        request = legacy_pc_action_to_request(
+            action_id, {"kind": "click_text", "text": "Open"}, target="windows.desktop"
+        )
+        nonce = b"r" * 12
+        aad = e2e_associated_data("session-1", "android-1", "windows-1", "remote_action", action_id)
+        ciphertext = AESGCM(key).encrypt(nonce, json.dumps(request, separators=(",", ":")).encode(), aad)
+        envelope = {
+            "fromDeviceId": "android-1", "messageKind": "remote_action",
+            "actionId": action_id, "actionKind": "click_text",
+            "nonce": base64.b64encode(nonce).decode(),
+            "ciphertext": base64.b64encode(ciphertext).decode(),
+        }
+        decoded = decrypt_e2e_message(
+            envelope, {"android-1": {"key": key, "local_confirmed": True, "remote_confirmed": True}},
+            "session-1", "windows-1"
+        )
+        self.assertEqual(decoded["action"], {"kind": "click_text", "text": "Open"})
+        self.assertEqual(decoded["universalCommandRequest"], request)
+
+    def test_shared_v1_remote_result_is_validated_after_e2e_decrypt(self):
+        import base64, json
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from shraddha_pc_companion import decrypt_e2e_message, e2e_associated_data
+        from pc_companion.universal_command_protocol import CommandResponse
+
+        key = b"s" * 32
+        action_id = "0123456789abcdef0123456789abcdef"
+        response = CommandResponse(
+            action_id, "EXECUTED_UNVERIFIED", "postcondition_not_verified", ()
+        ).to_wire()
+        payload = {"ok": False, "result": "UI action dispatched", "action_kind": "click_text", **response}
+        nonce = b"t" * 12
+        aad = e2e_associated_data("session-1", "windows-1", "android-1", "remote_action_result", action_id)
+        ciphertext = AESGCM(key).encrypt(nonce, json.dumps(payload, separators=(",", ":")).encode(), aad)
+        envelope = {
+            "fromDeviceId": "windows-1", "messageKind": "remote_action_result",
+            "actionId": action_id, "actionKind": "click_text",
+            "nonce": base64.b64encode(nonce).decode(),
+            "ciphertext": base64.b64encode(ciphertext).decode(),
+        }
+        decoded = decrypt_e2e_message(
+            envelope, {"windows-1": {"key": key, "local_confirmed": True, "remote_confirmed": True}},
+            "session-1", "android-1"
+        )
+        self.assertEqual(decoded["universalCommandResponse"]["outcome"], "EXECUTED_UNVERIFIED")
+
     def test_live_relay_transport_matches_android_kdf_and_aad(self):
         import base64
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
