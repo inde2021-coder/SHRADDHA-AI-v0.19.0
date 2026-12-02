@@ -301,7 +301,7 @@ object DeviceLinkManager {
                                     while (keys.hasNext()) {
                                         val key = keys.next()
                                         val value = actionPayload.opt(key)
-                                        actionFields[key] = if (value == JSONObject.NULL) null else value
+                                        actionFields[key] = policyValue(value)
                                     }
                                     val validAction = RemoteActionRequestPolicy.isValid(actionFields)
                                     val replayContext = appContext
@@ -952,6 +952,21 @@ object DeviceLinkManager {
     fun sendSignal(targetDeviceId: String, signal: JSONObject): Boolean = socket?.send(JSONObject().put("type", "signal").put("targetDeviceId", targetDeviceId).put("signal", signal).toString()) == true
     fun requestRemoteControl(targetDeviceId: String, minutes: Int = 5): Boolean = socket?.send(JSONObject().put("type", "control_request").put("targetDeviceId", targetDeviceId).put("minutes", minutes.coerceIn(1, 5)).toString()) == true
     fun respondRemoteControl(requesterDeviceId: String, approved: Boolean, minutes: Int = 5): Boolean = socket?.send(JSONObject().put("type", "control_response").put("requesterDeviceId", requesterDeviceId).put("approved", approved).put("minutes", minutes.coerceIn(1, 5)).toString()) == true
+    private fun policyValue(value: Any?): Any? = when (value) {
+        JSONObject.NULL -> null
+        is JSONArray -> (0 until value.length()).map { policyValue(value.opt(it)) }
+        is JSONObject -> {
+            val mapped = linkedMapOf<String, Any?>()
+            val keys = value.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                mapped[key] = policyValue(value.opt(key))
+            }
+            mapped
+        }
+        else -> value
+    }
+
     fun sendAction(targetDeviceId: String, action: JSONObject): Boolean {
         val actionId = java.util.UUID.randomUUID().toString().replace("-", "")
         return sendActionWithId(targetDeviceId, actionId, action)
