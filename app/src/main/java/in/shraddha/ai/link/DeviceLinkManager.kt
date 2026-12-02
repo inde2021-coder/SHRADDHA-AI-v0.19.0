@@ -1,6 +1,7 @@
 package `in`.shraddha.ai.link
 
 import `in`.shraddha.ai.operator.UniversalCommandProtocol
+import `in`.shraddha.ai.future.WellbeingCheckInPolicy
 
 import android.content.Context
 import android.util.Base64
@@ -112,6 +113,7 @@ object DeviceLinkManager {
     @Volatile var onPeerMessage: ((JSONObject) -> Unit)? = null
     @Volatile var onPresenceActivity: ((String, Long) -> Unit)? = null
     @Volatile var onProactiveConversation: ((String, String) -> Unit)? = null
+    @Volatile var onWellbeingSettingsProposal: ((String, JSONObject) -> Unit)? = null
     @Volatile var onFileTransferMessage: ((JSONObject) -> Unit)? = null
     @Volatile var onRemoteActionResult: ((String, String, String) -> Unit)? = null
     @Volatile var onRemoteActionEvidenceResultWithId: ((String, String, String, Boolean, String, RemoteActionEvidenceContract.Evidence?) -> Unit)? = null
@@ -259,7 +261,7 @@ object DeviceLinkManager {
                                 "file_transfer_chunk" -> "$transferId:$index"
                                 "clipboard_payload" -> msg.optString("requestId")
                                 "data_share_payload" -> msg.optString("requestId") + "|" + msg.optString("category")
-                                "task_handoff", "task_handoff_response", "presence_activity", "proactive_return", "translation_request", "translation_response" -> msg.optString("requestId")
+                                "task_handoff", "task_handoff_response", "presence_activity", "proactive_return", "wellbeing_settings_proposal", "translation_request", "translation_response" -> msg.optString("requestId")
                                 else -> ""
                             }
                             val aad = "$sessionId|$peerId|$deviceId|$kind|$correlation".toByteArray(Charsets.UTF_8)
@@ -289,6 +291,25 @@ object DeviceLinkManager {
                                         createdAt <= System.currentTimeMillis() + 60_000L &&
                                         System.currentTimeMillis() - createdAt <= 120_000L) {
                                         onProactiveConversation?.invoke(peerId, prompt)
+                                    }
+                                }
+                                "wellbeing_settings_proposal" -> {
+                                    val createdAt = payload.optLong("createdAt", 0L)
+                                    val fresh = createdAt > 0L &&
+                                        createdAt <= System.currentTimeMillis() + 60_000L &&
+                                        System.currentTimeMillis() - createdAt <= 120_000L
+                                    val primary = payload.optString("primaryNumber")
+                                    val alternate = payload.optString("alternateNumber")
+                                    val threshold = payload.optInt("thresholdHours", -1)
+                                    val quietStart = payload.optInt("quietStartMinutes", -1)
+                                    val quietEnd = payload.optInt("quietEndMinutes", -1)
+                                    if (fresh &&
+                                        WellbeingCheckInPolicy.validPhoneNumber(primary) &&
+                                        (alternate.isBlank() || WellbeingCheckInPolicy.validPhoneNumber(alternate)) &&
+                                        threshold in 24..720 && quietStart in 0..1439 && quietEnd in 0..1439) {
+                                        onWellbeingSettingsProposal?.invoke(peerId, payload)
+                                    } else {
+                                        onStatus?.invoke("Invalid or expired wellbeing settings proposal blocked.")
                                     }
                                 }
                                 "remote_action" -> {
@@ -985,6 +1006,31 @@ object DeviceLinkManager {
         }
     }
 
+    /** Send a proposal only; the receiving phone must approve it locally. */
+    fun sendWellbeingSettingsProposal(
+        targetDeviceId: String,
+        primaryNumber: String,
+        alternateNumber: String,
+        thresholdHours: Int,
+        quietStartMinutes: Int,
+        quietEndMinutes: Int
+    ): Boolean {
+        if (targetDeviceId.isBlank() ||
+            !WellbeingCheckInPolicy.validPhoneNumber(primaryNumber) ||
+            (alternateNumber.isNotBlank() && !WellbeingCheckInPolicy.validPhoneNumber(alternateNumber)) ||
+            thresholdHours !in 24..720 || quietStartMinutes !in 0..1439 || quietEndMinutes !in 0..1439 ||
+            !isE2ETrusted(targetDeviceId)) return false
+        val requestId = UUID.randomUUID().toString().replace("-", "")
+        val payload = JSONObject()
+            .put("createdAt", System.currentTimeMillis())
+            .put("primaryNumber", primaryNumber.trim())
+            .put("alternateNumber", alternateNumber.trim())
+            .put("thresholdHours", thresholdHours)
+            .put("quietStartMinutes", quietStartMinutes)
+            .put("quietEndMinutes", quietEndMinutes)
+        return sendEncryptedPeerMessage(targetDeviceId, "wellbeing_settings_proposal", payload, requestId)
+    }
+
     fun sendSignal(targetDeviceId: String, signal: JSONObject): Boolean = socket?.send(JSONObject().put("type", "signal").put("targetDeviceId", targetDeviceId).put("signal", signal).toString()) == true
     fun requestRemoteControl(targetDeviceId: String, minutes: Int = 5): Boolean = socket?.send(JSONObject().put("type", "control_request").put("targetDeviceId", targetDeviceId).put("minutes", minutes.coerceIn(1, 5)).toString()) == true
     fun respondRemoteControl(requesterDeviceId: String, approved: Boolean, minutes: Int = 5): Boolean = socket?.send(JSONObject().put("type", "control_response").put("requesterDeviceId", requesterDeviceId).put("approved", approved).put("minutes", minutes.coerceIn(1, 5)).toString()) == true
@@ -1133,7 +1179,7 @@ object DeviceLinkManager {
         val message = JSONObject().put("type", "e2e_message").put("targetDeviceId", targetDeviceId)
             .put("messageKind", kind).put("nonce", sealed.nonce).put("ciphertext", sealed.ciphertext)
         if (kind == "file_transfer_chunk") message.put("transferId", correlationId).put("index", index)
-        if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response" || kind == "presence_activity" || kind == "proactive_return" || kind == "translation_request" || kind == "translation_response") message.put("requestId", correlationId)
+        if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response" || kind == "presence_activity" || kind == "proactive_return" || kind == "wellbeing_settings_proposal" || kind == "translation_request" || kind == "translation_response") message.put("requestId", correlationId)
         if (kind == "data_share_payload") message.put("requestId", correlationId).put("category", category.orEmpty())
         if (kind == "remote_action" || kind == "remote_action_result") message.put("actionId", correlationId).put("actionKind", actionKind.ifBlank { payload.optString("kind", "unknown") })
         return socket?.send(message.toString()) == true
