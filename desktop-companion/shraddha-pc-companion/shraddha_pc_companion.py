@@ -27,7 +27,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 from pc_companion.universal_command_endpoint import UniversalCommandEndpoint
-from pc_companion.universal_command_protocol import CommandRequest, CommandResponse
+from pc_companion.universal_command_protocol import CommandEvidence, CommandRequest, CommandResponse
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 
@@ -209,6 +209,53 @@ def is_sensitive_window(title: str) -> bool:
 def active_window_allows_remote_input(title: str) -> bool:
     """Fail closed when remote input has no known active window or a sensitive one."""
     return isinstance(title, str) and bool(title.strip()) and not is_sensitive_window(title)
+
+
+def verify_windows_command_postcondition(request, active_window_title: str = "", observed_at_epoch_ms=None):
+    """Verify only a fresh, recognizable foreground app-open state; never infer UI mutations."""
+    if getattr(request, "action", None) != "OPEN":
+        return ()
+    try:
+        action = json.loads(request.payload)
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return ()
+    if not isinstance(action, dict) or action.get("kind") != "open_app":
+        return ()
+    app_name = str(action.get("name", action.get("appName", ""))).strip().casefold()
+    title = active_window_title.strip().casefold() if isinstance(active_window_title, str) else ""
+    title_markers = {
+        "notepad": ("notepad",),
+        "calculator": ("calculator",),
+        "paint": ("paint",),
+        "task manager": ("task manager",),
+        "edge": ("microsoft edge",),
+        "chrome": ("google chrome",),
+        "powershell": ("powershell",),
+        "terminal": ("windows terminal",),
+        "settings": ("settings",),
+    }
+    markers = title_markers.get(app_name)
+    if not markers or not title or not any(marker in title for marker in markers):
+        return ()
+    timestamp = int(observed_at_epoch_ms if observed_at_epoch_ms is not None else time.time() * 1000)
+    evidence = CommandEvidence(
+        source="windows.active_window",
+        observedAtEpochMs=timestamp,
+        packageOrOrigin="windows.app:" + app_name[:64],
+        postcondition="requested application is the active foreground window",
+        matched=True,
+    )
+    return (evidence,) if evidence.valid() else ()
+
+
+def capture_active_window_title() -> str:
+    """Read only the active window title; unknown capture state is an empty result."""
+    try:
+        import pygetwindow
+        active = pygetwindow.getActiveWindow()
+        return active.title if active and isinstance(active.title, str) else ""
+    except Exception:
+        return ""
 
 
 def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = False, file_root: str = "", offline_model=None) -> bool:
@@ -1945,8 +1992,11 @@ async def run_once(args) -> None:
                                 "no_match", "ambiguous", "permission_denied", "not_executed"
                             ))
                             return not failed
+                        async def verify_shared(_request):
+                            title = await asyncio.to_thread(capture_active_window_title)
+                            return verify_windows_command_postcondition(_request, title)
                         protocol_response = await command_endpoint.handle_async(
-                            shared_request, dispatch_shared, lambda _request: None,
+                            shared_request, dispatch_shared, verify_shared,
                             user_confirmed=bool(locally_confirmed)
                         )
                         result = result_holder.get(
