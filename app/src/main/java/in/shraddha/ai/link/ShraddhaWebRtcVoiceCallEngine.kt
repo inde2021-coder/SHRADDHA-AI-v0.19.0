@@ -204,6 +204,11 @@ class ShraddhaWebRtcVoiceCallEngine(
 
     @Synchronized
     fun dispose() {
+        val peer = activePeerId
+        val call = activeCallId
+        if (peer != null && call != null) {
+            DeviceLinkManager.sendVoiceCallSignal(peer, "voice_call_end", call)
+        }
         if (!closed.compareAndSet(false, true)) return
         resetSession()
         runCatching { peerConnectionFactory?.dispose() }
