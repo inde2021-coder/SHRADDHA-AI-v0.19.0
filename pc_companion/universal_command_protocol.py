@@ -220,6 +220,23 @@ def browser_social_postcondition(action, before, after):
     return None
 
 
+def browser_social_evidence(action, before, after):
+    """Build protocol evidence only after the provider-specific social policy matches."""
+    postcondition = browser_social_postcondition(action, before, after)
+    if postcondition is None:
+        return None
+    target = after.get("target_id")
+    observed_at = after.get("observed_at_ms")
+    evidence = CommandEvidence(
+        source="browser.dom_snapshot",
+        observedAtEpochMs=observed_at,
+        packageOrOrigin=target,
+        postcondition=postcondition,
+        matched=True,
+    )
+    return evidence if evidence.valid() else None
+
+
 class BrowserProtocolClient:
     """Browser-side protocol adapter with durable, content-free replay receipts.
 
