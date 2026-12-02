@@ -58,7 +58,10 @@ class WellbeingCheckInStore(context: Context) {
             .putInt("threshold_hours", thresholdHours)
             .putInt("quiet_start", quietStartMinutes)
             .putInt("quiet_end", quietEndMinutes)
-            .apply().let { true }
+            .apply()
+        if (enabled) WellbeingCheckInScheduler.schedule(context.applicationContext)
+        else WellbeingCheckInScheduler.cancel(context.applicationContext)
+        return true
     }
 
     fun recordActivity(observedAt: Long = System.currentTimeMillis()) {
