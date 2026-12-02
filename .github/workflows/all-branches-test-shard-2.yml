@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -27,10 +30,13 @@ jobs:
             const all = await github.paginate(github.rest.repos.listBranches, {
               owner: context.repo.owner, repo: context.repo.repo, per_page: 100
             });
-            const names = [...new Set(['main', ...all.map(branch => branch.name)])].sort();
+            const isPullRequest = context.eventName === 'pull_request';
+            const names = isPullRequest
+              ? [...new Set(['main', context.payload.pull_request.head.ref])].sort()
+              : [...new Set(['main', ...all.map(branch => branch.name)])].sort();
             const branches = names.filter((_, index) => index % 2 === 1);
             core.setOutput('branches', JSON.stringify(branches));
-            core.info(`Discovered ${names.length} repository branches; testing odd-index shard (${branches.length} branches).`);
+            core.info(`Discovered ${names.length} branches for ${isPullRequest ? 'pull-request validation' : 'full repository audit'}; testing odd-index shard (${branches.length} branches).`);
 
   test:
     needs: discover
@@ -80,14 +86,36 @@ jobs:
           npm run check --if-present
           npm test --if-present
 
+      - name: Firebase rules tests
+        if: hashFiles('firebase/rules-tests/package.json') != ''
+        working-directory: firebase/rules-tests
+        run: |
+          npm install --no-audit --no-fund
+          npx firebase emulators:exec --config ../../firebase.json --only firestore,storage,database "npm test"
+
+  windows-python:
+    needs: discover
+    name: Windows Python tests ${{ matrix.branch }}
+    runs-on: windows-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        branch: ${{ fromJson(needs.discover.outputs.branches) }}
+    steps:
+      - name: Checkout branch under test
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ matrix.branch }}
+          fetch-depth: 1
+
       - name: Set up Python
-        if: hashFiles('pc_companion/tests') != '' || hashFiles('desktop-companion/shraddha-pc-companion') != ''
         uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
-      - name: Install Python test dependencies
-        if: hashFiles('pc_companion/tests') != ''
+      - name: Install common Python test dependencies
         run: >-
           python -m pip install
           'cryptography>=44.0.0,<47.0.0'
@@ -96,20 +124,24 @@ jobs:
           'python-pptx>=1.0.2,<2'
           'pypdf>=5.1.0,<6'
 
-      - name: Python companion tests
-        if: hashFiles('pc_companion/tests') != '' || hashFiles('desktop-companion/shraddha-pc-companion') != ''
-        run: |
-          python -m pip install --disable-pip-version-check 'cryptography>=44,<47'
-          if [ -d pc_companion/tests ]; then
-            python -m unittest discover -s pc_companion/tests -p 'test_*.py' -v
-          fi
-          if [ -d desktop-companion/shraddha-pc-companion ]; then
-            python -m unittest discover -s desktop-companion/shraddha-pc-companion -p 'test_*.py' -v
-          fi
+      - name: Install Windows PC companion dependencies
+        if: hashFiles('pc_companion/requirements.txt') != ''
+        run: python -m pip install -r pc_companion/requirements.txt
 
-      - name: Firebase rules tests
-        if: hashFiles('firebase/rules-tests/package.json') != ''
-        working-directory: firebase/rules-tests
+      - name: Install desktop companion dependencies
+        if: hashFiles('desktop-companion/shraddha-pc-companion/requirements-all.txt') != ''
+        run: python -m pip install -r desktop-companion/shraddha-pc-companion/requirements-all.txt
+
+      - name: Windows companion tests
+        if: hashFiles('pc_companion/tests/**/*.py') != '' || hashFiles('desktop-companion/shraddha-pc-companion/**/*.py') != ''
+        shell: pwsh
         run: |
-          npm install --no-audit --no-fund
-          npx firebase emulators:exec --config ../../firebase.json --only firestore,storage,database "npm test"
+          $env:PYTHONPATH = "."
+          if (Test-Path "pc_companion/tests") {
+            python -m unittest discover -s pc_companion/tests -p "test_*.py" -v
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          if (Test-Path "desktop-companion/shraddha-pc-companion") {
+            python -m unittest discover -s desktop-companion/shraddha-pc-companion -p "test_*.py" -v
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
