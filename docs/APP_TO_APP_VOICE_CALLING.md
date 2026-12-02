@@ -58,4 +58,10 @@ The feature must not depend on Twilio, Exotel, Plivo, Vonage, SIP/cloud telephon
 
 ## Current status
 
-**Specification only — not implemented.** PR #385 currently does not provide app-to-app voice calling or AI voice calling. The existing encrypted pairing channel is a foundation, not a completed calling feature. Do not mark this requirement complete until Phases A and B pass CI and physical two-phone tests. Phase C is a separate optional capability.
+**Phase A transport foundation — partially implemented; no user-facing calls yet.**
+
+- Added a bounded server-side allowlist for the eight encrypted call-signaling message kinds.
+- Added per-session call authorization: paired participants only, 45-second invite expiry, callee-only accept/reject/busy, one offer/answer exchange, ICE candidate cap, one active call per participant, and terminal end handling.
+- Added Android DeviceLinkManager methods to send and receive the encrypted signaling envelopes after mutual peer verification.
+
+Still missing: call UI and notification actions, incoming-call FCM wake-up/routing, call-state persistence/recovery, WebRTC audio media, STUN/TURN configuration, foreground microphone service lifecycle, and AI voice participant mode. The new callback is not yet connected to a call screen. Therefore **this is not yet a usable voice-calling feature**. Do not mark Phase A complete until UI, push behavior, relay tests and physical invite/accept/reject tests pass. Do not mark voice calling complete until Phase B passes physical two-phone audio/network tests. Phase C is separate and optional.
