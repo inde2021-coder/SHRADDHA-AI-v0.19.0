@@ -7,6 +7,7 @@ reported as success: a VERIFIED response requires fresh matched evidence.
 from __future__ import annotations
 
 from dataclasses import dataclass, asdict
+from contextlib import closing
 from pathlib import Path
 import json
 import os
@@ -141,7 +142,7 @@ class BrowserProtocolClient:
             journal_path = folder / "browser_command_journal.sqlite3"
         self.journal_path = str(journal_path)
         Path(self.journal_path).parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as db:
+        with closing(self._connect()) as db, db:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS browser_command_receipts (
                     idempotency_key TEXT PRIMARY KEY,
