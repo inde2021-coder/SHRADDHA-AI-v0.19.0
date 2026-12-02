@@ -173,19 +173,42 @@ def browser_click_postcondition(role, before_url, after_url, before_pressed=None
 
 
 def browser_social_postcondition(action, before, after):
-    """Verify a social mutation from same-target, fresh before/after browser state.
+    """Verify a social mutation on one unique target at an approved provider origin.
 
-    Snapshots are structured DOM/accessibility observations supplied by a browser
-    adapter. A click acknowledgement or generic success toast is never sufficient.
+    Snapshots must be fresh, same-target observations from Facebook or Instagram.
+    Generic click acknowledgements and success toasts are never sufficient.
     """
     if action not in {"LIKE", "FOLLOW", "COMMENT", "SHARE"}:
         return None
     if not isinstance(before, dict) or not isinstance(after, dict):
         return None
+
     target_before = before.get("target_id")
     target_after = after.get("target_id")
+    origin_before = before.get("provider_origin")
+    origin_after = after.get("provider_origin")
     if not isinstance(target_before, str) or not target_before.strip() or target_after != target_before:
         return None
+    if before.get("unique_context") is not True or after.get("unique_context") is not True:
+        return None
+    if not isinstance(origin_before, str) or origin_after != origin_before:
+        return None
+    try:
+        parsed_origin = urlsplit(origin_before)
+        host = (parsed_origin.hostname or "").casefold()
+        if parsed_origin.scheme != "https" or parsed_origin.path not in {"", "/"} or parsed_origin.query or parsed_origin.fragment:
+            return None
+        if host in {"facebook.com", "www.facebook.com", "m.facebook.com"}:
+            provider_prefix = "facebook:"
+        elif host in {"instagram.com", "www.instagram.com"}:
+            provider_prefix = "instagram:"
+        else:
+            return None
+    except (TypeError, ValueError):
+        return None
+    if not target_before.startswith(provider_prefix):
+        return None
+
     before_at = before.get("observed_at_ms")
     after_at = after.get("observed_at_ms")
     if (not isinstance(before_at, int) or isinstance(before_at, bool) or
