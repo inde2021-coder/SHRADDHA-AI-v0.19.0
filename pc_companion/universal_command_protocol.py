@@ -56,7 +56,7 @@ class CommandRequest:
         return request
 
     def validate(self):
-        if self.protocolVersion != PROTOCOL_VERSION:
+        if type(self.protocolVersion) is not int or self.protocolVersion != PROTOCOL_VERSION:
             raise ValueError("unsupported_protocol_version")
         if not isinstance(self.commandId, str) or not _ID.fullmatch(self.commandId):
             raise ValueError("invalid_command_id")
@@ -64,7 +64,7 @@ class CommandRequest:
             raise ValueError("invalid_idempotency_key")
         if not isinstance(self.target, str) or not self.target.strip() or len(self.target) > 256:
             raise ValueError("invalid_target")
-        if self.action not in ACTIONS:
+        if not isinstance(self.action, str) or self.action not in ACTIONS:
             raise ValueError("unsupported_action")
         if not isinstance(self.payload, str) or len(self.payload) > 4000:
             raise ValueError("invalid_payload")
