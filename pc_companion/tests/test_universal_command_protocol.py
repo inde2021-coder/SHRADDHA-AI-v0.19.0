@@ -136,6 +136,25 @@ class UniversalCommandProtocolTests(unittest.TestCase):
         self.assertEqual(second.outcome, "VERIFIED")
         self.assertEqual(calls, ["dispatch"])
 
+    def test_idempotency_key_cannot_be_reused_for_a_different_command_id(self):
+        client = self.client()
+        first = client.execute(
+            self.request(),
+            lambda req: True,
+            lambda req: self.evidence(),
+            user_confirmed=True,
+        )
+        changed = self.request(commandId="different_command_0002")
+        second = client.execute(
+            changed,
+            lambda req: self.fail("must not dispatch"),
+            lambda req: self.evidence(),
+            user_confirmed=True,
+        )
+        self.assertEqual(first.outcome, "VERIFIED")
+        self.assertEqual(second.outcome, "REJECTED")
+        self.assertEqual(second.reason, "idempotency_key_command_id_mismatch")
+
     def test_duplicate_verified_idempotency_key_returns_prior_result(self):
         client = BrowserProtocolClient()
         calls = []
