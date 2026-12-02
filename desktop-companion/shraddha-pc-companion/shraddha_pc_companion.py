@@ -10,13 +10,13 @@ import argparse
 import asyncio
 import json
 import re
+import sqlite3
+from contextlib import closing
 import io
 import os
 import sys
 import time
 import subprocess
-import sqlite3
-from contextlib import closing
 import webbrowser
 import html
 from pathlib import Path
@@ -24,7 +24,7 @@ import urllib.request
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 
-SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure", re.I)
+SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure|पासवर्ड|ओटीपी|पिन|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|लॉग.?इन|साइन.?इन", re.I)
 SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "file_list", "file_read", "file_search", "file_write", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search"}
 
 
@@ -262,636 +262,6 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
         amount = action.get("amount", -3)
         return isinstance(amount, (int, float)) and not isinstance(amount, bool) and -10 <= amount <= 10 and amount != 0
     return kind in {"back", "home", "ocr", "offline_chat", "key_press"}
-
-
-def resolve_unique_text_target(candidates: list[dict], label: str) -> dict | None:
-    """Resolve one exact, visible UIA label; ambiguity always fails closed."""
-    wanted = " ".join(label.casefold().split())
-    if not wanted:
-        return None
-    matches = []
-    allowed = {"Button", "Hyperlink", "TabItem", "MenuItem", "CheckBox", "RadioButton"}
-    for item in candidates:
-        name = " ".join(str(item.get("name", "")).casefold().split())
-        if item.get("control_type") in allowed and item.get("visible") is True and name == wanted:
-            matches.append(item)
-    return matches[0] if len(matches) == 1 else None
-
-
-def safe_relative_path(root: str, relative: str):
-    """Resolve only a relative path below the approved root; reject traversal and symlink components."""
-    from pathlib import Path
-    base = Path(root).expanduser().resolve()
-    raw = Path(relative or ".")
-    if raw.is_absolute() or any(part == ".." for part in raw.parts) or ".shraddha-backups" in raw.parts:
-        raise ValueError("Only relative paths inside the approved file root are allowed")
-    candidate = base
-    for part in raw.parts:
-        if part in {"", "."}:
-            continue
-        candidate = candidate / part
-        if candidate.is_symlink():
-            raise ValueError("Symlinks are not allowed in the approved file workspace")
-    resolved = candidate.resolve()
-    if resolved != base and base not in resolved.parents:
-        raise ValueError("Path escapes the approved file root")
-    return base, resolved
-
-
-def list_safe_files(root: str, relative: str = "") -> list[dict]:
-    _, folder = safe_relative_path(root, relative or ".")
-    if not folder.exists() or not folder.is_dir():
-        raise ValueError("Folder does not exist")
-    results = []
-    for item in sorted(folder.iterdir(), key=lambda p: p.name.casefold())[:100]:
-        if item.is_symlink() or item.name == ".shraddha-backups":
-            continue
-        results.append({"name": item.name[:180], "type": "folder" if item.is_dir() else "file",
-                        "size": item.stat().st_size if item.is_file() else 0})
-    return results
-
-
-def read_safe_text_file(root: str, relative: str) -> str:
-    _, candidate = safe_relative_path(root, relative)
-    if not candidate.is_file():
-        raise ValueError("Only regular files can be read")
-    if candidate.suffix.lower() not in {".txt", ".md", ".csv", ".json", ".log", ".py", ".js", ".kt", ".html", ".css", ".xml", ".yaml", ".yml"}:
-        raise ValueError("File type is not allowed for text preview")
-    if candidate.stat().st_size > 256_000:
-        raise ValueError("File exceeds 256 KB preview limit")
-    return candidate.read_text(encoding="utf-8", errors="replace")[:256_000]
-
-
-def write_safe_text_file(root: str, relative: str, content: str, overwrite: bool = False) -> dict:
-    """Atomically create/update one approved text file; updates always keep a local backup."""
-    import hashlib
-    import os
-    import shutil
-    import tempfile
-    from pathlib import Path
-
-    if not isinstance(content, str) or len(content) > 256_000:
-        raise ValueError("Text/code content must be at most 256 KB")
-    base, candidate = safe_relative_path(root, relative)
-    allowed = {".txt", ".md", ".csv", ".json", ".log", ".py", ".js", ".kt", ".html", ".css", ".xml", ".yaml", ".yml"}
-    if candidate == base or candidate.suffix.lower() not in allowed:
-        raise ValueError("Only named text/code files with an approved extension can be written")
-    if not candidate.parent.exists() or not candidate.parent.is_dir():
-        raise ValueError("Parent folder must already exist inside the approved root")
-    if candidate.exists() and not overwrite:
-        raise FileExistsError("File already exists; explicit overwrite approval is required")
-    if candidate.exists() and not candidate.is_file():
-        raise ValueError("Only regular files can be replaced")
-    if candidate.exists() and candidate.stat().st_size > 256_000:
-        raise ValueError("Existing file exceeds the 256 KB safe-edit limit")
-
-    backup_relative = ""
-    if candidate.exists():
-        backup_dir = base / ".shraddha-backups"
-        if backup_dir.is_symlink():
-            raise ValueError("Backup directory cannot be a symlink")
-        backup_dir.mkdir(exist_ok=True)
-        relative_key = candidate.relative_to(base).as_posix().encode("utf-8")
-        stamp = time.strftime("%Y%m%d_%H%M%S")
-        backup_name = hashlib.sha256(relative_key).hexdigest()[:16] + "_" + stamp + candidate.suffix + ".bak"
-        backup_path = backup_dir / backup_name
-        if backup_path.exists():
-            backup_path = backup_dir / (hashlib.sha256(relative_key).hexdigest()[:16] + "_" + str(time.time_ns()) + candidate.suffix + ".bak")
-        shutil.copy2(candidate, backup_path)
-        backup_relative = backup_path.relative_to(base).as_posix()
-
-    temp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="", delete=False,
-                                         dir=str(candidate.parent), prefix=".shraddha-", suffix=".tmp") as handle:
-            temp_path = Path(handle.name)
-            handle.write(content)
-            handle.flush()
-            os.fsync(handle.fileno())
-        if candidate.exists() and not overwrite:
-            raise FileExistsError("File appeared during write; refusing to overwrite")
-        os.replace(temp_path, candidate)
-        temp_path = None
-    finally:
-        if temp_path is not None:
-            try:
-                temp_path.unlink(missing_ok=True)
-            except OSError:
-                pass
-    return {"path": candidate.relative_to(base).as_posix(), "bytes": candidate.stat().st_size,
-            "backup": backup_relative, "status": "file_written"}
-
-
-def select_ocr_languages(available: list[str]) -> tuple[list[str], list[str]]:
-    """Choose installed English/Hindi Tesseract packs and report missing languages."""
-    installed = {str(item).strip().casefold() for item in available if isinstance(item, str)}
-    requested = ["eng", "hin"]
-    selected = [language for language in requested if language in installed]
-    missing = [language for language in requested if language not in installed]
-    return selected, missing
-
-
-def redact_ocr_text(raw: str) -> str:
-    """Redact likely credentials and long identifiers before OCR leaves the PC."""
-    if not isinstance(raw, str):
-        return ""
-    sensitive = re.compile(
-        r"(?i)password|passcode|one[ -]?time|otp|pin|cvv|security code|verification code|"
-        r"account number|card number|expiry|expiration|पासवर्ड|ओटीपी|पिन|गुप्त कोड|"
-        r"सत्यापन कोड|खाता संख्या|कार्ड नंबर|यूपीआई"
-    )
-    long_number = re.compile(r"(?<!\d)(?:\d[ -]?){4,}(?!\d)")
-    output = []
-    hide_next = 0
-    for line in raw[:24000].splitlines()[:200]:
-        value = line.strip()[:500]
-        if not value:
-            continue
-        if sensitive.search(value):
-            output.append("[संवेदनशील OCR पंक्ति छिपाई गई]")
-            hide_next = 1
-            continue
-        if hide_next:
-            output.append("[संवेदनशील जानकारी छिपाई गई]")
-            hide_next -= 1
-            continue
-        value = long_number.sub("[अंक छिपाए गए]", value)
-        output.append(value)
-    return "\n".join(output)[:12000]
-
-
-def search_safe_text_files(root: str, relative: str, query: str, limit: int = 20) -> list[dict]:
-    """Search approved text files only, with traversal, depth, count and size limits."""
-    from pathlib import Path
-    _, folder = safe_relative_path(root, relative or ".")
-    if not folder.exists() or not folder.is_dir():
-        raise ValueError("Folder does not exist")
-    needle = query.strip().casefold()
-    if not needle or len(needle) > 120:
-        raise ValueError("Search query must be 1-120 characters")
-    allowed = {".txt", ".md", ".csv", ".json", ".log", ".py", ".js", ".kt", ".html", ".css", ".xml", ".yaml", ".yml"}
-    matches, visited, total_bytes = [], 0, 0
-    for current, dirs, files in __import__("os").walk(folder, followlinks=False):
-        current_path = Path(current)
-        depth = len(current_path.relative_to(folder).parts)
-        dirs[:] = [name for name in dirs if not name.startswith(".") and not (current_path / name).is_symlink()]
-        if depth >= 3:
-            dirs[:] = []
-        for name in sorted(files, key=str.casefold):
-            path = current_path / name
-            if name.startswith(".") or path.is_symlink() or path.suffix.lower() not in allowed:
-                continue
-            visited += 1
-            if visited > 2000:
-                return matches
-            try:
-                size = path.stat().st_size
-                if size > 256_000 or total_bytes + size > 4_000_000:
-                    continue
-                total_bytes += size
-                content = path.read_text(encoding="utf-8", errors="replace")
-                index = content.casefold().find(needle)
-                if index >= 0:
-                    start, end = max(0, index - 100), min(len(content), index + len(needle) + 180)
-                    matches.append({"path": str(path.relative_to(Path(root).expanduser().resolve()))[:500],
-                                    "snippet": redact_ocr_text(content[start:end])[:400]})
-                    if len(matches) >= limit:
-                        return matches
-            except (OSError, ValueError):
-                continue
-    return matches
-
-
-
-def decode_screen_frame(packet: bytes) -> tuple[str, int, bytes]:
-    """Reject the retired plaintext visual-frame protocol."""
-    raise ValueError("Plaintext visual frames are disabled; use decode_encrypted_screen_frame")
-
-
-def decode_encrypted_screen_frame(packet: bytes, peer_keys: dict, session_id: str,
-                                  local_device_id: str, seen_sequences: dict) -> tuple[str, int, bytes]:
-    """Authenticate and decrypt the relay's source-prefixed visual-frame v2 envelope."""
-    import struct
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    if not isinstance(packet, (bytes, bytearray)) or len(packet) < 1 + 1 + 8 + 12 + 16:
-        raise ValueError("Invalid or truncated encrypted visual frame")
-    source_length = packet[0]
-    if source_length < 1 or source_length > 64 or len(packet) < 1 + source_length + 1 + 8 + 12 + 16:
-        raise ValueError("Invalid visual-frame source ID length")
-    try:
-        source_id = bytes(packet[1:1 + source_length]).decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise ValueError("Visual-frame source ID is invalid") from exc
-    type_offset = 1 + source_length
-    encoded_type = packet[type_offset]
-    if encoded_type not in (0x81, 0x82):
-        raise ValueError("Plaintext or unsupported visual frame type")
-    frame_type = encoded_type & 0x7f
-    sequence_offset = type_offset + 1
-    sequence = struct.unpack_from(">Q", packet, sequence_offset)[0]
-    if sequence < 1:
-        raise ValueError("Invalid visual-frame sequence")
-    nonce_offset = sequence_offset + 8
-    nonce = bytes(packet[nonce_offset:nonce_offset + 12])
-    ciphertext = bytes(packet[nonce_offset + 12:])
-    if len(ciphertext) < 16 or len(ciphertext) > 2_500_016:
-        raise ValueError("Encrypted visual frame exceeds size limits")
-    state = peer_keys.get(source_id)
-    if not state or not state.get("local_confirmed") or not state.get("remote_confirmed"):
-        raise ValueError("Visual-frame peer fingerprint is not mutually verified")
-    sequence_key = (source_id, frame_type)
-    if sequence <= seen_sequences.get(sequence_key, 0):
-        raise ValueError("Replayed visual frame rejected")
-    aad = f"{session_id}|{source_id}|{local_device_id}|visual_frame|{frame_type}|{sequence}".encode("utf-8")
-    jpeg = AESGCM(bytes(state["key"])).decrypt(nonce, ciphertext, aad)
-    if len(jpeg) < 4 or len(jpeg) > 2_500_000 or jpeg[:2] != b"\xff\xd8" or jpeg[-2:] != b"\xff\xd9":
-        raise ValueError("Decrypted visual frame is not a bounded JPEG")
-    seen_sequences[sequence_key] = sequence
-    return source_id, frame_type, jpeg
-
-
-def show_phone_screen_frame(jpeg: bytes) -> None:
-    """Display a received phone frame locally; requires the optional OpenCV package."""
-    try:
-        import cv2
-        import numpy as np
-    except ImportError as exc:
-        raise RuntimeError("Install screen viewer dependency: python -m pip install -r requirements-qr.txt") from exc
-    image = cv2.imdecode(np.frombuffer(jpeg, dtype=np.uint8), cv2.IMREAD_COLOR)
-    if image is None:
-        raise ValueError("Received screen JPEG could not be decoded")
-    cv2.imshow("Shraddha AI - paired Android screen (Q to close preview)", image)
-    cv2.waitKey(1)
-
-
-def encode_screen_frame(jpeg: bytes, target_device_id: str = "") -> bytes:
-    """Reject the retired plaintext sender protocol."""
-    raise ValueError("Plaintext visual frames are disabled; use encode_encrypted_screen_frame")
-
-
-def encode_encrypted_screen_frame(jpeg: bytes, target_device_id: str, peer_keys: dict,
-                                  session_id: str, sender_device_id: str, sequence: int,
-                                  frame_type: int = 1) -> bytes:
-    """Create the relay's encrypted sender packet; the server only forwards opaque ciphertext."""
-    import secrets
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    target = target_device_id.encode("utf-8")
-    if (not jpeg or len(jpeg) > 2_500_000 or jpeg[:2] != b"\xff\xd8" or jpeg[-2:] != b"\xff\xd9" or
-            not 1 <= len(target) <= 64 or not 1 <= len(session_id) <= 128 or
-            not 1 <= len(sender_device_id) <= 64 or sender_device_id == target_device_id or
-            not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < 1 or
-            frame_type not in (1, 2)):
-        raise ValueError("Invalid encrypted visual-frame fields")
-    state = peer_keys.get(target_device_id)
-    if not state or not state.get("local_confirmed") or not state.get("remote_confirmed"):
-        raise RuntimeError("Visual sharing requires a mutually verified E2E peer")
-    nonce = secrets.token_bytes(12)
-    aad = f"{session_id}|{sender_device_id}|{target_device_id}|visual_frame|{frame_type}|{sequence}".encode("utf-8")
-    ciphertext = AESGCM(bytes(state["key"])).encrypt(nonce, bytes(jpeg), aad)
-    return bytes((0x80 | frame_type, len(target))) + target + sequence.to_bytes(8, "big") + nonce + ciphertext
-
-
-def safe_active_window_region(window) -> dict | None:
-    """Return a bounded visible active-window rectangle; fail closed if unknown."""
-    try:
-        title = str(window.title or "").strip()
-        if not title or is_sensitive_window(title) or bool(window.isMinimized):
-            return None
-        left, top = int(window.left), int(window.top)
-        width, height = int(window.width), int(window.height)
-        if width < 160 or height < 120 or width > 10000 or height > 10000:
-            return None
-        if left < 0 or top < 0:
-            return None
-        return {"left": left, "top": top, "width": width, "height": height}
-    except Exception:
-        return None
-
-
-def capture_screen_jpeg(max_width: int = 960, quality: int = 48) -> bytes | None:
-    # Share only the active application window, never the entire desktop. If the
-    # title/geometry cannot be read, stop sharing rather than guessing.
-    try:
-        import pygetwindow
-        window = pygetwindow.getActiveWindow()
-    except Exception:
-        return None
-    region = safe_active_window_region(window) if window else None
-    if not region:
-        return None
-    import mss
-    from PIL import Image
-    try:
-        with mss.mss() as capture:
-            shot = capture.grab(region)
-            image = Image.frombytes("RGB", shot.size, shot.rgb)
-            image.thumbnail((max_width, 540))
-            output = io.BytesIO()
-            image.save(output, format="JPEG", quality=max(25, min(70, quality)), optimize=True)
-            payload = output.getvalue()
-            return payload if len(payload) <= 2_500_000 else None
-    except Exception:
-        return None
-
-
-async def share_screen_loop(ws, fps: float, target_device_id: str, peer_keys: dict,
-                           session_id: str, sender_device_id: str) -> None:
-    interval = 1.0 / max(0.5, min(2.0, fps))
-    sequence = 0
-    while True:
-        jpeg = await asyncio.to_thread(capture_screen_jpeg)
-        state = peer_keys.get(target_device_id)
-        if jpeg and state and state.get("local_confirmed") and state.get("remote_confirmed"):
-            sequence += 1
-            packet = encode_encrypted_screen_frame(
-                jpeg, target_device_id, peer_keys, session_id, sender_device_id, sequence, frame_type=1
-            )
-            await ws.send(packet)
-        await asyncio.sleep(interval)
-
-
-
-
-FILE_CHUNK_BYTES = 48 * 1024
-MAX_TRANSFER_BYTES = 100 * 1024 * 1024
-
-def file_transfer_manifest(path: str) -> dict:
-    from pathlib import Path
-    import hashlib
-    source = Path(path).expanduser().resolve()
-    if source.is_symlink() or not source.is_file(): raise ValueError('Transfer source must be a regular file')
-    size = source.stat().st_size
-    if size < 1 or size > MAX_TRANSFER_BYTES: raise ValueError('File transfer is limited to 1 byte–100 MB')
-    digest = hashlib.sha256()
-    with source.open('rb') as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b''): digest.update(block)
-    return {'name': source.name[:120], 'size': size, 'sha256': digest.hexdigest(), 'chunkBytes': FILE_CHUNK_BYTES, 'chunks': (size + FILE_CHUNK_BYTES - 1) // FILE_CHUNK_BYTES}
-
-def read_file_chunk(path: str, index: int) -> bytes:
-    from pathlib import Path
-    if not isinstance(index, int) or index < 0: raise ValueError('Invalid chunk index')
-    source = Path(path).expanduser().resolve()
-    if source.is_symlink() or not source.is_file() or source.stat().st_size > MAX_TRANSFER_BYTES: raise ValueError('Invalid transfer source')
-    with source.open('rb') as stream:
-        stream.seek(index * FILE_CHUNK_BYTES)
-        data = stream.read(FILE_CHUNK_BYTES)
-    if not data: raise ValueError('Chunk outside file')
-    return data
-
-def validate_missing_transfer_indexes(indexes, total: int) -> list[int]:
-    if not isinstance(total, int) or isinstance(total, bool) or not 1 <= total <= 2200:
-        raise ValueError('Invalid transfer chunk count')
-    if not isinstance(indexes, list) or len(indexes) > total or len(indexes) > 2200:
-        raise ValueError('Invalid resume index list')
-    clean = []
-    seen = set()
-    for index in indexes:
-        if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < total or index in seen:
-            raise ValueError('Invalid or duplicate missing chunk index')
-        seen.add(index)
-        clean.append(index)
-    return clean
-
-
-def validate_transfer_chunk(index: int, total: int, encoded: str) -> bytes:
-    import base64
-    if not isinstance(index, int) or not isinstance(total, int) or total < 1 or total > 2200 or not 0 <= index < total: raise ValueError('Invalid chunk index')
-    if not isinstance(encoded, str) or len(encoded) > 70000: raise ValueError('Chunk exceeds relay limit')
-    try: data = base64.b64decode(encoded, validate=True)
-    except Exception as exc: raise ValueError('Invalid base64 chunk') from exc
-    if not data or len(data) > FILE_CHUNK_BYTES: raise ValueError('Invalid chunk size')
-    return data
-def windows_pick_file() -> str:
-    import tkinter as tk
-    from tkinter import filedialog
-    root = tk.Tk(); root.withdraw(); root.attributes('-topmost', True)
-    try: return filedialog.askopenfilename(title='Choose a file to send with Shraddha AI')
-    finally: root.destroy()
-
-def windows_save_file(name: str) -> str:
-    import tkinter as tk
-    from tkinter import filedialog
-    root = tk.Tk(); root.withdraw(); root.attributes('-topmost', True)
-    try: return filedialog.asksaveasfilename(title='Save incoming Shraddha AI file', initialfile=name, defaultextension='')
-    finally: root.destroy()
-
-def verify_transfer_file(path: str, expected_size: int, expected_sha256: str) -> bool:
-    import hashlib
-    from pathlib import Path
-    source = Path(path)
-    if not source.is_file() or source.stat().st_size != expected_size: return False
-    digest = hashlib.sha256()
-    with source.open('rb') as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b''): digest.update(block)
-    return digest.hexdigest() == expected_sha256.lower()
-
-async def send_file_chunks(ws, target: str, transfer_id: str, path: str, indexes: list[int],
-                           peer_keys: dict, session_id: str, sender_id: str) -> None:
-    import base64
-    paused = False
-    try:
-        import msvcrt
-    except ImportError:
-        msvcrt = None
-    for position, index in enumerate(indexes):
-        if msvcrt:
-            while msvcrt.kbhit():
-                if msvcrt.getwch().lower() == 'p': paused = not paused; print('File transfer', 'PAUSED' if paused else 'RESUMING')
-            while paused:
-                await asyncio.sleep(0.15)
-                while msvcrt.kbhit():
-                    if msvcrt.getwch().lower() == 'p': paused = not paused; print('File transfer', 'PAUSED' if paused else 'RESUMING')
-        data = await asyncio.to_thread(read_file_chunk, path, index)
-        await send_e2e_message(ws, peer_keys, session_id, sender_id, target, "file_transfer_chunk",
-                               transfer_id, {"payload": base64.b64encode(data).decode('ascii')}, index=index)
-        if position % 20 == 0: print(f"Sending file chunks: {position + 1}/{len(indexes)}")
-        await asyncio.sleep(0.01)
-    if msvcrt: print("Press P during transfer to pause/resume sending.")
-
-
-def sanitize_clipboard_text(value: str) -> str:
-    if not isinstance(value, str) or not value or len(value) > 20000: raise ValueError('Clipboard accepts 1–20,000 characters')
-    if re.search(r'(?i)password|passcode|otp|one.time.code|cvv|pin|recovery phrase|seed phrase|पासवर्ड|ओटीपी|पिन|गुप्त कोड', value): raise ValueError('Sensitive clipboard content blocked')
-    return value
-
-def build_clipboard_payload(value: str) -> dict:
-    import base64, hashlib
-    clean = sanitize_clipboard_text(value)
-    raw = clean.encode('utf-8')
-    return {'payload': base64.b64encode(raw).decode('ascii'), 'sizeBytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest(), 'contentType': 'clipboard_text', 'fileName': 'clipboard.txt', 'mimeType': 'text/plain'}
-
-def decode_clipboard_payload(message: dict) -> str:
-    import base64, hashlib
-    encoded = message.get('payload', '')
-    if not isinstance(encoded, str) or len(encoded) > 30000: raise ValueError('Clipboard payload too large')
-    raw = base64.b64decode(encoded, validate=True)
-    if len(raw) != message.get('sizeBytes') or len(raw) > 20000: raise ValueError('Clipboard size mismatch')
-    if hashlib.sha256(raw).hexdigest() != str(message.get('sha256', '')).lower(): raise ValueError('Clipboard integrity check failed')
-    return sanitize_clipboard_text(raw.decode('utf-8'))
-
-def parse_voice_device_command(transcript: str) -> dict:
-    text = ' '.join(str(transcript or '').casefold().strip().split())
-    commands = {'go back': {'kind': 'back'}, 'वापस जाओ': {'kind': 'back'}, 'go home': {'kind': 'home'}, 'होम खोलो': {'kind': 'home'}, 'scroll down': {'kind': 'scroll', 'amount': -3}, 'नीचे स्क्रॉल करो': {'kind': 'scroll', 'amount': -3}, 'scroll up': {'kind': 'scroll', 'amount': 3}, 'ऊपर स्क्रॉल करो': {'kind': 'scroll', 'amount': 3}}
-    if text in commands: return commands[text]
-    match = re.fullmatch(r'open app ([a-z0-9 ._-]{1,60})', text)
-    if match: return {'kind': 'open_app', 'appName': match.group(1).strip()}
-    match = re.fullmatch(r'ऐप खोलो ([\w .-]{1,60})', text)
-    if match: return {'kind': 'open_app', 'appName': match.group(1).strip()}
-    raise ValueError('Voice command not recognized; no action sent')
-
-def reconnect_delay(attempt: int) -> float:
-    return min(60.0, 2.0 ** max(0, min(6, int(attempt))))
-
-def listen_voice_device_command(model_path: str) -> dict:
-    if not model_path: raise RuntimeError('Offline voice control requires --vosk-model with a downloaded Vosk model folder')
-    try:
-        import sounddevice as sd
-        from vosk import Model, KaldiRecognizer
-    except ImportError as exc:
-        raise RuntimeError('Install optional voice packages: pip install vosk sounddevice') from exc
-    from pathlib import Path
-    model_dir = Path(model_path).expanduser().resolve()
-    if not model_dir.is_dir(): raise RuntimeError('Vosk model folder does not exist')
-    model = Model(str(model_dir))
-    recognizer = KaldiRecognizer(model, 16000)
-    print('Speak one supported command: go back, go home, scroll up/down, open app Settings')
-    audio = sd.rec(int(5 * 16000), samplerate=16000, channels=1, dtype='int16')
-    sd.wait()
-    if not recognizer.AcceptWaveform(audio.tobytes()): raise RuntimeError('Could not recognize a complete voice command')
-    transcript = json.loads(recognizer.Result()).get('text', '')
-    print('Recognized voice command:', transcript[:100])
-    return parse_voice_device_command(transcript)
-
-def build_phone_action(args) -> dict | None:
-    """Build one bounded action for a paired Android phone; the phone still approves control."""
-    target = str(getattr(args, "control_phone", "") or "").strip()
-    if not target:
-        return None
-    kind = getattr(args, "phone_action", "back")
-    if kind == "tap":
-        x, y = float(args.phone_x), float(args.phone_y)
-        if not (0 <= x <= 1 and 0 <= y <= 1):
-            raise ValueError("Phone tap coordinates must be normalized between 0 and 1")
-        return {"kind": "tap", "x": x, "y": y}
-    if kind == "swipe":
-        points = [float(args.phone_x1), float(args.phone_y1), float(args.phone_x2), float(args.phone_y2)]
-        if not all(0 <= point <= 1 for point in points):
-            raise ValueError("Phone swipe coordinates must be normalized between 0 and 1")
-        return {"kind": "swipe", "x1": points[0], "y1": points[1], "x2": points[2], "y2": points[3]}
-    if kind == "type":
-        value = str(args.phone_text or "")
-        if not value or len(value) > 500:
-            raise ValueError("Phone text must contain 1-500 characters")
-        return {"kind": "type", "text": value}
-    if kind == "click_text":
-        value = str(args.phone_text or "").strip()
-        if not value or len(value) > 120:
-            raise ValueError("Phone button label must contain 1-120 characters")
-        return {"kind": "click_text", "text": value}
-    if kind == "open_app":
-        value = str(args.phone_app or "").strip()
-        if not value or len(value) > 120:
-            raise ValueError("Phone app name must contain 1-120 characters")
-        return {"kind": "open_app", "appName": value}
-    if kind == "scroll":
-        amount = int(args.phone_scroll)
-        if amount == 0 or not -10 <= amount <= 10:
-            raise ValueError("Phone scroll amount must be between -10 and 10, excluding 0")
-        return {"kind": "scroll", "amount": amount}
-    if kind in {"back", "home"}:
-        return {"kind": kind}
-    raise ValueError("Unsupported Android phone action")
-
-
-def parse_pairing_qr(payload: str) -> tuple[str, str]:
-    """Validate a Shraddha pairing QR deep link without trusting its contents."""
-    from urllib.parse import parse_qs, urlparse
-    parsed = urlparse(str(payload or "").strip())
-    values = parse_qs(parsed.query, strict_parsing=True)
-    relay = values.get("relay", [""])[0].rstrip("/")
-    code = values.get("code", [""])[0]
-    if parsed.scheme != "shraddha" or parsed.netloc != "pair":
-        raise ValueError("QR is not a Shraddha device-pairing invitation")
-    if not relay.startswith("https://") or len(relay) > 300:
-        raise ValueError("Pairing QR must contain a valid HTTPS relay URL")
-    if not re.fullmatch(r"[0-9]{6}", code):
-        raise ValueError("Pairing QR code is invalid or expired")
-    return relay, code
-
-
-def scan_pairing_qr(timeout_seconds: int = 60) -> tuple[str, str]:
-    """Scan a QR only after a local PC user explicitly starts the camera scan."""
-    if not confirm("Open the PC camera to scan a Shraddha pairing QR?"):
-        raise RuntimeError("Pairing QR scan cancelled by PC user")
-    try:
-        import cv2
-    except ImportError as exc:
-        raise RuntimeError("Install QR scanner dependency: python -m pip install -r requirements-qr.txt") from exc
-    camera = cv2.VideoCapture(0, cv2.CAP_DSHOW if sys.platform == "win32" else 0)
-    if not camera.isOpened():
-        camera.release()
-        raise RuntimeError("Could not open a camera for QR scanning")
-    detector = cv2.QRCodeDetector()
-    deadline = time.monotonic() + max(5, min(180, timeout_seconds))
-    try:
-        while time.monotonic() < deadline:
-            ok, frame = camera.read()
-            if not ok:
-                continue
-            payload, _, _ = detector.detectAndDecode(frame)
-            cv2.putText(frame, "Scan Shraddha pairing QR - ESC to cancel", (12, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (40, 230, 180), 2)
-            cv2.imshow("Shraddha AI secure pairing", frame)
-            if cv2.waitKey(1) & 0xFF == 27:
-                raise RuntimeError("Pairing QR scan cancelled")
-            if payload:
-                return parse_pairing_qr(payload)
-        raise RuntimeError("Pairing QR scan timed out")
-    finally:
-        camera.release()
-        cv2.destroyAllWindows()
-
-
-def join_device(base_url: str, pairing_code: str, device_name: str) -> dict:
-    url = base_url.rstrip("/") + "/api/device/join"
-    payload = json.dumps({"pairingCode": pairing_code.strip(), "deviceName": device_name[:48]}).encode()
-    req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=15) as response:
-            result = json.loads(response.read().decode("utf-8"))
-    except HTTPError as exc:
-        detail = exc.read().decode("utf-8", "replace")[:400]
-        raise RuntimeError(f"Pairing failed (HTTP {exc.code}): {detail}") from exc
-    except (URLError, TimeoutError) as exc:
-        raise RuntimeError(f"Cannot reach Shraddha relay: {exc}") from exc
-    for field in ("sessionId", "deviceId", "deviceToken"):
-        if not result.get(field):
-            raise RuntimeError("Relay returned incomplete pairing credentials.")
-    return result
-
-
-def confirm(prompt: str) -> bool:
-    answer = input(prompt + " [y/N]: ").strip().lower()
-    return answer in {"y", "yes"}
-
-
-def control_grant_allows(approved: bool, expires_at: float, now: float,
-                         approved_device_id: str, sender_device_id: str) -> bool:
-    """A temporary local approval is bound to one paired requester, never the whole session."""
-    return bool(approved and expires_at > now and approved_device_id
-                and sender_device_id and approved_device_id == sender_device_id)
-
-
-def claim_remote_action_id(seen: dict, sender_id: str, action_id: str, limit: int = 4096) -> bool:
-    """Reject replayed action IDs within a live E2E session, with bounded memory."""
-    if not sender_id or len(sender_id) > 80 or not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id or ""):
-        return False
-    key = (sender_id, action_id)
-    if key in seen:
-        return False
-    seen[key] = time.monotonic()
-    while len(seen) > max(1, min(int(limit), 8192)):
-        seen.pop(next(iter(seen)))
-    return True
 
 
 def default_pc_action_journal_path() -> Path:
@@ -1277,6 +647,1018 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
         return "text_pasted_after_confirmation"
     return "blocked_unsupported_action"
 
+def build_remote_action_result_payload(action_kind: str, result: str) -> dict:
+    """Match Android's authenticated result contract; acceptance is not target verification."""
+    safe_result = str(result)[:14000]
+    lowered = safe_result.strip().casefold()
+    failure_prefixes = (
+        "blocked", "denied", "action_error:", "failed", "error:", "unsupported",
+        "unavailable", "invalid", "refused", "cancelled", "no_match", "ambiguous",
+        "file_read_failed", "file_write_failed", "screenshot_capture_unavailable",
+        "screenshot_save_failed", "clipboard_empty_or_not_text", "app_launch_failed",
+        "permission_denied", "not_found", "not_ready", "not_executed",
+        "typing_rejected_by_pc_user", "user_cancelled"
+    )
+    failure_markers = ("_failed", "_unavailable", "_denied", "_blocked")
+    return {
+        "ok": not lowered.startswith(failure_prefixes) and not any(marker in lowered for marker in failure_markers),
+        "action_kind": str(action_kind)[:32],
+        "result": safe_result
+    }
+
+
+def remote_action_approval_summary(action: dict) -> str:
+    """Show the Windows user bounded, sanitized details before one-shot approval."""
+    if not isinstance(action, dict):
+        return "Invalid action payload — it will not be executed."
+    kind = str(action.get("kind", "unknown"))[:32]
+    details = {
+        "tap": lambda: f"Position: ({normalize_point(action.get('x')):.2f}, {normalize_point(action.get('y')):.2f})",
+        "swipe": lambda: f"From ({normalize_point(action.get('x1')):.2f}, {normalize_point(action.get('y1')):.2f}) to ({normalize_point(action.get('x2')):.2f}, {normalize_point(action.get('y2')):.2f})",
+        "scroll": lambda: f"Scroll amount: {action.get('amount', -3)}",
+        "home": lambda: "Show the Windows desktop.",
+        "back": lambda: "Send the Back shortcut to the active window.",
+        "key_press": lambda: "Keyboard shortcut: " + str(action.get("chord", ""))[:40],
+        "type": lambda: "Text to type: " + (redact_ocr_text(str(action.get("text", "")))[:180] or "[empty or sensitive text]"),
+        "click_text": lambda: "Visible control label: " + redact_ocr_text(str(action.get("label", action.get("text", ""))))[:120],
+        "open_app": lambda: "Application: " + str(action.get("name", ""))[:80],
+        "file_list": lambda: "List folder: " + str(action.get("path", "."))[:180],
+        "file_read": lambda: "Read text file: " + str(action.get("path", ""))[:180],
+        "file_search": lambda: "Search " + str(action.get("path", "."))[:120] + " for " + redact_ocr_text(str(action.get("query", "")))[:100],
+        "file_write": lambda: "Write file: " + str(action.get("path", ""))[:160] +
+            f" | {len(str(action.get('content', '')))} characters | overwrite={bool(action.get('overwrite', False))} | preview: " +
+            redact_ocr_text(str(action.get("content", "")))[:120],
+        "offline_chat": lambda: "Offline AI prompt: " + redact_ocr_text(str(action.get("prompt", "")))[:160],
+        "code_assistant": lambda: "Code assistant prompt: " + redact_ocr_text(str(action.get("prompt", "")))[:160],
+        "media_control": lambda: "Media command: " + str(action.get("command", ""))[:40],
+        "system_control": lambda: "System command: " + str(action.get("command", ""))[:40],
+        "screenshot": lambda: "Capture active non-sensitive window and save screenshot locally.",
+        "ocr": lambda: "Read and redact text from the active non-sensitive window.",
+        "clipboard_transform": lambda: "Clipboard operation: " + str(action.get("operation", ""))[:40],
+        "web_search": lambda: "Search query: " + redact_ocr_text(str(action.get("query", "")))[:140],
+    }
+    try:
+        detail = details[kind]() if kind in details else "Unsupported action kind."
+    except Exception:
+        detail = "Action details could not be safely summarized."
+    return ("Action: " + kind + "\n" + detail).strip()[:700]
+
+
+def resolve_unique_text_target(candidates: list[dict], label: str) -> dict | None:
+    """Resolve one exact, visible UIA label; ambiguity always fails closed."""
+    wanted = " ".join(label.casefold().split())
+    if not wanted:
+        return None
+    matches = []
+    allowed = {"Button", "Hyperlink", "TabItem", "MenuItem", "CheckBox", "RadioButton"}
+    for item in candidates:
+        name = " ".join(str(item.get("name", "")).casefold().split())
+        if item.get("control_type") in allowed and item.get("visible") is True and name == wanted:
+            matches.append(item)
+    return matches[0] if len(matches) == 1 else None
+
+
+def safe_relative_path(root: str, relative: str):
+    """Resolve only a relative path below the approved root; reject traversal and symlink components."""
+    from pathlib import Path
+    base = Path(root).expanduser().resolve()
+    raw = Path(relative or ".")
+    if raw.is_absolute() or any(part == ".." for part in raw.parts) or ".shraddha-backups" in raw.parts:
+        raise ValueError("Only relative paths inside the approved file root are allowed")
+    candidate = base
+    for part in raw.parts:
+        if part in {"", "."}:
+            continue
+        candidate = candidate / part
+        if candidate.is_symlink():
+            raise ValueError("Symlinks are not allowed in the approved file workspace")
+    resolved = candidate.resolve()
+    if resolved != base and base not in resolved.parents:
+        raise ValueError("Path escapes the approved file root")
+    return base, resolved
+
+
+def list_safe_files(root: str, relative: str = "") -> list[dict]:
+    _, folder = safe_relative_path(root, relative or ".")
+    if not folder.exists() or not folder.is_dir():
+        raise ValueError("Folder does not exist")
+    results = []
+    for item in sorted(folder.iterdir(), key=lambda p: p.name.casefold())[:100]:
+        if item.is_symlink() or item.name == ".shraddha-backups":
+            continue
+        results.append({"name": item.name[:180], "type": "folder" if item.is_dir() else "file",
+                        "size": item.stat().st_size if item.is_file() else 0})
+    return results
+
+
+def read_safe_text_file(root: str, relative: str) -> str:
+    _, candidate = safe_relative_path(root, relative)
+    if not candidate.is_file():
+        raise ValueError("Only regular files can be read")
+    if candidate.suffix.lower() not in {".txt", ".md", ".csv", ".json", ".log", ".py", ".js", ".kt", ".html", ".css", ".xml", ".yaml", ".yml"}:
+        raise ValueError("File type is not allowed for text preview")
+    if candidate.stat().st_size > 256_000:
+        raise ValueError("File exceeds 256 KB preview limit")
+    return candidate.read_text(encoding="utf-8", errors="replace")[:256_000]
+
+
+def write_safe_text_file(root: str, relative: str, content: str, overwrite: bool = False) -> dict:
+    """Atomically create/update one approved text file; updates always keep a local backup."""
+    import hashlib
+    import os
+    import shutil
+    import tempfile
+    from pathlib import Path
+
+    if not isinstance(content, str) or len(content) > 256_000:
+        raise ValueError("Text/code content must be at most 256 KB")
+    base, candidate = safe_relative_path(root, relative)
+    allowed = {".txt", ".md", ".csv", ".json", ".log", ".py", ".js", ".kt", ".html", ".css", ".xml", ".yaml", ".yml"}
+    if candidate == base or candidate.suffix.lower() not in allowed:
+        raise ValueError("Only named text/code files with an approved extension can be written")
+    if not candidate.parent.exists() or not candidate.parent.is_dir():
+        raise ValueError("Parent folder must already exist inside the approved root")
+    if candidate.exists() and not overwrite:
+        raise FileExistsError("File already exists; explicit overwrite approval is required")
+    if candidate.exists() and not candidate.is_file():
+        raise ValueError("Only regular files can be replaced")
+    if candidate.exists() and candidate.stat().st_size > 256_000:
+        raise ValueError("Existing file exceeds the 256 KB safe-edit limit")
+
+    backup_relative = ""
+    if candidate.exists():
+        backup_dir = base / ".shraddha-backups"
+        if backup_dir.is_symlink():
+            raise ValueError("Backup directory cannot be a symlink")
+        backup_dir.mkdir(exist_ok=True)
+        relative_key = candidate.relative_to(base).as_posix().encode("utf-8")
+        stamp = time.strftime("%Y%m%d_%H%M%S")
+        backup_name = hashlib.sha256(relative_key).hexdigest()[:16] + "_" + stamp + candidate.suffix + ".bak"
+        backup_path = backup_dir / backup_name
+        if backup_path.exists():
+            backup_path = backup_dir / (hashlib.sha256(relative_key).hexdigest()[:16] + "_" + str(time.time_ns()) + candidate.suffix + ".bak")
+        shutil.copy2(candidate, backup_path)
+        backup_relative = backup_path.relative_to(base).as_posix()
+
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="", delete=False,
+                                         dir=str(candidate.parent), prefix=".shraddha-", suffix=".tmp") as handle:
+            temp_path = Path(handle.name)
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if candidate.exists() and not overwrite:
+            raise FileExistsError("File appeared during write; refusing to overwrite")
+        os.replace(temp_path, candidate)
+        temp_path = None
+    finally:
+        if temp_path is not None:
+            try:
+                temp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+    return {"path": candidate.relative_to(base).as_posix(), "bytes": candidate.stat().st_size,
+            "backup": backup_relative, "status": "file_written"}
+
+
+def select_ocr_languages(available: list[str]) -> tuple[list[str], list[str]]:
+    """Choose installed English/Hindi Tesseract packs and report missing languages."""
+    installed = {str(item).strip().casefold() for item in available if isinstance(item, str)}
+    requested = ["eng", "hin"]
+    selected = [language for language in requested if language in installed]
+    missing = [language for language in requested if language not in installed]
+    return selected, missing
+
+
+def redact_ocr_text(raw: str) -> str:
+    """Redact likely credentials and long identifiers before OCR leaves the PC."""
+    if not isinstance(raw, str):
+        return ""
+    sensitive = re.compile(
+        r"(?i)password|passcode|one[ -]?time|otp|pin|cvv|security code|verification code|"
+        r"account number|card number|expiry|expiration|secret key|recovery phrase|seed phrase|"
+        r"पासवर्ड|ओटीपी|पिन|गुप्त कोड|सत्यापन कोड|खाता संख्या|कार्ड नंबर|यूपीआई|"
+        r"बैंक|बँक|भुगतान|पेमेंट|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|बँक खाते"
+    )
+    long_number = re.compile(r"(?<!\d)(?:\d[ -]?){4,}(?!\d)")
+    output = []
+    hide_next = 0
+    for line in raw[:24000].splitlines()[:200]:
+        value = line.strip()[:500]
+        if not value:
+            continue
+        if sensitive.search(value):
+            output.append("[संवेदनशील OCR पंक्ति छिपाई गई]")
+            hide_next = 1
+            continue
+        if hide_next:
+            output.append("[संवेदनशील जानकारी छिपाई गई]")
+            hide_next -= 1
+            continue
+        value = long_number.sub("[अंक छिपाए गए]", value)
+        output.append(value)
+    return "\n".join(output)[:12000]
+
+
+def search_safe_text_files(root: str, relative: str, query: str, limit: int = 20) -> list[dict]:
+    """Search approved text files only, with traversal, depth, count and size limits."""
+    from pathlib import Path
+    _, folder = safe_relative_path(root, relative or ".")
+    if not folder.exists() or not folder.is_dir():
+        raise ValueError("Folder does not exist")
+    needle = query.strip().casefold()
+    if not needle or len(needle) > 120:
+        raise ValueError("Search query must be 1-120 characters")
+    allowed = {".txt", ".md", ".csv", ".json", ".log", ".py", ".js", ".kt", ".html", ".css", ".xml", ".yaml", ".yml"}
+    matches, visited, total_bytes = [], 0, 0
+    for current, dirs, files in __import__("os").walk(folder, followlinks=False):
+        current_path = Path(current)
+        depth = len(current_path.relative_to(folder).parts)
+        dirs[:] = [name for name in dirs if not name.startswith(".") and not (current_path / name).is_symlink()]
+        if depth >= 3:
+            dirs[:] = []
+        for name in sorted(files, key=str.casefold):
+            path = current_path / name
+            if name.startswith(".") or path.is_symlink() or path.suffix.lower() not in allowed:
+                continue
+            visited += 1
+            if visited > 2000:
+                return matches
+            try:
+                size = path.stat().st_size
+                if size > 256_000 or total_bytes + size > 4_000_000:
+                    continue
+                total_bytes += size
+                content = path.read_text(encoding="utf-8", errors="replace")
+                index = content.casefold().find(needle)
+                if index >= 0:
+                    start, end = max(0, index - 100), min(len(content), index + len(needle) + 180)
+                    matches.append({"path": str(path.relative_to(Path(root).expanduser().resolve()))[:500],
+                                    "snippet": redact_ocr_text(content[start:end])[:400]})
+                    if len(matches) >= limit:
+                        return matches
+            except (OSError, ValueError):
+                continue
+    return matches
+
+
+
+def decode_screen_frame(packet: bytes) -> tuple[str, int, bytes]:
+    """Reject the retired plaintext visual-frame protocol."""
+    raise ValueError("Plaintext visual frames are disabled; use decode_encrypted_screen_frame")
+
+
+def decode_encrypted_screen_frame(packet: bytes, peer_keys: dict, session_id: str,
+                                  local_device_id: str, seen_sequences: dict) -> tuple[str, int, bytes]:
+    """Authenticate and decrypt the relay's source-prefixed visual-frame v2 envelope."""
+    import struct
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    if not isinstance(packet, (bytes, bytearray)) or len(packet) < 1 + 1 + 8 + 12 + 16:
+        raise ValueError("Invalid or truncated encrypted visual frame")
+    source_length = packet[0]
+    if source_length < 1 or source_length > 64 or len(packet) < 1 + source_length + 1 + 8 + 12 + 16:
+        raise ValueError("Invalid visual-frame source ID length")
+    try:
+        source_id = bytes(packet[1:1 + source_length]).decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError("Visual-frame source ID is invalid") from exc
+    type_offset = 1 + source_length
+    encoded_type = packet[type_offset]
+    if encoded_type not in (0x81, 0x82):
+        raise ValueError("Plaintext or unsupported visual frame type")
+    frame_type = encoded_type & 0x7f
+    sequence_offset = type_offset + 1
+    sequence = struct.unpack_from(">Q", packet, sequence_offset)[0]
+    if sequence < 1:
+        raise ValueError("Invalid visual-frame sequence")
+    nonce_offset = sequence_offset + 8
+    nonce = bytes(packet[nonce_offset:nonce_offset + 12])
+    ciphertext = bytes(packet[nonce_offset + 12:])
+    if len(ciphertext) < 16 or len(ciphertext) > 2_500_016:
+        raise ValueError("Encrypted visual frame exceeds size limits")
+    state = peer_keys.get(source_id)
+    if not state or not state.get("local_confirmed") or not state.get("remote_confirmed"):
+        raise ValueError("Visual-frame peer fingerprint is not mutually verified")
+    sequence_key = (source_id, frame_type)
+    if sequence <= seen_sequences.get(sequence_key, 0):
+        raise ValueError("Replayed visual frame rejected")
+    aad = f"{session_id}|{source_id}|{local_device_id}|visual_frame|{frame_type}|{sequence}".encode("utf-8")
+    jpeg = AESGCM(bytes(state["key"])).decrypt(nonce, ciphertext, aad)
+    if len(jpeg) < 4 or len(jpeg) > 2_500_000 or jpeg[:2] != b"\xff\xd8" or jpeg[-2:] != b"\xff\xd9":
+        raise ValueError("Decrypted visual frame is not a bounded JPEG")
+    seen_sequences[sequence_key] = sequence
+    return source_id, frame_type, jpeg
+
+
+def show_phone_screen_frame(jpeg: bytes) -> None:
+    """Display a received phone frame locally; requires the optional OpenCV package."""
+    try:
+        import cv2
+        import numpy as np
+    except ImportError as exc:
+        raise RuntimeError("Install screen viewer dependency: python -m pip install -r requirements-qr.txt") from exc
+    image = cv2.imdecode(np.frombuffer(jpeg, dtype=np.uint8), cv2.IMREAD_COLOR)
+    if image is None:
+        raise ValueError("Received screen JPEG could not be decoded")
+    cv2.imshow("Shraddha AI - paired Android screen (Q to close preview)", image)
+    cv2.waitKey(1)
+
+
+def encode_screen_frame(jpeg: bytes, target_device_id: str = "") -> bytes:
+    """Reject the retired plaintext sender protocol."""
+    raise ValueError("Plaintext visual frames are disabled; use encode_encrypted_screen_frame")
+
+
+def encode_encrypted_screen_frame(jpeg: bytes, target_device_id: str, peer_keys: dict,
+                                  session_id: str, sender_device_id: str, sequence: int,
+                                  frame_type: int = 1) -> bytes:
+    """Create the relay's encrypted sender packet; the server only forwards opaque ciphertext."""
+    import secrets
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    target = target_device_id.encode("utf-8")
+    if (not jpeg or len(jpeg) > 2_500_000 or jpeg[:2] != b"\xff\xd8" or jpeg[-2:] != b"\xff\xd9" or
+            not 1 <= len(target) <= 64 or not 1 <= len(session_id) <= 128 or
+            not 1 <= len(sender_device_id) <= 64 or sender_device_id == target_device_id or
+            not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < 1 or
+            frame_type not in (1, 2)):
+        raise ValueError("Invalid encrypted visual-frame fields")
+    state = peer_keys.get(target_device_id)
+    if not state or not state.get("local_confirmed") or not state.get("remote_confirmed"):
+        raise RuntimeError("Visual sharing requires a mutually verified E2E peer")
+    nonce = secrets.token_bytes(12)
+    aad = f"{session_id}|{sender_device_id}|{target_device_id}|visual_frame|{frame_type}|{sequence}".encode("utf-8")
+    ciphertext = AESGCM(bytes(state["key"])).encrypt(nonce, bytes(jpeg), aad)
+    return bytes((0x80 | frame_type, len(target))) + target + sequence.to_bytes(8, "big") + nonce + ciphertext
+
+
+def safe_active_window_region(window) -> dict | None:
+    """Return a bounded visible active-window rectangle; fail closed if unknown."""
+    try:
+        title = str(window.title or "").strip()
+        if not title or is_sensitive_window(title) or bool(window.isMinimized):
+            return None
+        left, top = int(window.left), int(window.top)
+        width, height = int(window.width), int(window.height)
+        if width < 160 or height < 120 or width > 10000 or height > 10000:
+            return None
+        if left < 0 or top < 0:
+            return None
+        return {"left": left, "top": top, "width": width, "height": height}
+    except Exception:
+        return None
+
+
+def capture_screen_jpeg(max_width: int = 960, quality: int = 48) -> bytes | None:
+    # Share only the active application window, never the entire desktop. If the
+    # title/geometry cannot be read, stop sharing rather than guessing.
+    try:
+        import pygetwindow
+        window = pygetwindow.getActiveWindow()
+    except Exception:
+        return None
+    region = safe_active_window_region(window) if window else None
+    if not region:
+        return None
+    import mss
+    from PIL import Image
+    try:
+        with mss.mss() as capture:
+            shot = capture.grab(region)
+            image = Image.frombytes("RGB", shot.size, shot.rgb)
+            image.thumbnail((max_width, 540))
+            output = io.BytesIO()
+            image.save(output, format="JPEG", quality=max(25, min(70, quality)), optimize=True)
+            payload = output.getvalue()
+            return payload if len(payload) <= 2_500_000 else None
+    except Exception:
+        return None
+
+
+async def share_screen_loop(ws, fps: float, target_device_id: str, peer_keys: dict,
+                           session_id: str, sender_device_id: str) -> None:
+    interval = 1.0 / max(0.5, min(2.0, fps))
+    sequence = 0
+    while True:
+        jpeg = await asyncio.to_thread(capture_screen_jpeg)
+        state = peer_keys.get(target_device_id)
+        if jpeg and state and state.get("local_confirmed") and state.get("remote_confirmed"):
+            sequence += 1
+            packet = encode_encrypted_screen_frame(
+                jpeg, target_device_id, peer_keys, session_id, sender_device_id, sequence, frame_type=1
+            )
+            await ws.send(packet)
+        await asyncio.sleep(interval)
+
+
+
+
+FILE_CHUNK_BYTES = 48 * 1024
+MAX_TRANSFER_BYTES = 100 * 1024 * 1024
+
+def file_transfer_manifest(path: str) -> dict:
+    from pathlib import Path
+    import hashlib
+    source = Path(path).expanduser().resolve()
+    if source.is_symlink() or not source.is_file(): raise ValueError('Transfer source must be a regular file')
+    size = source.stat().st_size
+    if size < 1 or size > MAX_TRANSFER_BYTES: raise ValueError('File transfer is limited to 1 byte–100 MB')
+    digest = hashlib.sha256()
+    with source.open('rb') as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b''): digest.update(block)
+    return {'name': source.name[:120], 'size': size, 'sha256': digest.hexdigest(), 'chunkBytes': FILE_CHUNK_BYTES, 'chunks': (size + FILE_CHUNK_BYTES - 1) // FILE_CHUNK_BYTES}
+
+def read_file_chunk(path: str, index: int) -> bytes:
+    from pathlib import Path
+    if not isinstance(index, int) or index < 0: raise ValueError('Invalid chunk index')
+    source = Path(path).expanduser().resolve()
+    if source.is_symlink() or not source.is_file() or source.stat().st_size > MAX_TRANSFER_BYTES: raise ValueError('Invalid transfer source')
+    with source.open('rb') as stream:
+        stream.seek(index * FILE_CHUNK_BYTES)
+        data = stream.read(FILE_CHUNK_BYTES)
+    if not data: raise ValueError('Chunk outside file')
+    return data
+
+def validate_missing_transfer_indexes(indexes, total: int) -> list[int]:
+    if not isinstance(total, int) or isinstance(total, bool) or not 1 <= total <= 2200:
+        raise ValueError('Invalid transfer chunk count')
+    if not isinstance(indexes, list) or len(indexes) > total or len(indexes) > 2200:
+        raise ValueError('Invalid resume index list')
+    clean = []
+    seen = set()
+    for index in indexes:
+        if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < total or index in seen:
+            raise ValueError('Invalid or duplicate missing chunk index')
+        seen.add(index)
+        clean.append(index)
+    return clean
+
+
+def validate_transfer_chunk(index: int, total: int, encoded: str) -> bytes:
+    import base64
+    if not isinstance(index, int) or not isinstance(total, int) or total < 1 or total > 2200 or not 0 <= index < total: raise ValueError('Invalid chunk index')
+    if not isinstance(encoded, str) or len(encoded) > 70000: raise ValueError('Chunk exceeds relay limit')
+    try: data = base64.b64decode(encoded, validate=True)
+    except Exception as exc: raise ValueError('Invalid base64 chunk') from exc
+    if not data or len(data) > FILE_CHUNK_BYTES: raise ValueError('Invalid chunk size')
+    return data
+def windows_pick_file() -> str:
+    import tkinter as tk
+    from tkinter import filedialog
+    root = tk.Tk(); root.withdraw(); root.attributes('-topmost', True)
+    try: return filedialog.askopenfilename(title='Choose a file to send with Shraddha AI')
+    finally: root.destroy()
+
+def windows_save_file(name: str) -> str:
+    import tkinter as tk
+    from tkinter import filedialog
+    root = tk.Tk(); root.withdraw(); root.attributes('-topmost', True)
+    try: return filedialog.asksaveasfilename(title='Save incoming Shraddha AI file', initialfile=name, defaultextension='')
+    finally: root.destroy()
+
+def verify_transfer_file(path: str, expected_size: int, expected_sha256: str) -> bool:
+    import hashlib
+    from pathlib import Path
+    source = Path(path)
+    if not source.is_file() or source.stat().st_size != expected_size: return False
+    digest = hashlib.sha256()
+    with source.open('rb') as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b''): digest.update(block)
+    return digest.hexdigest() == expected_sha256.lower()
+
+async def send_file_chunks(ws, target: str, transfer_id: str, path: str, indexes: list[int],
+                           peer_keys: dict, session_id: str, sender_id: str) -> None:
+    import base64
+    paused = False
+    try:
+        import msvcrt
+    except ImportError:
+        msvcrt = None
+    for position, index in enumerate(indexes):
+        if msvcrt:
+            while msvcrt.kbhit():
+                if msvcrt.getwch().lower() == 'p': paused = not paused; print('File transfer', 'PAUSED' if paused else 'RESUMING')
+            while paused:
+                await asyncio.sleep(0.15)
+                while msvcrt.kbhit():
+                    if msvcrt.getwch().lower() == 'p': paused = not paused; print('File transfer', 'PAUSED' if paused else 'RESUMING')
+        data = await asyncio.to_thread(read_file_chunk, path, index)
+        await send_e2e_message(ws, peer_keys, session_id, sender_id, target, "file_transfer_chunk",
+                               transfer_id, {"payload": base64.b64encode(data).decode('ascii')}, index=index)
+        if position % 20 == 0: print(f"Sending file chunks: {position + 1}/{len(indexes)}")
+        await asyncio.sleep(0.01)
+    if msvcrt: print("Press P during transfer to pause/resume sending.")
+
+
+def sanitize_clipboard_text(value: str) -> str:
+    if not isinstance(value, str) or not value or len(value) > 20000: raise ValueError('Clipboard accepts 1–20,000 characters')
+    if re.search(r'(?i)password|passcode|otp|one.time.code|cvv|pin|recovery phrase|seed phrase|पासवर्ड|ओटीपी|पिन|गुप्त कोड|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|कार्ड|वॉलेट|सुरक्षित', value): raise ValueError('Sensitive clipboard content blocked')
+    return value
+
+def build_clipboard_payload(value: str) -> dict:
+    import base64, hashlib
+    clean = sanitize_clipboard_text(value)
+    raw = clean.encode('utf-8')
+    return {'payload': base64.b64encode(raw).decode('ascii'), 'sizeBytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest(), 'contentType': 'clipboard_text', 'fileName': 'clipboard.txt', 'mimeType': 'text/plain'}
+
+def decode_clipboard_payload(message: dict) -> str:
+    import base64, hashlib
+    encoded = message.get('payload', '')
+    if not isinstance(encoded, str) or len(encoded) > 30000: raise ValueError('Clipboard payload too large')
+    raw = base64.b64decode(encoded, validate=True)
+    if len(raw) != message.get('sizeBytes') or len(raw) > 20000: raise ValueError('Clipboard size mismatch')
+    if hashlib.sha256(raw).hexdigest() != str(message.get('sha256', '')).lower(): raise ValueError('Clipboard integrity check failed')
+    return sanitize_clipboard_text(raw.decode('utf-8'))
+
+def parse_voice_device_command(transcript: str) -> dict:
+    text = ' '.join(str(transcript or '').casefold().strip().split())
+    commands = {'go back': {'kind': 'back'}, 'वापस जाओ': {'kind': 'back'}, 'go home': {'kind': 'home'}, 'होम खोलो': {'kind': 'home'}, 'scroll down': {'kind': 'scroll', 'amount': -3}, 'नीचे स्क्रॉल करो': {'kind': 'scroll', 'amount': -3}, 'scroll up': {'kind': 'scroll', 'amount': 3}, 'ऊपर स्क्रॉल करो': {'kind': 'scroll', 'amount': 3}}
+    if text in commands: return commands[text]
+    match = re.fullmatch(r'open app ([a-z0-9 ._-]{1,60})', text)
+    if match: return {'kind': 'open_app', 'appName': match.group(1).strip()}
+    match = re.fullmatch(r'ऐप खोलो ([\w .-]{1,60})', text)
+    if match: return {'kind': 'open_app', 'appName': match.group(1).strip()}
+    raise ValueError('Voice command not recognized; no action sent')
+
+def reconnect_delay(attempt: int) -> float:
+    return min(60.0, 2.0 ** max(0, min(6, int(attempt))))
+
+def listen_voice_device_command(model_path: str) -> dict:
+    if not model_path: raise RuntimeError('Offline voice control requires --vosk-model with a downloaded Vosk model folder')
+    try:
+        import sounddevice as sd
+        from vosk import Model, KaldiRecognizer
+    except ImportError as exc:
+        raise RuntimeError('Install optional voice packages: pip install vosk sounddevice') from exc
+    from pathlib import Path
+    model_dir = Path(model_path).expanduser().resolve()
+    if not model_dir.is_dir(): raise RuntimeError('Vosk model folder does not exist')
+    model = Model(str(model_dir))
+    recognizer = KaldiRecognizer(model, 16000)
+    print('Speak one supported command: go back, go home, scroll up/down, open app Settings')
+    audio = sd.rec(int(5 * 16000), samplerate=16000, channels=1, dtype='int16')
+    sd.wait()
+    if not recognizer.AcceptWaveform(audio.tobytes()): raise RuntimeError('Could not recognize a complete voice command')
+    transcript = json.loads(recognizer.Result()).get('text', '')
+    print('Recognized voice command:', transcript[:100])
+    return parse_voice_device_command(transcript)
+
+def build_phone_action(args) -> dict | None:
+    """Build one bounded action for a paired Android phone; the phone still approves control."""
+    target = str(getattr(args, "control_phone", "") or "").strip()
+    if not target:
+        return None
+    kind = getattr(args, "phone_action", "back")
+    if kind == "tap":
+        x, y = float(args.phone_x), float(args.phone_y)
+        if not (0 <= x <= 1 and 0 <= y <= 1):
+            raise ValueError("Phone tap coordinates must be normalized between 0 and 1")
+        return {"kind": "tap", "x": x, "y": y}
+    if kind == "swipe":
+        points = [float(args.phone_x1), float(args.phone_y1), float(args.phone_x2), float(args.phone_y2)]
+        if not all(0 <= point <= 1 for point in points):
+            raise ValueError("Phone swipe coordinates must be normalized between 0 and 1")
+        return {"kind": "swipe", "x1": points[0], "y1": points[1], "x2": points[2], "y2": points[3]}
+    if kind == "type":
+        value = str(args.phone_text or "")
+        if not value or len(value) > 500:
+            raise ValueError("Phone text must contain 1-500 characters")
+        return {"kind": "type", "text": value}
+    if kind == "click_text":
+        value = str(args.phone_text or "").strip()
+        if not value or len(value) > 120:
+            raise ValueError("Phone button label must contain 1-120 characters")
+        return {"kind": "click_text", "text": value}
+    if kind == "open_app":
+        value = str(args.phone_app or "").strip()
+        if not value or len(value) > 120:
+            raise ValueError("Phone app name must contain 1-120 characters")
+        return {"kind": "open_app", "appName": value}
+    if kind == "scroll":
+        amount = int(args.phone_scroll)
+        if amount == 0 or not -10 <= amount <= 10:
+            raise ValueError("Phone scroll amount must be between -10 and 10, excluding 0")
+        return {"kind": "scroll", "amount": amount}
+    if kind in {"back", "home"}:
+        return {"kind": kind}
+    raise ValueError("Unsupported Android phone action")
+
+
+def parse_pairing_qr(payload: str) -> tuple[str, str]:
+    """Validate a Shraddha pairing QR deep link without trusting its contents."""
+    from urllib.parse import parse_qs, urlparse
+    parsed = urlparse(str(payload or "").strip())
+    values = parse_qs(parsed.query, strict_parsing=True)
+    relay = values.get("relay", [""])[0].rstrip("/")
+    code = values.get("code", [""])[0]
+    if parsed.scheme != "shraddha" or parsed.netloc != "pair":
+        raise ValueError("QR is not a Shraddha device-pairing invitation")
+    if not relay.startswith("https://") or len(relay) > 300:
+        raise ValueError("Pairing QR must contain a valid HTTPS relay URL")
+    if not re.fullmatch(r"[0-9]{6}", code):
+        raise ValueError("Pairing QR code is invalid or expired")
+    return relay, code
+
+
+def scan_pairing_qr(timeout_seconds: int = 60) -> tuple[str, str]:
+    """Scan a QR only after a local PC user explicitly starts the camera scan."""
+    if not confirm("Open the PC camera to scan a Shraddha pairing QR?"):
+        raise RuntimeError("Pairing QR scan cancelled by PC user")
+    try:
+        import cv2
+    except ImportError as exc:
+        raise RuntimeError("Install QR scanner dependency: python -m pip install -r requirements-qr.txt") from exc
+    camera = cv2.VideoCapture(0, cv2.CAP_DSHOW if sys.platform == "win32" else 0)
+    if not camera.isOpened():
+        camera.release()
+        raise RuntimeError("Could not open a camera for QR scanning")
+    detector = cv2.QRCodeDetector()
+    deadline = time.monotonic() + max(5, min(180, timeout_seconds))
+    try:
+        while time.monotonic() < deadline:
+            ok, frame = camera.read()
+            if not ok:
+                continue
+            payload, _, _ = detector.detectAndDecode(frame)
+            cv2.putText(frame, "Scan Shraddha pairing QR - ESC to cancel", (12, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (40, 230, 180), 2)
+            cv2.imshow("Shraddha AI secure pairing", frame)
+            if cv2.waitKey(1) & 0xFF == 27:
+                raise RuntimeError("Pairing QR scan cancelled")
+            if payload:
+                return parse_pairing_qr(payload)
+        raise RuntimeError("Pairing QR scan timed out")
+    finally:
+        camera.release()
+        cv2.destroyAllWindows()
+
+
+def join_device(base_url: str, pairing_code: str, device_name: str) -> dict:
+    url = base_url.rstrip("/") + "/api/device/join"
+    payload = json.dumps({"pairingCode": pairing_code.strip(), "deviceName": device_name[:48]}).encode()
+    req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=15) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace")[:400]
+        raise RuntimeError(f"Pairing failed (HTTP {exc.code}): {detail}") from exc
+    except (URLError, TimeoutError) as exc:
+        raise RuntimeError(f"Cannot reach Shraddha relay: {exc}") from exc
+    for field in ("sessionId", "deviceId", "deviceToken"):
+        if not result.get(field):
+            raise RuntimeError("Relay returned incomplete pairing credentials.")
+    return result
+
+
+def confirm(prompt: str) -> bool:
+    answer = input(prompt + " [y/N]: ").strip().lower()
+    return answer in {"y", "yes"}
+
+
+def control_grant_allows(approved: bool, expires_at: float, now: float,
+                         approved_device_id: str, sender_device_id: str) -> bool:
+    """A temporary local approval is bound to one paired requester, never the whole session."""
+    return bool(approved and expires_at > now and approved_device_id
+                and sender_device_id and approved_device_id == sender_device_id)
+
+
+def claim_remote_action_id(seen: dict, sender_id: str, action_id: str, limit: int = 4096) -> bool:
+    """Reject replayed action IDs within a live E2E session, with bounded memory."""
+    if not sender_id or len(sender_id) > 80 or not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id or ""):
+        return False
+    key = (sender_id, action_id)
+    if key in seen:
+        return False
+    seen[key] = time.monotonic()
+    while len(seen) > max(1, min(int(limit), 8192)):
+        seen.pop(next(iter(seen)))
+    return True
+
+
+async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = False, file_root: str = "", offline_model=None) -> str:
+    if not validate_action(action, allow_typing, allow_ocr, file_root, offline_model):
+        return "blocked_unsupported_or_invalid_action"
+
+    import pyautogui
+
+    kind = action["kind"]
+    if kind in {"tap", "swipe", "scroll", "key_press"}:
+        try:
+            import pygetwindow
+            active = pygetwindow.getActiveWindow()
+            title = active.title if active else ""
+        except Exception:
+            title = ""
+        if not active_window_allows_remote_input(title):
+            return "blocked_unknown_or_sensitive_window"
+    width, height = pyautogui.size()
+    if kind == "tap":
+        pyautogui.click(round(normalize_point(action["x"]) * (width - 1)), round(normalize_point(action["y"]) * (height - 1)))
+        return "tap_executed"
+    if kind == "swipe":
+        pyautogui.moveTo(round(normalize_point(action["x1"]) * (width - 1)), round(normalize_point(action["y1"]) * (height - 1)))
+        pyautogui.dragTo(round(normalize_point(action["x2"]) * (width - 1)), round(normalize_point(action["y2"]) * (height - 1)), duration=0.35)
+        return "swipe_executed"
+    if kind == "scroll":
+        pyautogui.scroll(int(action.get("amount", -3)))
+        return "scroll_executed"
+    if kind == "key_press":
+        keys = action["chord"].split("+")
+        if len(keys) == 1:
+            pyautogui.press(keys[0])
+        else:
+            pyautogui.hotkey(*keys)
+        return "key_press_sent:" + action["chord"]
+    if kind == "back":
+        pyautogui.hotkey("alt", "left")
+        return "back_executed"
+    if kind == "home":
+        pyautogui.hotkey("win", "d")
+        return "desktop_shown"
+    if kind == "open_app":
+        aliases = {
+            "notepad": ["notepad.exe"], "calculator": ["calc.exe"], "paint": ["mspaint.exe"],
+            "file explorer": ["explorer.exe"], "explorer": ["explorer.exe"],
+            "task manager": ["taskmgr.exe"], "edge": ["msedge.exe"],
+            "chrome": ["chrome.exe"], "powershell": ["powershell.exe"],
+            "terminal": ["wt.exe"]
+        }
+        name = action["name"].strip().casefold()
+        if name == "settings":
+            try:
+                os.startfile("ms-settings:")
+                return "settings_open_requested"
+            except Exception as exc:
+                return "app_launch_failed:" + type(exc).__name__
+        executable = aliases.get(name)
+        if not executable:
+            return "blocked_app_not_allowlisted"
+        try:
+            subprocess.Popen(executable, close_fds=True)
+            return "app_launch_requested:" + name
+        except Exception as exc:
+            return "app_launch_failed:" + type(exc).__name__
+    if kind == "media_control":
+        keys = {"play_pause": "playpause", "next": "nexttrack", "previous": "prevtrack",
+                "volume_up": "volumeup", "volume_down": "volumedown", "mute": "volumemute"}
+        pyautogui.press(keys[action["command"]])
+        return "media_control_sent:" + action["command"]
+    if kind == "system_control":
+        command = action["command"]
+        if command == "lock":
+            try:
+                import ctypes
+                ctypes.windll.user32.LockWorkStation()
+                return "workstation_lock_requested"
+            except Exception as exc:
+                return "lock_failed:" + type(exc).__name__
+        if command in {"volume_up", "volume_down", "mute"}:
+            key = {"volume_up": "volumeup", "volume_down": "volumedown", "mute": "volumemute"}[command]
+            pyautogui.press(key)
+            return "system_volume_control_sent:" + command
+        try:
+            import screen_brightness_control as sbc
+            current = sbc.get_brightness()
+            current = int(current[0] if isinstance(current, (list, tuple)) else current)
+            value = action["value"] if command == "set_brightness" else max(0, min(100, current + (10 if command == "brightness_up" else -10)))
+            sbc.set_brightness(value)
+            return "brightness_set:" + str(value)
+        except Exception as exc:
+            return "brightness_unavailable:" + type(exc).__name__
+    if kind == "screenshot":
+        try:
+            import pygetwindow
+            active = pygetwindow.getActiveWindow()
+            title = active.title if active else ""
+        except Exception:
+            active, title = None, ""
+        if not active or is_sensitive_window(title):
+            return "blocked_unknown_or_sensitive_window"
+        jpeg = await asyncio.to_thread(capture_screen_jpeg, 1600, 75)
+        if not jpeg:
+            return "screenshot_capture_unavailable"
+        try:
+            from PIL import Image
+            folder = Path.home() / "Pictures" / "Shraddha AI Screenshots"
+            folder.mkdir(parents=True, exist_ok=True)
+            stamp = time.strftime("%Y%m%d_%H%M%S")
+            path = folder / f"shraddha_{stamp}.jpg"
+            Image.open(io.BytesIO(jpeg)).save(path, format="JPEG", quality=90)
+            return json.dumps({"status": "screenshot_saved", "path": str(path), "window": title[:120]}, ensure_ascii=False)
+        except Exception as exc:
+            return "screenshot_save_failed:" + type(exc).__name__
+    if kind == "clipboard_transform":
+        try:
+            import pyperclip
+            source = pyperclip.paste()
+            if not isinstance(source, str) or not source.strip():
+                return "clipboard_empty_or_not_text"
+            safe = sanitize_clipboard_text(source)
+            operation = action["operation"]
+            transformed = {
+                "trim": lambda value: value.strip(),
+                "uppercase": lambda value: value.upper(),
+                "lowercase": lambda value: value.lower(),
+                "collapse_whitespace": lambda value: re.sub(r"\s+", " ", value).strip(),
+                "remove_blank_lines": lambda value: "\n".join(line for line in value.splitlines() if line.strip())
+            }[operation](safe)
+            if not await asyncio.to_thread(confirm, f"Return transformed clipboard text to the paired phone? {transformed[:120]!r}"):
+                return "clipboard_transform_rejected_by_pc_user"
+            return json.dumps({"status": "clipboard_transformed", "operation": operation, "text": transformed[:20000]}, ensure_ascii=False)
+        except Exception as exc:
+            return "clipboard_transform_unavailable:" + type(exc).__name__
+    if kind == "web_search":
+        query = action["query"].strip()
+        try:
+            request = urllib.request.Request(
+                "https://html.duckduckgo.com/html/?q=" + quote(query),
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) ShraddhaAI/1.0"}
+            )
+            with urllib.request.urlopen(request, timeout=12) as response:
+                page = response.read(1_500_000).decode("utf-8", "replace")
+            anchors = re.findall(r'<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', page, re.I | re.S)
+            results = []
+            for url, title in anchors[:5]:
+                clean_title = re.sub(r"<[^>]+>", "", title)
+                results.append({"title": html.unescape(clean_title)[:180], "url": html.unescape(url)[:1000]})
+            return json.dumps({"status": "web_search_complete" if results else "no_results", "query": query, "results": results}, ensure_ascii=False)
+        except Exception as exc:
+            return "web_search_unavailable:" + type(exc).__name__
+    if kind == "click_text":
+        label = action.get("label", action.get("text", ""))
+        try:
+            import pygetwindow
+            active = pygetwindow.getActiveWindow()
+            title = active.title if active else ""
+        except Exception:
+            active, title = None, ""
+        if not active or is_sensitive_window(title):
+            return "blocked_unknown_or_sensitive_window"
+        try:
+            from pywinauto import Desktop
+            root = Desktop(backend="uia").get_active()
+            candidates = []
+            controls = root.descendants()
+            for control in controls[:1500]:
+                try:
+                    info = control.element_info
+                    candidates.append({
+                        "name": str(info.name or ""),
+                        "control_type": str(info.control_type or ""),
+                        "visible": bool(info.visible and info.enabled)
+                    })
+                except Exception:
+                    continue
+            target = resolve_unique_text_target(candidates, label)
+            if target is None:
+                return "blocked_missing_or_ambiguous_text"
+            if not await asyncio.to_thread(confirm, f"Click the unique PC control labelled {label!r} in {title!r}?"):
+                return "text_click_rejected_by_pc_user"
+            # Re-resolve immediately before acting so a changed UI cannot redirect the click.
+            fresh = root.descendants()
+            live = []
+            for control in fresh[:1500]:
+                try:
+                    info = control.element_info
+                    live.append((control, {"name": str(info.name or ""), "control_type": str(info.control_type or ""), "visible": bool(info.visible and info.enabled)}))
+                except Exception:
+                    continue
+            current = resolve_unique_text_target([item for _, item in live], label)
+            if current is None:
+                return "blocked_ui_changed_or_ambiguous"
+            for control, item in live:
+                if item == current:
+                    control.click_input()
+                    return "unique_text_click_executed_after_confirmation"
+            return "blocked_ui_target_disappeared"
+        except Exception:
+            return "blocked_ui_automation_unavailable"
+    if kind in {"offline_chat", "code_assistant"}:
+        prompt = action["prompt"].strip()
+        if kind == "code_assistant" and action.get("path"):
+            if not await asyncio.to_thread(confirm, f"Read approved project file {action['path']!r} into the local offline code assistant?"):
+                return "code_context_read_rejected_by_pc_user"
+            try:
+                file_context = await asyncio.to_thread(read_safe_text_file, file_root, action["path"])
+            except Exception as exc:
+                return "code_context_read_failed: " + str(exc)[:180]
+            prompt += "\n\nCURRENT APPROVED PROJECT FILE (read-only context; do not assume it has been changed):\n"
+            prompt += file_context[:12000]
+            if len(file_context) > 12000:
+                prompt += "\n[File context truncated at 12,000 characters.]"
+        if not await asyncio.to_thread(confirm, "Run this prompt on the local offline PC model? " + prompt[:160]):
+            return "offline_ai_request_rejected_by_pc_user"
+        system_prompt = (
+            "You are Shraddha AI Code Assistant running locally on this PC without network access. "
+            "Explain, write and debug code carefully. If a current file is supplied, preserve its intent and return a complete revised file or a minimal patch as requested. "
+            "State assumptions and risks. Never claim to have changed files or run tests unless tools actually did so. "
+            "Your response is a proposal only; file changes require a separate approved file_write action."
+            if kind == "code_assistant" else
+            "You are Shraddha AI running locally on this PC without network access. Be accurate, concise, and state uncertainty. Never claim to have performed external actions."
+        )
+        try:
+            result = await asyncio.to_thread(
+                offline_model.create_chat_completion,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": prompt}
+                ],
+                temperature=0.3,
+                max_tokens=1800 if kind == "code_assistant" else 600
+            )
+            answer = result.get("choices", [{}])[0].get("message", {}).get("content", "")
+            if not isinstance(answer, str) or not answer.strip():
+                return "offline_ai_returned_no_answer"
+            status = "code_assistant_complete" if kind == "code_assistant" else "offline_inference_complete"
+            return json.dumps({"status": status, "answer": answer[:10000]}, ensure_ascii=False)
+        except Exception as exc:
+            return "offline_inference_failed: " + str(exc)[:180]
+    if kind in {"ocr", "file_list", "file_read", "file_search", "file_write"}:
+        if kind == "ocr":
+            try:
+                import pygetwindow
+                active = pygetwindow.getActiveWindow()
+                title = active.title if active else ""
+            except Exception:
+                active, title = None, ""
+            if not active or is_sensitive_window(title):
+                return "blocked_unknown_or_sensitive_window"
+            if not await asyncio.to_thread(confirm, f"Read visible text from active PC window {title!r}?"):
+                return "ocr_rejected_by_pc_user"
+            jpeg = await asyncio.to_thread(capture_screen_jpeg)
+            if not jpeg:
+                return "ocr_capture_unavailable"
+            try:
+                import pytesseract
+                from PIL import Image
+                image = Image.open(io.BytesIO(jpeg))
+                try:
+                    installed_languages = await asyncio.to_thread(pytesseract.get_languages, config="")
+                except Exception as exc:
+                    return "ocr_unavailable_install_tesseract_and_pytesseract: " + str(exc)[:180]
+                selected_languages, missing_languages = select_ocr_languages(installed_languages)
+                if not selected_languages:
+                    return "ocr_unavailable_install_tesseract_language_data: install eng and/or hin traineddata"
+                text = await asyncio.to_thread(
+                    pytesseract.image_to_string, image, lang="+".join(selected_languages)
+                )
+                safe_text = redact_ocr_text(text)
+                status = "ocr_complete" if not missing_languages else "ocr_partial_language_support"
+                return json.dumps({
+                    "status": status,
+                    "window": title[:120],
+                    "languagesUsed": selected_languages,
+                    "languagesMissing": missing_languages,
+                    "text": safe_text
+                }, ensure_ascii=False)
+            except Exception as exc:
+                return "ocr_unavailable_install_tesseract_and_pytesseract: " + str(exc)[:180]
+        if not await asyncio.to_thread(confirm, f"Allow {kind} within approved folder {file_root!r}?"):
+            return "file_access_rejected_by_pc_user"
+        try:
+            if kind == "file_list":
+                return json.dumps({"status": "file_list", "items": list_safe_files(file_root, action.get("path", ""))}, ensure_ascii=False)
+            if kind == "file_search":
+                return json.dumps({"status": "file_search", "matches": search_safe_text_files(file_root, action.get("path", ""), action["query"], action.get("limit", 20))}, ensure_ascii=False)
+            if kind == "file_write":
+                preview = action["content"][:400].replace("\n", " ")
+                if not await asyncio.to_thread(confirm, f"Create/update {action['path']!r} under approved root? overwrite={action.get('overwrite', False)}. Backup is created before overwrite. Preview: {preview!r}"):
+                    return "file_write_rejected_by_pc_user"
+                result = write_safe_text_file(file_root, action["path"], action["content"], action.get("overwrite", False))
+                return json.dumps(result, ensure_ascii=False)
+            return json.dumps({"status": "file_read", "path": action["path"], "text": read_safe_text_file(file_root, action["path"])}, ensure_ascii=False)
+        except Exception as exc:
+            return "file_access_blocked: " + str(exc)[:180]
+    if kind == "type":
+        try:
+            import pygetwindow
+            title = pygetwindow.getActiveWindowTitle() or ""
+        except Exception:
+            title = ""
+        if is_sensitive_window(title):
+            return "blocked_sensitive_window"
+        text = action["text"]
+        preview = redact_ocr_text(text)[:120]
+        if not await asyncio.to_thread(confirm, f"Paste this text into the active PC window? {preview!r}"):
+            return "typing_rejected_by_pc_user"
+        import pyperclip
+        try:
+            original_clipboard = pyperclip.paste()
+        except Exception:
+            return "clipboard_read_failed; text was not pasted"
+        restore_failed = False
+        try:
+            pyperclip.copy(text)
+            pyautogui.hotkey("ctrl", "v")
+            await asyncio.sleep(0.25)
+        finally:
+            try:
+                pyperclip.copy(original_clipboard if isinstance(original_clipboard, str) else "")
+            except Exception:
+                restore_failed = True
+        return "text_pasted_clipboard_restore_failed" if restore_failed else "text_pasted_after_confirmation"
+    return "blocked_unsupported_action"
+
 
 def load_saved_pairing():
     try:
@@ -1399,7 +1781,7 @@ async def run_once(args) -> None:
             print("Waiting for Android receiver to approve this file transfer…")
         approved_until = 0.0
         approved_device_id = ""
-        pc_action_journal = PcActionJournal(default_pc_action_journal_path())
+        seen_remote_actions = {}
         seen_visual_sequences = {}
         screen_task = asyncio.create_task(share_screen_loop(ws, args.screen_fps, args.screen_target, peer_keys, session_id, device_id)) if share_screen else None
         try:
@@ -1487,27 +1869,29 @@ async def run_once(args) -> None:
                         continue
                     sender_id = str(message.get("fromDeviceId", ""))
                     action_id = str(message.get("actionId", ""))
-                    action = message.get("action") or {}
-                    action_kind = str(action.get("kind", "unknown"))[:32]
-                    if message.get("requiresPerActionApproval") is not True or not pc_action_journal.claim(sender_id, action_id, action_kind):
-                        print("Blocked remote action: invalid or previously claimed action ID, or missing per-action approval requirement.")
+                    if message.get("requiresPerActionApproval") is not True or not claim_remote_action_id(seen_remote_actions, sender_id, action_id):
+                        print("Blocked remote action: invalid or replayed action ID, or missing per-action approval requirement.")
                         continue
                     if not control_grant_allows(allow_control, approved_until, time.time(), approved_device_id, sender_id):
-                        pc_action_journal.finish(sender_id, action_id, "blocked_no_active_control_grant")
                         print("Blocked remote action: no active grant for this exact paired requester.")
                         continue
-                    if not await asyncio.to_thread(confirm, f"Allow this remote action ({action_kind}) from paired device {sender_id}?"):
+                    action = message.get("action") or {}
+                    action_kind = str(action.get("kind", "unknown"))[:32]
+                    approval_summary = remote_action_approval_summary(action)
+                    if not await asyncio.to_thread(
+                        confirm,
+                        f"Review this exact remote action from paired device {sender_id}:\n\n{approval_summary}\n\nApprove only this one action?"
+                    ):
                         result = "denied_by_local_user"
                     else:
                         try:
                             result = await execute_action(action, args.allow_typing, args.allow_ocr, args.file_root, offline_model)
                         except Exception as exc:
                             result = "action_error:" + type(exc).__name__
-                    outcome_code = result if re.fullmatch(r"[A-Za-z0-9_:-]{1,160}", result or "") else "result_recorded"
-                    pc_action_journal.finish(sender_id, action_id, outcome_code)
                     print("Remote action:", action_kind, "=>", result[:500])
+                    result_payload = build_remote_action_result_payload(action_kind, result)
                     await send_e2e_message(ws, peer_keys, session_id, device_id, sender_id,
-                                           "remote_action_result", action_id, {"result": result[:14000]},
+                                           "remote_action_result", action_id, result_payload,
                                            action_kind=action_kind)
                 elif kind == "control_result":
                     if phone_action and message.get("targetDeviceId") == args.control_phone and message.get("approved") is True:
