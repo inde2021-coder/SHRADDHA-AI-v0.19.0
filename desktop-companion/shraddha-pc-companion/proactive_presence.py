@@ -78,9 +78,7 @@ class PresenceStore:
 
     def configure(self, enabled: bool) -> None:
         with self._connect() as db:
-            db.execute("UPDATE presence SET enabled=? WHERE id=1", (int(enabled),))
-            if enabled:
-                db.execute("UPDATE presence SET last_activity=? WHERE id=1", (self.clock(),))
+            db.execute("UPDATE presence SET enabled=?, last_activity=CASE WHEN enabled=0 AND ?=1 THEN ? ELSE last_activity END WHERE id=1", (int(enabled), int(enabled), self.clock()))
 
     def record_activity(self, at: Optional[float] = None) -> None:
         now = self.clock() if at is None else float(at)
