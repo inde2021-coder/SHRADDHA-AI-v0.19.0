@@ -1,0 +1,152 @@
+"""Privacy-first, opt-in Windows presence policy for Shraddha AI.
+
+This module records only coarse activity timestamps and policy state. It does not
+read keystrokes, window titles, screen contents, camera, or microphone.
+"""
+from __future__ import annotations
+
+import os
+import sqlite3
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Optional
+
+
+@dataclass(frozen=True)
+class PresenceDecision:
+    state: str
+    should_notify: bool
+    reason: str
+
+
+def windows_idle_seconds() -> Optional[float]:
+    """Return Windows last-input idle seconds; None when unsupported/unavailable."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class LASTINPUTINFO(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
+
+        info = LASTINPUTINFO()
+        info.cbSize = ctypes.sizeof(LASTINPUTINFO)
+        if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)):
+            return None
+        tick = ctypes.windll.kernel32.GetTickCount()
+        elapsed_ms = (int(tick) - int(info.dwTime)) & 0xFFFFFFFF
+        return max(0.0, elapsed_ms / 1000.0)
+    except (AttributeError, OSError, TypeError, ValueError):
+        return None
+
+
+def default_state_path() -> Path:
+    root = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / ".local" / "share"))
+    folder = root / "ShraddhaAI"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / "presence_state.sqlite3"
+
+
+class PresenceStore:
+    """Small SQLite store containing opt-in, timestamps, cooldown and counters only."""
+
+    def __init__(self, path: str | Path, clock: Callable[[], float] = time.time):
+        self.path = str(path)
+        self.clock = clock
+        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS presence (
+                id INTEGER PRIMARY KEY CHECK(id=1),
+                enabled INTEGER NOT NULL DEFAULT 0,
+                last_activity REAL NOT NULL,
+                last_notification REAL NOT NULL DEFAULT 0,
+                last_local_date TEXT NOT NULL DEFAULT '',
+                notifications_today INTEGER NOT NULL DEFAULT 0,
+                away_since REAL NOT NULL DEFAULT 0
+            )""")
+            db.execute(
+                "INSERT OR IGNORE INTO presence(id, enabled, last_activity) VALUES(1, 0, ?)",
+                (self.clock(),),
+            )
+
+    def _connect(self):
+        db = sqlite3.connect(self.path, timeout=10)
+        db.execute("PRAGMA journal_mode=WAL")
+        return db
+
+    def configure(self, enabled: bool) -> None:
+        with self._connect() as db:
+            db.execute("UPDATE presence SET enabled=? WHERE id=1", (int(enabled),))
+            if enabled:
+                db.execute("UPDATE presence SET last_activity=? WHERE id=1", (self.clock(),))
+
+    def record_activity(self, at: Optional[float] = None) -> None:
+        now = self.clock() if at is None else float(at)
+        with self._connect() as db:
+            db.execute("UPDATE presence SET last_activity=?, away_since=0 WHERE id=1", (now,))
+
+    def clear(self) -> None:
+        with self._connect() as db:
+            db.execute("DELETE FROM presence")
+            db.execute(
+                "INSERT INTO presence(id, enabled, last_activity) VALUES(1, 0, ?)",
+                (self.clock(),),
+            )
+
+    def evaluate(
+        self,
+        *,
+        idle_seconds: Optional[float],
+        away_after_seconds: int = 120,
+        long_absence_seconds: int = 86400,
+        cooldown_seconds: int = 3600,
+        daily_limit: int = 3,
+        quiet_hours: bool = False,
+        focus_suppressed: bool = False,
+    ) -> PresenceDecision:
+        now = self.clock()
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT enabled,last_activity,last_notification,last_local_date,"
+                "notifications_today,away_since FROM presence WHERE id=1"
+            ).fetchone()
+            enabled, last_activity, last_notice, day, count, away_since = row
+            if not enabled:
+                return PresenceDecision("disabled", False, "opt_in_disabled")
+            if idle_seconds is None:
+                return PresenceDecision("unknown", False, "idle_signal_unavailable")
+            if idle_seconds < 0:
+                return PresenceDecision("unknown", False, "invalid_idle_signal")
+            if idle_seconds >= away_after_seconds:
+                if not away_since:
+                    db.execute("UPDATE presence SET away_since=? WHERE id=1", (now,))
+                return PresenceDecision("away", False, "user_idle")
+            # An active input is a return. It resets the local activity clock.
+            db.execute("UPDATE presence SET last_activity=?, away_since=0 WHERE id=1", (now,))
+            if not away_since:
+                return PresenceDecision("active", False, "no_return_transition")
+            absence = max(0.0, now - float(away_since))
+            if absence < away_after_seconds:
+                return PresenceDecision("active", False, "short_idle")
+            if focus_suppressed:
+                return PresenceDecision("active", False, "focus_suppressed")
+            if quiet_hours:
+                return PresenceDecision("active", False, "quiet_hours")
+            local_day = time.strftime("%Y-%m-%d", time.localtime(now))
+            if day != local_day:
+                count = 0
+                db.execute("UPDATE presence SET last_local_date=?,notifications_today=0 WHERE id=1", (local_day,))
+            if count >= daily_limit:
+                return PresenceDecision("active", False, "daily_limit")
+            if now < last_notice or (last_notice and now - last_notice < cooldown_seconds):
+                return PresenceDecision("active", False, "cooldown_or_clock_rollback")
+            long_absence = absence >= long_absence_seconds
+            db.execute(
+                "UPDATE presence SET last_notification=?,notifications_today=notifications_today+1 WHERE id=1",
+                (now,),
+            )
+            return PresenceDecision(
+                "returned", True, "long_absence_return" if long_absence else "short_return"
+            )
