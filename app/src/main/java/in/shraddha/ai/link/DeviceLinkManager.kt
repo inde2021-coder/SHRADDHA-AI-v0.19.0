@@ -257,7 +257,7 @@ object DeviceLinkManager {
                                 "file_transfer_chunk" -> "$transferId:$index"
                                 "clipboard_payload" -> msg.optString("requestId")
                                 "data_share_payload" -> msg.optString("requestId") + "|" + msg.optString("category")
-                                "task_handoff", "task_handoff_response", "translation_request", "translation_response" -> msg.optString("requestId")
+                                "task_handoff", "task_handoff_response", "presence_activity", "translation_request", "translation_response" -> msg.optString("requestId")
                                 else -> ""
                             }
                             val aad = "$sessionId|$peerId|$deviceId|$kind|$correlation".toByteArray(Charsets.UTF_8)
@@ -272,6 +272,13 @@ object DeviceLinkManager {
                                 plain.fill(0)
                             }
                             when (kind) {
+                                "presence_activity" -> {
+                                    val observedAt = payload.optLong("observedAt", 0L)
+                                    if (observedAt > 0L && observedAt <= System.currentTimeMillis() + 60_000L) {
+                                        payload.put("type", "presence_activity").put("fromDeviceId", peerId)
+                                        onPeerMessage?.invoke(payload)
+                                    }
+                                }
                                 "remote_action" -> {
                                     if (!payload.has("protocolVersion")) {
                                         onStatus?.invoke("Legacy remote action blocked: shared protocol v1 is required.")
@@ -951,6 +958,21 @@ object DeviceLinkManager {
     fun isE2ETrusted(peerId: String): Boolean =
         peerKeys[peerId]?.let { it.localConfirmed && it.remoteConfirmed } == true
 
+    private val lastPresenceActivitySentAt = AtomicLong(0L)
+
+    /** Share only a coarse activity timestamp with mutually verified paired devices. */
+    fun sendPresenceActivity(): Int {
+        val now = System.currentTimeMillis()
+        val previous = lastPresenceActivitySentAt.get()
+        if (now - previous < 60_000L || !lastPresenceActivitySentAt.compareAndSet(previous, now)) return 0
+        val payload = JSONObject().put("observedAt", now)
+        val requestId = UUID.randomUUID().toString().replace("-", "")
+        return pairedDevices().count { peer ->
+            peer.online && isE2ETrusted(peer.id) &&
+                sendEncryptedPeerMessage(peer.id, "presence_activity", payload, requestId)
+        }
+    }
+
     fun sendSignal(targetDeviceId: String, signal: JSONObject): Boolean = socket?.send(JSONObject().put("type", "signal").put("targetDeviceId", targetDeviceId).put("signal", signal).toString()) == true
     fun requestRemoteControl(targetDeviceId: String, minutes: Int = 5): Boolean = socket?.send(JSONObject().put("type", "control_request").put("targetDeviceId", targetDeviceId).put("minutes", minutes.coerceIn(1, 5)).toString()) == true
     fun respondRemoteControl(requesterDeviceId: String, approved: Boolean, minutes: Int = 5): Boolean = socket?.send(JSONObject().put("type", "control_response").put("requesterDeviceId", requesterDeviceId).put("approved", approved).put("minutes", minutes.coerceIn(1, 5)).toString()) == true
@@ -1099,7 +1121,7 @@ object DeviceLinkManager {
         val message = JSONObject().put("type", "e2e_message").put("targetDeviceId", targetDeviceId)
             .put("messageKind", kind).put("nonce", sealed.nonce).put("ciphertext", sealed.ciphertext)
         if (kind == "file_transfer_chunk") message.put("transferId", correlationId).put("index", index)
-        if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response" || kind == "translation_request" || kind == "translation_response") message.put("requestId", correlationId)
+        if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response" || kind == "presence_activity" || kind == "translation_request" || kind == "translation_response") message.put("requestId", correlationId)
         if (kind == "data_share_payload") message.put("requestId", correlationId).put("category", category.orEmpty())
         if (kind == "remote_action" || kind == "remote_action_result") message.put("actionId", correlationId).put("actionKind", actionKind.ifBlank { payload.optString("kind", "unknown") })
         return socket?.send(message.toString()) == true
