@@ -160,6 +160,12 @@ class UniversalServiceCommandProtocolTest {
             target = "windows.desktop", action = UniversalCommandProtocol.Action.CLICK
         )
         assertNull(UniversalCommandProtocol.Request.fromWire(request.toWire() + ("extra" to "field")))
+        assertNull(UniversalCommandProtocol.Request.fromWire(
+            request.toWire() + ("requiresUserConfirmation" to "yes")
+        ))
+        assertNull(UniversalCommandProtocol.Request.fromWire(
+            request.toWire() + ("payload" to 123)
+        ))
         val accepted = UniversalCommandProtocol.Response(
             commandId = "shared_cmd_3", outcome = UniversalCommandProtocol.Outcome.ACCEPTED,
             reason = "transport_ack"
