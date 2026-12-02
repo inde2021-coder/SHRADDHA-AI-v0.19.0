@@ -7,7 +7,7 @@ class UniversalServiceCommandProtocolTest {
     @Test fun routesExactForegroundPackagesToTheirOwnServices() {
         assertEquals(UniversalService.WHATSAPP, UniversalServiceRoutes.forPackage("com.whatsapp")?.service)
         assertEquals(UniversalService.WHATSAPP, UniversalServiceRoutes.forPackage("com.whatsapp.w4b")?.service)
-        assertEquals(UniversalService.INSTAGRAM, UniversalServiceRoutes.forPackage("com.instagram.android")?.service)
+        assertEquals(UniversalService.INSTAGRAM, UniversalServiceRoutes.forPackage("com.instagram.android")?.service)\n        assertEquals(UniversalService.FACEBOOK, UniversalServiceRoutes.forPackage("com.facebook.katana")?.service)
         assertEquals(UniversalService.EMAIL, UniversalServiceRoutes.forPackage("com.google.android.gm")?.service)
         assertEquals(UniversalService.EMAIL, UniversalServiceRoutes.forPackage("com.microsoft.office.outlook")?.service)
         assertEquals(UniversalService.BROWSER, UniversalServiceRoutes.forPackage("com.android.chrome")?.service)
@@ -21,6 +21,20 @@ class UniversalServiceCommandProtocolTest {
         assertNull(UniversalServiceRoutes.forActionTarget("com.android.chrome", social))
         assertEquals(UniversalService.INSTAGRAM,
             UniversalServiceRoutes.forActionTarget("com.instagram.android", social)?.service)
+    }
+
+    @Test fun facebookSocialAdapterRechecksExactForegroundPackage() {
+        var current = "com.facebook.katana"
+        var calls = 0
+        val adapter = UniversalServiceAdapterFactory.facebook({ current }) { step, confirmed ->
+            calls++
+            confirmed && step.target == "Follow"
+        }
+        val step = OperatorStep(OperatorActionType.CLICK_TEXT, target = "Follow")
+        assertTrue(adapter.execute(step, true))
+        current = "com.facebook.orca"
+        assertFalse(adapter.execute(step, true))
+        assertEquals(1, calls)
     }
 
     @Test fun sendCannotBeRoutedToInstagramOrBrowser() {
