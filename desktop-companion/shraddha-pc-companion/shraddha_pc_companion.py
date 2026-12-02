@@ -1965,7 +1965,12 @@ async def run_once(args) -> None:
                     if isinstance(protocol_response, dict):
                         result_payload.update(protocol_response)
                     # Persist only a bounded outcome code; never persist message contents.
-                    outcome_code = "accepted_unverified" if result_payload.get("ok") is True else "not_verified"
+                    protocol_outcome = protocol_response.get("outcome") if isinstance(protocol_response, dict) else ""
+                    outcome_code = (
+                        "unknown" if protocol_outcome == "UNKNOWN" else
+                        "rejected" if protocol_outcome == "REJECTED" else
+                        "accepted_unverified" if result_payload.get("ok") is True else "not_verified"
+                    )
                     journal_finished = await asyncio.to_thread(
                         action_journal.finish, sender_id, action_id, outcome_code
                     )
@@ -1977,6 +1982,13 @@ async def run_once(args) -> None:
                             "action_kind": action_kind,
                             "result": "outcome_uncertain_journal_write_failed_do_not_retry"
                         }
+                        if isinstance(shared_request, dict):
+                            result_payload.update({
+                                "protocolVersion": 1, "commandId": action_id,
+                                "outcome": "UNKNOWN",
+                                "reason": "outcome_uncertain_journal_write_failed_do_not_retry",
+                                "evidence": []
+                            })
                     await send_e2e_message(ws, peer_keys, session_id, device_id, sender_id,
                                            "remote_action_result", action_id, result_payload,
                                            action_kind=action_kind)
