@@ -144,7 +144,7 @@ object AkkpsPageInventory {
         }
     }
 
-    private fun safeFieldLabels(source: JSONArray?): JSONArray = JSONArray().also { out ->
+    internal fun safeFieldLabels(source: JSONArray?): JSONArray = JSONArray().also { out ->
         for (i in 0 until minOf(source?.length() ?: 0, 80)) {
             val item = source?.optJSONObject(i) ?: continue
             val label = listOf("label", "name", "id", "placeholder", "aria")
