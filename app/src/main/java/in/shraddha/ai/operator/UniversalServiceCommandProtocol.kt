@@ -120,8 +120,8 @@ object UniversalCommandProtocol {
     ) {
         fun isValid(): Boolean =
             protocolVersion == VERSION &&
-                commandId.isNotBlank() && commandId.length <= MAX_COMMAND_ID_LENGTH &&
-                idempotencyKey.isNotBlank() && idempotencyKey.length <= MAX_COMMAND_ID_LENGTH &&
+                commandId.matches(Regex("^[A-Za-z0-9_-]{1,128}$")) &&
+                idempotencyKey.matches(Regex("^[A-Za-z0-9_-]{1,128}$")) &&
                 target.isNotBlank() && target.length <= 256 && payload.length <= 4000
     }
 
@@ -141,10 +141,16 @@ object UniversalCommandProtocol {
         val evidence: List<Evidence> = emptyList()
     ) {
         fun mayReportSuccess(): Boolean =
-            protocolVersion == VERSION && outcome == Outcome.VERIFIED &&
+            protocolVersion == VERSION &&
+                commandId.matches(Regex("^[A-Za-z0-9_-]{1,128}$")) &&
+                outcome == Outcome.VERIFIED && reason.length <= 256 &&
                 evidence.isNotEmpty() && evidence.size <= MAX_EVIDENCE_ITEMS &&
-                evidence.all { it.matched && it.source.isNotBlank() &&
-                    it.packageOrOrigin.isNotBlank() && it.postcondition.isNotBlank() }
+                evidence.all {
+                    it.matched && it.source.isNotBlank() && it.source.length <= 80 &&
+                        it.observedAtEpochMs > 0 &&
+                        it.packageOrOrigin.isNotBlank() && it.packageOrOrigin.length <= 512 &&
+                        it.postcondition.isNotBlank() && it.postcondition.length <= 256
+                }
     }
 
     /** Replaying a completed or uncertain external mutation is forbidden. */
