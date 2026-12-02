@@ -167,4 +167,16 @@ class UniversalServiceCommandProtocolTest {
         assertFalse(UniversalCommandProtocol.Response.fromWire(accepted.toWire())!!.mayReportSuccess())
     }
 
+    @Test fun androidAcceptsTheSameWireSchemaForTheAccessibilityEndpoint() {
+        val request = UniversalCommandProtocol.Request(
+            commandId = "pc_to_android_1", idempotencyKey = "pc_to_android_1",
+            target = "android.accessibility", action = UniversalCommandProtocol.Action.CLICK,
+            payload = "{\\"kind\\":\\"tap\\",\\"x\\":0.5,\\"y\\":0.5}",
+            requiresUserConfirmation = true
+        )
+        val decoded = UniversalCommandProtocol.Request.fromWire(request.toWire())
+        assertEquals("android.accessibility", decoded?.target)
+        assertEquals(request, decoded)
+    }
+
 }
