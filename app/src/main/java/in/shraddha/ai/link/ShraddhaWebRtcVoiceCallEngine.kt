@@ -35,6 +35,22 @@ class ShraddhaWebRtcVoiceCallEngine(
     context: Context,
     private val onState: (String) -> Unit
 ) {
+    companion object {
+        private val factoryInitLock = Any()
+        private var factoryInitialized = false
+
+        private fun ensureFactoryInitialized(context: Context) {
+            synchronized(factoryInitLock) {
+                if (!factoryInitialized) {
+                    PeerConnectionFactory.initialize(
+                        PeerConnectionFactory.InitializationOptions.builder(context).createInitializationOptions()
+                    )
+                    factoryInitialized = true
+                }
+            }
+        }
+    }
+
     private val appContext = context.applicationContext
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val closed = AtomicBoolean(false)
@@ -222,9 +238,7 @@ class ShraddhaWebRtcVoiceCallEngine(
             throw SecurityException("Microphone permission is required")
         }
         if (peerConnectionFactory == null) {
-            PeerConnectionFactory.initialize(
-                PeerConnectionFactory.InitializationOptions.builder(appContext).createInitializationOptions()
-            )
+            ensureFactoryInitialized(appContext)
             val adm = JavaAudioDeviceModule.builder(appContext)
                 .setUseHardwareAcousticEchoCanceler(true)
                 .setUseHardwareNoiseSuppressor(true)
