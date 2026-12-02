@@ -5,6 +5,7 @@ from pathlib import Path
 from pc_companion.universal_command_protocol import (
     BrowserProtocolClient, CommandEvidence, CommandRequest, CommandResponse,
 )
+from pc_companion.general_browser_ui import browser_click_postcondition
 
 
 class UniversalCommandProtocolTests(unittest.TestCase):
@@ -38,6 +39,30 @@ class UniversalCommandProtocolTests(unittest.TestCase):
             packageOrOrigin="https://example.com",
             postcondition="details heading visible after click",
             matched=matched,
+        )
+
+    def test_browser_link_requires_navigation_not_arbitrary_page_text_change(self):
+        self.assertEqual(
+            browser_click_postcondition("link", "https://example.com/a", "https://example.com/b"),
+            "browser navigated after exact link activation",
+        )
+        self.assertIsNone(
+            browser_click_postcondition("link", "https://example.com/a", "https://example.com/a")
+        )
+
+    def test_browser_button_requires_new_pressed_state(self):
+        self.assertEqual(
+            browser_click_postcondition("button", "https://example.com", "https://example.com",
+                                        "false", "true"),
+            "button aria-pressed changed to true after activation",
+        )
+        self.assertIsNone(
+            browser_click_postcondition("button", "https://example.com", "https://example.com",
+                                        None, None)
+        )
+        self.assertIsNone(
+            browser_click_postcondition("button", "https://example.com", "https://example.com",
+                                        "true", "true")
         )
 
     def test_wire_request_matches_android_camel_case_contract(self):
