@@ -485,6 +485,9 @@ class AkkpsBrowserOperator:
                 self._pending_boundary_upload = None
                 self._pending_boundary_reopen = None
                 self._last_repeater_snapshot = None
+                self._boundary_pre_save_signature = None
+                self._boundary_pre_save_plot_id = None
+                self._boundary_reopen_in_progress = False
 
     def navigate(self, url: str):
         validate_runner_url(url)
