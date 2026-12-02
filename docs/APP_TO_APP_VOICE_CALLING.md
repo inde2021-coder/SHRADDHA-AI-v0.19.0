@@ -58,10 +58,19 @@ The feature must not depend on Twilio, Exotel, Plivo, Vonage, SIP/cloud telephon
 
 ## Current status
 
-**Phase A transport foundation — partially implemented; no user-facing calls yet.**
+**Phase A signaling and an initial foreground-only Phase B implementation are present; end-to-end calling is not verified.**
 
-- Added a bounded server-side allowlist for the eight encrypted call-signaling message kinds.
-- Added per-session call authorization: paired participants only, 45-second invite expiry, callee-only accept/reject/busy, one offer/answer exchange, ICE candidate cap, one active call per participant, and terminal end handling.
-- Added Android DeviceLinkManager methods to send and receive the encrypted signaling envelopes after mutual peer verification.
+- Added a bounded server-side allowlist and per-session authorization: paired participants only, 45-second invite expiry, callee-only accept/reject/busy, one offer/answer exchange, ICE candidate cap, one active call per participant, and terminal end handling.
+- Added Android DeviceLinkManager encrypted send/receive signaling after mutual peer verification.
+- Added an audio-only WebRTC engine using the size-optimized prefixed WebRTC Android artifact, direct STUN discovery, ICE candidate buffering, mute/speaker controls, and call teardown.
+- Added a microphone foreground service that starts only after the user accepts/answers and has granted microphone permission.
+- Added a paired-phone call card to the existing Phone Call Agent screen. It lists mutually verified online peers and offers call/accept/reject controls.
 
-Still missing: call UI and notification actions, incoming-call FCM wake-up/routing, call-state persistence/recovery, WebRTC audio media, STUN/TURN configuration, foreground microphone service lifecycle, and AI voice participant mode. The new callback is not yet connected to a call screen. Therefore **this is not yet a usable voice-calling feature**. Do not mark Phase A complete until UI, push behavior, relay tests and physical invite/accept/reject tests pass. Do not mark voice calling complete until Phase B passes physical two-phone audio/network tests. Phase C is separate and optional.
+**Known blockers before this is a complete calling product:**
+- The callee must currently have Shraddha open on the call screen and an active paired WebSocket; no incoming-call FCM token registration, backend push routing, or lock-screen incoming-call notification has been implemented.
+- STUN-only direct connectivity will fail on some restrictive/symmetric NATs. A user-controlled/self-hosted TURN configuration and real mobile-network tests are still required; a TURN host has bandwidth/hosting costs.
+- Call UI and signaling are not yet tested on two physical phones. No Android build/CI pass has been verified for these newest commits.
+- The audio is person-to-person app calling, **not an AI voice participant**. AI speech conversation mode, on-device speech/model/TTS integration, and explicit cloud-AI consent flow remain Phase C work.
+- The existing relay is a signaling path only; it does not relay audio.
+
+Therefore this is an implementation in progress, not a released or verified calling feature. Do not mark complete until Android CI, signaling tests, background/notification behavior, two-device audio, and Wi-Fi↔mobile-data network tests pass.
