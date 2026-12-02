@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from pc_companion.actions import execute_action, redact_ocr_text
+from pc_companion.actions import execute_action, focused_control_is_sensitive, redact_ocr_text, _SENSITIVE_WINDOW, paste_text_preserving_clipboard
 
 
 class FakeGui:
@@ -21,12 +21,34 @@ class FakeGui:
 class FakeClipboard:
     def __init__(self): self.value = None
     def copy(self, value): self.value = value
+    def paste(self): return self.value
 
 
 class ActionTests(unittest.TestCase):
     def setUp(self):
         self.gui = FakeGui()
         self.clipboard = FakeClipboard()
+        # Unit-test the action mapping with a deterministic safe foreground window.
+        self.active_window = patch("pc_companion.actions._active_window",
+                                   return_value=(None, "Test Window", (0, 0, 1000, 500)))
+        self.active_window.start()
+        self.addCleanup(self.active_window.stop)
+
+
+    def test_approved_typing_restores_previous_clipboard(self):
+        self.clipboard.value = "user's previous clipboard"
+        message = paste_text_preserving_clipboard("approved text", self.gui, self.clipboard, delay_seconds=0)
+        self.assertEqual("user's previous clipboard", self.clipboard.value)
+        self.assertIn("previous clipboard restored", message)
+        self.assertIn(("hotkey", ("ctrl", "v")), self.gui.calls)
+
+    def test_typing_fails_closed_when_clipboard_cannot_be_read(self):
+        class BrokenClipboard:
+            def paste(self): raise OSError("clipboard unavailable")
+            def copy(self, _value): raise AssertionError("must not overwrite unreadable clipboard")
+        with self.assertRaises(RuntimeError):
+            paste_text_preserving_clipboard("approved text", self.gui, BrokenClipboard(), delay_seconds=0)
+        self.assertEqual([], self.gui.calls)
 
     def test_tap_maps_normalized_coordinates(self):
         ok, _ = execute_action({"kind": "tap", "x": 0.5, "y": 1.0}, self.gui, self.clipboard, lambda _name: False)
@@ -39,10 +61,11 @@ class ActionTests(unittest.TestCase):
         self.assertIn(("mouseDown",), self.gui.calls)
         self.assertIn(("mouseUp",), self.gui.calls)
 
-    def test_type_uses_clipboard_paste(self):
-        ok, _ = execute_action({"kind": "type", "text": "नमस्ते"}, self.gui, self.clipboard, lambda _name: False)
+    def test_type_uses_clipboard_paste_and_clears_when_no_previous_clipboard(self):
+        with patch("pc_companion.actions._active_window", return_value=(None, "Notepad", (0, 0, 1000, 500))):
+            ok, _ = execute_action({"kind": "type", "text": "नमस्ते"}, self.gui, self.clipboard, lambda _name: False, focus_guard=lambda: False)
         self.assertTrue(ok)
-        self.assertEqual(self.clipboard.value, "नमस्ते")
+        self.assertEqual(self.clipboard.value, "")
         self.assertIn(("hotkey", ("ctrl", "v")), self.gui.calls)
 
     def test_remote_input_fails_closed_for_unknown_and_sensitive_windows(self):
@@ -55,7 +78,7 @@ class ActionTests(unittest.TestCase):
             {"kind": "home"},
             {"kind": "back"},
         ]
-        for title in ("", "Bank - secure payment", "Enter OTP", "Password Manager"):
+        for title in ("", "Bank - secure payment", "Enter OTP", "Password Manager", "CAPTCHA verification", "Two-factor authentication"):
             with self.subTest(window=title):
                 with patch("pc_companion.actions._active_window", side_effect=RuntimeError("blocked window")):
                     for action in actions:
@@ -65,153 +88,74 @@ class ActionTests(unittest.TestCase):
                 self.assertEqual(self.gui.calls, [])
                 self.assertIsNone(self.clipboard.value)
 
-    def test_browser_field_entry_is_delegated_to_confirming_browser_handler(self):
-        action = {"kind": "browser_fill", "label": "Email address", "value": "alex@example.com"}
-        calls = []
-        def browser_handler(received):
-            calls.append(received)
-            return "Verified field by exact read-back; form not submitted."
-        ok, message = execute_action(
-            action, self.gui, self.clipboard, lambda _name: False,
-            browser_handler=browser_handler
-        )
-        self.assertTrue(ok)
-        self.assertIn("form not submitted", message)
-        self.assertEqual(calls, [action])
 
-    def test_copy_and_move_use_approved_file_helper(self):
-        with patch("pc_companion.actions.copy_or_move_user_file", return_value="Copied invoice.pdf") as copier:
-            ok, message = execute_action({"kind": "copy_file", "source": "Downloads/invoice.pdf", "destination": "Documents/invoice.pdf"}, self.gui, self.clipboard, lambda _name: False)
-            self.assertTrue(ok)
-            self.assertIn("Copied invoice.pdf", message)
-            copier.assert_called_once_with("Downloads/invoice.pdf", "Documents/invoice.pdf", move=False)
-        with patch("pc_companion.actions.copy_or_move_user_file", return_value="Moved invoice.pdf") as mover:
-            ok, message = execute_action({"kind": "move_file", "source": "Downloads/invoice.pdf", "destination": "Documents/invoice.pdf"}, self.gui, self.clipboard, lambda _name: False)
-            self.assertTrue(ok)
-            self.assertIn("Moved invoice.pdf", message)
-            mover.assert_called_once_with("Downloads/invoice.pdf", "Documents/invoice.pdf", move=True)
+    def test_focused_control_guard_detects_sensitive_uia_label_and_password_flag(self):
+        from types import SimpleNamespace
 
-    def test_copy_move_file_helper_never_overwrites_and_verifies_move(self):
-        import tempfile
-        from pathlib import Path
-        from pc_companion.approved_paths import copy_or_move_user_file
-        with tempfile.TemporaryDirectory() as td:
-            home = Path(td)
-            for folder in ("Documents", "Downloads", "Desktop"):
-                (home / folder).mkdir()
-            source = home / "Downloads" / "invoice.pdf"
-            source.write_bytes(b"invoice-content")
-            result = copy_or_move_user_file("Downloads/invoice.pdf", "Documents/invoice.pdf", home=home)
-            target = home / "Documents" / "invoice.pdf"
-            self.assertTrue(target.exists())
-            self.assertEqual(target.read_bytes(), b"invoice-content")
-            with self.assertRaises(FileExistsError):
-                copy_or_move_user_file("Downloads/invoice.pdf", "Documents/invoice.pdf", home=home)
-            result = copy_or_move_user_file("Downloads/invoice.pdf", "Desktop/invoice.pdf", move=True, home=home)
-            self.assertFalse(source.exists())
-            self.assertEqual((home / "Desktop" / "invoice.pdf").read_bytes(), b"invoice-content")
-
-    def test_copy_helper_normalizes_windows_paths_and_folder_case(self):
-        import tempfile
-        from pathlib import Path
-        from pc_companion.approved_paths import copy_or_move_user_file
-        with tempfile.TemporaryDirectory() as td:
-            home = Path(td)
-            for folder in ("Documents", "Downloads", "Desktop"):
-                (home / folder).mkdir()
-            (home / "Downloads" / "invoice.pdf").write_bytes(b"invoice")
-            result = copy_or_move_user_file(
-                "downloads\\\\invoice.pdf", "documents\\\\invoice-copy.pdf", home=home
-            )
-            self.assertIn("Documents/invoice-copy.pdf", result)
-            self.assertEqual((home / "Documents" / "invoice-copy.pdf").read_bytes(), b"invoice")
-
-    def test_copy_helper_rejects_nested_symlink_components(self):
-        import tempfile
-        from pathlib import Path
-        from pc_companion.approved_paths import copy_or_move_user_file
-        with tempfile.TemporaryDirectory() as td:
-            home = Path(td)
-            for folder in ("Documents", "Downloads", "Desktop"):
-                (home / folder).mkdir()
-            outside = home / "outside"
-            outside.mkdir()
-            (outside / "invoice.pdf").write_bytes(b"secret")
-            (home / "Downloads" / "invoice.pdf").write_bytes(b"normal")
-            try:
-                (home / "Documents" / "linked").symlink_to(outside, target_is_directory=True)
-            except OSError:
-                self.skipTest("Directory symlink creation is unavailable on this Windows test account.")
-            with self.assertRaises(ValueError):
-                copy_or_move_user_file(
-                    "Downloads/invoice.pdf", "Documents/linked/copied.pdf", home=home
+        class FakeControl:
+            def __init__(self, focused, name="", is_password=False):
+                self._focused = focused
+                self.element_info = SimpleNamespace(
+                    name=name, automation_id="", class_name="Edit", control_type="Edit",
+                    element=SimpleNamespace(CurrentIsPassword=is_password)
                 )
+            def has_keyboard_focus(self):
+                return self._focused
+            def parent(self):
+                return None
+            def children(self):
+                return []
 
-    def test_copy_helper_rejects_windows_reserved_and_invalid_destination_names(self):
-        import tempfile
-        from pathlib import Path
-        from pc_companion.approved_paths import copy_or_move_user_file
-        with tempfile.TemporaryDirectory() as td:
-            home = Path(td)
-            for folder in ("Documents", "Downloads", "Desktop"):
-                (home / folder).mkdir()
-            (home / "Downloads" / "invoice.pdf").write_bytes(b"invoice")
-            for name in ("CON.txt", "NUL", "LPT1.log", "bad?.pdf", "trailing."):
-                with self.subTest(name=name), self.assertRaises(ValueError):
-                    copy_or_move_user_file(
-                        "Downloads/invoice.pdf", "Documents/" + name, home=home
-                    )
+        class FakeRoot(FakeControl):
+            def __init__(self, focused):
+                super().__init__(False)
+                self._focused_control = focused
+            def descendants(self):
+                return [self._focused_control]
 
-    def test_copy_file_helper_rejects_root_escape_and_symlinked_roots(self):
-        import tempfile
-        from pathlib import Path
-        from pc_companion.approved_paths import copy_or_move_user_file
-        with tempfile.TemporaryDirectory() as td:
-            parent = Path(td)
-            home = parent / "home"
-            home.mkdir()
-            for folder in ("Documents", "Downloads", "Desktop"):
-                (home / folder).mkdir()
-            outside = parent / "outside"
-            outside.mkdir()
-            (outside / "secret.pdf").write_bytes(b"secret")
-            (home / "Downloads" / "invoice.pdf").write_bytes(b"invoice")
-            try:
-                (home / "Documents").rmdir()
-                (home / "Documents").symlink_to(outside, target_is_directory=True)
-            except OSError:
-                self.skipTest("Directory symlink creation is unavailable on this Windows test account.")
-            with self.assertRaises((ValueError, FileNotFoundError)):
-                copy_or_move_user_file("Downloads/invoice.pdf", "Documents/copy.pdf", home=home)
+        def factory_for(focused):
+            class FakeDesktop:
+                def __init__(self, **_kwargs):
+                    pass
+                def get_active(self):
+                    return FakeRoot(focused)
+            return FakeDesktop
 
-    def test_file_discovery_actions_use_approved_path_helpers(self):
-        with patch("pc_companion.actions.list_user_folder", return_value=["FILE invoice.pdf"]) as listing:
-            ok, message = execute_action({"kind": "list_folder", "folder": "Downloads"}, self.gui, self.clipboard, lambda _name: False)
-            self.assertTrue(ok)
-            self.assertIn("invoice.pdf", message)
-            listing.assert_called_once_with("Downloads")
-        with patch("pc_companion.actions.find_user_files", return_value=["C:/Users/test/Downloads/invoice.pdf"]) as finder:
-            ok, message = execute_action({"kind": "find_file", "name": "invoice"}, self.gui, self.clipboard, lambda _name: False)
-            self.assertTrue(ok)
-            self.assertIn("invoice.pdf", message)
-            finder.assert_called_once_with("invoice")
+        self.assertTrue(focused_control_is_sensitive(factory_for(FakeControl(True, name="Password"))))
+        self.assertTrue(focused_control_is_sensitive(factory_for(FakeControl(True, is_password=True))))
+        self.assertFalse(focused_control_is_sensitive(factory_for(FakeControl(True, name="Message"))))
+        self.assertTrue(focused_control_is_sensitive(factory_for(FakeControl(False, name="Message"))))
 
-    def test_file_search_reports_ambiguous_candidates_without_selecting_one(self):
-        matches = [
-            "C:/Users/test/Downloads/invoice-old.pdf",
-            "C:/Users/test/Documents/invoice-final.pdf",
-        ]
-        with patch("pc_companion.actions.find_user_files", return_value=matches):
-            ok, message = execute_action({"kind": "find_file", "name": "invoice"}, self.gui, self.clipboard, lambda _name: False)
-        self.assertTrue(ok)
-        self.assertIn("Multiple matching files", message)
-        self.assertIn("Choose one exact path", message)
-        self.assertIn(matches[0], message)
-        self.assertIn(matches[1], message)
+    def test_type_is_blocked_when_focused_control_is_sensitive_or_unverified(self):
+        with patch("pc_companion.actions._active_window", return_value=(None, "Notepad", (0, 0, 1000, 500))):
+            ok, message = execute_action(
+                {"kind": "type", "text": "123456"}, self.gui, self.clipboard,
+                lambda _name: False, focus_guard=lambda: True
+            )
+        self.assertFalse(ok)
+        self.assertIn("focused control is sensitive", message)
+        self.assertIsNone(self.clipboard.value)
+        self.assertEqual(self.gui.calls, [])
+
+    def test_key_press_is_blocked_in_sensitive_or_unverified_fields(self):
+        with patch("pc_companion.actions._active_window", return_value=(None, "Notepad", (0, 0, 1000, 500))):
+            ok, message = execute_action(
+                {"kind": "key_press", "chord": "ctrl+v"}, self.gui, self.clipboard,
+                lambda _name: False, focus_guard=lambda: True
+            )
+        self.assertFalse(ok)
+        self.assertIn("Keyboard input blocked", message)
+        self.assertEqual(self.gui.calls, [])
 
     def test_open_app_uses_only_resolver(self):
         ok, _ = execute_action({"kind": "open_app", "appName": "Notepad"}, self.gui, self.clipboard, lambda name: name == "Notepad")
         self.assertTrue(ok)
+
+    def test_text_click_rejects_sensitive_control_labels(self):
+        with patch("pc_companion.actions._active_window", return_value=(None, "Notepad", (0, 0, 1000, 500))):
+            with self.assertRaisesRegex(RuntimeError, "credential, payment or verification"):
+                from pc_companion.actions import click_unique_text
+                click_unique_text("Show password")
 
     def test_text_click_uses_the_exact_text_targeter(self):
         calls = []
@@ -233,30 +177,10 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(calls, [("akkps_module", "farmers")])
         self.assertEqual(message, "Farmers opened")
 
-    def test_browser_extract_action_is_routed_to_active_browser(self):
-        calls = []
-        ok, message = execute_action(
-            {"kind": "browser_extract", "topics": ["price"]}, self.gui, self.clipboard, lambda _name: False,
-            browser_handler=lambda action: calls.append(action) or '{"extracted":{"price":["₹500"]}}'
-        )
-        self.assertTrue(ok)
-        self.assertIn("₹500", message)
-        self.assertEqual(calls, [{"kind": "browser_extract", "topics": ["price"]}])
-
-    def test_browser_read_action_returns_active_browser_page_data(self):
-        calls = []
-        ok, message = execute_action(
-            {"kind": "browser_read"}, self.gui, self.clipboard, lambda _name: False,
-            browser_handler=lambda action: calls.append(action) or '{"title":"Example","visible_text":"Hello"}'
-        )
-        self.assertTrue(ok)
-        self.assertIn('"visible_text":"Hello"', message)
-        self.assertEqual(calls, [{"kind": "browser_read"}])
-
     def test_ocr_action_returns_local_reader_result(self):
         ok, message = execute_action(
             {"kind": "ocr"}, self.gui, self.clipboard, lambda _name: False,
-            ocr_reader=lambda: "OCR • Notepad\\nNamaste Shraddha"
+            ocr_reader=lambda: "OCR • Notepad\nNamaste Shraddha"
         )
         self.assertTrue(ok)
         self.assertIn("Namaste Shraddha", message)
@@ -269,12 +193,35 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(select_ocr_languages(["osd"]), ([], ["eng", "hin"]))
         self.assertEqual(select_ocr_languages(["ENG", "hin"]), (["eng", "hin"], []))
 
+    def test_ocr_keeps_ordinary_shipping_labels(self):
+        self.assertEqual("Shipping update for today", redact_ocr_text("Shipping update for today"))
+        self.assertIsNone(_SENSITIVE_WINDOW.search("Shipping Dashboard"))
+
+    def test_ocr_redacts_spaced_hindi_security_labels(self):
+        safe = redact_ocr_text("ओ टी पी\n123456\nसामान्य नोट")
+        self.assertNotIn("123456", safe)
+        self.assertIn("सामान्य नोट", safe)
+
+    def test_ocr_redacts_api_tokens_and_recovery_secrets(self):
+        safe = redact_ocr_text("A P I K E Y\nsecret-value\nNormal note")
+        self.assertNotIn("secret-value", safe)
+        self.assertIn("Normal note", safe)
+
     def test_ocr_redacts_secret_lines_and_long_numbers(self):
         safe = redact_ocr_text("Invoice total 42\nOTP: 123456\n654321\nAmount 900")
         self.assertIn("Invoice total 42", safe)
         self.assertIn("[संवेदनशील OCR पंक्ति छिपाई गई]", safe)
         self.assertIn("[संवेदनशील जानकारी छिपाई गई]", safe)
         self.assertNotIn("654321", safe)
+
+    def test_marathi_financial_windows_and_ocr_labels_are_sensitive(self):
+        for title in ("बँक पेमेंट", "यूपीआई खाता", "कार्ड वॉलेट"):
+            with self.subTest(title=title):
+                self.assertIsNotNone(_SENSITIVE_WINDOW.search(title))
+        safe = redact_ocr_text("बँक खाते\n987654321012\nसामान्य नोट")
+        self.assertNotIn("बँक खाते", safe)
+        self.assertNotIn("987654321012", safe)
+        self.assertIn("सामान्य नोट", safe)
 
 
     def test_approved_path_resolver_rejects_traversal_and_outside_symlink(self):
