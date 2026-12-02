@@ -204,7 +204,10 @@ class GeneralBrowserWindow:
                 return
 
             before_url = self.page.url
-            before_text = self.page.locator("body").inner_text(timeout=5000)[:12000]
+            before_pressed = None
+            if role == "button":
+                before_pressed = matches.first.get_attribute("aria-pressed")
+            link_target = matches.first.get_attribute("href") if role == "link" else None
             command_id = "browser_" + uuid.uuid4().hex
             request = {
                 "protocolVersion": 1,
@@ -223,15 +226,20 @@ class GeneralBrowserWindow:
             def verify(_request):
                 self.page.wait_for_timeout(700)
                 after_url = self.page.url
-                after_text = self.page.locator("body").inner_text(timeout=5000)[:12000]
-                changed = after_url != before_url or after_text != before_text
-                if not changed:
+                condition = None
+                if role == "link" and after_url != before_url:
+                    condition = "browser navigated after exact link activation"
+                elif role == "button":
+                    after_pressed = matches.first.get_attribute("aria-pressed")
+                    if after_pressed == "true" and before_pressed != "true":
+                        condition = "button aria-pressed changed to true after activation"
+                if condition is None:
                     return ()
-                condition = "URL changed after exact click" if after_url != before_url else "visible page text changed after exact click"
+                parsed = urlsplit(after_url)
                 return (CommandEvidence(
                     source="fresh_browser_dom_snapshot",
                     observedAtEpochMs=int(time.time() * 1000),
-                    packageOrOrigin=(urlsplit(after_url).scheme + "://" + (urlsplit(after_url).netloc or ""))[:512],
+                    packageOrOrigin=(parsed.scheme + "://" + (parsed.netloc or ""))[:512],
                     postcondition=condition,
                     matched=True,
                 ),)
