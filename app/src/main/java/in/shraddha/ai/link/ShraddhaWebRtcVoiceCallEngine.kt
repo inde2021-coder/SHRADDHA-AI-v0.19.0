@@ -5,6 +5,8 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import com.Lia.assistant.phone.PeerCallForegroundService
 import org.json.JSONObject
 import org.webrtc.AudioSource
@@ -48,6 +50,8 @@ class ShraddhaWebRtcVoiceCallEngine(
     private var previousSpeakerState = false
     private var audioFocusRequest: AudioFocusRequest? = null
     private var muted = false
+    private val timeoutHandler = Handler(Looper.getMainLooper())
+    private var inviteTimeout: Runnable? = null
     private val pendingIceCandidates = mutableListOf<IceCandidate>()
 
     @Synchronized
@@ -65,6 +69,13 @@ class ShraddhaWebRtcVoiceCallEngine(
             return null
         }
         onState("कॉल लग रही है…")
+        val timeout = Runnable {
+            if (activeCallId == callId && isCaller && peerConnection == null) {
+                finishLocal("कोई जवाब नहीं आया — कॉल समाप्त")
+            }
+        }
+        inviteTimeout = timeout
+        timeoutHandler.postDelayed(timeout, 45_000L)
         return callId
     }
 
@@ -115,6 +126,8 @@ class ShraddhaWebRtcVoiceCallEngine(
         val currentCallId = expectedId
         when (kind) {
             "voice_call_accept" -> {
+                inviteTimeout?.let(timeoutHandler::removeCallbacks)
+                inviteTimeout = null
                 if (!isCaller || !prepareMedia()) {
                     finishLocal("मीडिया शुरू नहीं हो सका")
                     return
@@ -347,6 +360,8 @@ class ShraddhaWebRtcVoiceCallEngine(
     }
 
     private fun resetSession() {
+        inviteTimeout?.let(timeoutHandler::removeCallbacks)
+        inviteTimeout = null
         pendingIceCandidates.clear()
         runCatching { peerConnection?.close() }
         runCatching { peerConnection?.dispose() }
