@@ -15,6 +15,12 @@ class LiaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         DeviceLinkManager.initialize(this)
+        // Reconcile interrupted universal-command steps before any background task or
+        // adapter can accept new work. A failed recovery keeps the journal startup gate closed.
+        val commandJournalRecovered = `in`.shraddha.ai.operator.CommandExecutionJournalStartup.recover(this)
+        if (!commandJournalRecovered) {
+            android.util.Log.e("ShraddhaCommandRecovery", "Command journal recovery failed; unresolved actions remain blocked.")
+        }
         installCrashHandler()
         // Recover encrypted, retry-safe offline council tasks on every process start,
         // not only when the user opens the Work Agent screen.
