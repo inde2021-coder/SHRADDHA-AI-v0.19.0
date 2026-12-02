@@ -27,7 +27,8 @@ class TaskPlannerOperatorBridge(
     private val executeVerified: (OperatorStep, confirmed: Boolean) -> Boolean,
     private val audit: (event: String, outcome: String, detail: String) -> Unit = { _, _, _ -> },
     private val beforeExecute: (workflowId: String, action: PlannedOperatorAction) -> Boolean = { _, _ -> true },
-    private val afterExecute: (workflowId: String, action: PlannedOperatorAction, verified: Boolean) -> Boolean = { _, _, _ -> true }
+    private val afterExecute: (workflowId: String, action: PlannedOperatorAction, verified: Boolean) -> Boolean = { _, _, _ -> true },
+    private val shouldCancel: () -> Boolean = { false }
 ) {
     private val actions = linkedMapOf<String, PlannedOperatorAction>()
     private val verified = mutableSetOf<String>()
@@ -168,9 +169,16 @@ class TaskPlannerOperatorBridge(
     @Synchronized
     fun current(): ShraddhaIntegrationHub.Session? = hub.current()
 
+    fun cancel(): ShraddhaIntegrationHub.Session = hub.cancel()
+
     private fun dispatchReadySteps(initial: ShraddhaIntegrationHub.Session): ShraddhaIntegrationHub.Session {
         var session = initial
         while (session.workflow.status == WorkflowStatus.RUNNING) {
+            if (runCatching { shouldCancel() }.getOrDefault(true)) {
+                session = hub.cancel()
+                audit("task_plan", "cancelled", "workflow=${session.workflow.id}; next_step_not_dispatched")
+                return session
+            }
             val currentStep = session.workflow.steps.getOrNull(session.workflow.currentStep)
                 ?: return hub.failCurrentStep("Planner index is outside the workflow")
             val action = actions[currentStep.id]
