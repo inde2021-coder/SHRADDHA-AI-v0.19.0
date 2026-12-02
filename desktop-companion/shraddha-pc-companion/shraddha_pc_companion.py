@@ -1974,8 +1974,11 @@ async def run_once(args) -> None:
                 elif kind == "control_result":
                     if phone_action and message.get("targetDeviceId") == args.control_phone and message.get("approved") is True:
                         action_id = __import__("secrets").token_urlsafe(18)
+                        shared_request = legacy_pc_action_to_request(
+                            action_id, phone_action, target="android.accessibility"
+                        )
                         await send_e2e_message(ws, peer_keys, session_id, device_id, args.control_phone,
-                                               "remote_action", action_id, phone_action,
+                                               "remote_action", action_id, shared_request,
                                                action_kind=str(phone_action.get("kind", "unknown")))
                         phone_action_sent = True
                         print("Android owner approved. Sending one locally-confirmed action…")
