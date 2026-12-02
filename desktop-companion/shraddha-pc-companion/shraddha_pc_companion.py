@@ -1767,7 +1767,7 @@ def save_pairing(pair: dict, base_url: str) -> None:
 
 async def proactive_presence_loop(away_after_seconds: int, long_absence_hours: int) -> None:
     """Opt-in local Windows idle/return monitor; no content or input capture."""
-    from proactive_presence import PresenceStore, windows_idle_seconds
+    from proactive_presence import PresenceStore, default_state_path, windows_idle_seconds
 
     store = PresenceStore(default_state_path())
     store.configure(True)
@@ -2350,6 +2350,9 @@ def main() -> int:
     parser.add_argument("--allow-file-receive", action="store_true", help="Offer Windows file receive permission; each incoming file still requires confirmation and a save picker")
     parser.add_argument("--vosk-model", default="", help="Local Vosk model folder used for offline voice commands")
     parser.add_argument("--no-auto-reconnect", action="store_true", help="Exit instead of retrying after relay disconnection")
+    parser.add_argument("--enable-proactive-companion", action="store_true", help="Explicitly opt in to local Windows idle/return notifications (OFF by default)")
+    parser.add_argument("--proactive-away-seconds", type=int, default=120, help="Idle seconds before considering the user away (default: 120)")
+    parser.add_argument("--proactive-long-absence-hours", type=int, default=24, help="Hours away before using the long-absence greeting (default: 24)")
     parser.add_argument("--phone-action", choices=["tap", "swipe", "type", "click_text", "open_app", "scroll", "back", "home"], default="back")
     parser.add_argument("--phone-x", type=float, default=0.5); parser.add_argument("--phone-y", type=float, default=0.5)
     parser.add_argument("--phone-x1", type=float, default=0.5); parser.add_argument("--phone-y1", type=float, default=0.8)
