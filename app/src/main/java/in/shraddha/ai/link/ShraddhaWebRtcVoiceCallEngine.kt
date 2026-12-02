@@ -20,7 +20,7 @@ import livekit.org.webrtc.PeerConnectionFactory
 import livekit.org.webrtc.RtpReceiver
 import livekit.org.webrtc.RtpTransceiver
 import livekit.org.webrtc.SessionDescription
-import livekit.org.webrtc.JavaAudioDeviceModule
+import livekit.org.webrtc.audio.JavaAudioDeviceModule
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
