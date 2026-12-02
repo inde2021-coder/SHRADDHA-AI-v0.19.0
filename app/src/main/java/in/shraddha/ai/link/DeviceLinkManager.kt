@@ -271,11 +271,32 @@ object DeviceLinkManager {
                             }
                             when (kind) {
                                 "remote_action" -> {
+                                    val actionPayload = if (payload.has("protocolVersion")) {
+                                        val wire = linkedMapOf<String, Any?>()
+                                        val wireKeys = payload.keys()
+                                        while (wireKeys.hasNext()) {
+                                            val key = wireKeys.next()
+                                            val value = payload.opt(key)
+                                            wire[key] = if (value == JSONObject.NULL) null else value
+                                        }
+                                        val request = UniversalCommandProtocol.Request.fromWire(wire)
+                                        if (request == null || request.commandId != actionId ||
+                                            request.idempotencyKey != actionId ||
+                                            request.target != "android.accessibility" ||
+                                            !request.requiresUserConfirmation) {
+                                            onStatus?.invoke("Malformed shared command request blocked.")
+                                            return
+                                        }
+                                        runCatching { JSONObject(request.payload) }.getOrNull() ?: run {
+                                            onStatus?.invoke("Malformed shared command payload blocked.")
+                                            return
+                                        }
+                                    } else payload
                                     val actionFields = linkedMapOf<String, Any?>()
-                                    val keys = payload.keys()
+                                    val keys = actionPayload.keys()
                                     while (keys.hasNext()) {
                                         val key = keys.next()
-                                        val value = payload.opt(key)
+                                        val value = actionPayload.opt(key)
                                         actionFields[key] = if (value == JSONObject.NULL) null else value
                                     }
                                     val validAction = RemoteActionRequestPolicy.isValid(actionFields)
@@ -284,7 +305,7 @@ object DeviceLinkManager {
                                         replayContext != null &&
                                         remoteActionReplayGuard.claimPersisted(replayContext, peerId, actionId, state.fingerprint)
                                     if (replayClaimed) {
-                                        onRemoteActionWithId?.invoke(peerId, actionId, payload)
+                                        onRemoteActionWithId?.invoke(peerId, actionId, actionPayload)
                                     } else {
                                         onStatus?.invoke("Duplicate, malformed, or unsupported remote action blocked.")
                                     }
