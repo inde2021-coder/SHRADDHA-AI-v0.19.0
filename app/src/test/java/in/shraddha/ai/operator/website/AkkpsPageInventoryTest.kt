@@ -80,10 +80,7 @@ class AkkpsPageInventoryTest {
             .put(JSONObject().put("label", "Identity Document").put("type", "file").put("tag", "input"))
             .put(JSONObject().put("label", "Village").put("type", "text").put("tag", "input"))
 
-        val safe = AkkpsPageInventory.javaClass.getDeclaredMethod("safeFieldLabels", JSONArray::class.java).let { method ->
-            method.isAccessible = true
-            method.invoke(AkkpsPageInventory, fields) as JSONArray
-        }
+        val safe = AkkpsPageInventory.safeFieldLabels(fields)
         assertEquals(2, safe.length())
         assertTrue(safe.toString().contains("Farmer Name"))
         assertTrue(safe.toString().contains("Village"))
