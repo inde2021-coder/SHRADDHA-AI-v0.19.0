@@ -89,7 +89,7 @@ class ShraddhaWebRtcVoiceCallEngine(
 
     @Synchronized
     fun rejectIncoming(peerId: String, callId: String): Boolean {
-        if (!callId.matches(Regex("[A-Za-z0-9_-]{16,64}") || peerId.isBlank()) return false
+        if (!callId.matches(Regex("[A-Za-z0-9_-]{16,64}")) || peerId.isBlank()) return false
         return DeviceLinkManager.sendVoiceCallSignal(peerId, "voice_call_reject", callId)
     }
 
