@@ -111,6 +111,7 @@ object DeviceLinkManager {
     @Volatile var onCameraFrame: ((String, ByteArray) -> Unit)? = null
     @Volatile var onPeerMessage: ((JSONObject) -> Unit)? = null
     @Volatile var onPresenceActivity: ((String, Long) -> Unit)? = null
+    @Volatile var onProactiveConversation: ((String, String) -> Unit)? = null
     @Volatile var onFileTransferMessage: ((JSONObject) -> Unit)? = null
     @Volatile var onRemoteActionResult: ((String, String, String) -> Unit)? = null
     @Volatile var onRemoteActionEvidenceResultWithId: ((String, String, String, Boolean, String, RemoteActionEvidenceContract.Evidence?) -> Unit)? = null
@@ -258,7 +259,7 @@ object DeviceLinkManager {
                                 "file_transfer_chunk" -> "$transferId:$index"
                                 "clipboard_payload" -> msg.optString("requestId")
                                 "data_share_payload" -> msg.optString("requestId") + "|" + msg.optString("category")
-                                "task_handoff", "task_handoff_response", "presence_activity", "translation_request", "translation_response" -> msg.optString("requestId")
+                                "task_handoff", "task_handoff_response", "presence_activity", "proactive_return", "translation_request", "translation_response" -> msg.optString("requestId")
                                 else -> ""
                             }
                             val aad = "$sessionId|$peerId|$deviceId|$kind|$correlation".toByteArray(Charsets.UTF_8)
@@ -279,6 +280,15 @@ object DeviceLinkManager {
                                         payload.put("type", "presence_activity").put("fromDeviceId", peerId)
                                         onPresenceActivity?.invoke(peerId, observedAt)
                                         onPeerMessage?.invoke(payload)
+                                    }
+                                }
+                                "proactive_return" -> {
+                                    val prompt = payload.optString("prompt").trim().take(1200)
+                                    val createdAt = payload.optLong("createdAt", 0L)
+                                    if (prompt.isNotBlank() && createdAt > 0L &&
+                                        createdAt <= System.currentTimeMillis() + 60_000L &&
+                                        System.currentTimeMillis() - createdAt <= 120_000L) {
+                                        onProactiveConversation?.invoke(peerId, prompt)
                                     }
                                 }
                                 "remote_action" -> {
@@ -1123,7 +1133,7 @@ object DeviceLinkManager {
         val message = JSONObject().put("type", "e2e_message").put("targetDeviceId", targetDeviceId)
             .put("messageKind", kind).put("nonce", sealed.nonce).put("ciphertext", sealed.ciphertext)
         if (kind == "file_transfer_chunk") message.put("transferId", correlationId).put("index", index)
-        if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response" || kind == "presence_activity" || kind == "translation_request" || kind == "translation_response") message.put("requestId", correlationId)
+        if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response" || kind == "presence_activity" || kind == "proactive_return" || kind == "translation_request" || kind == "translation_response") message.put("requestId", correlationId)
         if (kind == "data_share_payload") message.put("requestId", correlationId).put("category", category.orEmpty())
         if (kind == "remote_action" || kind == "remote_action_result") message.put("actionId", correlationId).put("actionKind", actionKind.ifBlank { payload.optString("kind", "unknown") })
         return socket?.send(message.toString()) == true
