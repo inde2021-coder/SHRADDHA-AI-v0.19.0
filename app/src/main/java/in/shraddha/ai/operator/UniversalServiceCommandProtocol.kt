@@ -123,6 +123,34 @@ object UniversalCommandProtocol {
                 commandId.matches(Regex("^[A-Za-z0-9_-]{1,128}$")) &&
                 idempotencyKey.matches(Regex("^[A-Za-z0-9_-]{1,128}$")) &&
                 target.isNotBlank() && target.length <= 256 && payload.length <= 4000
+
+        /** Exact camelCase v1 wire representation used by Windows and browser endpoints. */
+        fun toWire(): Map<String, Any?> = mapOf(
+            "protocolVersion" to protocolVersion,
+            "commandId" to commandId,
+            "idempotencyKey" to idempotencyKey,
+            "target" to target,
+            "action" to action.name,
+            "payload" to payload,
+            "requiresUserConfirmation" to requiresUserConfirmation
+        )
+
+        companion object {
+            fun fromWire(value: Map<String, Any?>): Request? {
+                if (value.keys.any { it !in setOf("protocolVersion", "commandId", "idempotencyKey", "target", "action", "payload", "requiresUserConfirmation") }) return null
+                val action = (value["action"] as? String)?.let { runCatching { Action.valueOf(it) }.getOrNull() } ?: return null
+                val request = Request(
+                    protocolVersion = value["protocolVersion"] as? Int ?: return null,
+                    commandId = value["commandId"] as? String ?: return null,
+                    idempotencyKey = value["idempotencyKey"] as? String ?: return null,
+                    target = value["target"] as? String ?: return null,
+                    action = action,
+                    payload = value["payload"] as? String ?: "",
+                    requiresUserConfirmation = value["requiresUserConfirmation"] as? Boolean ?: false
+                )
+                return request.takeIf { it.isValid() }
+            }
+        }
     }
 
     data class Evidence(
@@ -131,7 +159,15 @@ object UniversalCommandProtocol {
         val packageOrOrigin: String,
         val postcondition: String,
         val matched: Boolean
-    )
+    ) {
+        fun toWire(): Map<String, Any?> = mapOf(
+            "source" to source,
+            "observedAtEpochMs" to observedAtEpochMs,
+            "packageOrOrigin" to packageOrOrigin,
+            "postcondition" to postcondition,
+            "matched" to matched
+        )
+    }
 
     data class Response(
         val protocolVersion: Int = VERSION,
@@ -151,6 +187,45 @@ object UniversalCommandProtocol {
                         it.packageOrOrigin.isNotBlank() && it.packageOrOrigin.length <= 512 &&
                         it.postcondition.isNotBlank() && it.postcondition.length <= 256
                 }
+
+        fun toWire(): Map<String, Any?> = mapOf(
+            "protocolVersion" to protocolVersion,
+            "commandId" to commandId,
+            "outcome" to outcome.name,
+            "reason" to reason.take(256),
+            "evidence" to evidence.take(MAX_EVIDENCE_ITEMS).map { it.toWire() }
+        )
+
+        companion object {
+            fun fromWire(value: Map<String, Any?>): Response? {
+                if (value.keys.any { it !in setOf("protocolVersion", "commandId", "outcome", "reason", "evidence") }) return null
+                val outcome = (value["outcome"] as? String)?.let { runCatching { Outcome.valueOf(it) }.getOrNull() } ?: return null
+                val rawEvidence = value["evidence"] as? List<*> ?: emptyList<Any?>()
+                if (rawEvidence.size > MAX_EVIDENCE_ITEMS) return null
+                val evidence = rawEvidence.map { raw ->
+                    val item = raw as? Map<*, *> ?: return null
+                    Evidence(
+                        source = item["source"] as? String ?: return null,
+                        observedAtEpochMs = item["observedAtEpochMs"] as? Long
+                            ?: (item["observedAtEpochMs"] as? Int)?.toLong() ?: return null,
+                        packageOrOrigin = item["packageOrOrigin"] as? String ?: return null,
+                        postcondition = item["postcondition"] as? String ?: return null,
+                        matched = item["matched"] as? Boolean ?: return null
+                    )
+                }
+                val response = Response(
+                    protocolVersion = value["protocolVersion"] as? Int ?: return null,
+                    commandId = value["commandId"] as? String ?: return null,
+                    outcome = outcome,
+                    reason = value["reason"] as? String ?: return null,
+                    evidence = evidence
+                )
+                if (response.protocolVersion != VERSION ||
+                    !response.commandId.matches(Regex("^[A-Za-z0-9_-]{1,128}$")) ||
+                    response.reason.length > 256) return null
+                return response
+            }
+        }
     }
 
     /** Replaying a completed or uncertain external mutation is forbidden. */
