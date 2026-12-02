@@ -45,6 +45,7 @@ fun PairedPhoneVoiceCallCard() {
     var speaker by remember { mutableStateOf(true) }
     var pendingStartPeer by remember { mutableStateOf<String?>(null) }
     var pendingAccept by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var incomingTimeout by remember { mutableStateOf<Runnable?>(null) }
     var microphoneGranted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }
@@ -97,8 +98,18 @@ fun PairedPhoneVoiceCallCard() {
                     if (active || incoming != null) {
                         DeviceLinkManager.sendVoiceCallSignal(peerId, "voice_call_busy", callId)
                     } else {
+                        incomingTimeout?.let(mainHandler::removeCallbacks)
                         incoming = peerId to callId
                         status = if (microphoneGranted) "दूसरे फोन से इनकमिंग कॉल" else "इनकमिंग कॉल — स्वीकार करने के लिए माइक्रोफोन अनुमति दें"
+                        val timeout = Runnable {
+                            if (incoming?.second == callId) {
+                                engine.rejectIncoming(peerId, callId)
+                                incoming = null
+                                status = "मिस्ड कॉल"
+                            }
+                        }
+                        incomingTimeout = timeout
+                        mainHandler.postDelayed(timeout, 40_000L)
                     }
                 } else {
                     engine.onSignal(peerId, kind, payload)
@@ -107,6 +118,7 @@ fun PairedPhoneVoiceCallCard() {
         }
         onDispose {
             if (DeviceLinkManager.onVoiceCallSignal != null) DeviceLinkManager.onVoiceCallSignal = null
+            incomingTimeout?.let(mainHandler::removeCallbacks)
             engine.dispose()
         }
     }
@@ -134,6 +146,8 @@ fun PairedPhoneVoiceCallCard() {
                     NovaButton(
                         text = "Accept",
                         onClick = {
+                            incomingTimeout?.let(mainHandler::removeCallbacks)
+                            incomingTimeout = null
                             if (microphoneGranted) {
                                 active = engine.acceptIncoming(call.first, call.second)
                             } else {
@@ -147,6 +161,8 @@ fun PairedPhoneVoiceCallCard() {
                     NovaButton(
                         text = "Reject",
                         onClick = {
+                            incomingTimeout?.let(mainHandler::removeCallbacks)
+                            incomingTimeout = null
                             engine.rejectIncoming(call.first, call.second)
                             incoming = null
                             status = "कॉल अस्वीकार की गई"
