@@ -107,6 +107,18 @@ class UniversalCommandEndpointTests(unittest.TestCase):
             self.assertEqual(order, ["dispatch", "verify"])
         asyncio.run(scenario())
 
+    def test_async_endpoint_requires_local_confirmation_even_for_open_actions(self):
+        async def scenario():
+            request = self.request() | {"action": "OPEN"}
+            calls = []
+            response = await self.endpoint.handle_async(
+                request, lambda req: calls.append("dispatch") or True,
+                lambda req: None, user_confirmed=False
+            )
+            self.assertEqual(response["outcome"], "REJECTED")
+            self.assertEqual(calls, [])
+        asyncio.run(scenario())
+
     def test_async_endpoint_does_not_report_success_on_transport_ack(self):
         async def scenario():
             response = await self.endpoint.handle_async(
