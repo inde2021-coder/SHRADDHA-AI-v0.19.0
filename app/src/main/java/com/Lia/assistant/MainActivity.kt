@@ -1,6 +1,12 @@
 package com.Lia.assistant
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,6 +18,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.Lia.assistant.data.NovaAppState
 import com.Lia.assistant.forge.ForgeController
@@ -35,6 +44,9 @@ class MainActivity : ComponentActivity() {
         appState = NovaAppState(this)
         `in`.shraddha.ai.link.DeviceLinkManager.onPresenceActivity = { _, observedAt ->
             `in`.shraddha.ai.future.WellbeingCheckInStore(applicationContext).recordActivity(observedAt)
+        }
+        `in`.shraddha.ai.link.DeviceLinkManager.onProactiveConversation = { peerId, prompt ->
+            runOnUiThread { showProactiveConversationNotification(peerId, prompt) }
         }
         title = appState.assistantName
         handleIntent(intent)
@@ -74,6 +86,10 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         if (intent?.getBooleanExtra("EXTRA_OPEN_FORGE", false) == true) {
             ForgeController.requestOpen()
+        }
+        intent?.getStringExtra(EXTRA_PROACTIVE_PROMPT)?.let { prompt ->
+            `in`.shraddha.ai.ui.navigation.ProactiveConversationHandoff.offer(prompt)
+            intent.removeExtra(EXTRA_PROACTIVE_PROMPT)
         }
     }
 
