@@ -3,7 +3,6 @@ package `in`.shraddha.ai.future
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.telecom.TelecomManager
 import java.util.UUID
 
 /**
@@ -20,7 +19,6 @@ class WellbeingCheckInStore(context: Context) {
         val primaryNumber: String,
         val alternateNumber: String,
         val callerDeviceId: String,
-        val phoneAccountId: String,
         val quietStartMinutes: Int,
         val quietEndMinutes: Int
     )
@@ -31,7 +29,6 @@ class WellbeingCheckInStore(context: Context) {
         primaryNumber = prefs.getString("primary_number", "").orEmpty(),
         alternateNumber = prefs.getString("alternate_number", "").orEmpty(),
         callerDeviceId = prefs.getString("caller_device_id", "").orEmpty(),
-        phoneAccountId = prefs.getString("phone_account_id", "").orEmpty(),
         quietStartMinutes = prefs.getInt("quiet_start", 22 * 60).coerceIn(0, 1439),
         quietEndMinutes = prefs.getInt("quiet_end", 7 * 60).coerceIn(0, 1439)
     )
@@ -41,7 +38,6 @@ class WellbeingCheckInStore(context: Context) {
         primaryNumber: String,
         alternateNumber: String = "",
         callerDeviceId: String = "",
-        phoneAccountId: String = "",
         thresholdHours: Int = 48,
         quietStartMinutes: Int = 22 * 60,
         quietEndMinutes: Int = 7 * 60
@@ -56,7 +52,6 @@ class WellbeingCheckInStore(context: Context) {
             .putString("primary_number", primaryNumber.trim())
             .putString("alternate_number", alternateNumber.trim())
             .putString("caller_device_id", callerDeviceId.take(100))
-            .putString("phone_account_id", phoneAccountId.take(200))
             .putInt("threshold_hours", thresholdHours)
             .putInt("quiet_start", quietStartMinutes)
             .putInt("quiet_end", quietEndMinutes)
@@ -105,15 +100,9 @@ class WellbeingCheckInStore(context: Context) {
     fun callIntent(context: Context, destination: String): Intent? {
         if (!WellbeingCheckInPolicy.validPhoneNumber(destination)) return null
         val clean = destination.filter { it.isDigit() || it == '+' }
-        val telecom = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
-        val accounts = runCatching { telecom?.callCapablePhoneAccounts.orEmpty() }.getOrDefault(emptyList())
-        val chosen = accounts.firstOrNull { it.id == settings().phoneAccountId } ?: accounts.firstOrNull()
-        val action = if (androidx.core.content.ContextCompat.checkSelfPermission(
-                context, android.Manifest.permission.CALL_PHONE
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) Intent.ACTION_CALL else Intent.ACTION_DIAL
-        return Intent(action, Uri.parse("tel:$clean")).apply {
-            chosen?.let { putExtra(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, it) }
+        // Always open the system dialer: the user chooses the SIM and confirms the call.
+        // This deliberately avoids READ_PHONE_STATE and prevents unattended carrier calls.
+        return Intent(Intent.ACTION_DIAL, Uri.parse("tel:$clean")).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
     }
