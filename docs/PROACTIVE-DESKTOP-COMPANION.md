@@ -46,6 +46,7 @@ Make the Windows Shraddha companion notice a user's return after a meaningful ab
 - Neutral Hindi return toast (or console fallback when the optional Windows toast dependency is unavailable).
 - Encrypted `presence_activity` messages carry only an activity timestamp between mutually verified paired devices. The receiver rejects stale/future timestamps.
 - Android app resume/user interaction and the Windows companion's local activity send the coarse heartbeat.
+- On Android, the SIM caller is authorized locally on the phone where the check-in is enabled. To use a second phone, enable the check-in on that phone; paired Android devices already exchange encrypted activity timestamps, but caller settings are not remotely synchronized.
 
 ## Remaining acceptance work
 - Replace the toast-only output with the existing authenticated Shraddha chat/conversation surface; current code does not start an AI voice conversation.
