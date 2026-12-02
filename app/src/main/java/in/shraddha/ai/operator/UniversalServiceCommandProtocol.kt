@@ -1,0 +1,158 @@
+package `in`.shraddha.ai.operator
+
+import java.util.Locale
+
+/**
+ * Android foreground-app adapter boundary for the universal command protocol.
+ *
+ * The executor must perform fresh accessibility observation, dispatch, and
+ * postcondition verification (OperatorEngine does this). This class only selects
+ * the exact service adapter and never treats a tap/IPC acknowledgement as success.
+ */
+enum class UniversalService {
+    WHATSAPP, INSTAGRAM, EMAIL, BROWSER, WINDOWS
+}
+
+data class UniversalServiceRoute(
+    val service: UniversalService,
+    val packageNames: Set<String>,
+    val actions: Set<OperatorActionType>
+)
+
+object UniversalServiceRoutes {
+    private val commonUi = setOf(
+        OperatorActionType.CLICK_TEXT,
+        OperatorActionType.TYPE_TEXT,
+        OperatorActionType.BACK,
+        OperatorActionType.SCROLL_FORWARD,
+        OperatorActionType.SCROLL_BACKWARD,
+        OperatorActionType.OPEN_APP
+    )
+
+    val all: List<UniversalServiceRoute> = listOf(
+        UniversalServiceRoute(UniversalService.WHATSAPP,
+            setOf("com.whatsapp", "com.whatsapp.w4b"), commonUi),
+        UniversalServiceRoute(UniversalService.INSTAGRAM,
+            setOf("com.instagram.android"), commonUi),
+        UniversalServiceRoute(UniversalService.EMAIL,
+            setOf("com.google.android.gm", "com.microsoft.office.outlook"), commonUi),
+        UniversalServiceRoute(UniversalService.BROWSER,
+            setOf("com.android.chrome", "com.microsoft.emmx", "org.mozilla.firefox"), commonUi)
+    )
+
+    fun forPackage(packageName: String): UniversalServiceRoute? =
+        all.singleOrNull { packageName.lowercase(Locale.ROOT) in it.packageNames }
+
+    fun forActionTarget(packageName: String, step: OperatorStep): UniversalServiceRoute? {
+        val route = forPackage(packageName) ?: return null
+        if (step.action !in route.actions) return null
+        val target = step.target.trim().lowercase(Locale.ROOT)
+        // Social mutations are Instagram-only. Message delivery is limited to
+        // supported messaging/mail providers; other apps cannot impersonate them.
+        if (isSocialMutation(target) && route.service != UniversalService.INSTAGRAM) return null
+        if (isSendTarget(target) && route.service !in setOf(UniversalService.WHATSAPP, UniversalService.EMAIL)) return null
+        return route
+    }
+
+    private fun isSocialMutation(target: String): Boolean =
+        target in setOf("like", "like button", "लाइक", "पसंद",
+            "follow", "follow button", "फॉलो", "अनुसरण",
+            "comment", "comment button", "कमेंट", "टिप्पणी",
+            "share", "share button", "शेयर", "साझा करें")
+
+    private fun isSendTarget(target: String): Boolean =
+        target == "send" || target.contains("send") || target.contains("भेज") || target.contains("सेंड")
+}
+
+/** A concrete per-service adapter delegates only after validating the live foreground package. */
+class ForegroundServiceCommandAdapter(
+    override val id: String,
+    private val route: UniversalServiceRoute,
+    private val foregroundPackage: () -> String?,
+    private val executeVerified: (OperatorStep, Boolean) -> Boolean
+) : UniversalCommandAdapter {
+    override val platform = UniversalCommandPlatform.ANDROID_ACCESSIBILITY
+    override val supportedActions: Set<OperatorActionType> = route.actions
+
+    override fun execute(step: OperatorStep, confirmed: Boolean): Boolean {
+        if (step.action !in supportedActions) return false
+        val packageName = foregroundPackage()?.takeIf { it.isNotBlank() } ?: return false
+        if (UniversalServiceRoutes.forActionTarget(packageName, step) != route) return false
+        // Delegate contract is explicit: callback must include fresh state verification.
+        return runCatching { executeVerified(step, confirmed) }.getOrDefault(false)
+    }
+}
+
+object UniversalServiceAdapterFactory {
+    fun whatsapp(foregroundPackage: () -> String?, executeVerified: (OperatorStep, Boolean) -> Boolean) =
+        ForegroundServiceCommandAdapter("android_whatsapp", UniversalServiceRoutes.all.single { it.service == UniversalService.WHATSAPP }, foregroundPackage, executeVerified)
+
+    fun instagram(foregroundPackage: () -> String?, executeVerified: (OperatorStep, Boolean) -> Boolean) =
+        ForegroundServiceCommandAdapter("android_instagram", UniversalServiceRoutes.all.single { it.service == UniversalService.INSTAGRAM }, foregroundPackage, executeVerified)
+
+    fun email(foregroundPackage: () -> String?, executeVerified: (OperatorStep, Boolean) -> Boolean) =
+        ForegroundServiceCommandAdapter("android_email", UniversalServiceRoutes.all.single { it.service == UniversalService.EMAIL }, foregroundPackage, executeVerified)
+
+    fun browser(foregroundPackage: () -> String?, executeVerified: (OperatorStep, Boolean) -> Boolean) =
+        ForegroundServiceCommandAdapter("android_browser", UniversalServiceRoutes.all.single { it.service == UniversalService.BROWSER }, foregroundPackage, executeVerified)
+}
+
+/**
+ * Versioned transport contract shared by Android, browser and Windows companion.
+ * A transport acknowledgement is never a verified action result.
+ */
+object UniversalCommandProtocol {
+    const val VERSION = 1
+    const val MAX_COMMAND_ID_LENGTH = 128
+    const val MAX_EVIDENCE_ITEMS = 64
+
+    enum class Action { OPEN, CLICK, TYPE, SCROLL, BACK, SEND, LIKE, FOLLOW, COMMENT, SHARE, SELECT_FILE, CANCEL }
+    enum class Outcome { ACCEPTED, EXECUTED_UNVERIFIED, VERIFIED, REJECTED, UNKNOWN }
+
+    data class Request(
+        val protocolVersion: Int = VERSION,
+        val commandId: String,
+        val idempotencyKey: String,
+        val target: String,
+        val action: Action,
+        val payload: String = "",
+        val requiresUserConfirmation: Boolean = false
+    ) {
+        fun isValid(): Boolean =
+            protocolVersion == VERSION &&
+                commandId.isNotBlank() && commandId.length <= MAX_COMMAND_ID_LENGTH &&
+                idempotencyKey.isNotBlank() && idempotencyKey.length <= MAX_COMMAND_ID_LENGTH &&
+                target.isNotBlank() && target.length <= 256 && payload.length <= 4000
+    }
+
+    data class Evidence(
+        val source: String,
+        val observedAtEpochMs: Long,
+        val packageOrOrigin: String,
+        val postcondition: String,
+        val matched: Boolean
+    )
+
+    data class Response(
+        val protocolVersion: Int = VERSION,
+        val commandId: String,
+        val outcome: Outcome,
+        val reason: String,
+        val evidence: List<Evidence> = emptyList()
+    ) {
+        fun mayReportSuccess(): Boolean =
+            protocolVersion == VERSION && outcome == Outcome.VERIFIED &&
+                evidence.isNotEmpty() && evidence.size <= MAX_EVIDENCE_ITEMS &&
+                evidence.all { it.matched && it.source.isNotBlank() &&
+                    it.packageOrOrigin.isNotBlank() && it.postcondition.isNotBlank() }
+    }
+
+    /** Replaying a completed or uncertain external mutation is forbidden. */
+    enum class ReplayDecision { FIRST_ATTEMPT, RETURN_PRIOR_RESULT, BLOCK_UNCERTAIN_RETRY }
+    fun replayDecision(previous: Outcome?): ReplayDecision = when (previous) {
+        null -> ReplayDecision.FIRST_ATTEMPT
+        Outcome.VERIFIED, Outcome.REJECTED -> ReplayDecision.RETURN_PRIOR_RESULT
+        Outcome.ACCEPTED, Outcome.EXECUTED_UNVERIFIED, Outcome.UNKNOWN ->
+            ReplayDecision.BLOCK_UNCERTAIN_RETRY
+    }
+}
