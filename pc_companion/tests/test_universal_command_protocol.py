@@ -283,7 +283,7 @@ class BrowserSocialPostconditionTests(unittest.TestCase):
         ))
         self.assertIsNone(browser_social_postcondition(
             "LIKE", before, self.base() | {"observed_at_ms": 1764650000001,
-                                          "liked": True, "toast": "Liked"}
+                                          "toast": "Liked"}
         ))
 
 
