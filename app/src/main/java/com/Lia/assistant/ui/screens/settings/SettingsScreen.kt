@@ -942,7 +942,17 @@ private fun SettingsScreenContent(
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(value = wellbeingAlternate, onValueChange = { wellbeingAlternate = it }, label = { Text("Alternate number (optional)") }, singleLine = true)
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(value = wellbeingCallerDevice, onValueChange = { wellbeingCallerDevice = it }, label = { Text("Authorized caller phone device ID") }, singleLine = true)
+                    val thisPhoneDeviceId = `in`.shraddha.ai.link.DeviceLinkManager.deviceId.orEmpty()
+                    Text(
+                        if (thisPhoneDeviceId.isBlank()) {
+                            "इस फोन को पहले Device Center में pair करें। Caller phone वही Android होना चाहिए जिस पर यह setting enable की जा रही है।"
+                        } else {
+                            "इस फोन को caller चुना गया है। दूसरे Android फोन से SIM कॉल करवाने के लिए उसी दूसरे फोन पर Shraddha में यह setting enable करें। Paired devices की activity encrypted timestamp से sync होती है।"
+                        },
+                        color = colors.textSecondary,
+                        fontSize = 11.sp
+                    )
+                    Text("Caller device ID: " + thisPhoneDeviceId.ifBlank { "Not paired" }, color = colors.textSecondary, fontSize = 10.sp)
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(value = wellbeingThreshold, onValueChange = { wellbeingThreshold = it.filter(Char::isDigit).take(3) }, label = { Text("Inactive hours (24–720)") }, singleLine = true)
                     if (wellbeingError != null) {
@@ -954,7 +964,7 @@ private fun SettingsScreenContent(
             confirmButton = {
                 NovaButton(text = "Enable", onClick = {
                     val threshold = wellbeingThreshold.toIntOrNull()
-                    val caller = wellbeingCallerDevice.ifBlank { `in`.shraddha.ai.link.DeviceLinkManager.deviceId.orEmpty() }
+                    val caller = `in`.shraddha.ai.link.DeviceLinkManager.deviceId.orEmpty()
                     val saved = threshold != null && caller.isNotBlank() && wellbeingStore.configure(
                         enabled = true,
                         primaryNumber = wellbeingPrimary,
