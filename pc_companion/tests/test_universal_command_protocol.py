@@ -4,8 +4,8 @@ from pathlib import Path
 
 from pc_companion.universal_command_protocol import (
     BrowserProtocolClient, CommandEvidence, CommandRequest, CommandResponse,
+    browser_click_postcondition,
 )
-from pc_companion.general_browser_ui import browser_click_postcondition
 
 
 class UniversalCommandProtocolTests(unittest.TestCase):
