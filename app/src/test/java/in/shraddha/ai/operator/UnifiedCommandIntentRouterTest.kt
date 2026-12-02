@@ -105,4 +105,27 @@ class UnifiedCommandIntentRouterTest {
         assertFalse(UnifiedCommandIntentRouter.hasConflictingDestinations("WhatsApp पर संदेश भेजो"))
         assertFalse(UnifiedCommandIntentRouter.hasConflictingDestinations("open WhatsApp"))
     }
+
+    @Test fun postposedHindiAndPunctuatedNegationNeverClassifyAsPositiveAction() {
+        val hindiLike = UnifiedCommandIntentRouter.classify("Instagram post ko like mat karo")
+        assertEquals(UnifiedCommandAction.UNKNOWN, hindiLike.action)
+        assertTrue(hindiLike.needsClarification)
+
+        val hindiFollow = UnifiedCommandIntentRouter.classify("इस account को follow नहीं करना")
+        assertEquals(UnifiedCommandAction.UNKNOWN, hindiFollow.action)
+        assertTrue(hindiFollow.needsClarification)
+
+        val hinglishComment = UnifiedCommandIntentRouter.classify("Instagram par comment nahi karo")
+        assertEquals(UnifiedCommandAction.UNKNOWN, hinglishComment.action)
+        assertTrue(hinglishComment.needsClarification)
+
+        val punctuatedEnglish = UnifiedCommandIntentRouter.classify("don't, like this post")
+        assertEquals(UnifiedCommandAction.UNKNOWN, punctuatedEnglish.action)
+        assertTrue(punctuatedEnglish.needsClarification)
+
+        val positive = UnifiedCommandIntentRouter.classify("Instagram post ko like karo")
+        assertEquals(UnifiedCommandAction.LIKE, positive.action)
+        assertFalse(positive.needsClarification)
+    }
+
 }

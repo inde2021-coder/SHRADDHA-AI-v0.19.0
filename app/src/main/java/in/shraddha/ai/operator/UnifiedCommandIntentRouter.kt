@@ -152,18 +152,25 @@ object UnifiedCommandIntentRouter {
     }
 
     private fun isNegated(text: String, actionStart: Int): Boolean {
-        val prefix = text.substring(0, actionStart).trimEnd()
-        val tail = prefix.split(Regex("\\s+")).takeLast(3)
-        val negative = setOf(
-            "not", "don't", "dont", "never", "no",
-            "मत", "नहीं", "ना", "न"
-        )
-        if (tail.any { it in negative }) return true
-        // Common Hindi/Hinglish negative constructions where the negation is
-        // attached to a verb phrase or separated by a short auxiliary.
-        val recent = tail.joinToString(" ")
-        return recent.endsWith("mat") || recent.endsWith("nahi") ||
-            recent.endsWith("nahin") || recent.endsWith("na")
+        val negative = setOf("not", "don't", "dont", "never", "no", "मत", "नहीं", "ना", "न")
+        // Find Unicode letter/mark/number tokens directly. This avoids split-regex
+        // escaping differences and keeps apostrophes inside English contractions.
+        fun tokens(value: String): List<String> =
+            Regex("[\\p{L}\\p{M}\\p{N}']+")
+                .findAll(value.lowercase(java.util.Locale.ROOT))
+                .map { it.value }
+                .toList()
+
+        // English/Hinglish commonly puts negation before the verb.
+        val before = tokens(text.substring(0, actionStart)).takeLast(4)
+        if (before.any { it in negative || it == "mat" || it == "nahi" || it == "nahin" }) return true
+
+        // Hindi commonly places "मत/नहीं/ना" after the verb:
+        // "पोस्ट को like मत करो", "follow नहीं करना".
+        val after = tokens(text.substring(actionStart)).drop(1).take(4)
+        if (after.any { it in negative || it == "mat" || it == "nahi" || it == "nahin" }) return true
+
+        return false
     }
 
     private fun termPosition(text: String, term: String): Int {
