@@ -33,11 +33,14 @@ class RemoteInputWindowSafetyTests(unittest.TestCase):
     def test_remote_action_result_payload_matches_android_authenticated_contract(self):
         success = build_remote_action_result_payload("tap", "Mouse click completed.")
         self.assertTrue(success["ok"])
+        self.assertEqual(success["outcome"], "ACCEPTED")
+        self.assertNotEqual(success["outcome"], "VERIFIED")
         self.assertEqual(success["action_kind"], "tap")
         self.assertEqual(success["result"], "Mouse click completed.")
 
         blocked = build_remote_action_result_payload("type", "blocked_unknown_or_sensitive_window")
         self.assertFalse(blocked["ok"])
+        self.assertEqual(blocked["outcome"], "REJECTED")
         self.assertEqual(blocked["action_kind"], "type")
         failed_launch = build_remote_action_result_payload("open_app", "app_launch_failed:OSError")
         self.assertFalse(failed_launch["ok"])
