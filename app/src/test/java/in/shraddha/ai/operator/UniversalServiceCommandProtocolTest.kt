@@ -15,16 +15,18 @@ class UniversalServiceCommandProtocolTest {
         assertNull(UniversalServiceRoutes.forPackage("com.fake.whatsapp"))
     }
 
-    @Test fun socialMutationsCannotBeRoutedToMessagingEmailOrBrowser() {
-        val social = OperatorStep(OperatorActionType.CLICK_TEXT, target = "Like")
-        assertNull(UniversalServiceRoutes.forActionTarget("com.whatsapp", social))
-        assertNull(UniversalServiceRoutes.forActionTarget("com.google.android.gm", social))
-        assertNull(UniversalServiceRoutes.forActionTarget("com.android.chrome", social))
-        assertNull(UniversalServiceRoutes.forActionTarget("com.facebook.orca", social))
-        assertEquals(UniversalService.FACEBOOK,
-            UniversalServiceRoutes.forActionTarget("com.facebook.katana", social)?.service)
-        assertEquals(UniversalService.INSTAGRAM,
-            UniversalServiceRoutes.forActionTarget("com.instagram.android", social)?.service)
+    @Test fun allSocialMutationsRouteOnlyToFacebookAndInstagram() {
+        for (label in listOf("Like", "Follow", "Comment", "Share")) {
+            val social = OperatorStep(OperatorActionType.CLICK_TEXT, target = label)
+            assertNull(UniversalServiceRoutes.forActionTarget("com.whatsapp", social))
+            assertNull(UniversalServiceRoutes.forActionTarget("com.google.android.gm", social))
+            assertNull(UniversalServiceRoutes.forActionTarget("com.android.chrome", social))
+            assertNull(UniversalServiceRoutes.forActionTarget("com.facebook.orca", social))
+            assertEquals(UniversalService.FACEBOOK,
+                UniversalServiceRoutes.forActionTarget("com.facebook.katana", social)?.service)
+            assertEquals(UniversalService.INSTAGRAM,
+                UniversalServiceRoutes.forActionTarget("com.instagram.android", social)?.service)
+        }
     }
 
     @Test fun facebookSocialAdapterRechecksExactForegroundPackage() {
