@@ -231,8 +231,18 @@ class OperatorActivity : Activity() {
                     } },
                     audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail) }
                 )
+                val serviceAdapters = UniversalServiceAdapterSet(
+                    foregroundPackage = {
+                        `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
+                            .captureVisibleScreen()?.packageName
+                    },
+                    executeVerified = engine::execute,
+                    executeGenericAndroid = engine::execute
+                )
                 val adapterRegistry = UniversalCommandAdapterRegistry().apply {
-                    register(AndroidAccessibilityCommandAdapter(engine))
+                    register(AndroidAccessibilityCommandAdapter { step, confirmed ->
+                        serviceAdapters.execute(step, confirmed)
+                    })
                 }
                 val brain = `in`.shraddha.ai.future.MainBrain(
                     executeVerified = { step, confirmed -> adapterRegistry.execute(step, confirmed) },
