@@ -110,7 +110,7 @@ class UniversalCommandEndpoint:
         return response.to_wire()
 
 
-def legacy_pc_action_to_request(action_id: str, action: dict) -> dict:
+def legacy_pc_action_to_request(action_id: str, action: dict, target: str = "windows.desktop") -> dict:
     """Normalize a paired-PC action into the common v1 request envelope."""
     if not isinstance(action, dict):
         raise ValueError("action_must_be_object")
@@ -128,7 +128,7 @@ def legacy_pc_action_to_request(action_id: str, action: dict) -> dict:
         "protocolVersion": 1,
         "commandId": action_id,
         "idempotencyKey": action_id,
-        "target": "windows.desktop",
+        "target": target,
         "action": protocol_action,
         "payload": payload,
         "requiresUserConfirmation": True,
