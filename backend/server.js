@@ -1703,6 +1703,15 @@ wss.on('connection', (ws, ctx) => {
     device.pendingControlRequests.clear();
     device.pendingRemoteActions.clear();
     device.pendingDataShares.clear();
+    // A disconnected endpoint cannot keep a call lease alive or block the
+    // other participant from placing a fresh call.
+    if (session.voiceCalls instanceof Map) {
+      for (const [callId, call] of session.voiceCalls) {
+        if (call?.callerId === deviceId || call?.calleeId === deviceId) {
+          session.voiceCalls.delete(callId);
+        }
+      }
+    }
     for (const [id, peer] of session.devices) {
       if (id === deviceId) continue;
       peer.controlGrants.delete(deviceId);
