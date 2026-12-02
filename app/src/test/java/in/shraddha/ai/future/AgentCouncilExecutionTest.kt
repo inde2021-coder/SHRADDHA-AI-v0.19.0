@@ -3,10 +3,12 @@ package `in`.shraddha.ai.future
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Test
 
 class AgentCouncilExecutionTest {
@@ -35,6 +37,25 @@ class AgentCouncilExecutionTest {
         assertEquals("GEMINI", result.provider)
         assertTrue(result.completed)
         assertEquals(listOf("1:Planner", "2:Researcher", "3:Specialist", "4:Critic", "5:Verifier"), progress)
+    }
+
+    @Test fun finalVerifierCannotMarkUnverifiedSideEffectsOrTestsComplete() {
+        val sideEffect = AgentCouncil.execute(
+            goal = "Send a message to Alice",
+            provider = "GEMINI",
+            executor = { _, _, _ -> "Message sent successfully." }
+        ).getOrThrow()
+        assertFalse(sideEffect.completed)
+        assertTrue(sideEffect.finalAnswer.contains("LOCAL VERIFICATION GATE"))
+        assertTrue(sideEffect.finalAnswer.contains("fresh external evidence"))
+
+        val testClaim = AgentCouncil.execute(
+            goal = "Build the project and run unit tests",
+            provider = "GEMINI",
+            executor = { _, _, _ -> "All tests passed and CI is green." }
+        ).getOrThrow()
+        assertFalse(testClaim.completed)
+        assertTrue(testClaim.finalAnswer.contains("fresh test-run evidence"))
     }
 
     @Test fun stopsAtFirstProviderFailureAndDoesNotClaimCompletion() {
@@ -243,4 +264,75 @@ class AgentCouncilExecutionTest {
         assertEquals(AgentTransport.CLOUD_GATEWAY_HTTPS, AgentProviderPolicy.route("CLAUDE", true).transport)
         assertEquals(AgentTransport.DEVICE_KEY_HTTPS, AgentProviderPolicy.route("CLAUDE", false).transport)
     }
+    @Test fun independentSafetyGateStopsSecretRequestsAndAmbiguousMessagesBeforeProviderCalls() = runBlocking {
+        var calls = 0
+        val secret = AgentCouncil.execute(
+            goal = "Enter my OTP 123456",
+            provider = "GEMINI",
+            executor = { _, _, _ -> calls++; "must not run" }
+        )
+        assertTrue(secret.isFailure)
+        assertEquals(0, calls)
+
+        val ambiguous = AgentCouncil.executeParallel(
+            goal = "Send a WhatsApp message",
+            providerNames = listOf("GEMINI"),
+            specialistCount = 1,
+            executor = { _, _, _, _ -> calls++; "must not run" }
+        )
+        assertTrue(ambiguous.isFailure)
+        assertEquals(0, calls)
+    }
+
+    @Test fun councilPromptsIncludeLocalAnalysisAndCriticReceivesSelfCorrectionFindings() {
+        val criticPrompt = AtomicReference<String>("")
+        val result = AgentCouncil.execute(
+            goal = "Send a message to Alice",
+            provider = "GEMINI",
+            executor = { role, system, prompt ->
+                assertTrue(system.contains("INDEPENDENT LOCAL ANALYSIS"))
+                if (role.name == "Specialist") "Email sent successfully"
+                else {
+                    if (role.name == "Critic") criticPrompt.set(prompt)
+                    "Reviewed " + role.name + " output with evidence limits."
+                }
+            }
+        ).getOrThrow()
+
+        assertTrue(result.completed)
+        assertTrue(criticPrompt.get().contains("LOCAL QUALITY GATE"))
+        assertTrue(criticPrompt.get().contains("without fresh target-side evidence"))
+        assertTrue(AgentCouncil.plan("Research a topic").guardrails.any { it.contains("INDEPENDENT LOCAL ANALYSIS") })
+    }
+
+    @Test fun providerConcurrencyLimitSerializesCallsWhenBudgetGuardRequiresIt() = runBlocking {
+        val active = AtomicInteger(0)
+        val peak = AtomicInteger(0)
+        val result = AgentCouncil.executeParallel(
+            goal = "Research and produce a safe report",
+            providerNames = listOf("GEMINI", "OPENAI"),
+            specialistCount = 2,
+            maxConcurrentProviderCalls = 1,
+            executor = { role, _, _, _ ->
+                val running = active.incrementAndGet()
+                peak.updateAndGet { old -> maxOf(old, running) }
+                delay(20)
+                active.decrementAndGet()
+                "Completed " + role.name
+            }
+        ).getOrThrow()
+
+        assertEquals(1, peak.get())
+        assertTrue(result.completed)
+    }
+
+    @Test fun councilPlannerDoesNotReturnPlansForRefusedOrAmbiguousRequests() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentCouncil.plan("Enter my OTP 123456")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentCouncil.plan("Send a WhatsApp message")
+        }
+    }
+
 }

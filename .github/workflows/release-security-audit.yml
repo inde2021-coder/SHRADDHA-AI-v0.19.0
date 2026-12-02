@@ -3,20 +3,8 @@ name: Shraddha Android release security audit
 on:
   pull_request:
     branches: [main]
-    paths:
-      - "app/src/main/AndroidManifest.xml"
-      - "app/build.gradle.kts"
-      - "tools/release_security_audit.py"
-      - "tools/tests/test_release_security_audit.py"
-      - ".github/workflows/release-security-audit.yml"
   push:
     branches: [main]
-    paths:
-      - "app/src/main/AndroidManifest.xml"
-      - "app/build.gradle.kts"
-      - "tools/release_security_audit.py"
-      - "tools/tests/test_release_security_audit.py"
-      - ".github/workflows/release-security-audit.yml"
   workflow_dispatch:
 
 permissions:

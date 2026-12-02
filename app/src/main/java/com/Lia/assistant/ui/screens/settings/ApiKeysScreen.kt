@@ -1,6 +1,9 @@
 package com.Lia.assistant.ui.screens.settings
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.view.WindowManager
 import android.content.Intent
 import android.os.Build
 import android.net.Uri
@@ -37,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -62,6 +66,12 @@ import com.Lia.assistant.ui.components.NovaButtonType
 import com.Lia.assistant.ui.components.NovaGlassCard
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 private data class ProviderKeyOption(
     val id: String,
@@ -162,16 +172,37 @@ fun ApiKeysScreen(navController: NavController, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val colors = LocalNovaColors.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val view = LocalView.current
     var vaultAccess by remember { mutableStateOf(PasswordProtectedApiKeyVault.isConfigured(context) && PasswordProtectedApiKeyVault.isUnlocked()) }
+
+    DisposableEffect(view) {
+        val window = view.context.findActivity()?.window
+        val wasSecure = window?.attributes?.flags?.and(WindowManager.LayoutParams.FLAG_SECURE) != 0
+        window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose {
+            if (!wasSecure) window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) {
-                vaultAccess = PasswordProtectedApiKeyVault.isConfigured(context) && PasswordProtectedApiKeyVault.isUnlocked()
+            when (event) {
+                Lifecycle.Event.ON_START -> {
+                    vaultAccess = PasswordProtectedApiKeyVault.isConfigured(context) && PasswordProtectedApiKeyVault.isUnlocked()
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    // Remove the key editor and lock immediately when this Activity backgrounds.
+                    PasswordProtectedApiKeyVault.lock()
+                    vaultAccess = false
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            PasswordProtectedApiKeyVault.lock()
+        }
     }
 
     if (!vaultAccess) {

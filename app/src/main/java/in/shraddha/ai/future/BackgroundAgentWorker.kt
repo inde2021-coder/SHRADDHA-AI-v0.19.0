@@ -12,12 +12,12 @@ import org.json.JSONArray
 
 /** Retry only transient provider/network failures; validation and policy errors fail closed. */
 internal fun isRetryableProviderFailure(error: Throwable): Boolean {
-    if (error is java.io.IOException) return true
     val description = sequenceOf(error.message, error.cause?.message, error.javaClass.simpleName)
         .filterNotNull()
         .joinToString(" ")
-    return Regex("(?i)(\\b(?:408|425|429|5[0-9]{2})\\b|timeout|timed out|temporarily unavailable)")
-        .containsMatchIn(description)
+    // Use the same classifier as provider failover: quota/billing/credential/policy
+    // failures must not trigger another paid retry just because the status is HTTP 429.
+    return MainBrainProviderGateway.isTransientProviderFailure(description)
 }
 
 /** WorkManager adapter for the shared Main Brain scheduler and provider council. */
@@ -268,9 +268,9 @@ class BackgroundAgentWorker(
                                 attempt = attempt,
                                 providerUsage = usageSnapshot
                             ).getOrThrow()
-                            // Persist evidence first, then enforce the user's monthly cost ceiling.
-                            // Throwing here stops the council before it can start another provider call.
-                            CouncilCostBudget.recordUsageAndEnforce(applicationContext, usage)
+                            // MainBrainProviderGateway and its direct provider adapters have
+                            // already accounted for this response before returning. This callback
+                            // persists recovery evidence only; charging again here would double-count.
                         }
                     }
                 )
@@ -340,37 +340,58 @@ class BackgroundAgentWorker(
         return try {
             result.fold(
             onSuccess = { report ->
-                val saved = evidence.saveStatus(
-                    schedulerTaskId,
-                    "COMPLETED",
-                    "Planner, Researcher, Specialists, Critic and Verifier finished. Final answer saved.",
-                    finalAnswer = report.finalAnswer,
-                    attempt = attempt,
-                    providerUsage = JSONObject()
-                        .put("calls", report.providerUsage.joinToString(",") { "${it.provider}:${it.calls}" })
-                        .put("tokens", JSONArray(tokenUsageRecords.map { usage ->
-                            JSONObject()
-                                .put("provider", usage.provider)
-                                .put("model", usage.model)
-                                .put("inputTokens", usage.inputTokens)
-                                .put("outputTokens", usage.outputTokens)
-                        })).toString(),
-                    elapsedMs = report.elapsedMs
-                )
-                if (saved.isFailure) {
-                    val message = "Council finished, but its final evidence status could not be saved securely."
+                val providerUsage = JSONObject()
+                    .put("calls", report.providerUsage.joinToString(",") { "${it.provider}:${it.calls}" })
+                    .put("tokens", JSONArray(tokenUsageRecords.map { usage ->
+                        JSONObject()
+                            .put("provider", usage.provider)
+                            .put("model", usage.model)
+                            .put("inputTokens", usage.inputTokens)
+                            .put("outputTokens", usage.outputTokens)
+                    })).toString()
+                if (!report.completed) {
+                    val message = "Local verification gate rejected the final answer. The task is not complete; review the saved report and evidence before continuing."
+                    val saved = evidence.saveStatus(
+                        schedulerTaskId,
+                        "NEEDS_REVIEW",
+                        message,
+                        finalAnswer = report.finalAnswer,
+                        attempt = attempt,
+                        providerUsage = providerUsage,
+                        elapsedMs = report.elapsedMs
+                    )
                     scheduler.fail(schedulerTaskId, message)
-                    Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message))
+                    if (saved.isFailure) {
+                        Result.failure(workDataOf(
+                            BackgroundTaskQueue.KEY_ERROR to "Final answer failed verification and its review evidence could not be saved."
+                        ))
+                    } else {
+                        Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message))
+                    }
                 } else {
-                    scheduler.complete(schedulerTaskId)
-                    // WorkManager Data is limited to 10 KB; keep only a short verifier report.
-                    Result.success(workDataOf(BackgroundTaskQueue.KEY_FINAL_REPORT to report.finalAnswer.take(1800)))
+                    val saved = evidence.saveStatus(
+                        schedulerTaskId,
+                        "COMPLETED",
+                        "Planner, Researcher, Specialists, Critic and Verifier finished. Final answer saved.",
+                        finalAnswer = report.finalAnswer,
+                        attempt = attempt,
+                        providerUsage = providerUsage,
+                        elapsedMs = report.elapsedMs
+                    )
+                    if (saved.isFailure) {
+                        val message = "Council finished, but its final evidence status could not be saved securely."
+                        scheduler.fail(schedulerTaskId, message)
+                        Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message))
+                    } else {
+                        scheduler.complete(schedulerTaskId)
+                        // WorkManager Data is limited to 10 KB; keep only a short verifier report.
+                        Result.success(workDataOf(BackgroundTaskQueue.KEY_FINAL_REPORT to report.finalAnswer.take(1800)))
+                    }
                 }
             },
             onFailure = { error ->
                 val message = (error.message ?: "Multi-agent execution failed").take(1000)
-                val retryable = error is java.io.IOException ||
-                    Regex("(?i)(\\b429\\b|\\b5[0-9]{2}\\b|timeout|timed out|temporarily unavailable)").containsMatchIn(message)
+                val retryable = isRetryableProviderFailure(error)
                 if (retryable && runAttemptCount < 2) {
                     evidence.saveStatus(
                         schedulerTaskId,

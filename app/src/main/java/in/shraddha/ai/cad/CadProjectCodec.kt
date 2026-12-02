@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /** Bounded, versioned JSON project format for saving editable mesh geometry. */
 object CadProjectCodec {
-    private const val VERSION = 1
+    private const val VERSION = 2
     private const val MAX_DOCUMENT_CHARS = 16 * 1024 * 1024
     private const val MAX_VERTICES = 250_000
     private const val MAX_TRIANGLES = 500_000
@@ -22,6 +22,15 @@ object CadProjectCodec {
             .put("triangles", JSONArray().apply {
                 mesh.triangles.forEach { put(JSONArray().put(it.a).put(it.b).put(it.c)) }
             })
+            .put("materials", JSONArray().apply {
+                mesh.materials.forEach { material ->
+                    put(JSONObject().put("name", material.name).put("colorArgb", material.colorArgb)
+                        .put("metallic", material.metallic).put("roughness", material.roughness))
+                }
+            })
+            .put("faceMaterialIndices", JSONArray().apply {
+                mesh.faceMaterialIndices.forEach { put(it) }
+            })
             .toString()
         require(json.length <= MAX_DOCUMENT_CHARS) { "CAD project exceeds the 16 MiB project-file limit." }
         json
@@ -30,7 +39,8 @@ object CadProjectCodec {
     fun decode(source: String): Result<CadMesh> = runCatching {
         require(source.length in 2..MAX_DOCUMENT_CHARS) { "CAD project must be between 2 bytes and 16 MiB." }
         val json = JSONObject(source)
-        require(json.optInt("schemaVersion") == VERSION) { "Unsupported CAD project schema version." }
+        val schemaVersion = json.optInt("schemaVersion")
+        require(schemaVersion in 1..VERSION) { "Unsupported CAD project schema version." }
         val verticesJson = json.getJSONArray("vertices")
         val trianglesJson = json.getJSONArray("triangles")
         require(verticesJson.length() in 3..MAX_VERTICES) { "CAD project vertex count is outside the supported range." }
@@ -45,6 +55,27 @@ object CadProjectCodec {
             require(row.length() == 3) { "CAD triangle must contain exactly three indices." }
             CadTriangle(row.getInt(0), row.getInt(1), row.getInt(2))
         }
-        CadMesh(json.getString("name"), vertices, triangles).also { Cad3dExport.validate(it).getOrThrow() }
+        val materials = if (schemaVersion >= 2) {
+            val rows = json.optJSONArray("materials") ?: JSONArray()
+            require(rows.length() <= 256) { "CAD project contains too many materials." }
+            (0 until rows.length()).map { index ->
+                val row = rows.getJSONObject(index)
+                CadMaterial(
+                    name = row.getString("name"),
+                    colorArgb = row.getLong("colorArgb"),
+                    metallic = row.optDouble("metallic", 0.0),
+                    roughness = row.optDouble("roughness", 0.7)
+                )
+            }
+        } else emptyList()
+        val assignments = if (schemaVersion >= 2) {
+            val rows = json.optJSONArray("faceMaterialIndices") ?: JSONArray()
+            require(rows.length() == 0 || rows.length() == triangles.size) {
+                "CAD face material assignments must match the triangle count."
+            }
+            (0 until rows.length()).map { rows.getInt(it) }
+        } else emptyList()
+        CadMesh(json.getString("name"), vertices, triangles, materials, assignments)
+            .also { Cad3dExport.validate(it).getOrThrow() }
     }
 }

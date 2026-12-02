@@ -37,7 +37,9 @@ object ProviderKeyStore {
         }
     }
 
-    fun has(context: Context, provider: String): Boolean = get(context, provider).isNotEmpty()
+    fun has(context: Context, provider: String): Boolean =
+        if (PasswordProtectedApiKeyVault.isConfigured(context)) PasswordProtectedApiKeyVault.has(context, provider)
+        else getLegacy(context, provider).isNotEmpty()
 
     internal fun clearLegacy(context: Context, provider: String) = saveLegacy(context, provider, "")
 }

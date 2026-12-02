@@ -282,7 +282,7 @@ object DeviceLinkManager {
                                     val replayContext = appContext
                                     val replayClaimed = validAction && actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) &&
                                         replayContext != null &&
-                                        remoteActionReplayGuard.claimPersisted(replayContext, peerId, actionId)
+                                        remoteActionReplayGuard.claimPersisted(replayContext, peerId, actionId, state.fingerprint)
                                     if (replayClaimed) {
                                         onRemoteActionWithId?.invoke(peerId, actionId, payload)
                                     } else {

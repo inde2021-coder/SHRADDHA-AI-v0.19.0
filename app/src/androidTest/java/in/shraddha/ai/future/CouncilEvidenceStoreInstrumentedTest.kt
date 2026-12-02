@@ -10,6 +10,26 @@ import org.junit.Test
 import java.util.UUID
 
 class CouncilEvidenceStoreInstrumentedTest {
+    @Test fun verificationGateCanPersistNeedsReviewWithoutMarkingCompletion() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val taskId = "bg_" + UUID.randomUUID().toString().replace("-", "")
+        val evidence = CouncilEvidenceStore(context)
+        try {
+            assertTrue(evidence.saveStatus(
+                taskId = taskId,
+                status = "NEEDS_REVIEW",
+                message = "Local verification rejected an unsupported completion claim.",
+                finalAnswer = "The result requires manual review.",
+                attempt = 1
+            ).isSuccess)
+            val status = evidence.readTask(taskId).getOrThrow().single { it.has("status") }
+            assertEquals("NEEDS_REVIEW", status.getString("status"))
+            assertEquals("The result requires manual review.", status.getString("finalAnswer"))
+        } finally {
+            evidence.removeTask(taskId)
+        }
+    }
+
     @Test fun stageOutputsAndProviderUsageArePersistedEncryptedAndCanBeDeleted() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val taskId = "bg_" + UUID.randomUUID().toString().replace("-", "")

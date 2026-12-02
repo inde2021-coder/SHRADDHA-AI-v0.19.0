@@ -9,7 +9,21 @@ import kotlin.math.sqrt
 /** Immutable triangle mesh in model-space units. Faces contain zero-based vertex indices. */
 data class CadVertex(val x: Double, val y: Double, val z: Double)
 data class CadTriangle(val a: Int, val b: Int, val c: Int)
-data class CadMesh(val name: String, val vertices: List<CadVertex>, val triangles: List<CadTriangle>)
+data class CadMaterial(
+    val name: String,
+    /** Packed ARGB color used by the viewport and material editor. */
+    val colorArgb: Long = 0xFF75C9FF,
+    val metallic: Double = 0.0,
+    val roughness: Double = 0.7
+)
+data class CadMesh(
+    val name: String,
+    val vertices: List<CadVertex>,
+    val triangles: List<CadTriangle>,
+    val materials: List<CadMaterial> = emptyList(),
+    /** One material index per triangle; -1 means use the default viewport material. */
+    val faceMaterialIndices: List<Int> = emptyList()
+)
 
 enum class CadExportFormat(val extension: String, val mimeType: String) {
     OBJ("obj", "text/plain"),
@@ -19,6 +33,8 @@ enum class CadExportFormat(val extension: String, val mimeType: String) {
 
 data class CadExportResult(val file: File, val format: CadExportFormat, val vertexCount: Int, val triangleCount: Int)
 
+data class CadDimensions(val width: Double, val height: Double, val depth: Double, val centerX: Double, val centerY: Double, val centerZ: Double)
+
 object Cad3dExport {
     private const val MAX_VERTICES = 250_000
     private const val MAX_TRIANGLES = 500_000
@@ -27,6 +43,25 @@ object Cad3dExport {
     private const val MAX_OBJ_LINES = 1_000_000
     private const val MAX_FACE_VERTICES = 4_096
 
+    /** Exact axis-aligned model-space dimensions and center, suitable for a live CAD dimension readout. */
+    fun measure(mesh: CadMesh): Result<CadDimensions> = runCatching {
+        validate(mesh).getOrThrow()
+        val minX = mesh.vertices.minOf { it.x }
+        val maxX = mesh.vertices.maxOf { it.x }
+        val minY = mesh.vertices.minOf { it.y }
+        val maxY = mesh.vertices.maxOf { it.y }
+        val minZ = mesh.vertices.minOf { it.z }
+        val maxZ = mesh.vertices.maxOf { it.z }
+        CadDimensions(
+            width = maxX - minX,
+            height = maxY - minY,
+            depth = maxZ - minZ,
+            centerX = (minX + maxX) / 2.0,
+            centerY = (minY + maxY) / 2.0,
+            centerZ = (minZ + maxZ) / 2.0
+        )
+    }
+
     fun validate(mesh: CadMesh): Result<Unit> = runCatching {
         require(mesh.name.isNotBlank() && mesh.name.length <= 80 && mesh.name.none { it.isISOControl() }) {
             "CAD model name is invalid."
@@ -34,6 +69,22 @@ object Cad3dExport {
         require(mesh.vertices.size in 3..MAX_VERTICES) { "CAD model must contain 3 to $MAX_VERTICES vertices." }
         require(mesh.triangles.isNotEmpty() && mesh.triangles.size <= MAX_TRIANGLES) {
             "CAD model must contain 1 to $MAX_TRIANGLES triangles."
+        }
+        require(mesh.materials.size <= 256) { "CAD model cannot contain more than 256 materials." }
+        require(mesh.materials.map { it.name }.distinct().size == mesh.materials.size) { "CAD material names must be unique." }
+        mesh.materials.forEach { material ->
+            require(material.name.isNotBlank() && material.name.length <= 64 && material.name.none { it.isISOControl() }) {
+                "CAD material name is invalid."
+            }
+            require(material.colorArgb in 0L..0xFFFFFFFFL) { "CAD material color must be an unsigned ARGB value." }
+            require(material.metallic.isFinite() && material.metallic in 0.0..1.0) { "CAD metallic value must be between 0 and 1." }
+            require(material.roughness.isFinite() && material.roughness in 0.0..1.0) { "CAD roughness value must be between 0 and 1." }
+        }
+        require(mesh.faceMaterialIndices.isEmpty() || mesh.faceMaterialIndices.size == mesh.triangles.size) {
+            "CAD face material assignments must match the triangle count."
+        }
+        mesh.faceMaterialIndices.forEach { index ->
+            require(index == -1 || index in mesh.materials.indices) { "CAD face references a missing material." }
         }
         mesh.vertices.forEach {
             require(it.x.isFinite() && it.y.isFinite() && it.z.isFinite()) { "CAD coordinates must be finite numbers." }

@@ -59,7 +59,7 @@ object EdesyCallAgentClient {
 
     private suspend fun execute(request: Request): JSONObject = withContext(Dispatchers.IO) {
         client.newCall(request).execute().use { response ->
-            val raw = response.body?.string().orEmpty()
+            val raw = BoundedHttpResponse.read(response.body)
             if (!response.isSuccessful) {
                 val message = runCatching {
                     JSONObject(raw).optString("error", "Backend request failed (${response.code}).")

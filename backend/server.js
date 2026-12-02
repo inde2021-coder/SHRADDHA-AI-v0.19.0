@@ -141,18 +141,28 @@ const clientIp = req => {
 const readBody = (req, limit = MAX_BODY) => readJsonBody(req, limit);
 
 async function readRawBody(req, limit = 16 * 1024) {
+  const maxBytes = Number.isSafeInteger(limit) && limit >= 0 ? limit : 16 * 1024;
+  const declared = Number(req.headers?.['content-length']);
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    req.resume?.();
+    const error = new Error('Request body is too large');
+    error.statusCode = 413;
+    throw error;
+  }
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
-    size += chunk.length;
-    if (size > limit) {
+    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
+    if (bytes.byteLength > maxBytes - size) {
+      req.resume?.();
       const error = new Error('Request body is too large');
       error.statusCode = 413;
       throw error;
     }
-    chunks.push(Buffer.from(chunk));
+    size += bytes.byteLength;
+    chunks.push(bytes);
   }
-  return Buffer.concat(chunks).toString('utf8');
+  return Buffer.concat(chunks, size).toString('utf8');
 }
 
 function validTwilioStatusSignature(req, rawBody) {
@@ -942,7 +952,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { provider: result.provider, requestedProvider: provider, domain, mode, answer: result.answer, routing: provider === 'auto' ? 'automatic_failover' : 'fixed', safetyReviewRequired: ['medical','electrical','electronics','mechanical','civil','law','repair'].includes(domain) });
     }
     if (req.method === 'POST' && req.url === '/api/agents/council/operator-plan') {
-      const caller = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+      const caller = clientIp(req);
       const now = Date.now(); const usage = councilAttempts.get(caller) || { count: 0, resetAt: now + 10 * 60 * 1000 };
       if (usage.resetAt < now) { usage.count = 0; usage.resetAt = now + 10 * 60 * 1000; }
       usage.count += 1; councilAttempts.set(caller, usage);

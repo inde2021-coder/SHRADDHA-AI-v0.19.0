@@ -4,7 +4,7 @@ package `in`.shraddha.ai.accessibility
 internal object SensitiveFieldDetector {
     // Keep English security keywords on token boundaries: "shipping" is not a PIN field.
     private val labels = Regex(
-        """(?i)(?<![A-Za-z0-9])(?:password|passcode|one[ -]?time|otp|pin|cvv|security code|verification code|upi|account number|card number)(?![A-Za-z0-9])|पासवर्ड|ओटीपी|पिन|गुप्त कोड|सत्यापन कोड|यूपीआई"""
+        """(?i)(?<![A-Za-z0-9])(?:password|passcode|one[ -]?time|otp|pin|cvv|cvc|security code|verification code|api[ -]?key|access[ -]?token|bearer[ -]?token|private[ -]?key|secret[ -]?key|recovery[ -]?phrase|seed[ -]?phrase|captcha|two[ -]?factor|2fa|mfa|upi|account number|card number|bank|payment|account|card|wallet)(?![A-Za-z0-9])|पासवर्ड|ओटीपी|पिन|गुप्त कोड|गुप्त कुंजी|सत्यापन कोड|सुरक्षा कोड|कैप्चा|यूपीआई|बैंक|बँक|भुगतान|पेमेंट|भरणा|खाता|खाते|कार्ड|वॉलेट"""
     )
 
     private val privateIdentifiers = Regex(

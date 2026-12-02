@@ -13,7 +13,7 @@
               ".validate": "newData.val() === 'AES-256-GCM/PBKDF2-SHA256-v1'"
             },
             "payload": {
-              ".validate": "newData.isString() && newData.val().length <= 140000"
+              ".validate": "newData.isString() && newData.val().length <= 150000"
             },
             "updatedAt": {
               ".validate": "newData.isNumber()"

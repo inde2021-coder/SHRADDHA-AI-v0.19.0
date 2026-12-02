@@ -16,8 +16,11 @@ SECRET_PATTERNS = (
     re.compile(rb"\bsk-[A-Za-z0-9]{24,}\b"),
     re.compile(rb"\bgh[pousr]_[A-Za-z0-9]{30,}\b"),
     re.compile(rb"\bxox[baprs]-[A-Za-z0-9-]{20,}\b"),
+    re.compile(rb"\bAKIA[0-9A-Z]{16}\b"),
 )
 SKIP_DIRS = {".git", ".gradle", ".idea", "build", "node_modules", ".venv", "venv"}
+TEXT_SECRET_SCAN_SUFFIXES = {".kt", ".kts", ".java", ".py", ".js", ".ts", ".json", ".xml", ".properties", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".sh", ".ps1", ".bat", ".cmd", ".gradle", ".groovy", ".md", ".txt", ".env", ".pem", ".key"}
+SAFE_ENV_TEMPLATES = {".env.example", ".env.sample", ".env.template", ".env.dist"}
 
 
 def _secret_hits(data: bytes) -> list[str]:
@@ -36,6 +39,7 @@ def audit_repository(root: Path, apk: Path | None = None) -> list[str]:
     except ET.ParseError as exc:
         return [f"Android manifest XML is invalid: {exc}"]
 
+    permission_names = {node.get(ANDROID + "name", "") for node in manifest.findall("uses-permission")}
     application = manifest.find("application")
     if application is None:
         errors.append("Android manifest has no application element.")
@@ -67,6 +71,23 @@ def audit_repository(root: Path, apk: Path | None = None) -> list[str]:
                     errors.append(f"Camera service lacks camera foreground-service type: {name}")
             if "VoiceForegroundService" in name and "microphone" not in service.get(ANDROID + "foregroundServiceType", ""):
                 errors.append("Voice service lacks microphone foreground-service type.")
+            if "ScreenShareService" in name and "mediaProjection" not in service.get(ANDROID + "foregroundServiceType", ""):
+                errors.append("Screen-sharing service lacks mediaProjection foreground-service type.")
+
+        service_types = {
+            "mediaProjection": "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION",
+            "microphone": "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+            "camera": "android.permission.FOREGROUND_SERVICE_CAMERA",
+        }
+        for service in application.findall("service"):
+            name = service.get(ANDROID + "name", "")
+            declared_types = service.get(ANDROID + "foregroundServiceType", "").split("|")
+            for service_type, permission in service_types.items():
+                relevant = ((service_type == "mediaProjection" and "ScreenShareService" in name) or
+                            (service_type == "microphone" and "VoiceForegroundService" in name) or
+                            (service_type == "camera" and ("CameraService" in name or "LiveEyesCameraService" in name)))
+                if relevant and service_type in declared_types and permission not in permission_names:
+                    errors.append(f"Foreground service type {service_type} lacks required permission: {permission}")
 
     gradle = gradle_path.read_text(encoding="utf-8")
     if not re.search(r"isMinifyEnabled\s*=\s*true", gradle):
@@ -85,15 +106,16 @@ def audit_repository(root: Path, apk: Path | None = None) -> list[str]:
                 errors.append(f"Release signing material is present in repository tree: {path.relative_to(root)}")
             if lower.startswith("service-account") and lower.endswith(".json"):
                 errors.append(f"Service-account credential file is present: {path.relative_to(root)}")
-            if lower == ".env":
-                errors.append(f"Unignored .env file is present: {path.relative_to(root)}")
-            if path.suffix.lower() in {".kt", ".kts", ".java", ".py", ".js", ".ts", ".json", ".xml", ".properties"}:
+            if (lower == ".env" or lower.startswith(".env.")) and lower not in SAFE_ENV_TEMPLATES:
+                errors.append(f"Unignored environment file is present: {path.relative_to(root)}")
+            if path.suffix.lower() in TEXT_SECRET_SCAN_SUFFIXES:
                 try:
                     data = path.read_bytes()
                 except OSError:
                     continue
-                if _secret_hits(data):
-                    errors.append(f"High-confidence private credential pattern found in source: {path.relative_to(root)}")
+                hits = _secret_hits(data)
+                if hits:
+                    errors.append(f"High-confidence private credential pattern ({'; '.join(hits)}) found in source: {path.relative_to(root)}")
 
     if apk is not None:
         if not apk.is_file():
@@ -104,8 +126,9 @@ def audit_repository(root: Path, apk: Path | None = None) -> list[str]:
                     for name in archive.namelist():
                         if name.endswith((".dex", ".so")) or name.startswith(("assets/", "res/raw/")):
                             data = archive.read(name)
-                            if _secret_hits(data):
-                                errors.append(f"High-confidence private credential pattern found in APK entry: {name}")
+                            hits = _secret_hits(data)
+                            if hits:
+                                errors.append(f"High-confidence private credential pattern ({'; '.join(hits)}) found in APK entry: {name}")
             except (OSError, zipfile.BadZipFile) as exc:
                 errors.append(f"APK is not a readable ZIP archive: {exc}")
 
