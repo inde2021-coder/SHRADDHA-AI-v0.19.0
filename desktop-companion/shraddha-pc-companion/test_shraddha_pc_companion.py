@@ -1,6 +1,35 @@
 import unittest
 from types import SimpleNamespace
-from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, list_safe_files, read_safe_text_file, write_safe_text_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal
+from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, list_safe_files, read_safe_text_file, write_safe_text_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal, verify_windows_command_postcondition
+
+
+class WindowsPostconditionVerificationTests(unittest.TestCase):
+    def test_open_app_requires_matching_active_window_evidence(self):
+        request = SimpleNamespace(action="OPEN", commandId="open-1",
+                                  payload='{"kind":"open_app","appName":"Chrome"}')
+        evidence = verify_windows_command_postcondition(
+            request, "Documentation - Google Chrome", observed_at_epoch_ms=123456
+        )
+        self.assertEqual(len(evidence), 1)
+        self.assertTrue(evidence[0].valid())
+        self.assertTrue(evidence[0].matched)
+        self.assertEqual(evidence[0].source, "windows.active_window")
+        self.assertEqual(evidence[0].observedAtEpochMs, 123456)
+
+    def test_open_app_does_not_verify_wrong_or_unknown_foreground_window(self):
+        request = SimpleNamespace(action="OPEN", commandId="open-2",
+                                  payload='{"kind":"open_app","name":"Notepad"}')
+        self.assertEqual(verify_windows_command_postcondition(request, "Chrome"), ())
+        self.assertEqual(verify_windows_command_postcondition(request, ""), ())
+
+    def test_generic_mutations_never_receive_app_launch_evidence(self):
+        request = SimpleNamespace(action="CLICK", commandId="click-1",
+                                  payload='{"kind":"click_text","label":"Like"}')
+        self.assertEqual(verify_windows_command_postcondition(request, "Instagram"), ())
+
+    def test_malformed_payload_fails_closed(self):
+        request = SimpleNamespace(action="OPEN", commandId="open-3", payload="{")
+        self.assertEqual(verify_windows_command_postcondition(request, "Notepad"), ())
 
 
 class RemoteInputWindowSafetyTests(unittest.TestCase):
