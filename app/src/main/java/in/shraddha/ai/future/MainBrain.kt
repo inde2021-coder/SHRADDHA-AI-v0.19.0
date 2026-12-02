@@ -635,12 +635,7 @@ class MainBrain(
                 val actionSaved = actionJournal?.finish(workflowId, action, verified) ?: (appContext == null)
                 val commandRecord = universalCommandJournals[workflowId]
                 val commandSaved = commandRecord?.let { (journal, planId) ->
-                    journal.finish(
-                        planId, action.id,
-                        if (verified) `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED
-                        else `in`.shraddha.ai.operator.CommandStepState.FAILED,
-                        if (verified) "independently_verified" else "verification_failed"
-                    ) != null
+                    journal.finishAfterDispatch(planId, action.id, verified) != null
                 } ?: true
                 if (verified && actionSaved && commandSaved &&
                     action.step.action == OperatorActionType.SELECT_FILE &&
