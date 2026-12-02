@@ -311,3 +311,18 @@ export function authorizeVoiceCallSignal(session, fromId, toId, kind, callId, no
   }
   return false;
 }
+
+
+/** Release every in-memory voice-call lease involving a disconnected peer. */
+export function clearVoiceCallsForDevice(session, deviceId) {
+  if (!session || !(session.voiceCalls instanceof Map) ||
+      typeof deviceId !== 'string' || !deviceId) return 0;
+  let cleared = 0;
+  for (const [callId, call] of session.voiceCalls) {
+    if (call?.callerId === deviceId || call?.calleeId === deviceId) {
+      session.voiceCalls.delete(callId);
+      cleared++;
+    }
+  }
+  return cleared;
+}
