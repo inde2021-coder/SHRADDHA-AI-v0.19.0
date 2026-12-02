@@ -1,0 +1,90 @@
+package `in`.shraddha.ai.future
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import com.Lia.assistant.MainActivity
+import `in`.shraddha.ai.link.DeviceLinkManager
+
+/** Periodic, opt-in check-in. Android background restrictions are respected via a tap-to-call notification. */
+class WellbeingCheckInWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    override fun doWork(): Result {
+        val store = WellbeingCheckInStore(applicationContext)
+        val settings = store.settings()
+        if (!settings.enabled) return Result.success()
+        val localDeviceId = DeviceLinkManager.deviceId.orEmpty()
+        if (settings.callerDeviceId.isNotBlank() && settings.callerDeviceId != localDeviceId) return Result.success()
+        if (localDeviceId.isBlank()) return Result.retry()
+        val hasTelephony = applicationContext.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
+        if (!hasTelephony) return Result.success()
+        if (!store.shouldPrompt()) return Result.success()
+        val destination = listOf(settings.primaryNumber, settings.alternateNumber)
+            .firstOrNull { WellbeingCheckInPolicy.validPhoneNumber(it) } ?: return Result.success()
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return Result.success()
+        if (!NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()) return Result.success()
+
+        val channelId = "shraddha_wellbeing_checkin"
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(
+                NotificationChannel(channelId, "Shraddha wellbeing check-ins", NotificationManager.IMPORTANCE_DEFAULT)
+            )
+        }
+        val callIntent = store.callIntent(applicationContext, destination) ?: return Result.success()
+        val pending = PendingIntent.getActivity(
+            applicationContext, 4812, callIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val openIntent = PendingIntent.getActivity(
+            applicationContext, 4813,
+            Intent(applicationContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(applicationContext, channelId)
+            .setSmallIcon(applicationContext.applicationInfo.icon)
+            .setContentTitle("Shraddha AI — wellbeing check-in")
+            .setContentText("आपसे काफी समय से बातचीत नहीं हुई। क्या आप ठीक हैं?")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("आपसे काफी समय से बातचीत नहीं हुई। क्या आप ठीक हैं? चाहें तो नीचे दिए बटन से अपने फोन की SIM से कॉल करें।"))
+            .setContentIntent(openIntent)
+            .addAction(0, "SIM से कॉल करें", pending)
+            .setAutoCancel(true)
+            .build()
+        return try {
+            manager.notify(4812, notification)
+            store.markPrompted()
+            Result.success()
+        } catch (_: SecurityException) {
+            Result.success()
+        }
+    }
+}
+
+/** Schedule one periodic check on the Android device explicitly selected as the caller. */
+object WellbeingCheckInScheduler {
+    private const val UNIQUE_WORK = "shraddha_wellbeing_checkin_48h"
+
+    fun schedule(context: Context) {
+        val request = androidx.work.PeriodicWorkRequestBuilder<WellbeingCheckInWorker>(
+            15, java.util.concurrent.TimeUnit.MINUTES
+        ).build()
+        androidx.work.WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+            UNIQUE_WORK, androidx.work.ExistingPeriodicWorkPolicy.UPDATE, request
+        )
+    }
+
+    fun cancel(context: Context) {
+        androidx.work.WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_WORK)
+    }
+}
