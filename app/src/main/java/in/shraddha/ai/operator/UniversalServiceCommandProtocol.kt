@@ -156,3 +156,39 @@ object UniversalCommandProtocol {
             ReplayDecision.BLOCK_UNCERTAIN_RETRY
     }
 }
+
+
+/** Selects one exact service adapter at runtime; no duplicate registry routes. */
+class UniversalServiceAdapterSet(
+    foregroundPackage: () -> String?,
+    executeVerified: (OperatorStep, Boolean) -> Boolean,
+    private val executeGenericAndroid: (OperatorStep, Boolean) -> Boolean
+) {
+    private val packageReader = foregroundPackage
+    private val serviceAdapters = listOf(
+        UniversalServiceAdapterFactory.whatsapp(packageReader, executeVerified),
+        UniversalServiceAdapterFactory.instagram(packageReader, executeVerified),
+        UniversalServiceAdapterFactory.email(packageReader, executeVerified),
+        UniversalServiceAdapterFactory.browser(packageReader, executeVerified)
+    )
+
+    fun execute(step: OperatorStep, confirmed: Boolean): Boolean {
+        val packageName = packageReader()?.takeIf { it.isNotBlank() } ?: return false
+        val route = UniversalServiceRoutes.forPackage(packageName)
+        if (route == null) {
+            // Social and send mutations must never fall through to a generic app adapter.
+            val target = step.target.trim().lowercase(Locale.ROOT)
+            val mutation = target in setOf("like", "like button", "लाइक", "पसंद",
+                "follow", "follow button", "फॉलो", "अनुसरण",
+                "comment", "comment button", "कमेंट", "टिप्पणी",
+                "share", "share button", "शेयर", "साझा करें") ||
+                target.contains("send") || target.contains("भेज") || target.contains("सेंड")
+            if (mutation) return false
+            return runCatching { executeGenericAndroid(step, confirmed) }.getOrDefault(false)
+        }
+        val adapter = serviceAdapters.singleOrNull { it.supportedActions.contains(step.action) }
+            ?.takeIf { UniversalServiceRoutes.forActionTarget(packageName, step) == route }
+            ?: return false
+        return adapter.execute(step, confirmed)
+    }
+}
