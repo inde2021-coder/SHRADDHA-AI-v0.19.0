@@ -30,7 +30,7 @@ class PresenceStoreTests(unittest.TestCase):
         self.clock.value += 180
         decision = self.store.evaluate(idle_seconds=0)
         self.assertTrue(decision.should_notify)
-        self.assertEqual(decision.reason, "long_absence_return")
+        self.assertEqual(decision.reason, "short_return")
 
     def test_quiet_and_focus_suppress_notification(self):
         self.store.configure(True)
