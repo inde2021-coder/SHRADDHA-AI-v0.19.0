@@ -116,7 +116,7 @@ async def send_e2e_message(ws, peer_keys: dict, session_id: str, sender_id: str,
                 "ciphertext": base64.b64encode(ciphertext).decode("ascii")}
     if kind == "file_transfer_chunk":
         envelope.update({"transferId": correlation, "index": index})
-    elif kind in {"clipboard_payload", "task_handoff", "task_handoff_response", "presence_activity", "translation_request", "translation_response"}:
+    elif kind in {"clipboard_payload", "task_handoff", "task_handoff_response", "presence_activity", "proactive_return", "translation_request", "translation_response"}:
         envelope.update({"requestId": correlation})
     elif kind == "data_share_payload":
         envelope.update({"requestId": correlation, "category": category})
@@ -188,7 +188,7 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
     elif kind == "data_share_payload":
         normalized.update({"type": "data_share_payload", "category": str(message.get("category", "")),
                            "requestId": str(message.get("requestId", ""))})
-    elif kind in {"task_handoff", "task_handoff_response", "presence_activity"}:
+    elif kind in {"task_handoff", "task_handoff_response", "presence_activity", "proactive_return"}:
         normalized.update({"type": kind, "requestId": str(message.get("requestId", ""))})
     else:
         raise ValueError("Unsupported encrypted message kind")
@@ -1812,6 +1812,18 @@ async def proactive_presence_loop(away_after_seconds: int, long_absence_hours: i
                     else "काफी समय बाद वापसी हुई है। आप कैसे हैं? क्या किसी काम में मदद करूँ?"
                 )
                 print("Shraddha:", message)
+                # Deliver the same return prompt to a mutually verified Android peer.
+                # Android displays it as a notification; the user taps to open the real AI chat.
+                for peer_id, peer_state in list(peer_keys.items()):
+                    if peer_state.get("local_confirmed") and peer_state.get("remote_confirmed"):
+                        try:
+                            await send_e2e_message(
+                                ws, peer_keys, session_id, device_id, peer_id,
+                                "proactive_return", uuid.uuid4().hex,
+                                {"prompt": message, "createdAt": int(time.time() * 1000)},
+                            )
+                        except Exception as exc:
+                            print("Could not hand off proactive prompt to paired Android:", str(exc)[:120])
                 try:
                     from winotify import Notification
                     toast = Notification(app_id="Shraddha AI", title="Shraddha AI", msg=message)
