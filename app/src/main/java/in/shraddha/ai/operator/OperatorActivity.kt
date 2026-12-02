@@ -809,7 +809,7 @@ Rules:
 - TYPE_TEXT target must be a visible editable field now, or one expected after a prior transition. Its value must be copied exactly from the user's command; do not infer personal data.
 - SELECT_FILE target must be the exact file name explicitly mentioned by the user; the file picker adapter re-observes the live picker and never guesses another file.
 - SCROLL_BACKWARD may be used only when the visible page is scrollable; it is re-observed after dispatch.
-- Prefer a short sequence (maximum 8 steps). The executor re-observes the screen and re-resolves each target before dispatch.
+- Prefer a short sequence (maximum 16 steps). The executor re-observes the screen and re-resolves each target before dispatch.
 - Every CLICK_TEXT, BACK, HOME, SCROLL_FORWARD and SCROLL_BACKWARD step must include exact expectedVisibleText that is absent before the step and visible after it. OPEN_APP is verified by the requested app's foreground package identity; TYPE_TEXT by the same field's exact read-back; SELECT_FILE by the exact attachment after returning to the caller app.
 - For recipient selection use the newly shown composer/recipient context, not the recipient name already visible. For Like use the resulting Unlike/Liked state; follow use Following; comment use the exact comment; send use the exact message body.
 - Never send, share, comment, follow/unfollow, publish, delete, pay, purchase, or submit unless the user explicitly requested that exact side effect. Share/comment/follow, destructive, payment and publish/submit actions must pass the runtime step-specific confirmation gate; a clear single-recipient Send may execute without a second confirmation only after exact recipient + exact message verification.
