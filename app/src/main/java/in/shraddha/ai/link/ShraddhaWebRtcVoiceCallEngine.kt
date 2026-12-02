@@ -280,12 +280,14 @@ class ShraddhaWebRtcVoiceCallEngine(
         peerConnection = peerConnectionFactory?.createPeerConnection(config, observer())
             ?: throw IllegalStateException("Could not create WebRTC peer connection")
         val constraints = MediaConstraints()
-        audioSource = peerConnectionFactory?.createAudioSource(constraints)
+        val source = peerConnectionFactory?.createAudioSource(constraints)
             ?: throw IllegalStateException("Could not create microphone source")
-        audioTrack = peerConnectionFactory?.createAudioTrack("shraddha-audio", audioSource).also {
-            it?.setEnabled(!muted)
-        } ?: throw IllegalStateException("Could not create microphone track")
-        peerConnection?.addTrack(audioTrack, listOf("shraddha-audio"))
+        audioSource = source
+        val track = peerConnectionFactory?.createAudioTrack("shraddha-audio", source)
+            ?: throw IllegalStateException("Could not create microphone track")
+        audioTrack = track
+        track.setEnabled(!muted)
+        peerConnection?.addTrack(track, listOf("shraddha-audio"))
         true
     }.onFailure { onState(it.localizedMessage ?: "कॉल मीडिया शुरू नहीं हो सका") }.getOrDefault(false)
 
