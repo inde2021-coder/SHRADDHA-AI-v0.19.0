@@ -220,7 +220,7 @@ fun PairedPhoneVoiceCallCard() {
                 }
             }
             Text(
-                "ध्यान दें: अभी कॉल तभी पहुंचेगी जब दूसरा फोन इंटरनेट पर paired connection बनाए रखे। ऐप force-stop/फोन offline होने पर incoming ring की गारंटी नहीं है।",
+                "अभी दोनों फोन में Shraddha का Phone Call Agent / Call Center स्क्रीन खुला और paired connection online रहना चाहिए। ऐप बंद, force-stop या फोन offline होने पर incoming ring अभी उपलब्ध नहीं है।",
                 color = colors.textSecondary,
                 fontSize = 11.sp
             )
