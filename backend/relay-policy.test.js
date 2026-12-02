@@ -229,7 +229,7 @@ test('file transfer admission rejects duplicate IDs and caps active receiver tra
   assert.equal(canStartFileTransfer({ incomingTransfers: new Map() }, 'transfer_123456', 0), false);
 });
 
-import { authorizeVoiceCallSignal, validVoiceCallSignalEnvelope } from './relay-policy.js';
+import { authorizeVoiceCallSignal, validVoiceCallSignalEnvelope, clearVoiceCallsForDevice } from './relay-policy.js';
 
 test('voice-call signaling envelopes are bounded and restricted to the call protocol', () => {
   const nonce = 'A'.repeat(16), cipher = 'A'.repeat(64), id = 'call_123456789012';
@@ -277,4 +277,20 @@ test('voice-call ICE candidates are capped per participant', () => {
   assert.equal(authorizeVoiceCallSignal(session, 'b', 'a', 'voice_call_answer', id, 1003), true);
   for (let i = 0; i < 128; i++) assert.equal(authorizeVoiceCallSignal(session, 'a', 'b', 'voice_call_ice', id, 1004 + i), true);
   assert.equal(authorizeVoiceCallSignal(session, 'a', 'b', 'voice_call_ice', id, 1200), false);
+});
+
+
+test('disconnect releases only call leases involving that paired device', () => {
+  const session = {
+    voiceCalls: new Map([
+      ['call_aaaaaaaaaaaa', { callerId: 'a', calleeId: 'b', expiresAt: 9999 }],
+      ['call_bbbbbbbbbbbb', { callerId: 'c', calleeId: 'a', expiresAt: 9999 }],
+      ['call_cccccccccccc', { callerId: 'c', calleeId: 'd', expiresAt: 9999 }]
+    ])
+  };
+  assert.equal(clearVoiceCallsForDevice(session, 'a'), 2);
+  assert.deepEqual([...session.voiceCalls.keys()], ['call_cccccccccccc']);
+  assert.equal(clearVoiceCallsForDevice(session, 'missing'), 0);
+  assert.equal(clearVoiceCallsForDevice({ voiceCalls: [] }, 'a'), 0);
+  assert.equal(clearVoiceCallsForDevice(session, ''), 0);
 });
