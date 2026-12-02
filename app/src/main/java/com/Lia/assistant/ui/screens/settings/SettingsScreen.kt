@@ -955,7 +955,7 @@ private fun SettingsScreenContent(
                 NovaButton(text = "Enable", onClick = {
                     val threshold = wellbeingThreshold.toIntOrNull()
                     val caller = wellbeingCallerDevice.ifBlank { `in`.shraddha.ai.link.DeviceLinkManager.deviceId.orEmpty() }
-                    val saved = threshold != null && wellbeingStore.configure(
+                    val saved = threshold != null && caller.isNotBlank() && wellbeingStore.configure(
                         enabled = true,
                         primaryNumber = wellbeingPrimary,
                         alternateNumber = wellbeingAlternate,
