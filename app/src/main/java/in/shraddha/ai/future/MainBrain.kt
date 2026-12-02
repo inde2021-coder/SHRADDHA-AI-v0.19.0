@@ -680,8 +680,7 @@ class MainBrain(
             val session = if (cancellationRequested || isExecutionCancelled()) bridge.cancel() else bridge.approveCurrentStep(accepted)
             if (!accepted || session.workflow.status == WorkflowStatus.CANCELLED) {
                 scheduler.cancel(id)
-                // Persist cancellation of untouched steps without erasing the audit trail of earlier verified steps.
-                // untouched steps so a corrected, explicitly resubmitted command can be planned.
+                // Persist cancellation of untouched steps without erasing earlier verified-step history.
                 universalCommandJournals.remove(id)?.let { (journal, planId) ->
                     journal.cancelPending(planId)
                 }
