@@ -35,6 +35,41 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        private const val EXTRA_PROACTIVE_PROMPT = "com.Lia.assistant.extra.PROACTIVE_PROMPT"
+        private const val PROACTIVE_CHANNEL_ID = "shraddha_proactive_companion"
+    }
+
+    private fun showProactiveConversationNotification(peerId: String, prompt: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(PROACTIVE_CHANNEL_ID, "Shraddha companion", NotificationManager.IMPORTANCE_DEFAULT)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+        val safePrompt = prompt.trim().take(1200)
+        if (safePrompt.isBlank()) return
+        val openChat = Intent(this, MainActivity::class.java)
+            .putExtra(EXTRA_PROACTIVE_PROMPT, safePrompt)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val pendingIntent = PendingIntent.getActivity(
+            this, ("proactive:" + peerId).hashCode(), openChat,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(this, PROACTIVE_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Shraddha is ready to continue")
+            .setContentText("Tap to open your conversation")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(safePrompt))
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        NotificationManagerCompat.from(this).notify(("proactive:" + peerId).hashCode(), notification)
+    }
+
+
     private lateinit var appState: NovaAppState
 
     override fun onCreate(savedInstanceState: Bundle?) {
