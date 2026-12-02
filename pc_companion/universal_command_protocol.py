@@ -196,7 +196,7 @@ def browser_social_postcondition(action, before, after):
     try:
         parsed_origin = urlsplit(origin_before)
         host = (parsed_origin.hostname or "").casefold()
-        if parsed_origin.scheme != "https" or parsed_origin.path not in {"", "/"} or parsed_origin.query or parsed_origin.fragment:
+        if (parsed_origin.scheme != "https" or parsed_origin.username or parsed_origin.password or\n                parsed_origin.port not in {None, 443} or parsed_origin.path not in {"", "/"} or\n                parsed_origin.query or parsed_origin.fragment):
             return None
         if host in {"facebook.com", "www.facebook.com", "m.facebook.com"}:
             provider_prefix = "facebook:"
