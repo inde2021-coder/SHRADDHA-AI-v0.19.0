@@ -14,6 +14,7 @@ import os
 import re
 import sqlite3
 from typing import Callable
+from urllib.parse import urlsplit
 
 PROTOCOL_VERSION = 1
 MAX_COMMAND_ID_LENGTH = 128
