@@ -123,24 +123,29 @@ class PresenceStore:
                 if not away_since:
                     db.execute("UPDATE presence SET away_since=? WHERE id=1", (last_activity,))
                 return PresenceDecision("away", False, "user_idle")
-            # An active input is a return. It resets the local activity clock.
-            db.execute("UPDATE presence SET last_activity=?, away_since=0 WHERE id=1", (now,))
+            # Preserve away_since until the return decision has been evaluated.
             if not away_since:
+                db.execute("UPDATE presence SET last_activity=? WHERE id=1", (now,))
                 return PresenceDecision("active", False, "no_return_transition")
             absence = max(0.0, now - float(away_since))
             if absence < away_after_seconds:
+                db.execute("UPDATE presence SET last_activity=?, away_since=0 WHERE id=1", (now,))
                 return PresenceDecision("active", False, "short_idle")
             if focus_suppressed:
+                db.execute("UPDATE presence SET last_activity=?, away_since=0 WHERE id=1", (now,))
                 return PresenceDecision("active", False, "focus_suppressed")
             if quiet_hours:
+                db.execute("UPDATE presence SET last_activity=?, away_since=0 WHERE id=1", (now,))
                 return PresenceDecision("active", False, "quiet_hours")
             local_day = time.strftime("%Y-%m-%d", time.localtime(now))
             if day != local_day:
                 count = 0
                 db.execute("UPDATE presence SET last_local_date=?,notifications_today=0 WHERE id=1", (local_day,))
             if count >= daily_limit:
+                db.execute("UPDATE presence SET last_activity=?, away_since=0 WHERE id=1", (now,))
                 return PresenceDecision("active", False, "daily_limit")
             if now < last_notice or (last_notice and now - last_notice < cooldown_seconds):
+                db.execute("UPDATE presence SET last_activity=?, away_since=0 WHERE id=1", (now,))
                 return PresenceDecision("active", False, "cooldown_or_clock_rollback")
             long_absence = absence >= long_absence_seconds
             db.execute(
