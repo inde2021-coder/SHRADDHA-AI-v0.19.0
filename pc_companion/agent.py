@@ -4,6 +4,7 @@ Pair with an Android-created relay code. Remote control is opt-in on this PC and
 each control request requires a local approval dialog. No arbitrary shell commands.
 """
 import json
+import math
 import base64
 import struct
 import os
@@ -27,7 +28,7 @@ import websocket
 from PIL import Image, ImageTk
 
 from actions import execute_action
-from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_workflow_result_matches, remote_action_approval_summary, claim_remote_action_id, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
+from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_workflow_result_matches, remote_action_approval_summary, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
 from reconnect import reconnect_delay_ms
@@ -130,12 +131,32 @@ class PcCompanionApp:
         self.remote_action_var = tk.StringVar(value="home")
         self.remote_value_var = tk.StringVar()
         self.config = self._load_config()
-        now_epoch = time.time()
-        for item in self.config.get("remoteActionReceipts", []):
+        self.legacy_remote_actions = set()
+        for item in self.config.get("remoteActionReceiptsLegacy", [])[-4096:]:
             try:
-                peer, action_id, timestamp = item
-                if isinstance(peer, str) and isinstance(action_id, str) and now_epoch - float(timestamp) <= 600:
-                    self.seen_remote_actions[(peer, action_id)] = now_epoch - max(0.0, now_epoch - float(timestamp))
+                peer, action_id = item
+                if (isinstance(peer, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", peer) and
+                        isinstance(action_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id)):
+                    self.legacy_remote_actions.add((peer, action_id))
+            except (TypeError, ValueError):
+                continue
+        for item in self.config.get("remoteActionReceipts", [])[-4096:]:
+            try:
+                peer, action_id, claimed_at = item
+                if (isinstance(peer, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", peer) and
+                        isinstance(action_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id) and
+                        isinstance(claimed_at, (int, float)) and not isinstance(claimed_at, bool) and
+                        math.isfinite(claimed_at) and claimed_at > 0):
+                    self.legacy_remote_actions.add((peer, action_id))
+            except (TypeError, ValueError):
+                continue
+        for item in self.config.get("remoteActionReceiptsV2", [])[-4096:]:
+            try:
+                peer, fingerprint, action_id = item
+                if (isinstance(peer, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", peer) and
+                        isinstance(fingerprint, str) and re.fullmatch(r"(?:[A-F0-9]{4}-){7}[A-F0-9]{4}", fingerprint) and
+                        isinstance(action_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id)):
+                    self.seen_remote_actions[(peer, fingerprint, action_id)] = True
             except (TypeError, ValueError):
                 continue
         self.monitor_labels = self._monitor_labels()
@@ -421,24 +442,30 @@ class PcCompanionApp:
         except Exception:
             return None
 
-    def _claim_remote_action(self, peer_id, action_id):
-        now = time.time()
-        key = (peer_id, action_id)
-        if not claim_remote_action_id(self.seen_remote_actions, peer_id, action_id, now, ttl_seconds=600, max_entries=4096):
+    def _claim_remote_action(self, peer_id, action_id, fingerprint):
+        if (peer_id, action_id) in self.legacy_remote_actions:
             return False
-        # Persist bounded replay receipts so restarting the Windows companion does not
-        # reopen the ten-minute replay window for an already accepted remote command.
-        self.config["remoteActionReceipts"] = [
-            [peer, action, timestamp]
-            for (peer, action), timestamp in sorted(self.seen_remote_actions.items(), key=lambda item: item[1])
+        if not claim_remote_action_id_for_key_epoch(
+                self.seen_remote_actions, peer_id, fingerprint, action_id, max_entries=4096):
+            return False
+        # Keep replay receipts for the full verified E2E key epoch. A ten-minute
+        # expiry would allow captured ciphertext to execute again in a long session.
+        self.config["remoteActionReceiptsV2"] = [
+            [peer, key_fingerprint, action]
+            for (peer, key_fingerprint, action) in self.seen_remote_actions
+        ]
+        self.config["remoteActionReceiptsLegacy"] = [
+            [peer, action_id] for peer, action_id in sorted(self.legacy_remote_actions)
         ][-4096:]
+        self.config.pop("remoteActionReceipts", None)
         try:
             self._save_config()
         except Exception as exc:
-            self.seen_remote_actions.pop(key, None)
+            self.seen_remote_actions.pop((peer_id, fingerprint, action_id), None)
             self.events.put(("status", "Remote action rejected: replay protection could not be persisted."))
             return False
         return True
+
 
     def _load_config(self):
         try:
@@ -954,7 +981,7 @@ class PcCompanionApp:
             except Exception as exc:
                 self.status_var.set(f"Encrypted action rejected: {str(exc)[:140]}")
                 return
-            if not self._claim_remote_action(peer_id, action_id):
+            if not self._claim_remote_action(peer_id, action_id, state["fingerprint"]):
                 self.status_var.set("Blocked replayed remote action ID.")
                 self._send_e2e_message(peer_id, "remote_action_result", {"ok": False, "reason": "Duplicate action ID rejected."}, action_id, action_kind)
                 return
