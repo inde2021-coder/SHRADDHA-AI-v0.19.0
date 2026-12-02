@@ -2,7 +2,7 @@ import socket
 import unittest
 from unittest.mock import patch
 
-from pc_companion.web_page_reader import extract_page_facts, validate_page_url
+from pc_companion.web_page_reader import extract_page_facts, validate_page_url, resolve_public_ipv4
 
 
 class PublicWebsiteAddressValidationTests(unittest.TestCase):
@@ -38,6 +38,34 @@ class PublicWebsiteAddressValidationTests(unittest.TestCase):
     def test_rejects_literal_loopback_without_dns_lookup(self):
         with self.assertRaisesRegex(ValueError, "Private/local"):
             validate_page_url("https://127.0.0.1")
+
+
+class PublicAddressPinningTests(unittest.TestCase):
+    @patch("pc_companion.web_page_reader.socket.getaddrinfo")
+    def test_returns_deterministic_public_ipv4_for_browser_pin(self, getaddrinfo):
+        getaddrinfo.return_value = [
+            (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2606:4700:4700::1111", 443, 0, 0)),
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443)),
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("1.1.1.1", 443)),
+        ]
+        self.assertEqual(resolve_public_ipv4("example.test"), "1.1.1.1")
+
+    @patch("pc_companion.web_page_reader.socket.getaddrinfo")
+    def test_rejects_private_answer_before_pinning(self, getaddrinfo):
+        getaddrinfo.return_value = [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443)),
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.8", 443)),
+        ]
+        with self.assertRaisesRegex(ValueError, "private or non-public"):
+            resolve_public_ipv4("example.test")
+
+    @patch("pc_companion.web_page_reader.socket.getaddrinfo")
+    def test_rejects_ipv6_only_host_when_ipv4_pinning_is_unavailable(self, getaddrinfo):
+        getaddrinfo.return_value = [
+            (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2606:4700:4700::1111", 443, 0, 0))
+        ]
+        with self.assertRaisesRegex(ValueError, "no public IPv4"):
+            resolve_public_ipv4("example.test")
 
 
 class PageFactExtractionTests(unittest.TestCase):
