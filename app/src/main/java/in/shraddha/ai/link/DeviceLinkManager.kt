@@ -301,6 +301,7 @@ object DeviceLinkManager {
                                     val age = System.currentTimeMillis() - createdAt
                                     if (callId.matches(Regex("[A-Za-z0-9_-]{16,64}")) &&
                                         createdAt > 0L && age in -60_000L..120_000L) {
+                                        payload.put("_callId", callId)
                                         onVoiceCallSignal?.invoke(peerId, kind, payload)
                                     } else {
                                         onStatus?.invoke("Expired or malformed paired voice-call signal blocked.")
