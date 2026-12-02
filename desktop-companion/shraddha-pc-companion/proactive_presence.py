@@ -82,8 +82,10 @@ class PresenceStore:
 
     def record_activity(self, at: Optional[float] = None) -> None:
         now = self.clock() if at is None else float(at)
+        if now > self.clock() + 60 or now < self.clock() - 120:
+            return
         with self._connect() as db:
-            db.execute("UPDATE presence SET last_activity=?, away_since=0 WHERE id=1", (now,))
+            db.execute("UPDATE presence SET last_activity=MAX(last_activity, ?), away_since=0 WHERE id=1", (now,))
 
     def clear(self) -> None:
         with self._connect() as db:
