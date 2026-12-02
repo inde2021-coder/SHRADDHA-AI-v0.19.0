@@ -154,32 +154,30 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
         raise ValueError("Encrypted peer payload must be an object")
     normalized = {"fromDeviceId": peer_id, **payload}
     if kind == "remote_action":
-        # New peers carry the shared v1 request inside the authenticated E2E envelope.
-        if "protocolVersion" in payload:
-            request = CommandRequest.from_wire(payload)
-            if (request.commandId != action_id or request.idempotencyKey != action_id
-                    or request.target != "windows.desktop"
-                    or request.requiresUserConfirmation is not True):
-                raise ValueError("Shared command request binding mismatch")
-            legacy_action = json.loads(request.payload)
-            if not isinstance(legacy_action, dict):
-                raise ValueError("Shared command payload must be an action object")
-            normalized.update({"type": "remote_action", "actionId": action_id,
-                               "action": legacy_action, "universalCommandRequest": payload,
-                               "requiresPerActionApproval": True})
-        else:
-            normalized.update({"type": "remote_action", "actionId": action_id, "action": payload,
-                               "requiresPerActionApproval": True})
+        if "protocolVersion" not in payload:
+            raise ValueError("Shared command protocol v1 is required")
+        request = CommandRequest.from_wire(payload)
+        if (request.commandId != action_id or request.idempotencyKey != action_id
+                or request.target != "windows.desktop"
+                or request.requiresUserConfirmation is not True):
+            raise ValueError("Shared command request binding mismatch")
+        legacy_action = json.loads(request.payload)
+        if not isinstance(legacy_action, dict):
+            raise ValueError("Shared command payload must be an action object")
+        normalized.update({"type": "remote_action", "actionId": action_id,
+                           "action": legacy_action, "universalCommandRequest": payload,
+                           "requiresPerActionApproval": True})
     elif kind == "remote_action_result":
-        if "protocolVersion" in payload:
-            response_wire = {
-                key: payload.get(key) for key in
-                ("protocolVersion", "commandId", "outcome", "reason", "evidence")
-            }
-            response = CommandResponse.from_wire(response_wire)
-            if response.commandId != action_id:
-                raise ValueError("Shared command response correlation mismatch")
-            normalized["universalCommandResponse"] = response.to_wire()
+        if "protocolVersion" not in payload:
+            raise ValueError("Shared command response v1 is required")
+        response_wire = {
+            key: payload.get(key) for key in
+            ("protocolVersion", "commandId", "outcome", "reason", "evidence")
+        }
+        response = CommandResponse.from_wire(response_wire)
+        if response.commandId != action_id:
+            raise ValueError("Shared command response correlation mismatch")
+        normalized["universalCommandResponse"] = response.to_wire()
         normalized.update({"type": "remote_action_result", "actionId": action_id,
                            "actionKind": str(message.get("actionKind", ""))})
     elif kind == "file_transfer_chunk":
