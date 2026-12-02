@@ -1,4 +1,6 @@
 import unittest
+import tempfile
+from pathlib import Path
 
 from pc_companion.universal_command_protocol import (
     BrowserProtocolClient, CommandEvidence, CommandRequest, CommandResponse,
@@ -6,6 +8,16 @@ from pc_companion.universal_command_protocol import (
 
 
 class UniversalCommandProtocolTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.journal = Path(self.temp_dir.name) / "browser-journal.sqlite3"
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def client(self):
+        return BrowserProtocolClient(self.journal)
+
     def request(self, **overrides):
         value = {
             "protocolVersion": 1,
@@ -64,7 +76,7 @@ class UniversalCommandProtocolTests(unittest.TestCase):
         ).may_report_success())
 
     def test_mutation_requires_per_action_confirmation(self):
-        client = BrowserProtocolClient()
+        client = self.client()
         calls = []
         response = client.execute(
             self.request(), lambda req: calls.append("dispatch") or True,
@@ -74,7 +86,7 @@ class UniversalCommandProtocolTests(unittest.TestCase):
         self.assertEqual(calls, [])
 
     def test_success_requires_verifier_evidence_after_dispatch(self):
-        client = BrowserProtocolClient()
+        client = self.client()
         order = []
         response = client.execute(
             self.request(),
@@ -102,6 +114,26 @@ class UniversalCommandProtocolTests(unittest.TestCase):
         )
         self.assertEqual(first.outcome, "UNKNOWN")
         self.assertEqual(second.outcome, "UNKNOWN")
+        self.assertEqual(calls, ["dispatch"])
+
+    def test_replay_receipt_survives_client_restart(self):
+        calls = []
+        first_client = self.client()
+        first = first_client.execute(
+            self.request(),
+            lambda req: calls.append("dispatch") or True,
+            lambda req: self.evidence(),
+            user_confirmed=True,
+        )
+        restarted_client = BrowserProtocolClient(self.journal)
+        second = restarted_client.execute(
+            self.request(),
+            lambda req: calls.append("replayed") or True,
+            lambda req: self.evidence(),
+            user_confirmed=True,
+        )
+        self.assertEqual(first.outcome, "VERIFIED")
+        self.assertEqual(second.outcome, "VERIFIED")
         self.assertEqual(calls, ["dispatch"])
 
     def test_duplicate_verified_idempotency_key_returns_prior_result(self):
