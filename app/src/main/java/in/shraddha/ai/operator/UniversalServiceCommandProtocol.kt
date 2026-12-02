@@ -50,7 +50,7 @@ object UniversalServiceRoutes {
         // Social mutations are Instagram-only. Message delivery is limited to
         // supported messaging/mail providers; other apps cannot impersonate them.
         if (isSocialMutation(target) && route.service != UniversalService.INSTAGRAM) return null
-        if (isSendTarget(target) && route.service !in setOf(UniversalService.WHATSAPP, UniversalService.EMAIL)) return null
+        if (isSendTarget(target) && route.service !in setOf(UniversalService.WHATSAPP, UniversalService.INSTAGRAM, UniversalService.EMAIL)) return null
         return route
     }
 
