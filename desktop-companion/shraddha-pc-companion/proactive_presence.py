@@ -144,8 +144,8 @@ class PresenceStore:
                 return PresenceDecision("active", False, "cooldown_or_clock_rollback")
             long_absence = absence >= long_absence_seconds
             db.execute(
-                "UPDATE presence SET last_notification=?,notifications_today=notifications_today+1 WHERE id=1",
-                (now,),
+                "UPDATE presence SET last_notification=?,notifications_today=notifications_today+1,last_activity=?,away_since=0 WHERE id=1",
+                (now, now),
             )
             return PresenceDecision(
                 "returned", True, "long_absence_return" if long_absence else "short_return"
