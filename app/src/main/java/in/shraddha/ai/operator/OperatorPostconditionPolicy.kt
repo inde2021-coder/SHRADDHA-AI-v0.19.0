@@ -84,7 +84,7 @@ object OperatorPostconditionPolicy {
         return normalized.contains("send") || normalized.contains("भेज") || normalized.contains("सेंड")
     }
 
-    private fun isLikeTarget(target: String) =
+    private fun isSocialTarget(target: String): Boolean =\n        isLikeTarget(target) || isFollowTarget(target) || isShareTarget(target) || isCommentTarget(target)\n\n    private fun isLikeTarget(target: String) =
         target in setOf("like", "like button", "लाइक", "पसंद")
 
     private fun isFollowTarget(target: String) =
