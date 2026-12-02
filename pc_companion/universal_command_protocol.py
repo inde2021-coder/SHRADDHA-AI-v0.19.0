@@ -7,9 +7,12 @@ reported as success: a VERIFIED response requires fresh matched evidence.
 from __future__ import annotations
 
 from dataclasses import dataclass, asdict
+from pathlib import Path
+import json
+import os
 import re
-import time
-from typing import Callable, Iterable
+import sqlite3
+from typing import Callable
 
 PROTOCOL_VERSION = 1
 MAX_COMMAND_ID_LENGTH = 128
@@ -125,13 +128,73 @@ class CommandResponse:
 
 
 class BrowserProtocolClient:
-    """Execute browser requests through supplied dispatch + fresh-state verifier callbacks.
+    """Browser-side protocol adapter with durable, content-free replay receipts.
 
-    A callback's return value is only an acknowledgement. Success is emitted only
-    when the verifier returns fresh, positive postcondition evidence.
+    Only IDs, action outcome and bounded verification evidence are stored. Payloads,
+    visible text, form values and credentials are never journaled.
     """
-    def __init__(self):
-        self._receipts = {}
+    def __init__(self, journal_path=None):
+        if journal_path is None:
+            base = Path(os.environ.get("APPDATA") or (Path.home() / ".local" / "share"))
+            folder = base / "ShraddhaAI"
+            folder.mkdir(parents=True, exist_ok=True)
+            journal_path = folder / "browser_command_journal.sqlite3"
+        self.journal_path = str(journal_path)
+        Path(self.journal_path).parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS browser_command_receipts (
+                    idempotency_key TEXT PRIMARY KEY,
+                    command_id TEXT NOT NULL,
+                    outcome TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    evidence_json TEXT NOT NULL DEFAULT '[]'
+                )
+            """)
+
+    def _connect(self):
+        db = sqlite3.connect(self.journal_path, timeout=5)
+        db.execute("PRAGMA busy_timeout=5000")
+        return db
+
+    @staticmethod
+    def _decode_receipt(row):
+        command_id, outcome, reason, raw_evidence = row
+        try:
+            evidence_data = json.loads(raw_evidence)
+            evidence = tuple(CommandEvidence(**item) for item in evidence_data)
+        except (TypeError, ValueError, json.JSONDecodeError):
+            return CommandResponse(command_id, "UNKNOWN", "journal_receipt_corrupt")
+        return CommandResponse(command_id, outcome, reason, evidence)
+
+    def _claim(self, request):
+        with self._connect() as db:
+            cursor = db.execute(
+                "INSERT OR IGNORE INTO browser_command_receipts "
+                "(idempotency_key, command_id, outcome, reason, evidence_json) "
+                "VALUES (?, ?, 'ACCEPTED', 'claimed_before_dispatch', '[]')",
+                (request.idempotencyKey, request.commandId),
+            )
+            if cursor.rowcount == 1:
+                return True, None
+            row = db.execute(
+                "SELECT command_id, outcome, reason, evidence_json "
+                "FROM browser_command_receipts WHERE idempotency_key = ?",
+                (request.idempotencyKey,),
+            ).fetchone()
+        return False, self._decode_receipt(row) if row else None
+
+    def _finish(self, request, response):
+        evidence = [asdict(item) for item in response.evidence[:MAX_EVIDENCE_ITEMS]]
+        with self._connect() as db:
+            cursor = db.execute(
+                "UPDATE browser_command_receipts SET outcome = ?, reason = ?, evidence_json = ? "
+                "WHERE idempotency_key = ? AND command_id = ? AND outcome = 'ACCEPTED'",
+                (response.outcome, response.reason[:256],
+                 json.dumps(evidence, separators=(",", ":")),
+                 request.idempotencyKey, request.commandId),
+            )
+        return cursor.rowcount == 1
 
     def execute(self, wire_request, dispatch: Callable, verify: Callable,
                 user_confirmed=False):
@@ -144,47 +207,54 @@ class BrowserProtocolClient:
                 outcome="REJECTED", reason=str(exc)[:256],
             )
 
-        prior = self._receipts.get(request.idempotencyKey)
-        if prior is not None:
-            if prior.outcome in {"VERIFIED", "REJECTED"}:
+        try:
+            claimed, prior = self._claim(request)
+        except (OSError, sqlite3.Error):
+            return CommandResponse(request.commandId, "REJECTED",
+                                   "durable_journal_unavailable_do_not_execute")
+        if not claimed:
+            if prior is not None and prior.outcome in {"VERIFIED", "REJECTED"}:
                 return prior
-            return CommandResponse(request.commandId, "UNKNOWN", "uncertain_prior_attempt_do_not_retry")
+            return CommandResponse(request.commandId, "UNKNOWN",
+                                   "uncertain_prior_attempt_do_not_retry")
 
-        # Claim before invoking an external side effect; no automatic retry on uncertainty.
-        self._receipts[request.idempotencyKey] = CommandResponse(
-            request.commandId, "ACCEPTED", "claimed_before_dispatch"
-        )
+        # Claim is committed before invoking any external browser side effect.
         if request.action in _MUTATIONS and (
             request.requiresUserConfirmation is not True or user_confirmed is not True
         ):
-            response = CommandResponse(request.commandId, "REJECTED", "explicit_user_confirmation_required")
-            self._receipts[request.idempotencyKey] = response
-            return response
-
-        try:
-            acknowledged = dispatch(request)
-            if acknowledged is not True:
-                response = CommandResponse(request.commandId, "EXECUTED_UNVERIFIED", "dispatch_not_confirmed")
-            else:
-                evidence = verify(request)
-                if isinstance(evidence, CommandEvidence):
-                    evidence = (evidence,)
-                elif not isinstance(evidence, (list, tuple)):
-                    evidence = ()
-                response = CommandResponse(
-                    request.commandId, "VERIFIED" if (
+            response = CommandResponse(request.commandId, "REJECTED",
+                                       "explicit_user_confirmation_required")
+        else:
+            try:
+                acknowledged = dispatch(request)
+                if acknowledged is not True:
+                    response = CommandResponse(request.commandId, "EXECUTED_UNVERIFIED",
+                                               "dispatch_not_confirmed")
+                else:
+                    evidence = verify(request)
+                    if isinstance(evidence, CommandEvidence):
+                        evidence = (evidence,)
+                    elif not isinstance(evidence, (list, tuple)):
+                        evidence = ()
+                    matched = (
                         0 < len(evidence) <= MAX_EVIDENCE_ITEMS
                         and all(isinstance(item, CommandEvidence) and item.valid() and item.matched
                                 for item in evidence)
-                    ) else "EXECUTED_UNVERIFIED",
-                    "fresh_postcondition_matched" if evidence and all(
-                        isinstance(item, CommandEvidence) and item.valid() and item.matched
-                        for item in evidence
-                    ) else "postcondition_not_verified",
-                    tuple(evidence[:MAX_EVIDENCE_ITEMS]),
-                )
-        except Exception as exc:
-            response = CommandResponse(request.commandId, "UNKNOWN",
-                                       "dispatch_or_verification_uncertain:" + type(exc).__name__)
-        self._receipts[request.idempotencyKey] = response
+                    )
+                    response = CommandResponse(
+                        request.commandId, "VERIFIED" if matched else "EXECUTED_UNVERIFIED",
+                        "fresh_postcondition_matched" if matched else "postcondition_not_verified",
+                        tuple(evidence[:MAX_EVIDENCE_ITEMS]),
+                    )
+            except Exception as exc:
+                response = CommandResponse(request.commandId, "UNKNOWN",
+                                           "dispatch_or_verification_uncertain:" + type(exc).__name__)
+
+        try:
+            if not self._finish(request, response):
+                return CommandResponse(request.commandId, "UNKNOWN",
+                                       "outcome_uncertain_journal_write_failed_do_not_retry")
+        except (OSError, sqlite3.Error):
+            return CommandResponse(request.commandId, "UNKNOWN",
+                                   "outcome_uncertain_journal_write_failed_do_not_retry")
         return response
