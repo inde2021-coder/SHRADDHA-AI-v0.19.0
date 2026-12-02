@@ -17,17 +17,17 @@ class UniversalActionSharePostconditionTest {
     )
 
     @Test fun shareRequiresNewVisibleNonEditablePostcondition() {
-        val before = screen(item("Share", clickable = true))
-        val step = OperatorStep(OperatorActionType.CLICK_TEXT, target = "Share", expectedVisibleText = "Shared")
-        assertFalse(OperatorPostconditionPolicy.verify(step, before, screen(item("Bluetooth"))))
-        assertTrue(OperatorPostconditionPolicy.verify(step, before, screen(item("Shared"))))
-        assertFalse(OperatorPostconditionPolicy.verify(step, before, screen(item("Shared", editable = true))))
+        val before = screen(item("Share", clickable = true), item("Target post: sunset"))
+        val step = OperatorStep(OperatorActionType.CLICK_TEXT, target = "Share", expectedVisibleText = "Shared", requiredContextText = "Target post: sunset")
+        assertFalse(OperatorPostconditionPolicy.verify(step, before, screen(item("Bluetooth"), item("Target post: sunset"))))
+        assertTrue(OperatorPostconditionPolicy.verify(step, before, screen(item("Shared"), item("Target post: sunset"))))
+        assertFalse(OperatorPostconditionPolicy.verify(step, before, screen(item("Shared", editable = true), item("Target post: sunset"))))
     }
 
     @Test fun preexistingShareConfirmationCannotVerifyNewShare() {
-        val before = screen(item("Share", clickable = true), item("Shared"))
-        val after = screen(item("Shared"))
-        val step = OperatorStep(OperatorActionType.CLICK_TEXT, target = "Share", expectedVisibleText = "Shared")
+        val before = screen(item("Share", clickable = true), item("Shared"), item("Target post: sunset"))
+        val after = screen(item("Shared"), item("Target post: sunset"))
+        val step = OperatorStep(OperatorActionType.CLICK_TEXT, target = "Share", expectedVisibleText = "Shared", requiredContextText = "Target post: sunset")
         assertFalse(OperatorPostconditionPolicy.verify(step, before, after))
     }
 }
