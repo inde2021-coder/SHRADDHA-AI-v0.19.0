@@ -877,7 +877,7 @@ private fun SettingsScreenContent(
                                 val current = wellbeingStore.settings()
                                 val sent = DeviceLinkManager.sendWellbeingSettingsProposal(peer.id, current.primaryNumber, current.alternateNumber, current.thresholdHours, current.quietStartMinutes, current.quietEndMinutes)
                                 wellbeingSyncStatus = if (sent) "Encrypted proposal sent. The other phone must approve it." else "Could not send. Verify peer fingerprint and connection."
-                            }, type = NovaButtonType.SECONDARY)
+                            }, type = NovaButtonType.TEXT)
                         }
                     }
                     if (wellbeingSyncStatus != null) Text(wellbeingSyncStatus!!, color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
