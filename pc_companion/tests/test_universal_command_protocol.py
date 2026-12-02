@@ -4,7 +4,7 @@ from pathlib import Path
 
 from pc_companion.universal_command_protocol import (
     BrowserProtocolClient, CommandEvidence, CommandRequest, CommandResponse,
-    browser_click_postcondition,
+    browser_click_postcondition, browser_social_postcondition,
 )
 
 
@@ -203,6 +203,77 @@ class UniversalCommandProtocolTests(unittest.TestCase):
         self.assertEqual(first.outcome, "VERIFIED")
         self.assertEqual(second.outcome, "VERIFIED")
         self.assertEqual(calls, ["dispatch"])
+
+
+class BrowserSocialPostconditionTests(unittest.TestCase):
+    def base(self):
+        return {
+            "target_id": "instagram:post:abc123",
+            "observed_at_ms": 1764650000000,
+        }
+
+    def test_like_requires_same_target_fresh_false_to_true_transition(self):
+        before = self.base() | {"liked": False}
+        after = self.base() | {"observed_at_ms": 1764650000001, "liked": True}
+        self.assertEqual(
+            browser_social_postcondition("LIKE", before, after),
+            "target post changed from not-liked to liked",
+        )
+        self.assertIsNone(browser_social_postcondition(
+            "LIKE", before, self.base() | {"observed_at_ms": 1764650000001, "liked": False}
+        ))
+
+    def test_follow_requires_same_profile_false_to_true_transition(self):
+        before = self.base() | {"following": False}
+        after = self.base() | {"observed_at_ms": 1764650000001, "following": True}
+        self.assertEqual(
+            browser_social_postcondition("FOLLOW", before, after),
+            "target profile changed from not-following to following",
+        )
+        self.assertIsNone(browser_social_postcondition(
+            "FOLLOW", before, self.base() | {"observed_at_ms": 1764650000001, "following": False}
+        ))
+
+    def test_comment_requires_exact_new_own_comment_on_same_post(self):
+        before = self.base() | {"expected_comment": "Namaste", "own_comments": []}
+        after = self.base() | {
+            "observed_at_ms": 1764650000001, "expected_comment": "Namaste",
+            "own_comments": ["Namaste"],
+        }
+        self.assertEqual(
+            browser_social_postcondition("COMMENT", before, after),
+            "exact new comment is visible once on the same target",
+        )
+        duplicate = after | {"own_comments": ["Namaste", "Namaste"]}
+        self.assertIsNone(browser_social_postcondition("COMMENT", before, duplicate))
+
+    def test_share_requires_new_receipt_for_same_target(self):
+        before = self.base() | {"share_receipt_id": None}
+        after = self.base() | {
+            "observed_at_ms": 1764650000001, "share_receipt_id": "receipt-42",
+            "share_target_id": "instagram:post:abc123", "share_confirmed": True,
+        }
+        self.assertEqual(
+            browser_social_postcondition("SHARE", before, after),
+            "new share receipt confirms the same target",
+        )
+        self.assertIsNone(browser_social_postcondition(
+            "SHARE", before, after | {"share_target_id": "instagram:post:other"}
+        ))
+
+    def test_social_verifier_fails_closed_for_stale_wrong_target_or_toast_only(self):
+        before = self.base() | {"liked": False}
+        self.assertIsNone(browser_social_postcondition(
+            "LIKE", before, before | {"liked": True}
+        ))
+        self.assertIsNone(browser_social_postcondition(
+            "LIKE", before, self.base() | {"observed_at_ms": 1764650000001,
+                                          "target_id": "instagram:post:other", "liked": True}
+        ))
+        self.assertIsNone(browser_social_postcondition(
+            "LIKE", before, self.base() | {"observed_at_ms": 1764650000001,
+                                          "liked": True, "toast": "Liked"}
+        ))
 
 
 if __name__ == "__main__":
