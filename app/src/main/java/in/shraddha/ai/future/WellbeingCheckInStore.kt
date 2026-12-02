@@ -49,7 +49,7 @@ class WellbeingCheckInStore(context: Context) {
             (primaryNumber.isNotBlank() && !WellbeingCheckInPolicy.validPhoneNumber(primaryNumber)) ||
             (alternateNumber.isNotBlank() && !WellbeingCheckInPolicy.validPhoneNumber(alternateNumber)) ||
             quietStartMinutes !in 0..1439 || quietEndMinutes !in 0..1439) return false
-        return prefs.edit()
+        prefs.edit()
             .putBoolean("enabled", enabled)
             .putString("primary_number", primaryNumber.trim())
             .putString("alternate_number", alternateNumber.trim())
