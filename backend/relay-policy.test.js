@@ -228,3 +228,53 @@ test('file transfer admission rejects duplicate IDs and caps active receiver tra
   assert.equal(canStartFileTransfer({ incomingTransfers: new Map() }, 'bad'), false);
   assert.equal(canStartFileTransfer({ incomingTransfers: new Map() }, 'transfer_123456', 0), false);
 });
+
+import { authorizeVoiceCallSignal, validVoiceCallSignalEnvelope } from './relay-policy.js';
+
+test('voice-call signaling envelopes are bounded and restricted to the call protocol', () => {
+  const nonce = 'A'.repeat(16), cipher = 'A'.repeat(64), id = 'call_123456789012';
+  assert.equal(validVoiceCallSignalEnvelope('voice_call_invite', id, nonce, cipher), true);
+  assert.equal(validVoiceCallSignalEnvelope('voice_call_ice', id, nonce, cipher), true);
+  assert.equal(validVoiceCallSignalEnvelope('voice_call_invite', '../bad', nonce, cipher), false);
+  assert.equal(validVoiceCallSignalEnvelope('voice_call_invite', id, 'bad', cipher), false);
+  assert.equal(validVoiceCallSignalEnvelope('voice_call_invite', id, nonce, 'A'.repeat(96 * 1024 + 1)), false);
+  assert.equal(validVoiceCallSignalEnvelope('remote_action', id, nonce, cipher), false);
+});
+
+test('paired voice call requires invite, callee acceptance, single offer/answer and participant-only ICE/end', () => {
+  const session = { devices: new Map([['caller', {}], ['callee', {}], ['other', {}]]) };
+  const id = 'call_123456789012';
+  assert.equal(authorizeVoiceCallSignal(session, 'caller', 'callee', 'voice_call_invite', id, 1000), true);
+  assert.equal(authorizeVoiceCallSignal(session, 'caller', 'callee', 'voice_call_invite', id, 1001), false);
+  assert.equal(authorizeVoiceCallSignal(session, 'other', 'callee', 'voice_call_accept', id, 1002), false);
+  assert.equal(authorizeVoiceCallSignal(session, 'caller', 'callee', 'voice_call_accept', id, 1002), false);
+  assert.equal(authorizeVoiceCallSignal(session, 'callee', 'caller', 'voice_call_accept', id, 1002), true);
+  assert.equal(authorizeVoiceCallSignal(session, 'callee', 'caller', 'voice_call_offer', id, 1003), false);
+  assert.equal(authorizeVoiceCallSignal(session, 'caller', 'callee', 'voice_call_offer', id, 1003), true);
+  assert.equal(authorizeVoiceCallSignal(session, 'caller', 'callee', 'voice_call_offer', id, 1004), false);
+  assert.equal(authorizeVoiceCallSignal(session, 'callee', 'caller', 'voice_call_answer', id, 1004), true);
+  assert.equal(authorizeVoiceCallSignal(session, 'callee', 'caller', 'voice_call_answer', id, 1005), false);
+  assert.equal(authorizeVoiceCallSignal(session, 'other', 'caller', 'voice_call_ice', id, 1005), false);
+  assert.equal(authorizeVoiceCallSignal(session, 'caller', 'callee', 'voice_call_ice', id, 1005), true);
+  assert.equal(authorizeVoiceCallSignal(session, 'callee', 'caller', 'voice_call_end', id, 1006), true);
+  assert.equal(authorizeVoiceCallSignal(session, 'caller', 'callee', 'voice_call_ice', id, 1007), false);
+});
+
+test('voice-call invite expires and prevents simultaneous calls for either participant', () => {
+  const session = { devices: new Map([['a', {}], ['b', {}], ['c', {}]]) };
+  assert.equal(authorizeVoiceCallSignal(session, 'a', 'b', 'voice_call_invite', 'call_aaaaaaaaaaaa', 1000), true);
+  assert.equal(authorizeVoiceCallSignal(session, 'c', 'a', 'voice_call_invite', 'call_bbbbbbbbbbbb', 2000), false);
+  assert.equal(authorizeVoiceCallSignal(session, 'c', 'b', 'voice_call_invite', 'call_cccccccccccc', 2000), false);
+  assert.equal(authorizeVoiceCallSignal(session, 'c', 'a', 'voice_call_invite', 'call_dddddddddddd', 46001), true);
+});
+
+test('voice-call ICE candidates are capped per participant', () => {
+  const session = { devices: new Map([['a', {}], ['b', {}]]) };
+  const id = 'call_eeeeeeeeeeee';
+  assert.equal(authorizeVoiceCallSignal(session, 'a', 'b', 'voice_call_invite', id, 1000), true);
+  assert.equal(authorizeVoiceCallSignal(session, 'b', 'a', 'voice_call_accept', id, 1001), true);
+  assert.equal(authorizeVoiceCallSignal(session, 'a', 'b', 'voice_call_offer', id, 1002), true);
+  assert.equal(authorizeVoiceCallSignal(session, 'b', 'a', 'voice_call_answer', id, 1003), true);
+  for (let i = 0; i < 128; i++) assert.equal(authorizeVoiceCallSignal(session, 'a', 'b', 'voice_call_ice', id, 1004 + i), true);
+  assert.equal(authorizeVoiceCallSignal(session, 'a', 'b', 'voice_call_ice', id, 1200), false);
+});
