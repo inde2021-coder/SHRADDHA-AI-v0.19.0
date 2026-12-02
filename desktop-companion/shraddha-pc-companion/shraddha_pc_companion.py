@@ -1765,7 +1765,7 @@ def save_pairing(pair: dict, base_url: str) -> None:
 
 
 
-async def proactive_presence_loop(away_after_seconds: int, long_absence_hours: int) -> None:
+async def proactive_presence_loop(away_after_seconds: int, long_absence_hours: int, quiet_start: str, quiet_end: str) -> None:
     """Opt-in local Windows idle/return monitor; no content or input capture."""
     from proactive_presence import PresenceStore, default_state_path, windows_idle_seconds
 
@@ -1775,11 +1775,21 @@ async def proactive_presence_loop(away_after_seconds: int, long_absence_hours: i
     try:
         while True:
             idle = await asyncio.to_thread(windows_idle_seconds)
+            local_hm = time.strftime("%H:%M", time.localtime())
+            quiet = False
+            try:
+                current_minutes = int(local_hm[:2]) * 60 + int(local_hm[3:])
+                start_minutes = int(quiet_start[:2]) * 60 + int(quiet_start[3:])
+                end_minutes = int(quiet_end[:2]) * 60 + int(quiet_end[3:])
+                quiet = (start_minutes <= current_minutes < end_minutes) if start_minutes <= end_minutes else (current_minutes >= start_minutes or current_minutes < end_minutes)
+            except (ValueError, TypeError):
+                quiet = False
             decision = await asyncio.to_thread(
                 store.evaluate,
                 idle_seconds=idle,
                 away_after_seconds=away_after_seconds,
                 long_absence_seconds=max(away_after_seconds, long_absence_hours * 3600),
+                quiet_hours=quiet,
             )
             if decision.should_notify:
                 message = (
@@ -1906,7 +1916,7 @@ async def run_once(args) -> None:
         )
         seen_visual_sequences = {}
         screen_task = asyncio.create_task(share_screen_loop(ws, args.screen_fps, args.screen_target, peer_keys, session_id, device_id)) if share_screen else None
-        proactive_task = asyncio.create_task(proactive_presence_loop(args.proactive_away_seconds, args.proactive_long_absence_hours)) if args.enable_proactive_companion else None
+        proactive_task = asyncio.create_task(proactive_presence_loop(args.proactive_away_seconds, args.proactive_long_absence_hours, args.proactive_quiet_start, args.proactive_quiet_end)) if args.enable_proactive_companion else None
         try:
             async for raw in ws:
                 if isinstance(raw, bytes):
@@ -2351,6 +2361,8 @@ def main() -> int:
     parser.add_argument("--enable-proactive-companion", action="store_true", help="Explicitly opt in to local Windows idle/return notifications (OFF by default)")
     parser.add_argument("--proactive-away-seconds", type=int, default=120, help="Idle seconds before considering the user away (default: 120)")
     parser.add_argument("--proactive-long-absence-hours", type=int, default=24, help="Hours away before using the long-absence greeting (default: 24)")
+    parser.add_argument("--proactive-quiet-start", default="22:00", help="Local quiet-hours start in HH:MM (default: 22:00)")
+    parser.add_argument("--proactive-quiet-end", default="07:00", help="Local quiet-hours end in HH:MM (default: 07:00)")
     parser.add_argument("--phone-action", choices=["tap", "swipe", "type", "click_text", "open_app", "scroll", "back", "home"], default="back")
     parser.add_argument("--phone-x", type=float, default=0.5); parser.add_argument("--phone-y", type=float, default=0.5)
     parser.add_argument("--phone-x1", type=float, default=0.5); parser.add_argument("--phone-y1", type=float, default=0.8)
@@ -2369,6 +2381,12 @@ def main() -> int:
     parser.add_argument("--screen-target", default="", help="Optional paired device ID; blank broadcasts to paired devices")
     parser.add_argument("--forget-pairing", action="store_true", help="Delete saved PC pairing from Windows Credential Manager and exit")
     args = parser.parse_args()
+    if not args.enable_proactive_companion:
+        try:
+            from proactive_presence import PresenceStore, default_state_path
+            PresenceStore(default_state_path()).configure(False)
+        except Exception as exc:
+            print("Could not disable proactive presence state:", str(exc)[:160])
     if args.forget_pairing:
         try:
             import keyring
