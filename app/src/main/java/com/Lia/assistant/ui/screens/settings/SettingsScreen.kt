@@ -866,6 +866,21 @@ private fun SettingsScreenContent(
                         "The authorized Android phone opens its system dialer after you tap the notification. You choose the SIM and confirm the call. Carrier charges may apply. AI speech inside a normal SIM call is not enabled.",
                         color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
+                    Text("Share preferences with another online, verified Android phone. It must approve locally; its SIM and calling opt-in are never changed remotely.", color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    wellbeingPairedDevices.filter { it.online && it.platform.contains("android", ignoreCase = true) }.forEach { peer ->
+                        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(peer.name, color = colors.textPrimary, fontSize = 13.sp)
+                                Text("Online • " + peer.id.take(12), color = colors.textSecondary, fontSize = 10.sp)
+                            }
+                            NovaButton(text = "Share settings", onClick = {
+                                val current = wellbeingStore.settings()
+                                val sent = DeviceLinkManager.sendWellbeingSettingsProposal(peer.id, current.primaryNumber, current.alternateNumber, current.thresholdHours, current.quietStartMinutes, current.quietEndMinutes)
+                                wellbeingSyncStatus = if (sent) "Encrypted proposal sent. The other phone must approve it." else "Could not send. Verify peer fingerprint and connection."
+                            }, type = NovaButtonType.SECONDARY)
+                        }
+                    }
+                    if (wellbeingSyncStatus != null) Text(wellbeingSyncStatus!!, color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                 }
             }
         }
