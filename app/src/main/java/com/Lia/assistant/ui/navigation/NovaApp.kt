@@ -80,6 +80,14 @@ fun NovaApp(appState: NovaAppState) {
         }
     }
 
+    // A verified paired Windows companion can hand off a short return prompt.
+    // The user must tap the Android notification before the chat is opened.
+    LaunchedEffect(ProactiveConversationHandoff.pendingPrompt.value) {
+        if (ProactiveConversationHandoff.pendingPrompt.value != null && currentRoute != "chat") {
+            navController.navigate("chat") { launchSingleTop = true }
+        }
+    }
+
     // Reactively observe ForgeController.pendingOpen
     LaunchedEffect(ForgeController.pendingOpen) {
         if (ForgeController.consumePendingOpen()) {
