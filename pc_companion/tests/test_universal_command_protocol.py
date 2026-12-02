@@ -4,7 +4,7 @@ from pathlib import Path
 
 from pc_companion.universal_command_protocol import (
     BrowserProtocolClient, CommandEvidence, CommandRequest, CommandResponse,
-    browser_click_postcondition, browser_social_postcondition,
+    browser_click_postcondition, browser_social_postcondition, browser_social_evidence,
 )
 
 
@@ -222,6 +222,17 @@ class BrowserSocialPostconditionTests(unittest.TestCase):
         self.assertIsNone(browser_social_postcondition(
             "LIKE", before, self.base() | {"observed_at_ms": 1764650000001, "liked": False}
         ))
+
+    def test_social_policy_emits_protocol_evidence_only_for_matched_transition(self):
+        before = self.base() | {"liked": False}
+        after = self.base() | {"observed_at_ms": 1764650000001, "liked": True}
+        evidence = browser_social_evidence("LIKE", before, after)
+        self.assertIsNotNone(evidence)
+        self.assertTrue(evidence.valid())
+        self.assertTrue(evidence.matched)
+        self.assertEqual(evidence.source, "browser.dom_snapshot")
+        self.assertEqual(evidence.packageOrOrigin, "instagram:post:abc123")
+        self.assertIsNone(browser_social_evidence("LIKE", before, before))
 
     def test_follow_requires_same_profile_false_to_true_transition(self):
         before = self.base() | {"following": False}
