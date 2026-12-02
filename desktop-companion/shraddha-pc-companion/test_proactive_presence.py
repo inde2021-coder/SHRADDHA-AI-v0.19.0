@@ -64,6 +64,22 @@ class PresenceStoreTests(unittest.TestCase):
         self.clock.value += 180
         self.assertTrue(reopened.evaluate(idle_seconds=0).should_notify)
 
+    def test_long_absence_is_classified_after_configured_threshold(self):
+        self.store.configure(True)
+        self.store.evaluate(idle_seconds=130)
+        self.clock.value += 3 * 86400
+        decision = self.store.evaluate(idle_seconds=0, long_absence_seconds=48 * 3600)
+        self.assertTrue(decision.should_notify)
+        self.assertEqual(decision.reason, "long_absence_return")
+
+    def test_opt_in_does_not_reset_existing_absence_baseline(self):
+        self.store.configure(True)
+        self.store.evaluate(idle_seconds=130)
+        self.clock.value += 3 * 86400
+        self.store.configure(True)
+        decision = self.store.evaluate(idle_seconds=0, long_absence_seconds=48 * 3600)
+        self.assertEqual(decision.reason, "long_absence_return")
+
     def test_clear_disables_and_resets_state(self):
         self.store.configure(True)
         self.store.clear()
