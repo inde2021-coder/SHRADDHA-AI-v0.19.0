@@ -177,5 +177,58 @@ class WebPageReaderTests(unittest.TestCase):
         self.assertTrue(is_safe_click_label("Open dashboard"))
 
 
+class BrowserOriginPinGuardTests(unittest.TestCase):
+    class FakeRequest:
+        def __init__(self, url):
+            self.url = url
+
+    class FakeRoute:
+        def __init__(self, url):
+            self.request = BrowserOriginPinGuardTests.FakeRequest(url)
+            self.aborted = False
+            self.continued = False
+
+        def abort(self):
+            self.aborted = True
+
+        def continue_(self):
+            self.continued = True
+
+    def setUp(self):
+        self.window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
+        self.window._pinned_host = "example.test"
+        self.window._pinned_port = 443
+
+    def test_same_pinned_https_origin_is_allowed(self):
+        route = self.FakeRoute("https://example.test/docs/page")
+        self.window._guard_request(route, route.request)
+        self.assertTrue(route.continued)
+        self.assertFalse(route.aborted)
+
+    def test_cross_origin_host_is_aborted(self):
+        route = self.FakeRoute("https://attacker.test/collect")
+        self.window._guard_request(route, route.request)
+        self.assertTrue(route.aborted)
+        self.assertFalse(route.continued)
+
+    def test_same_host_different_port_is_aborted(self):
+        route = self.FakeRoute("https://example.test:8443/private")
+        self.window._guard_request(route, route.request)
+        self.assertTrue(route.aborted)
+        self.assertFalse(route.continued)
+
+    def test_non_https_request_is_aborted(self):
+        route = self.FakeRoute("http://example.test/insecure")
+        self.window._guard_request(route, route.request)
+        self.assertTrue(route.aborted)
+        self.assertFalse(route.continued)
+
+    def test_credentialed_cross_origin_request_is_aborted(self):
+        route = self.FakeRoute("https://user:pass@example.test/private")
+        self.window._guard_request(route, route.request)
+        self.assertTrue(route.aborted)
+        self.assertFalse(route.continued)
+
+
 if __name__ == "__main__":
     unittest.main()
