@@ -34,6 +34,8 @@ object UniversalServiceRoutes {
             setOf("com.whatsapp", "com.whatsapp.w4b"), commonUi),
         UniversalServiceRoute(UniversalService.INSTAGRAM,
             setOf("com.instagram.android"), commonUi),
+        UniversalServiceRoute(UniversalService.FACEBOOK,
+            setOf("com.facebook.katana"), commonUi),
         UniversalServiceRoute(UniversalService.EMAIL,
             setOf("com.google.android.gm", "com.microsoft.office.outlook"), commonUi),
         UniversalServiceRoute(UniversalService.BROWSER,
@@ -90,7 +92,10 @@ object UniversalServiceAdapterFactory {
     fun instagram(foregroundPackage: () -> String?, executeVerified: (OperatorStep, Boolean) -> Boolean) =
         ForegroundServiceCommandAdapter("android_instagram", UniversalServiceRoutes.all.single { it.service == UniversalService.INSTAGRAM }, foregroundPackage, executeVerified)
 
-    fun facebook(foregroundPackage: () -> String?, executeVerified: (OperatorStep, Boolean) -> Boolean) =\n        ForegroundServiceCommandAdapter("android_facebook", UniversalServiceRoutes.all.single { it.service == UniversalService.FACEBOOK }, foregroundPackage, executeVerified)\n\n    fun email(foregroundPackage: () -> String?, executeVerified: (OperatorStep, Boolean) -> Boolean) =
+    fun facebook(foregroundPackage: () -> String?, executeVerified: (OperatorStep, Boolean) -> Boolean) =
+        ForegroundServiceCommandAdapter("android_facebook", UniversalServiceRoutes.all.single { it.service == UniversalService.FACEBOOK }, foregroundPackage, executeVerified)
+
+    fun email(foregroundPackage: () -> String?, executeVerified: (OperatorStep, Boolean) -> Boolean) =
         ForegroundServiceCommandAdapter("android_email", UniversalServiceRoutes.all.single { it.service == UniversalService.EMAIL }, foregroundPackage, executeVerified)
 
     fun browser(foregroundPackage: () -> String?, executeVerified: (OperatorStep, Boolean) -> Boolean) =
@@ -249,7 +254,8 @@ class UniversalServiceAdapterSet(
     private val packageReader = foregroundPackage
     private val serviceAdapters = listOf(
         UniversalServiceAdapterFactory.whatsapp(packageReader, executeVerified),
-        UniversalServiceAdapterFactory.instagram(packageReader, executeVerified),\n        UniversalServiceAdapterFactory.facebook(packageReader, executeVerified),
+        UniversalServiceAdapterFactory.instagram(packageReader, executeVerified),
+        UniversalServiceAdapterFactory.facebook(packageReader, executeVerified),
         UniversalServiceAdapterFactory.email(packageReader, executeVerified),
         UniversalServiceAdapterFactory.browser(packageReader, executeVerified)
     )
@@ -270,7 +276,8 @@ class UniversalServiceAdapterSet(
         }
         val expectedId = when (route.service) {
             UniversalService.WHATSAPP -> "android_whatsapp"
-            UniversalService.INSTAGRAM -> "android_instagram"\n            UniversalService.FACEBOOK -> "android_facebook"
+            UniversalService.INSTAGRAM -> "android_instagram"
+            UniversalService.FACEBOOK -> "android_facebook"
             UniversalService.EMAIL -> "android_email"
             UniversalService.BROWSER -> "android_browser"
             UniversalService.WINDOWS -> return false
