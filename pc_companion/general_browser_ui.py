@@ -14,6 +14,15 @@ try:
 except ImportError:
     from universal_command_protocol import BrowserProtocolClient, CommandEvidence
 
+def browser_click_postcondition(role, before_url, after_url, before_pressed=None, after_pressed=None):
+    """Return evidence only for a semantic browser state transition."""
+    if role == "link" and after_url != before_url:
+        return "browser navigated after exact link activation"
+    if role == "button" and after_pressed == "true" and before_pressed != "true":
+        return "button aria-pressed changed to true after activation"
+    return None
+
+
 _SENSITIVE = re.compile(
     r"(?i)\b(password|otp|captcha|payment|checkout|delete|remove|publish|post|deploy|merge|transfer|"
     r"send|submit|purchase|buy|approve|reject|confirm|share|forward|follow|unfollow|comment|like|"
@@ -226,13 +235,10 @@ class GeneralBrowserWindow:
             def verify(_request):
                 self.page.wait_for_timeout(700)
                 after_url = self.page.url
-                condition = None
-                if role == "link" and after_url != before_url:
-                    condition = "browser navigated after exact link activation"
-                elif role == "button":
-                    after_pressed = matches.first.get_attribute("aria-pressed")
-                    if after_pressed == "true" and before_pressed != "true":
-                        condition = "button aria-pressed changed to true after activation"
+                after_pressed = matches.first.get_attribute("aria-pressed") if role == "button" else None
+                condition = browser_click_postcondition(
+                    role, before_url, after_url, before_pressed, after_pressed
+                )
                 if condition is None:
                     return ()
                 parsed = urlsplit(after_url)
