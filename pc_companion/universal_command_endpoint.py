@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Callable
 import json
 import os
+import inspect
 
 from pc_companion.universal_command_protocol import (
     BrowserProtocolClient, CommandEvidence, CommandRequest, CommandResponse,
@@ -33,6 +34,79 @@ class UniversalCommandEndpoint:
             wire_request, dispatch=dispatch, verify=verify,
             user_confirmed=user_confirmed,
         )
+        return response.to_wire()
+
+    async def handle_async(self, wire_request: dict, dispatch: Callable,
+                           verify: Callable, user_confirmed: bool = False) -> dict:
+        """Async platform adapter for the live paired-device WebSocket handler."""
+        try:
+            request = CommandRequest.from_wire(wire_request)
+        except (TypeError, ValueError) as exc:
+            return CommandResponse(
+                commandId=str(wire_request.get("commandId", ""))[:128]
+                if isinstance(wire_request, dict) else "",
+                outcome="REJECTED", reason=str(exc)[:256],
+            ).to_wire()
+
+        try:
+            claimed, prior = self._client._claim(request)
+        except Exception:
+            return CommandResponse(request.commandId, "REJECTED",
+                                   "durable_journal_unavailable_do_not_execute").to_wire()
+        if not claimed:
+            if prior is not None and prior.commandId != request.commandId:
+                response = CommandResponse(request.commandId, "REJECTED",
+                                           "idempotency_key_command_id_mismatch")
+            elif prior is not None and prior.outcome in {"VERIFIED", "REJECTED"}:
+                response = prior
+            else:
+                response = CommandResponse(request.commandId, "UNKNOWN",
+                                           "uncertain_prior_attempt_do_not_retry")
+            return response.to_wire()
+
+        if request.action in {"SEND", "LIKE", "FOLLOW", "COMMENT", "SHARE",
+                              "TYPE", "CLICK", "SELECT_FILE"} and (
+            request.requiresUserConfirmation is not True or user_confirmed is not True
+        ):
+            response = CommandResponse(request.commandId, "REJECTED",
+                                       "explicit_user_confirmation_required")
+        else:
+            try:
+                dispatched = dispatch(request)
+                if inspect.isawaitable(dispatched):
+                    dispatched = await dispatched
+                if dispatched is not True:
+                    response = CommandResponse(request.commandId, "EXECUTED_UNVERIFIED",
+                                               "dispatch_not_confirmed")
+                else:
+                    evidence = verify(request)
+                    if inspect.isawaitable(evidence):
+                        evidence = await evidence
+                    if isinstance(evidence, CommandEvidence):
+                        evidence = (evidence,)
+                    elif not isinstance(evidence, (list, tuple)):
+                        evidence = ()
+                    matched = (
+                        0 < len(evidence) <= 64
+                        and all(isinstance(item, CommandEvidence) and item.valid() and item.matched
+                                for item in evidence)
+                    )
+                    response = CommandResponse(
+                        request.commandId, "VERIFIED" if matched else "EXECUTED_UNVERIFIED",
+                        "fresh_postcondition_matched" if matched else "postcondition_not_verified",
+                        tuple(evidence[:64]),
+                    )
+            except Exception as exc:
+                response = CommandResponse(request.commandId, "UNKNOWN",
+                                           "dispatch_or_verification_uncertain:" + type(exc).__name__)
+
+        try:
+            if not self._client._finish(request, response):
+                return CommandResponse(request.commandId, "UNKNOWN",
+                                       "outcome_uncertain_journal_write_failed_do_not_retry").to_wire()
+        except Exception:
+            return CommandResponse(request.commandId, "UNKNOWN",
+                                   "outcome_uncertain_journal_write_failed_do_not_retry").to_wire()
         return response.to_wire()
 
 
