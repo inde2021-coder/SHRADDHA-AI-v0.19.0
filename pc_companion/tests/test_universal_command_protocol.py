@@ -1,0 +1,120 @@
+import unittest
+
+from pc_companion.universal_command_protocol import (
+    BrowserProtocolClient, CommandEvidence, CommandRequest, CommandResponse,
+)
+
+
+class UniversalCommandProtocolTests(unittest.TestCase):
+    def request(self, **overrides):
+        value = {
+            "protocolVersion": 1,
+            "commandId": "browser_cmd_0001",
+            "idempotencyKey": "browser_idem_0001",
+            "target": "https://example.com",
+            "action": "CLICK",
+            "payload": "Open details",
+            "requiresUserConfirmation": True,
+        }
+        value.update(overrides)
+        return value
+
+    def evidence(self, matched=True):
+        return CommandEvidence(
+            source="fresh_browser_dom_snapshot",
+            observedAtEpochMs=1764650000000,
+            packageOrOrigin="https://example.com",
+            postcondition="details heading visible after click",
+            matched=matched,
+        )
+
+    def test_wire_request_matches_android_camel_case_contract(self):
+        request = CommandRequest.from_wire(self.request())
+        self.assertEqual(request.commandId, "browser_cmd_0001")
+        self.assertEqual(request.action, "CLICK")
+
+    def test_rejects_wrong_version_unknown_fields_and_malformed_values(self):
+        invalid = [
+            self.request(protocolVersion=2),
+            self.request(extra="ignored"),
+            self.request(commandId="../bad"),
+            self.request(action=[]),
+            self.request(requiresUserConfirmation=1),
+            self.request(payload="x" * 4001),
+            self.request(target=" " * 257),
+        ]
+        for value in invalid:
+            with self.subTest(value=str(value)[:100]), self.assertRaises((TypeError, ValueError)):
+                CommandRequest.from_wire(value)
+
+    def test_acknowledgement_alone_never_reports_success(self):
+        response = CommandResponse("browser_cmd_0001", "ACCEPTED", "queued")
+        self.assertFalse(response.may_report_success())
+        unverified = CommandResponse("browser_cmd_0001", "EXECUTED_UNVERIFIED", "clicked")
+        self.assertFalse(unverified.may_report_success())
+
+    def test_verified_response_requires_fresh_matched_evidence(self):
+        valid = CommandResponse("browser_cmd_0001", "VERIFIED", "ok", (self.evidence(),))
+        self.assertTrue(valid.may_report_success())
+        self.assertFalse(CommandResponse(
+            "browser_cmd_0001", "VERIFIED", "ok", (self.evidence(False),)
+        ).may_report_success())
+        self.assertFalse(CommandResponse(
+            "browser_cmd_0001", "VERIFIED", "ok", ()
+        ).may_report_success())
+
+    def test_mutation_requires_per_action_confirmation(self):
+        client = BrowserProtocolClient()
+        calls = []
+        response = client.execute(
+            self.request(), lambda req: calls.append("dispatch") or True,
+            lambda req: self.evidence(), user_confirmed=False,
+        )
+        self.assertEqual(response.outcome, "REJECTED")
+        self.assertEqual(calls, [])
+
+    def test_success_requires_verifier_evidence_after_dispatch(self):
+        client = BrowserProtocolClient()
+        order = []
+        response = client.execute(
+            self.request(),
+            lambda req: order.append("dispatch") or True,
+            lambda req: order.append("verify") or self.evidence(),
+            user_confirmed=True,
+        )
+        self.assertEqual(order, ["dispatch", "verify"])
+        self.assertTrue(response.may_report_success())
+
+    def test_uncertain_attempt_is_not_dispatched_again(self):
+        client = BrowserProtocolClient()
+        calls = []
+        first = client.execute(
+            self.request(),
+            lambda req: calls.append("dispatch") or True,
+            lambda req: (_ for _ in ()).throw(RuntimeError("browser disconnected")),
+            user_confirmed=True,
+        )
+        second = client.execute(
+            self.request(),
+            lambda req: calls.append("retry") or True,
+            lambda req: self.evidence(),
+            user_confirmed=True,
+        )
+        self.assertEqual(first.outcome, "UNKNOWN")
+        self.assertEqual(second.outcome, "UNKNOWN")
+        self.assertEqual(calls, ["dispatch"])
+
+    def test_duplicate_verified_idempotency_key_returns_prior_result(self):
+        client = BrowserProtocolClient()
+        calls = []
+        dispatch = lambda req: calls.append("dispatch") or True
+        verify = lambda req: self.evidence()
+        first = client.execute(self.request(), dispatch, verify, user_confirmed=True)
+        second = client.execute(self.request(), dispatch, verify, user_confirmed=True)
+        self.assertEqual(first.outcome, "VERIFIED")
+        self.assertEqual(second.outcome, "VERIFIED")
+        self.assertEqual(calls, ["dispatch"])
+
+
+if __name__ == "__main__":
+    unittest.main()
