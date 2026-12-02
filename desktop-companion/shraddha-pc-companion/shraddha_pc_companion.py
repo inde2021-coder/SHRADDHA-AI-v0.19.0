@@ -115,7 +115,7 @@ async def send_e2e_message(ws, peer_keys: dict, session_id: str, sender_id: str,
                 "ciphertext": base64.b64encode(ciphertext).decode("ascii")}
     if kind == "file_transfer_chunk":
         envelope.update({"transferId": correlation, "index": index})
-    elif kind in {"clipboard_payload", "task_handoff", "task_handoff_response", "translation_request", "translation_response"}:
+    elif kind in {"clipboard_payload", "task_handoff", "task_handoff_response", "presence_activity", "translation_request", "translation_response"}:
         envelope.update({"requestId": correlation})
     elif kind == "data_share_payload":
         envelope.update({"requestId": correlation, "category": category})
@@ -187,7 +187,7 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
     elif kind == "data_share_payload":
         normalized.update({"type": "data_share_payload", "category": str(message.get("category", "")),
                            "requestId": str(message.get("requestId", ""))})
-    elif kind in {"task_handoff", "task_handoff_response"}:
+    elif kind in {"task_handoff", "task_handoff_response", "presence_activity"}:
         normalized.update({"type": kind, "requestId": str(message.get("requestId", ""))})
     else:
         raise ValueError("Unsupported encrypted message kind")
@@ -1966,6 +1966,17 @@ async def run_once(args) -> None:
                     except Exception as exc:
                         print("Blocked invalid/untrusted encrypted peer message:", str(exc)[:160])
                         continue
+                if kind == "presence_activity":
+                    if args.enable_proactive_companion:
+                        observed_at = message.get("observedAt")
+                        try:
+                            observed_seconds = float(observed_at) / 1000.0
+                            if 0 <= time.time() - observed_seconds <= 120:
+                                from proactive_presence import PresenceStore, default_state_path
+                                PresenceStore(default_state_path()).record_activity(at=observed_seconds)
+                        except (TypeError, ValueError, OverflowError):
+                            pass
+                    continue
                 if kind == "connected":
                     print("Connected to Shraddha AI device session.")
                     for peer in message.get("devices") or []:
