@@ -1,5 +1,7 @@
 package `in`.shraddha.ai.link
 
+import `in`.shraddha.ai.operator.UniversalCommandProtocol
+
 import android.content.Context
 import android.util.Base64
 import android.os.Handler
