@@ -120,7 +120,7 @@ object AkkpsPageInventory {
         }
     }
 
-    private fun safeForms(source: JSONArray?): JSONArray = JSONArray().also { out ->
+    internal fun safeForms(source: JSONArray?): JSONArray = JSONArray().also { out ->
         for (i in 0 until minOf(source?.length() ?: 0, 20)) {
             val item = source?.optJSONObject(i) ?: continue
             out.put(JSONObject().put("index", item.optInt("index"))
