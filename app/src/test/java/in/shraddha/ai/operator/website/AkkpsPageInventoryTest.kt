@@ -71,4 +71,24 @@ class AkkpsPageInventoryTest {
         assertTrue(summary.contains("Required: 1"))
         assertFalse(summary.contains("Ram"))
     }
+    @Test
+    fun persistedFieldInventoryExcludesCredentialPaymentAndDocumentControls() {
+        val fields = JSONArray()
+            .put(JSONObject().put("label", "Farmer Name").put("type", "text").put("tag", "input"))
+            .put(JSONObject().put("label", "Password").put("type", "password").put("tag", "input"))
+            .put(JSONObject().put("label", "Bank Account Number").put("type", "text").put("tag", "input"))
+            .put(JSONObject().put("label", "Identity Document").put("type", "file").put("tag", "input"))
+            .put(JSONObject().put("label", "Village").put("type", "text").put("tag", "input"))
+
+        val safe = AkkpsPageInventory.javaClass.getDeclaredMethod("safeFieldLabels", JSONArray::class.java).let { method ->
+            method.isAccessible = true
+            method.invoke(AkkpsPageInventory, fields) as JSONArray
+        }
+        assertEquals(2, safe.length())
+        assertTrue(safe.toString().contains("Farmer Name"))
+        assertTrue(safe.toString().contains("Village"))
+        assertFalse(safe.toString().contains("Password"))
+        assertFalse(safe.toString().contains("Bank Account"))
+        assertFalse(safe.toString().contains("Identity Document"))
+    }
 }
