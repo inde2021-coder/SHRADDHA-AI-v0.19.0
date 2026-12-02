@@ -123,4 +123,48 @@ class UniversalServiceCommandProtocolTest {
         assertEquals(UniversalCommandProtocol.ReplayDecision.BLOCK_UNCERTAIN_RETRY,
             UniversalCommandProtocol.replayDecision(UniversalCommandProtocol.Outcome.UNKNOWN))
     }
+    @Test fun androidWireRequestRoundTripsWithSharedCamelCaseContract() {
+        val request = UniversalCommandProtocol.Request(
+            commandId = "shared_cmd_1", idempotencyKey = "shared_idem_1",
+            target = "windows.desktop", action = UniversalCommandProtocol.Action.CLICK,
+            payload = "{\\"kind\\":\\"click_text\\"}", requiresUserConfirmation = true
+        )
+        val wire = request.toWire()
+        assertEquals(1, wire["protocolVersion"])
+        assertEquals("shared_cmd_1", wire["commandId"])
+        assertEquals("CLICK", wire["action"])
+        assertEquals(request, UniversalCommandProtocol.Request.fromWire(wire))
+    }
+
+    @Test fun androidWireResponseRoundTripsEvidenceAndRejectsUnknownFields() {
+        val response = UniversalCommandProtocol.Response(
+            commandId = "shared_cmd_2", outcome = UniversalCommandProtocol.Outcome.VERIFIED,
+            reason = "postcondition_matched", evidence = listOf(
+                UniversalCommandProtocol.Evidence(
+                    "windows_ui_snapshot", 1764650000000L, "windows.desktop",
+                    "target state changed", true
+                )
+            )
+        )
+        val wire = response.toWire()
+        assertEquals("VERIFIED", wire["outcome"])
+        val decoded = UniversalCommandProtocol.Response.fromWire(wire)
+        assertEquals(response, decoded)
+        assertTrue(decoded!!.mayReportSuccess())
+        assertNull(UniversalCommandProtocol.Response.fromWire(wire + ("unexpected" to true)))
+    }
+
+    @Test fun androidWireDecoderRejectsMalformedRequestAndUnverifiedResponseCannotClaimSuccess() {
+        val request = UniversalCommandProtocol.Request(
+            commandId = "shared_cmd_3", idempotencyKey = "shared_idem_3",
+            target = "windows.desktop", action = UniversalCommandProtocol.Action.CLICK
+        )
+        assertNull(UniversalCommandProtocol.Request.fromWire(request.toWire() + ("extra" to "field")))
+        val accepted = UniversalCommandProtocol.Response(
+            commandId = "shared_cmd_3", outcome = UniversalCommandProtocol.Outcome.ACCEPTED,
+            reason = "transport_ack"
+        )
+        assertFalse(UniversalCommandProtocol.Response.fromWire(accepted.toWire())!!.mayReportSuccess())
+    }
+
 }
