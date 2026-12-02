@@ -271,7 +271,11 @@ object DeviceLinkManager {
                             }
                             when (kind) {
                                 "remote_action" -> {
-                                    val actionPayload = if (payload.has("protocolVersion")) {
+                                    if (!payload.has("protocolVersion")) {
+                                        onStatus?.invoke("Legacy remote action blocked: shared protocol v1 is required.")
+                                        return
+                                    }
+                                    val actionPayload = run {
                                         val wire = linkedMapOf<String, Any?>()
                                         val wireKeys = payload.keys()
                                         while (wireKeys.hasNext()) {
@@ -291,7 +295,7 @@ object DeviceLinkManager {
                                             onStatus?.invoke("Malformed shared command payload blocked.")
                                             return
                                         }
-                                    } else payload
+                                    }
                                     val actionFields = linkedMapOf<String, Any?>()
                                     val keys = actionPayload.keys()
                                     while (keys.hasNext()) {
@@ -312,7 +316,8 @@ object DeviceLinkManager {
                                 }
                                 "remote_action_result" -> {
                                     val actionKind = msg.optString("actionKind").trim()
-                                    if (!actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) ||
+                                    if (!payload.has("protocolVersion") ||
+                                        !actionId.matches(Regex("[A-Za-z0-9_-]{12,64}")) ||
                                         actionKind.isBlank() || actionKind.length > 32 ||
                                         !payload.has("ok") || !payload.has("result") ||
                                         !RemoteActionResultPolicy.payloadKindMatches(actionKind, payload.optString("action_kind")) ||
