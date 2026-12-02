@@ -127,7 +127,7 @@ class UniversalServiceCommandProtocolTest {
         val request = UniversalCommandProtocol.Request(
             commandId = "shared_cmd_1", idempotencyKey = "shared_idem_1",
             target = "windows.desktop", action = UniversalCommandProtocol.Action.CLICK,
-            payload = "{\\"kind\\":\\"click_text\\"}", requiresUserConfirmation = true
+            payload = """{"kind":"click_text"}""", requiresUserConfirmation = true
         )
         val wire = request.toWire()
         assertEquals(1, wire["protocolVersion"])
@@ -177,7 +177,7 @@ class UniversalServiceCommandProtocolTest {
         val request = UniversalCommandProtocol.Request(
             commandId = "pc_to_android_1", idempotencyKey = "pc_to_android_1",
             target = "android.accessibility", action = UniversalCommandProtocol.Action.CLICK,
-            payload = "{\\"kind\\":\\"tap\\",\\"x\\":0.5,\\"y\\":0.5}",
+            payload = """{"kind":"tap","x":0.5,"y":0.5}""",
             requiresUserConfirmation = true
         )
         val decoded = UniversalCommandProtocol.Request.fromWire(request.toWire())
