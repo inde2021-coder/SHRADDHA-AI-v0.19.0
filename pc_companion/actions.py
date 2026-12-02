@@ -7,18 +7,40 @@ import re
 
 
 _SENSITIVE_WINDOW = re.compile(
-    r"(?i)password|passcode|otp|one[- ]time|pin|cvv|bank|payment|checkout|"
-    r"credential|sign[ -]?in|login|पासवर्ड|ओटीपी|पिन|बैंक|भुगतान"
+    r"(?i)\b(?:password|passcode|otp|one[- ]time|pin|cvv|cvc|api[ -]?key|access[ -]?token|bearer[ -]?token|private[ -]?key|client[ -]?secret|refresh[ -]?token|seed phrase|bank|payment|checkout|account|card|wallet|credential|sign[ -]?in|login|captcha|security code|verification code|recovery phrase|secret key|two.factor|mfa|2fa)\b|"
+    r"पासवर्ड|ओटीपी|पिन|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|लॉगिन|साइन इन"
 )
 _SENSITIVE_LINE = re.compile(
-    r"(?i)password|passcode|otp|one[- ]time|pin|cvv|security code|verification code|"
-    r"recovery phrase|account number|card number|upi|पासवर्ड|ओटीपी|पिन|गुप्त कोड|"
-    r"सत्यापन कोड|खाता संख्या|कार्ड नंबर|यूपीआई"
+    r"(?i)\b(?:password|passcode|otp|one[- ]time|pin|cvv|cvc|api[ -]?key|access[ -]?token|bearer[ -]?token|private[ -]?key|client[ -]?secret|refresh[ -]?token|security code|verification code|"
+    r"recovery phrase|recovery code|secret key|seed phrase|captcha|account number|card number|bank|payment|upi|"
+    r"account|card|wallet)\b|"
+    r"पासवर्ड|ओटीपी|पिन|गुप्त कोड|सत्यापन कोड|खाता संख्या|कार्ड नंबर|यूपीआई|बैंक|बँक|भुगतान|पेमेंट|खाता|खाते|कार्ड|वॉलेट|सुरक्षित"
 )
 _LONG_NUMBER = re.compile(r"(?<!\d)(?:\d[ -]?){4,}(?!\d)")
 _CLICKABLE_TYPES = {"Button", "Hyperlink", "TabItem", "MenuItem", "CheckBox", "RadioButton"}
 
 
+_SENSITIVE_COMPACT_LABELS = {
+    "password", "passcode", "otp", "onetimepassword", "onetimecode",
+    "verificationcode", "securitycode", "apikey", "accesstoken", "bearertoken",
+    "privatekey", "clientsecret", "refreshtoken", "secretkey", "recoveryphrase",
+    "recoverycode", "seedphrase", "captcha", "cvv", "cvc", "upipin", "bankpin",
+    "bank", "payment", "upi", "account", "card", "wallet", "pin", "mfa", "twofactor", "2fa"
+}
+
+
+def _has_sensitive_ocr_label(value):
+    if _SENSITIVE_LINE.search(value):
+        return True
+    tokens = re.findall(r"[a-z]+|[0-9]+", value.casefold())
+    if any(
+        "".join(tokens[index:index + count]) in _SENSITIVE_COMPACT_LABELS
+        for index in range(len(tokens))
+        for count in range(1, 13)
+    ):
+        return True
+    compact_hindi = re.sub(r"[^\u0900-\u097F]", "", value)
+    return bool(re.search(r"(?:पासवर्ड|पासकोड|ओटीपी|यूपीआईपिन|बैंकपिन|पिन|कैप्चा|सत्यापनकोड|सुरक्षाकोड|गुप्तकुंजी|रिकवरीकोड)", compact_hindi))
 def redact_ocr_text(raw):
     """Redact credential-labelled lines and adjacent values before returning OCR."""
     if not isinstance(raw, str):
@@ -29,7 +51,7 @@ def redact_ocr_text(raw):
         value = line.strip()[:500]
         if not value:
             continue
-        if _SENSITIVE_LINE.search(value):
+        if _has_sensitive_ocr_label(value):
             output.append("[संवेदनशील OCR पंक्ति छिपाई गई]")
             hide_next = True
             continue
@@ -56,8 +78,60 @@ def _active_window():
     return active, title, bounds
 
 
+
+def focused_control_is_sensitive(desktop_factory=None):
+    """Fail closed when UIA cannot prove the focused control is safe for text entry."""
+    try:
+        if desktop_factory is None:
+            from pywinauto import Desktop
+            desktop_factory = Desktop
+        root = desktop_factory(backend="uia").get_active()
+        if not root:
+            return True
+        controls = [root] + root.descendants()[:1500]
+        focused = [control for control in controls if control.has_keyboard_focus()]
+        if len(focused) != 1:
+            return True
+
+        current = focused[0]
+        for _ in range(4):
+            info = current.element_info
+            element = getattr(info, "element", None)
+            if (str(getattr(info, "control_type", "")).casefold() in {"passwordbox", "credential"} or
+                    bool(getattr(element, "CurrentIsPassword", False))):
+                return True
+            labels = [
+                str(getattr(info, "name", "") or ""),
+                str(getattr(info, "automation_id", "") or ""),
+                str(getattr(info, "class_name", "") or ""),
+                str(getattr(info, "control_type", "") or "")
+            ]
+            if any(_has_sensitive_ocr_label(label) for label in labels):
+                return True
+            parent = current.parent()
+            if parent is None:
+                break
+            for sibling in parent.children():
+                sibling_info = sibling.element_info
+                sibling_labels = [
+                    str(getattr(sibling_info, "name", "") or ""),
+                    str(getattr(sibling_info, "automation_id", "") or ""),
+                    str(getattr(sibling_info, "class_name", "") or ""),
+                    str(getattr(sibling_info, "control_type", "") or "")
+                ]
+                if any(_has_sensitive_ocr_label(label) for label in sibling_labels):
+                    return True
+            current = parent
+        return False
+    except Exception:
+        # UIA uncertainty must never turn into permission to paste into an unknown field.
+        return True
+
+
 def click_unique_text(label):
     """Click one exact visible UI Automation control; ambiguity never falls back to coordinates."""
+    if _has_sensitive_ocr_label(str(label)):
+        raise RuntimeError("Click blocked: the requested control is credential, payment or verification related.")
     _, _, _bounds = _active_window()
     from pywinauto import Desktop
     root = Desktop(backend="uia").get_active()
@@ -114,8 +188,28 @@ def read_active_window_ocr(pyautogui):
     return "OCR • " + title[:100] + " • " + language_note + "\n" + safe
 
 
+def paste_text_preserving_clipboard(text, pyautogui, clipboard, delay_seconds=0.25):
+    """Paste approved text while restoring the user's previous clipboard contents."""
+    import time
+    try:
+        previous = clipboard.paste()
+    except Exception as exc:
+        raise RuntimeError("Clipboard could not be read; refusing to overwrite it.") from exc
+    try:
+        clipboard.copy(text)
+        pyautogui.hotkey("ctrl", "v")
+        if delay_seconds > 0:
+            time.sleep(min(float(delay_seconds), 1.0))
+    finally:
+        try:
+            clipboard.copy(previous if isinstance(previous, str) else "")
+        except Exception as exc:
+            raise RuntimeError("Text may have been pasted, but clipboard restoration failed.") from exc
+    return "Text pasted; previous clipboard restored."
+
+
 def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=None,
-                   text_clicker=None, ocr_reader=None, akkps_handler=None, browser_handler=None, workspace_handler=None):
+                   text_clicker=None, ocr_reader=None, akkps_handler=None, focus_guard=None, browser_handler=None, workspace_handler=None):
     kind = action["kind"]
     try:
         # Every remote action that can alter the focused desktop must fail closed
@@ -139,13 +233,15 @@ def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=N
             finally:
                 pyautogui.mouseUp()
             return True, "Mouse drag completed."
+        if kind in {"type", "key_press"}:
+            unsafe_focus = focus_guard() if focus_guard else focused_control_is_sensitive()
+            if unsafe_focus:
+                return False, "Keyboard input blocked: the focused control is sensitive or could not be verified as safe."
         if kind == "key_press":
             pyautogui.hotkey(*action["chord"].split("+"))
             return True, "Keyboard shortcut " + action["chord"] + " completed."
         if kind == "type":
-            clipboard.copy(action["text"])
-            pyautogui.hotkey("ctrl", "v")
-            return True, "Text pasted into the focused control."
+            return True, paste_text_preserving_clipboard(action["text"], pyautogui, clipboard)
         if kind == "open_app":
             return (True, "Application shortcut opened.") if open_shortcut(action["appName"]) else (False, "No matching Start Menu shortcut found.")
         if kind in {"open_file", "open_folder"}:
@@ -155,7 +251,7 @@ def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=N
             return True, message
         if kind == "list_folder":
             entries = list_user_folder(action["folder"])
-            return True, ("Folder is empty." if not entries else "\n".join(entries))[:12000]
+            return True, ("Folder is empty." if not entries else "\\n".join(entries))[:12000]
         if kind == "find_file":
             matches = find_user_files(action["name"])
             if not matches:
@@ -163,6 +259,14 @@ def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=N
             if len(matches) == 1:
                 return True, "One candidate found. Review this exact path before copying or moving:\\n" + matches[0][:500]
             return True, ("Multiple matching files found (" + str(len(matches)) + "). Choose one exact path; no file was selected or changed:\\n" + "\\n".join(matches))[:12000]
+        if kind in {"workspace_list", "workspace_read", "workspace_create"}:
+            if not workspace_handler:
+                return False, "Windows workspace is unavailable."
+            return True, str(workspace_handler(kind, action))[:12000]
+        if kind in {"browser_workspace", "browser_read", "browser_extract", "browser_fill"}:
+            if not browser_handler:
+                return False, "General browser workspace is unavailable."
+            return True, str(browser_handler(action))[:12000]
         if kind == "home":
             pyautogui.hotkey("win", "d")
             return True, "Desktop shown."
@@ -179,14 +283,6 @@ def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=N
         if kind == "ocr":
             message = ocr_reader() if ocr_reader else read_active_window_ocr(pyautogui)
             return True, str(message)[:12000]
-        if kind in {"workspace_list", "workspace_read", "workspace_create"}:
-            if not workspace_handler:
-                return False, "Windows workspace is unavailable."
-            return True, str(workspace_handler(kind, action))[:12000]
-        if kind in {"browser_workspace", "browser_read", "browser_extract", "browser_fill"}:
-            if not browser_handler:
-                return False, "General browser workspace is unavailable."
-            return True, str(browser_handler(action))[:12000]
         if kind in {"akkps_open", "akkps_runner", "akkps_inspect", "akkps_module"}:
             if not akkps_handler:
                 return False, "AKKPS browser operator is unavailable. Install the bundled Playwright runtime."
