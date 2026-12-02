@@ -65,6 +65,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import `in`.shraddha.ai.future.CouncilCostBudget
+import `in`.shraddha.ai.future.WellbeingSettingsProposalHandoff
+import `in`.shraddha.ai.link.DeviceLinkManager
 import com.Lia.assistant.voice.ConversationMemory
 import `in`.shraddha.ai.operator.VoiceToolActionJournal
 import com.Lia.assistant.data.LanguagePreference
@@ -145,12 +147,16 @@ private fun SettingsScreenContent(
     var wellbeingThreshold by remember { mutableStateOf(initialWellbeing.thresholdHours.toString()) }
     var showWellbeingDialog by remember { mutableStateOf(false) }
     var wellbeingError by remember { mutableStateOf<String?>(null) }
+    var wellbeingPairedDevices by remember { mutableStateOf(DeviceLinkManager.pairedDevices()) }
+    var wellbeingSyncStatus by remember { mutableStateOf<String?>(null) }
+    val pendingWellbeingProposal = WellbeingSettingsProposalHandoff.pendingProposal.value
     DisposableEffect(lifecycleOwner, voiceActionJournal) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 val refreshed = voiceActionJournal.latestResult()
                 voiceActionEntry = refreshed.getOrNull()
                 voiceActionError = refreshed.exceptionOrNull()?.localizedMessage
+                wellbeingPairedDevices = DeviceLinkManager.pairedDevices()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
