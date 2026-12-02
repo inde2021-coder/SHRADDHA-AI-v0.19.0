@@ -9,18 +9,18 @@ import android.os.Handler
 import android.os.Looper
 import com.Lia.assistant.phone.PeerCallForegroundService
 import org.json.JSONObject
-import org.webrtc.AudioSource
-import org.webrtc.AudioTrack
-import org.webrtc.DataChannel
-import org.webrtc.IceCandidate
-import org.webrtc.IceCandidateErrorEvent
-import org.webrtc.MediaConstraints
-import org.webrtc.PeerConnection
-import org.webrtc.PeerConnectionFactory
-import org.webrtc.RtpReceiver
-import org.webrtc.RtpTransceiver
-import org.webrtc.SessionDescription
-import org.webrtc.JavaAudioDeviceModule
+import livekit.org.webrtc.AudioSource
+import livekit.org.webrtc.AudioTrack
+import livekit.org.webrtc.DataChannel
+import livekit.org.webrtc.IceCandidate
+import livekit.org.webrtc.IceCandidateErrorEvent
+import livekit.org.webrtc.MediaConstraints
+import livekit.org.webrtc.PeerConnection
+import livekit.org.webrtc.PeerConnectionFactory
+import livekit.org.webrtc.RtpReceiver
+import livekit.org.webrtc.RtpTransceiver
+import livekit.org.webrtc.SessionDescription
+import livekit.org.webrtc.JavaAudioDeviceModule
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -300,11 +300,11 @@ class ShraddhaWebRtcVoiceCallEngine(
         }
         override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) = Unit
         override fun onIceCandidateError(event: IceCandidateErrorEvent) = Unit
-        override fun onAddStream(stream: org.webrtc.MediaStream) = Unit
-        override fun onRemoveStream(stream: org.webrtc.MediaStream) = Unit
+        override fun onAddStream(stream: livekit.org.webrtc.MediaStream) = Unit
+        override fun onRemoveStream(stream: livekit.org.webrtc.MediaStream) = Unit
         override fun onDataChannel(channel: DataChannel) = Unit
         override fun onRenegotiationNeeded() = Unit
-        override fun onAddTrack(receiver: RtpReceiver, streams: Array<out org.webrtc.MediaStream>) = Unit
+        override fun onAddTrack(receiver: RtpReceiver, streams: Array<out livekit.org.webrtc.MediaStream>) = Unit
         override fun onTrack(transceiver: RtpTransceiver) = Unit
     }
 
@@ -386,7 +386,7 @@ class ShraddhaWebRtcVoiceCallEngine(
         muted = false
     }
 
-    private open class SdpObserverAdapter : org.webrtc.SdpObserver {
+    private open class SdpObserverAdapter : livekit.org.webrtc.SdpObserver {
         override fun onCreateSuccess(description: SessionDescription) = Unit
         override fun onSetSuccess() = Unit
         override fun onCreateFailure(error: String) = Unit
