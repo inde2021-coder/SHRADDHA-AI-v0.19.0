@@ -161,6 +161,19 @@ class UniversalCommandProtocolTests(unittest.TestCase):
         self.assertEqual(second.outcome, "VERIFIED")
         self.assertEqual(calls, ["dispatch"])
 
+    def test_response_wire_round_trip_and_strict_decoder(self):
+        response = CommandResponse(
+            "browser_cmd_0001", "VERIFIED", "fresh_postcondition_matched",
+            (self.evidence(),),
+        )
+        decoded = CommandResponse.from_wire(response.to_wire())
+        self.assertTrue(decoded.may_report_success())
+        self.assertEqual(decoded, response)
+        with self.assertRaises(ValueError):
+            CommandResponse.from_wire(response.to_wire() | {"extra": True})
+        with self.assertRaises(ValueError):
+            CommandResponse.from_wire(response.to_wire() | {"outcome": "SUCCESS"})
+
     def test_idempotency_key_cannot_be_reused_for_a_different_command_id(self):
         client = self.client()
         first = client.execute(
