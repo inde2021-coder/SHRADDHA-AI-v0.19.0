@@ -94,15 +94,11 @@ fun PairedPhoneVoiceCallCard() {
             mainHandler.post {
                 val callId = payload.optString("_callId")
                 if (kind == "voice_call_invite") {
-                    if (active || incoming != null || !microphoneGranted) {
+                    if (active || incoming != null) {
                         DeviceLinkManager.sendVoiceCallSignal(peerId, "voice_call_busy", callId)
-                        if (!microphoneGranted && !active && incoming == null) {
-                            incoming = peerId to callId
-                            status = "इनकमिंग कॉल — स्वीकार करने के लिए माइक्रोफोन अनुमति दें"
-                        }
                     } else {
                         incoming = peerId to callId
-                        status = "दूसरे फोन से इनकमिंग कॉल"
+                        status = if (microphoneGranted) "दूसरे फोन से इनकमिंग कॉल" else "इनकमिंग कॉल — स्वीकार करने के लिए माइक्रोफोन अनुमति दें"
                     }
                 } else {
                     engine.onSignal(peerId, kind, payload)
