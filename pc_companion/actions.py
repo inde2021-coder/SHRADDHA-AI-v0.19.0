@@ -1,8 +1,8 @@
 """Allowlisted Windows UI actions. No shell execution or arbitrary process launch."""
 try:
-    from .approved_paths import open_user_path
+    from .approved_paths import open_user_path, list_user_folder, find_user_files, copy_or_move_user_file
 except ImportError:
-    from approved_paths import open_user_path
+    from approved_paths import open_user_path, list_user_folder, find_user_files, copy_or_move_user_file
 import re
 
 
@@ -209,7 +209,7 @@ def paste_text_preserving_clipboard(text, pyautogui, clipboard, delay_seconds=0.
 
 
 def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=None,
-                   text_clicker=None, ocr_reader=None, akkps_handler=None, focus_guard=None):
+                   text_clicker=None, ocr_reader=None, akkps_handler=None, focus_guard=None, browser_handler=None, workspace_handler=None):
     kind = action["kind"]
     try:
         # Every remote action that can alter the focused desktop must fail closed
@@ -246,6 +246,27 @@ def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=N
             return (True, "Application shortcut opened.") if open_shortcut(action["appName"]) else (False, "No matching Start Menu shortcut found.")
         if kind in {"open_file", "open_folder"}:
             return True, open_user_path(action["path"], "file" if kind == "open_file" else "folder")
+        if kind in {"copy_file", "move_file"}:
+            message = copy_or_move_user_file(action["source"], action["destination"], move=(kind == "move_file"))
+            return True, message
+        if kind == "list_folder":
+            entries = list_user_folder(action["folder"])
+            return True, ("Folder is empty." if not entries else "\\n".join(entries))[:12000]
+        if kind == "find_file":
+            matches = find_user_files(action["name"])
+            if not matches:
+                return True, "No matching file found in approved folders."
+            if len(matches) == 1:
+                return True, "One candidate found. Review this exact path before copying or moving:\\n" + matches[0][:500]
+            return True, ("Multiple matching files found (" + str(len(matches)) + "). Choose one exact path; no file was selected or changed:\\n" + "\\n".join(matches))[:12000]
+        if kind in {"workspace_list", "workspace_read", "workspace_create"}:
+            if not workspace_handler:
+                return False, "Windows workspace is unavailable."
+            return True, str(workspace_handler(kind, action))[:12000]
+        if kind in {"browser_workspace", "browser_read", "browser_extract", "browser_fill"}:
+            if not browser_handler:
+                return False, "General browser workspace is unavailable."
+            return True, str(browser_handler(action))[:12000]
         if kind == "home":
             pyautogui.hotkey("win", "d")
             return True, "Desktop shown."

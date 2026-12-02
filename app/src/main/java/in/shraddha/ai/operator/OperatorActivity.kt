@@ -28,6 +28,7 @@ class OperatorActivity : Activity() {
     private lateinit var typed: EditText
     private lateinit var typedTarget: EditText
     private lateinit var commandInput: EditText
+    @Volatile private var activeUniversalEngine: OperatorEngine? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -134,6 +135,25 @@ class OperatorActivity : Activity() {
         row(commandCard,
             "Task Planner चलाएँ" to { runPlannedOperator() },
             "स्क्रीन Refresh" to { runOperator { it.observe() } })
+        row(commandCard,
+            "⏸ काम रोकें" to {
+                val engine = activeUniversalEngine
+                if (engine == null) log.text = "अभी कोई Universal task चल नहीं रहा है।"
+                else engine.pause()
+            },
+            "▶ फिर शुरू करें" to {
+                val engine = activeUniversalEngine
+                if (engine == null) log.text = "Resume करने के लिए कोई paused task नहीं है।"
+                else engine.resume()
+            })
+        commandCard.addView(chip("■ काम Cancel / Stop", false) {
+            val engine = activeUniversalEngine
+            if (engine == null) log.text = "अभी कोई Universal task चल नहीं रहा है।"
+            else {
+                engine.cancel()
+                activeUniversalEngine = null
+            }
+        }, LinearLayout.LayoutParams(-1, dp(46)))
         page.addView(commandCard)
 
         val controls = card("LIVE SCREEN CONTROLS", "पहले target app खोलें और Shraddha AI की Accessibility अनुमति चालू रखें")
@@ -500,6 +520,9 @@ class OperatorActivity : Activity() {
     ) {
         val step = session.workflow.steps.getOrNull(session.workflow.currentStep)
         log.text = "Main Brain • ${session.workflow.status}\\n${session.workflow.message}\\n" + log.text.take(4500)
+        if (session.workflow.status.name in setOf("COMPLETED", "FAILED", "CANCELLED")) {
+            activeUniversalEngine = null
+        }
         if (session.workflow.status == WorkflowStatus.WAITING_FOR_APPROVAL && step != null) {
             android.app.AlertDialog.Builder(this).setTitle("इस Planner चरण की अनुमति")
                 .setMessage("कार्य: ${step.title}\\n\\nयह अनुमति केवल इसी चरण के लिए है। मना करने पर workflow रुक जाएगा।")
@@ -617,11 +640,43 @@ class OperatorActivity : Activity() {
             runOperatorStep(offline.step)
             return
         }
+        if (UnifiedCommandIntentRouter.hasConflictingDestinations(command)) {
+            log.text = "एक से अधिक destination बताए गए हैं। कृपया केवल एक चुनें—जैसे WhatsApp या Email। कोई action execute नहीं हुआ।"
+            return
+        }
+        val intent = UnifiedCommandIntentRouter.classify(command)
+        if (intent.requiresHighImpactApproval && intent.needsClarification) {
+            log.text = when {
+                intent.domain == UnifiedCommandDomain.UNKNOWN ->
+                    "यह बाहरी action किस app/service पर करना है—WhatsApp, Instagram, Email या कोई दूसरी जगह? स्पष्ट बताइए। अभी कोई action नहीं हुआ।"
+                intent.action == UnifiedCommandAction.UNKNOWN ->
+                    "इस app/service में क्या करना है—message भेजना, comment, share, like या कुछ और? स्पष्ट बताइए। अभी कोई action नहीं हुआ।"
+                else -> "इस बाहरी action के लिए एक जरूरी जानकारी अस्पष्ट है। कृपया recipient और exact content स्पष्ट करें। अभी कोई action नहीं हुआ।"
+            }
+            return
+        }
         val snapshot = `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.captureVisibleScreen()
         if (snapshot == null) {
             log.text = "Accessibility सेवा चालू करें और target app खोलें।"
             return
         }
+        if (intent.domain == UnifiedCommandDomain.EMAIL &&
+            !command.contains("gmail", ignoreCase = true) &&
+            !command.contains("outlook", ignoreCase = true) &&
+            snapshot.packageName !in setOf(
+                "com.google.android.gm",
+                "com.microsoft.office.outlook",
+                "com.samsung.android.email.provider",
+                "com.android.email"
+            )) {
+            log.text = "Email भेजने के लिए कौन सा app इस्तेमाल करना है—Gmail या Outlook? कृपया वही app खोलें या command में उसका नाम बताएं। कोई email नहीं भेजा गया।"
+            return
+        }
+        // Reuse a matching, user-taught workflow locally before asking an online planner.
+        // The current foreground package is an exact scope boundary; profiles for other apps
+        // are never considered for this command.
+        if (tryRunLearnedWorkflow(command, snapshot.packageName)) return
+
         val preferences = getSharedPreferences("universal_command_planner", MODE_PRIVATE)
         if (!preferences.getBoolean("cloud_screen_planning_consent", false)) {
             android.app.AlertDialog.Builder(this)
@@ -635,6 +690,92 @@ class OperatorActivity : Activity() {
             return
         }
         planUniversalCommand(command, snapshot)
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
+    /**
+     * Reuse an exact app-scoped trained workflow without cloud planning. Missing values are
+     * requested from the user instead of guessed. Returns true when this command was handled.
+     */
+    private fun tryRunLearnedWorkflow(command: String, currentPackage: String): Boolean {
+        val profiles = runCatching { AppProfileStore(this).all() }.getOrElse { error ->
+            log.text = "Encrypted learned workflows नहीं पढ़े जा सके। कोई action शुरू नहीं हुआ: ${error.message ?: "secure storage error"}"
+            return true
+        }
+        val profile = profiles.firstOrNull { it.packageName == currentPackage } ?: return false
+        val routed = NaturalLanguageWorkflowRouter.route(command, profile)
+        val route = routed.route
+        if (route == null) {
+            if (routed.message.contains("एक से अधिक Workflow") ||
+                routed.message.contains("कई अलग काम")) {
+                log.text = routed.message
+                return true
+            }
+            return false
+        }
+
+        val steps = route.profile.workflows[route.workflowName].orEmpty()
+        val routeValues = route.values.toMutableMap()
+        val previousFile = CommandFollowUpContextRuntime.resolve(command, CommandReferenceType.FILE)
+        if (previousFile is CommandReferenceResolution.Resolved &&
+            steps.any { it.action.equals("SELECT_FILE", true) }) {
+            val fileKey = steps.first { it.action.equals("SELECT_FILE", true) }.inputTemplate.trim()
+            if (fileKey.isNotBlank()) routeValues.putIfAbsent(fileKey, previousFile.reference.displayLabel)
+        }
+        val requiredKeys = steps.asSequence()
+            .filter { it.action.equals("TYPE", true) || it.action.equals("SELECT_FILE", true) }
+            .map { it.inputTemplate.trim() }
+            .filter { it.isNotBlank() && it != "__file_folder" }
+            .distinct()
+            .filterNot { routeValues.containsKey(it) }
+            .toList()
+        if (requiredKeys.isEmpty()) {
+            log.text = "सीखा हुआ Workflow मिला: ${route.workflowName} • स्थानीय रूप से चल रहा है।"
+            runLearned(route.profile, route.workflowName, routeValues, resume = false)
+            return true
+        }
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val fields = linkedMapOf<String, EditText>()
+        requiredKeys.forEach { key ->
+            container.addView(TextView(this).apply {
+                text = key
+                setTextColor(0xFFD9EAF2.toInt())
+                textSize = 13f
+                setPadding(0, dp(8), 0, dp(4))
+            })
+            val valueField = field("$key का मान लिखें")
+            valueField.setSingleLine(true)
+            fields[key] = valueField
+            container.addView(valueField)
+        }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("सीखे हुए Workflow के लिए जानकारी")
+            .setMessage("कुछ मान कमांड में नहीं मिले। कृपया स्वयं भरें; Shraddha अनुमान नहीं लगाएगी।")
+            .setView(container)
+            .setNegativeButton("रद्द", null)
+            .setPositiveButton("Workflow चलाएँ", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val missing = fields.filterValues { it.text.toString().trim().isBlank() }.keys
+                if (missing.isNotEmpty()) {
+                    log.text = "इन मानों की आवश्यकता है: ${missing.joinToString()}"
+                    return@setOnClickListener
+                }
+                val values = routeValues + fields.mapValues { it.value.text.toString().trim() }
+                dialog.dismiss()
+                log.text = "सीखा हुआ Workflow मिला: ${route.workflowName} • स्थानीय रूप से चल रहा है।"
+                runLearned(route.profile, route.workflowName, values, resume = false)
+            }
+        }
+        dialog.show()
+        return true
     }
 
     private fun planUniversalCommand(command: String, snapshot: ScreenSnapshot) {
@@ -706,7 +847,21 @@ Rules:
             runOnUiThread {
                 val plannerJson = result.getOrNull()
                 if (plannerJson == null) {
-                    log.text = "Task plan रोका गया: " + (result.exceptionOrNull()?.localizedMessage ?: "अज्ञात त्रुटि") +
+                    val error = result.exceptionOrNull()?.localizedMessage ?: "अज्ञात त्रुटि"
+                    val intent = UnifiedCommandIntentRouter.classify(command)
+                    val clarification = when {
+                        intent.action == UnifiedCommandAction.SEND &&
+                            (error.contains("Send के लिए exact recipient") || error.contains("typed value user command में नहीं मिला")) ->
+                            "किस recipient को भेजना है और message का exact text क्या होना चाहिए? कृपया दोनों स्पष्ट लिखें।"
+                        intent.action == UnifiedCommandAction.COMMENT &&
+                            (error.contains("typed value user command में नहीं मिला") || error.contains("comment", true)) ->
+                            "Instagram comment का exact text क्या लिखना है? कृपया वही शब्द बताइए; Shraddha खुद से comment नहीं बनाएगी।"
+                        intent.action == UnifiedCommandAction.SHARE &&
+                            error.contains("exact intent", true) ->
+                            "किस post/file को और किस व्यक्ति या destination पर share करना है? स्पष्ट बताइए।"
+                        else -> null
+                    }
+                    log.text = (clarification ?: "Task plan रोका गया: $error") +
                         "\nकोई action execute नहीं हुआ।"
                 } else if (!getSharedPreferences("universal_command_planner", MODE_PRIVATE)
                         .getBoolean("cloud_screen_planning_consent", false)) {
@@ -731,16 +886,19 @@ Rules:
                         LocalAuditTrail(this@OperatorActivity).append("universal_$event", outcome, detail)
                     }
                 )
+                activeUniversalEngine = engine
                 val brain = `in`.shraddha.ai.future.MainBrain(
                     executeVerified = { step, confirmed -> engine.execute(step, confirmed) },
                     audit = { event, outcome, detail ->
                         LocalAuditTrail(this@OperatorActivity).append("universal_brain_$event", outcome, detail)
                     },
-                    context = this@OperatorActivity
+                    context = this@OperatorActivity,
+                    isExecutionCancelled = { engine.isCancelled() }
                 )
                 val result = brain.executeUniversalVisibleCommand(command, plannerJson)
                 runOnUiThread { showMainBrainResult(brain, result) }
             } catch (error: Exception) {
+                activeUniversalEngine = null
                 runOnUiThread {
                     log.text = "Universal command failed safely: ${error.localizedMessage ?: "Action could not be queued"}\\n" +
                         log.text.take(4500)

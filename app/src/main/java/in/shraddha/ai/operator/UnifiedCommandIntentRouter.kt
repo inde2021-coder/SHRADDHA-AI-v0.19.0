@@ -30,8 +30,8 @@ data class UnifiedCommandIntent(
 object UnifiedCommandIntentRouter {
     private val domainTerms = linkedMapOf(
         UnifiedCommandDomain.AKKPS to listOf("akkps", "farmer", "किसान", "खेत", "plot", "awd"),
-        UnifiedCommandDomain.WHATSAPP to listOf("whatsapp", "व्हाट्सएप"),
-        UnifiedCommandDomain.EMAIL to listOf("email", "e-mail", "mail", "ईमेल"),
+        UnifiedCommandDomain.WHATSAPP to listOf("whatsapp", "व्हाट्सएप", "व्हाट्सऐप"),
+        UnifiedCommandDomain.EMAIL to listOf("email", "e-mail", "mail", "gmail", "outlook", "जीमेल", "आउटलुक", "ईमेल"),
         UnifiedCommandDomain.PHONE to listOf("phone", "फोन", "call", "कॉल", "sms", "सms", "संदेश"),
         UnifiedCommandDomain.PC to listOf("pc", "computer", "laptop", "windows", "कंप्यूटर", "लैपटॉप"),
         UnifiedCommandDomain.FILES to listOf("file", "folder", "document", "फ़ाइल", "फाइल", "फोल्डर", "दस्तावेज"),
@@ -62,6 +62,27 @@ object UnifiedCommandIntentRouter {
         UnifiedCommandAction.OPEN to listOf("open", "launch", "खोलो", "खोलना", "चालू करो")
     )
 
+    /** Detect conflicting named destinations before any planner or adapter can act. */
+    fun hasConflictingDestinations(command: String): Boolean {
+        val normalized = command.trim().lowercase().replace(Regex("\\s+"), " ")
+        if (normalized.isEmpty() || normalized.length > 4000) return false
+        // Distinguish named services even when they share a broad domain (e.g.
+        // Instagram and Telegram are both social apps but are different destinations).
+        val namedServices = listOf(
+            listOf("whatsapp", "व्हाट्सएप", "व्हाट्सऐप"),
+            listOf("email", "e-mail", "mail", "gmail", "outlook", "जीमेल", "आउटलुक", "ईमेल"),
+            listOf("instagram", "इंस्टाग्राम"),
+            listOf("facebook", "फेसबुक"),
+            listOf("youtube"),
+            listOf("telegram"),
+            listOf("akkps")
+        )
+        val matches = namedServices.count { aliases ->
+            aliases.any { alias -> termPosition(normalized, alias) >= 0 }
+        }
+        return matches > 1
+    }
+
     fun classify(command: String): UnifiedCommandIntent {
         val raw = command.trim()
         if (raw.isEmpty() || raw.length > 4000) return unknown(raw)
@@ -74,10 +95,19 @@ object UnifiedCommandIntentRouter {
         val actionMatches = actionTerms.entries.mapNotNull { (action, terms) ->
             val position = terms.map { term -> termPosition(normalized, term) }
                 .filter { it >= 0 }.minOrNull()
-            position?.let { it to action }
+            position?.takeUnless { isNegated(normalized, it) }?.let { it to action }
         }.sortedBy { it.first }
 
         val explicitDomainMatches = domainMatches.filter { it.second != UnifiedCommandDomain.PHONE }
+        // Two named destinations in one request are not a routing preference.
+        // "Send by WhatsApp and email" must be clarified instead of silently
+        // choosing whichever brand happened to be mentioned first.
+        if (explicitDomainMatches.filter { it.second != UnifiedCommandDomain.PC }.map { it.second }.distinct().size > 1) {
+            return unknown(raw).copy(
+                needsClarification = true,
+                originalCommand = raw
+            )
+        }
         val domain = when {
             // An explicit Windows/PC destination controls the domain even when the object
             // is a file; "file on Windows PC" must route to the PC adapter.
@@ -105,7 +135,11 @@ object UnifiedCommandIntentRouter {
             UnifiedCommandAction.SEND,
             UnifiedCommandAction.SHARE,
             UnifiedCommandAction.UPLOAD,
-            UnifiedCommandAction.CALL
+            UnifiedCommandAction.CALL,
+            // Public social interactions are external side effects too.
+            UnifiedCommandAction.LIKE,
+            UnifiedCommandAction.COMMENT,
+            UnifiedCommandAction.FOLLOW
         )
         return UnifiedCommandIntent(
             domain = domain,
@@ -115,6 +149,21 @@ object UnifiedCommandIntentRouter {
             requiresHighImpactApproval = highImpact,
             originalCommand = raw
         )
+    }
+
+    private fun isNegated(text: String, actionStart: Int): Boolean {
+        val prefix = text.substring(0, actionStart).trimEnd()
+        val tail = prefix.split(Regex("\\s+")).takeLast(3)
+        val negative = setOf(
+            "not", "don't", "dont", "never", "no",
+            "मत", "नहीं", "ना", "न"
+        )
+        if (tail.any { it in negative }) return true
+        // Common Hindi/Hinglish negative constructions where the negation is
+        // attached to a verb phrase or separated by a short auxiliary.
+        val recent = tail.joinToString(" ")
+        return recent.endsWith("mat") || recent.endsWith("nahi") ||
+            recent.endsWith("nahin") || recent.endsWith("na")
     }
 
     private fun termPosition(text: String, term: String): Int {

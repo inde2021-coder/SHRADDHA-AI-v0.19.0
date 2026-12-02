@@ -6,6 +6,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PcCommandInterpreterTest {
+    @Test fun parsesBoundedEnglishAndHindiMultiStepPcWorkflows() {
+        val english = PcCommandInterpreter.parsePlan(
+            "Open Chrome and then press alt tab; type https://example.com"
+        ).getOrThrow()
+        assertEquals(3, english.size)
+        assertEquals("open_app", english[0].getString("kind"))
+        assertEquals("key_press", english[1].getString("kind"))
+        assertEquals("type", english[2].getString("kind"))
+
+        val hindi = PcCommandInterpreter.parsePlan("डेस्कटॉप दिखाओ फिर वापस जाओ").getOrThrow()
+        assertEquals(listOf("home", "back"), hindi.map { it.getString("kind") })
+    }
+
+    @Test fun rejectsDuplicateAndOversizedPcWorkflowSteps() {
+        assertFalse(PcCommandInterpreter.parsePlan("home then home").isSuccess)
+        assertFalse(PcCommandInterpreter.parsePlan(
+            "home then back then home then back then home then back then home then back then home"
+        ).isSuccess)
+        assertFalse(PcCommandInterpreter.parsePlan("home; ; back").isSuccess)
+    }
+
     @Test fun parsesEnglishAndHindiDesktopCommands() {
         assertEquals("home", PcCommandInterpreter.parse("desktop").getOrThrow().getString("kind"))
         assertEquals("home", PcCommandInterpreter.parse("डेस्कटॉप दिखाओ").getOrThrow().getString("kind"))
@@ -29,6 +50,68 @@ class PcCommandInterpreterTest {
         assertEquals("Submit", PcCommandInterpreter.parse("बटन दबाओ Submit").getOrThrow().getString("text"))
     }
 
+    @Test fun parsesBrowserPageReadCommand() {
+        assertEquals("browser_read", PcCommandInterpreter.parse("पेज पढ़ो").getOrThrow().getString("kind"))
+        assertEquals("browser_read", PcCommandInterpreter.parse("read current page").getOrThrow().getString("kind"))
+    }
+
+    @Test fun parsesHindiAndEnglishGuardedBrowserFieldEntry() {
+        val english = PcCommandInterpreter.parse("fill field Title with Deployment notes").getOrThrow()
+        assertEquals("browser_fill", english.getString("kind"))
+        assertEquals("Title", english.getString("label"))
+        assertEquals("Deployment notes", english.getString("value"))
+        val hindi = PcCommandInterpreter.parse("फील्ड Title में मेरी रिपोर्ट भरो").getOrThrow()
+        assertEquals("browser_fill", hindi.getString("kind"))
+        assertEquals("मेरी रिपोर्ट", hindi.getString("value"))
+        assertFalse(PcCommandInterpreter.parse("fill field Password with secret").isSuccess)
+    }
+
+    @Test fun parsesNaturalLanguageVisiblePageFactExtraction() {
+        val price = PcCommandInterpreter.parse("extract price from page").getOrThrow()
+        assertEquals("browser_extract", price.getString("kind"))
+        assertEquals("price", price.getJSONArray("topics").getString(0))
+        val hindi = PcCommandInterpreter.parse("इस पेज से कीमत तारीख और संपर्क निकालो").getOrThrow()
+        assertEquals("browser_extract", hindi.getString("kind"))
+        assertEquals(3, hindi.getJSONArray("topics").length())
+        assertEquals("date", PcCommandInterpreter.parse("निकालो date").getOrThrow().getJSONArray("topics").getString(0))
+        assertEquals("summary", PcCommandInterpreter.parse("extract summary from page").getOrThrow().getJSONArray("topics").getString(0))
+    }
+
+    @Test fun parsesWindowsWorkspaceListReadAndCreateCommands() {
+        val list = PcCommandInterpreter.parse("list files in Downloads").getOrThrow()
+        assertEquals("workspace_list", list.getString("kind"))
+        assertEquals("Downloads", list.getString("path"))
+        val read = PcCommandInterpreter.parse("read document Documents/notes.txt").getOrThrow()
+        assertEquals("workspace_read", read.getString("kind"))
+        val create = PcCommandInterpreter.parse("create document Documents/new.txt content नमस्ते").getOrThrow()
+        assertEquals("workspace_create", create.getString("kind"))
+        assertEquals("नमस्ते", create.getString("content"))
+        assertFalse(PcCommandInterpreter.parse("read document ../secret.txt").isSuccess)
+    }
+
+    @Test fun parsesApprovedWindowsFileCopyAndMoveCommands() {
+        val copy = PcCommandInterpreter.parse(
+            "copy file Downloads/invoice.pdf to Documents/invoice.pdf"
+        ).getOrThrow()
+        assertEquals("copy_file", copy.getString("kind"))
+        assertEquals("Downloads/invoice.pdf", copy.getString("source"))
+        assertEquals("Documents/invoice.pdf", copy.getString("destination"))
+
+        val move = PcCommandInterpreter.parse(
+            "फाइल Documents/notes.txt को Desktop/notes.txt में मूव करो"
+        ).getOrThrow()
+        assertEquals("move_file", move.getString("kind"))
+        assertEquals("Documents/notes.txt", move.getString("source"))
+        assertEquals("Desktop/notes.txt", move.getString("destination"))
+
+        assertFalse(PcCommandInterpreter.parse("copy file ../secret.txt to Documents/a.txt").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("move file Documents/a.txt to C:/Windows/a.txt").isSuccess)
+        val workflow = PcCommandInterpreter.parsePlan(
+            "copy file Downloads/invoice.pdf to Documents/invoice.pdf then list files in Documents"
+        ).getOrThrow()
+        assertEquals(listOf("copy_file", "workspace_list"), workflow.map { it.getString("kind") })
+    }
+
     @Test fun parsesApprovedWindowsFileAndFolderCommands() {
         val file = PcCommandInterpreter.parse("open file Reports/summary.pdf").getOrThrow()
         assertEquals("open_file", file.getString("kind"))
@@ -48,6 +131,47 @@ class PcCommandInterpreterTest {
         assertFalse(PcCommandInterpreter.parse("type security code 123456").isSuccess)
         assertFalse(PcCommandInterpreter.parse("type secret key abcdef").isSuccess)
         assertFalse(PcCommandInterpreter.parse("type कैप्चा 123456").isSuccess)
+    }
+
+    @Test fun parsesNaturalHindiEnglishBrowserNavigationAndSearchSafely() {
+        val open = PcCommandInterpreter.parse("website kholo example.com").getOrThrow()
+        assertEquals("browser_workspace", open.getString("kind"))
+        assertEquals("https://example.com", open.getString("url"))
+
+        val hindi = PcCommandInterpreter.parse("वेब पर खोजो tent house booking").getOrThrow()
+        assertEquals("browser_workspace", hindi.getString("kind"))
+        assertEquals("https://www.google.com/search?q=tent+house+booking", hindi.getString("url"))
+
+        val english = PcCommandInterpreter.parse("search the web for Shraddha AI").getOrThrow()
+        assertEquals("https://www.google.com/search?q=Shraddha+AI", english.getString("url"))
+
+        assertFalse(PcCommandInterpreter.parse("go to http://example.com").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("go to https://127.0.0.1").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("go to https://example.com/?access_token=secret").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("go to https://example.com/?code=secret").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("go to https://example.com/#session=secret").isSuccess)
+        assertFalse(PcCommandInterpreter.parse("search for OTP 123456").isSuccess)
+    }
+
+    @Test fun routesCommonWebsiteCommandsToVisibleBrowserWorkspace() {
+        val github = PcCommandInterpreter.parse("GitHub kholo").getOrThrow()
+        assertEquals("browser_workspace", github.getString("kind"))
+        assertEquals("https://github.com", github.getString("url"))
+        val vercel = PcCommandInterpreter.parse("open Vercel").getOrThrow()
+        assertEquals("https://vercel.com/dashboard", vercel.getString("url"))
+        val workspace = PcCommandInterpreter.parse("website workspace खोलो").getOrThrow()
+        assertEquals("browser_workspace", workspace.getString("kind"))
+    }
+
+    @Test fun routesGitHubRepositorySectionsFromEnglishAndHindiCommands() {
+        val base = "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0"
+        assertEquals(base, PcCommandInterpreter.parse("open GitHub repo").getOrThrow().getString("url"))
+        assertEquals("$base/issues", PcCommandInterpreter.parse("GitHub issues खोलो").getOrThrow().getString("url"))
+        assertEquals("$base/pulls", PcCommandInterpreter.parse("open GitHub pull requests").getOrThrow().getString("url"))
+        assertEquals("$base/branches", PcCommandInterpreter.parse("branches खोलो").getOrThrow().getString("url"))
+        assertEquals("$base/actions", PcCommandInterpreter.parse("GitHub actions खोलो").getOrThrow().getString("url"))
+        assertEquals("https://vercel.com/dashboard", PcCommandInterpreter.parse("Vercel dashboard खोलो").getOrThrow().getString("url"))
+        assertEquals("https://vercel.com/dashboard", PcCommandInterpreter.parse("open Vercel projects").getOrThrow().getString("url"))
     }
 
     @Test fun parsesPairedAkkpsWorkflowCommands() {

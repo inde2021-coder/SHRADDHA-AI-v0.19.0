@@ -1,5 +1,7 @@
 package `in`.shraddha.ai.operator
 
+import java.util.concurrent.locks.ReentrantLock
+
 import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
 import `in`.shraddha.ai.operator.security.OperatorSafetyPolicy
 
@@ -13,10 +15,65 @@ class OperatorEngine(
         runCatching { audit(event, outcome, "action=${step.action}; target=${step.target.take(80)}; package=${snapshot?.packageName.orEmpty().take(120)}") }
     }
     @Volatile private var cancelled = false
+    @Volatile private var paused = false
+    private val pauseLock = ReentrantLock()
+    private val pauseChanged = pauseLock.newCondition()
+
+    /** Pause is cooperative: the current UI action is allowed to finish, then no next step starts. */
+    fun pause() {
+        pauseLock.lock()
+        try {
+            if (cancelled) return
+            paused = true
+        } finally {
+            pauseLock.unlock()
+        }
+        emit(OperatorEvent(OperatorTaskState.OBSERVING, "काम रोका गया है। Resume करने तक अगला action शुरू नहीं होगा।"))
+    }
+
+    /** Resume a cooperatively paused task without replaying the current or completed step. */
+    fun resume() {
+        pauseLock.lock()
+        try {
+            paused = false
+            pauseChanged.signalAll()
+        } finally {
+            pauseLock.unlock()
+        }
+        if (!cancelled) emit(OperatorEvent(OperatorTaskState.OBSERVING, "काम फिर से शुरू किया जा रहा है।"))
+    }
+
+    fun isPaused(): Boolean = paused
+
+    fun isCancelled(): Boolean = cancelled
 
     fun cancel() {
-        cancelled = true
+        pauseLock.lock()
+        try {
+            cancelled = true
+            paused = false
+            pauseChanged.signalAll()
+        } finally {
+            pauseLock.unlock()
+        }
         emit(OperatorEvent(OperatorTaskState.CANCELLED, "काम उपयोगकर्ता ने रोक दिया।"))
+    }
+
+    private fun awaitResumeOrCancel(): Boolean {
+        pauseLock.lock()
+        try {
+            while (paused && !cancelled) {
+                try {
+                    pauseChanged.await()
+                } catch (interrupted: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return false
+                }
+            }
+            return !cancelled
+        } finally {
+            pauseLock.unlock()
+        }
     }
 
     fun observe(): ScreenSnapshot? {
@@ -81,6 +138,10 @@ class OperatorEngine(
 
     /** Each invocation handles one planner step; every action starts from a new live snapshot. */
     fun execute(step: OperatorStep, confirmed: Boolean = false): Boolean {
+        if (!awaitResumeOrCancel()) {
+            record("operator_action", if (cancelled) "cancelled" else "interrupted_while_paused", step)
+            return false
+        }
         if (cancelled) {
             record("operator_action", "cancelled", step)
             return false

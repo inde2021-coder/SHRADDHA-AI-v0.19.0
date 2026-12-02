@@ -10,15 +10,15 @@ object OperatorSafetyPolicy {
 
     // Conservative by design: a generic "code" field may be an OTP or verification code.
     private val secretPattern = Regex(
-        "(?i)(?:^|[^a-z0-9])(?:password|passcode|otp|code|one[\\s-]*time[\\s-]*(?:password|code)|onetime(?:password|code)|pin|cvv|cvc|security[\\s-]*code|verification[\\s-]*code|api[\\s-]*key|access[\\s-]*token|bearer[\\s-]*token|private[\\s-]*key|secret[\\s-]*key|recovery[\\s-]*(?:phrase|code)|seed[\\s-]*phrase|client[\\s-]*secret|refresh[\\s-]*token|two[\\s-]*factor|2fa|mfa|captcha|account[\\s-]*number|card[\\s-]*number|upi)(?:$|[^a-z0-9])|पासवर्ड|ओटीपी|पिन|खाता[\\s-]*संख्या|कार्ड[\\s-]*नंबर|यूपीआई|बँक|खाते|कार्ड|वॉलेट|गुप्त[\\s-]*कोड|सत्यापन[\\s-]*कोड"
+        "(?i)(?:^|[^a-z0-9])(?:password|passcode|otp|code|one[\\s-]*time[\\s-]*(?:password|code)|onetime(?:password|code)|pin|cvv|cvc|security[\\s-]*code|verification[\\s-]*code|api[\\s-]*key|access[\\s-]*token|bearer[\\s-]*token|private[\\s-]*key|secret[\\s-]*key|recovery[\\s-]*(?:phrase|code)|seed[\\s-]*phrase|client[\\s-]*secret|refresh[\\s-]*token|two[\\s-]*factor|2fa|mfa|captcha|account[\\s-]*number|bank[\\s-]*account|payment[\\s-]*account|card[\\s-]*number|wallet|upi)(?:$|[^a-z0-9])|पासवर्ड|ओटीपी|पिन|खाता[\\s-]*संख्या|कार्ड[\\s-]*नंबर|यूपीआई|बँक|बैंक|खाते|कार्ड|वॉलेट|गुप्त[\\s-]*कोड|सत्यापन[\\s-]*कोड"
     )
     // Keep this independent of the composite pattern: generic UI labels such as "Code" are sensitive too.
     private val genericCodePattern = Regex("""(?i)\bcode\b""")
     private val separatedSecretTokens = setOf("otp", "pin", "cvv", "ओटीपी", "पिन")
     private val zeroWidthCharacters = Regex("[\\u200B-\\u200D\\uFEFF]")
-    private val destructiveWords = listOf("delete", "remove", "send", "pay", "transfer", "purchase", "buy", "publish", "post", "submit", "confirm", "place order", "share", "forward", "follow", "unfollow", "comment", "हटाओ", "मिटाओ", "भुगतान", "पैसे भेज", "खरीद", "पोस्ट करो", "भेजो", "पुष्टि करो", "जमा करो", "हटवा", "मिटवा", "पेमेंट", "भरणा", "पैसे पाठवा", "खरेदी", "पोस्ट करा", "पाठवा", "पुष्टी करा", "जमा करा")
+    private val destructiveWords = listOf("delete", "remove", "send", "pay", "transfer", "purchase", "buy", "publish", "post", "submit", "confirm", "place order", "share", "forward", "follow", "unfollow", "comment", "like", "लाइक", "हटाओ", "मिटाओ", "भुगतान", "पैसे भेज", "खरीद", "पोस्ट करो", "भेजो", "पुष्टि करो", "जमा करो", "हटवा", "मिटवा", "पेमेंट", "भरणा", "पैसे पाठवा", "खरेदी", "पोस्ट करा", "पाठवा", "पुष्टी करा", "जमा करा", "सामायिक करा")
     private val finalButtonLabels = setOf(
-        "send", "send message", "submit", "pay", "pay now", "confirm", "delete", "remove", "publish", "post", "share", "forward", "follow", "unfollow", "comment",
+        "send", "send message", "submit", "pay", "pay now", "confirm", "delete", "remove", "publish", "post", "share", "forward", "follow", "unfollow", "comment", "like", "लाइक",
         "भेजें", "भेजो", "सबमिट", "भुगतान", "अभी भुगतान करें", "पुष्टि करें", "हटाएं", "मिटाएं", "प्रकाशित करें",
         "पाठवा", "भरा", "पुष्टी करा", "हटवा", "मिटवा", "प्रकाशित करा", "सामायिक करा"
     )

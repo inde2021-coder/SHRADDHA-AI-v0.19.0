@@ -1,0 +1,181 @@
+import tempfile
+import unittest
+from unittest.mock import patch
+from pathlib import Path
+
+from pc_companion.workspace_files import create_text_document, read_text_document, list_workspace
+from pc_companion.web_page_reader import validate_page_url, _clean_text, inspect_page
+from pc_companion.general_browser_ui import is_safe_click_label, GeneralBrowserWindow
+
+
+class WorkspaceFilesTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.home = Path(self.temp.name)
+        for name in ("Documents", "Downloads", "Desktop"):
+            (self.home / name).mkdir()
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_create_and_read_text_file(self):
+        result = create_text_document("Documents/notes.txt", "नमस्ते", home=self.home)
+        self.assertTrue(result["created"])
+        self.assertEqual(read_text_document("notes.txt", home=self.home), "नमस्ते")
+
+    def test_created_document_is_read_back_verified_and_secret_content_is_rejected(self):
+        result = create_text_document("Documents/verified.txt", "Hello from Shraddha", home=self.home)
+        self.assertTrue(result["verified"])
+        self.assertEqual(result["bytes"], len(b"Hello from Shraddha"))
+        self.assertEqual(len(result["sha256"]), 64)
+        self.assertEqual((self.home / "Documents" / "verified.txt").read_text(encoding="utf-8"), "Hello from Shraddha")
+        with self.assertRaises(ValueError):
+            create_text_document("Documents/secret.txt", "Password: not-a-real-secret", home=self.home)
+        with self.assertRaises(ValueError):
+            create_text_document("Documents/token.txt", "ghp_" + "A" * 32, home=self.home)
+        self.assertFalse((self.home / "Documents" / "secret.txt").exists())
+
+    def test_overwrite_is_blocked(self):
+        create_text_document("Documents/a.md", "one", home=self.home)
+        with self.assertRaises(FileExistsError):
+            create_text_document("Documents/a.md", "two", home=self.home)
+
+    def test_path_traversal_is_blocked(self):
+        with self.assertRaises(ValueError):
+            read_text_document("../outside.txt", home=self.home)
+
+    def test_workspace_reads_redact_secrets_and_block_secret_named_files(self):
+        notes = self.home / "Documents" / "notes.txt"
+        notes.write_text(
+            "Public note\nPassword: super-secret-value\n"
+            + "ghp_" + "A" * 32 + "\n",
+            encoding="utf-8"
+        )
+        result = read_text_document("Documents/notes.txt", home=self.home)
+        self.assertIn("Public note", result)
+        self.assertNotIn("super-secret-value", result)
+        self.assertNotIn("ghp_" + "A" * 32, result)
+        self.assertEqual(result.count("sensitive document line omitted"), 2)
+        with self.assertRaises(ValueError):
+            read_text_document("Documents/api_key.txt", home=self.home)
+        with self.assertRaises(ValueError):
+            create_text_document("Documents/passwords.txt", "x", home=self.home)
+
+    def test_list_folder(self):
+        (self.home / "Downloads" / "x.txt").write_text("x")
+        self.assertEqual(list_workspace("Downloads", home=self.home)[0]["name"], "x.txt")
+
+
+class BrowserFieldFillTests(unittest.TestCase):
+    class FakeField:
+        def __init__(self, mismatch=False):
+            self.value = ""
+            self.mismatch = mismatch
+        def count(self):
+            return 1
+        @property
+        def first(self):
+            return self
+        def is_visible(self):
+            return True
+        def is_enabled(self):
+            return True
+        def evaluate(self, _script):
+            return {"tag": "input", "type": "text", "readOnly": False, "disabled": False}
+        def fill(self, value, timeout=0):
+            self.value = value
+        def input_value(self, timeout=0):
+            return "wrong" if self.mismatch else self.value
+
+    class FakePage:
+        def __init__(self, field):
+            self.field = field
+        def get_by_label(self, label, exact=False):
+            return self.field
+
+    def test_field_fill_requires_exact_readback_and_never_submits(self):
+        window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
+        window.page = self.FakePage(self.FakeField())
+        window._show = lambda _value: None
+        with patch("pc_companion.general_browser_ui.messagebox.askyesno", return_value=True):
+            result = window.fill_exact_text_field("Title", "Release notes")
+        self.assertIn("Verified field", result)
+        self.assertEqual(window.page.field.value, "Release notes")
+
+    def test_declined_field_confirmation_is_not_reported_as_success(self):
+        window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
+        field = self.FakeField()
+        window.page = self.FakePage(field)
+        window._show = lambda _value: None
+        with patch("pc_companion.general_browser_ui.messagebox.askyesno", return_value=False):
+            with self.assertRaisesRegex(RuntimeError, "cancelled"):
+                window.fill_exact_text_field("Title", "Release notes")
+        self.assertEqual(field.value, "")
+
+    def test_generic_code_and_security_fields_are_blocked_before_confirmation(self):
+        window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
+        field = self.FakeField()
+        window.page = self.FakePage(field)
+        for label in ("Code", "Verification code", "Security token", "Password"):
+            with self.subTest(label=label), self.assertRaisesRegex(ValueError, "Sensitive"):
+                window.fill_exact_text_field(label, "123456")
+        self.assertEqual(field.value, "")
+
+    def test_field_fill_reports_unverified_when_readback_differs(self):
+        window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
+        window.page = self.FakePage(self.FakeField(mismatch=True))
+        window._show = lambda _value: None
+        with patch("pc_companion.general_browser_ui.messagebox.askyesno", return_value=True):
+            with self.assertRaisesRegex(RuntimeError, "unverified"):
+                window.fill_exact_text_field("Title", "Release notes")
+
+
+class WebPageReaderTests(unittest.TestCase):
+    def test_only_https(self):
+        validate_page_url("https://github.com")
+        with self.assertRaises(ValueError):
+            validate_page_url("http://example.com")
+
+    def test_credentials_blocked(self):
+        with self.assertRaises(ValueError):
+            validate_page_url("https://user:pass@example.com")
+
+    def test_credential_query_parameters_and_encoded_secrets_are_blocked(self):
+        for url in (
+            "https://example.com/?access_token=secret",
+            "https://example.com/?code=secret",
+            "https://example.com/?q=OTP%20123456",
+            "https://example.com/#session=secret",
+        ):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                validate_page_url(url)
+
+    def test_sensitive_text_redacted(self):
+        self.assertIn("omitted", _clean_text("Password: mysecret"))
+        self.assertIn("omitted", _clean_text("Authorization: Bearer abc123"))
+        self.assertIn("omitted", _clean_text("API key: sk-live-example"))
+
+    def test_token_like_values_and_url_query_parameters_are_redacted(self):
+        self.assertIn("sensitive token omitted", _clean_text("ghp_" + "A" * 32))
+        class FakePage:
+            url = "https://github.com/org/repo?access_token=secret#settings"
+            def evaluate(self, _script):
+                return {
+                    "title": "Repository",
+                    "text": "Public project overview",
+                    "headings": ["Overview"],
+                    "links": [{"text": "Settings", "href": "https://github.com/org/repo/settings?token=secret"}],
+                    "controls": [],
+                }
+        with self.assertRaises(ValueError):
+            inspect_page(FakePage())
+
+    def test_generic_browser_clicks_block_mutations_and_social_actions(self):
+        for label in ("Send", "Submit", "Like", "Share", "Comment", "Follow", "Delete", "Publish", "Deploy", "Merge", "Login", "Continue", "Next", "OK", "Apply", "भुगतान", "जारी रखें"):
+            self.assertFalse(is_safe_click_label(label), label)
+        self.assertTrue(is_safe_click_label("Settings"))
+        self.assertTrue(is_safe_click_label("Open dashboard"))
+
+
+if __name__ == "__main__":
+    unittest.main()

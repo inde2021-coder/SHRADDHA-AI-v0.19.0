@@ -16,6 +16,52 @@ class RemoteActionRequestPolicyTest {
         assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "open_app", "appName" to "Chrome")))
     }
 
+    @Test fun acceptsOnlyScopedWindowsWorkspaceActions() {
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "workspace_list", "path" to "Downloads")))
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "workspace_read", "path" to "Documents/notes.txt")))
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "workspace_create", "path" to "Documents/new.txt", "content" to "नमस्ते")))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "workspace_read", "path" to "../secret.txt")))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "workspace_create", "path" to "C:/Windows/x.txt", "content" to "x")))
+    }
+
+    @Test fun acceptsReadOnlyBrowserPageInspection() {
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_read")))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_read", "script" to "anything")))
+    }
+
+    @Test fun acceptsOnlyBoundedVisiblePageExtractionTopics() {
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_extract", "topics" to listOf("price", "date"))))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_extract", "topics" to listOf("password"))))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_extract", "topics" to emptyList<String>())))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_extract", "topics" to listOf("price", "price"))))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_extract", "topics" to listOf("price"), "script" to "x")))
+    }
+
+    @Test fun acceptsOnlySafeBrowserTextFieldEntry() {
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_fill", "label" to "Title", "value" to "Release notes")))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_fill", "label" to "Password", "value" to "secret")))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_fill", "label" to "Title", "value" to "OTP 123456")))
+        assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_fill", "label" to "Title", "value" to "x".repeat(2001))))
+    }
+
+    @Test fun acceptsOnlyPublicCredentialFreeHttpsBrowserWorkspaceTargets() {
+        assertTrue(RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_workspace", "url" to "https://github.com")))
+        for (url in listOf(
+            "http://github.com",
+            "https://user@github.com",
+            "https://127.0.0.1",
+            "https://[::1]",
+            "https://localhost",
+            "https://printer.local",
+            "https://example.com/?access_token=secret",
+            "https://example.com/?code=secret",
+            "https://example.com/?session=secret"
+        )) {
+            assertFalse("Should reject unsafe browser URL: $url",
+                RemoteActionRequestPolicy.isValid(mapOf("kind" to "browser_workspace", "url" to url)))
+        }
+    }
+
     @Test fun rejectsUnsupportedKindsAndUnknownFields() {
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "power", "operation" to "shutdown")))
         assertFalse(RemoteActionRequestPolicy.isValid(mapOf("kind" to "shell", "command" to "whoami")))

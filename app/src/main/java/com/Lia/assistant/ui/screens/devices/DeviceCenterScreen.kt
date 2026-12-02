@@ -53,7 +53,14 @@ import com.Lia.assistant.ui.components.NovaTopBar
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import `in`.shraddha.ai.link.DeviceLinkManager
+import `in`.shraddha.ai.operator.CommandExecutionJournal
+import `in`.shraddha.ai.operator.CommandExecutionJournalStartup
+import `in`.shraddha.ai.operator.CommandStepState
+import `in`.shraddha.ai.operator.CommandTaskStep
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private data class LinkedPeer(
     val id: String,
@@ -99,6 +106,12 @@ fun DeviceCenterScreen(navController: NavController) {
     var taskDescription by remember { mutableStateOf("") }
     var taskSteps by remember { mutableStateOf("") }
     var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
+    val scope = rememberCoroutineScope()
+    val pcCommandJournal = remember(context) { CommandExecutionJournal(context.applicationContext) }
+    var pcWorkflowActive by remember { mutableStateOf(false) }
+    var pcWorkflowPaused by remember { mutableStateOf(false) }
+    var pcWorkflowCancelled by remember { mutableStateOf(false) }
+    var pcWorkflowProgress by remember { mutableStateOf("") }
 
     DisposableEffect(context) {
         DeviceLinkManager.initialize(context)
@@ -414,19 +427,131 @@ fun DeviceCenterScreen(navController: NavController) {
                         enabled = connected && peer.online && peerTrusted
                     )
                     NovaButton(
-                        text = if (busy) "Sending…" else "Send command",
+                        text = if (busy) "Workflow चल रहा है…" else "Send command",
                         onClick = {
-                            PcCommandInterpreter.parse(commandText).onSuccess { action ->
+                            PcCommandInterpreter.parsePlan(commandText).onSuccess { actions ->
+                                if (!CommandExecutionJournalStartup.isReady()) {
+                                    status = "Secure command journal अभी तैयार नहीं है। कोई PC action नहीं भेजा गया।"
+                                    return@onSuccess
+                                }
+                                val plan = runCatching {
+                                    pcCommandJournal.createPlanIfNew(
+                                        commandText,
+                                        actions.mapIndexed { index, action ->
+                                            CommandTaskStep(
+                                                id = "pc_step_$index",
+                                                capability = "windows_companion",
+                                                action = action.optString("kind")
+                                            )
+                                        }
+                                    )
+                                }.getOrNull()
+                                if (plan == null) {
+                                    status = "यह command हाल में चल चुका है या पिछला side effect unresolved है। पहले PC की स्थिति जाँचें; duplicate action नहीं भेजा गया।"
+                                    return@onSuccess
+                                }
                                 busy = true
-                                val sent = DeviceLinkManager.sendAction(peer.id, action)
-                                status = if (sent) "Command सुरक्षित रूप से भेजा गया। PC पर approval/परिणाम देखें।"
-                                    else "Command नहीं भेजा गया। PC online और remote approval जाँचें।"
-                                busy = false
-                            }.onFailure { status = it.message ?: "यह command समझ नहीं आया।" }
+                                pcWorkflowActive = true
+                                pcWorkflowPaused = false
+                                pcWorkflowCancelled = false
+                                pcWorkflowProgress = "0/${actions.size}"
+                                val targetPeer = peer.id
+                                scope.launch {
+                                    var completed = 0
+                                    var stopped = false
+                                    for ((index, action) in actions.withIndex()) {
+                                        while (pcWorkflowPaused && !pcWorkflowCancelled) delay(100)
+                                        if (pcWorkflowCancelled) {
+                                            status = "PC workflow रद्द किया गया। आगे का कोई step नहीं भेजा गया।"
+                                            stopped = true
+                                            break
+                                        }
+                                        val stepId = "pc_step_$index"
+                                        val claimed = withContext(Dispatchers.IO) {
+                                            pcCommandJournal.markRunning(plan.id, stepId) != null
+                                        }
+                                        if (!claimed) {
+                                            status = "Step ${index + 1} का durable claim नहीं बना। कोई action dispatch नहीं किया गया।"
+                                            stopped = true
+                                            break
+                                        }
+                                        pcWorkflowProgress = "${index + 1}/${actions.size}"
+                                        status = "PC workflow step ${index + 1}/${actions.size}: PC की local approval और authenticated result की प्रतीक्षा…"
+                                        val result = withContext(Dispatchers.IO) {
+                                            DeviceLinkManager.sendActionAndAwaitResult(targetPeer, action, 45_000)
+                                        }
+                                        if (result == null) {
+                                            withContext(Dispatchers.IO) {
+                                                pcCommandJournal.finish(plan.id, stepId, CommandStepState.UNCERTAIN, "result_unknown")
+                                            }
+                                            status = "Step ${index + 1} का result नहीं मिला। स्थिति अनिश्चित है; अगला step नहीं भेजा गया।"
+                                            stopped = true
+                                            break
+                                        }
+                                        if (!result.ok) {
+                                            val uncertain = result.outcome in setOf("REVIEW_REQUIRED", "UNCERTAIN_TIMEOUT")
+                                            withContext(Dispatchers.IO) {
+                                                pcCommandJournal.finish(
+                                                    plan.id, stepId,
+                                                    if (uncertain) CommandStepState.UNCERTAIN else CommandStepState.FAILED,
+                                                    if (uncertain) "result_unverified" else "action_failed"
+                                                )
+                                            }
+                                            status = when (result.outcome) {
+                                                "REVIEW_REQUIRED" -> "Step ${index + 1} पर PC evidence मिला, लेकिन Android independent verification उपलब्ध नहीं है। REVIEW REQUIRED; workflow रोक दिया।"
+                                                "UNCERTAIN_TIMEOUT" -> "Step ${index + 1} का outcome unknown है। Target PC जाँचें; workflow रोक दिया और retry नहीं किया।"
+                                                else -> "Step ${index + 1} असफल या unverified है: ${result.result.take(240)}. आगे के steps नहीं भेजे गए।"
+                                            }
+                                            stopped = true
+                                            break
+                                        }
+                                        val saved = withContext(Dispatchers.IO) {
+                                            pcCommandJournal.finish(plan.id, stepId, CommandStepState.SUCCEEDED, "authenticated_pc_result") != null
+                                        }
+                                        if (!saved) {
+                                            status = "Step ${index + 1} का result आया, लेकिन journal में सुरक्षित नहीं हुआ। आगे का step नहीं भेजा गया।"
+                                            stopped = true
+                                            break
+                                        }
+                                        completed++
+                                        status = "Step ${completed}/${actions.size}: authenticated PC result received — ${result.result.take(220)}"
+                                    }
+                                    if (stopped || pcWorkflowCancelled) {
+                                        withContext(Dispatchers.IO) { pcCommandJournal.cancelPending(plan.id) }
+                                    }
+                                    if (!stopped && completed == actions.size) {
+                                        status = "PC workflow के सभी ${actions.size} steps के authenticated results मिल गए। यह companion report है, independent visual verification नहीं।"
+                                    }
+                                    busy = false
+                                    pcWorkflowActive = false
+                                    pcWorkflowPaused = false
+                                    pcWorkflowCancelled = false
+                                    pcWorkflowProgress = ""
+                                }
+                            }.onFailure { status = it.message ?: "यह PC workflow समझ नहीं आया।" }
                         },
                         modifier = Modifier.weight(1f),
                         enabled = connected && peer.online && peerTrusted && !busy && commandText.isNotBlank()
                     )
+                }
+                if (pcWorkflowActive) {
+                    Text("PC workflow • $pcWorkflowProgress", color = colors.accent, fontSize = 11.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NovaButton(
+                            text = if (pcWorkflowPaused) "Resume" else "Pause",
+                            onClick = { pcWorkflowPaused = !pcWorkflowPaused },
+                            modifier = Modifier.weight(1f),
+                            type = NovaButtonType.SECONDARY,
+                            enabled = !pcWorkflowCancelled
+                        )
+                        NovaButton(
+                            text = "Cancel",
+                            onClick = { pcWorkflowCancelled = true; pcWorkflowPaused = false },
+                            modifier = Modifier.weight(1f),
+                            type = NovaButtonType.SECONDARY,
+                            enabled = !pcWorkflowCancelled
+                        )
+                    }
                 }
                 Text("TASK HANDOFF • ANDROID ↔ WINDOWS", color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 NovaTextField(value = taskTitle, onValueChange = { taskTitle = it.take(120) }, modifier = Modifier.fillMaxWidth(), placeholder = "Task title")

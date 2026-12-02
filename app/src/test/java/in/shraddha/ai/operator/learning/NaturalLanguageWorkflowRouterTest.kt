@@ -89,6 +89,36 @@ class NaturalLanguageWorkflowRouterTest {
         org.junit.Assert.assertTrue(result.message.contains("high-impact"))
     }
 
+    @Test fun explicitFileNameAndFolderAreBoundToTheTrainedFileStep() {
+        val fileProfile = AppTrainingProfile(
+            packageName = "com.example.files",
+            displayName = "Files",
+            workflows = mapOf(
+                "Upload document" to listOf(
+                    LearnedStep(action = "SELECT_FILE", inputTemplate = "document_file", expectedText = "Rahul.pdf attached")
+                )
+            )
+        )
+        val result = NaturalLanguageWorkflowRouter.route("Upload Rahul.pdf from Downloads", fileProfile)
+        assertNotNull(result.route)
+        assertEquals("Rahul.pdf", result.route?.values?.get("document_file"))
+        assertEquals("Download", result.route?.values?.get("__file_folder"))
+    }
+
+    @Test fun equallyMatchingLearnedWorkflowsAskForClarification() {
+        val ambiguous = AppTrainingProfile(
+            packageName = "com.example.crm",
+            displayName = "Example CRM",
+            workflows = mapOf(
+                "Save customer" to listOf(LearnedStep(action = "CLICK", targetLabel = "Save")),
+                "Save invoice" to listOf(LearnedStep(action = "CLICK", targetLabel = "Save"))
+            )
+        )
+        val result = NaturalLanguageWorkflowRouter.route("save", ambiguous)
+        assertEquals(null, result.route)
+        org.junit.Assert.assertTrue(result.message.contains("एक से अधिक Workflow"))
+    }
+
     @Test fun mixedHindiActionsRequireSeparateInstructions() {
         val result = NaturalLanguageWorkflowRouter.route("ग्राहक खोजो और इनवॉइस भेजो", profile)
         assertEquals(null, result.route)

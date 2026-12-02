@@ -4,11 +4,11 @@ Pair with an Android-created relay code. Remote control is opt-in on this PC and
 each control request requires a local approval dialog. No arbitrary shell commands.
 """
 import json
+import math
 import base64
 import struct
 import os
 import re
-import math
 import queue
 import ssl
 import threading
@@ -28,7 +28,7 @@ import websocket
 from PIL import Image, ImageTk
 
 from actions import execute_action
-from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_action_approval_summary, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
+from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_workflow_result_matches, remote_action_approval_summary, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
 from reconnect import reconnect_delay_ms
@@ -36,7 +36,11 @@ try:
     from .control_session import control_grant_is_valid
 except ImportError:  # Running agent.py directly from the companion folder.
     from control_session import control_grant_is_valid
-from command_parser import parse_android_command
+from command_parser import parse_android_command, parse_android_command_plan
+try:
+    from .workflow_journal import RemoteWorkflowJournal
+except ImportError:
+    from workflow_journal import RemoteWorkflowJournal
 try:
     from .language_lab import LanguageLabDialog
 except ImportError:  # Running agent.py directly from the companion folder.
@@ -107,6 +111,10 @@ class PcCompanionApp:
         self.peer_keys = {}
         self.e2e_lock = threading.RLock()
         self.seen_remote_actions = {}
+        self.pending_remote_plans = {}
+        self.active_remote_plan_peers = {}
+        self.remote_workflow_journal = RemoteWorkflowJournal(CONFIG_PATH.parent / "remote-workflows.json")
+        self.recovered_remote_workflows = self.remote_workflow_journal.recover()
         self.seen_translation_requests = {}
         self.translation_runtime = None
         self.translation_runtime_lock = threading.Lock()
@@ -163,6 +171,8 @@ class PcCompanionApp:
         self.screen_var = tk.BooleanVar(value=False)
         self.status_var = tk.StringVar(value="Not connected")
         self._build_ui()
+        if any(item.get("state") in {"interrupted", "uncertain"} for item in self.recovered_remote_workflows.values()):
+            self.status_var.set("Previous PC workflow needs review. Open Workflow Recovery; uncertain actions are never replayed automatically.")
 
         self.screen_thread = threading.Thread(target=self._screen_loop, daemon=True)
         self.screen_thread.start()
@@ -197,6 +207,7 @@ class PcCompanionApp:
         ttk.Button(buttons, text="Set PC Brightness", command=lambda: self._set_local_hardware("set_brightness")).pack(side="left", padx=6)
         ttk.Button(buttons, text="Offline Language Lab", command=lambda: LanguageLabDialog(self.root)).pack(side="left", padx=6)
         ttk.Button(buttons, text="AKKPS Website Operator", command=self._open_akkps_browser).pack(side="left", padx=6)
+        ttk.Button(buttons, text="General Website Workspace", command=self._open_general_browser).pack(side="left", padx=6)
         ttk.Separator(frame).pack(fill="x", pady=8)
         ttk.Checkbutton(frame, text="Allow paired-device PC + AKKPS actions (approve each request on this PC)",
                         variable=self.remote_var, command=self._publish_permissions).pack(anchor="w", pady=4)
@@ -215,11 +226,157 @@ class PcCompanionApp:
         ttk.Label(frame, text="Type a command: home, back, open Settings, scroll down, type Hello").pack(anchor="w")
         ttk.Button(frame, text="Request Phone Control", command=self.request_phone_control).pack(anchor="w", pady=3)
         ttk.Button(frame, text="Send command to Android", command=self.send_remote_action_to_phone).pack(anchor="w", pady=3)
+        workflow_controls = ttk.Frame(frame)
+        workflow_controls.pack(anchor="w", pady=3)
+        ttk.Button(workflow_controls, text="Pause workflow", command=self.pause_remote_workflow).pack(side="left", padx=(0, 4))
+        ttk.Button(workflow_controls, text="Resume workflow", command=self.resume_remote_workflow).pack(side="left", padx=4)
+        ttk.Button(workflow_controls, text="Cancel workflow", command=self.cancel_remote_workflow).pack(side="left", padx=4)
+        ttk.Button(frame, text="Review Workflow Recovery", command=self.open_workflow_recovery).pack(anchor="w", pady=(4, 2))
         ttk.Label(frame, textvariable=self.status_var, foreground="#146c43", wraplength=510).pack(anchor="w", pady=(10, 4))
         ttk.Label(frame, text="Safety: every control request opens a local approval dialog. F12 or Disconnect stops access. Screen sharing is off by default.",
                   wraplength=510, font=("Segoe UI", 9)).pack(anchor="w", pady=(6, 0))
         ttk.Label(frame, text="E2E safety: screen frames are sent only after both devices confirm the same fingerprint over a separate trusted channel. Reject mismatches. Keys are ephemeral and must be verified again after reconnect.",
                   wraplength=510, foreground="#146c43", font=("Segoe UI", 9)).pack(anchor="w", pady=(5, 0))
+
+
+    def open_workflow_recovery(self):
+        """Show persisted workflow metadata and require explicit human reconciliation."""
+        records = self.remote_workflow_journal.recover()
+        self.recovered_remote_workflows = records
+        window = tk.Toplevel(self.root)
+        window.title("Shraddha AI • Workflow Recovery")
+        window.geometry("760x360")
+        window.transient(self.root)
+        container = ttk.Frame(window, padding=12)
+        container.pack(fill="both", expand=True)
+        ttk.Label(
+            container,
+            text="Inspect the paired phone/PC before resolving an uncertain step. Nothing is replayed here.",
+            wraplength=720
+        ).pack(anchor="w", pady=(0, 8))
+        columns = ("peer", "state", "step", "updated")
+        tree = ttk.Treeview(container, columns=columns, show="tree headings", height=9)
+        tree.heading("#0", text="Workflow ID")
+        tree.column("#0", width=230, stretch=False)
+        tree.heading("peer", text="Paired device ID")
+        tree.column("peer", width=180, stretch=False)
+        tree.heading("state", text="Recovery state")
+        tree.column("state", width=110, stretch=False)
+        tree.heading("step", text="Step")
+        tree.column("step", width=75, stretch=False)
+        tree.heading("updated", text="Last update")
+        tree.column("updated", width=125, stretch=True)
+        tree.pack(fill="both", expand=True)
+
+        def refresh():
+            for row in tree.get_children():
+                tree.delete(row)
+            for workflow_id, item in self.recovered_remote_workflows.items():
+                if item.get("state") not in {"uncertain", "interrupted"}:
+                    continue
+                step = str(item.get("next_index", 0) + 1) + "/" + str(item.get("total", 0))
+                updated = time.strftime("%Y-%m-%d %H:%M", time.localtime(item.get("updated_at", 0)))
+                tree.insert("", "end", iid=workflow_id, text=workflow_id,
+                            values=(item.get("peer_id", ""), item.get("state", ""), step, updated))
+
+        def reconcile(resolution):
+            selected = tree.selection()
+            if not selected:
+                messagebox.showinfo("Select workflow", "Select a recovered workflow first.", parent=window)
+                return
+            workflow_id = selected[0]
+            item = self.recovered_remote_workflows.get(workflow_id)
+            if not item or item.get("state") != "uncertain":
+                messagebox.showwarning(
+                    "Not reconcilable",
+                    "Only an uncertain in-flight step can be reconciled. An interrupted safe-boundary workflow is not resumed here.",
+                    parent=window
+                )
+                return
+            peer_id = item["peer_id"]
+            if resolution == "completed":
+                explanation = "I inspected the paired device and confirmed this uncertain step DID complete."
+            else:
+                explanation = "I inspected the paired device and confirmed this uncertain step DID NOT execute."
+            prompt = (
+                "Workflow: " + workflow_id + "\nPaired device: " + peer_id + "\n\n" + explanation + "\n\n"
+                "This only updates the recovery journal; it will NOT send or replay any action. Continue?"
+            )
+            if not messagebox.askyesno("Confirm manual reconciliation", prompt, parent=window):
+                return
+            try:
+                updated = self.remote_workflow_journal.reconcile_uncertain(workflow_id, peer_id, resolution)
+            except Exception as exc:
+                messagebox.showerror("Recovery not saved", str(exc)[:240], parent=window)
+                return
+            self.recovered_remote_workflows[workflow_id] = updated
+            self.status_var.set(
+                "Workflow " + workflow_id + " manually reconciled as " + resolution + ". No action was executed."
+            )
+            refresh()
+
+        actions = ttk.Frame(container)
+        actions.pack(fill="x", pady=(8, 0))
+        ttk.Button(actions, text="Mark step completed", command=lambda: reconcile("completed")).pack(side="left")
+        ttk.Button(actions, text="Mark not executed", command=lambda: reconcile("not_executed")).pack(side="left", padx=8)
+        ttk.Button(actions, text="Refresh", command=refresh).pack(side="right")
+        refresh()
+
+    def _run_workspace_action(self, kind, action):
+        try:
+            from . import workspace_files
+        except ImportError:
+            import workspace_files
+        path = action.get("path", "")
+        if kind == "workspace_list":
+            result = workspace_files.list_workspace(path)
+        elif kind == "workspace_read":
+            result = {"path": path, "content": workspace_files.read_text_document(path)}
+        elif kind == "workspace_create":
+            result = workspace_files.create_text_document(path, action.get("content", ""))
+        else:
+            raise ValueError("Unsupported workspace operation.")
+        return json.dumps(result, ensure_ascii=False)[:11000]
+
+    def _handle_browser_action(self, action):
+        kind = action.get("kind")
+        if kind == "browser_workspace":
+            try:
+                from .general_browser_ui import GeneralBrowserWindow
+            except ImportError:
+                from general_browser_ui import GeneralBrowserWindow
+            self._general_browser_window = GeneralBrowserWindow(self.root, action.get("url", "https://github.com"))
+            return "General Website Workspace opened and the HTTPS page reached DOM-ready."
+        if kind in {"browser_read", "browser_extract", "browser_fill"}:
+            window = getattr(self, "_general_browser_window", None)
+            if window is None or not window.window.winfo_exists() or window.page is None:
+                raise RuntimeError("No active verified General Website Workspace. Open a website first.")
+            page_json = window.read_current_page()
+            if kind == "browser_read":
+                return page_json
+            if kind == "browser_fill":
+                return window.fill_exact_text_field(action["label"], action["value"])
+            import json
+            try:
+                from .web_page_reader import extract_page_facts
+            except ImportError:
+                from web_page_reader import extract_page_facts
+            return json.dumps(extract_page_facts(json.loads(page_json), action["topics"]), ensure_ascii=False)[:12000]
+        raise ValueError("Unsupported browser operation.")
+
+    def _open_general_browser(self):
+        try:
+            try:
+                from .general_browser_ui import GeneralBrowserWindow
+            except ImportError:
+                from general_browser_ui import GeneralBrowserWindow
+            window = GeneralBrowserWindow(self.root)
+            if not hasattr(self, "general_browser_windows"):
+                self.general_browser_windows = []
+            self.general_browser_windows.append(window)
+            self._general_browser_window = window
+        except Exception as exc:
+            messagebox.showerror("Website Workspace", str(exc), parent=self.root)
 
     def _open_akkps_browser(self):
         try:
@@ -308,6 +465,7 @@ class PcCompanionApp:
             self.events.put(("status", "Remote action rejected: replay protection could not be persisted."))
             return False
         return True
+
 
     def _load_config(self):
         try:
@@ -915,24 +1073,175 @@ class PcCompanionApp:
             self.status_var.set("Select a paired Android device with a mutually verified fingerprint first.")
             return
         try:
-            action = parse_android_command(self.remote_value_var.get())
+            actions = parse_android_command_plan(self.remote_value_var.get())
         except ValueError as exc:
             self.status_var.set(str(exc))
             return
+        if peer_id in self.active_remote_plan_peers:
+            self.status_var.set("A workflow is already active for this Android device. Wait for it to finish before starting another.")
+            return
+        workflow_id = __import__("secrets").token_urlsafe(18).replace("-", "_")
+        plan_state = {"actions": actions, "next_index": 0, "total": len(actions), "peer_id": peer_id,
+                      "workflow_id": workflow_id}
+        try:
+            self.remote_workflow_journal.checkpoint(workflow_id, peer_id, "running", 0, len(actions), False)
+        except Exception as exc:
+            self.status_var.set(f"Workflow not started: recovery journal could not be saved ({str(exc)[:100]}).")
+            return
+        self.active_remote_plan_peers[peer_id] = plan_state
+        self._send_next_remote_plan_step(plan_state)
+
+    def _current_remote_plan(self):
+        peer_id = self.remote_target_var.get().strip()
+        return peer_id, self.active_remote_plan_peers.get(peer_id)
+
+    def pause_remote_workflow(self):
+        peer_id, plan = self._current_remote_plan()
+        if plan is None:
+            self.status_var.set("No active workflow to pause.")
+            return
+        plan["pause_requested"] = True
+        if not plan.get("in_flight_action_id"):
+            plan["paused"] = True
+            self.remote_workflow_journal.checkpoint(
+                plan["workflow_id"], peer_id, "paused", plan["next_index"], plan["total"], False
+            )
+            self.status_var.set("Workflow paused at a safe step boundary. Use Resume to continue.")
+        else:
+            self.status_var.set("Pause requested. Current approved step will finish; no later step will be sent.")
+
+    def resume_remote_workflow(self):
+        peer_id, plan = self._current_remote_plan()
+        if plan is None or not plan.get("paused"):
+            self.status_var.set("No paused workflow for this Android device.")
+            return
+        plan["paused"] = False
+        plan["pause_requested"] = False
+        self.status_var.set("Resuming workflow from its next unstarted step.")
+        self._send_next_remote_plan_step(plan)
+
+    def cancel_remote_workflow(self):
+        peer_id, plan = self._current_remote_plan()
+        if plan is None:
+            self.status_var.set("No active workflow to cancel.")
+            return
+        plan["cancelled"] = True
+        if not plan.get("in_flight_action_id"):
+            self.active_remote_plan_peers.pop(peer_id, None)
+            self.remote_workflow_journal.checkpoint(
+                plan["workflow_id"], peer_id, "cancelled", plan["next_index"], plan["total"], False
+            )
+            self.status_var.set("Workflow cancelled. No further steps will be sent.")
+        else:
+            self.status_var.set("Cancellation requested. The current step may finish; no later steps will be sent.")
+
+    def _send_next_remote_plan_step(self, plan_state):
+        """Send one step and wait for its authenticated result before continuing."""
         import secrets
+        peer_id = plan_state["peer_id"]
+        if plan_state.get("cancelled") or plan_state.get("paused") or plan_state.get("pause_requested"):
+            return
+        # UI callbacks and reconnect/result callbacks can race. Never create a
+        # second action ID while this plan already has a dispatched/uncertain step.
+        if plan_state.get("in_flight_action_id"):
+            self.status_var.set("Workflow is already waiting for the current step result; duplicate dispatch blocked.")
+            return
+        if self.active_remote_plan_peers.get(peer_id) is not plan_state:
+            self.status_var.set("Workflow dispatch blocked because this plan is no longer the active plan for this device.")
+            return
+        actions = plan_state.get("actions")
+        index = plan_state.get("next_index")
+        total = plan_state.get("total")
+        if (not isinstance(actions, list) or type(total) is not int or
+                total != len(actions) or not 1 <= total <= 5 or
+                type(index) is not int or not 0 <= index < total or
+                not isinstance(actions[index], dict) or
+                not isinstance(actions[index].get("kind"), str)):
+            self.active_remote_plan_peers.pop(peer_id, None)
+            plan_state["in_flight_action_id"] = None
+            try:
+                self.remote_workflow_journal.checkpoint(
+                    plan_state["workflow_id"], peer_id, "interrupted",
+                    index if type(index) is int and 0 <= index <= 5 else 0,
+                    total if type(total) is int and 0 <= total <= 5 else 0,
+                    False
+                )
+            except Exception:
+                pass
+            self.status_var.set("Workflow stopped: its saved step plan is inconsistent. No action was sent.")
+            return
+        action = actions[index]
         action_id = secrets.token_urlsafe(18).replace("-", "_")
-        kind = action["kind"]
-        sent = self._send_e2e_message(peer_id, "remote_action", action, action_id, kind)
-        self.status_var.set("Encrypted command sent. Android will show its own consent and per-action approval." if sent
-                            else "Could not send command. Check connection and peer verification.")
+        plan_state["in_flight_action_id"] = action_id
+        try:
+            self.remote_workflow_journal.checkpoint(
+                plan_state["workflow_id"], peer_id, "running", index, plan_state["total"], True
+            )
+        except Exception as exc:
+            plan_state["in_flight_action_id"] = None
+            self.active_remote_plan_peers.pop(peer_id, None)
+            self.status_var.set(f"Workflow stopped: could not persist step checkpoint ({str(exc)[:100]}).")
+            return
+        self.pending_remote_plans[action_id] = plan_state
+        try:
+            # A transport exception is indistinguishable from a lost delivery
+            # acknowledgement: the phone may already have received the action.
+            # Treat it as uncertain and never automatically replay the side effect.
+            sent = self._send_e2e_message(peer_id, "remote_action", action, action_id, action["kind"])
+        except Exception:
+            sent = False
+        if not sent:
+            if self.pending_remote_plans.get(action_id) is plan_state:
+                self.pending_remote_plans.pop(action_id, None)
+            if self.active_remote_plan_peers.get(peer_id) is plan_state:
+                self.active_remote_plan_peers.pop(peer_id, None)
+            try:
+                self.remote_workflow_journal.checkpoint(
+                    plan_state["workflow_id"], peer_id, "uncertain", index, plan_state["total"], True
+                )
+            except Exception:
+                # The previous durable checkpoint is still running/in-flight;
+                # restart recovery will conservatively convert it to uncertain.
+                pass
+            self.status_var.set("Could not confirm workflow-step delivery. Its outcome is uncertain; inspect the device before retrying.")
+            return
+        self.status_var.set(
+            f"Encrypted workflow step {index + 1}/{plan_state['total']} sent. "
+            "Android will request consent and approval for this step."
+        )
 
     def _handle_phone_remote_action_result(self, msg, peer_id, action_id, action_kind):
+        # WebSocket callbacks may deliver duplicate results concurrently.
+        # Serialize correlation, consume, and advancement so one authenticated
+        # result can never advance the same pending workflow step twice.
+        with self.e2e_lock:
+            return self._process_phone_remote_action_result(msg, peer_id, action_id, action_kind)
+
+    def _process_phone_remote_action_result(self, msg, peer_id, action_id, action_kind):
         if not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id):
+            return
+        # Correlate the response with the exact paired device before attempting
+        # decryption or touching the pending workflow. A different peer must
+        # never be able to clear or interrupt another device's in-flight step.
+        pending_plan = self.pending_remote_plans.get(action_id)
+        if pending_plan is not None and pending_plan.get("peer_id") != peer_id:
+            self.status_var.set("Ignored a workflow result from a device that does not own this pending action.")
             return
         with self.e2e_lock:
             state = self.peer_keys.get(peer_id)
             key = bytes(state["key"]) if state and state["local_confirmed"] and state["remote_confirmed"] else None
         if key is None:
+            plan_state = self.pending_remote_plans.pop(action_id, None)
+            if plan_state is not None:
+                plan_state["in_flight_action_id"] = None
+                self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
+                self.remote_workflow_journal.checkpoint(
+                    plan_state["workflow_id"], plan_state["peer_id"],
+                    "uncertain", plan_state["next_index"], plan_state["total"], True
+                )
+                self.status_var.set(
+                    "Workflow stopped: the paired-device trust state was unavailable, so the step result could not be verified. Inspect the device before starting a new command."
+                )
             return
         try:
             aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|remote_action_result|{action_id}".encode("utf-8")
@@ -940,10 +1249,73 @@ class PcCompanionApp:
             result = json.loads(plain.decode("utf-8"))
             if not valid_phone_remote_action_result(result, action_kind):
                 raise ValueError("Encrypted Android action result failed its authenticated payload contract.")
+            if pending_plan is not None and not remote_workflow_result_matches(
+                    pending_plan, peer_id, action_kind, result):
+                raise ValueError("Android result does not match the pending workflow step.")
             outcome = "reported success" if result["ok"] else "reported failure"
-            self.status_var.set(f"Android {action_kind}: {outcome} — {result['result'][:220]}")
+            plan_state = self.pending_remote_plans.pop(action_id, None)
+            if plan_state is not None:
+                plan_state["in_flight_action_id"] = None
+                if plan_state.get("cancelled"):
+                    self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
+                    completed_index = plan_state["next_index"] + (1 if result["ok"] else 0)
+                    self.remote_workflow_journal.checkpoint(
+                        plan_state["workflow_id"], plan_state["peer_id"],
+                        "cancelled", completed_index, plan_state["total"], False
+                    )
+                    self.status_var.set("Workflow cancelled. The in-flight step finished; no later steps were sent.")
+                elif result["ok"]:
+                    plan_state["next_index"] += 1
+                    self.remote_workflow_journal.checkpoint(
+                        plan_state["workflow_id"], plan_state["peer_id"],
+                        "running", plan_state["next_index"], plan_state["total"], False
+                    )
+                    if plan_state["next_index"] >= plan_state["total"]:
+                        self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
+                        self.remote_workflow_journal.checkpoint(
+                            plan_state["workflow_id"], plan_state["peer_id"],
+                            "completed", plan_state["total"], plan_state["total"], False
+                        )
+                        self.status_var.set(f"Workflow completed: {plan_state['total']} steps reported successful.")
+                    elif plan_state.get("pause_requested"):
+                        plan_state["paused"] = True
+                        plan_state["pause_requested"] = False
+                        self.remote_workflow_journal.checkpoint(
+                            plan_state["workflow_id"], plan_state["peer_id"],
+                            "paused", plan_state["next_index"], plan_state["total"], False
+                        )
+                        self.status_var.set("Workflow paused at a verified safe boundary. Use Resume to continue.")
+                    else:
+                        self.status_var.set(
+                            f"Step {plan_state['next_index']}/{plan_state['total']} verified. Continuing after per-step approval."
+                        )
+                        self._send_next_remote_plan_step(plan_state)
+                else:
+                    self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
+                    self.remote_workflow_journal.checkpoint(
+                        plan_state["workflow_id"], plan_state["peer_id"],
+                        "uncertain", plan_state["next_index"], plan_state["total"], False
+                    )
+                    self.status_var.set(
+                        f"Workflow stopped at step {plan_state['next_index'] + 1}/{plan_state['total']}: "
+                        f"{result['result'][:180]}. No later steps were sent."
+                    )
+            else:
+                self.status_var.set(f"Android {action_kind}: {outcome} — {result['result'][:220]}")
         except Exception as exc:
-            self.status_var.set(f"Could not verify Android action result: {str(exc)[:120]}")
+            plan_state = self.pending_remote_plans.pop(action_id, None)
+            if plan_state is not None:
+                plan_state["in_flight_action_id"] = None
+                self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
+                self.remote_workflow_journal.checkpoint(
+                    plan_state["workflow_id"], plan_state["peer_id"],
+                    "uncertain", plan_state["next_index"], plan_state["total"], True
+                )
+                self.status_var.set(
+                    "Workflow stopped: the step result was not authenticated/verified. Its outcome is uncertain; inspect the device before issuing a new command."
+                )
+            else:
+                self.status_var.set(f"Could not verify Android action result: {str(exc)[:120]}")
 
     def _pc_transfer_state_path(self):
         return CONFIG_PATH.parent / "incoming-transfers.json"
@@ -1530,7 +1902,7 @@ class PcCompanionApp:
                         evidence = candidate_evidence
                 message = json.dumps(result, ensure_ascii=False)[:12000]
             else:
-                ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds(), akkps_handler=self._run_akkps_action)
+                ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds(), akkps_handler=self._run_akkps_action, browser_handler=self._handle_browser_action, workspace_handler=self._run_workspace_action)
             self.status_var.set(message)
             if peer_id and action_id:
                 result_payload = {"ok": bool(ok), "result": str(message)[:12000]}
@@ -1554,6 +1926,9 @@ class PcCompanionApp:
         except Exception as exc:
             message = f"Action failed: {str(exc)[:160]}"
             self.status_var.set(message)
+            plan_state = self.pending_remote_plans.pop(action_id, None) if action_id else None
+            if plan_state is not None:
+                self.active_remote_plan_peers.pop(plan_state["peer_id"], None)
             if peer_id and action_id:
                 uncertain = remote_action_requires_uncertain_recovery(
                     action.get("kind"), action.get("operation")
@@ -1760,6 +2135,24 @@ class PcCompanionApp:
         self.phone_control_grant_until = 0
         self.phone_control_peer = None
         self.remote_target_var.set("")
+        # Never resume or replay an in-flight remote workflow after relay disconnect.
+        # The last step may have executed even if its authenticated result was lost.
+        for plan_state in self.active_remote_plan_peers.values():
+            in_flight = bool(plan_state.get("in_flight_action_id"))
+            try:
+                self.remote_workflow_journal.checkpoint(
+                    plan_state["workflow_id"], plan_state["peer_id"],
+                    "uncertain" if in_flight else "interrupted",
+                    plan_state["next_index"], plan_state["total"], in_flight
+                )
+            except Exception:
+                # The previous durable checkpoint remains running/paused and will be
+                # converted to interrupted/uncertain by recover() on next launch.
+                pass
+            plan_state["cancelled"] = True
+            plan_state["in_flight_action_id"] = None
+        self.pending_remote_plans.clear()
+        self.active_remote_plan_peers.clear()
         self._send_json({"type": "permission_update", "permissions": {"remote_control": False, "screen": False}})
         ws = self.ws_app
         if ws:

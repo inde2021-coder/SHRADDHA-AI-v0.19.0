@@ -1,13 +1,14 @@
 """Strict validation for remote actions received by the Windows companion."""
 import json
+import ipaddress
 import math
 import re
 import time
 import urllib.parse
 import unicodedata
 
-_ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow"}
-_ALLOWED_CHORDS = {"enter", "escape", "tab", "ctrl+c", "ctrl+f", "ctrl+z", "alt+tab", "alt+left", "alt+right", "ctrl+s", "ctrl+a", "ctrl+v", "ctrl+x", "shift+tab"}
+_ALLOWED = {"tap", "swipe", "type", "click_text", "open_app", "open_file", "open_folder", "home", "back", "scroll", "key_press", "hardware_status", "set_volume", "set_brightness", "power", "ocr", "akkps_open", "akkps_runner", "akkps_inspect", "akkps_module", "akkps_workflow", "browser_workspace", "find_file", "list_folder", "browser_read", "browser_extract", "browser_fill", "workspace_list", "workspace_read", "workspace_create", "copy_file", "move_file"}
+_ALLOWED_CHORDS = {"enter", "escape", "tab", "ctrl+c", "ctrl+f", "ctrl+l", "ctrl+z", "alt+tab", "alt+left", "alt+right", "ctrl+s", "ctrl+a", "ctrl+v", "ctrl+x", "shift+tab"}
 _DEVICE_ID = re.compile(r"^[a-f0-9]{24}$")
 _SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 _SECRET_TEXT = re.compile(
@@ -17,9 +18,11 @@ _SECRET_TEXT = re.compile(
 
 _SECRET_COMPACT = {
     "password", "passcode", "onetimepassword", "onetimecode", "otp",
-    "verificationcode", "securitycode", "apikey", "accesstoken", "bearertoken", "privatekey", "clientsecret", "refreshtoken", "secretkey", "recoveryphrase", "seedphrase", "twofactor", "2fa", "mfa",
-    "recoverycode", "captcha", "cvv", "cvc", "upipin", "bankpin",
-    "bank", "payment", "upi", "account", "card", "wallet", "pin"
+    "verificationcode", "securitycode", "apikey", "accesstoken", "bearertoken",
+    "privatekey", "clientsecret", "refreshtoken", "secretkey", "recoveryphrase",
+    "seedphrase", "twofactor", "2fa", "mfa", "recoverycode", "captcha",
+    "cvv", "cvc", "upipin", "bankpin", "bank", "payment", "upi", "account",
+    "card", "wallet", "pin"
 }
 
 
@@ -39,7 +42,6 @@ def _contains_secret_text(value):
         return True
     compact_hindi = re.sub(r"[^\u0900-\u097F]", "", visible)
     return bool(re.search(r"(?:पासवर्ड|पासकोड|ओटीपी|यूपीआईपिन|बैंकपिन|पिन|कैप्चा|सत्यापनकोड|सुरक्षाकोड|गुप्तकुंजी|रिकवरीकोड)", compact_hindi))
-
 
 
 
@@ -68,7 +70,6 @@ def claim_remote_action_id(seen_actions, peer_id, action_id, now, ttl_seconds=60
     return True
 
 
-
 def claim_remote_action_id_for_key_epoch(seen_actions, peer_id, fingerprint, action_id, max_entries=4096):
     """Claim an action ID for the full lifetime of a mutually verified E2E key epoch."""
     fingerprint_pattern = r"(?:[A-F0-9]{4}-){7}[A-F0-9]{4}"
@@ -88,7 +89,6 @@ def claim_remote_action_id_for_key_epoch(seen_actions, peer_id, fingerprint, act
         return False
     seen_actions[key] = True
     return True
-
 
 def _number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
@@ -113,6 +113,10 @@ def validate_remote_action(action):
         "click_text": {"kind", "text"},
         "open_app": {"kind", "appName"},
         "open_file": {"kind", "path"},
+        "find_file": {"kind", "name"},
+        "copy_file": {"kind", "source", "destination"},
+        "move_file": {"kind", "source", "destination"},
+        "list_folder": {"kind", "folder"},
         "open_folder": {"kind", "path"},
         "home": {"kind"},
         "back": {"kind"},
@@ -128,6 +132,13 @@ def validate_remote_action(action):
         "akkps_inspect": {"kind"},
         "akkps_module": {"kind", "module"},
         "akkps_workflow": {"kind", "operation", "section", "button", "values", "field", "query", "option", "tool", "record_id"},
+        "browser_workspace": {"kind", "url"},
+        "browser_read": {"kind"},
+        "browser_extract": {"kind", "topics"},
+        "browser_fill": {"kind", "label", "value"},
+        "workspace_list": {"kind", "path"},
+        "workspace_read": {"kind", "path"},
+        "workspace_create": {"kind", "path", "content"},
     }
     if set(action) - allowed_fields[kind]:
         return None
@@ -156,6 +167,38 @@ def validate_remote_action(action):
         if any(ch in name for ch in ("\\", "/", ":", "\x00")) or ".." in name:
             return None
         clean["appName"] = name.strip()
+    elif kind == "find_file":
+        name = action.get("name")
+        if not isinstance(name, str) or not name.strip() or len(name) > 120 or _contains_secret_text(name):
+            return None
+        if any(ord(ch) < 32 for ch in name) or any(ch in name for ch in ("/", "\\", ":", "*", "?", '"', "<", ">", "|")):
+            return None
+        clean["name"] = name.strip()
+    elif kind in {"copy_file", "move_file"}:
+        def valid_scoped_path(value):
+            if not isinstance(value, str) or not value.strip() or len(value) > 260:
+                return False
+            normalized = value.strip().replace("\\", "/")
+            parts = normalized.split("/")
+            return (len(parts) >= 2 and parts[0].casefold() in {"documents", "downloads", "desktop"}
+                    and all(part and part not in {".", ".."} and ":" not in part
+                            and not any(ord(ch) < 32 for ch in part) for part in parts))
+        source, destination = action.get("source"), action.get("destination")
+        if not valid_scoped_path(source) or not valid_scoped_path(destination):
+            return None
+        if source == destination:
+            return None
+        def canonical_scoped_path(value):
+            normalized = value.strip().replace("\\", "/")
+            parts = normalized.split("/")
+            roots = {"documents": "Documents", "downloads": "Downloads", "desktop": "Desktop"}
+            return "/".join([roots[parts[0].casefold()]] + parts[1:])
+        clean.update(source=canonical_scoped_path(source), destination=canonical_scoped_path(destination))
+    elif kind == "list_folder":
+        folder = action.get("folder")
+        if folder not in {"Documents", "Downloads", "Desktop"}:
+            return None
+        clean["folder"] = folder
     elif kind in {"open_file", "open_folder"}:
         path = action.get("path")
         if not isinstance(path, str) or not path.strip() or len(path) > 260:
@@ -166,6 +209,72 @@ def validate_remote_action(action):
         if any(part in {".", ".."} for part in path.split("/")):
             return None
         clean["path"] = path
+    elif kind == "browser_read":
+        clean["kind"] = kind
+    elif kind == "browser_fill":
+        label, value = action.get("label"), action.get("value")
+        if (not isinstance(label, str) or not label.strip() or len(label.strip()) > 100 or
+                _contains_secret_text(label) or
+                re.search(r"(?i)(password|passcode|otp|code|secret|token|authorization|payment|card|cvv|pin|captcha|security|verification|bank|पासवर्ड|ओटीपी|कैप्चा|भुगतान|पिन|सत्यापन|गुप्त)", label)):
+            return None
+        if (not isinstance(value, str) or not value.strip() or len(value) > 2000 or
+                _contains_secret_text(value)):
+            return None
+        clean.update(label=label.strip(), value=value)
+    elif kind == "browser_extract":
+        topics = action.get("topics")
+        allowed_topics = {"price", "date", "contact", "links", "headings", "summary"}
+        if (not isinstance(topics, list) or not 1 <= len(topics) <= 5 or
+                any(not isinstance(topic, str) or topic not in allowed_topics for topic in topics) or
+                len(set(topics)) != len(topics)):
+            return None
+        clean["topics"] = list(topics)
+    elif kind in {"workspace_list", "workspace_read", "workspace_create"}:
+        path = action.get("path", "")
+        if not isinstance(path, str) or not path.strip() or len(path) > 260:
+            return None
+        normalized = path.strip().replace("\\", "/")
+        if normalized.startswith("/") or re.match(r"^[A-Za-z]:", normalized):
+            return None
+        parts = normalized.split("/")
+        if any(part in {"", ".", ".."} or ":" in part for part in parts):
+            return None
+        if parts[0].casefold() not in {"documents", "downloads", "desktop"}:
+            return None
+        clean["path"] = normalized
+        if kind == "workspace_create":
+            content = action.get("content")
+            if not isinstance(content, str) or len(content.encode("utf-8")) > 128_000 or _contains_secret_text(content):
+                return None
+            clean["content"] = content
+    elif kind == "browser_workspace":
+        url = action.get("url", "https://github.com")
+        if not isinstance(url, str) or len(url) > 1500:
+            return None
+        parsed = urllib.parse.urlsplit(url)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            return None
+        host = parsed.hostname.casefold()
+        if host == "localhost" or host.endswith((".local", ".internal")):
+            return None
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            address = None
+        if address is not None and not address.is_global:
+            return None
+        sensitive_query_keys = {
+            "token", "access_token", "refresh_token", "id_token", "api_key", "apikey",
+            "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
+            "authorization", "session", "sessionid", "signature", "sig"
+        }
+        if any(key.casefold() in sensitive_query_keys
+               for key, _value in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True) +
+               urllib.parse.parse_qsl(parsed.fragment, keep_blank_values=True)):
+            return None
+        if _contains_secret_text(parsed.query) or _contains_secret_text(parsed.fragment):
+            return None
+        clean["url"] = url
     elif kind == "key_press":
         chord = action.get("chord")
         if not isinstance(chord, str) or chord.lower() not in _ALLOWED_CHORDS:
@@ -386,6 +495,24 @@ def valid_phone_remote_action_result(payload, action_kind):
         and isinstance(payload.get("result"), str)
         and 1 <= len(payload["result"]) <= 14000
         and remote_action_result_kind_matches(payload, action_kind)
+    )
+
+
+def remote_workflow_result_matches(plan_state, peer_id, action_kind, result):
+    """Bind an authenticated phone result to its exact pending workflow step."""
+    if not isinstance(plan_state, dict) or plan_state.get("peer_id") != peer_id:
+        return False
+    actions = plan_state.get("actions")
+    index = plan_state.get("next_index")
+    if (not isinstance(actions, list) or type(index) is not int or
+            not 0 <= index < len(actions) or not isinstance(actions[index], dict)):
+        return False
+    expected_kind = actions[index].get("kind")
+    return (
+        isinstance(expected_kind, str)
+        and expected_kind == action_kind
+        and isinstance(result, dict)
+        and result.get("action_kind") == expected_kind
     )
 
 

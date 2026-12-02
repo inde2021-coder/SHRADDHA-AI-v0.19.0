@@ -1,5 +1,7 @@
 package `in`.shraddha.ai.operator.learning
 
+import java.util.concurrent.atomic.AtomicBoolean
+
 import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
 import `in`.shraddha.ai.operator.OperatorEvent
 import `in`.shraddha.ai.operator.OperatorTaskState
@@ -12,6 +14,9 @@ import `in`.shraddha.ai.future.LocalAuditTrail
 /** Re-resolves every semantic target on every screen; never replays stale coordinates. */
 class AdaptiveWorkflowRunner(private val context: android.content.Context, private val emit: (OperatorEvent) -> Unit) {
     @Volatile private var stopped = false
+    // Prevent double taps, voice/UI races and duplicate callers from running the
+    // same learned workflow concurrently against the same foreground app.
+    private val running = AtomicBoolean(false)
     private val audit = LocalAuditTrail(context.applicationContext)
     private val checkpoints = WorkflowCheckpointStore(context.applicationContext)
     @Volatile private var activePackage: String? = null
@@ -52,6 +57,10 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
         confirmed: Boolean = false,
         resume: Boolean = false
     ): Boolean {
+        if (!running.compareAndSet(false, true)) {
+            return fail("यह Workflow पहले से चल रहा है। Duplicate execution रोक दी गई है।")
+        }
+        try {
         stopped = false
         val steps = profile.workflows[workflowName] ?: return fail("इस ऐप प्रोफ़ाइल में '$workflowName' वर्कफ़्लो नहीं मिला।")
         if (steps.isEmpty() || steps.size > 100) return fail("वर्कफ़्लो खाली है या निर्धारित सीमा से बड़ा है।")
@@ -172,6 +181,11 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
                     }
             ))
             if (!inFlightSaved) return fail("इस चरण का encrypted recovery checkpoint save नहीं हुआ; सुरक्षा के लिए action execute नहीं किया गया।")
+            if (stopped) {
+                checkpoints.save(WorkflowCheckpoint(profile.packageName, workflowName, stepsHash, index, steps.size, "PAUSED"))
+                emit(OperatorEvent(OperatorTaskState.CANCELLED, "चरण शुरू होने से पहले रोक दिया गया; इसे सुरक्षित रूप से resume किया जा सकता है।", before))
+                return false
+            }
             audit.append("operator_step", "started", "${profile.packageName}:${step.action}")
             emit(OperatorEvent(OperatorTaskState.EXECUTING, "${index + 1}/${steps.size}: ${step.action}", before))
             val anchor = profile.anchors.firstOrNull { it.role.equals(step.targetRole, true) && (step.targetLabel.isBlank() || it.label.equals(step.targetLabel, true)) }
@@ -232,6 +246,21 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
             if (!checkpoints.save(WorkflowCheckpoint(profile.packageName, workflowName, stepsHash, next, steps.size, "READY"))) {
                 return fail("चरण UI पर सत्यापित हुआ, लेकिन अगला सुरक्षित checkpoint save नहीं हुआ। Workflow रोक दिया गया है।")
             }
+            // If Stop arrived while an external UI action was in flight, finish
+            // verifying that action, persist the next safe boundary, then pause.
+            // Never leave an uncertain action eligible for automatic replay.
+            if (stopped) {
+                checkpoints.save(WorkflowCheckpoint(profile.packageName, workflowName, stepsHash, next, steps.size, "PAUSED"))
+                emit(OperatorEvent(OperatorTaskState.CANCELLED, "वर्तमान चरण सत्यापित हुआ। Workflow अगले सुरक्षित चरण से रुका है।", after))
+                return false
+            }
+            if (step.action.equals("SELECT_FILE", true) && resolvedInput.isNotBlank()) {
+                `in`.shraddha.ai.operator.CommandFollowUpContextRuntime.remember(
+                    `in`.shraddha.ai.operator.CommandReferenceType.FILE,
+                    resolvedInput,
+                    resolvedInput
+                )
+            }
             audit.append("operator_step", "verified", "${profile.packageName}:${step.action}")
             emit(OperatorEvent(OperatorTaskState.VERIFYING, "चरण ${index + 1} पूरा; स्क्रीन दोबारा पढ़ी गई।", after))
         }
@@ -241,6 +270,11 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
         audit.append("operator_workflow", "completed", "${profile.packageName}:$workflowName")
         emit(OperatorEvent(OperatorTaskState.COMPLETED, "सीखे गए वर्कफ़्लो के सभी चरण पूरे और सत्यापित हुए।", ShraddhaAccessibilityService.captureVisibleScreen()))
         return true
+        } finally {
+            activePackage = null
+            activeWorkflow = null
+            running.set(false)
+        }
     }
     private fun recoveryFingerprint(snapshot: ScreenSnapshot): String {
         val canonical = buildString {

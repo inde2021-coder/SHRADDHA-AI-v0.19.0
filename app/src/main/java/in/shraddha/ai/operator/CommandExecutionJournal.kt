@@ -75,8 +75,56 @@ class CommandExecutionJournal(context: Context) {
         return if (persist(plan)) plan else null
     }
 
+    /**
+     * Creates a new plan only when no recent identical command is already recorded.
+     * Unlike createPlan (which intentionally returns the existing plan for recovery callers),
+     * this entry point is for fresh user submissions and must reject an accidental duplicate.
+     * A fully BLOCKED/SKIPPED plan is retryable because it never dispatched an external effect.
+     */
+    @Synchronized
+    fun createPlanIfNew(command: String, steps: List<CommandTaskStep>): CommandTaskPlan? {
+        if (command.isBlank() || command.length > MAX_COMMAND_CHARS) return null
+        val fingerprint = sha256(command.trim())
+        val now = System.currentTimeMillis()
+        val existing = loadAll().firstOrNull {
+            it.commandFingerprint == fingerprint && now - it.createdAt in 0..DEDUP_WINDOW_MS
+        }
+        if (existing != null && !existing.steps.all {
+                it.state in setOf(CommandStepState.BLOCKED, CommandStepState.SKIPPED)
+            }) return null
+        return createPlan(command, steps)
+    }
+
     @Synchronized
     fun get(planId: String): CommandTaskPlan? = loadAll().firstOrNull { it.id == planId }
+
+    /** Finds the unique plan tagged to a universal workflow for safe process-restart recovery. */
+    @Synchronized
+    fun findPlanIdByCapability(capability: String): String? {
+        if (!safeCapability(capability)) return null
+        val matches = loadAll().filter { plan -> plan.steps.any { it.capability == capability } }
+        return matches.singleOrNull()?.id
+    }
+
+    /** Reconciles one interrupted universal step only after the separate Operator journal verified it. */
+    @Synchronized
+    fun reconcileForCapability(
+        capability: String,
+        stepId: String,
+        verifiedState: CommandStepState,
+        evidenceCode: String
+    ): CommandTaskStep? {
+        if (!safeCapability(capability) || !safeIdentifier(stepId, 80)) return null
+        // Capabilities are reused by many historical plans. Resolve the exact interrupted
+        // step instead of requiring the capability to occur in only one plan ever.
+        val matchingPlans = loadAll().filter { plan ->
+            plan.steps.any { step ->
+                step.id == stepId && step.capability == capability && step.state == CommandStepState.UNCERTAIN
+            }
+        }
+        val planId = matchingPlans.singleOrNull()?.id ?: return null
+        return reconcile(planId, stepId, verifiedState, evidenceCode)
+    }
 
     @Synchronized
     fun hasUnresolvedSideEffects(): Boolean = loadAll().any { plan ->
@@ -235,9 +283,12 @@ class CommandExecutionJournal(context: Context) {
     }
 
     private fun validStep(step: CommandTaskStep): Boolean =
-        safeIdentifier(step.id, 80) && safeIdentifier(step.capability, 60) &&
+        safeIdentifier(step.id, 80) && safeCapability(step.capability) &&
             safeIdentifier(step.action, 60) &&
             step.attempt in 0..3 && step.resultCode.length <= 80
+
+    private fun safeCapability(value: String): Boolean =
+        value.matches(Regex("^u_visible_[a-f0-9]{32}$")) || safeIdentifier(value, 60)
 
     private fun safeIdentifier(value: String, maxLength: Int): Boolean =
         value.length in 1..maxLength &&

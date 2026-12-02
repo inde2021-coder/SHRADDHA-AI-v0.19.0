@@ -32,6 +32,20 @@ class UnifiedCommandIntentRouterTest {
         assertFalse(noAction.needsClarification)
     }
 
+    @Test fun routesGmailAndOutlookAsEmailServices() {
+        assertEquals(
+            UnifiedCommandDomain.EMAIL,
+            UnifiedCommandIntentRouter.classify("Gmail से Alex को report भेजो").domain
+        )
+        assertEquals(
+            UnifiedCommandDomain.EMAIL,
+            UnifiedCommandIntentRouter.classify("Outlook email send करो").domain
+        )
+        assertTrue(
+            UnifiedCommandIntentRouter.hasConflictingDestinations("WhatsApp और Gmail दोनों पर भेजो")
+        )
+    }
+
     @Test fun explicitAppDomainWinsOverGenericPhoneChannel() {
         val result = UnifiedCommandIntentRouter.classify("call on WhatsApp")
         assertEquals(UnifiedCommandDomain.WHATSAPP, result.domain)
@@ -67,6 +81,13 @@ class UnifiedCommandIntentRouterTest {
 
         val share = UnifiedCommandIntentRouter.classify("share this file on PC")
         assertTrue(share.requiresHighImpactApproval)
+
+        val like = UnifiedCommandIntentRouter.classify("like this Instagram post")
+        assertTrue(like.requiresHighImpactApproval)
+        val comment = UnifiedCommandIntentRouter.classify("comment on this Instagram post")
+        assertTrue(comment.requiresHighImpactApproval)
+        val follow = UnifiedCommandIntentRouter.classify("follow this Instagram account")
+        assertTrue(follow.requiresHighImpactApproval)
     }
 
     @Test fun emptyAndOversizedCommandsRemainUnknown() {
@@ -75,5 +96,13 @@ class UnifiedCommandIntentRouterTest {
             UnifiedCommandAction.UNKNOWN,
             UnifiedCommandIntentRouter.classify("x".repeat(4001)).action
         )
+    }
+
+    @Test fun conflictingNamedDestinationsAreDetectedBeforePlanning() {
+        assertTrue(UnifiedCommandIntentRouter.hasConflictingDestinations("WhatsApp पर भेजो और Email भी भेजो"))
+        assertTrue(UnifiedCommandIntentRouter.hasConflictingDestinations("Send this to Instagram and Telegram"))
+        assertFalse(UnifiedCommandIntentRouter.hasConflictingDestinations("Send email from my Windows PC"))
+        assertFalse(UnifiedCommandIntentRouter.hasConflictingDestinations("WhatsApp पर संदेश भेजो"))
+        assertFalse(UnifiedCommandIntentRouter.hasConflictingDestinations("open WhatsApp"))
     }
 }

@@ -21,6 +21,24 @@ class CommandFollowUpContextTest {
         )
     }
 
+    @Test fun sameFileFollowUpResolvesOnlyTheRecentlyVerifiedFileReference() {
+        var now = 40_000L
+        val context = CommandFollowUpContext(nowMillis = { now })
+        assertEquals(
+            CommandReferenceResolution.MissingOrExpired,
+            context.resolve("उसी फाइल को अपलोड करो", CommandReferenceType.FILE)
+        )
+        assertTrue(context.rememberExplicitSelection(CommandReferenceType.FILE, "invoice.pdf", "invoice.pdf"))
+        val result = context.resolve("उसी फाइल को अपलोड करो", CommandReferenceType.FILE)
+        assertTrue(result is CommandReferenceResolution.Resolved)
+        assertEquals("invoice.pdf", (result as CommandReferenceResolution.Resolved).reference.displayLabel)
+        now += 5 * 60 * 1000L + 1
+        assertEquals(
+            CommandReferenceResolution.MissingOrExpired,
+            context.resolve("उसी फाइल को अपलोड करो", CommandReferenceType.FILE)
+        )
+    }
+
     @Test fun ordinaryCommandsDoNotReusePreviousReference() {
         val context = CommandFollowUpContext(nowMillis = { 20_000L })
         context.rememberExplicitSelection(CommandReferenceType.FILE, "file-1", "invoice.pdf")

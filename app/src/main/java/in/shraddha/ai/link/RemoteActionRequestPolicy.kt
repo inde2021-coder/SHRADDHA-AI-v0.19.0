@@ -2,6 +2,9 @@ package `in`.shraddha.ai.link
 
 import java.text.Normalizer
 import java.util.Locale
+import java.net.URI
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 
 /**
  * Strict Android-side allowlist for actions received from a paired Windows device.
@@ -15,6 +18,13 @@ object RemoteActionRequestPolicy {
         "type" to setOf("kind", "text"),
         "click_text" to setOf("kind", "text"),
         "open_app" to setOf("kind", "appName"),
+        "browser_workspace" to setOf("kind", "url"),
+        "browser_read" to setOf("kind"),
+        "browser_extract" to setOf("kind", "topics"),
+        "browser_fill" to setOf("kind", "label", "value"),
+        "workspace_list" to setOf("kind", "path"),
+        "workspace_read" to setOf("kind", "path"),
+        "workspace_create" to setOf("kind", "path", "content"),
         "home" to setOf("kind"),
         "back" to setOf("kind"),
         "scroll" to setOf("kind"),
@@ -38,6 +48,56 @@ object RemoteActionRequestPolicy {
             "swipe" -> listOf("x1", "y1", "x2", "y2").all { normalized(action[it]) }
             "type" -> safeText(action["text"], 2000, rejectSensitive = true)
             "click_text" -> safeText(action["text"], 120, rejectSensitive = false)
+            "workspace_list", "workspace_read" -> {
+                val path = action["path"] as? String ?: return false
+                path.length <= 260 && path.matches(Regex("(?:Documents|Downloads|Desktop)(?:/[A-Za-z0-9 _.-]+)*")) &&
+                    path.split("/").none { it == "." || it == ".." }
+            }
+            "workspace_create" -> {
+                val path = action["path"] as? String ?: return false
+                val content = action["content"] as? String ?: return false
+                path.length <= 260 && path.matches(Regex("(?:Documents|Downloads|Desktop)/[A-Za-z0-9 _.-]+(?:/[A-Za-z0-9 _.-]+)*")) &&
+                    path.split("/").none { it == "." || it == ".." } && content.isNotBlank() &&
+                    content.toByteArray(Charsets.UTF_8).size <= 128_000
+            }
+            "browser_read" -> true
+            "browser_extract" -> {
+                val topics = action["topics"] as? List<*> ?: return false
+                val allowed = setOf("price", "date", "contact", "links", "headings", "summary")
+                topics.size in 1..5 && topics.all { it is String && it in allowed } &&
+                    topics.toSet().size == topics.size
+            }
+            "browser_fill" -> {
+                val label = action["label"] as? String ?: return false
+                val value = action["value"] as? String ?: return false
+                safeText(label, 100, rejectSensitive = true) &&
+                    safeText(value, 2000, rejectSensitive = true)
+            }
+            "browser_workspace" -> {
+                val raw = action["url"] as? String ?: return false
+                if (raw.length !in 1..1500 || raw.any { it.isWhitespace() }) return false
+                val uri = runCatching { URI(raw) }.getOrNull() ?: return false
+                val host = uri.host?.lowercase(Locale.ROOT) ?: return false
+                if (!uri.scheme.equals("https", true) || uri.userInfo != null ||
+                    uri.port !in listOf(-1, 443) || host == "localhost" ||
+                    host.endsWith(".local") || host.endsWith(".internal") ||
+                    host.matches(Regex("\\d{1,3}(?:\\.\\d{1,3}){3}")) || host.contains(":")) return false
+                val sensitiveKeys = setOf(
+                    "token", "access_token", "refresh_token", "id_token", "api_key", "apikey",
+                    "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
+                    "authorization", "session", "sessionid", "signature", "sig"
+                )
+                val queryKeys = (uri.rawQuery.orEmpty() + "&" + uri.rawFragment.orEmpty())
+                    .split("&").filter { it.isNotBlank() }
+                    .map { part ->
+                        runCatching {
+                            URLDecoder.decode(part.substringBefore("="), StandardCharsets.UTF_8.name())
+                                .lowercase(Locale.ROOT)
+                        }.getOrDefault("")
+                    }
+                queryKeys.none { it in sensitiveKeys } &&
+                    !containsSensitiveText(uri.toString())
+            }
             "open_app" -> {
                 val name = action["appName"] as? String
                 name != null && name.isNotBlank() && name.length <= 80 &&

@@ -1,0 +1,285 @@
+"""General-purpose visible browser workspace for ordinary HTTPS websites."""
+import tkinter as tk
+from tkinter import ttk, messagebox
+from pathlib import Path
+import re
+
+try:
+    from .web_page_reader import inspect_page, validate_page_url, resolve_public_ipv4
+except ImportError:
+    from web_page_reader import inspect_page, validate_page_url, resolve_public_ipv4
+
+_SENSITIVE = re.compile(
+    r"(?i)\b(password|otp|captcha|payment|checkout|delete|remove|publish|post|deploy|merge|transfer|"
+    r"send|submit|purchase|buy|approve|reject|confirm|share|forward|follow|unfollow|comment|like|"
+    r"invite|revoke|archive|refund|cancel|subscribe|unsubscribe|order|save|create|add|edit|update|"
+    r"login|log in|sign in|place order|continue|next|ok|yes|done|finish|apply|complete|activate|enable|disable)\b|पासवर्ड|ओटीपी|कैप्चा|भुगतान|हटाएं|हटाओ|डिलीट|प्रकाशित|"
+    r"डिप्लॉय|मर्ज|भेजो|भेजें|सबमिट|खरीद|अनुमति दें|स्वीकार|अस्वीकार|पुष्टि|शेयर|साझा|फॉलो|"
+    r"अनफॉलो|कमेंट|टिप्पणी|लाइक|बनाएं|जोड़ें|संपादित|अपडेट|जारी रखें|अगला|ठीक है|हाँ|पूरा करें|लागू करें|सक्रिय|बंद करें"
+)
+
+
+def is_safe_click_label(label):
+    """Generic browser clicks are navigation-only; mutations/auth actions are blocked."""
+    return isinstance(label, str) and 0 < len(label.strip()) <= 120 and not _SENSITIVE.search(label)
+
+
+class GeneralBrowserWindow:
+    def __init__(self, parent, initial_url="https://github.com"):
+        self.initial_url = initial_url
+        self.window = tk.Toplevel(parent)
+        self.window.title("Shraddha AI • Website Workspace")
+        self.window.geometry("920x700")
+        self.window.minsize(680, 480)
+        self.context = None
+        self.page = None
+        self.last_error = ""
+        self._pinned_host = None
+        self._pinned_port = None
+        self._pinned_ip = None
+        self._build()
+        self.window.protocol("WM_DELETE_WINDOW", self.close)
+        if not self.open_page(show_errors=False):
+            error = self.last_error or "The browser did not confirm navigation."
+            self.close()
+            raise RuntimeError(error)
+
+    def _build(self):
+        root = ttk.Frame(self.window, padding=12)
+        root.pack(fill="both", expand=True)
+        ttk.Label(root, text="WEBSITE WORKSPACE", font=("Segoe UI", 14, "bold")).pack(anchor="w")
+        ttk.Label(root, text="GitHub • Vercel • dashboards • other HTTPS websites").pack(anchor="w", pady=(2, 8))
+        row = ttk.Frame(root)
+        row.pack(fill="x")
+        self.url = tk.StringVar(value=self.initial_url)
+        ttk.Entry(row, textvariable=self.url).pack(side="left", fill="x", expand=True)
+        ttk.Button(row, text="Open website", command=self.open_page).pack(side="left", padx=(6, 0))
+        controls = ttk.Frame(root)
+        controls.pack(fill="x", pady=8)
+        ttk.Button(controls, text="Read current page", command=self.inspect).pack(side="left")
+        ttk.Button(controls, text="Click exact button/link", command=self.click_target).pack(side="left", padx=6)
+        ttk.Button(controls, text="Fill exact text field", command=self.fill_target).pack(side="left")
+        ttk.Button(controls, text="Close browser", command=self.close_browser).pack(side="left", padx=6)
+        ttk.Label(root, text="Sign in manually in the browser. Shraddha AI does not read passwords, OTPs, cookies or form values.").pack(anchor="w", pady=(0, 6))
+        self.output = tk.Text(root, wrap="word", height=28)
+        self.output.pack(fill="both", expand=True)
+        self.output.insert("end", "Open a public HTTPS website. Page reading is read-only. Every click requires confirmation.\n")
+        self.output.configure(state="disabled")
+
+    def _show(self, value):
+        self.output.configure(state="normal")
+        self.output.delete("1.0", "end")
+        self.output.insert("end", str(value)[:18000])
+        self.output.configure(state="disabled")
+
+    def _guard_request(self, route, request):
+        try:
+            parsed = validate_page_url(request.url, resolve_host=False)
+            # Only the origin pinned when this browser context was created is
+            # allowed. Cross-origin redirects/resources are blocked rather than
+            # performing fresh DNS lookups that could be rebound.
+            if (parsed.hostname.casefold() != self._pinned_host or
+                    (parsed.port or 443) != self._pinned_port):
+                raise ValueError("Cross-origin browser requests are blocked.")
+        except Exception:
+            route.abort()
+            return
+        route.continue_()
+
+    def open_page(self, show_errors=True):
+        try:
+            target = self.url.get().strip()
+            parsed_target = validate_page_url(target, resolve_host=False)
+            pinned_host = parsed_target.hostname.casefold()
+            pinned_port = parsed_target.port or 443
+            pinned_ip = resolve_public_ipv4(pinned_host, pinned_port)
+            from playwright.sync_api import sync_playwright
+            if not hasattr(self, "_playwright"):
+                self._playwright = sync_playwright().start()
+            if (self.context is not None and
+                    (self._pinned_host != pinned_host or self._pinned_port != pinned_port or
+                     self._pinned_ip != pinned_ip)):
+                self.close_browser()
+            if self.context is None:
+                profile = Path.home() / "AppData" / "Local" / "ShraddhaAI" / "GeneralBrowserProfile"
+                profile.mkdir(parents=True, exist_ok=True)
+                self.context = self._playwright.chromium.launch_persistent_context(
+                    user_data_dir=str(profile), channel="msedge", headless=False,
+                    # Routing and DNS pinning are security boundaries: prevent
+                    # service workers and system proxies from bypassing them.
+                    service_workers="block",
+                    args=[
+                        "--disable-features=msEdgeSidebarV2",
+                        "--no-proxy-server",
+                        f"--host-resolver-rules=MAP {pinned_host} {pinned_ip}, EXCLUDE localhost"
+                    ]
+                )
+                self._pinned_host, self._pinned_port, self._pinned_ip = pinned_host, pinned_port, pinned_ip
+                # Pin Chromium's DNS result and allow only this exact origin.
+                self.context.route("**/*", self._guard_request)
+                self.page = self.context.pages[0] if self.context.pages else self.context.new_page()
+            self.page.goto(target, wait_until="domcontentloaded", timeout=45000)
+            validate_page_url(self.page.url, resolve_host=False)
+            self.last_error = ""
+            self._show("Opened: " + self.page.url + "\nSign in manually if needed, then choose Read current page.")
+            return True
+        except Exception as exc:
+            self.last_error = str(exc)[:500]
+            if show_errors:
+                messagebox.showerror("Website could not be opened", self.last_error, parent=self.window)
+            return False
+
+    def inspect(self):
+        try:
+            if self.page is None:
+                raise RuntimeError("Open a website first.")
+            data = inspect_page(self.page)
+            lines = [data["title"], data["url"], "", "HEADINGS"]
+            lines.extend("• " + item for item in data["headings"])
+            lines.extend(["", "VISIBLE PAGE TEXT", data["text"], "", "SAFE LINKS"])
+            lines.extend(f'• {item["text"]} — {item["url"]}' for item in data["links"])
+            lines.extend(["", "VISIBLE CONTROLS"])
+            lines.extend(f'• {item["type"]}: {item["label"]}' for item in data["controls"])
+            lines.extend(["", data["notice"]])
+            self._show("\n".join(lines))
+        except Exception as exc:
+            messagebox.showerror("Page reading failed", str(exc)[:500], parent=self.window)
+
+    def read_current_page(self):
+        if self.page is None:
+            return "No active browser page. Open a website first."
+        data = inspect_page(self.page)
+        summary = {
+            "title": data["title"],
+            "url": data["url"],
+            "headings": data["headings"],
+            "visible_text": data["text"],
+            "links": data["links"],
+            "controls": data["controls"],
+            "notice": data["notice"],
+        }
+        self._show("\n".join([
+            summary["title"], summary["url"], "", "HEADINGS",
+            *["• " + item for item in summary["headings"]],
+            "", "VISIBLE PAGE TEXT", summary["visible_text"],
+            "", "SAFE LINKS",
+            *[f'{item["text"]} — {item["url"]}' for item in summary["links"]],
+            "", summary["notice"]
+        ]))
+        import json
+        return json.dumps(summary, ensure_ascii=False)[:12000]
+
+    def click_target(self):
+        try:
+            if self.page is None:
+                raise RuntimeError("Open a website first.")
+            from tkinter import simpledialog
+            label = simpledialog.askstring("Exact visible control", "Enter the exact button or link text:", parent=self.window)
+            if not label:
+                return
+            if not is_safe_click_label(label):
+                raise ValueError("Sensitive or high-impact control labels are blocked in this generic click flow.")
+            matches = self.page.get_by_role("button", name=label, exact=True)
+            count = matches.count()
+            role = "button"
+            if count == 0:
+                matches = self.page.get_by_role("link", name=label, exact=True)
+                count = matches.count()
+                role = "link"
+            if count != 1:
+                raise RuntimeError("The exact label must match exactly one visible button or link.")
+            if not messagebox.askyesno("Confirm website action", f'Click this exact {role}?\n\n{label}\n\nReview the page before confirming.', parent=self.window):
+                return
+            matches.click(timeout=10000)
+            self._show(f"Clicked {role}: {label}\nRe-read the page to verify the result. No success is assumed.")
+        except Exception as exc:
+            messagebox.showerror("Website action blocked/failed", str(exc)[:500], parent=self.window)
+
+    def fill_target(self):
+        """Collect a user-selected label/value locally, then require a separate confirmation."""
+        try:
+            if self.page is None:
+                raise RuntimeError("Open a website first.")
+            from tkinter import simpledialog
+            label = simpledialog.askstring(
+                "Fill exact text field",
+                "Enter the exact accessible field label (not a password/OTP field):",
+                parent=self.window
+            )
+            if label is None:
+                return
+            value = simpledialog.askstring(
+                "Fill exact text field",
+                "Enter the exact text to place in that field:",
+                parent=self.window
+            )
+            if value is None:
+                return
+            result = self.fill_exact_text_field(label, value)
+            self._show(result + "\\nReview the website. No form was submitted.")
+        except Exception as exc:
+            messagebox.showerror("Field entry blocked/failed", str(exc)[:500], parent=self.window)
+
+    def fill_exact_text_field(self, label, value):
+        """Fill one exact visible, non-sensitive text field; never submit the form."""
+        if self.page is None:
+            raise RuntimeError("Open a website first.")
+        sensitive_field_label = re.compile(
+            r"(?i)\b(password|passcode|otp|code|secret|token|authorization|payment|card|cvv|pin|captcha|bank|security|verification)\b|पासवर्ड|ओटीपी|कैप्चा|भुगतान|पिन|सत्यापन|गुप्त"
+        )
+        if (not isinstance(label, str) or not is_safe_click_label(label) or
+                sensitive_field_label.search(label)):
+            raise ValueError("Sensitive or high-impact field labels are blocked.")
+        if not isinstance(value, str) or not value.strip() or len(value) > 2000:
+            raise ValueError("Field text must contain 1-2000 characters.")
+        try:
+            from .web_page_reader import _SECRET, _TOKEN
+        except ImportError:
+            from web_page_reader import _SECRET, _TOKEN
+        if _SECRET.search(value) or _TOKEN.search(value):
+            raise ValueError("Credential-like text cannot be entered through the browser workspace.")
+        matches = self.page.get_by_label(label, exact=True)
+        count = matches.count()
+        if count != 1:
+            raise RuntimeError("The exact accessible label must match exactly one field.")
+        field = matches.first
+        if not field.is_visible() or not field.is_enabled():
+            raise RuntimeError("The requested field is hidden or disabled.")
+        metadata = field.evaluate("""el => ({
+          tag: el.tagName.toLowerCase(),
+          type: (el.getAttribute('type') || 'text').toLowerCase(),
+          readOnly: !!el.readOnly,
+          disabled: !!el.disabled
+        })""")
+        if (metadata["tag"] not in {"input", "textarea"} or
+                metadata["type"] not in {"text", "search", "email", "url"} or
+                metadata["readOnly"] or metadata["disabled"]):
+            raise RuntimeError("Only visible editable text/search/email/url fields and textareas are supported.")
+        if not messagebox.askyesno(
+            "Confirm field entry",
+            f"Fill this exact field?\n\n{label}\n\n{value[:500]}\n\nThe form will NOT be submitted.",
+            parent=getattr(self, "window", None)
+        ):
+            raise RuntimeError("Field entry cancelled by the PC user; no value was entered.")
+        field.fill(value, timeout=10000)
+        observed_value = field.input_value(timeout=10000)
+        if observed_value != value:
+            raise RuntimeError("Field value could not be read back exactly; entry is unverified and the form was not submitted.")
+        self._show(f"Verified exact text in field: {label}\nThe form was not submitted. Review it and submit manually if intended.")
+        return f"Verified field '{label}' by exact read-back. Form submission was not performed."
+
+    def close_browser(self):
+        if self.context is not None:
+            self.context.close()
+            self.context = None
+            self.page = None
+        self._pinned_host = self._pinned_port = self._pinned_ip = None
+        self._show("Browser session closed.")
+
+    def close(self):
+        try:
+            self.close_browser()
+            if hasattr(self, "_playwright"):
+                self._playwright.stop()
+        finally:
+            self.window.destroy()

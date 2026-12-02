@@ -121,4 +121,29 @@ class OperatorSafetyPolicyTest {
         }
     }
 
+
+    @Test fun blocksUniversalSecretLabelsAddedByCommandJournal() {
+        listOf("API key", "Access token", "Bearer token", "Refresh token", "Client secret", "Private key", "Seed phrase", "MFA", "Bank account", "Payment account", "Card number", "Wallet", "खाता संख्या", "यूपीआई", "बैंक", "वॉलेट", "गुप्त कोड").forEach { label ->
+            assertEquals(label, OperatorSafetyPolicy.Risk.BLOCK,
+                OperatorSafetyPolicy.assess("TYPE", label, "example-value").risk)
+        }
+    }
+    @Test fun blocksGenericCodeFieldLabelsEvenWithoutAValue() {
+        assertEquals(OperatorSafetyPolicy.Risk.BLOCK, OperatorSafetyPolicy.assess("TYPE", "Code", "").risk)
+        assertEquals(OperatorSafetyPolicy.Risk.BLOCK, OperatorSafetyPolicy.assess("TYPE", "Verification Code", "").risk)
+    }
+    @Test fun rejectsMultipleRecipientsAcrossEnglishHindiAndMarathi() {
+        listOf("Rahul and Sita", "Rahul, Sita", "सर्वांना", "राम और सीता", "सर्वांना टीम").forEach { recipient ->
+            assertEquals(recipient, OperatorSafetyPolicy.Risk.CONFIRM,
+                OperatorSafetyPolicy.assess("CLICK_TEXT", "Send", "", "Hello",
+                    explicitlyAuthorizedByUser = true, requiredContextText = recipient).risk)
+        }
+    }
+    @Test fun keepsLikeAndMarathiShareActionsBehindConfirmation() {
+        listOf("like", "लाइक", "पाठवा", "पुष्टी करा", "भरणा", "खरेदी", "सामायिक करा").forEach { action ->
+            assertEquals(action, OperatorSafetyPolicy.Risk.CONFIRM,
+                OperatorSafetyPolicy.assess("CLICK_TEXT", action, "", "Done").risk)
+        }
+    }
+
 }

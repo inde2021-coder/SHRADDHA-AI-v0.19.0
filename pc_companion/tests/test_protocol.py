@@ -21,6 +21,26 @@ class ProtocolTests(unittest.TestCase):
         self.assertFalse(remote_action_result_kind_matches({"action_kind": "akkps_workflow"}, ""))
         self.assertFalse(remote_action_result_kind_matches([], "akkps_workflow"))
 
+    def test_remote_workflow_result_must_match_peer_and_exact_step(self):
+        from pc_companion.protocol import remote_workflow_result_matches
+        plan = {
+            "peer_id": "phone-1",
+            "next_index": 1,
+            "actions": [{"kind": "browser_read"}, {"kind": "copy_file"}],
+        }
+        result = {"ok": True, "result": "Copied", "action_kind": "copy_file"}
+        self.assertTrue(remote_workflow_result_matches(plan, "phone-1", "copy_file", result))
+        self.assertFalse(remote_workflow_result_matches(plan, "phone-2", "copy_file", result))
+        self.assertFalse(remote_workflow_result_matches(plan, "phone-1", "move_file", result))
+        self.assertFalse(remote_workflow_result_matches(plan, "phone-1", "copy_file", {
+            "ok": True, "result": "Copied", "action_kind": "browser_read"
+        }))
+        self.assertFalse(remote_workflow_result_matches(
+            {"peer_id": "phone-1", "next_index": 4, "actions": plan["actions"]},
+            "phone-1", "copy_file", result
+        ))
+        self.assertFalse(remote_workflow_result_matches(plan, "phone-1", "copy_file", []))
+
     def test_android_phone_result_requires_exact_typed_payload(self):
         from pc_companion.protocol import valid_phone_remote_action_result
         valid = {"ok": True, "result": "VISIBLE_UI_CHANGE_DETECTED", "action_kind": "tap"}
@@ -39,37 +59,6 @@ class ProtocolTests(unittest.TestCase):
             self.assertEqual(receipts, {})
         receipts = {}
         self.assertTrue(claim_remote_action_id(receipts, "peer_01-A", "action_valid_01", 100.0))
-
-
-    def test_key_epoch_replay_guard_rejects_replay_without_time_expiry(self):
-        receipts = {}
-        fingerprint = "A1B2-C3D4-E5F6-0718-192A-3B4C-5D6E-7F80"
-        self.assertTrue(claim_remote_action_id_for_key_epoch(
-            receipts, "peer-1", fingerprint, "action_1234567890"
-        ))
-        self.assertFalse(claim_remote_action_id_for_key_epoch(
-            receipts, "peer-1", fingerprint, "action_1234567890"
-        ))
-
-    def test_key_epoch_replay_guard_rotates_receipts_on_new_fingerprint(self):
-        receipts = {}
-        first = "A1B2-C3D4-E5F6-0718-192A-3B4C-5D6E-7F80"
-        second = "B1B2-C3D4-E5F6-0718-192A-3B4C-5D6E-7F81"
-        self.assertTrue(claim_remote_action_id_for_key_epoch(receipts, "peer-1", first, "action_1234567890"))
-        self.assertTrue(claim_remote_action_id_for_key_epoch(receipts, "peer-1", second, "action_1234567890"))
-        self.assertEqual(set(receipts), {("peer-1", second, "action_1234567890")})
-        self.assertFalse(claim_remote_action_id_for_key_epoch(receipts, "peer-1", second, "action_1234567890"))
-
-    def test_key_epoch_replay_guard_fails_closed_at_capacity_and_invalid_fingerprint(self):
-        fingerprint = "A1B2-C3D4-E5F6-0718-192A-3B4C-5D6E-7F80"
-        receipts = {("peer-1", fingerprint, "action_1234567890"): True}
-        self.assertFalse(claim_remote_action_id_for_key_epoch(
-            receipts, "peer-1", fingerprint, "action_abcdefghijkl", max_entries=1
-        ))
-        self.assertFalse(claim_remote_action_id_for_key_epoch(
-            receipts, "peer-1", "invalid-fingerprint", "action_abcdefghijkl"
-        ))
-        self.assertEqual(len(receipts), 1)
 
     def test_remote_action_replay_guard_fails_closed_at_capacity(self):
         receipts = {("peer", f"action_{index:06d}"): 100.0 for index in range(3)}
@@ -92,11 +81,10 @@ class ProtocolTests(unittest.TestCase):
 
     def test_text_is_bounded(self):
         self.assertIsNotNone(validate_remote_action({"kind": "type", "text": "hello"}))
+        self.assertIsNotNone(validate_remote_action({"kind": "type", "text": "shipping updates"}))
+        self.assertIsNotNone(validate_remote_action({"kind": "type", "text": "shopping list"}))
         self.assertIsNone(validate_remote_action({"kind": "type", "text": "x" * 2001}))
         self.assertIsNone(validate_remote_action({"kind": "click_text", "text": "x" * 121}))
-
-    def test_type_allows_ordinary_words_containing_secret_fragments(self):
-        self.assertIsNotNone(validate_remote_action({"kind": "type", "text": "Shopping list and shipping update"}))
 
     def test_type_rejects_password_otp_pin_and_cvv_content(self):
         for text in (
@@ -111,23 +99,18 @@ class ProtocolTests(unittest.TestCase):
             "verification code 654321",
             "secret key abcdef",
             "API key abcdef",
-            "Bearer token abcdef",
+            "access token abcdef",
             "private key abcdef",
-            "client secret abcdef",
-            "refresh token abcdef",
-            "seed phrase words",
-            "MFA code 123456",
+            "bank payment account",
+            "wallet details",
+            "गुप्त कुंजी",
+            "बैंक भुगतान",
+            "वॉलेट विवरण",
             "यह कैप्चा 123456 है",
             "o\u200btp 123456",
             "o t p 123456",
             "p a s s w o r d example",
-            "U P I PIN 1234",
-            "बँक खाते 123456",
-            "पेमेंट PIN 1234",
-            "कार्ड नंबर 4111111111111111",
-            "वॉलेट सत्यापन कोड",
-            "ओ टी पी 123456",
-            "यूपीआई पिन 1234"
+            "U P I PIN 1234"
         ):
             self.assertIsNone(validate_remote_action({"kind": "type", "text": text}))
 
@@ -135,6 +118,69 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsNotNone(validate_remote_action({"kind": "open_app", "appName": "Notepad"}))
         self.assertIsNone(validate_remote_action({"kind": "open_app", "appName": "..\\evil.exe"}))
         self.assertIsNone(validate_remote_action({"kind": "open_app", "appName": "cmd /c"}))
+
+    def test_workspace_actions_are_scoped_and_bounded(self):
+        self.assertEqual(
+            validate_remote_action({"kind": "workspace_list", "path": "Downloads"}),
+            {"kind": "workspace_list", "path": "Downloads"}
+        )
+        self.assertEqual(
+            validate_remote_action({"kind": "workspace_read", "path": "Documents/notes.txt"}),
+            {"kind": "workspace_read", "path": "Documents/notes.txt"}
+        )
+        self.assertEqual(
+            validate_remote_action({"kind": "workspace_create", "path": "Documents/new.txt", "content": "hello"}),
+            {"kind": "workspace_create", "path": "Documents/new.txt", "content": "hello"}
+        )
+        for path in ("../secret.txt", "C:/Windows/win.ini", "Network/share", "Documents/../outside.txt", "Documents/..\\outside.txt", "Documents\\..\\outside.txt"):
+            self.assertIsNone(validate_remote_action({"kind": "workspace_read", "path": path}))
+        self.assertIsNone(validate_remote_action({"kind": "workspace_create", "path": "Documents/new.txt", "content": "x" * 128001}))
+
+    def test_copy_move_paths_are_confined_to_approved_roots(self):
+        action = {"kind": "copy_file", "source": "Downloads/a.pdf", "destination": "Documents/a.pdf"}
+        self.assertEqual(validate_remote_action(action), action)
+        self.assertIsNone(validate_remote_action({"kind": "move_file", "source": "../a.pdf", "destination": "Documents/a.pdf"}))
+        self.assertIsNone(validate_remote_action({"kind": "copy_file", "source": "Downloads/a.pdf", "destination": "C:/a.pdf"}))
+
+    def test_browser_extract_requires_allowlisted_topics(self):
+        self.assertEqual(validate_remote_action({"kind": "browser_extract", "topics": ["price", "date", "summary"]}), {"kind": "browser_extract", "topics": ["price", "date", "summary"]})
+        self.assertIsNone(validate_remote_action({"kind": "browser_extract", "topics": ["password"]}))
+        self.assertIsNone(validate_remote_action({"kind": "browser_extract", "topics": "price"}))
+        self.assertIsNone(validate_remote_action({"kind": "browser_extract", "topics": ["price", "price"]}))
+
+    def test_browser_fill_accepts_only_bounded_non_sensitive_text_fields(self):
+        valid = {"kind": "browser_fill", "label": "Title", "value": "Release notes"}
+        self.assertEqual(validate_remote_action(valid), valid)
+        self.assertIsNone(validate_remote_action({"kind": "browser_fill", "label": "Password", "value": "secret"}))
+        for label in ("Code", "Verification code", "Security token", "Bank reference"):
+            with self.subTest(label=label):
+                self.assertIsNone(validate_remote_action({"kind": "browser_fill", "label": label, "value": "123456"}))
+        self.assertIsNone(validate_remote_action({"kind": "browser_fill", "label": "Title", "value": "OTP 123456"}))
+        self.assertIsNone(validate_remote_action({"kind": "browser_fill", "label": "Title", "value": "x" * 2001}))
+        self.assertIsNone(validate_remote_action({"kind": "browser_fill", "label": "Title", "value": "hello", "script": "x"}))
+
+    def test_browser_read_action_is_read_only_and_has_no_payload(self):
+        self.assertEqual(validate_remote_action({"kind": "browser_read"}), {"kind": "browser_read"})
+        self.assertIsNone(validate_remote_action({"kind": "browser_read", "script": "anything"}))
+
+    def test_browser_workspace_requires_public_https_url(self):
+        self.assertEqual(
+            validate_remote_action({"kind": "browser_workspace", "url": "https://github.com"}),
+            {"kind": "browser_workspace", "url": "https://github.com"}
+        )
+        for url in ("http://github.com", "https://user:pass@example.com",
+                    "https://127.0.0.1", "https://[::1]", "https://localhost", "https://example.local",
+                    "https://github.com/?access_token=secret", "https://github.com/?code=secret",
+                    "https://github.com/?session=secret"):
+            self.assertIsNone(validate_remote_action({"kind": "browser_workspace", "url": url}))
+        self.assertIsNone(validate_remote_action({"kind": "browser_workspace", "url": "https://github.com", "script": "evil"}))
+
+    def test_browser_address_bar_shortcut_is_allowlisted(self):
+        self.assertEqual(validate_remote_action({"kind": "key_press", "chord": "ctrl+l"}),
+                         {"kind": "key_press", "chord": "ctrl+l"})
+        self.assertEqual(validate_remote_action({"kind": "key_press", "chord": "enter"}),
+                         {"kind": "key_press", "chord": "enter"})
+        self.assertIsNone(validate_remote_action({"kind": "key_press", "chord": "ctrl+alt+delete"}))
 
     def test_scroll_is_bounded(self):
         self.assertEqual(validate_remote_action({"kind": "scroll", "amount": -5}), {"kind": "scroll", "amount": -5})

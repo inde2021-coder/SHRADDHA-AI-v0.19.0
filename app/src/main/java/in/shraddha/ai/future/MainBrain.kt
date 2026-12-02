@@ -27,10 +27,16 @@ class MainBrain(
     maxParallelWorkflows: Int = 1,
     private val executeVerified: (OperatorStep, confirmed: Boolean) -> Boolean,
     private val audit: (event: String, outcome: String, detail: String) -> Unit = { _, _, _ -> },
-    context: Context? = null
+    context: Context? = null,
+    private val isExecutionCancelled: () -> Boolean = { false }
 ) {
     private val appContext = context?.applicationContext
     private val actionJournal = appContext?.let(::OperatorActionJournal)
+    // Universal visible commands have a second, command-level journal in addition to the
+    // per-screen action journal. It prevents an identical recent instruction from creating
+    // a fresh random workflow and repeating an already-dispatched external side effect.
+    private val universalCommandJournals =
+        linkedMapOf<String, Pair<`in`.shraddha.ai.operator.CommandExecutionJournal, String>>()
     private val commandAdapters = UniversalCommandAdapterRegistry().apply {
         register(AndroidAccessibilityCommandAdapter(executeVerified))
     }
@@ -501,6 +507,41 @@ class MainBrain(
                 requiresApproval = safety.risk == OperatorSafetyPolicy.Risk.CONFIRM
             )
         }
+        val commandJournal = `in`.shraddha.ai.operator.CommandExecutionJournal(appContext)
+        if (!`in`.shraddha.ai.operator.CommandExecutionJournalStartup.isReady()) {
+            return MainBrainExecutionResult.Failed(
+                workflowId, "Command journal recovery is not ready; no action was started.", scheduler.snapshot()
+            )
+        }
+        val journalPlan = runCatching {
+            if (commandJournal.hasUnresolvedSideEffects()) null
+            else commandJournal.createPlanIfNew(
+                userCommand,
+                actions.map { action ->
+                    `in`.shraddha.ai.operator.CommandTaskStep(
+                        id = action.id,
+                        capability = "u_" + workflowId,
+                        action = action.step.action.name
+                    )
+                }
+            )
+        }.getOrNull() ?: return MainBrainExecutionResult.Failed(
+            workflowId,
+            "पिछले command की स्थिति unresolved है या सुरक्षित duplicate-check record नहीं बन पाया। कोई नया action नहीं चलाया गया।",
+            scheduler.snapshot()
+        )
+        // A recent identical command is returned by createPlan rather than replaced.
+        // Only an untouched PENDING plan may be newly queued; completed, running or
+        // uncertain commands require review and must never be replayed.
+        if (journalPlan.steps.any { it.state != `in`.shraddha.ai.operator.CommandStepState.PENDING || it.attempt != 0 }) {
+            audit("universal_command", "duplicate_blocked",
+                "workflow=" + workflowId + "; journal=" + journalPlan.id + "; steps=" + journalPlan.steps.size)
+            return MainBrainExecutionResult.Failed(
+                workflowId, "यह निर्देश हाल ही में चल चुका है या इसकी पिछली स्थिति अधूरी है। दोबारा चलाने से पहले परिणाम जाँचें।",
+                scheduler.snapshot()
+            )
+        }
+        universalCommandJournals[workflowId] = commandJournal to journalPlan.id
         return try {
             enqueueOperatorWorkflow(
                 WorkflowRequest(
@@ -514,6 +555,7 @@ class MainBrain(
                 "workflow=$workflowId; steps=${actions.size}; package=${snapshot.packageName.take(100)}")
             startNextWorkflow()
         } catch (error: Exception) {
+            universalCommandJournals.remove(workflowId)
             audit("universal_command", "queue_failed",
                 "workflow=$workflowId; reason=${error.javaClass.simpleName}")
             MainBrainExecutionResult.Failed(
@@ -568,11 +610,37 @@ class MainBrain(
             executeVerified = { step, confirmed -> commandAdapters.execute(step, confirmed) },
             audit = audit,
             beforeExecute = { workflowId, action ->
-                // Durable write-ahead journal is mandatory for app-backed Operator execution.
-                actionJournal?.begin(workflowId, action) ?: (appContext == null)
+                // Both journals are committed before a side effect: the action journal
+                // captures live-screen evidence; the command journal claims this exact
+                // step so a repeated natural-language request cannot dispatch it twice.
+                val actionReady = actionJournal?.begin(workflowId, action) ?: (appContext == null)
+                val commandRecord = universalCommandJournals[workflowId]
+                val commandReady = actionReady && (commandRecord?.let { (journal, planId) ->
+                    journal.markRunning(planId, action.id) != null
+                } ?: true)
+                actionReady && commandReady
             },
             afterExecute = { workflowId, action, verified ->
-                actionJournal?.finish(workflowId, action, verified) ?: (appContext == null)
+                val actionSaved = actionJournal?.finish(workflowId, action, verified) ?: (appContext == null)
+                val commandRecord = universalCommandJournals[workflowId]
+                val commandSaved = commandRecord?.let { (journal, planId) ->
+                    journal.finish(
+                        planId, action.id,
+                        if (verified) `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED
+                        else `in`.shraddha.ai.operator.CommandStepState.FAILED,
+                        if (verified) "independently_verified" else "verification_failed"
+                    ) != null
+                } ?: true
+                if (verified && actionSaved && commandSaved &&
+                    action.step.action == OperatorActionType.SELECT_FILE &&
+                    action.step.target.isNotBlank()) {
+                    `in`.shraddha.ai.operator.CommandFollowUpContextRuntime.remember(
+                        `in`.shraddha.ai.operator.CommandReferenceType.FILE,
+                        action.step.target,
+                        action.step.target
+                    )
+                }
+                actionSaved && commandSaved
             }
         )
         bridges[request.id] = bridge
@@ -584,6 +652,7 @@ class MainBrain(
             MainBrainExecutionResult.Started(request.id, session, scheduler.snapshot())
         }.getOrElse { error ->
             scheduler.fail(request.id, (error.message ?: "Workflow could not start").take(500))
+            universalCommandJournals.remove(request.id)
             bridges.remove(request.id)
             activeWorkflowId = null
             audit("main_brain_queue", "failed", "workflow=${request.id}; reason=${error.message.orEmpty().take(160)}")
@@ -601,6 +670,11 @@ class MainBrain(
             if (!accepted) {
                 scheduler.cancel(id)
                 actionJournal?.clear(id)
+                // A declined approval has not dispatched this step. Persist cancellation of
+                // untouched steps so a corrected, explicitly resubmitted command can be planned.
+                universalCommandJournals.remove(id)?.let { (journal, planId) ->
+                    journal.cancelPending(planId)
+                }
                 bridges.remove(id)
                 activeWorkflowId = null
                 audit("main_brain_queue", "cancelled_by_user", "workflow=$id")
@@ -610,6 +684,7 @@ class MainBrain(
             MainBrainExecutionResult.ApprovalUpdated(id, session, scheduler.snapshot())
         }.getOrElse { error ->
             runCatching { scheduler.fail(id, (error.message ?: "Approval flow failed").take(500)) }
+            universalCommandJournals.remove(id)
             bridges.remove(id)
             activeWorkflowId = null
             MainBrainExecutionResult.Failed(id, error.message ?: "Approval flow failed", scheduler.snapshot())
@@ -664,6 +739,22 @@ class MainBrain(
             )) return null
         val entry = journal.getResult(workflowId).getOrNull() ?: return null
         val request = decodeRequest(original.task.payload) ?: return null
+        // Universal commands also have a command-level journal. Reconcile its uncertain
+        // side effect only after the independent screen journal above has verified the
+        // interrupted step; then carry the same durable plan into the resumed workflow.
+        val commandJournal = appContext?.let { context -> `in`.shraddha.ai.operator.CommandExecutionJournal(context) }
+        val commandCapability = "u_" + workflowId
+        val commandPlanId = commandJournal?.findPlanIdByCapability(commandCapability)
+        if (commandPlanId != null) {
+            if (!`in`.shraddha.ai.operator.CommandExecutionJournalStartup.isReady()) return null
+            val reconciled = commandJournal.reconcileForCapability(
+                commandCapability,
+                entry.stepId,
+                `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED,
+                "operator_screen_journal_verified"
+            ) ?: return null
+            if (reconciled.state != `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED) return null
+        }
         val completedIndex = request.actions.indexOfFirst { it.id == entry.stepId }
         if (completedIndex < 0) return null
         val remaining = request.actions.drop(completedIndex + 1)
@@ -684,6 +775,9 @@ class MainBrain(
             actions = safeRemaining,
             priority = request.priority
         )
+        if (commandPlanId != null && commandJournal != null) {
+            universalCommandJournals[resumed.id] = commandJournal to commandPlanId
+        }
         audit("operator_recovery", "resume_enqueued",
             "original=" + workflowId + "; verified_step=" + entry.stepId + "; remaining=" + safeRemaining.size)
         return enqueueOperatorWorkflow(resumed)
@@ -776,12 +870,21 @@ class MainBrain(
             WorkflowStatus.COMPLETED -> {
                 scheduler.complete(id)
                 actionJournal?.clear(id)
+                universalCommandJournals.remove(id)
                 bridges.remove(id)
                 activeWorkflowId = null
                 audit("main_brain_queue", "completed", "workflow=$id")
             }
             WorkflowStatus.FAILED, WorkflowStatus.CANCELLED -> {
                 scheduler.fail(id, "Operator workflow ended with $status")
+                // A user stop must persist untouched future steps as skipped. Keep any
+                // already completed or uncertain step unchanged so retry protection remains.
+                if (status == WorkflowStatus.CANCELLED || isExecutionCancelled()) {
+                    universalCommandJournals[id]?.let { (journal, planId) ->
+                        journal.cancelPending(planId)
+                    }
+                }
+                universalCommandJournals.remove(id)
                 bridges.remove(id)
                 activeWorkflowId = null
                 audit("main_brain_queue", "failed", "workflow=$id; status=$status")

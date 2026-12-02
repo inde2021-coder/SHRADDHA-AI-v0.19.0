@@ -31,6 +31,17 @@ object UniversalVisibleTaskPlanner {
         val array = root.optJSONArray("steps") ?: return Result(error = "Plan में steps नहीं मिले।")
         if (array.length() !in 1..8) return Result(error = "एक plan में 1 से 8 steps ही स्वीकार हैं।")
 
+        val serviceRequirement = explicitServiceRequirement(userCommand)
+        if (serviceRequirement != null && snapshot.packageName !in serviceRequirement.packages) {
+            val firstStep = array.optJSONObject(0)
+            val opensRequestedService = firstStep?.optString("action") == "OPEN_APP" &&
+                firstStep.optString("target").equals(serviceRequirement.appName, ignoreCase = true)
+            if (!opensRequestedService) {
+                return Result(error = serviceRequirement.appName + " command दिया गया है, लेकिन foreground app " +
+                    snapshot.packageName + " है। पहले सही app खोलें; दूसरे app में Like/Send/Comment/Share नहीं किया जाएगा।")
+            }
+        }
+
         val steps = mutableListOf<UniversalVisibleStep>()
         var screenMayHaveChanged = false
         for (index in 0 until array.length()) {
@@ -103,7 +114,7 @@ object UniversalVisibleTaskPlanner {
                             if (!explicitlyAuthorized) {
                                 return Result(error = "Send के लिए exact recipient, typed message और explicit send command आवश्यक है।")
                             }
-                        } else if (!isExplicitHighImpactIntent(userCommand, target, expected)) {
+                        } else if (!isExplicitHighImpactIntent(userCommand, target, expected, steps)) {
                             return Result(error = "इस public/destructive action के लिए command में exact intent और visible postcondition आवश्यक है।")
                         }
                     }
@@ -178,6 +189,25 @@ object UniversalVisibleTaskPlanner {
         return Result(steps = steps)
     }
 
+    private data class ExplicitServiceRequirement(val appName: String, val packages: Set<String>)
+
+    private fun explicitServiceRequirement(command: String): ExplicitServiceRequirement? {
+        val normalized = command.lowercase(Locale.ROOT)
+        return when {
+            listOf("whatsapp", "व्हाट्सएप", "व्हाट्सऐप").any { normalized.contains(it) } ->
+                ExplicitServiceRequirement("WhatsApp", setOf("com.whatsapp", "com.whatsapp.w4b"))
+            listOf("instagram", "इंस्टाग्राम").any { normalized.contains(it) } ->
+                ExplicitServiceRequirement("Instagram", setOf("com.instagram.android"))
+            listOf("facebook", "फेसबुक").any { normalized.contains(it) } ->
+                ExplicitServiceRequirement("Facebook", setOf("com.facebook.katana", "com.facebook.lite"))
+            normalized.contains("gmail") ->
+                ExplicitServiceRequirement("Gmail", setOf("com.google.android.gm"))
+            normalized.contains("outlook") ->
+                ExplicitServiceRequirement("Outlook", setOf("com.microsoft.office.outlook"))
+            else -> null
+        }
+    }
+
     private fun isSafeNavigationTarget(value: String): Boolean =
         value.lowercase(Locale.ROOT).trim() in setOf(
             "search", "search bar", "chats", "chat", "messages", "message",
@@ -203,26 +233,44 @@ object UniversalVisibleTaskPlanner {
         return blocked.any { normalized.contains(it) }
     }
 
-    private fun isExplicitHighImpactIntent(command: String, target: String, expected: String): Boolean {
+    private fun isExplicitHighImpactIntent(
+        command: String,
+        target: String,
+        expected: String,
+        previous: List<UniversalVisibleStep>
+    ): Boolean {
         if (expected.isBlank()) return false
-        val normalizedTarget = target.lowercase().trim()
+        val normalizedTarget = target.lowercase(Locale.ROOT).trim()
         val verbs = when {
             normalizedTarget.contains("share") || normalizedTarget.contains("forward") ||
                 normalizedTarget.contains("शेयर") -> listOf("share", "forward", "शेयर", "साझा")
             normalizedTarget.contains("follow") || normalizedTarget.contains("अनुसरण") ||
                 normalizedTarget.contains("फॉलो") -> listOf("follow", "unfollow", "फॉलो", "अनुसरण")
-            normalizedTarget.contains("comment") || normalizedTarget.contains("टिप्पणी") ->
-                listOf("comment", "टिप्पणी", "कमेंट")
+            normalizedTarget.contains("comment") || normalizedTarget.contains("टिप्पणी") ||
+                normalizedTarget.contains("कमेंट") -> listOf("comment", "टिप्पणी", "कमेंट")
             normalizedTarget.contains("delete") || normalizedTarget.contains("remove") ||
                 normalizedTarget.contains("हट") || normalizedTarget.contains("मिट") ->
                 listOf("delete", "remove", "हटाओ", "हटाएं", "मिटाओ", "मिटाएं")
             normalizedTarget.contains("pay") || normalizedTarget.contains("transfer") ||
                 normalizedTarget.contains("भुगतान") -> listOf("pay", "transfer", "भुगतान", "पैसे भेज")
-            normalizedTarget.contains("publish") || normalizedTarget.contains("post") ||
-                normalizedTarget.contains("submit") || normalizedTarget.contains("प्रकाशित") ->
-                listOf("publish", "post", "submit", "प्रकाशित", "जमा", "सबमिट")
-            else -> listOf("delete", "remove", "pay", "transfer", "purchase", "buy", "publish", "post", "submit", "confirm")
+            normalizedTarget.contains("publish") || normalizedTarget.contains("प्रकाशित") ->
+                listOf("publish", "publish now", "प्रकाशित करो", "प्रकाशित करें")
+            normalizedTarget == "post" || normalizedTarget.contains("post button") ||
+                normalizedTarget == "पोस्ट" || normalizedTarget.contains("पोस्ट बटन") -> {
+                val typedComment = previous.lastOrNull { it.action == OperatorActionType.TYPE_TEXT }?.value.orEmpty()
+                val explicitCommentFlow = typedComment.isNotBlank() &&
+                    command.contains(typedComment, ignoreCase = true) &&
+                    listOf("comment", "कमेंट", "टिप्पणी").any { command.contains(it, ignoreCase = true) }
+                if (explicitCommentFlow) listOf("comment", "कमेंट", "टिप्पणी")
+                else listOf("post this", "post it", "post a", "post the", "post now", "पोस्ट करो", "पोस्ट करें")
+            }
+            normalizedTarget.contains("submit") || normalizedTarget.contains("जमा") ->
+                listOf("submit", "जमा करो", "जमा करें", "सबमिट")
+            else -> listOf("delete", "remove", "pay", "transfer", "purchase", "buy", "publish", "submit", "confirm")
         }
+        val isPostControl = normalizedTarget == "post" || normalizedTarget.contains("post button") ||
+            normalizedTarget == "पोस्ट" || normalizedTarget.contains("पोस्ट बटन")
+        if (isPostControl && hasNegatedIntent(command, listOf("post", "पोस्ट"))) return false
         return !hasNegatedIntent(command, verbs) && verbs.any { command.contains(it, ignoreCase = true) }
     }
 

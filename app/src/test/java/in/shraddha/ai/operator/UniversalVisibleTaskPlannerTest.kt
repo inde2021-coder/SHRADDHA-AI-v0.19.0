@@ -47,7 +47,7 @@ class UniversalVisibleTaskPlannerTest {
     }
     @Test fun permitsExplicitSingleRecipientSendOnlyWithExactTypedMessage() {
         // The composer and Send control appear only after the recipient is selected.
-        val messagingScreen = snapshot.copy(elements = snapshot.elements + ScreenElement(
+        val messagingScreen = snapshot.copy(packageName = "com.whatsapp", elements = snapshot.elements + ScreenElement(
             "rahul", "Rahul", "", "TextView", Rect(0,100,100,140), true, false, false, false
         ))
         val json = """{"steps":[
@@ -63,8 +63,48 @@ class UniversalVisibleTaskPlannerTest {
         assertEquals("Rahul", result.steps.last().requiredContextText)
     }
 
+    @Test fun emailSendRequiresTheExactNamedRecipientAndBody() {
+        val emailScreen = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "recipient", "alex@example.com", "", "TextView", Rect(0,100,100,140), true, false, false, false
+        ))
+        val plan = """{"steps":[
+            {"action":"CLICK_TEXT","target":"alex@example.com","expectedVisibleText":"New message"},
+            {"action":"TYPE_TEXT","target":"Message body","value":"The report is ready"},
+            {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"The report is ready"}
+        ]}"""
+        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "Send email to alex@example.com: The report is ready", emailScreen
+        )
+        assertNull(accepted.error)
+        assertTrue(accepted.steps.last().explicitlyAuthorizedByUser)
+        assertEquals("alex@example.com", accepted.steps.last().requiredContextText)
+
+        val missingBody = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan.replace("The report is ready", "The report is ready"),
+            "Send email to alex@example.com", emailScreen
+        )
+        assertNotNull(missingBody.error)
+    }
+
+    @Test fun InstagramFollowNeedsExplicitIntentAndFollowingPostcondition() {
+        val socialScreen = snapshot.copy(packageName = "com.instagram.android", elements = snapshot.elements + ScreenElement(
+            "follow", "Follow", "", "Button", Rect(0,100,100,140), true, false, false, false
+        ))
+        val plan = """{"steps":[{"action":"CLICK_TEXT","target":"Follow","expectedVisibleText":"Following"}]}"""
+        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "Instagram पर this account को follow करो", socialScreen
+        )
+        assertNull(accepted.error)
+        assertFalse(accepted.steps.single().explicitlyAuthorizedByUser)
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(
+                plan, "Instagram पर this account देखो", socialScreen
+            ).error
+        )
+    }
+
     @Test fun alternateSendLabelsStillRequireRecipientContext() {
-        val screen = snapshot.copy(elements = snapshot.elements + ScreenElement(
+        val screen = snapshot.copy(packageName = "com.whatsapp", elements = snapshot.elements + ScreenElement(
             "rahul", "Rahul", "", "TextView", Rect(0,100,100,140), true, false, false, false
         ))
         val plan = """{"steps":[
@@ -84,12 +124,12 @@ class UniversalVisibleTaskPlannerTest {
             {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"Hello Rahul"}
         ]}"""
         val result = UniversalVisibleTaskPlanner.parseAndValidate(
-            plan, "WhatsApp पर Rahul को Hello Rahul भेजो", snapshot
+            plan, "WhatsApp पर Rahul को Hello Rahul भेजो", snapshot.copy(packageName = "com.whatsapp")
         )
         assertNotNull(result.error)
     }
     @Test fun rejectsSendWithoutExplicitRecipientOrExactMessage() {
-        val messagingScreen = snapshot.copy(elements = snapshot.elements + listOf(
+        val messagingScreen = snapshot.copy(packageName = "com.whatsapp", elements = snapshot.elements + listOf(
             ScreenElement("message", "", "Message", "EditText", Rect(0,150,100,190), false, true, false, false, hintText = "Message"),
             ScreenElement("send", "Send", "", "Button", Rect(0,200,100,240), true, false, false, false)
         ))
@@ -98,6 +138,65 @@ class UniversalVisibleTaskPlannerTest {
             {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"Hello"}
         ]}"""
         assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(json, "send Hello", messagingScreen).error)
+    }
+
+    @Test fun namedWhatsAppAndGmailActionsRequireTheirOwnForegroundApps() {
+        val sendPlan = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Alex","expectedVisibleText":"Message"},
+            {"action":"TYPE_TEXT","target":"Message","value":"Hello Alex"},
+            {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"Hello Alex"}
+        ]}"""
+        val wrongApp = snapshot.copy(
+            packageName = "com.instagram.android",
+            elements = snapshot.elements + ScreenElement(
+                "alex", "Alex", "", "TextView", Rect(0,100,100,140), true, false, false, false
+            )
+        )
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(
+                sendPlan, "WhatsApp पर Alex को Hello Alex भेजो", wrongApp
+            ).error
+        )
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(
+                sendPlan, "Gmail से Alex को Hello Alex भेजो", wrongApp
+            ).error
+        )
+        val openWhatsAppFirst = """{"steps":[
+            {"action":"OPEN_APP","target":"WhatsApp"},
+            {"action":"CLICK_TEXT","target":"Alex","expectedVisibleText":"Message"},
+            {"action":"TYPE_TEXT","target":"Message","value":"Hello Alex"},
+            {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"Hello Alex"}
+        ]}"""
+        assertNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(
+                openWhatsAppFirst, "WhatsApp पर Alex को Hello Alex भेजो", wrongApp
+            ).error
+        )
+    }
+
+    @Test fun namedSocialActionsCannotRunInAnotherForegroundApp() {
+        val instagramScreen = snapshot.copy(
+            packageName = "com.facebook.katana",
+            elements = snapshot.elements + ScreenElement(
+                "like", "Like", "", "Button", Rect(0,100,100,140), true, false, false, false
+            )
+        )
+        val directLike = """{"steps":[{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(
+                directLike, "Instagram पर इस post को like करो", instagramScreen
+            ).error
+        )
+        val opensInstagramFirst = """{"steps":[
+            {"action":"OPEN_APP","target":"Instagram"},
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}
+        ]}"""
+        assertNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(
+                opensInstagramFirst, "Instagram पर इस post को like करो", instagramScreen
+            ).error
+        )
     }
 
     @Test fun allowsTargetsOnlyAfterAVisibleScreenTransitionAndRechecksAtExecution() {
@@ -170,7 +269,7 @@ class UniversalVisibleTaskPlannerTest {
     }
 
     @Test fun explicitShareReachesApprovalGateButUnrequestedShareIsRejected() {
-        val withShare = snapshot.copy(elements = snapshot.elements + ScreenElement(
+        val withShare = snapshot.copy(packageName = "com.instagram.android", elements = snapshot.elements + ScreenElement(
             "share", "Share", "", "Button", Rect(0,100,100,140), true, false, false, false
         ))
         val valid = """{"steps":[{"action":"CLICK_TEXT","target":"Share","expectedVisibleText":"Shared"}]}"""
@@ -188,7 +287,7 @@ class UniversalVisibleTaskPlannerTest {
 
 
     @Test fun likeRequiresExplicitIntentAndVerifiedLikedState() {
-        val withLike = snapshot.copy(elements = snapshot.elements + ScreenElement(
+        val withLike = snapshot.copy(packageName = "com.instagram.android", elements = snapshot.elements + ScreenElement(
             "like", "Like", "", "Button", Rect(0,100,100,140), true, false, false, false
         ))
         val valid = """{"steps":[{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}]}"""
@@ -205,6 +304,48 @@ class UniversalVisibleTaskPlannerTest {
     }
 
 
+
+    @Test fun explicitCommentCanSubmitOnlyTheTypedUserComment() {
+        val socialScreen = snapshot.copy(packageName = "com.instagram.android", elements = snapshot.elements + ScreenElement(
+            "comment", "Comment", "", "Button", Rect(0,100,100,140), true, false, false, false
+        ))
+        val plan = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Comment","expectedVisibleText":"Write a comment"},
+            {"action":"TYPE_TEXT","target":"Comment field","value":"Great work"},
+            {"action":"CLICK_TEXT","target":"Post","expectedVisibleText":"Comment posted"}
+        ]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "Instagram पर इस photo पर Great work comment करो", socialScreen
+        )
+        assertNull(result.error)
+        assertEquals(3, result.steps.size)
+    }
+
+    @Test fun mentioningAFeedPostDoesNotAuthorizePostingOrNegatedCommentSubmission() {
+        val screen = snapshot.copy(packageName = "com.instagram.android", elements = snapshot.elements + ScreenElement(
+            "post", "Post", "", "Button", Rect(0,100,100,140), true, false, false, false
+        ))
+        val plan = """{"steps":[{"action":"CLICK_TEXT","target":"Post","expectedVisibleText":"Published"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(plan, "Instagram पर इस post को देखो", screen).error
+        )
+
+        val commentPlan = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Comment","expectedVisibleText":"Write a comment"},
+            {"action":"TYPE_TEXT","target":"Comment field","value":"Great work"},
+            {"action":"CLICK_TEXT","target":"Post","expectedVisibleText":"Comment posted"}
+        ]}"""
+        val commentScreen = screen.copy(packageName = "com.instagram.android", elements = screen.elements + ScreenElement(
+            "comment", "Comment", "", "Button", Rect(0,150,100,190), true, false, false, false
+        ))
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(
+                commentPlan,
+                "Instagram पर Great work comment करो लेकिन post मत करना",
+                commentScreen
+            ).error
+        )
+    }
 
     @Test fun typingForcesNextTargetToBeResolvedFromTheUpdatedLiveScreen() {
         val json = """{"steps":[
@@ -278,7 +419,7 @@ class UniversalVisibleTaskPlannerTest {
     }
 
     @Test fun rejectsNegatedSendAndLikeEvenWhenThePlanOtherwiseLooksValid() {
-        val messagingScreen = snapshot.copy(elements = snapshot.elements + ScreenElement(
+        val messagingScreen = snapshot.copy(packageName = "com.whatsapp", elements = snapshot.elements + ScreenElement(
             "rahul", "Rahul", "", "TextView", Rect(0,100,100,140), true, false, false, false
         ))
         val send = """{"steps":[
@@ -291,7 +432,7 @@ class UniversalVisibleTaskPlannerTest {
                 send, "WhatsApp पर Rahul को I will reach in 10 minutes भेजो, लेकिन मत भेजना", messagingScreen
             ).error
         )
-        val withLike = snapshot.copy(elements = snapshot.elements + ScreenElement(
+        val withLike = snapshot.copy(packageName = "com.instagram.android", elements = snapshot.elements + ScreenElement(
             "like", "Like", "", "Button", Rect(0,100,100,140), true, false, false, false
         ))
         val like = """{"steps":[{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}]}"""

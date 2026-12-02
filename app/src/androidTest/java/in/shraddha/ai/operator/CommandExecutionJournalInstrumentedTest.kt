@@ -51,6 +51,66 @@ class CommandExecutionJournalInstrumentedTest {
         assertEquals(CommandStepState.PENDING, requireNotNull(journal.get(first.id)).steps.single().state)
     }
 
+    @Test fun freshUniversalSubmissionRejectsAnIdenticalRecentCommand() {
+        val first = requireNotNull(journal.createPlanIfNew(
+            "WhatsApp पर Rahul को नमस्ते भेजो",
+            listOf(CommandTaskStep("step-1", "android_accessibility", "CLICK_TEXT"))
+        ))
+        assertNull(journal.createPlanIfNew(
+            "WhatsApp पर Rahul को नमस्ते भेजो",
+            listOf(CommandTaskStep("step-1", "android_accessibility", "CLICK_TEXT"))
+        ))
+        assertEquals(CommandStepState.PENDING, requireNotNull(journal.get(first.id)).steps.single().state)
+    }
+
+    @Test fun universalPlanCanReconcileOnlyItsTaggedInterruptedStep() {
+        val capability = "u_visible_0123456789abcdef0123456789abcdef"
+        val created = requireNotNull(journal.createPlanIfNew(
+            "Open browser and send approved message",
+            listOf(CommandTaskStep("visible_step_0", capability, "CLICK_TEXT"))
+        ))
+        assertEquals(created.id, journal.findPlanIdByCapability(capability))
+        assertNotNull(journal.markRunning(created.id, "visible_step_0"))
+        assertNotNull(journal.finish(
+            created.id, "visible_step_0", CommandStepState.UNCERTAIN, "process_interrupted"
+        ))
+
+        val reconciled = journal.reconcileForCapability(
+            capability, "visible_step_0", CommandStepState.SUCCEEDED, "operator_screen_journal_verified"
+        )
+        assertEquals(CommandStepState.SUCCEEDED, requireNotNull(reconciled).state)
+        assertFalse(journal.hasUnresolvedSideEffects())
+    }
+
+    @Test fun repeatedCapabilityAcrossHistoryReconcilesTheExactUncertainStep() {
+        val capability = "u_visible_0123456789abcdef0123456789abcdef"
+        val completed = requireNotNull(journal.createPlanIfNew(
+            "First workflow using shared capability",
+            listOf(CommandTaskStep("visible_step_old", capability, "CLICK_TEXT"))
+        ))
+        assertNotNull(journal.markRunning(completed.id, "visible_step_old"))
+        assertNotNull(journal.finish(
+            completed.id, "visible_step_old", CommandStepState.SUCCEEDED, "verified"
+        ))
+
+        val interrupted = requireNotNull(journal.createPlanIfNew(
+            "Second workflow using shared capability",
+            listOf(CommandTaskStep("visible_step_new", capability, "CLICK_TEXT"))
+        ))
+        assertNotNull(journal.markRunning(interrupted.id, "visible_step_new"))
+        assertNotNull(journal.finish(
+            interrupted.id, "visible_step_new", CommandStepState.UNCERTAIN, "process_interrupted"
+        ))
+
+        val reconciled = journal.reconcileForCapability(
+            capability, "visible_step_new", CommandStepState.SUCCEEDED, "operator_screen_journal_verified"
+        )
+        assertEquals(CommandStepState.SUCCEEDED, requireNotNull(reconciled).state)
+        assertEquals(CommandStepState.SUCCEEDED,
+            requireNotNull(journal.get(completed.id)).steps.single().state)
+        assertFalse(journal.hasUnresolvedSideEffects())
+    }
+
     @Test fun runningStepMustBeDurablyClaimedAndCannotBeClaimedTwice() {
         val created = requireNotNull(plan())
         assertEquals(CommandStepState.RUNNING, requireNotNull(journal.markRunning(created.id, "step-1")).state)
@@ -147,6 +207,50 @@ class CommandExecutionJournalInstrumentedTest {
         assertEquals(CommandStepState.PENDING, retry.steps.single().state)
     }
 
+    @Test fun userCancellationSkipsOnlyUndispatchedStepsAndKeepsCompletedEffects() {
+        val command = "Open WhatsApp and send the approved message"
+        val created = requireNotNull(journal.createPlanIfNew(
+            command,
+            listOf(
+                CommandTaskStep("step-1", "android_accessibility", "OPEN_APP"),
+                CommandTaskStep("step-2", "android_accessibility", "SEND_MESSAGE")
+            )
+        ))
+        assertNotNull(journal.markRunning(created.id, "step-1"))
+        assertNotNull(journal.finish(created.id, "step-1", CommandStepState.SUCCEEDED, "verified"))
+        assertTrue(journal.cancelPending(created.id))
+
+        val saved = requireNotNull(journal.get(created.id))
+        assertEquals(CommandStepState.SUCCEEDED, saved.steps[0].state)
+        assertEquals(CommandStepState.SKIPPED, saved.steps[1].state)
+        // A partially executed workflow must not be replayed as a fresh duplicate.
+        assertNull(journal.createPlanIfNew(command, listOf(
+            CommandTaskStep("step-1", "android_accessibility", "OPEN_APP"),
+            CommandTaskStep("step-2", "android_accessibility", "SEND_MESSAGE")
+        )))
+    }
+
+    @Test fun declinedApprovalCancelsUntouchedStepsAndAllowsSafeResubmission() {
+        val command = "Send the approved message after confirmation"
+        val first = requireNotNull(journal.createPlanIfNew(
+            command,
+            listOf(CommandTaskStep("step-1", "android_accessibility", "CLICK_TEXT"))
+        ))
+
+        assertTrue(journal.cancelPending(first.id))
+        assertEquals(
+            CommandStepState.SKIPPED,
+            requireNotNull(journal.get(first.id)).steps.single().state
+        )
+
+        val retry = requireNotNull(journal.createPlanIfNew(
+            command,
+            listOf(CommandTaskStep("step-1", "android_accessibility", "CLICK_TEXT"))
+        ))
+        assertNotEquals("A declined, undispatched command should be safely resubmittable.", first.id, retry.id)
+        assertEquals(CommandStepState.PENDING, retry.steps.single().state)
+    }
+
     @Test fun deduplicationDoesNotReuseAPlanWithDifferentActions() {
         val first = requireNotNull(plan())
         val incompatible = journal.createPlan(
@@ -236,5 +340,8 @@ class CommandExecutionJournalInstrumentedTest {
         assertNull(journal.createPlan("command", listOf(CommandTaskStep("", "one", "send"))))
         assertNull(journal.createPlan("command", listOf(CommandTaskStep("step-1", "+919876543210", "send"))))
         assertNull(journal.createPlan("command", listOf(CommandTaskStep("step-1", "messaging", "send_OTP_123456"))))
+        assertNull(journal.createPlan("command", (1..51).map {
+            CommandTaskStep("step-$it", "files", "read")
+        }))
     }
 }

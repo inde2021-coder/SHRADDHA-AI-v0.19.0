@@ -28,6 +28,22 @@ on:
       - "render.yaml"
       - ".github/workflows/android-ci.yml"
       - ".github/workflows/pc-hardware-agent-ci.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "app/**"
+      - "pc_companion/**"
+      - "backend/**"
+      - "firebase/**"
+      - "firebase.json"
+      - "voice-engine/**"
+      - "desktop-companion/**"
+      - "reference/lia-app-recording/**"
+      - "scripts/create_reference_storyboard.py"
+      - "render.yaml"
+      - ".github/workflows/android-ci.yml"
+      - ".github/workflows/pc-hardware-agent-ci.yml"
   workflow_dispatch:
 
 permissions:
@@ -54,7 +70,7 @@ jobs:
       - uses: dorny/paths-filter@v3
         id: filter
         with:
-          base: ${{ github.event.before }}
+          base: ${{ github.event.pull_request.base.ref || 'main' }}
           filters: |
             android:
               - 'app/**'

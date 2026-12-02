@@ -1,10 +1,74 @@
 package com.Lia.assistant.ui.screens.devices
 
 import org.json.JSONObject
+import java.net.URI
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 
 /** Small, allow-listed Hindi/English command parser for the paired Windows companion. */
 object PcCommandInterpreter {
     private val secretPattern = Regex("(?i)\\b(password|passcode|otp|one[- ]time (?:password|code|pin)|pin|cvv|cvc|security code|verification code|captcha|secret key|recovery phrase)\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|सुरक्षा कोड|सत्यापन कोड|गुप्त कुंजी")
+
+    private fun safeBrowserUrl(raw: String): String {
+        val candidate = if (raw.contains("://")) raw else "https://$raw"
+        val uri = runCatching { URI(candidate) }.getOrElse {
+            throw IllegalArgumentException("सही public HTTPS website address दें।")
+        }
+        val host = uri.host?.lowercase()
+        require(uri.scheme.equals("https", true) && !host.isNullOrBlank() &&
+            uri.userInfo == null && uri.port in listOf(-1, 443)) {
+            "केवल valid public HTTPS website खोल सकते हैं।"
+        }
+        require(
+            host != "localhost" && !host.endsWith(".local") && !host.endsWith(".internal") &&
+                !host.matches(Regex("\\d{1,3}(?:\\.\\d{1,3}){3}")) && !host.contains(":")
+        ) {
+            "Private या literal IP website address blocked है।"
+        }
+        val sensitiveKeys = setOf("token", "access_token", "refresh_token", "id_token", "api_key",
+            "apikey", "client_secret", "secret", "password", "passcode", "otp", "code",
+            "auth", "authorization", "session", "sessionid", "signature", "sig")
+        val queryKeys = (uri.rawQuery.orEmpty() + "&" + uri.rawFragment.orEmpty())
+            .split("&").filter { it.isNotBlank() }
+            .map { URLDecoder.decode(it.substringBefore("="), StandardCharsets.UTF_8.name()).lowercase() }
+        require(queryKeys.none { it in sensitiveKeys }) {
+            "URL में credential/session parameter है। Website को बिना token के खोलकर manually sign in करें।"
+        }
+        require(!secretPattern.containsMatchIn(uri.toString())) {
+            "Website URL में sensitive जानकारी हो सकती है।"
+        }
+        return uri.toASCIIString()
+    }
+
+    private fun browserWorkspace(url: String) =
+        JSONObject().put("kind", "browser_workspace").put("url", safeBrowserUrl(url))
+
+    /**
+     * Parse a short Windows workflow into individually allow-listed actions.
+     * The caller must await each authenticated result before dispatching the next step.
+     */
+    fun parsePlan(input: String, maxSteps: Int = 8): Result<List<JSONObject>> = runCatching {
+        val raw = input.trim()
+        require(raw.isNotBlank()) { "पहले PC command लिखें या बोलें।" }
+        require(raw.length <= 8500) { "Workflow command बहुत लंबा है।" }
+        require(maxSteps in 1..8) { "Workflow में अधिकतम 8 चरण हो सकते हैं।" }
+        val parts = Regex(
+            "\\s*(?:\\band\\s+then\\b|\\bthen\\b|;|और फिर|इसके बाद|फिर)\\s*",
+            RegexOption.IGNORE_CASE
+        ).split(raw)
+        require(parts.size in 1..maxSteps && parts.all { it.isNotBlank() }) {
+            "PC workflow में 1 से $maxSteps स्पष्ट चरण दें।"
+        }
+        val actions = parts.map { part ->
+            parse(part).getOrElse { throw IllegalArgumentException(it.message ?: "PC command समझ नहीं आया।") }
+        }
+        val fingerprints = actions.map { it.toString() }
+        require(fingerprints.size == fingerprints.toSet().size) {
+            "एक ही PC action दोहराया गया है; duplicate side effect रोक दिया गया।"
+        }
+        actions
+    }
 
     fun parse(input: String): Result<JSONObject> = runCatching {
         val rawCommand = input.trim()
@@ -41,7 +105,18 @@ object PcCommandInterpreter {
         val kmlAttach = Regex("^akkps boundary attach (.+)$", RegexOption.IGNORE_CASE).find(command)
         val kmlUpload = Regex("^akkps boundary upload (.+)$", RegexOption.IGNORE_CASE).find(command)
         val kmlReopen = Regex("^akkps boundary reopen ([A-Za-z0-9_-]{1,120})$", RegexOption.IGNORE_CASE).find(command)
+        val webSearch = Regex("^(?:search(?: the web)? for|google|वेब पर खोजो|गूगल पर खोजो|खोजो|ढूंढो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)
+        val openWebsite = Regex("^(?:open website|open url|go to|visit|website kholo|वेबसाइट खोलो|इस वेबसाइट पर जाओ|ब्राउज़र में खोलो|browser me kholo|browser mein kholo)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)
         when {
+            webSearch != null -> {
+                val query = webSearch.groupValues[1].trim()
+                require(query.isNotBlank() && query.length <= 300 && !secretPattern.containsMatchIn(query)) {
+                    "Search query खाली, बहुत लंबी या sensitive है।"
+                }
+                val url = "https://www.google.com/search?q=" + URLEncoder.encode(query, StandardCharsets.UTF_8.name())
+                browserWorkspace(url)
+            }
+            openWebsite != null -> browserWorkspace(openWebsite.groupValues[1].trim().trimEnd('.', ',', ';'))
             workflowMatch -> JSONObject().put("kind", "akkps_workflow").put("operation", "inspect_map")
             workflowVerify -> JSONObject().put("kind", "akkps_workflow").put("operation", "verify_map_layers")
             awdAdd != null || awdAddNatural != null -> {
@@ -75,6 +150,81 @@ object PcCommandInterpreter {
             kmlAttach != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "attach_boundary_kml").put("field", safeWorkflowText(kmlAttach.groupValues[1]))
             kmlUpload != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "upload_boundary_kml").put("button", safeWorkflowText(kmlUpload.groupValues[1]))
             kmlReopen != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "reopen_plot_after_boundary_upload").put("record_id", kmlReopen.groupValues[1])
+            Regex("^(?:list files|show files|फ़ाइलें दिखाओ|फाइलें दिखाओ)(?: in)?\\s+(Documents|Downloads|Desktop)$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val folder = Regex("^(?:list files|show files|फ़ाइलें दिखाओ|फाइलें दिखाओ)(?: in)?\\s+(Documents|Downloads|Desktop)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1]
+                JSONObject().put("kind", "workspace_list").put("path", folder)
+            }
+            Regex("^(?:read document|read file|दस्तावेज़ पढ़ो|दस्तावेज पढ़ो|फ़ाइल पढ़ो|फाइल पढ़ो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val path = Regex("^(?:read document|read file|दस्तावेज़ पढ़ो|दस्तावेज पढ़ो|फ़ाइल पढ़ो|फाइल पढ़ो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1].trim()
+                require(path.length <= 260 && path.matches(Regex("(?:Documents|Downloads|Desktop)/[A-Za-z0-9 _.-]+(?:/[A-Za-z0-9 _.-]+)*")) && path.split("/").none { it == "." || it == ".." }) {
+                    "Documents, Downloads या Desktop के अंदर relative text document path दें।"
+                }
+                JSONObject().put("kind", "workspace_read").put("path", path)
+            }
+            Regex("^(?:create document|new document|दस्तावेज़ बनाओ|दस्तावेज बनाओ)\\s+(.+?)\\s+content\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val match = Regex("^(?:create document|new document|दस्तावेज़ बनाओ|दस्तावेज बनाओ)\\s+(.+?)\\s+content\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!
+                val path = match.groupValues[1].trim()
+                val content = safeWorkflowText(match.groupValues[2])
+                require(path.length <= 260 && path.matches(Regex("(?:Documents|Downloads|Desktop)/[A-Za-z0-9 _.-]+(?:/[A-Za-z0-9 _.-]+)*")) && path.split("/").none { it == "." || it == ".." }) {
+                    "नई file के लिए Documents, Downloads या Desktop का relative path दें।"
+                }
+                JSONObject().put("kind", "workspace_create").put("path", path).put("content", content)
+            }
+            Regex("^(?:open|visit|go to|खोलो|खोल|जाओ)\\s+(?:github\\s+)?(repository|repo|issues|pull requests|pulls|branches|actions)(?:\\s+(?:on|in|for)\\s+github)?$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val target = Regex("^(?:open|visit|go to|खोलो|खोल|जाओ)\\s+(?:github\\s+)?(repository|repo|issues|pull requests|pulls|branches|actions)(?:\\s+(?:on|in|for)\\s+github)?$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1].lowercase()
+                val base = "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0"
+                val url = when (target) {
+                    "issues" -> "$base/issues"
+                    "pull requests", "pulls" -> "$base/pulls"
+                    "branches" -> "$base/branches"
+                    "actions" -> "$base/actions"
+                    else -> base
+                }
+                JSONObject().put("kind", "browser_workspace").put("url", url)
+            }
+            Regex("^(?:open|visit|go to|खोलो|खोल|जाओ)\\s+(?:website\\s+)?(github|github\\.com|vercel|vercel\\.com)$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val name = Regex("^(?:open|visit|go to|खोलो|खोल|जाओ)\\s+(?:website\\s+)?(github|github\\.com|vercel|vercel\\.com)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1].lowercase()
+                val url = if (name.startsWith("github")) "https://github.com" else "https://vercel.com/dashboard"
+                JSONObject().put("kind", "browser_workspace").put("url", url)
+            }
+            lower in setOf("vercel dashboard खोलो", "vercel projects खोलो", "open vercel dashboard", "open vercel projects", "vercel deployment dashboard खोलो") ->
+                JSONObject().put("kind", "browser_workspace").put("url", "https://vercel.com/dashboard")
+            lower in setOf("github kholo", "github खोलो") ->
+                JSONObject().put("kind", "browser_workspace").put("url", "https://github.com")
+            lower in setOf("github repo खोलो", "github repository खोलो", "repository खोलो", "repo खोलो", "open my github repo", "open shraddha ai repository") ->
+                JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0")
+            lower in setOf("github issues खोलो", "issues खोलो", "open github issues") ->
+                JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0/issues")
+            lower in setOf("github pull requests खोलो", "pull requests खोलो", "open github pull requests", "prs खोलो") ->
+                JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0/pulls")
+            lower in setOf("github branches खोलो", "branches खोलो", "open github branches") ->
+                JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0/branches")
+            lower in setOf("github actions खोलो", "actions खोलो", "open github actions", "workflow runs खोलो") ->
+                JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0/actions")
+            Regex("^(?:fill field|enter in field)\\s+(.+?)\\s+with\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val match = Regex("^(?:fill field|enter in field)\\s+(.+?)\\s+with\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!
+                val label = safeWorkflowText(match.groupValues[1])
+                val value = safeWorkflowText(match.groupValues[2])
+                require(label.length <= 100 && value.length <= 2000) { "Field label या value बहुत लंबा है।" }
+                JSONObject().put("kind", "browser_fill").put("label", label).put("value", value)
+            }
+            Regex("^फील्ड\\s+(.+?)\\s+में\\s+(.+?)\\s+भरो$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val match = Regex("^फील्ड\\s+(.+?)\\s+में\\s+(.+?)\\s+भरो$", RegexOption.IGNORE_CASE).find(command)!!
+                val label = safeWorkflowText(match.groupValues[1])
+                val value = safeWorkflowText(match.groupValues[2])
+                require(label.length <= 100 && value.length <= 2000) { "Field label या value बहुत लंबा है।" }
+                JSONObject().put("kind", "browser_fill").put("label", label).put("value", value)
+            }
+            Regex("^(?:extract|find|निकालो|खोजकर निकालो)\\s+(price|date|contact|links|headings|summary)(?:\\s+(?:from|on)\\s+(?:this\\s+)?page)?$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val topic = Regex("^(?:extract|find|निकालो|खोजकर निकालो)\\s+(price|date|contact|links|headings|summary)(?:\\s+(?:from|on)\\s+(?:this\\s+)?page)?$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1].lowercase()
+                JSONObject().put("kind", "browser_extract").put("topics", org.json.JSONArray().put(topic))
+            }
+            lower in setOf("extract page details", "पेज से जानकारी निकालो", "इस पेज से कीमत तारीख और संपर्क निकालो") ->
+                JSONObject().put("kind", "browser_extract").put("topics", org.json.JSONArray().put("price").put("date").put("contact"))
+            lower in setOf("read page", "read current page", "inspect page", "पेज पढ़ो", "इस पेज को पढ़ो", "पेज की जानकारी निकालो", "वेबसाइट पढ़ो") ->
+                JSONObject().put("kind", "browser_read")
+            lower in setOf("open website workspace", "open browser workspace", "website workspace खोलो", "browser workspace खोलो", "वेबसाइट वर्कस्पेस खोलो", "ब्राउज़र खोलो") ->
+                JSONObject().put("kind", "browser_workspace").put("url", "https://github.com")
             lower in akkpsModules -> JSONObject().put("kind", "akkps_module").put("module", akkpsModules.getValue(lower))
             lower in setOf("open akkps", "open terramark", "akkps खोलो", "टेरामार्क खोलो") ->
                 JSONObject().put("kind", "akkps_open")
@@ -92,6 +242,23 @@ object PcCommandInterpreter {
                 JSONObject().put("kind", "scroll").put("amount", -5)
             lower in setOf("hardware status", "pc status", "कंप्यूटर की स्थिति") ->
                 JSONObject().put("kind", "hardware_status")
+            Regex("^(copy|move) file\\s+(.+?)\\s+to\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null ||
+                Regex("^फाइल\\s+(.+?)\\s+को\\s+(.+?)\\s+में\\s+(कॉपी करो|मूव करो)$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val english = Regex("^(copy|move) file\\s+(.+?)\\s+to\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)
+                val hindi = Regex("^फाइल\\s+(.+?)\\s+को\\s+(.+?)\\s+में\\s+(कॉपी करो|मूव करो)$", RegexOption.IGNORE_CASE).find(command)
+                val operation = if (english != null) english.groupValues[1].lowercase() else if (hindi!!.groupValues[3] == "मूव करो") "move" else "copy"
+                val source = safeWorkflowText(english?.groupValues?.get(2) ?: hindi!!.groupValues[1])
+                val destination = safeWorkflowText(english?.groupValues?.get(3) ?: hindi!!.groupValues[2])
+                val scopedFile = Regex("(?:Documents|Downloads|Desktop)/[A-Za-z0-9 _.-]+(?:/[A-Za-z0-9 _.-]+)*")
+                require(source.length <= 260 && destination.length <= 260 &&
+                    scopedFile.matches(source) && scopedFile.matches(destination) &&
+                    source.split("/").none { it == "." || it == ".." } &&
+                    destination.split("/").none { it == "." || it == ".." }) {
+                    "Copy/move के लिए Documents, Downloads या Desktop के अंदर exact relative file paths दें।"
+                }
+                JSONObject().put("kind", if (operation == "move") "move_file" else "copy_file")
+                    .put("source", source).put("destination", destination)
+            }
             Regex("^(open file|file open|फ़ाइल खोलो|फाइल खोलो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val path = Regex("^(open file|file open|फ़ाइल खोलो|फाइल खोलो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[2].trim()
                 require(path.length <= 260 && path.matches(Regex("[A-Za-z0-9 _.-]+(?:/[A-Za-z0-9 _.-]+)*")) && path.split("/").none { it == "." || it == ".." }) {
@@ -137,7 +304,7 @@ object PcCommandInterpreter {
                 JSONObject().put("kind", "key_press").put("chord", "enter")
             lower in setOf("escape", "esc", "press escape") ->
                 JSONObject().put("kind", "key_press").put("chord", "escape")
-            lower in setOf("alt tab", "switch window", "विंडो बदलो") ->
+            lower in setOf("alt tab", "press alt tab", "switch window", "विंडो बदलो") ->
                 JSONObject().put("kind", "key_press").put("chord", "alt+tab")
             else -> error("Command समझ नहीं आया। उदाहरण: Open AKKPS, Open AKKPS Runner, Inspect AKKPS, Open Notepad, desktop, scroll down।")
         }
