@@ -22,9 +22,10 @@ object WellbeingCheckInPolicy {
     }
 
     fun validPhoneNumber(value: String): Boolean {
-        val normalized = value.trim().filter { it.isDigit() || it == '+' }
-        return normalized.count { it.isDigit() } in 7..15 &&
-            normalized.drop(1).none { it == '+' }
+        val candidate = value.trim()
+        if (!candidate.matches(Regex("""\\+?[0-9\\s().-]+"""))) return false
+        val digits = candidate.count(Char::isDigit)
+        return digits in 7..15
     }
 
     fun quietHoursContains(nowMinutes: Int, startMinutes: Int, endMinutes: Int): Boolean {
