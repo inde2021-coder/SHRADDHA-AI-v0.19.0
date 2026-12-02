@@ -69,6 +69,7 @@ The feature must not depend on Twilio, Exotel, Plivo, Vonage, SIP/cloud telephon
 **Known blockers before this is a complete calling product:**
 - The callee must currently have Shraddha open on the call screen and an active paired WebSocket; no incoming-call FCM token registration, backend push routing, or lock-screen incoming-call notification has been implemented.
 - STUN-only direct connectivity will fail on some restrictive/symmetric NATs. A user-controlled/self-hosted TURN configuration and real mobile-network tests are still required; a TURN host has bandwidth/hosting costs.
+- Direct peer-to-peer ICE can expose each participant's public network IP to the other peer and to the configured STUN service. The UI discloses this; a TURN relay can reduce peer IP exposure but is not configured yet.
 - Call UI and signaling are not yet tested on two physical phones. No Android build/CI pass has been verified for these newest commits.
 - The audio is person-to-person app calling, **not an AI voice participant**. AI speech conversation mode, on-device speech/model/TTS integration, and explicit cloud-AI consent flow remain Phase C work.
 - The existing relay is a signaling path only; it does not relay audio.
