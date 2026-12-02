@@ -37,6 +37,8 @@ class MainBrain(
     // a fresh random workflow and repeating an already-dispatched external side effect.
     private val universalCommandJournals =
         linkedMapOf<String, Pair<`in`.shraddha.ai.operator.CommandExecutionJournal, String>>()
+    @Volatile private var cancellationRequested = false
+    @Volatile private var activeWorkflowId: String? = null
     private val commandAdapters = UniversalCommandAdapterRegistry().apply {
         register(AndroidAccessibilityCommandAdapter(executeVerified))
     }
@@ -423,7 +425,6 @@ class MainBrain(
 
     private val requests = linkedMapOf<String, WorkflowRequest>()
     private val bridges = linkedMapOf<String, TaskPlannerOperatorBridge>()
-    private var activeWorkflowId: String? = null
     private val scheduler = appContext?.let(MainBrainSchedulerRuntime::get)
         ?: SharedTaskScheduler(1)
     init {
@@ -595,6 +596,14 @@ class MainBrain(
         return queued
     }
 
+    /** Request a cooperative stop without waiting for the synchronized execution loop to finish. */
+    fun requestCancellation(): Boolean {
+        if (activeWorkflowId == null) return false
+        cancellationRequested = true
+        audit("main_brain_queue", "cancellation_requested", "workflow=${activeWorkflowId}")
+        return true
+    }
+
     /** Claims one dependency-ready workflow and runs it until completion or an approval gate. */
     @Synchronized
     fun startNextWorkflow(): MainBrainExecutionResult {
@@ -606,9 +615,11 @@ class MainBrain(
             scheduler.fail(claimed.task.id, "Queued workflow request is missing")
             return MainBrainExecutionResult.Failed(claimed.task.id, "Queued workflow request is missing", scheduler.snapshot())
         }
+        cancellationRequested = false
         val bridge = TaskPlannerOperatorBridge(
             executeVerified = { step, confirmed -> commandAdapters.execute(step, confirmed) },
             audit = audit,
+            shouldCancel = { cancellationRequested || isExecutionCancelled() },
             beforeExecute = { workflowId, action ->
                 // Both journals are committed before a side effect: the action journal
                 // captures live-screen evidence; the command journal claims this exact
@@ -666,8 +677,8 @@ class MainBrain(
         val id = activeWorkflowId ?: error("No active Main Brain workflow")
         val bridge = bridges[id] ?: error("Active workflow bridge is unavailable")
         return runCatching {
-            val session = bridge.approveCurrentStep(accepted)
-            if (!accepted) {
+            val session = if (cancellationRequested || isExecutionCancelled()) bridge.cancel() else bridge.approveCurrentStep(accepted)
+            if (!accepted || session.workflow.status == WorkflowStatus.CANCELLED) {
                 scheduler.cancel(id)
                 actionJournal?.clear(id)
                 // A declined approval has not dispatched this step. Persist cancellation of
@@ -876,7 +887,8 @@ class MainBrain(
                 audit("main_brain_queue", "completed", "workflow=$id")
             }
             WorkflowStatus.FAILED, WorkflowStatus.CANCELLED -> {
-                scheduler.fail(id, "Operator workflow ended with $status")
+                if (status == WorkflowStatus.CANCELLED) scheduler.cancel(id)
+                else scheduler.fail(id, "Operator workflow ended with $status")
                 // A user stop must persist untouched future steps as skipped. Keep any
                 // already completed or uncertain step unchanged so retry protection remains.
                 if (status == WorkflowStatus.CANCELLED || isExecutionCancelled()) {
@@ -887,7 +899,8 @@ class MainBrain(
                 universalCommandJournals.remove(id)
                 bridges.remove(id)
                 activeWorkflowId = null
-                audit("main_brain_queue", "failed", "workflow=$id; status=$status")
+                cancellationRequested = false
+                audit("main_brain_queue", if (status == WorkflowStatus.CANCELLED) "cancelled" else "failed", "workflow=$id; status=$status")
             }
             else -> Unit
         }
