@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity() {
             ForgeController.requestOpen()
         }
         intent?.getStringExtra(EXTRA_PROACTIVE_PROMPT)?.let { prompt ->
-            `in`.shraddha.ai.ui.navigation.ProactiveConversationHandoff.offer(prompt)
+            com.Lia.assistant.ui.navigation.ProactiveConversationHandoff.offer(prompt)
             intent.removeExtra(EXTRA_PROACTIVE_PROMPT)
         }
     }
