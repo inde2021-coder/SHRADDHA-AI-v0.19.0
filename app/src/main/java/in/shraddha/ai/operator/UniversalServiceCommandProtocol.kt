@@ -186,8 +186,16 @@ class UniversalServiceAdapterSet(
             if (mutation) return false
             return runCatching { executeGenericAndroid(step, confirmed) }.getOrDefault(false)
         }
-        val adapter = serviceAdapters.singleOrNull { it.supportedActions.contains(step.action) }
-            ?.takeIf { UniversalServiceRoutes.forActionTarget(packageName, step) == route }
+        val expectedId = when (route.service) {
+            UniversalService.WHATSAPP -> "android_whatsapp"
+            UniversalService.INSTAGRAM -> "android_instagram"
+            UniversalService.EMAIL -> "android_email"
+            UniversalService.BROWSER -> "android_browser"
+            UniversalService.WINDOWS -> return false
+        }
+        val adapter = serviceAdapters.singleOrNull {
+            it.id == expectedId && step.action in it.supportedActions
+        }?.takeIf { UniversalServiceRoutes.forActionTarget(packageName, step) == route }
             ?: return false
         return adapter.execute(step, confirmed)
     }
