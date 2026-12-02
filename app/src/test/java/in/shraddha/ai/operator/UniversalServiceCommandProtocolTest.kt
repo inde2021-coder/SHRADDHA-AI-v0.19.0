@@ -7,7 +7,8 @@ class UniversalServiceCommandProtocolTest {
     @Test fun routesExactForegroundPackagesToTheirOwnServices() {
         assertEquals(UniversalService.WHATSAPP, UniversalServiceRoutes.forPackage("com.whatsapp")?.service)
         assertEquals(UniversalService.WHATSAPP, UniversalServiceRoutes.forPackage("com.whatsapp.w4b")?.service)
-        assertEquals(UniversalService.INSTAGRAM, UniversalServiceRoutes.forPackage("com.instagram.android")?.service)\n        assertEquals(UniversalService.FACEBOOK, UniversalServiceRoutes.forPackage("com.facebook.katana")?.service)
+        assertEquals(UniversalService.INSTAGRAM, UniversalServiceRoutes.forPackage("com.instagram.android")?.service)
+        assertEquals(UniversalService.FACEBOOK, UniversalServiceRoutes.forPackage("com.facebook.katana")?.service)
         assertEquals(UniversalService.EMAIL, UniversalServiceRoutes.forPackage("com.google.android.gm")?.service)
         assertEquals(UniversalService.EMAIL, UniversalServiceRoutes.forPackage("com.microsoft.office.outlook")?.service)
         assertEquals(UniversalService.BROWSER, UniversalServiceRoutes.forPackage("com.android.chrome")?.service)
