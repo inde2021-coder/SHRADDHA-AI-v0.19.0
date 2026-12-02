@@ -98,7 +98,7 @@ class UniversalCommandProtocolTests(unittest.TestCase):
         self.assertTrue(response.may_report_success())
 
     def test_uncertain_attempt_is_not_dispatched_again(self):
-        client = BrowserProtocolClient()
+        client = self.client()
         calls = []
         first = client.execute(
             self.request(),
@@ -156,7 +156,7 @@ class UniversalCommandProtocolTests(unittest.TestCase):
         self.assertEqual(second.reason, "idempotency_key_command_id_mismatch")
 
     def test_duplicate_verified_idempotency_key_returns_prior_result(self):
-        client = BrowserProtocolClient()
+        client = self.client()
         calls = []
         dispatch = lambda req: calls.append("dispatch") or True
         verify = lambda req: self.evidence()
