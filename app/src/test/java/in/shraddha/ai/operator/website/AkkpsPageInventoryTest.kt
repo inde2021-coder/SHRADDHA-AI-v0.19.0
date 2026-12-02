@@ -34,6 +34,23 @@ class AkkpsPageInventoryTest {
     }
 
     @Test
+    fun formActionPathsAreStoredWithoutQueriesOrRecordIdentifiers() {
+        val safeForms = AkkpsPageInventory.safeForms(
+            JSONArray().put(
+                JSONObject()
+                    .put("index", 0)
+                    .put("method", "POST")
+                    .put("path", "/runner/farmers/123456?token=private-value")
+                    .put("fieldCount", 4)
+            )
+        )
+        val form = safeForms.optJSONObject(0)
+        assertEquals("/runner/farmers/:id", form?.optString("path"))
+        assertFalse(safeForms.toString().contains("private-value"))
+        assertEquals("POST", form?.optString("method"))
+    }
+
+    @Test
     fun summaryContainsOnlyStructureCountsAndModuleTitle() {
         val page = JSONObject()
             .put("title", "FARMERS")
