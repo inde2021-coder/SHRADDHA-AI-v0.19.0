@@ -10,7 +10,7 @@ import java.util.Locale
  * the exact service adapter and never treats a tap/IPC acknowledgement as success.
  */
 enum class UniversalService {
-    WHATSAPP, INSTAGRAM, EMAIL, BROWSER, WINDOWS
+    WHATSAPP, INSTAGRAM, FACEBOOK, EMAIL, BROWSER, WINDOWS
 }
 
 data class UniversalServiceRoute(
@@ -49,7 +49,7 @@ object UniversalServiceRoutes {
         val target = step.target.trim().lowercase(Locale.ROOT)
         // Social mutations are Instagram-only. Message delivery is limited to
         // supported messaging/mail providers; other apps cannot impersonate them.
-        if (isSocialMutation(target) && route.service != UniversalService.INSTAGRAM) return null
+        if (isSocialMutation(target) && route.service !in setOf(UniversalService.INSTAGRAM, UniversalService.FACEBOOK)) return null
         if (isSendTarget(target) && route.service !in setOf(UniversalService.WHATSAPP, UniversalService.INSTAGRAM, UniversalService.EMAIL)) return null
         return route
     }
@@ -90,7 +90,7 @@ object UniversalServiceAdapterFactory {
     fun instagram(foregroundPackage: () -> String?, executeVerified: (OperatorStep, Boolean) -> Boolean) =
         ForegroundServiceCommandAdapter("android_instagram", UniversalServiceRoutes.all.single { it.service == UniversalService.INSTAGRAM }, foregroundPackage, executeVerified)
 
-    fun email(foregroundPackage: () -> String?, executeVerified: (OperatorStep, Boolean) -> Boolean) =
+    fun facebook(foregroundPackage: () -> String?, executeVerified: (OperatorStep, Boolean) -> Boolean) =\n        ForegroundServiceCommandAdapter("android_facebook", UniversalServiceRoutes.all.single { it.service == UniversalService.FACEBOOK }, foregroundPackage, executeVerified)\n\n    fun email(foregroundPackage: () -> String?, executeVerified: (OperatorStep, Boolean) -> Boolean) =
         ForegroundServiceCommandAdapter("android_email", UniversalServiceRoutes.all.single { it.service == UniversalService.EMAIL }, foregroundPackage, executeVerified)
 
     fun browser(foregroundPackage: () -> String?, executeVerified: (OperatorStep, Boolean) -> Boolean) =
@@ -249,7 +249,7 @@ class UniversalServiceAdapterSet(
     private val packageReader = foregroundPackage
     private val serviceAdapters = listOf(
         UniversalServiceAdapterFactory.whatsapp(packageReader, executeVerified),
-        UniversalServiceAdapterFactory.instagram(packageReader, executeVerified),
+        UniversalServiceAdapterFactory.instagram(packageReader, executeVerified),\n        UniversalServiceAdapterFactory.facebook(packageReader, executeVerified),
         UniversalServiceAdapterFactory.email(packageReader, executeVerified),
         UniversalServiceAdapterFactory.browser(packageReader, executeVerified)
     )
@@ -270,7 +270,7 @@ class UniversalServiceAdapterSet(
         }
         val expectedId = when (route.service) {
             UniversalService.WHATSAPP -> "android_whatsapp"
-            UniversalService.INSTAGRAM -> "android_instagram"
+            UniversalService.INSTAGRAM -> "android_instagram"\n            UniversalService.FACEBOOK -> "android_facebook"
             UniversalService.EMAIL -> "android_email"
             UniversalService.BROWSER -> "android_browser"
             UniversalService.WINDOWS -> return false
