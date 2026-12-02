@@ -29,7 +29,7 @@ object UniversalVisibleTaskPlanner {
             return Result(error = "AI plan में JSON के बाद अतिरिक्त सामग्री मिली।")
         }
         val array = root.optJSONArray("steps") ?: return Result(error = "Plan में steps नहीं मिले।")
-        if (array.length() !in 1..8) return Result(error = "एक plan में 1 से 8 steps ही स्वीकार हैं।")
+        if (array.length() !in 1..16) return Result(error = "एक plan में 1 से 16 steps ही स्वीकार हैं।")
 
         val serviceRequirement = explicitServiceRequirement(userCommand)
         if (serviceRequirement != null && snapshot.packageName !in serviceRequirement.packages) {
@@ -42,6 +42,7 @@ object UniversalVisibleTaskPlanner {
             }
         }
 
+        val requestedLikeCount = requestedLikeCount(userCommand)
         val steps = mutableListOf<UniversalVisibleStep>()
         var screenMayHaveChanged = false
         for (index in 0 until array.length()) {
@@ -155,8 +156,14 @@ object UniversalVisibleTaskPlanner {
                         OperatorActionType.SCROLL_BACKWARD -> listOf("scroll up", "scroll back", "ऊपर स्क्रॉल", "पीछे स्क्रॉल")
                         else -> emptyList()
                     }
-                    val navigationIntent = navigationVerbs.any { userCommand.contains(it, ignoreCase = true) } &&
-                        !hasNegatedIntent(userCommand, navigationVerbs)
+                    val explicitlyRequestedNavigation = navigationVerbs.any {
+                        userCommand.contains(it, ignoreCase = true)
+                    } && !hasNegatedIntent(userCommand, navigationVerbs)
+                    val feedAdvancement = action == OperatorActionType.SCROLL_FORWARD &&
+                        requestedLikeCount != null &&
+                        steps.any { it.action == OperatorActionType.CLICK_TEXT && isLikeTarget(it.target) } &&
+                        steps.count { it.action == OperatorActionType.CLICK_TEXT && isLikeTarget(it.target) } < requestedLikeCount
+                    val navigationIntent = explicitlyRequestedNavigation || feedAdvancement
                     if (!navigationIntent) {
                         return Result(error = "यह navigation action user command में स्पष्ट नहीं है; अतिरिक्त navigation रोकी गई।")
                     }
@@ -186,7 +193,44 @@ object UniversalVisibleTaskPlanner {
                     OperatorActionType.SELECT_FILE, OperatorActionType.TYPE_TEXT
                 )) screenMayHaveChanged = true
         }
+        if (requestedLikeCount != null) {
+            if (requestedLikeCount !in 1..8) return Result(error = "एक command में 1 से 8 तक Like actions ही plan किए जा सकते हैं।")
+            val likeIndices = steps.indices.filter { index ->
+                steps[index].action == OperatorActionType.CLICK_TEXT && isLikeTarget(steps[index].target)
+            }
+            if (likeIndices.size != requestedLikeCount) {
+                return Result(error = "आपने $requestedLikeCount items Like करने को कहा है, लेकिन plan में ${likeIndices.size} Like actions हैं। Exact count verify नहीं हुआ; कोई action execute नहीं किया जाएगा।")
+            }
+            likeIndices.zipWithNext().forEach { (previous, next) ->
+                if (steps.subList(previous + 1, next).none { it.action == OperatorActionType.SCROLL_FORWARD }) {
+                    return Result(error = "हर अगले Reel/Post से पहले feed को आगे बढ़ाना आवश्यक है। एक ही item पर दोबारा Like नहीं किया जाएगा।")
+                }
+            }
+        }
         return Result(steps = steps)
+    }
+
+    /**
+     * Extract an explicit count only when the user names a like action and a feed-item noun.
+     * This lets the validator reject under/over-planned batches instead of trusting model prose.
+     */
+    private fun requestedLikeCount(command: String): Int? {
+        val likeVerbs = listOf("like", "लाइक", "पसंद")
+        if (likeVerbs.none { command.contains(it, ignoreCase = true) } ||
+            hasNegatedIntent(command, likeVerbs)
+        ) return null
+        val countMatch = Regex(
+            """(?iu)(?:\b(?:first|top)\s+|(?:पहली|पहले|शुरुआती)\s*)?(\d+|one|two|three|four|five|six|seven|eight|nine|ten|एक|दो|तीन|चार|पाँच|पांच|छह|सात|आठ|नौ|दस)\s+(?:reels?|posts?|videos?|items?|रील(?:्स)?|पोस्ट|वीडियो)"""
+        ).find(command) ?: return null
+        val token = countMatch.groupValues[1].lowercase(Locale.ROOT)
+        val words = mapOf(
+            "one" to 1, "एक" to 1, "two" to 2, "दो" to 2, "three" to 3, "तीन" to 3,
+            "four" to 4, "चार" to 4, "five" to 5, "पाँच" to 5, "पांच" to 5,
+            "six" to 6, "छह" to 6, "seven" to 7, "सात" to 7, "eight" to 8, "आठ" to 8,
+            "nine" to 9, "नौ" to 9, "ten" to 10, "दस" to 10
+        )
+        return token.toLongOrNull()?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt()
+            ?: if (token.all { it.isDigit() }) Int.MAX_VALUE else words[token]
     }
 
     private data class ExplicitServiceRequirement(val appName: String, val packages: Set<String>)
