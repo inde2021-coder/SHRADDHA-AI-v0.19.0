@@ -149,9 +149,12 @@ object AkkpsPageInventory {
             val item = source?.optJSONObject(i) ?: continue
             val label = listOf("label", "name", "id", "placeholder", "aria")
                 .map { item.optString(it).trim() }.firstOrNull { it.isNotBlank() }.orEmpty().take(100)
-            if (label.isNotBlank()) out.put(JSONObject().put("label", label)
-                .put("required", item.optBoolean("required")).put("tag", item.optString("tag").take(12))
-                .put("type", item.optString("type").take(20)))
+            val type = item.optString("type").trim().take(20)
+            if (label.isNotBlank() && !AkkpsSensitiveFieldPolicy.isSensitive(type, label)) {
+                out.put(JSONObject().put("label", label)
+                    .put("required", item.optBoolean("required")).put("tag", item.optString("tag").take(12))
+                    .put("type", type))
+            }
         }
     }
 
