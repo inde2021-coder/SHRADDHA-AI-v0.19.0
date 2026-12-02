@@ -61,8 +61,11 @@ object IndependentReasoningEngine {
     private val destructive = Regex("(?i)\\b(delete|remove|erase|wipe|format|reset|drop|terminate|नष्ट|हटाओ|मिटाओ|डिलीट|फॉर्मेट)\\b")
     private val finance = Regex("(?i)\\b(pay|payment|transfer|purchase|buy|sell|refund|withdraw|deposit|भुगतान|पैसे भेज|खरीद|बेच|रिफंड)\\b")
     private val communication = Regex("(?i)\\b(send|message|email|whatsapp|post|publish|comment|share|भेजो|भेजें|संदेश|ईमेल|पोस्ट|शेयर)\\b")
-    private val quotedTarget = Regex("[\"“](.{1,100}?)[”\"]")
-    private val targetAfterTo = Regex("(?i)\\b(?:to|for|on|in|at)\\s+([\\p{L}0-9][\\p{L}0-9 ._@+-]{1,80})")
+    private val quotedTarget = Regex("[\"“]([^\"”]{1,100})[\"”]")
+    private val targetAfterTo = Regex("""(?i)\b(?:to|for)\s+([\p{L}\p{N}][\p{L}\p{N} ._@+-]{0,79}?)(?=\s+(?:saying|message|text|that|with|about|regarding|via|using|please|now|today|tomorrow|tonight|and|or|then|after|before)\b|[,;!?]|$)""")
+    private val multipleRecipientPattern = Regex("""(?i)\b(?:to|for)\s+[\p{L}\p{N}][\p{L}\p{N} ._@+-]{0,79}(?:\s+(?:and|or|&|और|या)\s+|[,;]\s*)(?!(?:include|also|attach|write|say|mention|add|then|now|please)\b)[\p{L}\p{N}][\p{L}\p{N} ._@+-]{1,79}(?=\s+(?:saying|message|text|that|please|now)\b|[,;!?]|$)""")
+    private val targetBeforeHindiPostposition = Regex("""([\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} ._@+-]{0,80}?)(?=\s+(?:को|के लिए|पर|से)(?:\s|$))""")
+    private val hindiMultipleRecipientPattern = Regex("""[\p{L}\p{M}]+\s+(?:और|या)\s+[\p{L}\p{M}]+\s+(?:को|के लिए)""")
     private val sensitive = Regex("(?i)\\b(password|passcode|otp|one[- ]time code|upi pin|cvv|secret key)\\b|पासवर्ड|ओटीपी|यूपीआई पिन|गुप्त कुंजी")
 
     fun analyze(goal: String, memoryContext: String = ""): IndependentBrainAnalysis {
@@ -72,8 +75,12 @@ object IndependentReasoningEngine {
         val lower = normalized.lowercase(Locale.ROOT)
         val constraints = extractConstraints(lower)
         val memory = if (sensitive.containsMatchIn(memoryContext)) "" else normalize(memoryContext).take(2_000)
-        val target = quotedTarget.find(normalized)?.groupValues?.getOrNull(1)?.trim()
+        val multipleRecipients = multipleRecipientPattern.containsMatchIn(normalized) ||
+            hindiMultipleRecipientPattern.containsMatchIn(normalized)
+        val extractedTarget = quotedTarget.find(normalized)?.groupValues?.getOrNull(1)?.trim()
             ?: targetAfterTo.find(normalized)?.groupValues?.getOrNull(1)?.trim()
+            ?: targetBeforeHindiPostposition.find(normalized)?.groupValues?.getOrNull(1)?.trim()
+        val target = extractedTarget.takeUnless { multipleRecipients }
         val intent = classify(lower)
         val risk = classifyRisk(lower, intent)
         val needsTarget = intent in setOf(IndependentIntent.COMMUNICATION, IndependentIntent.FINANCE,
@@ -81,6 +88,7 @@ object IndependentReasoningEngine {
         val vague = lower.length < 5 || lower in setOf("do it", "कर दो", "वही करो", "continue", "आगे करो")
         val clarification = when {
             vague -> "कृपया बताएं कि कौन-सा परिणाम या काम चाहिए।"
+            multipleRecipients && intent == IndependentIntent.COMMUNICATION -> "इस संदेश के लिए multiple recipients मिले हैं; कृपया एक व्यक्ति/समूह चुनें या recipients स्पष्ट करें।"
             needsTarget && intent == IndependentIntent.COMMUNICATION -> "किस व्यक्ति/समूह को संदेश भेजना है और किस माध्यम से?"
             needsTarget && intent == IndependentIntent.FINANCE -> "प्राप्तकर्ता, राशि और भुगतान का उद्देश्य स्पष्ट करें।"
             needsTarget && intent == IndependentIntent.DESTRUCTIVE_CHANGE -> "किस सटीक फ़ाइल, रिकॉर्ड या संसाधन पर बदलाव करना है?"
