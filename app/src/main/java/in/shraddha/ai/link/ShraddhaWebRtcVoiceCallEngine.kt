@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
+import com.Lia.assistant.phone.PeerCallForegroundService
 import org.json.JSONObject
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
@@ -47,6 +48,7 @@ class ShraddhaWebRtcVoiceCallEngine(
     private var previousSpeakerState = false
     private var audioFocusRequest: AudioFocusRequest? = null
     private var muted = false
+    private val pendingIceCandidates = mutableListOf<IceCandidate>()
 
     @Synchronized
     fun startOutgoing(peerId: String): String? {
@@ -130,7 +132,10 @@ class ShraddhaWebRtcVoiceCallEngine(
                 }
                 val description = SessionDescription(SessionDescription.Type.OFFER, sdp)
                 peerConnection?.setRemoteDescription(object : SdpObserverAdapter() {
-                    override fun onSetSuccess() { createAnswer(currentCallId) }
+                    override fun onSetSuccess() {
+                        flushPendingIceCandidates()
+                        createAnswer(currentCallId)
+                    }
                     override fun onSetFailure(error: String) { finishLocal("कॉल कनेक्ट नहीं हुई") }
                 }, description)
             }
@@ -142,7 +147,10 @@ class ShraddhaWebRtcVoiceCallEngine(
                     return
                 }
                 peerConnection?.setRemoteDescription(object : SdpObserverAdapter() {
-                    override fun onSetSuccess() { onState("CONNECTED") }
+                    override fun onSetSuccess() {
+                        flushPendingIceCandidates()
+                        onState("CONNECTED")
+                    }
                     override fun onSetFailure(error: String) { finishLocal("कॉल कनेक्ट नहीं हुई") }
                 }, SessionDescription(SessionDescription.Type.ANSWER, sdp))
             }
@@ -151,7 +159,9 @@ class ShraddhaWebRtcVoiceCallEngine(
                 val mid = payload.optString("sdpMid").takeIf { it.isNotBlank() }
                 val line = payload.optString("sdpMLineIndex").toIntOrNull() ?: return
                 if (candidate.isNotBlank() && candidate.length <= 4096 && line in 0..65535) {
-                    peerConnection?.addIceCandidate(IceCandidate(mid, line, candidate))
+                    val parsed = IceCandidate(mid, line, candidate)
+                    if (peerConnection?.remoteDescription != null) peerConnection?.addIceCandidate(parsed)
+                    else pendingIceCandidates.add(parsed)
                 }
             }
             "voice_call_end" -> finishLocal("कॉल समाप्त")
@@ -206,6 +216,7 @@ class ShraddhaWebRtcVoiceCallEngine(
                 .setAudioDeviceModule(adm)
                 .createPeerConnectionFactory()
         }
+        PeerCallForegroundService.start(appContext)
         previousAudioMode = audioManager.mode
         previousSpeakerState = audioManager.isSpeakerphoneOn
         audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
@@ -284,6 +295,12 @@ class ShraddhaWebRtcVoiceCallEngine(
         override fun onTrack(transceiver: RtpTransceiver) = Unit
     }
 
+    private fun flushPendingIceCandidates() {
+        val pc = peerConnection ?: return
+        pendingIceCandidates.toList().forEach { pc.addIceCandidate(it) }
+        pendingIceCandidates.clear()
+    }
+
     private fun createOffer(callId: String) {
         val pc = peerConnection ?: return
         pc.createOffer(object : SdpObserverAdapter() {
@@ -330,6 +347,7 @@ class ShraddhaWebRtcVoiceCallEngine(
     }
 
     private fun resetSession() {
+        pendingIceCandidates.clear()
         runCatching { peerConnection?.close() }
         runCatching { peerConnection?.dispose() }
         peerConnection = null
@@ -346,6 +364,7 @@ class ShraddhaWebRtcVoiceCallEngine(
         }
         audioManager.mode = previousAudioMode
         audioManager.isSpeakerphoneOn = previousSpeakerState
+        PeerCallForegroundService.stop(appContext)
         activePeerId = null
         activeCallId = null
         isCaller = false
