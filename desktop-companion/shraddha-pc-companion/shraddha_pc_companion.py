@@ -16,6 +16,7 @@ import io
 import os
 import sys
 import time
+import uuid
 import subprocess
 import webbrowser
 import html
