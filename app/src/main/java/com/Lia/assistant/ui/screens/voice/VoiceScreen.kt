@@ -2,6 +2,8 @@ package com.Lia.assistant.ui.screens.voice
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.Intent
+import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -297,6 +299,25 @@ fun VoiceScreen(
                             }
                         }
                     }
+                    NovaButton(
+                        text = "DOWNLOAD PHONE OFFLINE VOICE LIBRARY",
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }.onFailure {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Android में Text-to-Speech settings खोलकर Hindi offline voice data install करें।",
+                                    android.widget.Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        },
+                        enabled = !isActive && !isDownloadingOfflineModel && !isPreviewingShraddhaVoice,
+                        type = NovaButtonType.SECONDARY
+                    )
                     if (shraddhaVoicePreviewStatus.isNotBlank()) {
                         Text(shraddhaVoicePreviewStatus, color = colors.textSecondary, fontSize = 11.sp)
                     }
