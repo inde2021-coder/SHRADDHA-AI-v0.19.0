@@ -1,0 +1,117 @@
+package com.Lia.assistant.voice
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Phone-only speech output: verified local Piper first, then installed offline Android voice. */
+object MobileSpeechOutput {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    fun speak(context: Context, text: String, detectedLanguage: String = LanguageDetector.detect(text), done: (Result<Unit>) -> Unit = {}) {
+        val clean = text.trim().take(2000)
+        if (clean.isBlank()) {
+            done(Result.failure(IllegalArgumentException("Speech text is empty.")))
+            return
+        }
+        val appContext = context.applicationContext
+        val language = when {
+            detectedLanguage.equals("MARATHI", true) -> OfflineShraddhaVoiceRuntime.Language.MARATHI
+            detectedLanguage.equals("SANSKRIT", true) -> OfflineShraddhaVoiceRuntime.Language.SANSKRIT
+            detectedLanguage.equals("ENGLISH", true) -> OfflineShraddhaVoiceRuntime.Language.ENGLISH
+            else -> OfflineShraddhaVoiceRuntime.Language.HINDI
+        }
+        scope.launch {
+            val localReady = runCatching { OfflineShraddhaVoiceRuntime.status(appContext, language).ready }.getOrDefault(false)
+            if (localReady) {
+                val localResult = runCatching { OfflineShraddhaVoiceRuntime.speak(appContext, clean, language).getOrThrow() }
+                if (localResult.isSuccess) {
+                    withContext(Dispatchers.Main) { done(Result.success(Unit)) }
+                    return@launch
+                }
+            }
+            withContext(Dispatchers.Main) { speakWithInstalledOfflineEngine(context, clean, localeFor(language), done) }
+        }
+    }
+
+    private fun localeFor(language: OfflineShraddhaVoiceRuntime.Language): Locale = when (language) {
+        OfflineShraddhaVoiceRuntime.Language.HINDI -> Locale("hi", "IN")
+        OfflineShraddhaVoiceRuntime.Language.MARATHI -> Locale("mr", "IN")
+        OfflineShraddhaVoiceRuntime.Language.SANSKRIT -> Locale("sa", "IN")
+        OfflineShraddhaVoiceRuntime.Language.ENGLISH -> Locale("en", "IN")
+    }
+
+    private fun speakWithInstalledOfflineEngine(context: Context, text: String, locale: Locale, done: (Result<Unit>) -> Unit) {
+        val completed = AtomicBoolean(false)
+        fun finish(result: Result<Unit>) {
+            if (completed.compareAndSet(false, true)) done(result)
+        }
+        try {
+            var engine: TextToSpeech? = null
+            engine = TextToSpeech(context.applicationContext) { status ->
+                val tts = engine
+                if (status != TextToSpeech.SUCCESS || tts == null) {
+                    tts?.shutdown()
+                    finish(Result.failure(IllegalStateException("Phone speech engine could not start.")))
+                    return@TextToSpeech
+                }
+                val offlineVoice = tts.voices
+                    ?.filter { voice ->
+                        voice.locale.language.equals(locale.language, true) &&
+                            !voice.features.contains(TextToSpeech.Engine.KEY_FEATURE_NETWORK_SYNTHESIS)
+                    }
+                    ?.sortedBy { it.name }
+                    ?.firstOrNull()
+                if (offlineVoice == null) {
+                    tts.shutdown()
+                    val opened = runCatching {
+                        context.startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }.isSuccess
+                    finish(Result.failure(IllegalStateException(
+                        if (opened) "इस भाषा की offline voice library डाउनलोड करें। डाउनलोड पूरा होने के बाद Shraddha बोल सकेगी।"
+                        else "इस फोन में ${locale.displayLanguage} की offline voice library उपलब्ध नहीं है। Android Text-to-Speech settings में voice data install करें।"
+                    )))
+                    return@TextToSpeech
+                }
+                if (runCatching { tts.voice = offlineVoice }.isFailure) {
+                    tts.shutdown()
+                    finish(Result.failure(IllegalStateException("Installed offline voice could not be selected.")))
+                    return@TextToSpeech
+                }
+                val utteranceId = UUID.randomUUID().toString()
+                tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) = Unit
+                    override fun onDone(id: String?) {
+                        tts.shutdown()
+                        finish(Result.success(Unit))
+                    }
+                    @Deprecated("Deprecated by Android")
+                    override fun onError(id: String?) {
+                        tts.shutdown()
+                        finish(Result.failure(IllegalStateException("Phone offline voice playback failed.")))
+                    }
+                    override fun onError(id: String?, errorCode: Int) {
+                        tts.shutdown()
+                        finish(Result.failure(IllegalStateException("Phone offline voice playback failed ($errorCode).")))
+                    }
+                })
+                if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), utteranceId) == TextToSpeech.ERROR) {
+                    tts.shutdown()
+                    finish(Result.failure(IllegalStateException("Phone offline voice rejected the text.")))
+                }
+            }
+        } catch (error: Throwable) {
+            finish(Result.failure(error))
+        }
+    }
+}
