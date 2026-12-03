@@ -44,6 +44,8 @@ class PhoneAgentActivity : AppCompatActivity() {
     private val callPermissionRequest = 902
     private var pendingContactQuery: String? = null
     private var pendingDialNumber: String? = null
+    // Retain the number only after the user explicitly confirms the call dialog.
+    private var pendingConfirmedCallNumber: String? = null
     private lateinit var pendingDialButton: Button
     private val voiceCallResultLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
@@ -351,6 +353,9 @@ class PhoneAgentActivity : AppCompatActivity() {
             return
         }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+            // The user has already confirmed this exact call in the contact confirmation dialog.
+            // Resume it only after Android grants the required permission.
+            pendingConfirmedCallNumber = safeNumber
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CALL_PHONE), callPermissionRequest)
             return
         }
@@ -398,8 +403,19 @@ class PhoneAgentActivity : AppCompatActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == callPermissionRequest && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-            voiceStatus.text = "Call permission मिली। फिर से voice command दें।"
-        } else if (requestCode == callPermissionRequest) status.text = "Phone-call permission was not granted."
+            val confirmedNumber = pendingConfirmedCallNumber
+            pendingConfirmedCallNumber = null
+            if (!confirmedNumber.isNullOrBlank()) {
+                voiceStatus.text = "Permission मिल गई। आपकी पुष्टि की गई कॉल शुरू कर रही हूँ…"
+                placeCall(confirmedNumber)
+            } else {
+                voiceStatus.text = "Call permission मिली। अब voice command दे सकते हैं।"
+            }
+        } else if (requestCode == callPermissionRequest) {
+            pendingConfirmedCallNumber = null
+            voiceStatus.text = "Phone-call permission नहीं मिली; कॉल नहीं लगाई गई।"
+            status.text = voiceStatus.text
+        }
         if (requestCode == contactsPermissionRequest && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
             val pending = pendingContactQuery
             pendingContactQuery = null
