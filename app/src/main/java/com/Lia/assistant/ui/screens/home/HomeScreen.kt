@@ -3,6 +3,8 @@ package com.Lia.assistant.ui.screens.home
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,31 +14,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import android.content.Intent
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,149 +39,194 @@ import com.Lia.assistant.ui.fx.rememberDailyOrbTheme
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import com.Lia.assistant.voice.VoiceSessionManager
+import com.Lia.assistant.voice.NovaOrbState
 import `in`.shraddha.ai.R
-import `in`.shraddha.ai.mobile.MobileCommandCenterActivity
 
-private val ShraddhaViolet = Color(0xFF8B5CF6)
-private val ShraddhaBorder = Color(0xFF4C3D70)
+private val HeroBorder = Color(0xFF55418C)
+private val HeroGlow = Color(0xFF9B6DFF)
 
 @Composable
 fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: Modifier = Modifier) {
     val colors = LocalNovaColors.current
-    val context = LocalContext.current
     val orbState by VoiceSessionManager.state.collectAsState()
     val amplitude by VoiceSessionManager.amplitude.collectAsState()
-    var commandText by remember { mutableStateOf("") }
     val assistantName = appState.assistantName.ifBlank { "Shraddha AI" }
-    val design = appState.homeDesign
-    val dailyOrbTheme = rememberDailyOrbTheme()
-    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-    val avatarHeight = when (design) {
-        "ROYAL_3D" -> (screenHeight * 0.44f).coerceIn(280.dp, 360.dp)
-        "COSMIC_ORB" -> (screenHeight * 0.32f).coerceIn(220.dp, 290.dp)
-        "AI_ROBOT" -> (screenHeight * 0.48f).coerceIn(300.dp, 390.dp)
-        "EXECUTIVE" -> (screenHeight * 0.25f).coerceIn(180.dp, 230.dp)
-        else -> (screenHeight * 0.39f).coerceIn(250.dp, 330.dp)
-    }
-
-    fun sendCommand() {
-        val prompt = commandText.trim()
-        if (prompt.isNotEmpty()) {
-            commandText = ""
-            context.startActivity(
-                Intent(context, MobileCommandCenterActivity::class.java)
-                    .putExtra("mobile_control_command", prompt)
-                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            )
-        }
+    val orbTheme = rememberDailyOrbTheme()
+    val status = when (orbState) {
+        NovaOrbState.LISTENING -> "सुन रही हूँ"
+        NovaOrbState.THINKING -> "सोच रही हूँ"
+        NovaOrbState.SPEAKING -> "बोल रही हूँ"
+        else -> "आपके साथ"
     }
 
     Column(
         modifier = modifier.fillMaxSize().nightSky()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp)
-            .padding(bottom = 100.dp),
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 96.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 18.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Image(
                 painter = androidx.compose.ui.res.painterResource(R.drawable.ic_launcher_foreground),
-                contentDescription = "Shraddha AI logo",
-                modifier = Modifier.size(44.dp),
+                contentDescription = "Shraddha AI",
+                modifier = Modifier.size(42.dp),
                 contentScale = ContentScale.Fit
             )
             Column(Modifier.padding(start = 10.dp)) {
                 Text(assistantName, color = colors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(colors.success))
-                    Text(
-                        when (orbState.name) {
-                            "LISTENING" -> " सुन रही हूँ"
-                            "THINKING" -> " सोच रही हूँ"
-                            "SPEAKING" -> " जवाब दे रही हूँ"
-                            else -> " तैयार हूँ"
-                        },
-                        color = colors.success, fontSize = 11.sp, fontWeight = FontWeight.Medium
-                    )
+                    Text("  $status", color = colors.textSecondary, fontSize = 11.sp)
                 }
             }
             Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(colors.surfaceGlass)
+                    .clickable { navController.navigate("settings") },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("⚙", color = colors.textPrimary, fontSize = 21.sp)
+            }
         }
 
+        // One consistent holographic hero surface, matching the Shraddha neon reference.
         Box(
-            Modifier.fillMaxWidth().height(avatarHeight)
+            Modifier.fillMaxWidth().height(300.dp)
                 .clip(RoundedCornerShape(30.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFF17142B), Color(0xFF222044), Color(0xFF111B32))))
-                .border(1.dp, ShraddhaBorder, RoundedCornerShape(30.dp)),
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF111329), Color(0xFF211944), Color(0xFF101A31))
+                    )
+                )
+                .border(1.dp, HeroBorder, RoundedCornerShape(30.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                "YOUR PERSONAL AI",
-                color = Color(0xFFC4B5FD),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 2.sp,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp)
+            Box(
+                Modifier.size(250.dp).clip(CircleShape)
+                    .border(1.dp, HeroGlow.copy(alpha = 0.45f), CircleShape)
+                    .padding(10.dp)
+                    .border(1.dp, Color(0xFF4D9DFF).copy(alpha = 0.35f), CircleShape)
+            )
+            Box(
+                Modifier.size(210.dp).clip(CircleShape)
+                    .background(Brush.radialGradient(listOf(Color(0x553D72FF), Color(0x00211A48))))
             )
             Image(
                 painter = androidx.compose.ui.res.painterResource(R.drawable.shraddha_ai_avatar),
-                contentDescription = "$assistantName AI avatar",
-                modifier = Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 30.dp, bottom = 46.dp),
+                contentDescription = "$assistantName holographic assistant",
+                modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 18.dp),
                 contentScale = ContentScale.Fit
             )
             Box(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp)
-                    .size(72.dp).clip(CircleShape)
-                    .background(Brush.radialGradient(listOf(Color(0xFFF5F0FF), Color(0xFFBDA4FF), Color(0xFF6044B8))))
-                    .border(1.dp, Color(0xFFD8C4FA), CircleShape),
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp)
+                    .size(66.dp).clip(CircleShape)
+                    .background(Brush.radialGradient(listOf(Color(0xFFF7F1FF), Color(0xFFB99AFF), Color(0xFF5A3AA8))))
+                    .border(1.dp, Color(0xFFE1D0FF), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 LiaOrb3D(
                     state = orbState,
-                    size = 68.dp,
+                    size = 62.dp,
                     amplitude = amplitude,
-                    style = dailyOrbTheme.style,
+                    style = orbTheme.style,
                     assistantName = assistantName
                 )
             }
         }
 
         Text(
-            when (orbState.name) {
-                "LISTENING" -> "मैं सुन रही हूँ…"
-                "THINKING" -> "आपकी बात समझ रही हूँ…"
-                "SPEAKING" -> "आपको जवाब दे रही हूँ…"
-                else -> "बताइए, आज मैं क्या करूँ?"
-            },
+            status,
             color = colors.textPrimary,
-            fontSize = 17.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 20.dp, bottom = 12.dp)
+            modifier = Modifier.padding(top = 12.dp, bottom = 12.dp)
         )
 
-        OutlinedTextField(
-            value = commandText,
-            onValueChange = { commandText = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Shraddha को लिखकर कमांड दें…") },
-            trailingIcon = {
-                IconButton(onClick = { sendCommand() }, enabled = commandText.isNotBlank()) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send command", tint = ShraddhaViolet)
-                }
-            },
-            shape = RoundedCornerShape(20.dp),
-            maxLines = 3,
-            singleLine = false
-        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            HomeAction(
+                modifier = Modifier.weight(1f),
+                symbol = "🎙",
+                label = "बोलें",
+                onClick = { navController.navigate("voice") }
+            )
+            HomeAction(
+                modifier = Modifier.weight(1f),
+                symbol = "⌨",
+                label = "लिखें",
+                onClick = { navController.navigate("chat") }
+            )
+        }
 
         Text(
-            "वॉइस कमांड के लिए बीच वाले Orb को छुएँ • बाकी काम कमांड से",
-            color = colors.textSecondary,
-            fontSize = 11.sp,
-            modifier = Modifier.padding(top = 10.dp, bottom = 10.dp)
+            "आपके AI टूल्स",
+            color = colors.textPrimary,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp)
         )
+
+        val features = listOf(
+            Triple("🎓", "Learn", "expert_studio"),
+            Triple("🧠", "Experts", "agent_council"),
+            Triple("📱", "Devices", "device_center"),
+            Triple("📁", "Projects", "project_lab"),
+            Triple("⌂", "Smart Home", "smart_home"),
+            Triple("👁", "Vision", "visual_lens"),
+            Triple("☎", "Calls", "communication_hub"),
+            Triple("🧑", "Memory", "people_memory"),
+            Triple("⚡", "Quick Actions", "quick_actions"),
+            Triple("✦", "Create", "app_builder"),
+            Triple("⌘", "Workbench", "engineering_workbench"),
+            Triple("🔒", "Privacy", "privacy")
+        )
+        features.chunked(3).forEach { rowItems ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                rowItems.forEach { item ->
+                    FeatureTile(
+                        modifier = Modifier.weight(1f),
+                        symbol = item.first,
+                        label = item.second,
+                        onClick = { navController.navigate(item.third) }
+                    )
+                }
+                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+@Composable
+private fun HomeAction(modifier: Modifier = Modifier, symbol: String, label: String, onClick: () -> Unit) {
+    Row(
+        modifier.height(58.dp).clip(RoundedCornerShape(20.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF4D38A1), Color(0xFF245A9B))))
+            .border(1.dp, HeroGlow.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Text(symbol, fontSize = 20.sp)
+        Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+@Composable
+private fun FeatureTile(modifier: Modifier = Modifier, symbol: String, label: String, onClick: () -> Unit) {
+    val colors = LocalNovaColors.current
+    Column(
+        modifier.height(92.dp).clip(RoundedCornerShape(18.dp))
+            .background(colors.surfaceGlass)
+            .border(1.dp, HeroBorder.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick).padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(symbol, fontSize = 25.sp)
+        Text(label, color = colors.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 5.dp))
     }
 }

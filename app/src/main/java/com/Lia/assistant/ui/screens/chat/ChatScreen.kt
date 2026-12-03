@@ -61,7 +61,7 @@ import `in`.shraddha.ai.brain.PersonMemoryStore
 import `in`.shraddha.ai.vision.LiveEyesCameraService
 import `in`.shraddha.ai.vision.VisualContextSharingPolicy
 import `in`.shraddha.ai.future.OnlineAiConsent
-import com.Lia.assistant.voice.ShraddhaSpeechClient
+import com.Lia.assistant.voice.MobileSpeechOutput
 import com.Lia.assistant.voice.LanguageDetector
 import `in`.shraddha.ai.brain.PersistentChatMemory
 import `in`.shraddha.ai.brain.LocalKnowledgeBase
@@ -263,6 +263,17 @@ fun ChatScreen(
                             if (finalIdx != -1) {
                                 messages[finalIdx] = messages[finalIdx].copy(isStreaming = false)
                             }
+                            // Speak every completed assistant reply on the phone. This path
+                            // prefers the verified local Piper pack and never calls a gateway.
+                            MobileSpeechOutput.speak(context, fullReply, LanguageDetector.detect(fullReply)) { speechResult ->
+                                speechResult.exceptionOrNull()?.let { error ->
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        error.localizedMessage ?: "Offline voice is not ready. Install the phone voice data.",
+                                        android.widget.Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
                         }
                     }
                     is ChatReplyResult.Error -> {
@@ -353,9 +364,9 @@ fun ChatScreen(
                 NovaMessageBubble(
                     message = msg,
                     onSpeakClick = {
-                        ShraddhaSpeechClient.speak(context, msg.text, LanguageDetector.detect(msg.text)) { result ->
+                        MobileSpeechOutput.speak(context, msg.text, LanguageDetector.detect(msg.text)) { result ->
                             result.exceptionOrNull()?.let { error ->
-                                android.widget.Toast.makeText(context, error.localizedMessage ?: "Shraddha voice unavailable", android.widget.Toast.LENGTH_LONG).show()
+                                android.widget.Toast.makeText(context, error.localizedMessage ?: "Offline voice is not ready.", android.widget.Toast.LENGTH_LONG).show()
                             }
                         }
                     },

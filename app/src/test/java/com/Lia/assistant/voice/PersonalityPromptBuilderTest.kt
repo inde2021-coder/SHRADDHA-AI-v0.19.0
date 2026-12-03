@@ -89,4 +89,30 @@ class PersonalityPromptBuilderTest {
         assertTrue(sanskrit.contains("Respond in Sanskrit"))
     }
 
+
+    @Test
+    fun sweetheartKeepsWarmRomanticToneAcrossTextAndVoice() {
+        val sweetheart = Personality.GF_MODE
+        assertTrue(sweetheart.systemInstruction.contains("genuinely warm, affectionate"))
+        assertTrue(sweetheart.systemInstruction.contains("non-graphic sensual roleplay"))
+        assertTrue(sweetheart.systemInstruction.contains("without guilt, pressure, possessiveness"))
+
+        val textPrompt = ChatPromptBuilder.build(
+            personality = sweetheart,
+            language = LanguagePreference.HINDI,
+            assistantName = "Shraddha"
+        )
+        val voicePrompt = PersonalityPromptBuilder.build(
+            personality = sweetheart,
+            language = LanguagePreference.HINDI,
+            detectedLanguage = "HINDI",
+            recap = null,
+            assistantName = "Shraddha"
+        )
+        assertTrue(textPrompt.contains("non-graphic sensual roleplay"))
+        assertTrue(voicePrompt.contains("non-graphic sensual roleplay"))
+        assertTrue(textPrompt.contains("do not describe explicit sexual acts"))
+        assertTrue(voicePrompt.contains("do not describe explicit sexual acts"))
+    }
+
 }

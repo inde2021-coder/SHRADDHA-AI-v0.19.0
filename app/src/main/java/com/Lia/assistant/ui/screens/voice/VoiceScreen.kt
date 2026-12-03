@@ -2,6 +2,8 @@ package com.Lia.assistant.ui.screens.voice
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.Intent
+import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -92,7 +94,7 @@ fun VoiceScreen(
     var isDownloadingOfflineModel by remember { mutableStateOf(false) }
     var selectedModelStatus by remember { mutableStateOf(IndicConformerRuntime.Status(offlineLanguage, IndicConformerRuntime.Availability.MODEL_MISSING, "Offline model status जाँचा जा रहा है…")) }
     var pendingOfflineStart by remember { mutableStateOf(false) }
-    var showOfflinePanel by remember { mutableStateOf(!VoiceGatewaySettings.isConfigured(context)) }
+    var showOfflinePanel by remember { mutableStateOf(true) }
     val microphoneReady = isActive && state !in setOf(NovaOrbState.IDLE, NovaOrbState.CONNECTING, NovaOrbState.ERROR)
 
     // SHA-256 verification can read hundreds of megabytes. Never hash model files during
@@ -222,7 +224,7 @@ fun VoiceScreen(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = if (hasKey) "Offline Speech Input" else "Offline Speech Input • Cloud Backend not configured",
+                        text = "Offline Speech Input • Phone-only mode",
                         fontFamily = SerifFontFamily,
                         fontStyle = FontStyle.Italic,
                         fontSize = 17.sp,
@@ -297,6 +299,25 @@ fun VoiceScreen(
                             }
                         }
                     }
+                    NovaButton(
+                        text = "DOWNLOAD PHONE OFFLINE VOICE LIBRARY",
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }.onFailure {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Android में Text-to-Speech settings खोलकर Hindi offline voice data install करें।",
+                                    android.widget.Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        },
+                        enabled = !isActive && !isDownloadingOfflineModel && !isPreviewingShraddhaVoice,
+                        type = NovaButtonType.SECONDARY
+                    )
                     if (shraddhaVoicePreviewStatus.isNotBlank()) {
                         Text(shraddhaVoicePreviewStatus, color = colors.textSecondary, fontSize = 11.sp)
                     }
@@ -363,12 +384,6 @@ fun VoiceScreen(
                     if (offlineBrainResponse.isNotBlank()) {
                         Text(offlineBrainResponse, color = colors.textPrimary, fontSize = 12.sp)
                         Text("Local Shraddha voice model वैकल्पिक है; Google या cloud TTS fallback नहीं होगा।", color = colors.textSecondary, fontSize = 10.sp)
-                    }
-                    if (!hasKey) {
-                        NovaButton(text = "Configure Secure Backend", onClick = { navController.navigate("settings") }, type = NovaButtonType.TEXT)
-                    }
-                    if (hasKey) {
-                        NovaButton(text = "USE ONLINE VOICE", onClick = { showOfflinePanel = false }, type = NovaButtonType.TEXT)
                     }
                 } else if (!hasRecordAudioPermission) {
                     LiaOrb3D(
