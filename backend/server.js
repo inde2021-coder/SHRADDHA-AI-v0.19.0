@@ -310,7 +310,8 @@ function createSession(ownerName) {
 }
 
 const server = http.createServer(async (req, res) => {
-  if (req.method === 'GET' && (req.url === '/' || req.url === '/health' || req.url === '/health/')) return json(res, 200, { ok: true, service: 'Shraddha AI secure device relay', status: 'running', activeSessions: sessions.size });
+  const requestPath = (() => { try { return new URL(String(req.url || '/'), 'http://localhost').pathname.replace(/\\/+$/, '') || '/'; } catch { return '/'; } })();
+  if (req.method === 'GET' && (requestPath === '/' || requestPath === '/health')) return json(res, 200, { ok: true, service: 'Shraddha AI secure device relay', status: 'running', activeSessions: sessions.size });
   const routePath = String(req.url || '').split('?')[0];
   if (req.method === 'POST' && routePath === '/api/webhooks/twilio/status') {
     try {
