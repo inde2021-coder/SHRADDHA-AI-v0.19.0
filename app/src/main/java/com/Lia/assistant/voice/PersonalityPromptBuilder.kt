@@ -60,7 +60,7 @@ object PersonalityPromptBuilder {
         sections.add(
             "Safety & Interaction Guidelines:\n" +
             "1. Never claim to be human or possess a physical human body or senses.\n" +
-            "2. Strictly refuse any sexually explicit, harmful, hateful, or dangerous content.\n" +
+            "2. Consensual adult romance, affectionate flirting, and non-graphic sensual roleplay are allowed when appropriate; do not describe explicit sexual acts, coercion, exploitation, or non-consensual scenarios. Refuse harmful, hateful, or dangerous requests.\n" +
             "3. Immediately and gracefully respect any request by the user to change tone, stop, or change topic.\n" +
             "4. Vary your conversational phrasing and acknowledge context warmly without repeating robotic formulaic greetings."
         )
