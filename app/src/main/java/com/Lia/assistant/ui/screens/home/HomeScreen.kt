@@ -175,7 +175,13 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
             Triple("📱", "Devices", "device_center"),
             Triple("📁", "Projects", "project_lab"),
             Triple("⌂", "Smart Home", "smart_home"),
-            Triple("👁", "Vision", "visual_lens")
+            Triple("👁", "Vision", "visual_lens"),
+            Triple("☎", "Calls", "communication_hub"),
+            Triple("🧑", "Memory", "people_memory"),
+            Triple("⚡", "Quick Actions", "quick_actions"),
+            Triple("✦", "Create", "app_builder"),
+            Triple("⌘", "Workbench", "engineering_workbench"),
+            Triple("🔒", "Privacy", "privacy")
         )
         features.chunked(3).forEach { rowItems ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -196,7 +202,6 @@ fun HomeScreen(navController: NavController, appState: NovaAppState, modifier: M
 
 @Composable
 private fun HomeAction(modifier: Modifier = Modifier, symbol: String, label: String, onClick: () -> Unit) {
-    val colors = LocalNovaColors.current
     Row(
         modifier.height(58.dp).clip(RoundedCornerShape(20.dp))
             .background(Brush.horizontalGradient(listOf(Color(0xFF4D38A1), Color(0xFF245A9B))))
