@@ -200,38 +200,26 @@ class OfflineIndicVoiceSession(
                 val answer = brainOutcome.text
                 PersistentChatMemory.record(context, "Assistant", answer)
                 emitBrainResponse(answer)
-                // Offline recognition and reasoning remain local. Speak only with an explicitly
-                // installed local Shraddha/Piper voice pack; never fall back to Android or cloud TTS.
+                // Recognition, reasoning and speech stay on the phone. Prefer the
+                // verified app-private Piper pack; otherwise use only an installed
+                // Android voice that explicitly does not require network synthesis.
                 val latinLetters = answer.count { it in 'A'..'Z' || it in 'a'..'z' }
-                val devanagariLetters = answer.count { it in '\u0900'..'\u097F' }
-                val voiceLanguage = when {
-                    latinLetters > devanagariLetters ->
-                        OfflineShraddhaVoiceRuntime.Language.ENGLISH
-                    language == IndicConformerRuntime.Language.HINDI ->
-                        OfflineShraddhaVoiceRuntime.Language.HINDI
-                    language == IndicConformerRuntime.Language.MARATHI ->
-                        OfflineShraddhaVoiceRuntime.Language.MARATHI
-                    language == IndicConformerRuntime.Language.SANSKRIT ->
-                        OfflineShraddhaVoiceRuntime.Language.SANSKRIT
-                    else -> null
+                val detectedVoiceLanguage = when {
+                    latinLetters > answer.count { it in '\u0900'..'\u097F' } -> "ENGLISH"
+                    language == IndicConformerRuntime.Language.MARATHI -> "MARATHI"
+                    language == IndicConformerRuntime.Language.SANSKRIT -> "SANSKRIT"
+                    else -> "HINDI"
                 }
-                if (voiceLanguage == null) {
-                    emitStatus("Offline " + language.label + " • text response ready; local branded voice pack is not available for this language")
-                } else {
-                    val voiceStatus = OfflineShraddhaVoiceRuntime.status(context, voiceLanguage)
-                    if (!voiceStatus.ready) {
-                        emitStatus("Offline " + language.label + " • text response ready; " + voiceStatus.detail)
-                    } else {
-                        emitStatus("Offline " + language.label + " • speaking with local Shraddha voice")
-                        OfflineShraddhaVoiceRuntime.speak(context, answer, voiceLanguage) {
-                            running.get() && sessionEpoch.get() == epoch
-                        }.onSuccess {
-                                emitStatus("Offline " + language.label + " • Brain response ready")
-                            }
-                            .onFailure { failure ->
-                                emitStatus("Offline text response ready; local voice playback failed: " +
-                                    (failure.localizedMessage ?: "unknown audio error"))
-                            }
+                emitStatus("Offline " + language.label + " • speaking on this phone")
+                MobileSpeechOutput.speak(context, answer, detectedVoiceLanguage) { speechResult ->
+                    if (running.get() && sessionEpoch.get() == epoch) {
+                        emitStatus(
+                            speechResult.fold(
+                                { "Offline " + language.label + " • Brain response spoken" },
+                                { "Offline text response ready; install this language's offline voice library: " +
+                                    (it.localizedMessage ?: "voice unavailable") }
+                            )
+                        )
                     }
                 }
             } catch (error: Exception) {
