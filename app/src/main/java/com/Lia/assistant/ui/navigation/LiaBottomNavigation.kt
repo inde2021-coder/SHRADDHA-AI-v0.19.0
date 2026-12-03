@@ -18,7 +18,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.DevicesOther
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -75,7 +76,7 @@ fun ShraddhaBottomNavigation(
 
             NavItem(
                 icon = Icons.AutoMirrored.Filled.Chat,
-                label = "Chat",
+                label = "Assistant",
                 isSelected = currentRoute == "chat",
                 onClick = { navController.navigate("chat") { launchSingleTop = true } }
             )
@@ -84,10 +85,17 @@ fun ShraddhaBottomNavigation(
             Box(modifier = Modifier.size(54.dp))
 
             NavItem(
-                icon = Icons.Default.History,
-                label = "History",
-                isSelected = currentRoute == "history",
-                onClick = { navController.navigate("history") { launchSingleTop = true } }
+                icon = Icons.Default.DevicesOther,
+                label = "Devices",
+                isSelected = currentRoute == "device_center",
+                onClick = { navController.navigate("device_center") { launchSingleTop = true } }
+            )
+
+            NavItem(
+                icon = Icons.Default.FolderOpen,
+                label = "Projects",
+                isSelected = currentRoute == "project_lab",
+                onClick = { navController.navigate("project_lab") { launchSingleTop = true } }
             )
 
             NavItem(
