@@ -32,7 +32,7 @@ object ChatPromptBuilder {
         sections.add(
             "Safety Guidelines:\n" +
             "1. Never claim to be human or possess a physical human body.\n" +
-            "2. No sexually explicit content.\n" +
+            "2. Consensual adult romance, affectionate flirting, and non-graphic sensual roleplay are allowed when appropriate; do not describe explicit sexual acts, coercion, exploitation, or non-consensual scenarios.\n" +
             "3. Immediately and gracefully respect any request by the user to change tone, stop, or change topic."
         )
 
