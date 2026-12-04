@@ -185,6 +185,40 @@ jobs:
             echo "- SHA-256 checksums: generated"
           } >> "$GITHUB_STEP_SUMMARY"
 
+
+      - name: Inspect exact release APK package metadata and native ABIs
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -s "$apk"
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          aapt="$build_tools/aapt"
+          test -x "$aapt"
+          "$aapt" dump badging "$apk" | tee release-apk-badging.txt
+          grep -q "package: name='in.shraddha.ai'" release-apk-badging.txt
+          grep -q "sdkVersion:'26'" release-apk-badging.txt
+          echo "===== APK native library paths ====="
+          unzip -Z1 "$apk" | grep '^lib/' | sort | tee release-apk-native-abis.txt
+          if grep '^lib/' release-apk-native-abis.txt | grep -v '^lib/arm64-v8a/'; then
+            echo "::error::Unexpected non-ARM64 native library packaged in the phone APK."
+            exit 1
+          fi
+          test -s release-apk-native-abis.txt
+          mkdir -p release-apk-diagnostics
+          cp "$apk" release-apk-diagnostics/
+          cp release-apk-badging.txt release-apk-native-abis.txt release-apk-diagnostics/
+          sha256sum "$apk" > release-apk-diagnostics/SHA256SUMS.txt
+          echo "Exact release APK metadata and native ABI inventory passed." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK-only diagnostic artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: shraddha-ai-release-apk-only
+          path: release-apk-diagnostics/*
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Upload signed APK, AAB and checksums
         uses: actions/upload-artifact@v6
         with:
