@@ -16,6 +16,7 @@ import io
 import os
 import sys
 import time
+import uuid
 import subprocess
 import webbrowser
 import html
@@ -115,7 +116,7 @@ async def send_e2e_message(ws, peer_keys: dict, session_id: str, sender_id: str,
                 "ciphertext": base64.b64encode(ciphertext).decode("ascii")}
     if kind == "file_transfer_chunk":
         envelope.update({"transferId": correlation, "index": index})
-    elif kind in {"clipboard_payload", "task_handoff", "task_handoff_response", "translation_request", "translation_response"}:
+    elif kind in {"clipboard_payload", "task_handoff", "task_handoff_response", "presence_activity", "proactive_return", "translation_request", "translation_response"}:
         envelope.update({"requestId": correlation})
     elif kind == "data_share_payload":
         envelope.update({"requestId": correlation, "category": category})
@@ -137,7 +138,7 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
     index = int(message.get("index", -1))
     if kind == "file_transfer_chunk":
         correlation = f"{transfer_id}:{index}"
-    elif kind in {"clipboard_payload", "data_share_payload", "task_handoff", "task_handoff_response", "translation_request", "translation_response"}:
+    elif kind in {"clipboard_payload", "data_share_payload", "task_handoff", "task_handoff_response", "presence_activity", "proactive_return", "translation_request", "translation_response"}:
         correlation = str(message.get("requestId", ""))
         if kind == "data_share_payload":
             correlation += "|" + str(message.get("category", ""))
@@ -187,7 +188,7 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
     elif kind == "data_share_payload":
         normalized.update({"type": "data_share_payload", "category": str(message.get("category", "")),
                            "requestId": str(message.get("requestId", ""))})
-    elif kind in {"task_handoff", "task_handoff_response"}:
+    elif kind in {"task_handoff", "task_handoff_response", "presence_activity", "proactive_return"}:
         normalized.update({"type": kind, "requestId": str(message.get("requestId", ""))})
     else:
         raise ValueError("Unsupported encrypted message kind")
@@ -1764,6 +1765,78 @@ def save_pairing(pair: dict, base_url: str) -> None:
         raise RuntimeError(f"Could not store pairing securely in Windows Credential Manager: {exc}") from exc
 
 
+
+async def proactive_presence_loop(away_after_seconds: int, long_absence_hours: int, quiet_start: str, quiet_end: str, ws, peer_keys: dict, session_id: str, device_id: str) -> None:
+    """Opt-in local Windows idle/return monitor; no content or input capture."""
+    from proactive_presence import PresenceStore, default_state_path, windows_idle_seconds
+
+    store = PresenceStore(default_state_path())
+    store.configure(True)
+    print("Proactive Companion is ON (local Windows idle signal and encrypted paired-device heartbeat).")
+    last_peer_heartbeat = 0.0
+    try:
+        while True:
+            idle = await asyncio.to_thread(windows_idle_seconds)
+            if idle is not None and idle < 60 and time.time() - last_peer_heartbeat >= 60:
+                for peer_id, peer_state in list(peer_keys.items()):
+                    if peer_state.get("local_confirmed") and peer_state.get("remote_confirmed"):
+                        try:
+                            await send_e2e_message(
+                                ws, peer_keys, session_id, device_id, peer_id,
+                                "presence_activity", uuid.uuid4().hex,
+                                {"observedAt": int(time.time() * 1000)},
+                            )
+                        except Exception:
+                            pass
+                last_peer_heartbeat = time.time()
+            local_hm = time.strftime("%H:%M", time.localtime())
+            quiet = False
+            try:
+                current_minutes = int(local_hm[:2]) * 60 + int(local_hm[3:])
+                start_minutes = int(quiet_start[:2]) * 60 + int(quiet_start[3:])
+                end_minutes = int(quiet_end[:2]) * 60 + int(quiet_end[3:])
+                quiet = (start_minutes <= current_minutes < end_minutes) if start_minutes <= end_minutes else (current_minutes >= start_minutes or current_minutes < end_minutes)
+            except (ValueError, TypeError):
+                quiet = False
+            decision = await asyncio.to_thread(
+                store.evaluate,
+                idle_seconds=idle,
+                away_after_seconds=away_after_seconds,
+                long_absence_seconds=max(away_after_seconds, long_absence_hours * 3600),
+                quiet_hours=quiet,
+            )
+            if decision.should_notify:
+                message = (
+                    "आप वापस आ गए हैं। क्या मैं पिछला काम वहीं से आगे बढ़ाऊँ?"
+                    if decision.reason == "short_return"
+                    else "काफी समय बाद वापसी हुई है। आप कैसे हैं? क्या किसी काम में मदद करूँ?"
+                )
+                print("Shraddha:", message)
+                # Deliver the same return prompt to a mutually verified Android peer.
+                # Android displays it as a notification; the user taps to open the real AI chat.
+                for peer_id, peer_state in list(peer_keys.items()):
+                    if peer_state.get("local_confirmed") and peer_state.get("remote_confirmed"):
+                        try:
+                            await send_e2e_message(
+                                ws, peer_keys, session_id, device_id, peer_id,
+                                "proactive_return", uuid.uuid4().hex,
+                                {"prompt": message, "createdAt": int(time.time() * 1000)},
+                            )
+                        except Exception as exc:
+                            print("Could not hand off proactive prompt to paired Android:", str(exc)[:120])
+                try:
+                    from winotify import Notification
+                    toast = Notification(app_id="Shraddha AI", title="Shraddha AI", msg=message)
+                    toast.show()
+                except ImportError:
+                    print("Windows toast unavailable; install requirements-proactive.txt for notifications.")
+                except Exception as exc:
+                    print("Could not show Windows notification:", str(exc)[:160])
+            await asyncio.sleep(15)
+    finally:
+        print("Proactive presence monitor stopped.")
+
+
 async def run_once(args) -> None:
     try:
         import websockets
@@ -1871,6 +1944,7 @@ async def run_once(args) -> None:
         )
         seen_visual_sequences = {}
         screen_task = asyncio.create_task(share_screen_loop(ws, args.screen_fps, args.screen_target, peer_keys, session_id, device_id)) if share_screen else None
+        proactive_task = asyncio.create_task(proactive_presence_loop(args.proactive_away_seconds, args.proactive_long_absence_hours, args.proactive_quiet_start, args.proactive_quiet_end, ws, peer_keys, session_id, device_id)) if args.enable_proactive_companion else None
         try:
             async for raw in ws:
                 if isinstance(raw, bytes):
@@ -1920,6 +1994,17 @@ async def run_once(args) -> None:
                     except Exception as exc:
                         print("Blocked invalid/untrusted encrypted peer message:", str(exc)[:160])
                         continue
+                if kind == "presence_activity":
+                    if args.enable_proactive_companion:
+                        observed_at = message.get("observedAt")
+                        try:
+                            observed_seconds = float(observed_at) / 1000.0
+                            if 0 <= time.time() - observed_seconds <= 120:
+                                from proactive_presence import PresenceStore, default_state_path
+                                PresenceStore(default_state_path()).record_activity(at=observed_seconds)
+                        except (TypeError, ValueError, OverflowError):
+                            pass
+                    continue
                 if kind == "connected":
                     print("Connected to Shraddha AI device session.")
                     for peer in message.get("devices") or []:
@@ -2259,6 +2344,12 @@ async def run_once(args) -> None:
                         clear_peer_key(peer_keys, peer_id)
                     print("Paired device", message.get("name"), "online" if message.get("online") else "offline")
         finally:
+            if proactive_task:
+                proactive_task.cancel()
+                try:
+                    await proactive_task
+                except asyncio.CancelledError:
+                    pass
             if screen_task:
                 screen_task.cancel()
                 try:
@@ -2306,6 +2397,11 @@ def main() -> int:
     parser.add_argument("--allow-file-receive", action="store_true", help="Offer Windows file receive permission; each incoming file still requires confirmation and a save picker")
     parser.add_argument("--vosk-model", default="", help="Local Vosk model folder used for offline voice commands")
     parser.add_argument("--no-auto-reconnect", action="store_true", help="Exit instead of retrying after relay disconnection")
+    parser.add_argument("--enable-proactive-companion", action="store_true", help="Explicitly opt in to local Windows idle/return notifications (OFF by default)")
+    parser.add_argument("--proactive-away-seconds", type=int, default=120, help="Idle seconds before considering the user away (default: 120)")
+    parser.add_argument("--proactive-long-absence-hours", type=int, default=24, help="Hours away before using the long-absence greeting (default: 24)")
+    parser.add_argument("--proactive-quiet-start", default="22:00", help="Local quiet-hours start in HH:MM (default: 22:00)")
+    parser.add_argument("--proactive-quiet-end", default="07:00", help="Local quiet-hours end in HH:MM (default: 07:00)")
     parser.add_argument("--phone-action", choices=["tap", "swipe", "type", "click_text", "open_app", "scroll", "back", "home"], default="back")
     parser.add_argument("--phone-x", type=float, default=0.5); parser.add_argument("--phone-y", type=float, default=0.5)
     parser.add_argument("--phone-x1", type=float, default=0.5); parser.add_argument("--phone-y1", type=float, default=0.8)
@@ -2324,6 +2420,12 @@ def main() -> int:
     parser.add_argument("--screen-target", default="", help="Optional paired device ID; blank broadcasts to paired devices")
     parser.add_argument("--forget-pairing", action="store_true", help="Delete saved PC pairing from Windows Credential Manager and exit")
     args = parser.parse_args()
+    if not args.enable_proactive_companion:
+        try:
+            from proactive_presence import PresenceStore, default_state_path
+            PresenceStore(default_state_path()).configure(False)
+        except Exception as exc:
+            print("Could not disable proactive presence state:", str(exc)[:160])
     if args.forget_pairing:
         try:
             import keyring

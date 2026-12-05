@@ -218,3 +218,111 @@ export function canQueueRelayPayload(bufferedAmount, payloadBytes, maxBufferedBy
     Number.isSafeInteger(maxBufferedBytes) && maxBufferedBytes > 0 &&
     payloadBytes <= maxBufferedBytes && bufferedAmount <= maxBufferedBytes - payloadBytes;
 }
+
+
+// Authenticated paired-device voice-call signaling policy. Media never passes
+// through this relay; only opaque E2E-encrypted SDP/ICE signaling is forwarded.
+export const VOICE_CALL_SIGNAL_KINDS = new Set([
+  'voice_call_invite','voice_call_accept','voice_call_reject','voice_call_busy',
+  'voice_call_offer','voice_call_answer','voice_call_ice','voice_call_end'
+]);
+
+export function validVoiceCallSignalEnvelope(kind, callId, nonce, ciphertext) {
+  return VOICE_CALL_SIGNAL_KINDS.has(kind) &&
+    typeof callId === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(callId) &&
+    typeof nonce === 'string' && /^[A-Za-z0-9+/]{16,24}={0,2}$/.test(nonce) &&
+    typeof ciphertext === 'string' && ciphertext.length >= 22 &&
+    ciphertext.length <= 96 * 1024 && /^[A-Za-z0-9+/]+=*$/.test(ciphertext);
+}
+
+/**
+ * Mutating per-session call authorization. A call has one caller/callee, a
+ * short ringing lease, one offer/answer exchange and bounded ICE signaling.
+ */
+export function authorizeVoiceCallSignal(session, fromId, toId, kind, callId, now = Date.now()) {
+  if (!session || !(session.devices instanceof Map) ||
+      typeof fromId !== 'string' || typeof toId !== 'string' ||
+      !fromId || !toId || fromId === toId ||
+      !session.devices.has(fromId) || !session.devices.has(toId) ||
+      !VOICE_CALL_SIGNAL_KINDS.has(kind) ||
+      typeof callId !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(callId) ||
+      !Number.isFinite(now)) return false;
+
+  session.voiceCalls ||= new Map();
+  for (const [id, call] of session.voiceCalls) {
+    if (!call || !Number.isFinite(call.expiresAt) || call.expiresAt <= now || call.state === 'ended') {
+      session.voiceCalls.delete(id);
+    }
+  }
+  const calls = session.voiceCalls;
+  let call = calls.get(callId);
+
+  if (kind === 'voice_call_invite') {
+    if (call || calls.size >= 100) return false;
+    for (const active of calls.values()) {
+      if (active.callerId === fromId || active.calleeId === fromId ||
+          active.callerId === toId || active.calleeId === toId) return false;
+    }
+    calls.set(callId, {
+      callerId: fromId, calleeId: toId, state: 'ringing',
+      createdAt: now, expiresAt: now + 45_000,
+      offerSent: false, answerSent: false, iceCounts: new Map()
+    });
+    return true;
+  }
+
+  if (!call || call.expiresAt <= now ||
+      !((call.callerId === fromId && call.calleeId === toId) ||
+        (call.calleeId === fromId && call.callerId === toId))) return false;
+
+  const fromCallee = call.calleeId === fromId;
+  if (kind === 'voice_call_accept') {
+    if (!fromCallee || call.state !== 'ringing') return false;
+    call.state = 'accepted';
+    call.expiresAt = now + 2 * 60 * 60 * 1000;
+    return true;
+  }
+  if (kind === 'voice_call_reject' || kind === 'voice_call_busy') {
+    if (!fromCallee || call.state !== 'ringing') return false;
+    calls.delete(callId);
+    return true;
+  }
+  if (kind === 'voice_call_offer') {
+    if (fromCallee || call.state !== 'accepted' || call.offerSent) return false;
+    call.offerSent = true;
+    return true;
+  }
+  if (kind === 'voice_call_answer') {
+    if (!fromCallee || call.state !== 'accepted' || !call.offerSent || call.answerSent) return false;
+    call.answerSent = true;
+    call.state = 'connected';
+    return true;
+  }
+  if (kind === 'voice_call_ice') {
+    if (!['accepted','connected'].includes(call.state)) return false;
+    const count = call.iceCounts.get(fromId) || 0;
+    if (count >= 128) return false;
+    call.iceCounts.set(fromId, count + 1);
+    return true;
+  }
+  if (kind === 'voice_call_end') {
+    calls.delete(callId);
+    return true;
+  }
+  return false;
+}
+
+
+/** Release every in-memory voice-call lease involving a disconnected peer. */
+export function clearVoiceCallsForDevice(session, deviceId) {
+  if (!session || !(session.voiceCalls instanceof Map) ||
+      typeof deviceId !== 'string' || !deviceId) return 0;
+  let cleared = 0;
+  for (const [callId, call] of session.voiceCalls) {
+    if (call?.callerId === deviceId || call?.calleeId === deviceId) {
+      session.voiceCalls.delete(callId);
+      cleared++;
+    }
+  }
+  return cleared;
+}

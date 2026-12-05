@@ -116,6 +116,7 @@
             <intent-filter><action android:name="android.view.InputMethod" /></intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/method" />
         </service>
+        <service android:name="com.Lia.assistant.phone.PeerCallForegroundService" android:exported="false" android:foregroundServiceType="microphone" />
         <service android:name="com.Lia.assistant.voice.VoiceForegroundService"
             android:exported="false"
             android:foregroundServiceType="microphone"

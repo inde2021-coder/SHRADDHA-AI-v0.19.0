@@ -1,0 +1,37 @@
+package `in`.shraddha.ai.future
+
+/** Pure decision policy for the opt-in SIM wellbeing check-in. */
+object WellbeingCheckInPolicy {
+    enum class Decision { DISABLED, ACTIVITY_RECENT, CLOCK_INVALID, QUIET_HOURS, DAILY_LIMIT, NOT_DUE, READY }
+
+    fun evaluate(
+        enabled: Boolean,
+        lastActivityAt: Long,
+        now: Long,
+        thresholdMillis: Long = 48L * 60L * 60L * 1000L,
+        quietHours: Boolean = false,
+        promptsToday: Int = 0,
+        dailyLimit: Int = 1
+    ): Decision {
+        if (!enabled) return Decision.DISABLED
+        if (lastActivityAt <= 0L || now < lastActivityAt || thresholdMillis <= 0L) return Decision.CLOCK_INVALID
+        if (now - lastActivityAt < thresholdMillis) return Decision.NOT_DUE
+        if (quietHours) return Decision.QUIET_HOURS
+        if (promptsToday >= dailyLimit.coerceAtLeast(1)) return Decision.DAILY_LIMIT
+        return Decision.READY
+    }
+
+    fun validPhoneNumber(value: String): Boolean {
+        val candidate = value.trim()
+        if (!candidate.matches(Regex("""\+?[0-9\s().-]+"""))) return false
+        val digits = candidate.count(Char::isDigit)
+        return digits in 7..15
+    }
+
+    fun quietHoursContains(nowMinutes: Int, startMinutes: Int, endMinutes: Int): Boolean {
+        if (nowMinutes !in 0..1439 || startMinutes !in 0..1439 || endMinutes !in 0..1439) return false
+        if (startMinutes == endMinutes) return false
+        return if (startMinutes < endMinutes) nowMinutes in startMinutes until endMinutes
+        else nowMinutes >= startMinutes || nowMinutes < endMinutes
+    }
+}

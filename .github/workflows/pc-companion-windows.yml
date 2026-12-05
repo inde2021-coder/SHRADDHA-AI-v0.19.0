@@ -31,7 +31,7 @@ jobs:
         working-directory: desktop-companion/shraddha-pc-companion
         run: python -m unittest discover -s . -p "test_*.py" -v
       - name: Build advanced desktop companion executable
-        run: python -m PyInstaller --noconfirm --clean --onefile --name ShraddhaAI-Desktop-Companion --collect-all keyring --collect-all cryptography --hidden-import pyautogui --hidden-import pygetwindow --hidden-import pywinauto --hidden-import mss --hidden-import PIL --hidden-import pytesseract --hidden-import pyperclip --hidden-import sounddevice --hidden-import vosk --hidden-import cv2 --hidden-import numpy --hidden-import screen_brightness_control desktop-companion/shraddha-pc-companion/shraddha_pc_companion.py
+        run: python -m PyInstaller --noconfirm --clean --onefile --name ShraddhaAI-Desktop-Companion --collect-all keyring --collect-all cryptography --collect-all winotify --hidden-import pyautogui --hidden-import pygetwindow --hidden-import pywinauto --hidden-import mss --hidden-import PIL --hidden-import pytesseract --hidden-import pyperclip --hidden-import sounddevice --hidden-import vosk --hidden-import cv2 --hidden-import numpy --hidden-import screen_brightness_control desktop-companion/shraddha-pc-companion/shraddha_pc_companion.py
       - uses: actions/upload-artifact@v6
         with:
           name: ShraddhaAI-Desktop-Companion-Windows

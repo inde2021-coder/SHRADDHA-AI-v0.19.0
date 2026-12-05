@@ -209,3 +209,25 @@ When the paired PC has explicitly enabled remote control, the Android Device Uni
 - **Code assistant:** uses only the configured local GGUF model (--offline-model); it does not silently switch to a cloud provider.
 
 These are bounded desktop actions, not unrestricted remote administration. App launch success is reported as a launch request, not proof that the app finished loading. Screenshot capture and OCR operate on the active window only. Display brightness depends on compatible hardware and the optional screen_brightness_control package. Web search depends on the external search service being reachable. The Android UI exposes the supported actions, but a real paired Windows PC test is still required before describing end-to-end operation as production verified.
+
+
+## Proactive desktop companion (explicit opt-in)
+
+Proactive presence monitoring is OFF by default. To enable it for a Windows session, pass
+`--enable-proactive-companion` when launching the companion:
+
+```powershell
+py -m pip install -r requirements-proactive.txt
+py shraddha_pc_companion.py --enable-proactive-companion
+```
+
+The monitor checks only the Windows last-input idle duration via `GetLastInputInfo`.
+It does not collect keystrokes, active-window titles, screen contents, camera, or
+microphone data. Local state is stored in the current user's ShraddhaAI SQLite data
+folder. A return produces a neutral local Windows toast (or a console message if
+the optional toast package is unavailable). Defaults are 2 minutes idle, 24 hours
+for the long-absence greeting, 1-hour cooldown and at most 3 notifications/day.
+The long-absence baseline is retained across restarts. Use `--proactive-away-seconds`
+and `--proactive-long-absence-hours` to adjust the thresholds. Omit the opt-in
+flag to stop monitoring. This first integration is local to this Windows PC; it
+does not yet aggregate activity from paired Android devices or initiate SIM calls.

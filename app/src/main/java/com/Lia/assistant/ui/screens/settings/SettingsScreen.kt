@@ -65,6 +65,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import `in`.shraddha.ai.future.CouncilCostBudget
+import `in`.shraddha.ai.future.WellbeingSettingsProposalHandoff
+import `in`.shraddha.ai.link.DeviceLinkManager
 import com.Lia.assistant.voice.ConversationMemory
 import `in`.shraddha.ai.operator.VoiceToolActionJournal
 import com.Lia.assistant.data.LanguagePreference
@@ -136,12 +138,25 @@ private fun SettingsScreenContent(
     var voiceActionEntry by remember { mutableStateOf(initialVoiceAction.getOrNull()) }
     var voiceActionError by remember { mutableStateOf(initialVoiceAction.exceptionOrNull()?.localizedMessage) }
     var showVoiceActionConfirm by remember { mutableStateOf(false) }
+    val wellbeingStore = remember { `in`.shraddha.ai.future.WellbeingCheckInStore(context) }
+    val initialWellbeing = remember { wellbeingStore.settings() }
+    var wellbeingEnabled by remember { mutableStateOf(initialWellbeing.enabled) }
+    var wellbeingPrimary by remember { mutableStateOf(initialWellbeing.primaryNumber) }
+    var wellbeingAlternate by remember { mutableStateOf(initialWellbeing.alternateNumber) }
+    var wellbeingCallerDevice by remember { mutableStateOf(initialWellbeing.callerDeviceId) }
+    var wellbeingThreshold by remember { mutableStateOf(initialWellbeing.thresholdHours.toString()) }
+    var showWellbeingDialog by remember { mutableStateOf(false) }
+    var wellbeingError by remember { mutableStateOf<String?>(null) }
+    var wellbeingPairedDevices by remember { mutableStateOf(DeviceLinkManager.pairedDevices()) }
+    var wellbeingSyncStatus by remember { mutableStateOf<String?>(null) }
+    val pendingWellbeingProposal = WellbeingSettingsProposalHandoff.pendingProposal.value
     DisposableEffect(lifecycleOwner, voiceActionJournal) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 val refreshed = voiceActionJournal.latestResult()
                 voiceActionEntry = refreshed.getOrNull()
                 voiceActionError = refreshed.exceptionOrNull()?.localizedMessage
+                wellbeingPairedDevices = DeviceLinkManager.pairedDevices()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -825,6 +840,52 @@ private fun SettingsScreenContent(
         }
 
         SettingsGroupHeader(
+            title = "Proactive Companion & SIM Check-in",
+            expanded = expandedSettingsGroup == "Proactive Companion & SIM Check-in",
+            onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "Proactive Companion & SIM Check-in") null else "Proactive Companion & SIM Check-in" }
+        )
+        if (expandedSettingsGroup == "Proactive Companion & SIM Check-in") {
+            NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Column {
+                    NovaSettingsRow(
+                        title = "48-hour SIM wellbeing check-in",
+                        subtitle = if (wellbeingEnabled) "ON • uses selected Android phone's normal SIM plan" else "OFF • no calls or check-in notifications",
+                        icon = Icons.Default.Call,
+                        switch = wellbeingEnabled,
+                        onClick = { showWellbeingDialog = true },
+                        onCheckedChange = { enabled ->
+                            if (enabled) {
+                                showWellbeingDialog = true
+                            } else {
+                                wellbeingStore.configure(false, wellbeingPrimary, wellbeingAlternate, wellbeingCallerDevice, thresholdHours = wellbeingThreshold.toIntOrNull() ?: 48)
+                                wellbeingEnabled = false
+                            }
+                        }
+                    )
+                    Text(
+                        "The authorized Android phone opens its system dialer after you tap the notification. You choose the SIM and confirm the call. Carrier charges may apply. AI speech inside a normal SIM call is not enabled.",
+                        color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                    Text("Share preferences with another online, verified Android phone. It must approve locally; its SIM and calling opt-in are never changed remotely.", color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    wellbeingPairedDevices.filter { it.online && it.platform.contains("android", ignoreCase = true) }.forEach { peer ->
+                        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(peer.name, color = colors.textPrimary, fontSize = 13.sp)
+                                Text("Online • " + peer.id.take(12), color = colors.textSecondary, fontSize = 10.sp)
+                            }
+                            NovaButton(text = "Share settings", onClick = {
+                                val current = wellbeingStore.settings()
+                                val sent = DeviceLinkManager.sendWellbeingSettingsProposal(peer.id, current.primaryNumber, current.alternateNumber, current.thresholdHours, current.quietStartMinutes, current.quietEndMinutes)
+                                wellbeingSyncStatus = if (sent) "Encrypted proposal sent. The other phone must approve it." else "Could not send. Verify peer fingerprint and connection."
+                            }, type = NovaButtonType.TEXT)
+                        }
+                    }
+                    if (wellbeingSyncStatus != null) Text(wellbeingSyncStatus!!, color = colors.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                }
+            }
+        }
+
+        SettingsGroupHeader(
             title = "AI Automation",
             expanded = expandedSettingsGroup == "AI Automation",
             onClick = { expandedSettingsGroup = if (expandedSettingsGroup == "AI Automation") null else "AI Automation" }
@@ -890,6 +951,94 @@ private fun SettingsScreenContent(
 
     }
 
+    if (showWellbeingDialog) {
+        AlertDialog(
+            onDismissRequest = { showWellbeingDialog = false },
+            title = { Text("SIM wellbeing check-in") },
+            text = {
+                Column {
+                    Text("After the selected inactivity period, Shraddha will show a check-in notification. Tapping it opens the system dialer on this Android phone. You select the SIM and tap Call to confirm. Carrier charges may apply.", color = colors.textSecondary, fontSize = 12.sp)
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(value = wellbeingPrimary, onValueChange = { wellbeingPrimary = it }, label = { Text("Primary destination number") }, singleLine = true)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(value = wellbeingAlternate, onValueChange = { wellbeingAlternate = it }, label = { Text("Alternate number (optional)") }, singleLine = true)
+                    Spacer(Modifier.height(8.dp))
+                    val thisPhoneDeviceId = `in`.shraddha.ai.link.DeviceLinkManager.deviceId.orEmpty()
+                    Text(
+                        if (thisPhoneDeviceId.isBlank()) {
+                            "इस फोन को पहले Device Center में pair करें। Caller phone वही Android होना चाहिए जिस पर यह setting enable की जा रही है।"
+                        } else {
+                            "इस फोन को caller चुना गया है। दूसरे Android फोन से SIM कॉल करवाने के लिए उसी दूसरे फोन पर Shraddha में यह setting enable करें। Paired devices की activity encrypted timestamp से sync होती है।"
+                        },
+                        color = colors.textSecondary,
+                        fontSize = 11.sp
+                    )
+                    Text("Caller device ID: " + thisPhoneDeviceId.ifBlank { "Not paired" }, color = colors.textSecondary, fontSize = 10.sp)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(value = wellbeingThreshold, onValueChange = { wellbeingThreshold = it.filter(Char::isDigit).take(3) }, label = { Text("Inactive hours (24–720)") }, singleLine = true)
+                    if (wellbeingError != null) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(wellbeingError!!, color = colors.error, fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                NovaButton(text = "Enable", onClick = {
+                    val threshold = wellbeingThreshold.toIntOrNull()
+                    val caller = `in`.shraddha.ai.link.DeviceLinkManager.deviceId.orEmpty()
+                    val saved = threshold != null && caller.isNotBlank() && wellbeingStore.configure(
+                        enabled = true,
+                        primaryNumber = wellbeingPrimary,
+                        alternateNumber = wellbeingAlternate,
+                        callerDeviceId = caller,
+                        thresholdHours = threshold
+                    )
+                    if (saved && wellbeingPrimary.isNotBlank()) {
+                        wellbeingEnabled = true
+                        wellbeingCallerDevice = caller
+                        wellbeingError = null
+                        showWellbeingDialog = false
+                    } else {
+                        wellbeingError = "Enter a valid primary number and inactivity period. Pair this phone before enabling."
+                    }
+                })
+            },
+            dismissButton = {
+                NovaButton(text = "Cancel", onClick = { showWellbeingDialog = false }, type = NovaButtonType.TEXT)
+            },
+            containerColor = colors.surfaceRaised
+        )
+    }
+
+    if (pendingWellbeingProposal != null) {
+        AlertDialog(
+            onDismissRequest = { WellbeingSettingsProposalHandoff.clear() },
+            title = { Text("Review paired-phone settings") },
+            text = { Column {
+                Text("Verified device " + pendingWellbeingProposal.sourceDeviceId.take(16) + " proposes settings. Nothing changes until approval.")
+                Text("Primary: " + pendingWellbeingProposal.primaryNumber)
+                Text("Alternate: " + pendingWellbeingProposal.alternateNumber.ifBlank { "Not set" })
+                Text("Inactivity: " + pendingWellbeingProposal.thresholdHours + " hours")
+                Text("Quiet hours (minutes after midnight): " + pendingWellbeingProposal.quietStartMinutes + "–" + pendingWellbeingProposal.quietEndMinutes)
+                Text("Your local enable/disable choice and SIM caller identity will not change.", color = colors.textSecondary, fontSize = 11.sp)
+            } },
+            confirmButton = { NovaButton(text = "Approve", onClick = {
+                val local = wellbeingStore.settings()
+                val localId = DeviceLinkManager.deviceId.orEmpty()
+                val accepted = wellbeingStore.configure(local.enabled, pendingWellbeingProposal.primaryNumber, pendingWellbeingProposal.alternateNumber, localId, pendingWellbeingProposal.thresholdHours, pendingWellbeingProposal.quietStartMinutes, pendingWellbeingProposal.quietEndMinutes)
+                if (accepted) {
+                    wellbeingPrimary = pendingWellbeingProposal.primaryNumber
+                    wellbeingAlternate = pendingWellbeingProposal.alternateNumber
+                    wellbeingThreshold = pendingWellbeingProposal.thresholdHours.toString()
+                    wellbeingCallerDevice = localId
+                    wellbeingSyncStatus = "Approved. Local calling consent was preserved."
+                    WellbeingSettingsProposalHandoff.clear()
+                } else wellbeingSyncStatus = "Could not apply the proposed settings."
+            }) },
+            dismissButton = { NovaButton(text = "Reject", onClick = { WellbeingSettingsProposalHandoff.clear() }, type = NovaButtonType.TEXT) },
+            containerColor = colors.surfaceRaised
+        )
+    }
     if (showHomeDesignDialog) {
         val designs = listOf(
             "SHRADDHA_SIGNATURE" to ("Shraddha Signature" to "Elegant layered glass cards and spacious hero"),
