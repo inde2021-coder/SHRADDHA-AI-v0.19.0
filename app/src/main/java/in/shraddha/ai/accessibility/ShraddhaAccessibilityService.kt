@@ -42,9 +42,10 @@ class ShraddhaAccessibilityService : AccessibilityService() {
             return
         }
         val packageName = event?.packageName?.toString().orEmpty()
-        if (packageName != pending.packageName) return
         val rootPackage = rootInActiveWindow?.packageName?.toString().orEmpty()
-        if (rootPackage != pending.packageName) return
+        if (!SensitiveFieldEntryPolicy.shouldAttempt(
+                packageName, rootPackage, pending.packageName, pending.expiresAt, System.currentTimeMillis()
+            )) return
         val completed = fillSensitiveFieldOnce(pending.targetLabel, pending.secret.copyOf(), pending.packageName)
         if (completed) clearPendingSensitiveEntry()
     }
@@ -539,8 +540,9 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         fun armSensitiveFieldOnce(target: String, secret: CharArray, expectedPackage: String): Boolean {
             val service = active
             val wanted = target.trim()
-            if (service == null || wanted.isBlank() || wanted.length > 128 ||
-                expectedPackage.isBlank() || secret.isEmpty() || secret.size > 512) {
+            if (service == null || !SensitiveFieldEntryPolicy.isValidTargetLabel(wanted) ||
+                !SensitiveFieldEntryPolicy.isValidPackageName(expectedPackage) ||
+                !SensitiveFieldEntryPolicy.isValidSecretLength(secret.size)) {
                 secret.fill(0.toChar())
                 return false
             }
