@@ -52,6 +52,11 @@ class OfflineUniversalCommandParserTest {
         assertEquals("context menu", longPress?.expectedVisibleText)
         assertTrue(longPress?.requiresConfirmation == true)
         assertNull(OfflineUniversalCommandParser.parse("swipe left").step)
+        val hindiLongPress = OfflineUniversalCommandParser.parse("More options पर देर तक दबाओ जब तक Context menu").step
+        assertEquals(OperatorActionType.LONG_CLICK, hindiLongPress?.action)
+        assertEquals("more options", hindiLongPress?.target)
+        assertEquals("context menu", hindiLongPress?.expectedVisibleText)
+        assertTrue(hindiLongPress?.requiresConfirmation == true)
         assertNull(OfflineUniversalCommandParser.parse("long press More options").step)
     }
 
