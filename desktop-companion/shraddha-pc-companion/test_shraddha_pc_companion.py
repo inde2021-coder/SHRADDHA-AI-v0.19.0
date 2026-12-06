@@ -137,6 +137,8 @@ class RemoteInputWindowSafetyTests(unittest.TestCase):
         self.assertIn("Open Settings", ocr_click)
         opened = remote_action_approval_summary({"kind": "folder_open", "path": "Projects"})
         self.assertIn("File Explorer", opened)
+        file_open = remote_action_approval_summary({"kind": "file_open", "path": "Reports/summary.pdf"})
+        self.assertIn("Reports/summary.pdf", file_open)
         copied = remote_action_approval_summary({"kind": "file_manage", "operation": "copy", "path": "a.txt", "destination": "Backup/a.txt"})
         self.assertIn("copy", copied.lower())
         self.assertIn("Backup/a.txt", copied)
@@ -478,6 +480,13 @@ class PcCompanionPolicyTests(unittest.TestCase):
         self.assertFalse(validate_action(copy_action))
         self.assertTrue(validate_action(copy_action, file_root="C:/Approved"))
         self.assertFalse(validate_action({**copy_action, "destination": "../outside/old.txt"}, file_root="C:/Approved"))
+
+    def test_file_open_requires_approved_root_and_bounded_relative_path(self):
+        action = {"kind": "file_open", "path": "Reports/summary.pdf"}
+        self.assertFalse(validate_action(action))
+        self.assertTrue(validate_action(action, file_root="C:/Approved"))
+        self.assertFalse(validate_action({**action, "path": "../outside.txt"}, file_root="C:/Approved"))
+        self.assertFalse(validate_action({**action, "path": "x" * 501}, file_root="C:/Approved"))
 
     def test_folder_actions_require_approved_root_and_bounded_relative_path(self):
         self.assertFalse(validate_action({"kind": "folder_create", "path": "Docs"}))
