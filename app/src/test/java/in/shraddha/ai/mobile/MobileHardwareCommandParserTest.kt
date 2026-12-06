@@ -17,6 +17,27 @@ class MobileHardwareCommandParserTest {
             MobileHardwareCommandParser.parse("मोबाइल की ब्राइटनेस 25%"))
     }
 
+    @Test fun parsesNamedVolumeStreamsInEnglishAndHindi() {
+        assertEquals(
+            MobileHardwareCommandParser.Command(
+                MobileHardwareCommandParser.Kind.SET_VOLUME, 55,
+                volumeStream = MobileHardwareCommandParser.VolumeStream.RING
+            ),
+            MobileHardwareCommandParser.parse("set ringtone volume 55%")
+        )
+        assertEquals(
+            MobileHardwareCommandParser.Command(
+                MobileHardwareCommandParser.Kind.SET_VOLUME, 30,
+                volumeStream = MobileHardwareCommandParser.VolumeStream.ALARM
+            ),
+            MobileHardwareCommandParser.parse("अलार्म वॉल्यूम 30 प्रतिशत")
+        )
+        assertEquals(MobileHardwareCommandParser.VolumeStream.NOTIFICATION,
+            MobileHardwareCommandParser.parse("notification volume 20")?.volumeStream)
+        assertEquals(MobileHardwareCommandParser.VolumeStream.CALL,
+            MobileHardwareCommandParser.parse("कॉल का वॉल्यूम 40")?.volumeStream)
+    }
+
     @Test fun rejectsOutOfRangeAndMalformedPercentages() {
         assertNull(MobileHardwareCommandParser.parse("phone volume 101"))
         assertNull(MobileHardwareCommandParser.parse("phone brightness -1"))
