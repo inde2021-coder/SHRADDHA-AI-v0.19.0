@@ -176,6 +176,17 @@ class SignedReleaseTests(unittest.TestCase):
                 )
 
 
+    def test_release_staging_rejects_oversized_source_before_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "oversized.apk"
+            with source.open("wb") as stream:
+                stream.truncate(200 * 1024 * 1024 + 1)
+            with self.assertRaises(DigitalLifeError):
+                SignedReleaseVerifier.stage(
+                    source, Path(tmp) / "staging", "0" * 64
+                )
+
+
 class VerifiedReleaseActivatorTests(unittest.TestCase):
     def test_activation_requires_approval_and_verified_digest(self):
         with tempfile.TemporaryDirectory() as tmp:
