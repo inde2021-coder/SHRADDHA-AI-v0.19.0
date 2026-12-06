@@ -54,7 +54,8 @@ class OperatorActivity : Activity() {
 
     private fun attachUniversalEngine(engine: OperatorEngine): Boolean =
         synchronized(learnedRunnerLock) {
-            if (activityDestroyed) {
+            val current = activeUniversalEngine
+            if (activityDestroyed || (current != null && !current.isCancelled())) {
                 engine.cancel()
                 false
             } else {
@@ -62,6 +63,12 @@ class OperatorActivity : Activity() {
                 true
             }
         }
+
+    private fun clearUniversalEngine(engine: OperatorEngine) {
+        synchronized(learnedRunnerLock) {
+            if (activeUniversalEngine === engine) activeUniversalEngine = null
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -473,7 +480,7 @@ class OperatorActivity : Activity() {
                 } },
                 audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail) }
             )
-            activeUniversalEngine = engine
+            if (!attachUniversalEngine(engine)) return@Thread
             val brain = `in`.shraddha.ai.future.MainBrain(
                 executeVerified = { step, confirmed -> engine.execute(step, confirmed) },
                 audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append("council_${event}", outcome, detail) },
@@ -932,7 +939,7 @@ Rules:
                         LocalAuditTrail(this@OperatorActivity).append("universal_$event", outcome, detail)
                     }
                 )
-                activeUniversalEngine = engine
+                if (!attachUniversalEngine(engine)) return@Thread
                 val brain = `in`.shraddha.ai.future.MainBrain(
                     executeVerified = { step, confirmed -> engine.execute(step, confirmed) },
                     audit = { event, outcome, detail ->
@@ -942,10 +949,11 @@ Rules:
                     isExecutionCancelled = { engine.isCancelled() }
                 )
                 val result = brain.executeUniversalVisibleCommand(command, plannerJson)
-                runOnUiThread { showMainBrainResult(brain, result) }
+                runOnUiThread { if (!isFinishing && !isDestroyed) showMainBrainResult(brain, result) }
             } catch (error: Exception) {
-                activeUniversalEngine = null
+                clearUniversalEngine(engine)
                 runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     log.text = "Universal command failed safely: ${error.localizedMessage ?: "Action could not be queued"}\\n" +
                         log.text.take(4500)
                 }
@@ -1060,7 +1068,10 @@ Rules:
             } },
             audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail) }
         )
-        activeUniversalEngine = engine
+        if (!attachUniversalEngine(engine)) {
+            log.text = "पिछला Operator task अभी चल रहा है या Activity बंद हो रही है। नया action शुरू नहीं किया गया।"
+            return
+        }
         val brain = `in`.shraddha.ai.future.MainBrain(
             executeVerified = { action, confirmed -> engine.execute(action, confirmed) },
             audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append("manual_$event", outcome, detail) },
@@ -1096,7 +1107,13 @@ Rules:
                     `in`.shraddha.ai.future.LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail)
                 }
             )
-            if (attachUniversalEngine(engine)) work(engine)
+            if (attachUniversalEngine(engine)) {
+                try {
+                    work(engine)
+                } finally {
+                    clearUniversalEngine(engine)
+                }
+            }
         }.start()
     }
 
