@@ -384,11 +384,11 @@ class FileAccessActivity : Activity() {
                         "SHA-256 verification failed: " + name
                     }
                 }
+                if (Thread.currentThread().isInterrupted) throw InterruptedException("Copy operation cancelled before source deletion.")
                 if (deleteSource) {
                     val deleted = mutableListOf<String>()
                     val retained = mutableListOf<String>()
                     entries.forEach { (uri, name, _) ->
-                        if (Thread.currentThread().isInterrupted) throw InterruptedException("Move cancelled before source deletion completed.")
                         val ok = runCatching {
                             androidx.documentfile.provider.DocumentFile.fromSingleUri(this, uri)?.delete() == true
                         }.getOrDefault(false)
