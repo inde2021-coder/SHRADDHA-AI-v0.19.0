@@ -365,3 +365,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Android PackageInstaller follow-up: legacy Android signing metadata के लिए GET_SIGNATURES fallback और single-signer certificate lineage validation जोड़ी। Commit: 786e26bcbdc5f4eaa5a4c6763a86a8c8229e4cbc. All test sources remain unexecuted.
 
 - Android installer Kotlin compatibility follow-up: legacy versionCode branch का deprecation suppression function-level पर रखा। Commit: 7ddcd9f74de474da44991f53e8b48a2f6e82be4a.
+
+- Android PackageInstaller API-level compatibility: `setAppPackageName` केवल API 29+ पर call होता है; older supported Android releases में package identity APK metadata और Android installer द्वारा validate होती है। Commit: ee1da2a9c50a364f25a143c6c5616a217599419f. `REQUEST_INSTALL_PACKAGES` permission Google Play distribution policy के अधीन है; store release से पहले eligibility/policy review जरूरी है।
