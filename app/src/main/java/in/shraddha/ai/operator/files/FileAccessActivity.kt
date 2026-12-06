@@ -249,8 +249,7 @@ class FileAccessActivity : Activity() {
             .setNegativeButton("रद्द", null)
             .setPositiveButton("बनाएँ") { _, _ ->
                 val name = input.text.toString().trim()
-                if (name.isBlank() || name.length > 100 || name in setOf(".", "..") ||
-                    name.contains("/") || name.contains('\\') || name.any { it.code < 32 }) {
+                if (!SafFileNamePolicy.isValid(name)) {
                     status.text = "Folder का नाम मान्य नहीं है।"
                 } else {
                     val result = runCatching {
@@ -385,8 +384,7 @@ class FileAccessActivity : Activity() {
             .setNegativeButton("रद्द", null)
             .setPositiveButton("नाम बदलें") { _, _ ->
                 val newName = input.text.toString().trim()
-                if (newName.isBlank() || newName.length > 180 || newName in setOf(".", "..") ||
-                    newName.contains("/") || newName.contains('\\') || newName.any { it.code < 32 }) {
+                if (!SafFileNamePolicy.isValid(newName)) {
                     status.text = "मान्य फ़ाइल नाम दें।"
                 } else {
                     val renamed = runCatching { androidx.documentfile.provider.DocumentFile.fromSingleUri(this, uri)?.renameTo(newName) == true }.getOrDefault(false)
