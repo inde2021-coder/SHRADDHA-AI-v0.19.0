@@ -375,9 +375,9 @@ class GeneralBrowserWindow:
             # it never permits fuzzy/partial coordinate guessing.
             if wanted in normalized_names:
                 matches.append((2, candidate))
-            elif any(re.search(r"(?<![\\w])" + re.escape(wanted) + r"(?![\\w])", name) for name in normalized_names):
+            elif any(re.search(r"(?<![\w])" + re.escape(wanted) + r"(?![\w])", name) for name in normalized_names):
                 matches.append((1, candidate))
-            elif context and re.search(r"(?<![\\w])" + re.escape(wanted) + r"(?![\\w])", context):
+            elif context and re.search(r"(?<![\w])" + re.escape(wanted) + r"(?![\w])", context):
                 matches.append((0, candidate))
         exact_matches = [candidate for score, candidate in matches if score == 2]
         if exact_matches:
