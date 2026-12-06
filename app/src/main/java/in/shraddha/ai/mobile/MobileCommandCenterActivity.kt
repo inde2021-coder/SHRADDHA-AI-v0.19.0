@@ -274,8 +274,22 @@ class MobileCommandCenterActivity : AppCompatActivity() {
             lower in listOf("clipboard tools", "clipboard text tools", "क्लिपबोर्ड टूल खोलो") -> openClipboardTools()
             lower in listOf("app launcher", "फोन के ऐप दिखाओ", "apps list") -> showAppLauncher()
             lower in listOf("wifi settings", "वाईफाई सेटिंग खोलो") -> openMobileSetting("wifi")
+            lower in listOf("wifi on", "turn wifi on", "enable wifi", "wifi off", "turn wifi off", "disable wifi", "वाईफाई चालू करो", "वाईफाई बंद करो") -> {
+                openMobileSetting("wifi")
+                status.text = "Android इस version पर Wi-Fi toggle को system UI से नियंत्रित करता है। Panel में स्थिति बदलें; Shraddha ने direct toggle का दावा नहीं किया।"
+            }
             lower in listOf("bluetooth settings", "ब्लूटूथ सेटिंग खोलो") -> openMobileSetting("bluetooth")
+            lower in listOf("bluetooth on", "turn bluetooth on", "enable bluetooth", "bluetooth off", "turn bluetooth off", "disable bluetooth", "ब्लूटूथ चालू करो", "ब्लूटूथ बंद करो") -> {
+                openMobileSetting("bluetooth")
+                status.text = "Android इस version पर Bluetooth toggle को system UI से नियंत्रित करता है। Panel में स्थिति बदलें; Shraddha ने direct toggle का दावा नहीं किया।"
+            }
             lower in listOf("internet settings", "इंटरनेट सेटिंग खोलो") -> openMobileSetting("internet")
+            lower in listOf("mobile data on", "mobile data off", "turn mobile data on", "turn mobile data off", "मोबाइल डेटा चालू करो", "मोबाइल डेटा बंद करो") -> {
+                openMobileSetting("mobile_data")
+                status.text = "Mobile data का नियंत्रण Android system UI में है। वहाँ toggle करें; direct system restriction को bypass नहीं किया गया।"
+            }
+            lower in listOf("airplane mode", "airplane mode settings", "हवाई जहाज मोड", "एयरप्लेन मोड खोलो") -> openMobileSetting("airplane_mode")
+            lower in listOf("hotspot settings", "mobile hotspot", "हॉटस्पॉट सेटिंग खोलो") -> openMobileSetting("hotspot")
             lower in listOf("location settings", "लोकेशन सेटिंग खोलो") -> openMobileSetting("location")
             lower in listOf("battery settings", "बैटरी सेटिंग खोलो") -> openMobileSetting("battery")
             lower in listOf("display settings", "डिस्प्ले सेटिंग खोलो", "auto rotate settings", "ऑटो रोटेट सेटिंग खोलो") -> openMobileSetting("display")
