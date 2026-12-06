@@ -311,7 +311,6 @@ class OperatorActivity : Activity() {
                     audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail) },
                     context = this@OperatorActivity
                 )
-                attachMainBrain(brain)
                 brain to brain.reviewInterruptedWorkflows()
             }
             runOnUiThread {
@@ -1131,6 +1130,7 @@ Rules:
             audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append("manual_$event", outcome, detail) },
             context = this
         )
+        attachMainBrain(brain)
         Thread {
             try {
                 val id = "manual-" + java.util.UUID.randomUUID().toString().replace("-", "").take(20)
