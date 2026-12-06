@@ -78,7 +78,7 @@ class FileAccessActivity : Activity() {
                 val spoken = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
                 val request = FileVoiceCommandParser.parse(spoken)
                 if (request == null) {
-                    status.text = "आवाज़ समझ नहीं आई। उदाहरण: खोजो invoice.pdf Download में। कोई file action नहीं हुआ।"
+                    status.text = "आवाज़ समझ नहीं आई। उदाहरण: खोजो invoice.pdf Download में; open folder Reports; rename invoice.pdf to old-invoice.pdf। कोई file action नहीं हुआ।"
                 } else {
                     filename.setText(request.fileName)
                     folder.setText(request.folderHint)
@@ -88,6 +88,15 @@ class FileAccessActivity : Activity() {
                         pendingCreateFolderName = request.fileName
                         status.text = "आवाज़ से नया Folder: ${request.fileName}"
                         runVoiceAction(request.action)
+                    } else if (request.action == "OPEN_FOLDER") {
+                        pendingOpenFolderName = request.fileName
+                        if (currentFolderTree == null) {
+                            pendingVoiceAction = "OPEN_FOLDER_ROOT"
+                            status.text = "पहले वह granted root folder चुनें जिसमें '${request.fileName}' मौजूद है।"
+                            chooseDestination()
+                        } else {
+                            openChildFolder(request.fileName)
+                        }
                     } else {
                         status.text = "आवाज़ से ${request.action}: ${request.fileName}" +
                             if (request.folderHint.isBlank()) "" else " • ${request.folderHint}"
