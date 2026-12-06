@@ -203,7 +203,7 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
                     }
                 }
                 "BACK" -> ShraddhaAccessibilityService.goBack()
-                "SCROLL" -> ShraddhaAccessibilityService.scrollForward()
+                "SCROLL" -> if (step.scrollDirection.equals("UP", true)) ShraddhaAccessibilityService.scrollBackward() else ShraddhaAccessibilityService.scrollForward()
                 "SELECT_FILE" -> {
                     val requested = resolvedInput
                     val search = DeviceFileLocator(context).search(requested, values["__file_folder"].orEmpty())
