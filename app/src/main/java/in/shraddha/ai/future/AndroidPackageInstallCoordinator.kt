@@ -35,9 +35,6 @@ object AndroidPackageInstallCoordinator {
         if (!verifiedApk.isFile || verifiedApk.length() !in 1..(200L * 1024L * 1024L)) {
             return Result.Rejected("Verified APK is missing or outside the size limit.")
         }
-        if (Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) {
-            return Result.NeedsUnknownSourcesApproval
-        }
         return try {
             val archive = packageInfo(app.packageManager, verifiedApk.absolutePath)
                 ?: return Result.Rejected("Android could not read the APK package metadata.")
@@ -51,6 +48,11 @@ object AndroidPackageInstallCoordinator {
             }
             if (!sameSigningIdentity(archive, installed)) {
                 return Result.Rejected("APK signing identity does not match the installed app.")
+            }
+            // Ask for the optional sideload permission only after package, version and
+            // signer checks prove this is an eligible update for this installed app.
+            if (Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) {
+                return Result.NeedsUnknownSourcesApproval
             }
 
             val installer = app.packageManager.packageInstaller
