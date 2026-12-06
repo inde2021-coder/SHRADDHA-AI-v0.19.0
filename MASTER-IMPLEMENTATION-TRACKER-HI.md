@@ -676,3 +676,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Recovery journal में verified checkpoint के लिए fresh evidence SHA-256 अनिवार्य किया; checkpoint reconciliation केवल active/paused/uncertain task पर स्वीकार; uncertain action reconciliation केवल paused task पर। Regression test source: 36b330fae91797a93086e17101f63aedab7395ea; source: 98fc4cae6d23ca2a3f7b29fd4dab236293fbe49f. Tests अभी नहीं चलाए गए।
 
 - Windows PC action journal अब startup पर सभी interrupted running actions को uncertain करता है; restart के बाद पुराना finish callback स्वीकार नहीं होता। Fresh observation के SHA-256 प्रमाण से ही completed/failed outcome reconcile हो सकता है; replay रोकने वाला action ID ledger बना रहता है। Source: bb130351814e67ae63cd7fa62d5c8b84ffcdf9ca; tests: 4f523e79a2b869fc5ad9ab454947e532ffa09977. Tests नहीं चलाए गए।
+
+- Windows PC journal के पुराने SQLite schema से नए evidence column तक migration और पहले से running पुराने actions को uncertain करने का regression test source जोड़ा। Test commit: 26b4abfbb8c5e7fa59407ab23d394e94884f0d86. Validation अभी नहीं चलाई।
