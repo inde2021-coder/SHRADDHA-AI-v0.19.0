@@ -116,7 +116,7 @@ class PcCommandInterpreterTest {
         val workflow = PcCommandInterpreter.parsePlan(
             "copy file Downloads/invoice.pdf to Documents/invoice.pdf then list files in Documents"
         ).getOrThrow()
-        assertEquals(listOf("copy_file", "workspace_list"), workflow.map { it.getString("kind") })
+        assertEquals(listOf("file_manage", "file_list"), workflow.map { it.getString("kind") })
     }
 
     @Test fun parsesApprovedWindowsFileAndFolderCommands() {
