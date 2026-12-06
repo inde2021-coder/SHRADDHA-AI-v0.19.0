@@ -113,8 +113,9 @@ object AndroidPackageInstallCoordinator {
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun versionCode(info: PackageInfo): Long =
-        if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+        if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
 
     private fun sameSigningIdentity(candidate: PackageInfo, installed: PackageInfo): Boolean {
         if (Build.VERSION.SDK_INT < 28) {
