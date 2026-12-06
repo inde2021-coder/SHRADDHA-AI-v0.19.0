@@ -598,3 +598,8 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Activity teardown interactive UI workflow को cooperative cancel करता है; अलग WorkManager durable background tasks स्वतंत्र रहते हैं। Source commits: f3c1553e5c343e09fb93c74827fb07f0a4c39797, b7ccab64504ad59eff60381a72cdf87f7e16874c, d0014ad4b233427723902a6f6db30c19382cbac4.
 
 - Scheduler audit में adapter-specific `claimReadyMatching()` path का counter increment भी जोड़ा; अब `claimReady`, `claimSpecific` और `claimReadyMatching` तीनों हर वास्तविक claim पर durable attempt count बढ़ाते हैं। Existing regression test इसी adapter path को assert करता है। Source commit: 16128646d2e0384989122f5aace4aa08cd22378c. Tests execute नहीं किए गए।
+
+## 2026-12-06 — Android OCR safety port
+
+- Digital Life Android branch में OCR screenshot processing को 12 MP bitmap cap, recycled/invalid bitmap rejection, 100-line/120-char output bounds, Locale.ROOT deduplication और हर success/failure path पर ML Kit recognizer cleanup के साथ align किया। OCR text on-device redacted रहता है; यह change OCR-only coordinates को executable click targets नहीं बनाता।
+- Regression test source for bitmap limits, line count and sensitive digit redaction port किया; execute नहीं किया। Source commits: 2b9ffff26eb49faaaf58fde6d4a7e3a952efd6a5, 90bfa579efbd2d2b58d26daaafa37305c727e28a.
