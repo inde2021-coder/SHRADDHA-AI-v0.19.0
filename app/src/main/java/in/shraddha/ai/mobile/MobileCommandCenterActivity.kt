@@ -604,6 +604,12 @@ class MobileCommandCenterActivity : AppCompatActivity() {
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         val list = ListView(this)
+        val empty = TextView(this).apply {
+            text = "इस नाम से कोई ऐप नहीं मिला।"
+            setTextColor(0xFFB8C9D9.toInt())
+            gravity = Gravity.CENTER
+            visibility = android.view.View.GONE
+        }
         val labels = apps.map { it.loadLabel(packageManager).toString() }
         val adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_1, labels.toMutableList())
         list.adapter = adapter
@@ -611,6 +617,7 @@ class MobileCommandCenterActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), dp(8))
             addView(search, LinearLayout.LayoutParams(-1, -2))
+            addView(empty, LinearLayout.LayoutParams(-1, dp(42)))
             addView(list, LinearLayout.LayoutParams(-1, dp(360)))
         }
         val dialog = android.app.AlertDialog.Builder(this)
@@ -623,12 +630,12 @@ class MobileCommandCenterActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 val needle = s?.toString()?.trim().orEmpty()
-                visibleIndices = if (needle.isBlank()) apps.indices.toList() else apps.indices.filter {
-                    labels[it].contains(needle, ignoreCase = true)
-                }
+                visibleIndices = MobileAppMatchPolicy.filterIndices(needle, labels)
                 adapter.clear()
                 adapter.addAll(visibleIndices.map { labels[it] })
                 adapter.notifyDataSetChanged()
+                empty.visibility = if (visibleIndices.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+                list.visibility = if (visibleIndices.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
             }
             override fun afterTextChanged(s: android.text.Editable?) = Unit
         })
