@@ -13,6 +13,7 @@ import json
 import os
 import re
 import sqlite3
+import time
 from typing import Callable
 
 PROTOCOL_VERSION = 1
@@ -106,16 +107,22 @@ class CommandResponse:
     evidence: tuple = ()
     protocolVersion: int = PROTOCOL_VERSION
 
-    def may_report_success(self):
+    def may_report_success(self, now_epoch_ms=None, max_age_ms=120_000):
+        now = int(time.time() * 1000) if now_epoch_ms is None else now_epoch_ms
         return (
-            self.protocolVersion == PROTOCOL_VERSION
+            type(now) is int and type(max_age_ms) is int and 0 < max_age_ms <= 600_000
+            and self.protocolVersion == PROTOCOL_VERSION
             and isinstance(self.commandId, str) and bool(_ID.fullmatch(self.commandId))
             and self.outcome == "VERIFIED"
             and isinstance(self.reason, str) and len(self.reason) <= 256
             and isinstance(self.evidence, (list, tuple))
             and 0 < len(self.evidence) <= MAX_EVIDENCE_ITEMS
-            and all(isinstance(item, CommandEvidence) and item.valid() and item.matched
-                    for item in self.evidence)
+            and all(
+                isinstance(item, CommandEvidence) and item.valid() and item.matched
+                and item.observedAtEpochMs <= now
+                and now - item.observedAtEpochMs <= max_age_ms
+                for item in self.evidence
+            )
         )
 
     def to_wire(self):
@@ -253,10 +260,15 @@ class BrowserProtocolClient:
                         evidence = (evidence,)
                     elif not isinstance(evidence, (list, tuple)):
                         evidence = ()
+                    now_epoch_ms = int(time.time() * 1000)
                     matched = (
                         0 < len(evidence) <= MAX_EVIDENCE_ITEMS
-                        and all(isinstance(item, CommandEvidence) and item.valid() and item.matched
-                                for item in evidence)
+                        and all(
+                            isinstance(item, CommandEvidence) and item.valid() and item.matched
+                            and item.observedAtEpochMs <= now_epoch_ms
+                            and now_epoch_ms - item.observedAtEpochMs <= 120_000
+                            for item in evidence
+                        )
                     )
                     response = CommandResponse(
                         request.commandId, "VERIFIED" if matched else "EXECUTED_UNVERIFIED",
