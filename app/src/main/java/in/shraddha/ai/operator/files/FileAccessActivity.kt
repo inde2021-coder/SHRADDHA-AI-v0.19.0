@@ -174,8 +174,7 @@ class FileAccessActivity : Activity() {
             .setNegativeButton("रद्द", null)
             .setPositiveButton("बनाएं") { _, _ ->
                 val name = input.text.toString().trim()
-                if (name.isBlank() || name.length > 120 || name in setOf(".", "..") ||
-                    name.any { it.isISOControl() } || name.contains("/") || name.contains('\\')) {
+                if (!SafFileNamePolicy.isValid(name)) {
                     status.text = "मान्य folder नाम दें।"
                     return@setPositiveButton
                 }
@@ -199,7 +198,7 @@ class FileAccessActivity : Activity() {
             .setNegativeButton("रद्द", null)
             .setPositiveButton("नाम बदलें") { _, _ ->
                 val newName = input.text.toString().trim()
-                if (newName.isBlank() || newName.contains("/") || newName.contains('\\')) {
+                if (!SafFileNamePolicy.isValid(newName)) {
                     status.text = "मान्य फ़ाइल नाम दें।"
                 } else {
                     val renamed = runCatching { androidx.documentfile.provider.DocumentFile.fromSingleUri(this, uri)?.renameTo(newName) == true }.getOrDefault(false)
