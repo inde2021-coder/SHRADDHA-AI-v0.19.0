@@ -146,6 +146,13 @@ class AndroidSignedReleaseManager(
         return updated
     }
 
+    /** Returns only a slot that has passed the stored manifest identity and digest checks. */
+    @Synchronized
+    fun verifiedActiveArtifact(): File {
+        val active = readState().active ?: throw IllegalStateException("No active verified release is selected.")
+        return verifySlot(active)
+    }
+
     @Synchronized
     fun status(): ActivationState = readState()
 
