@@ -421,13 +421,13 @@ class GeneralBrowserWindow:
             origin = urlsplit(self.page.url)
             if not messagebox.askyesno(
                 "Confirm local password entry",
-                f"Fill the password field '{label}' on {origin.scheme}://{origin.netloc}?\\n\\nThe secret will be requested in a masked local dialog, sent directly to this page field, and never sent to the AI, copied to the clipboard, or written to the action journal. The website form will NOT be submitted.",
+                f"Fill the password field '{label}' on {origin.scheme}://{origin.netloc}?\\n\\nThe secret will be requested in a masked local dialog, sent directly to this page field, and never sent to the AI, copied to the clipboard, or written to the action journal. The app will not click Submit; a website may still auto-submit on field change.",
                 parent=self.window
             ):
                 raise RuntimeError("Password entry cancelled by the PC user.")
             secret = simpledialog.askstring(
                 "Enter password locally",
-                "Type the secret here. It is not sent to SHRADDHA AI. The form will remain unsubmitted.",
+                "Type the secret here. It is not sent to SHRADDHA AI. The app will not click Submit; some websites auto-submit immediately after a one-time code is entered.",
                 show="*",
                 parent=self.window
             )
@@ -439,7 +439,7 @@ class GeneralBrowserWindow:
             verified = field.evaluate("el => el.type === 'password' && el.value.length > 0")
             if not verified:
                 raise RuntimeError("Password-field state could not be verified; the form was not submitted.")
-            self._show("Password entered locally into the exact password field. It was not read back, logged, copied, or submitted.")
+            self._show("Password entered locally into the exact password field. It was not read back, logged or copied; the app did not click Submit.")
         except Exception as exc:
             messagebox.showerror("Local password entry blocked/failed", "No password was submitted. Check the exact visible password field and try again.", parent=self.window)
         finally:
@@ -512,7 +512,7 @@ class GeneralBrowserWindow:
             verified = field.evaluate("el => el.autocomplete === 'one-time-code' && el.value.length > 0")
             if not verified:
                 raise RuntimeError("One-time-code field state could not be verified; the form was not submitted.")
-            self._show("One-time code entered locally into the declared field. It was not read back, logged, copied, or submitted.")
+            self._show("One-time code entered locally into the declared field. It was not read back, logged or copied; the app did not click Submit.")
         except Exception as exc:
             messagebox.showerror("Local one-time-code entry blocked/failed", "No one-time code was submitted. Check the exact declared one-time-code field and try again.", parent=self.window)
         finally:
