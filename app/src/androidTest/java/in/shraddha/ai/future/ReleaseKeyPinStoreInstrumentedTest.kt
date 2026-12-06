@@ -1,0 +1,91 @@
+package `in`.shraddha.ai.future
+
+import android.content.Context
+import android.util.Base64
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.Signature
+
+@RunWith(AndroidJUnit4::class)
+class ReleaseKeyPinStoreInstrumentedTest {
+    private val context get() = ApplicationProvider.getApplicationContext<Context>()
+
+    private fun resetStore() {
+        context.getSharedPreferences("release_key_pins", Context.MODE_PRIVATE).edit().clear().commit()
+        runCatching {
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry("shraddha_release_pin_store_aes_v1")
+        }
+    }
+
+    private fun envelope(
+        rootPrivate: java.security.PrivateKey,
+        nextKeyId: String,
+        nextPublic: ByteArray
+    ): ReleaseKeyPinStore.RotationEnvelope {
+        val encoded = Base64.encodeToString(nextPublic, Base64.NO_WRAP)
+        val canonical = "SHRADDHA-RELEASE-KEY-ROTATION\n$nextKeyId\n$encoded".toByteArray(Charsets.UTF_8)
+        val signer = Signature.getInstance("SHA256withRSA")
+        signer.initSign(rootPrivate)
+        signer.update(canonical)
+        return ReleaseKeyPinStore.RotationEnvelope(
+            newKeyId = nextKeyId,
+            newPublicKeyBase64 = encoded,
+            signedByKeyId = "root-1",
+            signatureBase64 = Base64.encodeToString(signer.sign(), Base64.NO_WRAP)
+        )
+    }
+
+    @Test fun persistsRootAndAcceptsOnlyRotationSignedByPinnedRoot() {
+        resetStore()
+        val root = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val next = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        try {
+            val store = ReleaseKeyPinStore(context, "root-1", root.public.encoded)
+            assertEquals(setOf("root-1", "release-2"), store.rotate(envelope(root.private, "release-2", next.public.encoded)))
+            val reloaded = ReleaseKeyPinStore(context, "root-1", root.public.encoded)
+            assertEquals(setOf("root-1", "release-2"), reloaded.trustedKeys().keys)
+        } finally {
+            resetStore()
+        }
+    }
+
+    @Test fun rejectsForgedRotationAndRootMismatch() {
+        resetStore()
+        val root = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val otherRoot = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val next = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        try {
+            val store = ReleaseKeyPinStore(context, "root-1", root.public.encoded)
+            val forged = envelope(root.private, "release-2", next.public.encoded).copy(signatureBase64 = "AAAA")
+            assertThrows(SecurityException::class.java) { store.rotate(forged) }
+            assertThrows(SecurityException::class.java) {
+                ReleaseKeyPinStore(context, "root-1", otherRoot.public.encoded)
+            }
+        } finally {
+            resetStore()
+        }
+    }
+
+    @Test fun rejectsKeyIdReuseAndUnknownRotationSigner() {
+        resetStore()
+        val root = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val next = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        try {
+            val store = ReleaseKeyPinStore(context, "root-1", root.public.encoded)
+            store.rotate(envelope(root.private, "release-2", next.public.encoded))
+            assertThrows(SecurityException::class.java) {
+                store.rotate(envelope(root.private, "release-2", next.public.encoded))
+            }
+            val unknownSigner = envelope(root.private, "release-3", next.public.encoded).copy(signedByKeyId = "unknown")
+            assertThrows(SecurityException::class.java) { store.rotate(unknownSigner) }
+        } finally {
+            resetStore()
+        }
+    }
+}
