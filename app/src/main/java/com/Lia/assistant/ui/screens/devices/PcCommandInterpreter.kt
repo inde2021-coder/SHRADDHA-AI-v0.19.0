@@ -48,11 +48,11 @@ object PcCommandInterpreter {
      * Parse a short Windows workflow into individually allow-listed actions.
      * The caller must await each authenticated result before dispatching the next step.
      */
-    fun parsePlan(input: String, maxSteps: Int = 8): Result<List<JSONObject>> = runCatching {
+    fun parsePlan(input: String, maxSteps: Int = 32): Result<List<JSONObject>> = runCatching {
         val raw = input.trim()
         require(raw.isNotBlank()) { "पहले PC command लिखें या बोलें।" }
         require(raw.length <= 8500) { "Workflow command बहुत लंबा है।" }
-        require(maxSteps in 1..8) { "Workflow में अधिकतम 8 चरण हो सकते हैं।" }
+        require(maxSteps in 1..32) { "Workflow में अधिकतम 32 चरण हो सकते हैं।" }
         val parts = Regex(
             "\\s*(?:\\band\\s+then\\b|\\bthen\\b|;|और फिर|इसके बाद|फिर)\\s*",
             RegexOption.IGNORE_CASE
