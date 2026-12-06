@@ -319,11 +319,11 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
         operation = action.get("operation")
         relative = action.get("path")
         destination = action.get("destination")
-        if operation not in {"rename", "move", "delete"}:
+        if operation not in {"rename", "move", "copy", "delete"}:
             return False
         if not isinstance(relative, str) or not 0 < len(relative) <= 500 or relative.strip() != relative:
             return False
-        if operation in {"rename", "move"}:
+        if operation in {"rename", "move", "copy"}:
             return isinstance(destination, str) and 0 < len(destination) <= 500 and destination.strip() == destination
         return destination is None
     if kind == "file_list":
@@ -566,9 +566,9 @@ def manage_safe_file(root: str, operation: str, relative: str, destination: str 
         else:
             raise ValueError("Only regular files and empty folders can be deleted")
         return {"status": "deleted", "path": source.relative_to(base).as_posix()}
-    if operation not in {"rename", "move"}:
+    if operation not in {"rename", "move", "copy"}:
         raise ValueError("Unsupported file operation")
-    target_base, target = safe_relative_path(root, destination)
+    _, target = safe_relative_path(root, destination)
     if target == base or target == source:
         raise ValueError("A different destination inside the approved root is required")
     if not target.parent.exists() or not target.parent.is_dir():
@@ -577,6 +577,23 @@ def manage_safe_file(root: str, operation: str, relative: str, destination: str 
         raise FileExistsError("Destination already exists; overwrite is not allowed")
     if operation == "rename" and target.parent != source.parent:
         raise ValueError("Rename destination must stay in the same folder; use move to change folders")
+    if operation == "copy":
+        if not source.is_file():
+            raise ValueError("Copy currently supports regular files only; folder copy is disabled to avoid recursive data duplication")
+        # Exclusive creation closes the check-then-write race: an existing destination is never overwritten.
+        try:
+            with source.open("rb") as source_stream, target.open("xb") as target_stream:
+                shutil.copyfileobj(source_stream, target_stream)
+            shutil.copystat(source, target, follow_symlinks=False)
+        except Exception:
+            try:
+                if target.is_file() and not target.is_symlink():
+                    target.unlink()
+            except OSError:
+                pass
+            raise
+        return {"status": "copied", "path": source.relative_to(base).as_posix(),
+                "destination": target.relative_to(base).as_posix()}
     os.rename(str(source), str(target))
     return {"status": operation + "d", "path": source.relative_to(base).as_posix(),
             "destination": target.relative_to(base).as_posix()}
@@ -1460,9 +1477,30 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
                 }, ensure_ascii=False)
             except Exception as exc:
                 return "ocr_unavailable_install_tesseract_and_pytesseract: " + str(exc)[:180]
-        if not await asyncio.to_thread(confirm, f"Allow {kind} within approved folder {file_root!r}?"):
-            return "file_access_rejected_by_pc_user"
         try:
+            if kind == "folder_create":
+                folder_path = action["path"]
+                if not await asyncio.to_thread(confirm, f"Create folder {folder_path!r} inside approved root {file_root!r}?"):
+                    return "folder_create_rejected_by_pc_user"
+                return json.dumps(create_safe_folder(file_root, folder_path), ensure_ascii=False)
+            if kind == "folder_open":
+                folder_path = action["path"]
+                _, folder = safe_relative_path(file_root, folder_path)
+                if not folder.exists() or not folder.is_dir():
+                    return "folder_open_blocked: folder does not exist"
+                if not await asyncio.to_thread(confirm, f"Open folder {folder_path!r} in File Explorer?"):
+                    return "folder_open_rejected_by_pc_user"
+                os.startfile(str(folder))
+                return json.dumps({"status": "folder_open_requested", "path": folder.relative_to(Path(file_root).expanduser().resolve()).as_posix()}, ensure_ascii=False)
+            if kind == "file_manage":
+                operation, source = action["operation"], action["path"]
+                destination = action.get("destination", "")
+                detail = f"{operation.upper()} {source!r}" + (f" -> {destination!r}" if destination else "")
+                if not await asyncio.to_thread(confirm, f"Confirm file operation inside approved root: {detail}. No overwrite; folder deletion is empty-only and folder copy is disabled."):
+                    return "file_manage_rejected_by_pc_user"
+                return json.dumps(manage_safe_file(file_root, operation, source, destination), ensure_ascii=False)
+            if not await asyncio.to_thread(confirm, f"Allow {kind} within approved folder {file_root!r}?"):
+                return "file_access_rejected_by_pc_user"
             if kind == "file_list":
                 return json.dumps({"status": "file_list", "items": list_safe_files(file_root, action.get("path", ""))}, ensure_ascii=False)
             if kind == "file_search":
