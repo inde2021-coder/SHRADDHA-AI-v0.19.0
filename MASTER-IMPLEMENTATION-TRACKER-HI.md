@@ -758,3 +758,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Android PackageInstaller handoff में symbolic-link APK reject होने का instrumented regression test source जोड़ा; यह जाँच package metadata parse/installer session बनाने से पहले होनी चाहिए। Commit: `a2a01348458b10b8c5ef7d170224bf544a62e1bc`. Tests/build नहीं चलाए।
 
 - AndroidSignedReleaseManager में पुराने local symlink extension को हटाकर Java NIO `Files.isSymbolicLink(Path)` calls पर standard API उपयोग सुनिश्चित किया; source review में regex migration से बचा हुआ invalid extension declaration भी हटाया। Commit: `01449e3dd1263e7dbac55ce050a2f499976728ec`. Build/test अभी नहीं चलाए।
+
+- Emergency revocation membership check के दौरान decrypt हुए temporary pinned public-key arrays अब key-ID validation के बाद, unknown-key exception सहित, wipe होते हैं। Commit: `0d749c5705207ebfa388de0c11fdce398c00d7c8`. Tests/build नहीं चलाए।
