@@ -287,19 +287,16 @@ class FileAccessActivity : Activity() {
         val source = selectedUri ?: run { status.text = "पहले source फ़ाइल चुनें।"; return }
         val tree = destinationTree ?: run { status.text = "पहले destination folder चुनें।"; return }
         val name = selectedName.ifBlank { "copied_file" }
+        val targetTree = currentFolderTree?.takeIf { it == tree } ?: tree
+        val targetDocumentId = if (targetTree == tree && currentDocumentId.isNotBlank()) {
+            currentDocumentId
+        } else runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrDefault("")
+        require(targetDocumentId.isNotBlank()) { "Destination document ID उपलब्ध नहीं" }
         status.text = "फ़ाइल copy हो रही है…"
         Thread {
             val result = runCatching {
-                val parentUri = if (currentFolderTree == tree && currentDocumentId.isNotBlank()) {
-                    DocumentsContract.buildDocumentUriUsingTree(tree, currentDocumentId)
-                } else tree
-                val duplicate = if (currentFolderTree == tree && currentDocumentId.isNotBlank()) {
-                    listCurrentEntries().any { it.name.equals(name, true) }
-                } else {
-                    val parent = androidx.documentfile.provider.DocumentFile.fromTreeUri(this, tree)
-                        ?: error("Destination folder उपलब्ध नहीं")
-                    parent.findFile(name) != null
-                }
+                val parentUri = DocumentsContract.buildDocumentUriUsingTree(targetTree, targetDocumentId)
+                val duplicate = folderContainsName(targetTree, targetDocumentId, name)
                 require(!duplicate) { "इसी नाम की फ़ाइल पहले से है; overwrite नहीं किया गया" }
                 val createdUri = DocumentsContract.createDocument(
                     contentResolver, parentUri,
@@ -391,6 +388,18 @@ class FileAccessActivity : Activity() {
         val documentId: String,
         val isDirectory: Boolean
     )
+
+    private fun folderContainsName(tree: android.net.Uri, documentId: String, name: String): Boolean {
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, documentId)
+        val projection = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            val nameColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            while (cursor.moveToNext()) {
+                if (cursor.getString(nameColumn).orEmpty().equals(name, true)) return true
+            }
+        }
+        return false
+    }
 
     private fun listCurrentEntries(): List<FolderEntry> {
         val tree = currentFolderTree ?: return emptyList()
