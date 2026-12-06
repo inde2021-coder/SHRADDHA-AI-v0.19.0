@@ -20,6 +20,7 @@ from pc_companion.digital_life import (
     EncryptedMemoryArchive,
     HealthSupervisor,
     SignedReleaseVerifier,
+    VerifiedReleaseActivator,
 )
 
 
@@ -109,6 +110,88 @@ class SignedReleaseTests(unittest.TestCase):
                     manifest, base64.b64encode(signature).decode(),
                     base64.b64encode(public).decode(), artifact,
                 )
+
+
+class VerifiedReleaseActivatorTests(unittest.TestCase):
+    def test_activation_requires_approval_and_verified_digest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            artifact = Path(tmp) / "release.bin"
+            artifact.write_bytes(b"release-one")
+            digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+            activator = VerifiedReleaseActivator(Path(tmp) / "releases")
+            with self.assertRaises(DigitalLifeError):
+                activator.activate(artifact, version="1.0", expected_sha256=digest,
+                                   approval_confirmed=False)
+            with self.assertRaises(DigitalLifeError):
+                activator.activate(artifact, version="1.0", expected_sha256="0" * 64,
+                                   approval_confirmed=True)
+            result = activator.activate(artifact, version="1.0", expected_sha256=digest,
+                                        approval_confirmed=True)
+            self.assertEqual(result["active"], "1.0")
+            self.assertEqual(activator.status()["active"], "1.0")
+
+    def test_activation_is_immutable_and_rollback_restores_previous_slot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "releases"
+            activator = VerifiedReleaseActivator(root)
+            first = Path(tmp) / "first.bin"
+            first.write_bytes(b"first release")
+            first_digest = hashlib.sha256(first.read_bytes()).hexdigest()
+            activator.activate(first, version="1.0", expected_sha256=first_digest,
+                               approval_confirmed=True)
+            second = Path(tmp) / "second.bin"
+            second.write_bytes(b"second release")
+            second_digest = hashlib.sha256(second.read_bytes()).hexdigest()
+            activator.activate(second, version="2.0", expected_sha256=second_digest,
+                               approval_confirmed=True)
+            self.assertEqual(activator.status()["active"], "2.0")
+            with self.assertRaises(DigitalLifeError):
+                activator.activate(second, version="2.0", expected_sha256=second_digest,
+                                   approval_confirmed=True)
+            rolled_back = activator.rollback(approval_confirmed=True)
+            self.assertEqual(rolled_back["active"], "1.0")
+            self.assertEqual(activator.status()["active"], "1.0")
+
+    def test_rollback_requires_approval_and_detects_tampered_previous_slot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "releases"
+            activator = VerifiedReleaseActivator(root)
+            artifact = Path(tmp) / "release.bin"
+            artifact.write_bytes(b"trusted")
+            digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+            activator.activate(artifact, version="1.0", expected_sha256=digest,
+                               approval_confirmed=True)
+            artifact.write_bytes(b"next")
+            next_digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+            activator.activate(artifact, version="2.0", expected_sha256=next_digest,
+                               approval_confirmed=True)
+            with self.assertRaises(DigitalLifeError):
+                activator.rollback(approval_confirmed=False)
+            old_slot = root / "1.0" / "release.bin"
+            old_slot.write_bytes(b"tampered")
+            with self.assertRaises(DigitalLifeError):
+                activator.rollback(approval_confirmed=True)
+            self.assertEqual(activator.status()["active"], "2.0")
+
+    def test_invalid_version_and_state_symlink_are_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "releases"
+            activator = VerifiedReleaseActivator(root)
+            artifact = Path(tmp) / "release.bin"
+            artifact.write_bytes(b"trusted")
+            digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+            with self.assertRaises(DigitalLifeError):
+                activator.activate(artifact, version="../escape", expected_sha256=digest,
+                                   approval_confirmed=True)
+            state = root / "activation.json"
+            outside = Path(tmp) / "outside.json"
+            outside.write_text('{"active":null,"previous":null,"history":[]}', encoding="utf-8")
+            try:
+                state.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks are unavailable on this platform.")
+            with self.assertRaises(DigitalLifeError):
+                activator.status()
 
 
 class EncryptedMemoryArchiveTests(unittest.TestCase):
