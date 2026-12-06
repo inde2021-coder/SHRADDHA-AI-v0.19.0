@@ -139,6 +139,63 @@ class NaturalLanguageWorkflowRouterTest {
         assertEquals("Rahul", result.route?.values?.get("customer_name"))
     }
 
+    @Test fun conversationalEnglishFieldLabelsBindOnlyUniqueTrainedInputs() {
+        val profileWithVariables = AppTrainingProfile(
+            packageName = "com.example.crm",
+            displayName = "Example CRM",
+            workflows = mapOf(
+                "Create customer" to listOf(
+                    LearnedStep(action = "TYPE", targetLabel = "Full Name", inputTemplate = "customer_name", expectedText = "Customer profile"),
+                    LearnedStep(action = "TYPE", targetLabel = "Work email", inputTemplate = "customer_email", expectedText = "Customer profile")
+                )
+            )
+        )
+        val result = NaturalLanguageWorkflowRouter.route(
+            "Create customer, fill the Full Name field with Rahul and enter rahul@example.org in the Work email field",
+            profileWithVariables
+        )
+        assertEquals("Rahul", result.route?.values?.get("customer_name"))
+        assertEquals("rahul@example.org", result.route?.values?.get("customer_email"))
+    }
+
+    @Test fun conversationalHindiFieldLabelsBindWithoutGuessingOtherFields() {
+        val profileWithVariables = AppTrainingProfile(
+            packageName = "com.example.crm",
+            displayName = "Example CRM",
+            workflows = mapOf(
+                "Create customer" to listOf(
+                    LearnedStep(action = "TYPE", targetLabel = "पूरा नाम", inputTemplate = "customer_name", expectedText = "Customer profile"),
+                    LearnedStep(action = "TYPE", targetLabel = "Work email", inputTemplate = "customer_email", expectedText = "Customer profile")
+                )
+            )
+        )
+        val result = NaturalLanguageWorkflowRouter.route(
+            "Create customer, पूरा नाम में राहुल भरो",
+            profileWithVariables
+        )
+        assertEquals("राहुल", result.route?.values?.get("customer_name"))
+        assertEquals(null, result.route?.values?.get("customer_email"))
+    }
+
+    @Test fun duplicateTrainedFieldLabelsAreNotBoundByConversationalText() {
+        val ambiguous = AppTrainingProfile(
+            packageName = "com.example.crm",
+            displayName = "Example CRM",
+            workflows = mapOf(
+                "Create customer" to listOf(
+                    LearnedStep(action = "TYPE", targetLabel = "Name", inputTemplate = "customer_name", expectedText = "Customer profile"),
+                    LearnedStep(action = "TYPE", targetLabel = "Name", inputTemplate = "manager_name", expectedText = "Customer profile")
+                )
+            )
+        )
+        val result = NaturalLanguageWorkflowRouter.route(
+            "Create customer, fill the Name field with Rahul",
+            ambiguous
+        )
+        assertEquals(null, result.route?.values?.get("customer_name"))
+        assertEquals(null, result.route?.values?.get("manager_name"))
+    }
+
     @Test fun secretLikeRuntimeValuesAreNeverBound() {
         val profileWithVariables = AppTrainingProfile(
             packageName = "com.example.crm",
