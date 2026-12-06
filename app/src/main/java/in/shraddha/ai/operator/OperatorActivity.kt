@@ -760,6 +760,15 @@ class OperatorActivity : Activity() {
             log.text = "Shraddha को करने वाला काम बताइए।"
             return
         }
+        val readOnlyScreenCommands = setOf(
+            "read screen", "read this screen", "read current screen", "ocr screen",
+            "screen padho", "screen padhkar batao", "स्क्रीन पढ़ो", "स्क्रीन पढ़कर बताओ",
+            "वर्तमान स्क्रीन पढ़ो", "पेज पढ़कर बताओ"
+        )
+        if (command.lowercase(java.util.Locale.ROOT).trim() in readOnlyScreenCommands) {
+            readScreenWithOcr()
+            return
+        }
         // Deterministic offline fast-path: an explicitly named app can be opened
         // without cloud consent, App Training, or an AI-generated plan.
         val offline = OfflineUniversalCommandParser.parse(command)
