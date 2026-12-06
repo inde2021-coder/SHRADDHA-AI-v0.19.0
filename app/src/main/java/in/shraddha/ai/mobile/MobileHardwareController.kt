@@ -40,7 +40,25 @@ object MobileHardwareController {
         }
         val max = audio.getStreamMaxVolume(audioStream).coerceAtLeast(1)
         val target = (max * percent / 100f).toInt().coerceIn(0, max)
-        audio.setStreamVolume(audioStream, target, AudioManager.FLAG_SHOW_UI)
+        try {
+            audio.setStreamVolume(audioStream, target, AudioManager.FLAG_SHOW_UI)
+        } catch (denied: SecurityException) {
+            if (stream in setOf(
+                    MobileHardwareCommandParser.VolumeStream.RING,
+                    MobileHardwareCommandParser.VolumeStream.ALARM,
+                    MobileHardwareCommandParser.VolumeStream.NOTIFICATION
+                ) && Build.VERSION.SDK_INT >= 23) {
+                val notifications = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                if (!notifications.isNotificationPolicyAccessGranted) {
+                    context.startActivity(
+                        Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                    return "Android Do Not Disturb policy ने इस volume change को रोका। Notification Policy Access जाँचने के लिए system settings खोली गई; अनुमति देने के बाद command दोबारा दें।"
+                }
+            }
+            throw denied
+        }
         val label = when (stream) {
             MobileHardwareCommandParser.VolumeStream.MEDIA -> "media"
             MobileHardwareCommandParser.VolumeStream.RING -> "ringtone"
