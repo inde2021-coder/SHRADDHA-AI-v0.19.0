@@ -766,6 +766,19 @@ class DurableTaskJournal:
                 raise DigitalLifeError("Task state changed; refresh before transitioning.")
             if new_state != current and new_state not in _TASK_TRANSITIONS.get(current, set()):
                 raise DigitalLifeError(f"Invalid task transition: {current} -> {new_state}.")
+            if new_state == "running" and current in {"paused", "uncertain", "waiting_user"}:
+                unresolved_actions = db.execute(
+                    "SELECT COUNT(*) AS n FROM actions WHERE task_id=? AND state='uncertain'",
+                    (task_id,),
+                ).fetchone()["n"]
+                unresolved_checkpoints = db.execute(
+                    "SELECT COUNT(*) AS n FROM checkpoints WHERE task_id=? AND state='uncertain'",
+                    (task_id,),
+                ).fetchone()["n"]
+                if unresolved_actions or unresolved_checkpoints:
+                    raise DigitalLifeError(
+                        "Task cannot resume until every uncertain action and checkpoint is reconciled from fresh evidence."
+                    )
             db.execute(
                 "UPDATE tasks SET state=?,updated_at=?,detail=? WHERE task_id=?",
                 (new_state, now, safe_detail, task_id),
@@ -832,6 +845,28 @@ class DurableTaskJournal:
             )
             if cursor.rowcount != 1:
                 raise DigitalLifeError("Action is missing or has already been finalized.")
+
+    def resolve_uncertain_action(self, task_id: str, action_id: str, outcome: str,
+                                 evidence_sha256: str) -> None:
+        """Reconcile a possibly completed external action from fresh operator evidence.
+
+        This records a human/system-observed outcome; it does not perform or replay
+        the action. A SHA-256 evidence reference is mandatory and raw evidence is
+        deliberately not stored in the journal.
+        """
+        if outcome not in {"completed", "failed"}:
+            raise DigitalLifeError("Reconciled action outcome must be completed or failed.")
+        digest = self._digest(evidence_sha256)
+        now = time.time()
+        with self._session() as db:
+            db.execute("BEGIN IMMEDIATE")
+            cursor = db.execute(
+                """UPDATE actions SET state=?,payload_sha256=?,finished_at=?
+                   WHERE task_id=? AND action_id=? AND state='uncertain'""",
+                (outcome, digest, now, task_id, action_id),
+            )
+            if cursor.rowcount != 1:
+                raise DigitalLifeError("No unresolved action matched; refresh task evidence before reconciling.")
 
     def recover_after_restart(self) -> dict:
         """Pause interrupted tasks and mark all in-flight actions uncertain; never replay."""
