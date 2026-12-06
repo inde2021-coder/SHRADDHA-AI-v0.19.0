@@ -20,6 +20,17 @@ internal fun isRetryableProviderFailure(error: Throwable): Boolean {
     return MainBrainProviderGateway.isTransientProviderFailure(description)
 }
 
+/** Pure retry budget shared by the worker and regression tests. */
+internal object BackgroundCouncilRetryPolicy {
+    const val MAX_ATTEMPTS = 3
+
+    fun mayStart(executionAttempts: Int): Boolean =
+        executionAttempts in 1..MAX_ATTEMPTS
+
+    fun mayRetry(executionAttempts: Int): Boolean =
+        executionAttempts in 1 until MAX_ATTEMPTS
+}
+
 /** WorkManager adapter for the shared Main Brain scheduler and provider council. */
 class BackgroundAgentWorker(
     appContext: Context,
@@ -123,7 +134,7 @@ class BackgroundAgentWorker(
         // Scheduler claims are durably counted before provider work starts. Unlike
         // WorkManager's runAttemptCount, this survives a fresh WorkRequest after process death.
         attempt = maxOf(attempt, (claimed.executionAttempts - 1).coerceIn(0, 99))
-        if (claimed.executionAttempts > MAX_DURABLE_ATTEMPTS) {
+        if (!BackgroundCouncilRetryPolicy.mayStart(claimed.executionAttempts)) {
             val message = "Background council reached its durable execution-attempt limit; no further provider calls were made. Review saved evidence and start a new task if needed."
             runCatching { scheduler.fail(schedulerTaskId, message.take(500)) }
             runCatching { evidence.saveStatus(schedulerTaskId, "FAILED", message, attempt = attempt) }
@@ -301,7 +312,7 @@ class BackgroundAgentWorker(
             // WorkManager's next attempt must see an explicitly retry-safe FAILED state.
             val message = (error.message ?: error.javaClass.simpleName).take(1000)
             val retryable = isRetryableProviderFailure(error)
-            if (!isStopped && retryable && attempt < 2) {
+            if (!isStopped && retryable && BackgroundCouncilRetryPolicy.mayRetry(claimed.executionAttempts)) {
                 runCatching {
                     evidence.saveStatus(
                         schedulerTaskId,
@@ -443,10 +454,6 @@ class BackgroundAgentWorker(
             }
             Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message))
         }
-    }
-
-    private companion object {
-        const val MAX_DURABLE_ATTEMPTS = 3
     }
 
 }
