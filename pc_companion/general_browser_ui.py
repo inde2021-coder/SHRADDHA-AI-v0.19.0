@@ -35,6 +35,15 @@ _BLOCKED_GENERIC_CLICK = re.compile(
 )
 
 
+def sha256_file(path):
+    import hashlib
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def safe_download_filename(name):
     """Accept a single non-executable filename; never honor a website-supplied path."""
     if not isinstance(name, str) or not 1 <= len(name) <= 180:
@@ -231,8 +240,7 @@ class GeneralBrowserWindow:
             if count == 0:
                 matches = self.page.get_by_role("link", name=label, exact=True)
                 count = matches.count()
-                role = "link"
-            if count != 1:
+                if count != 1:
                 raise RuntimeError("The exact label must match exactly one visible button or link.")
             if not matches.first.is_visible() or not matches.first.is_enabled():
                 raise RuntimeError("The exact control is hidden or disabled.")
@@ -372,14 +380,16 @@ class GeneralBrowserWindow:
             if not folder:
                 return
             from pathlib import Path
-            destination = Path(folder).resolve(strict=True)
-            if not destination.is_dir() or destination.is_symlink():
+            folder_path = Path(folder)
+            if any(part.is_symlink() for part in (folder_path, *folder_path.parents)):
+                raise ValueError("Symbolic-link download destinations are not accepted.")
+            destination = folder_path.resolve(strict=True)
+            if not destination.is_dir():
                 raise ValueError("Choose an existing local folder, not a symbolic link.")
             matches = self.page.get_by_role("link", name=label, exact=True)
             role = "link"
             if matches.count() == 0:
                 matches = self.page.get_by_role("button", name=label, exact=True)
-                role = "button"
             if matches.count() != 1 or not matches.first.is_visible() or not matches.first.is_enabled():
                 raise RuntimeError("The exact visible download control must resolve to one enabled link or button.")
             origin = urlsplit(self.page.url)
@@ -404,12 +414,11 @@ class GeneralBrowserWindow:
             if size <= 0 or size > 100 * 1024 * 1024:
                 download.cancel()
                 raise ValueError("Downloads must be between 1 byte and 100 MB.")
-            import hashlib
-            digest = hashlib.sha256(Path(temporary).read_bytes()).hexdigest()
+            digest = sha256_file(temporary)
             download.save_as(str(target))
             if not target.is_file() or target.is_symlink() or target.stat().st_size != size:
                 raise RuntimeError("Download destination size verification failed.")
-            final_digest = hashlib.sha256(target.read_bytes()).hexdigest()
+            final_digest = sha256_file(target)
             if final_digest != digest:
                 target.unlink(missing_ok=True)
                 raise RuntimeError("Download SHA-256 read-back verification failed; partial file removed.")
