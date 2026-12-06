@@ -28,6 +28,14 @@ class WindowsSemanticBrowserFieldResolutionTests(unittest.TestCase):
         descriptive = {"name": "Enter your email address", "visible": True, "enabled": True}
         self.assertIs(resolve_unique_edit_target([descriptive, exact], "email"), exact)
 
+    def test_sensitive_help_text_and_context_are_never_resolved(self):
+        sensitive = {
+            "name": "Email", "help_text": "verification code field",
+            "context": "Account security", "visible": True, "enabled": True,
+            "is_password": False
+        }
+        self.assertIsNone(resolve_unique_edit_target([sensitive], "email"))
+
     def test_hidden_disabled_and_password_controls_are_never_resolved(self):
         blocked = [
             {"name": "Email", "visible": False, "enabled": True},
