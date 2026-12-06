@@ -34,6 +34,18 @@ class TrainingStepVoiceParserTest {
     }
 
     @Test
+    fun parsesLongPressCommandsAsReviewableSteps() {
+        assertEquals(
+            TrainingStepDraft("LONG_CLICK", "More options", targetRole = "button"),
+            TrainingStepVoiceParser.parse("long press on More options")
+        )
+        assertEquals(
+            TrainingStepDraft("LONG_CLICK", "फ़ाइल", targetRole = "button"),
+            TrainingStepVoiceParser.parse("देर तक दबाओ फ़ाइल")
+        )
+    }
+
+    @Test
     fun parsesHindiClickAndTypeCommands() {
         assertEquals(
             TrainingStepDraft("CLICK", "खोजें", targetRole = "button"),
