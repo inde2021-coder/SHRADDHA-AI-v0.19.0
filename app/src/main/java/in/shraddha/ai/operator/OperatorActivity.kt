@@ -37,7 +37,13 @@ class OperatorActivity : Activity() {
     /** A worker may create its runner after Activity teardown; never attach it then. */
     private fun attachLearnedRunner(runner: AdaptiveWorkflowRunner) {
         synchronized(learnedRunnerLock) {
-            if (activityDestroyed) runner.stop() else activeLearnedRunner = runner
+            val current = activeLearnedRunner
+            if (activityDestroyed || (current != null && current !== runner)) {
+                // A second learned workflow must never race the currently active app UI.
+                runner.stop()
+            } else {
+                activeLearnedRunner = runner
+            }
         }
     }
 
