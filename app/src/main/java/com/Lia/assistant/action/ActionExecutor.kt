@@ -22,6 +22,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URI
 
 object ActionExecutor {
 
@@ -29,6 +30,22 @@ object ActionExecutor {
         val name = raw.trim()
         if (name.isBlank() || name.length > 80 || name.any { it == '\\' || it == '/' || it == ':' || it == '\u0000' } || ".." in name) return null
         return name
+    }
+
+    internal fun safePairedPcBrowserUrl(raw: String): String? {
+        if (raw.length !in 8..2048 || raw.any { it.isISOControl() }) return null
+        val uri = runCatching { URI(raw.trim()) }.getOrNull() ?: return null
+        val host = uri.host?.lowercase()?.trimEnd('.') ?: return null
+        if (!uri.scheme.equals("https", true) || uri.userInfo != null || uri.port !in listOf(-1, 443)) return null
+        if (host == "localhost" || host.endsWith(".local") || host.endsWith(".internal") ||
+            host.endsWith(".test") || host.matches(Regex("\\d{1,3}(?:\\.\\d{1,3}){3}")) || host.contains(':')) return null
+        val sensitiveKeys = setOf("token", "access_token", "refresh_token", "id_token", "api_key",
+            "apikey", "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
+            "authorization", "session", "sessionid", "signature", "sig")
+        val keys = (uri.rawQuery.orEmpty() + "&" + uri.rawFragment.orEmpty()).split("&")
+            .filter { it.isNotBlank() }.map { it.substringBefore("=").lowercase() }
+        if (keys.any { it in sensitiveKeys }) return null
+        return uri.toASCIIString()
     }
 
     internal fun safePairedPcRelativePath(raw: String, allowRoot: Boolean = false): String? {
@@ -224,7 +241,27 @@ object ActionExecutor {
                         if (chord !in allowed) return result.put("status", "error").put("message", "Unsupported Windows key shortcut.")
                         action.put("chord", chord)
                     }
-                    "ocr", "screenshot" -> Unit
+                    "ocr", "screenshot", "hardware_status", "back", "home" -> Unit
+                    "browser_open" -> {
+                        val url = safePairedPcBrowserUrl(args.optString("url"))
+                            ?: return result.put("status", "error").put("message", "Only public HTTPS browser URLs without credentials or local/private hosts are allowed.")
+                        action.put("url", url)
+                    }
+                    "browser_fill" -> {
+                        val label = args.optString("label").trim()
+                        val value = args.optString("value")
+                        val sensitive = Regex("(?i)\\b(password|passcode|otp|pin|cvv|cvc|captcha|secret key|recovery phrase|security code|verification code)\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|गुप्त कुंजी|सुरक्षा कोड|सत्यापन कोड")
+                        if (label.isBlank() || label.length > 100 || value.isBlank() || value.length > 2000 ||
+                            label.any { it.isISOControl() } || sensitive.containsMatchIn(label + " " + value)) {
+                            return result.put("status", "error").put("message", "Browser field label/value is invalid or sensitive.")
+                        }
+                        action.put("label", label).put("value", value)
+                    }
+                    "file_open" -> {
+                        val path = safePairedPcRelativePath(args.optString("path"))
+                            ?: return result.put("status", "error").put("message", "PC file path must be a safe relative path inside the approved workspace.")
+                        action.put("path", path)
+                    }
                     "clipboard_transform" -> {
                         val operation = args.optString("operation").trim().lowercase()
                         if (operation !in setOf("trim", "uppercase", "lowercase", "collapse_whitespace", "remove_blank_lines")) {
@@ -284,10 +321,10 @@ object ActionExecutor {
                     "system_control" -> {
                         val command = args.optString("command").trim().lowercase()
                         val allowed = setOf("lock", "volume_up", "volume_down", "mute", "brightness_up", "brightness_down",
-                            "wifi_settings", "bluetooth_settings", "network_settings", "airplane_mode_settings", "set_brightness")
+                            "wifi_settings", "bluetooth_settings", "network_settings", "airplane_mode_settings", "set_brightness", "set_volume")
                         if (command !in allowed) return result.put("status", "error").put("message", "Unsupported Windows system control.")
                         action.put("command", command)
-                        if (command == "set_brightness") {
+                        if (command == "set_brightness" || command == "set_volume") {
                             val value = args.optInt("value", -1)
                             if (value !in 0..100) return result.put("status", "error").put("message", "PC brightness must be 0-100.")
                             action.put("value", value)
@@ -303,7 +340,9 @@ object ActionExecutor {
                     "set_volume", "set_brightness" -> {
                         val percent = args.optInt("percent", -1)
                         if (percent !in 0..100) return result.put("status", "error").put("message", "PC percent 0 से 100 के बीच होना चाहिए।")
-                        action.put("percent", percent)
+                        action.put("kind", "system_control")
+                            .put("command", if (kind == "set_volume") "set_volume" else "set_brightness")
+                            .put("value", percent)
                     }
                     "power" -> {
                         val operation = args.optString("operation").trim().lowercase()
