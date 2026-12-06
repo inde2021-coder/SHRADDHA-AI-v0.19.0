@@ -237,7 +237,7 @@ object LiaToolCatalog {
         array.put(
             GeminiToolUtils.functionDecl(
                 name = "start_app_workflow_training",
-                description = "Opens the App Training Lab only when the user explicitly asks to teach or record a repeatable workflow for an app. It only opens the training screen and pre-fills the app/workflow labels; the user must open the target app, inspect the live screen, select each step and save the workflow. It does not record or execute actions in the background.",
+                description = "Opens the App Training Lab only when the user explicitly asks to teach or record a repeatable workflow for an app. It only opens the training screen and pre-fills the app/workflow labels; the user must open the target app, inspect the live screen, use the bounded voice-to-form grammar or manual fields to draft each step, enter the expected post-step text, verify/add each step and save the workflow. It does not record or execute actions in the background.",
                 params = mapOf(
                     "app_name" to "The app the user wants to teach, such as WhatsApp or Chrome",
                     "workflow_name" to "Optional short name for the workflow the user wants to teach"
