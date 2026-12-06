@@ -16,6 +16,28 @@ class OfficialLibraryDownloadPolicyTest {
         assertFalse(OfficialLibraryDownloadPolicy.isAllowedHttpsUrl("https://github.com:8443/file.zip"))
     }
 
+    @Test fun redirectsMustRemainOnAllowlistedHttpsHostsAndWithinLimit() {
+        assertTrue(OfficialLibraryDownloadPolicy.isAllowedRedirect(
+            "https://release-assets.githubusercontent.com/file.zip", 1
+        ))
+        assertFalse(OfficialLibraryDownloadPolicy.isAllowedRedirect(
+            "https://evil.example/file.zip", 1
+        ))
+        assertFalse(OfficialLibraryDownloadPolicy.isAllowedRedirect(
+            "http://github.com/file.zip", 1
+        ))
+        assertFalse(OfficialLibraryDownloadPolicy.isAllowedRedirect(
+            "https://github.com/file.zip", OfficialLibraryDownloadPolicy.MAX_REDIRECTS + 1
+        ))
+    }
+
+    @Test fun downloadSizePolicyAllowsUnknownAndCapsKnownSize() {
+        assertTrue(OfficialLibraryDownloadPolicy.isAllowedDownloadSize(-1L))
+        assertTrue(OfficialLibraryDownloadPolicy.isAllowedDownloadSize(0L))
+        assertTrue(OfficialLibraryDownloadPolicy.isAllowedDownloadSize(OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES))
+        assertFalse(OfficialLibraryDownloadPolicy.isAllowedDownloadSize(OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES + 1L))
+    }
+
     @Test fun filenamePolicyRejectsUnapprovedAndPathLikeNames() {
         assertEquals("model.gguf", OfficialLibraryDownloadPolicy.safeDownloadFileName("model.gguf"))
         assertNull(OfficialLibraryDownloadPolicy.safeDownloadFileName("../model.sh"))
