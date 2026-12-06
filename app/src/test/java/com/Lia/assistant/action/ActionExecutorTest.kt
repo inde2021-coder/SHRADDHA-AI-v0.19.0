@@ -16,7 +16,7 @@ class ActionExecutorTest {
         assertNull(ActionExecutor.safePairedPcRelativePath("C:/outside.txt"))
         assertNull(ActionExecutor.safePairedPcRelativePath("\\\\server\\share\\file.txt"))
         assertNull(ActionExecutor.safePairedPcRelativePath("notes.txt:secret"))
-        assertNull(ActionExecutor.safePairedPcRelativePath("bad\\nname.txt"))
+        assertNull(ActionExecutor.safePairedPcRelativePath("bad\nname.txt"))
         assertNull(ActionExecutor.safePairedPcRelativePath("x".repeat(501)))
     }
 
