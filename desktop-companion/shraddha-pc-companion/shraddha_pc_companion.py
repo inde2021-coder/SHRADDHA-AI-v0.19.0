@@ -919,6 +919,31 @@ def safe_active_window_region(window) -> dict | None:
             return None
         if left < 0 or top < 0:
             return None
+        # Refuse minimized, cloaked/secure, or partially off-screen windows.
+        # Capture only a rectangle fully contained by a single physical monitor.
+        try:
+            import ctypes
+            from ctypes import wintypes
+            class RECT(ctypes.Structure):
+                _fields_ = [("left", wintypes.LONG), ("top", wintypes.LONG),
+                            ("right", wintypes.LONG), ("bottom", wintypes.LONG)]
+            monitor = ctypes.windll.user32.MonitorFromWindow(
+                wintypes.HWND(int(window._hWnd)), 2  # MONITOR_DEFAULTTONEAREST
+            )
+            info = wintypes.MONITORINFO()
+            info.cbSize = ctypes.sizeof(info)
+            if not monitor or not ctypes.windll.user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
+                return None
+            bounds = info.rcMonitor
+            if left < bounds.left or top < bounds.top or left + width > bounds.right or top + height > bounds.bottom:
+                return None
+            cloaked = wintypes.DWORD()
+            dwm = ctypes.WinDLL("dwmapi")
+            if dwm.DwmGetWindowAttribute(wintypes.HWND(int(window._hWnd)), 14,
+                                         ctypes.byref(cloaked), ctypes.sizeof(cloaked)) == 0 and cloaked.value:
+                return None
+        except Exception:
+            return None
         return {"left": left, "top": top, "width": width, "height": height}
     except Exception:
         return None
