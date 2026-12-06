@@ -32,7 +32,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 
 SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure|पासवर्ड|ओटीपी|पिन|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|लॉग.?इन|साइन.?इन", re.I)
-SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "file_list", "file_read", "file_search", "file_write", "folder_create", "folder_open", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search"}
+SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "file_list", "file_read", "file_search", "file_write", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search"}
 
 
 def create_e2e_identity():
@@ -315,6 +315,17 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
     if kind in {"folder_create", "folder_open"}:
         relative = action.get("path")
         return isinstance(relative, str) and 0 < len(relative) <= 500 and relative.strip() == relative
+    if kind == "file_manage":
+        operation = action.get("operation")
+        relative = action.get("path")
+        destination = action.get("destination")
+        if operation not in {"rename", "move", "delete"}:
+            return False
+        if not isinstance(relative, str) or not 0 < len(relative) <= 500 or relative.strip() != relative:
+            return False
+        if operation in {"rename", "move"}:
+            return isinstance(destination, str) and 0 < len(destination) <= 500 and destination.strip() == destination
+        return destination is None
     if kind == "file_list":
         return isinstance(action.get("path", ""), str) and len(action.get("path", "")) <= 500
     if kind == "file_read":
@@ -504,6 +515,30 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             verb = "shut down" if command == "shutdown" else "restart"
             # A second, local confirmation is required even after the paired phone
             # approved the exact action. Never invoke a shell or accept free-form args.
+            if not await asyncio.to_thread(confirm, f"Confirm Windows {verb} now? Save your work first."):
+                return "system_power_action_rejected_by_pc_user"
+            try:
+                args = ["shutdown", "/s" if command == "shutdown" else "/r", "/t", "0"]
+                subprocess.run(args, check=True, capture_output=True, text=True, timeout=10)
+                return "windows_" + command + "_requested"
+            except Exception as exc:
+                return command + "_failed:" + type(exc).__name__
+        settings_uris = {
+            "wifi_settings": "ms-settings:network-wifi",
+            "bluetooth_settings": "ms-settings:bluetooth",
+            "network_settings": "ms-settings:network-status",
+            "airplane_mode_settings": "ms-settings:network-airplanemode",
+        }
+        if command in settings_uris:
+            try:
+                if not sys.platform.startswith("win"):
+                    return "settings_handoff_unavailable_on_this_platform"
+                os.startfile(settings_uris[command])
+                return "windows_settings_opened:" + command
+            except Exception as exc:
+                return "settings_open_failed:" + type(exc).__name__
+        if command in {"shutdown", "restart"}:
+            verb = "shut down" if command == "shutdown" else "restart"
             if not await asyncio.to_thread(confirm, f"Confirm Windows {verb} now? Save your work first."):
                 return "system_power_action_rejected_by_pc_user"
             try:
@@ -744,6 +779,28 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
                     return "folder_open_unavailable_on_this_platform"
                 os.startfile(str(folder))
                 return "folder_opened:" + action["path"][:180]
+            if kind == "folder_create":
+                if not await asyncio.to_thread(confirm, f"Create folder {action['path']!r} inside approved root?"):
+                    return "folder_create_rejected_by_pc_user"
+                return json.dumps(create_safe_folder(file_root, action["path"]), ensure_ascii=False)
+            if kind == "folder_open":
+                _, folder = safe_relative_path(file_root, action["path"])
+                if not folder.exists() or not folder.is_dir():
+                    return "folder_open_failed:not_a_folder"
+                if not await asyncio.to_thread(confirm, f"Open folder {action['path']!r} in Windows File Explorer?"):
+                    return "folder_open_rejected_by_pc_user"
+                if not sys.platform.startswith("win"):
+                    return "folder_open_unavailable_on_this_platform"
+                os.startfile(str(folder))
+                return "folder_opened:" + action["path"][:180]
+            if kind == "file_manage":
+                operation = action["operation"]
+                details = f"{operation} {action['path']!r}"
+                if operation in {"rename", "move"}:
+                    details += f" to {action['destination']!r}"
+                if not await asyncio.to_thread(confirm, "Confirm file operation inside approved root: " + details + "?"):
+                    return "file_manage_rejected_by_pc_user"
+                return json.dumps(manage_safe_file(file_root, operation, action["path"], action.get("destination", "")), ensure_ascii=False)
             if kind == "file_list":
                 return json.dumps({"status": "file_list", "items": list_safe_files(file_root, action.get("path", ""))}, ensure_ascii=False)
             if kind == "file_search":
@@ -824,6 +881,7 @@ def remote_action_approval_summary(action: dict) -> str:
             redact_ocr_text(str(action.get("content", "")))[:120],
         "folder_create": lambda: "Create folder inside approved root: " + str(action.get("path", ""))[:180],
         "folder_open": lambda: "Open folder in File Explorer: " + str(action.get("path", ""))[:180],
+        "file_manage": lambda: "File operation: " + str(action.get("operation", ""))[:12] + " " + str(action.get("path", ""))[:150] + (" -> " + str(action.get("destination", ""))[:150] if action.get("destination") else ""),
         "offline_chat": lambda: "Offline AI prompt: " + redact_ocr_text(str(action.get("prompt", "")))[:160],
         "code_assistant": lambda: "Code assistant prompt: " + redact_ocr_text(str(action.get("prompt", "")))[:160],
         "media_control": lambda: "Media command: " + str(action.get("command", ""))[:40],
@@ -892,6 +950,36 @@ def create_safe_folder(root: str, relative: str) -> dict:
         raise FileExistsError("Folder already exists")
     candidate.mkdir()
     return {"status": "folder_created", "path": candidate.relative_to(base).as_posix()}
+
+
+def manage_safe_file(root: str, operation: str, relative: str, destination: str = "") -> dict:
+    """Rename/move/delete one item inside the approved root without overwriting or recursive deletion."""
+    import shutil
+    base, source = safe_relative_path(root, relative)
+    if source == base or not source.exists() or source.is_symlink():
+        raise ValueError("A real child file or folder inside the approved root is required")
+    if operation == "delete":
+        if source.is_dir():
+            source.rmdir()  # only empty folders; never recursively delete user data
+        elif source.is_file():
+            source.unlink()
+        else:
+            raise ValueError("Only regular files and empty folders can be deleted")
+        return {"status": "deleted", "path": source.relative_to(base).as_posix()}
+    if operation not in {"rename", "move"}:
+        raise ValueError("Unsupported file operation")
+    target_base, target = safe_relative_path(root, destination)
+    if target == base or target == source:
+        raise ValueError("A different destination inside the approved root is required")
+    if not target.parent.exists() or not target.parent.is_dir():
+        raise ValueError("Destination folder must already exist")
+    if target.exists() or target.is_symlink():
+        raise FileExistsError("Destination already exists; overwrite is not allowed")
+    if operation == "rename" and target.parent != source.parent:
+        raise ValueError("Rename destination must stay in the same folder; use move to change folders")
+    shutil.move(str(source), str(target))
+    return {"status": operation + "d", "path": source.relative_to(base).as_posix(),
+            "destination": target.relative_to(base).as_posix()}
 
 
 def list_safe_files(root: str, relative: str = "") -> list[dict]:
@@ -1519,6 +1607,9 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
         pyautogui.scroll(int(action.get("amount", -3)))
         return "scroll_executed"
     if kind == "key_press":
+        if action["chord"] == "alt+f4":
+            if not await asyncio.to_thread(confirm, "Close the active window? Save any unsaved work first."):
+                return "window_close_rejected_by_pc_user"
         keys = action["chord"].split("+")
         if len(keys) == 1:
             pyautogui.press(keys[0])
@@ -1729,7 +1820,7 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             return json.dumps({"status": status, "answer": answer[:10000]}, ensure_ascii=False)
         except Exception as exc:
             return "offline_inference_failed: " + str(exc)[:180]
-    if kind in {"ocr", "file_list", "file_read", "file_search", "file_write"}:
+    if kind in {"ocr", "file_list", "file_read", "file_search", "file_write", "folder_create", "folder_open", "file_manage"}:
         if kind == "ocr":
             try:
                 import pygetwindow
