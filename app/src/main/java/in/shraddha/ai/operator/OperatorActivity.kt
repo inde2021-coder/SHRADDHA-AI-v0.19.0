@@ -70,6 +70,13 @@ class OperatorActivity : Activity() {
         }
     }
 
+    private fun stopActiveUniversalEngine() {
+        synchronized(learnedRunnerLock) {
+            activeUniversalEngine?.cancel()
+            activeUniversalEngine = null
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val assistantName = NovaPreferences.getString(
@@ -187,12 +194,9 @@ class OperatorActivity : Activity() {
                 else engine.resume()
             })
         commandCard.addView(chip("■ काम Cancel / Stop", false) {
-            val engine = activeUniversalEngine
-            if (engine == null) log.text = "अभी कोई Universal task चल नहीं रहा है।"
-            else {
-                engine.cancel()
-                activeUniversalEngine = null
-            }
+            val hasEngine = activeUniversalEngine != null
+            if (!hasEngine) log.text = "अभी कोई Universal task चल नहीं रहा है।"
+            else stopActiveUniversalEngine()
             stopActiveLearnedRunner()
         }, LinearLayout.LayoutParams(-1, dp(46)))
         page.addView(commandCard)
@@ -588,7 +592,7 @@ class OperatorActivity : Activity() {
         val step = session.workflow.steps.getOrNull(session.workflow.currentStep)
         log.text = "Main Brain • ${session.workflow.status}\\n${session.workflow.message}\\n" + log.text.take(4500)
         if (session.workflow.status.name in setOf("COMPLETED", "FAILED", "CANCELLED")) {
-            activeUniversalEngine = null
+            synchronized(learnedRunnerLock) { activeUniversalEngine = null }
         }
         if (session.workflow.status == WorkflowStatus.WAITING_FOR_APPROVAL && step != null) {
             android.app.AlertDialog.Builder(this).setTitle("इस Planner चरण की अनुमति")
