@@ -11,6 +11,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import shutil
 import stat
 import tempfile
@@ -78,6 +79,17 @@ class HealthSupervisor:
             self._repairs[key] = repair
 
     @staticmethod
+    def _safe_detail(value: object, limit: int = 500) -> str:
+        """Bound diagnostics and redact common credential-bearing fragments."""
+        detail = str(value)
+        detail = re.sub(
+            r"(?i)\\b(password|passcode|otp|pin|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|secret|authorization)\\b(\\s*[:=]\\s*)([^\\s,;]+)",
+            r"\\1\\2[REDACTED]", detail,
+        )
+        detail = re.sub(r"(?i)\\bBearer\\s+[^\\s,;]+", "Bearer [REDACTED]", detail)
+        return detail[:max(0, min(limit, 500))]
+
+    @staticmethod
     def _valid_name(value: str) -> str:
         if not isinstance(value, str) or not value or len(value) > 80:
             raise ValueError("Component names must be 1-80 characters.")
@@ -92,9 +104,9 @@ class HealthSupervisor:
                 healthy, detail = check()
                 if type(healthy) is not bool:
                     raise TypeError("Health check must return (bool, detail).")
-                results.append(HealthResult(name, healthy, str(detail)[:500], time.time()))
+                results.append(HealthResult(name, healthy, self._safe_detail(detail), time.time()))
             except Exception as exc:
-                results.append(HealthResult(name, False, f"diagnostic error: {exc}"[:500], time.time()))
+                results.append(HealthResult(name, False, self._safe_detail(f"diagnostic error: {exc}"), time.time()))
         return results
 
     def repair_unhealthy(self) -> list[RepairResult]:
@@ -108,7 +120,7 @@ class HealthSupervisor:
                 results.append(RepairResult(health.component, False, "No approved repair handler; manual recovery required."))
                 continue
             try:
-                repair_detail = str(repair())[:350]
+                repair_detail = self._safe_detail(repair(), 350)
                 # A repair handler's return value is not proof of recovery. Re-run
                 # the registered diagnostic and report success only when it passes.
                 check = self._checks[health.component]
@@ -118,15 +130,15 @@ class HealthSupervisor:
                 if healthy:
                     results.append(RepairResult(
                         health.component, True,
-                        f"{repair_detail}; verified healthy: {str(check_detail)[:120]}"[:500],
+                        self._safe_detail(f"{repair_detail}; verified healthy: {check_detail}"),
                     ))
                 else:
                     results.append(RepairResult(
                         health.component, False,
-                        f"repair did not restore health: {str(check_detail)[:300]}"[:500],
+                        self._safe_detail(f"repair did not restore health: {check_detail}"),
                     ))
             except Exception as exc:
-                results.append(RepairResult(health.component, False, f"repair/recheck failed: {exc}"[:500]))
+                results.append(RepairResult(health.component, False, self._safe_detail(f"repair/recheck failed: {exc}")))
         return results
 
 
