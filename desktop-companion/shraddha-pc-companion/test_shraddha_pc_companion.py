@@ -988,15 +988,39 @@ class PcActionJournalTests(unittest.TestCase):
             )
 
             restarted_process = PcActionJournal(path)
+            self.assertEqual(
+                restarted_process.get("android-device-1", "action_1234567890")["state"],
+                "uncertain"
+            )
             self.assertFalse(restarted_process.claim("android-device-1", "action_1234567890", "click_text"))
-            self.assertTrue(restarted_process.finish(
+            self.assertFalse(restarted_process.finish(
                 "android-device-1", "action_1234567890", "verified_click"
+            ))
+            evidence = __import__("hashlib").sha256(b"fresh desktop observation").hexdigest()
+            self.assertTrue(restarted_process.reconcile(
+                "android-device-1", "action_1234567890", "observed_completed", evidence
             ))
             self.assertFalse(restarted_process.claim("android-device-1", "action_1234567890", "click_text"))
             self.assertEqual(
                 restarted_process.get("android-device-1", "action_1234567890")["outcome_code"],
-                "verified_click"
+                "observed_completed"
             )
+            self.assertFalse(restarted_process.reconcile(
+                "android-device-1", "action_1234567890", "observed_completed", evidence
+            ))
+
+    def test_reconciliation_requires_fresh_evidence(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "pc-actions.sqlite3"
+            first = PcActionJournal(path)
+            self.assertTrue(first.claim("android-device-1", "action_1234567890", "click_text"))
+            restarted = PcActionJournal(path)
+            self.assertFalse(restarted.reconcile(
+                "android-device-1", "action_1234567890", "observed_completed", ""
+            ))
+            self.assertFalse(restarted.reconcile(
+                "android-device-1", "action_1234567890", "completed", "0" * 64
+            ))
 
     def test_action_id_is_scoped_to_sender_and_invalid_ids_are_rejected(self):
         import tempfile
