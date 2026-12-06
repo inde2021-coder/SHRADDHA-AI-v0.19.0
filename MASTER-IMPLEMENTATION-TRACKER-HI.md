@@ -528,3 +528,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - `VoiceSessionManager.start()` और `stop()` को synchronized किया ताकि तेज़ double-tap, UI/service callbacks या अलग threads से concurrent start/stop microphone sessions और audio resources की state को आपस में overwrite न करें।
 - Offline voice startup का synchronized path `stop()` को re-entrantly call कर सकता है; Java monitor re-entrant होने के कारण यह सुरक्षित है।
 - Source commit: 1f147d9f38f0abefb242d5f6375a909d6f4e30e9. Tests/build/CI execute नहीं किए गए।
+
+- Voice reconnect scheduling को भी synchronized किया; कई simultaneous socket/audio failure callbacks अब parallel reconnect jobs और competing microphone restarts queue नहीं कर सकते। Source commit: f25a173aac7a29f2de6619dc4709293dbfbe2ba3.
