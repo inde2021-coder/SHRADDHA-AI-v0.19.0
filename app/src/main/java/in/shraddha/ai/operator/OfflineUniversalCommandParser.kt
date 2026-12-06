@@ -25,7 +25,7 @@ internal object OfflineUniversalCommandParser {
 
     fun parse(command: String): Result {
         val raw = Normalizer.normalize(command.trim(), Normalizer.Form.NFKC)
-        if (raw.isBlank() || raw.length > 240) return Result(message = "कमांड खाली या बहुत लंबी है।")
+        if (raw.isBlank() || raw.length > 240 || raw.any { it.isISOControl() }) return Result(message = "कमांड खाली, बहुत लंबी या control characters वाली है।")
         val normalizedCommand = raw.lowercase(Locale.ROOT).replace(Regex("[\\p{Punct}\\s\\u0964\\u0965\\u200B-\\u200F\\uFEFF]+"), " ").trim()
         val swipe = Regex(
             "^(?:please\\s+)?swipe\\s+(up|down|left|right)\\s+(?:until|to reveal|until you see)\\s+(.+)$",
