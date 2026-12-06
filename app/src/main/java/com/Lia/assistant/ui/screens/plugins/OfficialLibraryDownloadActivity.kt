@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.StatFs
+import java.io.File
 import android.view.ViewGroup
 import android.webkit.DownloadListener
 import android.webkit.SslErrorHandler
@@ -102,12 +104,36 @@ class OfficialLibraryDownloadActivity : Activity() {
             Toast.makeText(this, "यह file type download allowlist में नहीं है।", Toast.LENGTH_LONG).show()
             return
         }
+        val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        if (File(downloads, fileName).exists()) {
+            Toast.makeText(this, "इसी नाम की file पहले से मौजूद है। उसे हटाएँ/rename करें; पुरानी file overwrite नहीं होगी।", Toast.LENGTH_LONG).show()
+            return
+        }
+        val available = runCatching { StatFs(downloads.absolutePath).availableBytes }.getOrDefault(0L)
+        if (contentLength > 0L && available > 0L && contentLength > available) {
+            Toast.makeText(this, "इस download के लिए पर्याप्त free storage नहीं है।", Toast.LENGTH_LONG).show()
+            return
+        }
+        val sizeLabel = if (contentLength > 0L) formatBytes(contentLength) else "Publisher size not reported"
+        val host = Uri.parse(url).host.orEmpty()
         AlertDialog.Builder(this)
             .setTitle("Download this library file?")
-            .setMessage("$fileName\n\nयह file Downloads folder में सेव होगी। SHRADDHA AI इसे install या execute नहीं करेगी।")
+            .setMessage("$fileName\\nSize: $sizeLabel\\nOfficial host: $host\\n\\nFile Downloads folder में सेव होगी। पुरानी file overwrite नहीं होगी। SHRADDHA AI इसे install या execute नहीं करेगी।")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Download") { _, _ -> enqueueDownload(url, fileName) }
             .show()
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        if (bytes <= 0L) return "Unknown"
+        val units = arrayOf("B", "KB", "MB", "GB", "TB")
+        var value = bytes.toDouble()
+        var unit = 0
+        while (value >= 1024.0 && unit < units.lastIndex) {
+            value /= 1024.0
+            unit++
+        }
+        return String.format(java.util.Locale.ROOT, "%.1f %s", value, units[unit])
     }
 
     private fun enqueueDownload(url: String, fileName: String) {
