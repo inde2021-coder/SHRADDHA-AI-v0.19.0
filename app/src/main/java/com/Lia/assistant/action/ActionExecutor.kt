@@ -255,10 +255,10 @@ object ActionExecutor {
                         action.put("percent", percent)
                     }
                     "power" -> {
-                        val operation = args.optString("operation").lowercase()
-                        if (operation !in setOf("shutdown", "restart", "sleep")) return result.put("status", "error").put("message", "Power operation shutdown, restart या sleep होना चाहिए।")
+                        val operation = args.optString("operation").trim().lowercase()
+                        if (operation !in setOf("shutdown", "restart")) return result.put("status", "error").put("message", "इस build में PC power operation केवल shutdown या restart है।")
                         if (!args.optString("user_confirmed").equals("yes", true)) return result.put("status", "confirmation_required").put("message", "PC $operation से पहले उपयोगकर्ता से स्पष्ट हाँ लें; अभी कोई command नहीं भेजी गई।")
-                        action.put("operation", operation)
+                        action.put("kind", "system_control").put("command", operation)
                     }
                     "open_app" -> {
                         val name = args.optString("name").trim()
