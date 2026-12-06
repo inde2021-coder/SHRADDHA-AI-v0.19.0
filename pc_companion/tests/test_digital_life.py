@@ -287,6 +287,10 @@ class DurableTaskJournalTests(unittest.TestCase):
             journal.transition(task.task_id, "running", expected_state="paused")
             self.assertEqual(journal.get_task(task.task_id).state, "running")
             self.assertEqual(journal.list_actions(task.task_id)[0].state, "completed")
+            self.assertEqual(
+                journal.list_actions(task.task_id)[0].payload_sha256,
+                hashlib.sha256(b"payload").hexdigest(),
+            )
 
     def test_uncertain_action_cannot_be_reconciled_without_valid_evidence(self):
         with tempfile.TemporaryDirectory() as tmp:
