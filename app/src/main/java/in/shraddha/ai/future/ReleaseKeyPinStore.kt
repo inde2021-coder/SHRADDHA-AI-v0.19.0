@@ -112,7 +112,12 @@ class ReleaseKeyPinStore(
             throw SecurityException("Revocation sequence is stale or has already been applied.")
         }
         val pins = readPins()
-        if (envelope.revokedKeyIds.any { it !in pins }) {
+        val referencesUnknownKey = try {
+            envelope.revokedKeyIds.any { it !in pins }
+        } finally {
+            pins.values.forEach { it.fill(0) }
+        }
+        if (referencesUnknownKey) {
             throw SecurityException("Revocation list references a key that is not pinned.")
         }
         val canonicalIds = envelope.revokedKeyIds.sorted()
