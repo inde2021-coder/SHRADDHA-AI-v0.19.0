@@ -608,10 +608,15 @@ class MobileCommandCenterActivity : AppCompatActivity() {
 
     private fun launchApp(name: String) {
         val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val matches = packageManager.queryIntentActivities(query, 0).filter {
-            it.activityInfo.packageName != packageName &&
-                it.loadLabel(packageManager).toString().contains(name, ignoreCase = true)
-        }.take(8)
+        val installed = packageManager.queryIntentActivities(query, 0)
+            .filter { it.activityInfo.packageName != packageName }
+            .distinctBy { it.activityInfo.packageName }
+        val exactMatches = installed.filter {
+            it.loadLabel(packageManager).toString().trim().equals(name.trim(), ignoreCase = true)
+        }
+        val matches = (if (exactMatches.isNotEmpty()) exactMatches else installed.filter {
+            it.loadLabel(packageManager).toString().contains(name, ignoreCase = true)
+        }).take(8)
         when (matches.size) {
             0 -> status.text = "इस नाम का installed app नहीं मिला। App Launcher से चुनें।"
             1 -> {
