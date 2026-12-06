@@ -59,7 +59,7 @@ class AppTrainingActivity : Activity() {
         val snapshot = ShraddhaAccessibilityService.captureVisibleScreen()
         if (snapshot == null) { report("स्क्रीन उपलब्ध नहीं। Accessibility सेवा चालू करें।"); return }
         currentPackage = snapshot.packageName
-        appLabel.setText(currentPackage)
+        if (appLabel.text.isNullOrBlank()) appLabel.setText(currentPackage)
         report("ऐप: $currentPackage\nस्क्रीन तत्व: ${snapshot.elements.size}\n\n" + snapshot.elements.take(45).joinToString("\n") { e -> "${if (e.clickable) "[BUTTON]" else if (e.editable) "[FIELD]" else "[TEXT]"} ${e.text.ifBlank { e.description.ifBlank { e.hintText } }.take(100)} • ${e.id}" })
     }
 
