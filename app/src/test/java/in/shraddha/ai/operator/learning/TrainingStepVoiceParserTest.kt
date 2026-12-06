@@ -66,6 +66,31 @@ class TrainingStepVoiceParserTest {
     }
 
     @Test
+    fun parsesVisiblePostconditionsForCompleteVoiceStepDrafts() {
+        assertEquals(
+            TrainingStepDraft("CLICK", "Search", targetRole = "button", expectedText = "Results"),
+            TrainingStepVoiceParser.parse("click Search until Results")
+        )
+        assertEquals(
+            TrainingStepDraft("LONG_CLICK", "More options", targetRole = "button", expectedText = "Context menu"),
+            TrainingStepVoiceParser.parse("long press on More options until Context menu")
+        )
+        assertEquals(
+            TrainingStepDraft("SWIPE", targetRole = "label", swipeDirection = "LEFT", expectedText = "Messages"),
+            TrainingStepVoiceParser.parse("swipe left until Messages")
+        )
+        assertEquals(
+            TrainingStepDraft("TYPE", "Name", "customer_name", "field", expectedText = "Welcome"),
+            TrainingStepVoiceParser.parse("type customer_name into Name field until Welcome")
+        )
+        assertEquals(
+            TrainingStepDraft("SWIPE", targetRole = "label", swipeDirection = "UP", expectedText = "सेटिंग"),
+            TrainingStepVoiceParser.parse("ऊपर स्वाइप जब तक सेटिंग")
+        )
+        assertNull(TrainingStepVoiceParser.parse("click Search until verification code"))
+    }
+
+    @Test
     fun parsesAllFourSwipeDirections() {
         assertEquals(TrainingStepDraft("SWIPE", targetRole = "label", swipeDirection = "UP"), TrainingStepVoiceParser.parse("swipe up"))
         assertEquals(TrainingStepDraft("SWIPE", targetRole = "label", swipeDirection = "DOWN"), TrainingStepVoiceParser.parse("नीचे स्वाइप"))
