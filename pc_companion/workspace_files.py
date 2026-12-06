@@ -6,6 +6,7 @@ arbitrary paths, deletion, overwrite, or automatic upload is supported.
 from pathlib import Path
 import hashlib
 import re
+import os
 
 try:
     from .approved_paths import APPROVED_ROOTS
@@ -183,3 +184,138 @@ def create_text_document(relative_path, content, home=None):
         "sha256": expected_digest,
         "verified": True,
     }
+
+
+
+def _require_local_confirmation(confirmed):
+    if confirmed is not True:
+        raise PermissionError("This file operation requires explicit local user confirmation.")
+
+
+def _safe_new_name(name):
+    if not isinstance(name, str):
+        raise ValueError("A valid file or folder name is required.")
+    value = name.strip()
+    if (not value or value in {".", ".."} or len(value) > 180 or
+            any(char in value for char in ("/", chr(92), ":", chr(0))) or
+            _SENSITIVE_PATH.search(value) or any(ord(char) < 32 for char in value)):
+        raise ValueError("The new name is invalid or sensitive.")
+    return value
+
+
+def create_workspace_folder(relative_path, confirmed=False, home=None):
+    _require_local_confirmation(confirmed)
+    _ensure_non_sensitive_path(relative_path)
+    folder = _resolve(relative_path, home, must_exist=False)
+    _ensure_non_sensitive_path(folder)
+    if folder.exists() or folder.is_symlink():
+        raise FileExistsError("The folder already exists; overwrite is disabled.")
+    if not folder.parent.is_dir():
+        raise FileNotFoundError("The parent folder must already exist.")
+    folder.mkdir(exist_ok=False)
+    if not folder.is_dir() or folder.is_symlink():
+        raise OSError("Created folder could not be verified.")
+    return {"created": True, "name": folder.name, "verified": True}
+
+
+def rename_workspace_item(relative_path, new_name, confirmed=False, home=None):
+    _require_local_confirmation(confirmed)
+    _ensure_non_sensitive_path(relative_path)
+    source = _resolve(relative_path, home)
+    _ensure_non_sensitive_path(source)
+    if source.is_symlink() or not (source.is_file() or source.is_dir()):
+        raise ValueError("Only a regular file or folder can be renamed.")
+    name = _safe_new_name(new_name)
+    destination = source.parent / name
+    _ensure_non_sensitive_path(destination)
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError("The destination already exists; overwrite is disabled.")
+    source.rename(destination)
+    if not destination.exists() or destination.is_symlink() or source.exists():
+        raise OSError("Rename could not be verified.")
+    return {"renamed": True, "old_name": source.name, "new_name": destination.name, "verified": True}
+
+
+def delete_workspace_file(relative_path, confirmed=False, home=None):
+    _require_local_confirmation(confirmed)
+    _ensure_non_sensitive_path(relative_path)
+    path = _resolve(relative_path, home)
+    _ensure_non_sensitive_path(path)
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Only a regular file can be deleted; folder deletion is not supported here.")
+    size = path.stat().st_size
+    path.unlink()
+    if path.exists():
+        raise OSError("File deletion could not be verified.")
+    return {"deleted": True, "name": path.name, "previous_bytes": size, "verified": True}
+
+
+def copy_workspace_file(source_path, destination_path, confirmed=False, home=None):
+    _require_local_confirmation(confirmed)
+    _ensure_non_sensitive_path(source_path)
+    _ensure_non_sensitive_path(destination_path)
+    source = _resolve(source_path, home)
+    destination = _resolve(destination_path, home, must_exist=False)
+    _ensure_non_sensitive_path(source)
+    _ensure_non_sensitive_path(destination)
+    if source.is_symlink() or not source.is_file():
+        raise ValueError("Only a regular source file can be copied.")
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError("The destination already exists; overwrite is disabled.")
+    if not destination.parent.is_dir():
+        raise FileNotFoundError("The destination folder must already exist.")
+    initial = source.stat()
+    if initial.st_size > 100 * 1024 * 1024:
+        raise ValueError("File exceeds the 100 MB workspace copy limit.")
+    digest = hashlib.sha256()
+    copied = 0
+    try:
+        with source.open("rb") as src, destination.open("xb") as dst:
+            while True:
+                chunk = src.read(1024 * 1024)
+                if not chunk:
+                    break
+                dst.write(chunk)
+                digest.update(chunk)
+                copied += len(chunk)
+            dst.flush()
+            os.fsync(dst.fileno())
+        final_source = source.stat()
+        if (final_source.st_size != initial.st_size or
+                final_source.st_mtime_ns != initial.st_mtime_ns or copied != initial.st_size):
+            raise OSError("Source changed while copying; destination was not accepted.")
+        observed = hashlib.sha256(destination.read_bytes()).hexdigest()
+        expected = digest.hexdigest()
+        if destination.stat().st_size != copied or observed != expected:
+            raise OSError("Copied file failed size or SHA-256 verification.")
+    except Exception:
+        try:
+            destination.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+    return {
+        "copied": True, "source": source.name, "destination": destination.name,
+        "bytes": copied, "sha256": expected, "verified": True
+    }
+
+
+def move_workspace_file(source_path, destination_path, confirmed=False, home=None):
+    _require_local_confirmation(confirmed)
+    copied = copy_workspace_file(source_path, destination_path, confirmed=True, home=home)
+    source = _resolve(source_path, home)
+    if source.is_symlink() or not source.is_file():
+        raise OSError("Verified copy exists, but source changed; source was not deleted.")
+    try:
+        source.unlink()
+    except OSError as error:
+        return {
+            **copied, "moved": False, "source_removed": False,
+            "warning": "Verified destination exists; source could not be removed: " + str(error)[:240]
+        }
+    if source.exists():
+        return {
+            **copied, "moved": False, "source_removed": False,
+            "warning": "Verified destination exists; source deletion could not be verified."
+        }
+    return {**copied, "moved": True, "source_removed": True}
