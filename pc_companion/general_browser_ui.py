@@ -441,7 +441,7 @@ class GeneralBrowserWindow:
                 raise RuntimeError("Password-field state could not be verified; the form was not submitted.")
             self._show("Password entered locally into the exact password field. It was not read back, logged, copied, or submitted.")
         except Exception as exc:
-            messagebox.showerror("Local password entry blocked/failed", str(exc)[:500], parent=self.window)
+            messagebox.showerror("Local password entry blocked/failed", "No password was submitted. Check the exact visible password field and try again.", parent=self.window)
         finally:
             secret = None
 
@@ -514,7 +514,7 @@ class GeneralBrowserWindow:
                 raise RuntimeError("One-time-code field state could not be verified; the form was not submitted.")
             self._show("One-time code entered locally into the declared field. It was not read back, logged, copied, or submitted.")
         except Exception as exc:
-            messagebox.showerror("Local one-time-code entry blocked/failed", str(exc)[:500], parent=self.window)
+            messagebox.showerror("Local one-time-code entry blocked/failed", "No one-time code was submitted. Check the exact declared one-time-code field and try again.", parent=self.window)
         finally:
             code = None
 
