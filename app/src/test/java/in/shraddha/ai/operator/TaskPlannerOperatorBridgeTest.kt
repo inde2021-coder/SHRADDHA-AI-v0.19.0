@@ -55,6 +55,20 @@ class TaskPlannerOperatorBridgeTest {
         assertTrue(failed.audit.any { it.event == "ACTION_FAILED" })
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun gestureWithoutVisiblePostconditionIsRejectedBeforeTaskRegistration() {
+        val bridge = TaskPlannerOperatorBridge(executeVerified = { _, _ ->
+            fail("Gesture without a postcondition must never execute")
+            false
+        })
+        bridge.createPlan("gesture-without-proof", "Unsafe swipe", listOf(
+            PlannedOperatorAction(
+                "swipe", "Swipe without proof",
+                OperatorStep(OperatorActionType.SWIPE_LEFT)
+            )
+        ))
+    }
+
     @Test fun bridgeAcceptsConfirmedLongPressAndFourWaySwipeActions() {
         val executed = mutableListOf<OperatorActionType>()
         val bridge = TaskPlannerOperatorBridge(executeVerified = { step, _ ->
