@@ -98,9 +98,9 @@ class PcCommandInterpreterTest {
     }
 
     @Test fun allowsLongBoundedPcPlansAndRejectsPlansAboveThirtyTwoSteps() {
-        val commands = (1..12).joinToString("; ") { "home $it" }
+        val commands = (1..12).joinToString("; ") { "brightness $it" }
         assertTrue(PcCommandInterpreter.parsePlan(commands).isSuccess)
-        val tooMany = (1..33).joinToString("; ") { "home $it" }
+        val tooMany = (1..33).joinToString("; ") { "brightness $it" }
         assertTrue(PcCommandInterpreter.parsePlan(tooMany).isFailure)
         assertTrue(PcCommandInterpreter.parsePlan("home; back", maxSteps = 1).isFailure)
     }
