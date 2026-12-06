@@ -24,7 +24,7 @@ class WorkflowCheckpointStore(context: Context) {
 
     fun fingerprint(steps: List<LearnedStep>): String {
         val canonical = steps.joinToString("|") {
-            listOf(it.id, it.action, it.targetRole, it.targetLabel, it.inputTemplate, it.expectedText, it.destructive).joinToString("¦")
+            listOf(it.id, it.action, it.targetRole, it.targetLabel, it.inputTemplate, it.expectedText, it.destructive, it.scrollDirection).joinToString("¦")
         }
         return MessageDigest.getInstance("SHA-256")
             .digest(canonical.toByteArray(Charsets.UTF_8))
