@@ -258,10 +258,13 @@ class VerifiedReleaseActivator:
     """
 
     def __init__(self, releases_root: str | Path):
-        self.root = Path(releases_root).resolve()
-        self.root.mkdir(parents=True, exist_ok=True)
-        if self.root.is_symlink() or not self.root.is_dir():
+        requested_root = Path(releases_root).expanduser()
+        if requested_root.is_symlink():
+            raise DigitalLifeError("Release root cannot be a symbolic link.")
+        requested_root.mkdir(parents=True, exist_ok=True)
+        if not requested_root.is_dir():
             raise DigitalLifeError("Release root must be a real application-owned directory.")
+        self.root = requested_root.resolve()
         self._state = self.root / "activation.json"
         self._lock = self.root / ".activation.lock"
 
