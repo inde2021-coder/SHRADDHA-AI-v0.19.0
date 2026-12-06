@@ -79,12 +79,13 @@ class PcCommandInterpreterTest {
 
     @Test fun parsesWindowsWorkspaceListReadAndCreateCommands() {
         val list = PcCommandInterpreter.parse("list files in Downloads").getOrThrow()
-        assertEquals("workspace_list", list.getString("kind"))
+        assertEquals("file_list", list.getString("kind"))
         assertEquals("Downloads", list.getString("path"))
         val read = PcCommandInterpreter.parse("read document Documents/notes.txt").getOrThrow()
-        assertEquals("workspace_read", read.getString("kind"))
+        assertEquals("file_read", read.getString("kind"))
         val create = PcCommandInterpreter.parse("create document Documents/new.txt content नमस्ते").getOrThrow()
-        assertEquals("workspace_create", create.getString("kind"))
+        assertEquals("file_write", create.getString("kind"))
+        assertEquals(false, create.getBoolean("overwrite"))
         assertEquals("नमस्ते", create.getString("content"))
         assertFalse(PcCommandInterpreter.parse("read document ../secret.txt").isSuccess)
     }
@@ -93,15 +94,17 @@ class PcCommandInterpreterTest {
         val copy = PcCommandInterpreter.parse(
             "copy file Downloads/invoice.pdf to Documents/invoice.pdf"
         ).getOrThrow()
-        assertEquals("copy_file", copy.getString("kind"))
-        assertEquals("Downloads/invoice.pdf", copy.getString("source"))
+        assertEquals("file_manage", copy.getString("kind"))
+        assertEquals("copy", copy.getString("operation"))
+        assertEquals("Downloads/invoice.pdf", copy.getString("path"))
         assertEquals("Documents/invoice.pdf", copy.getString("destination"))
 
         val move = PcCommandInterpreter.parse(
             "फाइल Documents/notes.txt को Desktop/notes.txt में मूव करो"
         ).getOrThrow()
-        assertEquals("move_file", move.getString("kind"))
-        assertEquals("Documents/notes.txt", move.getString("source"))
+        assertEquals("file_manage", move.getString("kind"))
+        assertEquals("move", move.getString("operation"))
+        assertEquals("Documents/notes.txt", move.getString("path"))
         assertEquals("Desktop/notes.txt", move.getString("destination"))
 
         assertFalse(PcCommandInterpreter.parse("copy file ../secret.txt to Documents/a.txt").isSuccess)
@@ -114,10 +117,10 @@ class PcCommandInterpreterTest {
 
     @Test fun parsesApprovedWindowsFileAndFolderCommands() {
         val file = PcCommandInterpreter.parse("open file Reports/summary.pdf").getOrThrow()
-        assertEquals("open_file", file.getString("kind"))
+        assertEquals("file_open", file.getString("kind"))
         assertEquals("Reports/summary.pdf", file.getString("path"))
         val folder = PcCommandInterpreter.parse("फ़ोल्डर खोलो Projects").getOrThrow()
-        assertEquals("open_folder", folder.getString("kind"))
+        assertEquals("folder_open", folder.getString("kind"))
         assertEquals("Projects", folder.getString("path"))
     }
 
