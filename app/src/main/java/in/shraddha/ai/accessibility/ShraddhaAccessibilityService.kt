@@ -545,9 +545,15 @@ class ShraddhaAccessibilityService : AccessibilityService() {
                 return false
             }
             service.clearPendingSensitiveEntry()
+            val expiresAt = System.currentTimeMillis() + 120_000L
             service.pendingSensitiveEntry = PendingSensitiveEntry(
-                expectedPackage, wanted, secret.copyOf(), System.currentTimeMillis() + 120_000L
+                expectedPackage, wanted, secret.copyOf(), expiresAt
             )
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                if (service.pendingSensitiveEntry?.expiresAt == expiresAt) {
+                    service.clearPendingSensitiveEntry()
+                }
+            }, 120_000L)
             secret.fill(0.toChar())
             return true
         }
