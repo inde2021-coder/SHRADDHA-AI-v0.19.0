@@ -331,3 +331,11 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - चार regression-test cases जोड़े गए। Tests अभी run नहीं किए गए।
 - Commits: 1050106f06e8c12c54515f744cffcf7a6ca73c7b, de0fab3ac43efa5b4801262379fb1c55cfb66752.
 - सीमाएँ: initial root key को signed app/release channel में pin करना और platform keystore/secure persistence adapter integrate करना बाकी है; signed update activation/rollback अभी पूर्ण नहीं है।
+
+
+### Verified release activation and rollback — 2026-12-06
+- PR #394 में `VerifiedReleaseActivator` जोड़ा: verified staged artifact का SHA-256 activation से ठीक पहले दोबारा जाँचा जाता है; केवल explicit approval पर immutable version slot बनाया जाता है; existing version slot overwrite नहीं हो सकता।
+- Active/previous release metadata atomic file replacement से persist होती है; previous slot rollback से पहले उसके metadata और artifact digest की integrity फिर जाँची जाती है। Symlinked release root/state/slot और invalid version path reject होते हैं।
+- Activation/rollback regression-test source जोड़ा: approval gate, digest mismatch, immutable slots, rollback, tampered previous artifact और symlinked state।
+- Source commits: 6fb09cd6a43ab0552c7ca94cd49b43948fbfcfcc, c006f66372f839b017437550c67c88c1f0ad15d6, a93323f34c2498bed43692017783bd8afbaa5d76.
+- यह filesystem activation primitive है, OS installer या Android update engine नहीं। Root key provisioning, secure platform persistence/keystore adapter, actual app package migration/health-gated activation और Android implementation अभी शेष हैं। Tests/build/CI नहीं चलाए गए।
