@@ -249,6 +249,161 @@ class ReleaseTrustStore:
         return tuple(sorted(self._keys))
 
 
+class VerifiedReleaseActivator:
+    """Explicitly activates verified immutable release slots with rollback metadata.
+
+    This is a filesystem-level activation primitive, not an OS installer. The host
+    application must call activate only after user/administrator approval and must
+    pin the state directory to an application-owned location.
+    """
+
+    def __init__(self, releases_root: str | Path):
+        self.root = Path(releases_root).resolve()
+        self.root.mkdir(parents=True, exist_ok=True)
+        if self.root.is_symlink() or not self.root.is_dir():
+            raise DigitalLifeError("Release root must be a real application-owned directory.")
+        self._state = self.root / "activation.json"
+        self._lock = self.root / ".activation.lock"
+
+    @staticmethod
+    def _version(value: str) -> str:
+        import re
+        if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}", value):
+            raise DigitalLifeError("Invalid release version identifier.")
+        if value in {".", ".."} or ".." in value.split("/"):
+            raise DigitalLifeError("Unsafe release version identifier.")
+        return value
+
+    def _read_state(self) -> dict:
+        if not self._state.exists():
+            return {"active": None, "previous": None, "history": []}
+        if self._state.is_symlink() or not self._state.is_file():
+            raise DigitalLifeError("Release activation state is unsafe.")
+        try:
+            state = json.loads(self._state.read_text(encoding="utf-8"))
+        except Exception as exc:
+            raise DigitalLifeError("Release activation state is corrupt.") from exc
+        if (not isinstance(state, dict) or
+                set(state) != {"active", "previous", "history"} or
+                not isinstance(state["history"], list) or len(state["history"]) > 100):
+            raise DigitalLifeError("Release activation state has an invalid schema.")
+        for key in ("active", "previous"):
+            if state[key] is not None:
+                self._version(state[key])
+        for item in state["history"]:
+            self._version(item)
+        return state
+
+    def _write_state(self, state: dict) -> None:
+        temporary = self.root / ("activation-" + os.urandom(8).hex() + ".tmp")
+        payload = json.dumps(state, sort_keys=True, separators=(",", ":"))
+        try:
+            with temporary.open("x", encoding="utf-8") as stream:
+                try:
+                    os.chmod(temporary, 0o600)
+                except OSError:
+                    pass
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, self._state)
+            try:
+                directory_fd = os.open(self.root, getattr(os, "O_DIRECTORY", 0) | os.O_RDONLY)
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+            except OSError:
+                pass
+        finally:
+            if temporary.exists():
+                temporary.unlink()
+
+    def activate(self, verified_artifact: str | Path, *, version: str,
+                 expected_sha256: str, approval_confirmed: bool) -> dict:
+        """Install a previously verified artifact into a new immutable slot."""
+        version = self._version(version)
+        if approval_confirmed is not True:
+            raise DigitalLifeError("Explicit activation approval is required.")
+        if (not isinstance(expected_sha256, str) or len(expected_sha256) != 64 or
+                any(ch not in "0123456789abcdef" for ch in expected_sha256.lower())):
+            raise DigitalLifeError("Invalid expected release digest.")
+        source = Path(verified_artifact)
+        if not source.is_file() or source.is_symlink():
+            raise DigitalLifeError("Only a regular verified staged artifact can be activated.")
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        if digest != expected_sha256.lower():
+            raise DigitalLifeError("Staged release digest changed before activation.")
+        slot = self.root / version
+        if slot.exists() or slot.is_symlink():
+            raise DigitalLifeError("Release slot already exists; immutable slots cannot be overwritten.")
+        state = self._read_state()
+        temporary_slot = Path(tempfile.mkdtemp(prefix=".release-", dir=self.root))
+        try:
+            target = temporary_slot / source.name
+            shutil.copyfile(source, target)
+            if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+                raise DigitalLifeError("Release slot copy failed integrity verification.")
+            (temporary_slot / "release.json").write_text(
+                json.dumps({"version": version, "artifact": source.name, "sha256": digest},
+                           sort_keys=True, separators=(",", ":")),
+                encoding="utf-8",
+            )
+            os.replace(temporary_slot, slot)
+            updated = {
+                "active": version,
+                "previous": state["active"],
+                "history": (state["history"] + ([state["active"]] if state["active"] else []))[-100:],
+            }
+            self._write_state(updated)
+        except Exception:
+            if temporary_slot.exists():
+                shutil.rmtree(temporary_slot, ignore_errors=True)
+            # If state commit failed, keep the new immutable slot for diagnosis;
+            # do not delete a slot that may already be referenced by durable state.
+            raise
+        return {"active": version, "previous": updated["previous"], "sha256": digest}
+
+    def rollback(self, *, approval_confirmed: bool) -> dict:
+        """Switch active metadata to the last known previous immutable slot."""
+        if approval_confirmed is not True:
+            raise DigitalLifeError("Explicit rollback approval is required.")
+        state = self._read_state()
+        previous = state["previous"]
+        if previous is None:
+            raise DigitalLifeError("No previous verified release is available for rollback.")
+        slot = self.root / previous
+        if slot.is_symlink() or not slot.is_dir():
+            raise DigitalLifeError("Previous release slot is missing or unsafe.")
+        metadata_path = slot / "release.json"
+        if metadata_path.is_symlink() or not metadata_path.is_file():
+            raise DigitalLifeError("Previous release metadata is missing or unsafe.")
+        try:
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+            artifact_name = metadata["artifact"]
+            if (not isinstance(artifact_name, str) or Path(artifact_name).name != artifact_name
+                    or metadata["version"] != previous):
+                raise ValueError("invalid slot metadata")
+            artifact = slot / artifact_name
+            if artifact.is_symlink() or not artifact.is_file():
+                raise ValueError("missing artifact")
+            if hashlib.sha256(artifact.read_bytes()).hexdigest() != metadata["sha256"]:
+                raise ValueError("digest mismatch")
+        except Exception as exc:
+            raise DigitalLifeError("Previous release failed rollback integrity checks.") from exc
+        self._write_state({
+            "active": previous,
+            "previous": state["active"],
+            "history": (state["history"] + ([state["active"]] if state["active"] else []))[-100:],
+        })
+        return {"active": previous, "previous": state["active"], "rolled_back": True}
+
+    def status(self) -> dict:
+        state = self._read_state()
+        return {"active": state["active"], "previous": state["previous"],
+                "history": list(state["history"])}
+
+
 class EncryptedMemoryArchive:
     """Password-encrypted backup of explicitly selected memory files.
 
