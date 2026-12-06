@@ -7,6 +7,7 @@ import android.os.Build
 import android.speech.RecognizerIntent
 import android.graphics.Color
 import android.widget.*
+import androidx.documentfile.provider.DocumentFile
 import com.Lia.assistant.data.AssistantBrand
 import com.Lia.assistant.data.NovaPreferences
 
@@ -23,9 +24,14 @@ class FileAccessActivity : Activity() {
     private var pendingRenameName = ""
     private var pendingCreateFolderName = ""
     private var destinationTree: android.net.Uri? = null
+    private var currentFolderTree: android.net.Uri? = null
+    private val folderStack = mutableListOf<android.net.Uri>()
+    private var pendingOpenFolderName = ""
     private var latestMatches = emptyList<DeviceFileLocator.LocatedFile>()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        currentFolderTree = savedInstanceState?.getString("current_folder_tree")?.let(android.net.Uri::parse)
+        folderStack.addAll(savedInstanceState?.getStringArrayList("folder_stack")?.mapNotNull { runCatching { android.net.Uri.parse(it) }.getOrNull() }.orEmpty())
         val assistantName = NovaPreferences.getString(
             this, NovaPreferences.Keys.ASSISTANT_NAME, AssistantBrand.NAME
         ).trim().ifBlank { AssistantBrand.NAME }
@@ -41,6 +47,8 @@ class FileAccessActivity : Activity() {
         root.addView(button("फ़ाइल चुनें (Open / Copy / Move)") { chooseSourceFile() })
         root.addView(button("चुनी हुई फ़ाइल खोलें") { openSelected() })
         root.addView(button("Destination folder चुनें") { chooseDestination() })
+        root.addView(button("खोला गया Folder / उसकी फ़ाइलें देखें") { listCurrentFolder() })
+        root.addView(button("Parent Folder में जाएँ") { goToParentFolder() })
         root.addView(button("Destination में नया Folder बनाएँ") { createFolder() })
         root.addView(button("फ़ाइल Copy करें") { copyOrMove(false) })
         root.addView(button("फ़ाइल Move करें") { confirmMoveSelected() })
@@ -57,7 +65,7 @@ class FileAccessActivity : Activity() {
         super.onActivityResult(requestCode,resultCode,data)
         if (resultCode != RESULT_OK || data == null) {
             if (requestCode == 41 && pendingVoiceAction in setOf(
-                    "COPY_DESTINATION", "MOVE_DESTINATION", "CREATE_FOLDER_DESTINATION"
+                    "COPY_DESTINATION", "MOVE_DESTINATION", "CREATE_FOLDER_DESTINATION", "OPEN_FOLDER_ROOT"
                 )) {
                 pendingVoiceAction = ""
                 pendingCreateFolderName = ""
@@ -90,6 +98,8 @@ class FileAccessActivity : Activity() {
             41 -> data.data?.let { uri ->
                 locator.rememberGrantedTree(uri, data.flags)
                 destinationTree = uri
+                currentFolderTree = uri
+                folderStack.clear()
                 status.text = "Folder permission मिली और destination चुना गया।"
                 when (pendingVoiceAction) {
                     "COPY_DESTINATION" -> { pendingVoiceAction = ""; copyOrMove(false) }
@@ -98,6 +108,12 @@ class FileAccessActivity : Activity() {
                         pendingVoiceAction = ""
                         createFolder(pendingCreateFolderName)
                         pendingCreateFolderName = ""
+                    }
+                    "OPEN_FOLDER_ROOT" -> {
+                        pendingVoiceAction = ""
+                        val requested = pendingOpenFolderName
+                        pendingOpenFolderName = ""
+                        openChildFolder(requested)
                     }
                 }
             }
@@ -140,6 +156,15 @@ class FileAccessActivity : Activity() {
                 }
             }
             "OPEN" -> openSelected()
+            "OPEN_FOLDER" -> {
+                val requested = filename.text.toString().trim()
+                if (currentFolderTree == null) {
+                    pendingVoiceAction = "OPEN_FOLDER_ROOT"
+                    pendingOpenFolderName = requested
+                    status.text = "पहले वह granted root folder चुनें जिसमें '$requested' मौजूद है।"
+                    chooseDestination()
+                } else openChildFolder(requested)
+            }
             "DELETE" -> deleteSelected()
             "RENAME" -> {
                 val requested = pendingRenameName
@@ -309,6 +334,87 @@ class FileAccessActivity : Activity() {
             startActivity(Intent.createChooser(send, "फ़ाइल किस ऐप में भेजें / Upload करें?"))
             status.text = "Android Sharesheet खुल गया। भेजने के लिए destination app चुनें।"
         }.onFailure { status.text = "Share नहीं खुला: ${it.message}" }
+    }
+
+    private fun listCurrentFolder() {
+        val uri = currentFolderTree ?: run {
+            status.text = "पहले SAF से अपना folder चुनें।"
+            return
+        }
+        val directory = runCatching { DocumentFile.fromTreeUri(this, uri) }.getOrNull()
+        if (directory == null || !directory.isDirectory) {
+            status.text = "चुना गया folder अब उपलब्ध नहीं है। दोबारा अनुमति दें।"
+            return
+        }
+        val children = runCatching { directory.listFiles().toList() }.getOrDefault(emptyList())
+            .sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenBy { it.name.orEmpty().lowercase() })
+        if (children.isEmpty()) {
+            status.text = "इस granted folder में कोई दिखाई देने वाली file या subfolder नहीं है।"
+            return
+        }
+        val labels = children.take(200).map { item ->
+            (if (item.isDirectory) "📁 " else "📄 ") + item.name.orEmpty()
+        }.toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("इस Folder की सामग्री")
+            .setItems(labels) { _, index ->
+                val item = children[index]
+                if (item.isDirectory) {
+                    folderStack.add(uri)
+                    currentFolderTree = item.uri
+                    status.text = "Folder खोला गया: ${item.name.orEmpty()}"
+                    listCurrentFolder()
+                } else {
+                    selectedUri = item.uri
+                    selectedName = item.name.orEmpty()
+                    selectedMime = item.type ?: "*/*"
+                    filename.setText(selectedName)
+                    status.text = "फ़ाइल चुनी गई: $selectedName"
+                }
+            }
+            .setNegativeButton("बंद करें", null)
+            .show()
+        status.text = "Folder: ${directory.name.orEmpty()} • ${children.size} entries (अधिकतम 200 दिखाए गए)"
+    }
+
+    private fun openChildFolder(requestedName: String) {
+        val name = requestedName.trim()
+        if (name.isBlank() || name.contains('/') || name.contains(92.toChar()) || name.any { it.isISOControl() }) {
+            status.text = "Folder का सटीक नाम दें; path traversal स्वीकार नहीं है।"
+            return
+        }
+        val uri = currentFolderTree ?: run {
+            status.text = "पहले SAF से अपना root folder चुनें।"
+            return
+        }
+        val parent = runCatching { DocumentFile.fromTreeUri(this, uri) }.getOrNull()
+        val matches = parent?.listFiles()?.filter { it.isDirectory && it.name.equals(name, true) }.orEmpty()
+        if (matches.size != 1) {
+            status.text = if (matches.isEmpty()) "इस folder में '$name' नाम का subfolder नहीं मिला।"
+                else "'$name' नाम के कई subfolder हैं; पहले सूची खोलकर सही चुनें।"
+            if (matches.size > 1) listCurrentFolder()
+            return
+        }
+        folderStack.add(uri)
+        currentFolderTree = matches.single().uri
+        status.text = "Folder खोला गया: $name"
+        listCurrentFolder()
+    }
+
+    private fun goToParentFolder() {
+        val parent = folderStack.removeLastOrNull()
+        if (parent == null) {
+            status.text = "यह SAF द्वारा चुना गया root folder है; इससे ऊपर जाने की अनुमति नहीं है।"
+            return
+        }
+        currentFolderTree = parent
+        listCurrentFolder()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        currentFolderTree?.let { outState.putString("current_folder_tree", it.toString()) }
+        outState.putStringArrayList("folder_stack", ArrayList(folderStack.map { it.toString() }))
+        super.onSaveInstanceState(outState)
     }
 
     private fun requestMediaPermissions() {
