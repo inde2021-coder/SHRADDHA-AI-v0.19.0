@@ -230,14 +230,15 @@ class TaskPlannerOperatorBridge(
             if (needsApproval && !approvalGranted) {
                 return hub.failCurrentStep("Sensitive action reached execution without step-specific approval")
             }
+            var appAlreadyForeground = false
             if (requiresAppTransitionGuard) {
                 if (action.step.action == OperatorActionType.OPEN_APP) {
                     val targetPackage = runCatching { resolveAppPackage?.invoke(action.step.target) }
                         .getOrNull()?.takeIf { it.isNotBlank() }
                         ?: return hub.failCurrentStep("Requested app could not be resolved to one installed package.")
-                    if (targetPackage == expectedForegroundPackage) {
-                        return hub.failCurrentStep("Requested app is already foreground; duplicate launch was blocked.")
-                    }
+                    // Treat an already-foreground requested app as satisfied without
+                    // launching it again; still take a fresh snapshot before proceeding.
+                    appAlreadyForeground = targetPackage == expectedForegroundPackage
                 } else {
                     val fresh = runCatching { captureFreshSnapshot?.invoke() }.getOrNull()
                         ?: return hub.failCurrentStep("Fresh screen snapshot unavailable; app-scoped action was not dispatched.")
@@ -258,7 +259,12 @@ class TaskPlannerOperatorBridge(
             // Persist the in-flight transition before invoking an adapter that may cause an external side effect.
             // If the process stops from this point onward, recovery treats dispatch as ambiguous and never replays it.
             session = hub.markActionDispatched()
-            val executed = runCatching { executeVerified(action.step, approvalGranted) }.getOrElse { false }
+            val executed = if (appAlreadyForeground) {
+                audit("operator_dispatch", "already_foreground_no_relaunch", "workflow=${session.workflow.id}; step=${action.id}")
+                true
+            } else {
+                runCatching { executeVerified(action.step, approvalGranted) }.getOrElse { false }
+            }
             if (executed && requiresAppTransitionGuard && action.step.action == OperatorActionType.OPEN_APP) {
                 val targetPackage = runCatching { resolveAppPackage?.invoke(action.step.target) }.getOrNull()
                 val foregroundReady = targetPackage != null &&
