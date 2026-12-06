@@ -144,7 +144,13 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
             if (index < startIndex) continue
             activeIndex = index
             if (stopped) return false
-            val resolvedInput = values[step.inputTemplate] ?: step.inputTemplate
+            val resolvedInput = if (step.action.equals("TYPE", true) || step.action.equals("SELECT_FILE", true)) {
+                values[step.inputTemplate]?.takeIf { it.isNotBlank() } ?: return fail(
+                    "चरण ${index + 1} के लिए '${step.inputTemplate}' का वास्तविक input अभी नहीं मिला। कृपया केवल इसी task के लिए value या file चुनें; variable नाम को वास्तविक text की तरह नहीं भरा जाएगा।"
+                )
+            } else {
+                values[step.inputTemplate] ?: step.inputTemplate
+            }
             val risk = OperatorSafetyPolicy.assess(step.action, step.targetLabel, resolvedInput, step.expectedText)
             if (risk.risk == OperatorSafetyPolicy.Risk.BLOCK) {
                 checkpoints.save(WorkflowCheckpoint(profile.packageName, workflowName, stepsHash, index, steps.size, "FAILED"))
