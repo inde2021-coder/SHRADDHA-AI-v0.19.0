@@ -719,3 +719,7 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Sensitive OCR labels hardening: direct companion API पर भी credential-like labels (password/OTP/PIN आदि) से OCR click/double/right-click और drag reject होते हैं; केवल Android parser पर निर्भर नहीं। Regression test source बढ़ाया। Commits: `56d1396a2315f818bc3ba59847a291b148c033e3`, `3263edcda31563fc964166451d039f98ab4bc24c`. Tests run नहीं किए।
 
 - PC Device Center command hint में नए double-click और semantic drag-and-drop examples जोड़े, ताकि उपयोगकर्ता supported Hindi/English workflow controls खोज सके। Commit: `5a2ad8db7e1371c62d11d54e937a2b965c832634`.
+
+
+### Self-repair verification hardening (2026-12-06)
+- Windows Digital Life HealthSupervisor अब किसी registered repair handler के return message को सफलता नहीं मानता। हर approved repair के बाद वही diagnostic दोबारा चलता है; केवल fresh healthy result पर repaired=true होता है। Recheck false या exception होने पर failure report होती है। Regression tests जोड़े गए। Source commit: `0cd323288e9af9fe1153af2e7ebfb6a0a852e061`; tests commit: `c440763f2202ba7893b05d116e8febd19cf11039`; architecture note: `5459a484b70891f84f89fefa12c79f947172c1dd`. User instruction के अनुसार अभी tests/build/CI नहीं चलाए गए।
