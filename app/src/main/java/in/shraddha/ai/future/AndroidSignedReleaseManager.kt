@@ -6,6 +6,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.nio.file.Files
 import java.security.KeyFactory
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
@@ -60,7 +61,7 @@ class AndroidSignedReleaseManager(
             throw SecurityException("Release directory resolves outside app-private storage.")
         }
         if (!root.exists() && !root.mkdirs()) throw IllegalStateException("Cannot create private release directory.")
-        if (!root.isDirectory || root.isSymbolicLink()) throw SecurityException("Unsafe release directory.")
+        if (!root.isDirectory || Files.isSymbolicLink(root.toPath())) throw SecurityException("Unsafe release directory.")
     }
 
     fun verifyAndStage(manifest: Manifest, artifact: File): File {
@@ -70,7 +71,7 @@ class AndroidSignedReleaseManager(
         }
         require(!manifest.artifactName.contains("..")) { "Unsafe release artifact name." }
         require(manifest.sha256.matches(Regex("[A-Fa-f0-9]{64}"))) { "Invalid release SHA-256." }
-        require(artifact.isFile && !artifact.isSymbolicLink() && artifact.length() in 1..maxArtifactBytes) {
+        require(artifact.isFile && !Files.isSymbolicLink(artifact.toPath()) && artifact.length() in 1..maxArtifactBytes) {
             "Release artifact must be a bounded regular file."
         }
         // Refresh the encrypted trust store for every verification. A manager that
@@ -108,7 +109,7 @@ class AndroidSignedReleaseManager(
             throw SecurityException("Release artifact digest does not match its signed manifest.")
         }
         val slot = File(root, version)
-        if (slot.exists() || slot.isSymbolicLink()) throw SecurityException("Release version slots are immutable.")
+        if (slot.exists() || Files.isSymbolicLink(slot.toPath())) throw SecurityException("Release version slots are immutable.")
         val staging = File(root, ".stage-${System.nanoTime()}")
         if (!staging.mkdir()) throw IllegalStateException("Cannot create release staging slot.")
         try {
@@ -214,11 +215,11 @@ class AndroidSignedReleaseManager(
 
     private fun verifySlot(version: String): File {
         val slot = File(root, validateVersion(version))
-        if (!slot.isDirectory || slot.isSymbolicLink() || slot.canonicalFile.parentFile != root.canonicalFile) {
+        if (!slot.isDirectory || Files.isSymbolicLink(slot.toPath()) || slot.canonicalFile.parentFile != root.canonicalFile) {
             throw SecurityException("Release slot is missing or unsafe.")
         }
         val metadataFile = File(slot, "manifest.json")
-        if (!metadataFile.isFile || metadataFile.isSymbolicLink()) throw SecurityException("Release metadata is missing.")
+        if (!metadataFile.isFile || Files.isSymbolicLink(metadataFile.toPath())) throw SecurityException("Release metadata is missing.")
         val metadata = JSONObject(metadataFile.readText(Charsets.UTF_8))
         require(metadata.optString("product") == productId && metadata.optString("version") == version) {
             "Release slot identity mismatch."
@@ -228,7 +229,7 @@ class AndroidSignedReleaseManager(
             "Release slot artifact path is unsafe."
         }
         val artifact = File(slot, artifactName)
-        if (!artifact.isFile || artifact.isSymbolicLink() || artifact.canonicalFile.parentFile != slot.canonicalFile) {
+        if (!artifact.isFile || Files.isSymbolicLink(artifact.toPath()) || artifact.canonicalFile.parentFile != slot.canonicalFile) {
             throw SecurityException("Release artifact is missing or unsafe.")
         }
         if (artifact.length() !in 1..maxArtifactBytes || sha256(artifact) != metadata.getString("sha256")) {
@@ -239,7 +240,7 @@ class AndroidSignedReleaseManager(
 
     private fun readState(): ActivationState {
         if (!stateFile.exists()) return ActivationState(null, null, emptyList())
-        if (!stateFile.isFile || stateFile.isSymbolicLink()) throw SecurityException("Release state file is unsafe.")
+        if (!stateFile.isFile || Files.isSymbolicLink(stateFile.toPath())) throw SecurityException("Release state file is unsafe.")
         val json = JSONObject(stateFile.readText(Charsets.UTF_8))
         val active = json.optString("active").takeIf { it.isNotBlank() && it != "null" }?.let(::validateVersion)
         val previous = json.optString("previous").takeIf { it.isNotBlank() && it != "null" }?.let(::validateVersion)
@@ -260,7 +261,7 @@ class AndroidSignedReleaseManager(
                     .toString().toByteArray(Charsets.UTF_8))
                 output.fd.sync()
             }
-            if (stateFile.exists() && stateFile.isSymbolicLink()) throw SecurityException("Release state is a symbolic link.")
+            if (stateFile.exists() && Files.isSymbolicLink(stateFile.toPath())) throw SecurityException("Release state is a symbolic link.")
             if (!temporary.renameTo(stateFile)) throw IllegalStateException("Could not atomically persist release state.")
         } finally {
             if (temporary.exists()) temporary.delete()
@@ -294,7 +295,7 @@ class AndroidSignedReleaseManager(
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun File.isSymbolicLink(): Boolean =
+    private fun Files.isSymbolicLink(File.toPath()): Boolean =
         runCatching { java.nio.file.Files.isSymbolicLink(toPath()) }.getOrDefault(false)
 
     companion object {
