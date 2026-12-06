@@ -103,12 +103,46 @@ def inspect_page(page):
           text: a.innerText || a.getAttribute('aria-label') || '',
           href: a.href
         }));
-      const controls = [...document.querySelectorAll('button,[role=button],input,textarea,select')]
-        .filter(visible).slice(0, 60).map(e => ({
-          type: e.tagName.toLowerCase() === 'input' ? (e.type || 'text') : e.tagName.toLowerCase(),
-          label: e.getAttribute('aria-label') || e.labels?.[0]?.innerText ||
-            e.getAttribute('placeholder') || e.innerText || ''
-        }));
+      const norm = value => String(value || '').replace(/\\s+/g, ' ').trim();
+      const labelledText = (el, attribute) => (el.getAttribute(attribute) || '')
+        .split(/\\s+/).filter(Boolean)
+        .map(id => document.getElementById(id))
+        .filter(Boolean).map(node => norm(node.innerText || node.textContent));
+      const controls = [...document.querySelectorAll(
+        'button,[role=button],input,textarea,select,[role=textbox],[contenteditable=true]'
+      )].filter(visible).slice(0, 100).map(e => {
+        const tag = e.tagName.toLowerCase();
+        const type = tag === 'input' ? (e.type || 'text').toLowerCase() : tag;
+        const labels = e.labels ? [...e.labels].map(node => norm(node.innerText || node.textContent)) : [];
+        const ariaLabelledBy = labelledText(e, 'aria-labelledby');
+        const describedBy = labelledText(e, 'aria-describedby');
+        const fieldset = e.closest('fieldset');
+        const legend = fieldset ? norm(fieldset.querySelector('legend')?.innerText) : '';
+        const parent = e.parentElement;
+        const nearby = parent ? norm(parent.innerText || parent.textContent).slice(0, 180) : '';
+        const isTextField = (
+          (tag === 'input' && ['text','search','email','url','tel','number'].includes(type)) ||
+          tag === 'textarea' || type === 'textbox' ||
+          e.getAttribute('role') === 'textbox' || e.isContentEditable
+        );
+        return {
+          type,
+          role: norm(e.getAttribute('role') || (isTextField ? 'textbox' : tag)),
+          label: norm(e.getAttribute('aria-label')) || labels[0] ||
+            ariaLabelledBy.join(' ') || norm(e.getAttribute('placeholder')) ||
+            norm(e.getAttribute('title')) || norm(e.innerText),
+          labels: labels.slice(0, 4),
+          describedBy: describedBy.slice(0, 3),
+          placeholder: norm(e.getAttribute('placeholder')),
+          name: norm(e.getAttribute('name')),
+          id: norm(e.id),
+          context: legend || nearby,
+          editable: isTextField && !e.readOnly && !e.disabled,
+          required: !!e.required || e.getAttribute('aria-required') === 'true',
+          disabled: !!e.disabled,
+          readOnly: !!e.readOnly
+        };
+      });
       return {title: document.title || '', text, headings, links, controls};
     }""")
     safe_links = []
@@ -124,9 +158,28 @@ def inspect_page(page):
     safe_controls = []
     for item in data.get("controls", []):
         label = _clean_text(item.get("label", ""), 160)
-        if _SECRET.search(label):
+        field_type = str(item.get("type", ""))[:24].casefold()
+        # Password/OTP/payment/security controls are not surfaced to the agent.
+        sensitive_metadata = " ".join(str(item.get(key, "")) for key in (
+            "label", "placeholder", "name", "id", "context"
+        ))
+        if field_type in {"password", "hidden"} or _SECRET.search(sensitive_metadata):
             continue
-        safe_controls.append({"type": str(item.get("type", ""))[:20], "label": label})
+        safe_controls.append({
+            "type": field_type,
+            "role": _clean_text(item.get("role", ""), 40),
+            "label": label,
+            "labels": [_clean_text(value, 120) for value in item.get("labels", [])[:4]],
+            "described_by": [_clean_text(value, 120) for value in item.get("describedBy", [])[:3]],
+            "placeholder": _clean_text(item.get("placeholder", ""), 120),
+            "name": _clean_text(item.get("name", ""), 100),
+            "id": _clean_text(item.get("id", ""), 100),
+            "context": _clean_text(item.get("context", ""), 180),
+            "editable": bool(item.get("editable", False)),
+            "required": bool(item.get("required", False)),
+            "disabled": bool(item.get("disabled", False)),
+            "read_only": bool(item.get("readOnly", False)),
+        })
     return {
         "url": urlsplit(str(page.url))._replace(query="", fragment="").geturl()[:1500],
         "title": _clean_text(data.get("title", ""), 300),
