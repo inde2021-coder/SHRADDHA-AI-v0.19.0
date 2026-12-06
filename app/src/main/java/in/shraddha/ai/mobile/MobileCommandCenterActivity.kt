@@ -247,7 +247,11 @@ class MobileCommandCenterActivity : AppCompatActivity() {
         if (hardwareCommand != null) {
             when (hardwareCommand.kind) {
                 MobileHardwareCommandParser.Kind.SET_VOLUME -> runCatching {
-                    status.text = MobileHardwareController.setMediaVolume(this, requireNotNull(hardwareCommand.percent))
+                    status.text = MobileHardwareController.setVolume(
+                        this,
+                        requireNotNull(hardwareCommand.percent),
+                        hardwareCommand.volumeStream
+                    )
                 }.onFailure { status.text = it.message ?: "Volume control failed." }
                 MobileHardwareCommandParser.Kind.SET_BRIGHTNESS -> runCatching {
                     status.text = MobileHardwareController.setBrightness(this, requireNotNull(hardwareCommand.percent))
