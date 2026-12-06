@@ -6,7 +6,8 @@ data class TrainingStepDraft(
     val action: String,
     val targetLabel: String = "",
     val inputKey: String = "",
-    val targetRole: String = "button"
+    val targetRole: String = "button",
+    val scrollDirection: String = "DOWN"
 )
 
 /**
@@ -61,10 +62,10 @@ object TrainingStepVoiceParser {
             return TrainingStepDraft("BACK", targetRole = "menu")
         }
         if (normalized in setOf("scroll", "scroll down", "नीचे स्क्रॉल", "नीचे जाओ", "स्क्रॉल नीचे")) {
-            return TrainingStepDraft("SCROLL", targetRole = "label")
+            return TrainingStepDraft("SCROLL", targetRole = "label", scrollDirection = "DOWN")
         }
         if (normalized in setOf("scroll up", "ऊपर स्क्रॉल", "ऊपर जाओ", "स्क्रॉल ऊपर")) {
-            return TrainingStepDraft("SCROLL", targetRole = "label")
+            return TrainingStepDraft("SCROLL", targetRole = "label", scrollDirection = "UP")
         }
         return null
     }
