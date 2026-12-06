@@ -966,8 +966,8 @@ def safe_active_window_region(window) -> dict | None:
                             ("rcWork", RECT), ("dwFlags", wintypes.DWORD)]
             user32 = ctypes.WinDLL("user32", use_last_error=True)
             user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
-            user32.MonitorFromWindow.restype = wintypes.HMONITOR
-            user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(MONITORINFO)]
+            user32.MonitorFromWindow.restype = wintypes.HANDLE
+            user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(MONITORINFO)]
             user32.GetMonitorInfoW.restype = wintypes.BOOL
             hwnd = wintypes.HWND(int(window._hWnd))
             monitor = user32.MonitorFromWindow(hwnd, 2)  # MONITOR_DEFAULTTONEAREST
