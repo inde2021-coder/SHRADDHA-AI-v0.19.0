@@ -22,6 +22,34 @@ class FileVoiceCommandParserTest {
     }
 
     @Test
+    fun parsesVoiceFileActionsAndHindiCommands() {
+        assertEquals(
+            FileVoiceCommandParser.SearchRequest("invoice.pdf", "Download", "OPEN"),
+            FileVoiceCommandParser.parse("open invoice.pdf in Downloads")
+        )
+        assertEquals(
+            FileVoiceCommandParser.SearchRequest("invoice.pdf", "Documents", "DELETE"),
+            FileVoiceCommandParser.parse("delete invoice.pdf in Documents")
+        )
+        assertEquals(
+            FileVoiceCommandParser.SearchRequest("Rahul.jpg", "Pictures", "SHARE"),
+            FileVoiceCommandParser.parse("शेयर करो Rahul.jpg in Pictures")
+        )
+        assertEquals(
+            FileVoiceCommandParser.SearchRequest("invoice.pdf", action = "RENAME", newName = "invoice-old.pdf"),
+            FileVoiceCommandParser.parse("rename invoice.pdf to invoice-old.pdf")
+        )
+        assertEquals(
+            FileVoiceCommandParser.SearchRequest("invoice.pdf", action = "COPY"),
+            FileVoiceCommandParser.parse("copy invoice.pdf")
+        )
+        assertEquals(
+            FileVoiceCommandParser.SearchRequest("invoice.pdf", action = "MOVE"),
+            FileVoiceCommandParser.parse("मूव करो invoice.pdf")
+        )
+    }
+
+    @Test
     fun parsesSearchWithoutFolderHint() {
         assertEquals(
             FileVoiceCommandParser.SearchRequest("invoice.pdf"),
@@ -33,6 +61,9 @@ class FileVoiceCommandParserTest {
     fun rejectsPathsAndMalformedCommands() {
         assertNull(FileVoiceCommandParser.parse(""))
         assertNull(FileVoiceCommandParser.parse("delete invoice.pdf"))
+        assertNull(FileVoiceCommandParser.parse("rename ../invoice.pdf to safe.pdf"))
+        assertNull(FileVoiceCommandParser.parse("rename invoice.pdf to ../safe.pdf"))
+        assertNull(FileVoiceCommandParser.parse("delete C:\\secret.txt"))
         assertNull(FileVoiceCommandParser.parse("find ../private.txt"))
         assertNull(FileVoiceCommandParser.parse("find C:\\secret.txt"))
         assertNull(FileVoiceCommandParser.parse("find invoice.pdf in ../private"))
