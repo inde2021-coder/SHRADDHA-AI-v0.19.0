@@ -111,6 +111,36 @@ class LocalPasswordFieldResolutionTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "exactly one"):
             window.resolve_password_field("Account password")
 
+class LocalOneTimeCodeFieldResolutionTests(unittest.TestCase):
+    class FakeCodeField:
+        def __init__(self, labels=("Verification code",), visible=True, enabled=True):
+            self.labels = list(labels)
+            self.visible = visible
+            self.enabled = enabled
+        def is_visible(self): return self.visible
+        def is_enabled(self): return self.enabled
+        def evaluate(self, _script):
+            return {"labels": self.labels, "labelledBy": [], "ariaLabel": ""}
+
+    class FakePage:
+        def __init__(self, fields): self.fields = fields
+        def locator(self, selector):
+            if selector != 'input[autocomplete="one-time-code"]':
+                raise AssertionError(selector)
+            return BrowserFieldFillTests.FakeCandidates(self.fields)
+
+    def test_one_time_code_resolution_requires_declared_unique_visible_field(self):
+        window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
+        window.page = self.FakePage([self.FakeCodeField()])
+        self.assertIsNotNone(window.resolve_one_time_code_field("Verification code"))
+        window.page = self.FakePage([self.FakeCodeField(), self.FakeCodeField()])
+        with self.assertRaisesRegex(RuntimeError, "exactly one"):
+            window.resolve_one_time_code_field("Verification code")
+        window.page = self.FakePage([self.FakeCodeField(visible=False)])
+        with self.assertRaisesRegex(RuntimeError, "exactly one"):
+            window.resolve_one_time_code_field("Verification code")
+
+
 class BrowserFieldFillTests(unittest.TestCase):
     class FakeField:
         def __init__(self, mismatch=False):
