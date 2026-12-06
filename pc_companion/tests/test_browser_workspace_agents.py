@@ -202,6 +202,43 @@ class WebPageReaderTests(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 validate_page_url(url)
 
+
+    def test_page_inspection_returns_semantic_metadata_but_never_password_controls(self):
+        class FakePage:
+            url = "https://example.test/contact"
+            def evaluate(self, _script):
+                return {
+                    "title": "Contact",
+                    "text": "Contact our team",
+                    "headings": ["Contact"],
+                    "links": [],
+                    "controls": [
+                        {
+                            "type": "email", "role": "textbox", "label": "Work email",
+                            "labels": ["Work email"], "describedBy": ["Used for replies"],
+                            "placeholder": "name@example.org", "name": "work_email",
+                            "id": "work-email", "context": "Contact details",
+                            "editable": True, "required": True, "disabled": False, "readOnly": False
+                        },
+                        {
+                            "type": "password", "role": "textbox", "label": "Password",
+                            "labels": ["Password"], "placeholder": "", "name": "password",
+                            "id": "password", "context": "Sign in",
+                            "editable": True, "required": True, "disabled": False, "readOnly": False
+                        }
+                    ]
+                }
+        with patch("pc_companion.web_page_reader.validate_page_url"):
+            result = inspect_page(FakePage())
+        self.assertEqual(len(result["controls"]), 1)
+        field = result["controls"][0]
+        self.assertEqual(field["label"], "Work email")
+        self.assertEqual(field["role"], "textbox")
+        self.assertEqual(field["placeholder"], "name@example.org")
+        self.assertTrue(field["required"])
+        self.assertTrue(field["editable"])
+        self.assertNotIn("Password", str(result["controls"]))
+
     def test_sensitive_text_redacted(self):
         self.assertIn("omitted", _clean_text("Password: mysecret"))
         self.assertIn("omitted", _clean_text("Authorization: Bearer abc123"))
