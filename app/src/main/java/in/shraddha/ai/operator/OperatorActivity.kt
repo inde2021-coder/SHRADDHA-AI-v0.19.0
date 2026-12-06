@@ -198,6 +198,9 @@ class OperatorActivity : Activity() {
         row(commandCard,
             "Task Planner चलाएँ" to { runPlannedOperator() },
             "स्क्रीन Refresh" to { runOperator { it.observe() } })
+        commandCard.addView(chip("OCR से स्क्रीन पढ़ें (केवल पढ़ना)", false) {
+            readScreenWithOcr()
+        }, LinearLayout.LayoutParams(-1, dp(46)))
         row(commandCard,
             "⏸ काम रोकें" to {
                 val engine = activeUniversalEngine
@@ -708,6 +711,27 @@ class OperatorActivity : Activity() {
             commandInput.text.toString().isNotBlank()) {
             commandInput.post { routeNaturalCommand() }
         }
+    }
+
+    private fun readScreenWithOcr() {
+        log.text = "On-device OCR से स्क्रीन पढ़ी जा रही है… संवेदनशील text redacted रहेगा।"
+        Thread({
+            val lines = runCatching {
+                kotlinx.coroutines.runBlocking {
+                    `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.captureOcrTargets()
+                }
+            }.getOrNull()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (lines.isNullOrEmpty()) {
+                    log.text = "OCR उपलब्ध नहीं हुआ। Android 11+, Accessibility service और non-secure visible screen जाँचें।"
+                    return@runOnUiThread
+                }
+                val readable = lines.take(60).joinToString("\\n") { it.text.take(120) }
+                log.text = "On-device OCR • read-only • sensitive text redacted\\n\\n" +
+                    readable.take(6500) + "\\n\\nOCR text केवल इस स्क्रीन पर दिखाया गया है; इसे save या upload नहीं किया गया।"
+            }
+        }, "Shraddha-Screen-OCR").apply { isDaemon = true; start() }
     }
 
     private fun captureVoiceCommand() {
