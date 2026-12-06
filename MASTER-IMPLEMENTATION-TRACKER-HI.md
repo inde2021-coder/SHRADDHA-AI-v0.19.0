@@ -551,3 +551,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Notification cancellation receiver अब `goAsync()` + dedicated worker thread से scheduler/WorkManager cancellation करता है, ताकि encrypted persistence के synchronous काम BroadcastReceiver के main thread पर न चलें और UI/receiver ANR का जोखिम कम हो। Source commit: 324d2eadb3a54512ae0f20a7e71b5538bb083bdf.
 
 - Foreground promotion के दौरान WorkManager cancellation अब failure नहीं मानी जाती: scheduler task को `CANCELLED` दर्ज कर partial evidence सुरक्षित रखने की कोशिश होती है और `CancellationException` फिर throw होती है, जिससे WorkManager cancellation semantics बनी रहती हैं। Source commit: aa2b1b9e15d1e6a3df45c899f357e239a6c685ba.
+
+- Work Agent में `Task Status` panel भी जोड़ा और foreground notification tap अब सीधे WorkAgentActivity खोलकर recent durable task states (last 20), attempt count और bounded error दिखाता है। Prompt/output/credentials notification पर नहीं आते। Source commits: 28157419e06065683f7009499ff3cfa154be21b1, 9ef5123c9fe8fc4028f1f9f55feb753b5148e5d2, a82d4b2cd852da776bf3d9b7ec301f69fb8179b1, 2aaa3d72fbc29b9028c7daf1ef4f469d70376546.
