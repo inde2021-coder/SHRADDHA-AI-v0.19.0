@@ -73,6 +73,40 @@ class PcCommandInterpreterTest {
         assertFalse(PcCommandInterpreter.parse("fill field Password with secret").isSuccess)
     }
 
+    @Test fun parsesBrowserDropdownCheckboxAndRadioCommandsInEnglishAndHindi() {
+        val dropdown = PcCommandInterpreter.parse("select dropdown Country to India").getOrThrow()
+        assertEquals("browser_choice", dropdown.getString("kind"))
+        assertEquals("dropdown", dropdown.getString("control"))
+        assertEquals("Country", dropdown.getString("label"))
+        assertEquals("India", dropdown.getString("choice"))
+
+        val hindiDropdown = PcCommandInterpreter.parse("dropdown देश में भारत चुनो").getOrThrow()
+        assertEquals("dropdown", hindiDropdown.getString("control"))
+        assertEquals("देश", hindiDropdown.getString("label"))
+        assertEquals("भारत", hindiDropdown.getString("choice"))
+
+        val checked = PcCommandInterpreter.parse("check checkbox Email updates").getOrThrow()
+        assertEquals("check", checked.getString("choice"))
+        val unchecked = PcCommandInterpreter.parse("uncheck checkbox Email updates").getOrThrow()
+        assertEquals("uncheck", unchecked.getString("choice"))
+
+        val hindiCheck = PcCommandInterpreter.parse("checkbox ईमेल अपडेट चालू करो").getOrThrow()
+        assertEquals("check", hindiCheck.getString("choice"))
+        val hindiUncheck = PcCommandInterpreter.parse("checkbox ईमेल अपडेट बंद करो").getOrThrow()
+        assertEquals("uncheck", hindiUncheck.getString("choice"))
+
+        val radio = PcCommandInterpreter.parse("select radio Female").getOrThrow()
+        assertEquals("radio", radio.getString("control"))
+        assertEquals("select", radio.getString("choice"))
+        val hindiRadio = PcCommandInterpreter.parse("radio महिला चुनो").getOrThrow()
+        assertEquals("radio", hindiRadio.getString("control"))
+    }
+
+    @Test fun browserChoiceCommandsRejectSecretLabelsAndValues() {
+        assertTrue(PcCommandInterpreter.parse("select dropdown OTP to 123456").isFailure)
+        assertTrue(PcCommandInterpreter.parse("check checkbox verification code").isFailure)
+    }
+
     @Test fun parsesNaturalLanguageVisiblePageFactExtraction() {
         val price = PcCommandInterpreter.parse("extract price from page").getOrThrow()
         assertEquals("browser_extract", price.getString("kind"))
