@@ -975,6 +975,9 @@ Rules:
                                 this@OperatorActivity, profile, name, values,
                                 confirmed = true, resume = true,
                                 onRunnerCreated = { runner -> activeLearnedRunner = runner },
+                                onRunnerFinished = { runner ->
+                                    if (activeLearnedRunner === runner) activeLearnedRunner = null
+                                },
                                 onEvent = emit
                             )
                         }.start()
@@ -986,6 +989,9 @@ Rules:
                 this, profile, name, values,
                 confirmed = false, resume = resume,
                 onRunnerCreated = { runner -> activeLearnedRunner = runner },
+                onRunnerFinished = { runner ->
+                    if (activeLearnedRunner === runner) activeLearnedRunner = null
+                },
                 onEvent = emit
             )
         }.start()
