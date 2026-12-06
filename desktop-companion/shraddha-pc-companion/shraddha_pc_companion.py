@@ -1526,7 +1526,7 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
                     except Exception:
                         continue
                 return matches
-            targets = await asyncio.to_thread(matching_edits)
+            targets = matching_edits()
             if len(targets) != 1:
                 return "browser_fill_blocked_missing_or_ambiguous_field"
             preview = redact_ocr_text(value)[:120]
