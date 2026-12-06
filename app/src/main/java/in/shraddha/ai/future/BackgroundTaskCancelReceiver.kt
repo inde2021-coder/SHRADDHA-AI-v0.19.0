@@ -15,6 +15,13 @@ class BackgroundTaskCancelReceiver : BroadcastReceiver() {
             ?.takeIf { it.length <= 40 }
             ?: return
         val workId = BackgroundTaskQueue.workIdFromSchedulerTaskId(taskId) ?: return
-        BackgroundTaskQueue.cancel(context.applicationContext, workId)
+        val pending = goAsync()
+        Thread({
+            try {
+                BackgroundTaskQueue.cancel(context.applicationContext, workId)
+            } finally {
+                pending.finish()
+            }
+        }, "Shraddha-BackgroundTaskCancel").start()
     }
 }
