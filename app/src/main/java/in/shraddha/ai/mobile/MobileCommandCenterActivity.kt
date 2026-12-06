@@ -611,29 +611,28 @@ class MobileCommandCenterActivity : AppCompatActivity() {
         val installed = packageManager.queryIntentActivities(query, 0)
             .filter { it.activityInfo.packageName != packageName }
             .distinctBy { it.activityInfo.packageName }
-        val exactMatches = installed.filter {
-            it.loadLabel(packageManager).toString().trim().equals(name.trim(), ignoreCase = true)
+        val labels = installed.map { it.loadLabel(packageManager).toString() }
+        when (val resolution = MobileAppMatchPolicy.resolve(name, labels)) {
+            MobileAppMatchPolicy.Result.NoMatch ->
+                status.text = "इस नाम का installed app नहीं मिला। App Launcher से चुनें।"
+            is MobileAppMatchPolicy.Result.Unique -> launchInstalledApp(installed[resolution.index])
+            is MobileAppMatchPolicy.Result.Ambiguous ->
+                android.app.AlertDialog.Builder(this).setTitle("कौन सा app खोलना है?")
+                    .setItems(resolution.indices.map { labels[it] }.toTypedArray()) { _, which ->
+                        launchInstalledApp(installed[resolution.indices[which]])
+                    }.setNegativeButton("रद्द", null).show()
+            is MobileAppMatchPolicy.Result.TooManyMatches ->
+                status.text = "${resolution.count} apps मिले। कृपया ऐप का पूरा और स्पष्ट नाम बोलें।"
         }
-        val matches = (if (exactMatches.isNotEmpty()) exactMatches else installed.filter {
-            it.loadLabel(packageManager).toString().contains(name, ignoreCase = true)
-        }).take(8)
-        when (matches.size) {
-            0 -> status.text = "इस नाम का installed app नहीं मिला। App Launcher से चुनें।"
-            1 -> {
-                val info = matches.first().activityInfo
-                runCatching {
-                    startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                        .setClassName(info.packageName, info.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    status.text = "${info.loadLabel(packageManager)} launch request भेजा।"
-                }.onFailure { status.text = "App launch failed: ${it.message}" }
-            }
-            else -> android.app.AlertDialog.Builder(this).setTitle("कौन सा app खोलना है?")
-                .setItems(matches.map { it.loadLabel(packageManager).toString() }.toTypedArray()) { _, which ->
-                    val info = matches[which].activityInfo
-                    startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                        .setClassName(info.packageName, info.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }.show()
-        }
+    }
+
+    private fun launchInstalledApp(resolveInfo: android.content.pm.ResolveInfo) {
+        val info = resolveInfo.activityInfo
+        runCatching {
+            startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                .setClassName(info.packageName, info.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            status.text = "${info.loadLabel(packageManager)} खोलने का अनुरोध भेजा।"
+        }.onFailure { status.text = "App launch failed: ${it.message}" }
     }
 
     private fun media(keyCode: Int) {
