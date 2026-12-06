@@ -428,6 +428,7 @@ class FileAccessActivity : Activity() {
             }
             sourceDeletionStarted = false
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 status.text = result.fold({ message ->
                     when {
                         message.startsWith("MOVE_OK:") ->
@@ -461,7 +462,10 @@ class FileAccessActivity : Activity() {
     }
 
     override fun onDestroy() {
-        activeFileOperationThread?.interrupt()
+        // Once Move starts deleting source files, interruption could leave an
+        // ambiguous half-move. Let that irreversible phase finish; earlier copy
+        // and verification phases remain cancellable and roll back partial targets.
+        if (!sourceDeletionStarted) activeFileOperationThread?.interrupt()
         super.onDestroy()
     }
 
