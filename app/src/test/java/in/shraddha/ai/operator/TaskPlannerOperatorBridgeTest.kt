@@ -475,4 +475,15 @@ class TaskPlannerOperatorBridgeTest {
         assertEquals(WorkflowStatus.COMPLETED, completed.workflow.status)
     }
 
+    @Test fun evenSingleAppLaunchFailsClosedWithoutForegroundAdapters() {
+        var executions = 0
+        val bridge = TaskPlannerOperatorBridge(executeVerified = { _, _ -> executions++; true })
+        bridge.createPlan("single-app-no-adapters", "Open Calendar", listOf(
+            PlannedOperatorAction("open", "Open Calendar", OperatorStep(OperatorActionType.OPEN_APP, target = "Calendar"))
+        ))
+        val failed = bridge.start()
+        assertEquals(0, executions)
+        assertEquals(WorkflowStatus.FAILED, failed.workflow.status)
+    }
+
 }
