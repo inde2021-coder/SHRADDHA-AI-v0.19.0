@@ -958,6 +958,18 @@ class PcWorkspacePrivacyTests(unittest.TestCase):
                 write_safe_text_file(str(root), "notes.txt", "API key: abc123")
 
 
+class PcWorkspaceRecursiveSearchPrivacyTests(unittest.TestCase):
+    def test_recursive_search_skips_sensitive_named_subfolders(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            secret_dir = root / "password-vault"
+            secret_dir.mkdir()
+            (secret_dir / "notes.txt").write_text("private meeting phrase", encoding="utf-8")
+            (root / "public.txt").write_text("public meeting notes", encoding="utf-8")
+            matches = search_safe_text_files(str(root), ".", "meeting")
+            self.assertEqual([item["path"] for item in matches], ["public.txt"])
+
+
 if __name__ == "__main__":
     unittest.main()
 
