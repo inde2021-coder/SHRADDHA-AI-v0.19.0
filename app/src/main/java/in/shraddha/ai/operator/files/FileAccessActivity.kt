@@ -424,14 +424,41 @@ class FileAccessActivity : Activity() {
     }
 
     private fun deleteSelected() {
-        val uri = selectedUri ?: run { status.text = "पहले फ़ाइल चुनें।"; return }
-        android.app.AlertDialog.Builder(this).setTitle("स्थायी रूप से Delete करें?")
-            .setMessage("फ़ाइल: $selectedName. यह कार्रवाई वापस नहीं हो सकती।")
+        val uris = selectedUris.ifEmpty { listOfNotNull(selectedUri) }.distinct()
+        if (!FileSelectionPolicy.isAllowedCount(uris.size)) {
+            status.text = "Delete के लिए 1 से 10 फ़ाइलें चुनें।"
+            return
+        }
+        val names = uris.map { queryDisplayName(it) ?: "Unknown file" }
+        android.app.AlertDialog.Builder(this)
+            .setTitle(if (uris.size == 1) "स्थायी रूप से Delete करें?" else uris.size.toString() + " फ़ाइलें स्थायी रूप से Delete करें?")
+            .setMessage("यह कार्रवाई वापस नहीं हो सकती।\n\n" + names.joinToString("\n"))
             .setNegativeButton("रद्द", null)
             .setPositiveButton("Delete") { _, _ ->
-                val deleted = runCatching { androidx.documentfile.provider.DocumentFile.fromSingleUri(this, uri)?.delete() == true }.getOrDefault(false)
-                status.text = if (deleted) "फ़ाइल delete हो गई: $selectedName" else "फ़ाइल delete नहीं हुई। Provider ने अनुमति नहीं दी।"
-                if (deleted) { selectedUri = null; selectedUris = emptyList(); selectedName = "" }
+                val deleted = mutableListOf<String>()
+                val failed = mutableListOf<String>()
+                uris.forEachIndexed { index, uri ->
+                    val ok = runCatching {
+                        androidx.documentfile.provider.DocumentFile.fromSingleUri(this, uri)?.delete() == true
+                    }.getOrDefault(false)
+                    if (ok) deleted.add(names[index]) else failed.add(names[index])
+                }
+                status.text = when {
+                    failed.isEmpty() -> deleted.size.toString() + " फ़ाइलें delete हुईं।"
+                    deleted.isEmpty() -> "कोई फ़ाइल delete नहीं हुई। Provider ने अनुमति नहीं दी।"
+                    else -> deleted.size.toString() + " फ़ाइलें delete हुईं; " + failed.size.toString() + " नहीं हुईं: " + failed.joinToString(", ")
+                }
+                if (failed.isEmpty()) {
+                    selectedUri = null
+                    selectedUris = emptyList()
+                    selectedName = ""
+                    filename.setText("")
+                } else {
+                    selectedUris = uris.filterIndexed { index, _ -> names[index] in failed }
+                    selectedUri = selectedUris.singleOrNull()
+                    selectedName = if (selectedUris.size == 1) failed.first() else selectedUris.size.toString() + " files selected"
+                    filename.setText(selectedName)
+                }
             }.show()
     }
 
