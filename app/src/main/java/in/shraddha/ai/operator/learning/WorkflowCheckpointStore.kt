@@ -190,6 +190,18 @@ internal object InterruptedStepRecovery {
 }
 
 
+/** Deterministic stop handling; an in-flight side effect must be verified before pausing. */
+internal object WorkflowStopPolicy {
+    enum class Decision { SAVE_PAUSED, WAIT_FOR_VERIFICATION, KEEP_EXISTING, NO_CHECKPOINT }
+
+    fun decide(state: String?): Decision = when (state) {
+        "READY" -> Decision.SAVE_PAUSED
+        "EXECUTING" -> Decision.WAIT_FOR_VERIFICATION
+        null -> Decision.NO_CHECKPOINT
+        else -> Decision.KEEP_EXISTING
+    }
+}
+
 /** Shared validation for encrypted checkpoint reads and writes. */
 internal object WorkflowCheckpointPolicy {
     private val allowedStates = setOf("READY", "PAUSED", "WAITING_CONFIRMATION", "WAITING_AUTHENTICATION", "EXECUTING", "FAILED")
