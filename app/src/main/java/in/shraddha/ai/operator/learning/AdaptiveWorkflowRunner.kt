@@ -42,7 +42,7 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
         if (saved.workflowHash != checkpoints.fingerprint(steps) ||
             saved.totalSteps != steps.size ||
             saved.nextStep !in 0..steps.size ||
-            saved.state !in setOf("READY", "PAUSED", "WAITING_CONFIRMATION")) return null
+            saved.state !in setOf("READY", "PAUSED", "WAITING_CONFIRMATION", "WAITING_AUTHENTICATION")) return null
         return saved
     }
 
@@ -144,6 +144,37 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
             if (index < startIndex) continue
             activeIndex = index
             if (stopped) return false
+            val before = ShraddhaAccessibilityService.captureVisibleScreen()
+                ?: return fail("स्क्रीन पढ़ने के लिए Accessibility सेवा चालू करें।")
+            if (before.packageName != profile.packageName &&
+                before.packageName !in setOf("com.google.android.documentsui", "com.google.android.providers.media.module", "com.android.documentsui")) {
+                return fail("खुला हुआ ऐप ${before.packageName} है, जबकि प्रशिक्षित ऐप ${profile.packageName} है।")
+            }
+            val nonEditableText = before.elements.filterNot { it.editable }
+                .flatMap { listOf(it.text, it.description, it.hintText) }
+            val editableLabels = before.elements.filter { it.editable }
+                .flatMap { listOf(it.description, it.hintText, it.id) }
+            if (AuthenticationScreenPolicy.requiresManualSignIn(
+                    visibleNonEditableText = nonEditableText,
+                    hasPasswordField = before.elements.any { it.password },
+                    editableFieldLabels = editableLabels
+                )) {
+                val savedForAuth = checkpoints.save(WorkflowCheckpoint(
+                    packageName = profile.packageName,
+                    workflowName = workflowName,
+                    workflowHash = stepsHash,
+                    nextStep = index,
+                    totalSteps = steps.size,
+                    state = "WAITING_AUTHENTICATION"
+                ))
+                if (!savedForAuth) return fail("Login screen पहचानी गई, लेकिन सुरक्षित checkpoint save नहीं हुआ। कोई action नहीं किया गया।")
+                emit(OperatorEvent(
+                    OperatorTaskState.WAITING_AUTHENTICATION,
+                    "Login/verification screen मिली। ऐप में स्वयं sign in करें; Shraddha password या OTP नहीं भरेगी। फिर Operator में इसी Workflow को Checkpoint से Resume करें।",
+                    before
+                ))
+                return false
+            }
             val resolvedInput = values[step.inputTemplate] ?: step.inputTemplate
             val risk = OperatorSafetyPolicy.assess(step.action, step.targetLabel, resolvedInput, step.expectedText)
             if (risk.risk == OperatorSafetyPolicy.Risk.BLOCK) {
@@ -160,8 +191,6 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
                 }
                 checkpointConfirmationAvailable = false
             }
-            val before = ShraddhaAccessibilityService.captureVisibleScreen() ?: return fail("स्क्रीन पढ़ने के लिए Accessibility सेवा चालू करें।")
-            if (before.packageName != profile.packageName && before.packageName !in setOf("com.google.android.documentsui", "com.google.android.providers.media.module", "com.android.documentsui")) return fail("खुला हुआ ऐप ${before.packageName} है, जबकि प्रशिक्षित ऐप ${profile.packageName} है।")
             // Mark in-flight before the side effect. A process death here is intentionally not auto-resumable.
             val inFlightSaved = checkpoints.save(WorkflowCheckpoint(
                 packageName = profile.packageName,
