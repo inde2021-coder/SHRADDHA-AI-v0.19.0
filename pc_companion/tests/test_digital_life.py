@@ -21,6 +21,7 @@ from pc_companion.digital_life import (
     DurableTaskJournal,
     EncryptedMemoryArchive,
     HealthSupervisor,
+    ReleaseTrustStore,
     SignedReleaseVerifier,
     VerifiedReleaseActivator,
 )
