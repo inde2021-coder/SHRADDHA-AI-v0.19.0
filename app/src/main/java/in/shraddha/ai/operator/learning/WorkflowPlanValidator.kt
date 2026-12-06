@@ -48,6 +48,9 @@ internal object WorkflowPlanValidator {
                 step.targetRole.isBlank() && step.targetLabel.isBlank()) {
                 return Result(false, "चरण ${index + 1} में UI target नहीं दिया गया है।")
             }
+            if (action == "SCROLL" && step.scrollDirection.uppercase() !in setOf("UP", "DOWN")) {
+                return Result(false, "चरण ${index + 1} में scroll direction केवल UP या DOWN हो सकती है।")
+            }
             if (action == "TYPE" && step.inputTemplate.isBlank()) {
                 return Result(false, "चरण ${index + 1} में भरने के लिए कोई स्पष्ट input नहीं है।")
             }
