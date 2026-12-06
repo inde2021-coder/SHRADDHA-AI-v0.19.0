@@ -255,3 +255,11 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Android Accessibility visible-text click/long-click now rejects empty, over-120-character or control-character labels and only treats visible, enabled nodes as actionable. Existing unique-target and sensitive-node checks remain in place.
 - Latest PR #393 source head: `0f0c5ee6a922195c420336e458e3b0d4f24853c9`. No tests, build, CI, merge, deployment or device validation has been run.
 - Remaining work includes full app interaction coverage, long-running voice-task orchestration and recovery, broader task status/recovery UI, Universal Operator integration, permission-edge handling and physical-device validation.
+
+
+### Android continuation — interrupted workflow recovery hardening (2026-12-06)
+- PR #393 में InterruptedStepRecovery अब expected result को normalized whole-phrase boundary के साथ match करता है; छोटा label जैसे OK अब TOKEN के भीतर मिलने पर completion नहीं मानेगा। Empty/oversized visible evidence भी ignore होती है।
+- Recovery तभी VERIFIED_COMPLETE देगी जब expected phrase पहले absent था, screen fingerprint बदला है और current visible text में पूरा phrase मौजूद है। अन्यथा result AMBIGUOUS रहेगा; कोई action replay नहीं होगा।
+- Regression-test source जोड़ा: whole phrase, substring false-positive, unchanged screen, absent-before evidence और oversized text cases। Tests run नहीं किए गए, user के निर्देशानुसार अभी केवल coding जारी है।
+- PR #393 source commits: 066d59f80f1302067e4367ee09d10a2e668d7dc7, 4c73e4ec29e3bee420ca0512a1252c0bb53fb2a7, b89582e9338e71ff351fdcf579b3636e23cbd3fe।
+- Tests/build/CI, Android device validation, merge और deployment नहीं किए गए।
