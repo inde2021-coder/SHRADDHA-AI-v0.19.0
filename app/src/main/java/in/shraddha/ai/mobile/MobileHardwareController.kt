@@ -91,6 +91,10 @@ object MobileHardwareController {
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val maxVolume = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         val volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        fun streamPercent(stream: Int): Int {
+            val max = audio.getStreamMaxVolume(stream).coerceAtLeast(1)
+            return audio.getStreamVolume(stream) * 100 / max
+        }
         val stat = StatFs(Environment.getDataDirectory().absolutePath)
         val wifiState = runCatching { (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).isWifiEnabled }.getOrNull()
         val bluetoothState = runCatching { BluetoothAdapter.getDefaultAdapter()?.isEnabled }.getOrNull()
@@ -108,6 +112,10 @@ object MobileHardwareController {
             "storage_total_bytes" to stat.totalBytes,
             "storage_available_bytes" to stat.availableBytes,
             "media_volume_percent" to (volume * 100 / maxVolume),
+            "ringtone_volume_percent" to streamPercent(AudioManager.STREAM_RING),
+            "alarm_volume_percent" to streamPercent(AudioManager.STREAM_ALARM),
+            "notification_volume_percent" to streamPercent(AudioManager.STREAM_NOTIFICATION),
+            "call_volume_percent" to streamPercent(AudioManager.STREAM_VOICE_CALL),
             "wifi_enabled" to wifiState,
             "bluetooth_enabled" to bluetoothState,
             "torch_hardware_available" to runCatching {
