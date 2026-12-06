@@ -523,8 +523,11 @@ def safe_relative_path(root: str, relative: str):
     """Resolve only a relative path below the approved root; reject traversal and symlink components."""
     from pathlib import Path
     base = Path(root).expanduser().resolve()
-    raw = Path(relative or ".")
-    if raw.is_absolute() or any(part == ".." for part in raw.parts) or ".shraddha-backups" in raw.parts:
+    raw_text = relative or "."
+    if any(ord(char) < 32 or ord(char) == 127 for char in raw_text):
+        raise ValueError("Control characters are not allowed in approved workspace paths")
+    raw = Path(raw_text)
+    if raw.is_absolute() or bool(raw.drive) or any(part == ".." for part in raw.parts) or ".shraddha-backups" in raw.parts:
         raise ValueError("Only relative paths inside the approved file root are allowed")
     candidate = base
     for part in raw.parts:
