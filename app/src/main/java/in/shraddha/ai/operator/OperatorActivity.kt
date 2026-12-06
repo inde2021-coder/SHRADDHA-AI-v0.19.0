@@ -31,6 +31,26 @@ class OperatorActivity : Activity() {
     @Volatile private var activeUniversalEngine: OperatorEngine? = null
     @Volatile private var activeLearnedRunner: `in`.shraddha.ai.operator.learning.AdaptiveWorkflowRunner? = null
 
+    @Synchronized
+    private fun registerActiveEngine(engine: OperatorEngine): Boolean {
+        if (isFinishing || isDestroyed) {
+            engine.cancel()
+            return false
+        }
+        val current = activeUniversalEngine
+        if (current != null && !current.isCancelled()) {
+            engine.cancel()
+            return false
+        }
+        activeUniversalEngine = engine
+        return true
+    }
+
+    @Synchronized
+    private fun clearActiveEngine(engine: OperatorEngine) {
+        if (activeUniversalEngine === engine) activeUniversalEngine = null
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val assistantName = NovaPreferences.getString(
@@ -237,6 +257,9 @@ class OperatorActivity : Activity() {
                     } },
                     audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail) }
                 )
+                if (!registerActiveEngine(engine)) {
+                    throw IllegalStateException("दूसरा Operator task चल रहा है या Activity बंद हो रही है।")
+                }
                 val serviceAdapters = UniversalServiceAdapterSet(
                     foregroundPackage = {
                         `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
@@ -449,6 +472,10 @@ class OperatorActivity : Activity() {
                 } },
                 audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail) }
             )
+            if (!registerActiveEngine(engine)) {
+                runOnUiThread { if (!isFinishing && !isDestroyed) log.text = "पहले चल रहा Operator task पूरा या Cancel करें।" }
+                return@Thread
+            }
             val brain = `in`.shraddha.ai.future.MainBrain(
                 executeVerified = { step, confirmed -> engine.execute(step, confirmed) },
                 audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append("council_${event}", outcome, detail) },
@@ -504,6 +531,10 @@ class OperatorActivity : Activity() {
                 } },
                 audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail) }
             )
+            if (!registerActiveEngine(engine)) {
+                runOnUiThread { if (!isFinishing && !isDestroyed) log.text = "पहले चल रहा Operator task पूरा या Cancel करें।" }
+                return@Thread
+            }
             val brain = `in`.shraddha.ai.future.MainBrain(
                 executeVerified = { step, confirmed -> engine.execute(step, confirmed) },
                 audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail) },
@@ -907,7 +938,7 @@ Rules:
                         LocalAuditTrail(this@OperatorActivity).append("universal_$event", outcome, detail)
                     }
                 )
-                activeUniversalEngine = engine
+                if (!registerActiveEngine(engine)) return@Thread
                 val brain = `in`.shraddha.ai.future.MainBrain(
                     executeVerified = { step, confirmed -> engine.execute(step, confirmed) },
                     audit = { event, outcome, detail ->
@@ -1051,6 +1082,10 @@ Rules:
         )
         Thread {
             try {
+                if (!registerActiveEngine(engine)) {
+                    runOnUiThread { if (!isFinishing && !isDestroyed) log.text = "पहले चल रहा Operator task पूरा या Cancel करें।" }
+                    return@Thread
+                }
                 val id = "manual-" + java.util.UUID.randomUUID().toString().replace("-", "").take(20)
                 brain.enqueueOperatorWorkflow(`in`.shraddha.ai.future.MainBrain.WorkflowRequest(
                     id = id,
@@ -1088,7 +1123,12 @@ Rules:
                     `in`.shraddha.ai.future.LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail)
                 }
             )
-            work(engine)
+            if (!registerActiveEngine(engine)) return@Thread
+            try {
+                work(engine)
+            } finally {
+                clearActiveEngine(engine)
+            }
         }.start()
     }
 }
