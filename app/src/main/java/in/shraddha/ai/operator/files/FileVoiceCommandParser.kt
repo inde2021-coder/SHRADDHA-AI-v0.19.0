@@ -27,6 +27,13 @@ object FileVoiceCommandParser {
         val text = raw.trim().replace(Regex("\\s+"), " ")
         if (text.isBlank()) return null
 
+        if (Regex(
+                "^(?:parent folder|go to parent folder|back to parent folder|ऊपर वाला फ़ोल्डर|ऊपर वाला फोल्डर|पिछले फ़ोल्डर में जाओ|पिछले फोल्डर में जाओ|एक फ़ोल्डर पीछे|एक फोल्डर पीछे)$",
+                RegexOption.IGNORE_CASE
+            ).matches(text)) {
+            return SearchRequest("", action = "PARENT_FOLDER")
+        }
+
         val rename = renamePattern.matchEntire(text)
         if (rename != null) {
             val source = cleanName(rename.groupValues[1]) ?: return null
