@@ -233,7 +233,7 @@ The product goal is a command-first operator: the user gives a voice or text ins
 
 ### Other active PR branches (2026-12-06)
 - PR #392 (docs/master-agent-capabilities-tracker) remains open; current tracker branch head. It records the current source work and remaining gaps.
-- PR #394 (feature/digital-life-core) remains a draft; latest source branch head 91dea78161c53181f9783f73763464dcdae25ba6. Do not treat its encrypted memory/release foundations as fully integrated or deployed.
+- PR #394 (feature/digital-life-core) remains a draft; latest source branch head 1bd0982cc151cb77fa0d7ba85d9591805ce0686d. Do not treat its encrypted memory/release foundations as fully integrated or deployed.
 - PR #393 remains open and unmerged; latest source branch head 91dea78161c53181f9783f73763464dcdae25ba6. New browser choice controls, privacy-preserving previous-page recovery, official library download flow, sensitive PC workspace redaction/hash verification, voice training postconditions, safe per-run variable binding, login/OTP screen detection with manual authentication pause/resume, SAF folder navigation and SHA-256-verified bounded copy are source changes only; final CI/device validation has intentionally not been run while the user is still asking to finish implementation first.
 
 ## 8. Update template for every completed work item
