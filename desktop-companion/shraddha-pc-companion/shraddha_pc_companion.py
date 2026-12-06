@@ -35,7 +35,7 @@ from urllib.parse import quote
 SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure|पासवर्ड|ओटीपी|पिन|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|लॉग.?इन|साइन.?इन", re.I)
 SENSITIVE_INPUT = re.compile(r"(?i)password|passcode|one[ -]?time|\botp\b|\bpin\b|cvv|cvc|security code|verification code|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|bearer|authorization|secret key|recovery phrase|seed phrase|पासवर्ड|ओटीपी|पिन|कैप्चा|गुप्त कुंजी|सुरक्षा कोड|सत्यापन कोड")
 SENSITIVE_FILE_PATH = re.compile(r"(?i)(password|passwd|secret|token|credential|api[_ -]?key|private[_ -]?key|id_rsa|keystore|\.env|bank|upi|recovery[_ -]?phrase|पासवर्ड|ओटीपी|गुप्त कुंजी|यूपीआई)")
-SUPPORTED_ACTIONS = {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search", "browser_open", "browser_fill", "browser_choice", "hardware_status"}
+SUPPORTED_ACTIONS = {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "ocr_double_click", "ocr_right_click", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search", "browser_open", "browser_fill", "browser_choice", "hardware_status"}
 WINDOWS_ONLY_ACTIONS = {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "open_app", "media_control", "system_control", "browser_fill", "browser_choice"}
 
 
@@ -330,9 +330,9 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
         # Paste is a text-entry operation; require the same explicit opt-in as typing.
         if chord == "ctrl+v" and not allow_typing:
             return False
-    if kind in {"ocr", "ocr_click"} and not allow_ocr:
+    if kind in {"ocr", "ocr_click", "ocr_double_click", "ocr_right_click"} and not allow_ocr:
         return False
-    if kind == "ocr_click":
+    if kind in {"ocr_click", "ocr_double_click", "ocr_right_click"}:
         label = action.get("label")
         return isinstance(label, str) and 1 <= len(label.strip()) <= 100 and label.strip() == label
     if kind == "offline_chat" and offline_model is None:
@@ -683,7 +683,9 @@ def remote_action_approval_summary(action: dict) -> str:
             "Keyboard shortcut: " + str(action.get("chord", ""))[:40]),
         "type": lambda: "Text to type: " + (redact_ocr_text(str(action.get("text", "")))[:180] or "[empty or sensitive text]"),
         "click_text": lambda: "Visible control label: " + redact_ocr_text(str(action.get("label", action.get("text", ""))))[:120],
-        "ocr_click": lambda: "Find one exact visible OCR text line and click its center: " + redact_ocr_text(str(action.get("label", "")))[:100],
+        "ocr_click": lambda: "Find and click one exact visible OCR text line: " + redact_ocr_text(str(action.get("label", "")))[:100],
+        "ocr_double_click": lambda: "Find and double-click one exact visible OCR text line: " + redact_ocr_text(str(action.get("label", "")))[:100],
+        "ocr_right_click": lambda: "Find and right-click one exact visible OCR text line: " + redact_ocr_text(str(action.get("label", "")))[:100],
         "open_app": lambda: "Application: " + str(action.get("name", ""))[:80],
         "file_list": lambda: "List folder: " + str(action.get("path", "."))[:180],
         "file_read": lambda: "Read text file: " + str(action.get("path", ""))[:180],
@@ -1572,7 +1574,7 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
     import pyautogui
 
     kind = action["kind"]
-    if kind in {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "ocr_click"}:
+    if kind in {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "ocr_click", "ocr_double_click", "ocr_right_click"}:
         try:
             import pygetwindow
             active = pygetwindow.getActiveWindow()
@@ -2005,8 +2007,8 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             return json.dumps({"status": status, "answer": answer[:10000]}, ensure_ascii=False)
         except Exception as exc:
             return "offline_inference_failed: " + str(exc)[:180]
-    if kind in {"ocr", "ocr_click", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage"}:
-        if kind == "ocr_click":
+    if kind in {"ocr", "ocr_click", "ocr_double_click", "ocr_right_click", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage"}:
+        if kind in {"ocr_click", "ocr_double_click", "ocr_right_click"}:
             try:
                 import pygetwindow
                 active = pygetwindow.getActiveWindow()
@@ -2019,7 +2021,9 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             if region["width"] > 4000 or region["height"] > 3000:
                 return "ocr_click_window_too_large"
             label = action["label"]
-            if not await asyncio.to_thread(confirm, f"Find and click the exact visible text {label!r} in active window {title!r}? Only one unique OCR line will be clicked."):
+            verb = {"ocr_click": "click", "ocr_double_click": "double-click", "ocr_right_click": "right-click"}[kind]
+            if not await asyncio.to_thread(confirm, f"Find and {verb} the exact visible text {label!r} in active window {title!r}? Only one unique OCR line will be targeted."):
+
                 return "ocr_click_rejected_by_pc_user"
             try:
                 import pytesseract
@@ -2045,16 +2049,21 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
                 left, top, right, bottom = bounds
                 x = region["left"] + (left + right) // 2
                 y = region["top"] + (top + bottom) // 2
-                pyautogui.click(x, y)
+                if kind == "ocr_double_click":
+                    pyautogui.doubleClick(x, y, interval=0.12)
+                elif kind == "ocr_right_click":
+                    pyautogui.rightClick(x, y)
+                else:
+                    pyautogui.click(x, y)
                 return json.dumps({
-                    "status": "ocr_click_executed",
+                    "status": kind + "_executed",
                     "window": title[:120],
                     "label": redact_ocr_text(label)[:100],
                     "languagesUsed": selected_languages,
                     "languagesMissing": missing_languages
                 }, ensure_ascii=False)
             except Exception as exc:
-                return "ocr_click_unavailable: " + str(exc)[:180]
+                return kind + "_unavailable: " + str(exc)[:180]
         if kind == "ocr":
             try:
                 import pygetwindow
