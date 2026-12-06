@@ -29,6 +29,7 @@ class ActionExecutorTest {
         assertNull(ActionExecutor.safePairedPcBrowserUrl("https://device.local"))
         assertNull(ActionExecutor.safePairedPcBrowserUrl("https://192.168.1.2"))
         assertNull(ActionExecutor.safePairedPcBrowserUrl("https://example.com/?access_token=secret"))
+        assertNull(ActionExecutor.safePairedPcBrowserUrl("https://example.com/?%61ccess_token=secret"))
         assertNull(ActionExecutor.safePairedPcBrowserUrl("https://example.com:8443"))
     }
 
