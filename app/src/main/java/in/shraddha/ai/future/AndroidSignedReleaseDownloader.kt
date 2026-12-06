@@ -72,17 +72,20 @@ class AndroidSignedReleaseDownloader(
             connection.inputStream.use { input ->
                 val buffer = ByteArray(8 * 1024)
                 var total = 0L
-                while (true) {
-                    if (Thread.currentThread().isInterrupted) {
-                        throw java.io.InterruptedIOException("Release manifest download was cancelled.")
+                try {
+                    while (true) {
+                        if (Thread.currentThread().isInterrupted) {
+                            throw java.io.InterruptedIOException("Release manifest download was cancelled.")
+                        }
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > limit) throw IllegalArgumentException("Release manifest exceeds the size limit.")
+                        output.write(buffer, 0, count)
                     }
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    if (total > limit) throw IllegalArgumentException("Release manifest exceeds the size limit.")
-                    output.write(buffer, 0, count)
+                } finally {
+                    buffer.fill(0)
                 }
-                buffer.fill(0)
             }
             return output.toByteArray()
         } finally {
