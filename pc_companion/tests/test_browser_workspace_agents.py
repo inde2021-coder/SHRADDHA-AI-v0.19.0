@@ -428,7 +428,7 @@ class WebPageReaderTests(unittest.TestCase):
             "https://example.com:8443/private",
             "https://example.com:80/",
             "https://example.com:notaport/",
-            "https://example.com\\n.evil/",
+            "https://example.com\n.evil/",
             "https://example.com/" + ("a" * 4100),
         ):
             with self.subTest(url=url), self.assertRaises(ValueError):
