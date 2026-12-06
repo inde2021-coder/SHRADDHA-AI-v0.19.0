@@ -97,6 +97,14 @@ class PcCommandInterpreterTest {
         assertTrue(PcCommandInterpreter.parse("drag 5,10 to 120,20").isFailure)
     }
 
+    @Test fun allowsLongBoundedPcPlansAndRejectsPlansAboveThirtyTwoSteps() {
+        val commands = (1..12).joinToString("; ") { "home $it" }
+        assertTrue(PcCommandInterpreter.parsePlan(commands).isSuccess)
+        val tooMany = (1..33).joinToString("; ") { "home $it" }
+        assertTrue(PcCommandInterpreter.parsePlan(tooMany).isFailure)
+        assertTrue(PcCommandInterpreter.parsePlan("home; back", maxSteps = 1).isFailure)
+    }
+
     @Test fun parsesBrowserPageReadCommand() {
         assertEquals("ocr", PcCommandInterpreter.parse("पेज पढ़ो").getOrThrow().getString("kind"))
         assertEquals("ocr", PcCommandInterpreter.parse("read current page").getOrThrow().getString("kind"))
