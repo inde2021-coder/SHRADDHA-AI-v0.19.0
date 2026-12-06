@@ -73,6 +73,9 @@ class AndroidSignedReleaseDownloader(
                 val buffer = ByteArray(8 * 1024)
                 var total = 0L
                 while (true) {
+                    if (Thread.currentThread().isInterrupted) {
+                        throw java.io.InterruptedIOException("Release manifest download was cancelled.")
+                    }
                     val count = input.read(buffer)
                     if (count < 0) break
                     total += count
@@ -98,6 +101,9 @@ class AndroidSignedReleaseDownloader(
                     var total = 0L
                     try {
                         while (true) {
+                            if (Thread.currentThread().isInterrupted) {
+                                throw java.io.InterruptedIOException("Release APK download was cancelled.")
+                            }
                             val count = input.read(buffer)
                             if (count < 0) break
                             total += count
