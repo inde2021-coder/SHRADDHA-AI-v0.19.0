@@ -128,6 +128,27 @@ private val officialLibraries = listOf(
         "On-device vision tasks such as object detection and image classification without requiring cloud processing.",
         "Choose the task package and compatible model bundle for the device; model downloads remain separate and user-triggered.",
         "https://ai.google.dev/edge/mediapipe/solutions/guide")
+,
+    OfficialLibrary("pywin32", "Windows system APIs", "Windows",
+        "Python bindings for Win32 APIs, COM and Windows system integration used by desktop companion features.",
+        "Install the wheel matching the supported Python version and architecture in the companion's managed environment.",
+        "https://pypi.org/project/pywin32/"),
+    OfficialLibrary("psutil", "System health and process metrics", "Windows / Linux / macOS",
+        "Cross-platform CPU, memory, disk, battery and process telemetry for bounded device-health reporting.",
+        "Install from the official Python package page; platform metrics vary by OS and available permissions.",
+        "https://pypi.org/project/psutil/"),
+    OfficialLibrary("comtypes", "Windows COM automation", "Windows",
+        "Python COM client support for Windows accessibility and system integrations.",
+        "Install in the companion environment; use only the COM interfaces required by the selected feature.",
+        "https://pypi.org/project/comtypes/"),
+    OfficialLibrary("pycaw", "Windows audio control", "Windows",
+        "Python Core Audio bindings for per-device and per-session Windows audio management.",
+        "Install with a compatible pywin32/comtypes stack; Windows audio endpoint support is required.",
+        "https://pypi.org/project/pycaw/"),
+    OfficialLibrary("screen-brightness-control", "Display brightness control", "Windows / Linux",
+        "Brightness control for supported physical displays; support depends on monitor and platform interfaces.",
+        "Install only when the target display exposes a supported brightness interface; virtual displays may not work.",
+        "https://pypi.org/project/screen-brightness-control/")
 )
 
 @Composable
