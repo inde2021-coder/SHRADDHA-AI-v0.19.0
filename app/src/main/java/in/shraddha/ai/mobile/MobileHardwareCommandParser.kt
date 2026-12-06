@@ -5,11 +5,34 @@ import java.util.Locale
 /** Strict, offline parser for the phone hardware controls exposed by Android. */
 object MobileHardwareCommandParser {
     enum class Kind { SET_VOLUME, SET_BRIGHTNESS, TORCH_ON, TORCH_OFF, STATUS, WIFI_PANEL, BLUETOOTH_PANEL, INTERNET_PANEL, AIRPLANE_PANEL }
-    data class Command(val kind: Kind, val percent: Int? = null, val requestedEnabled: Boolean? = null)
+    enum class VolumeStream { MEDIA, RING, ALARM, NOTIFICATION, CALL }
+    data class Command(
+        val kind: Kind,
+        val percent: Int? = null,
+        val requestedEnabled: Boolean? = null,
+        val volumeStream: VolumeStream = VolumeStream.MEDIA
+    )
 
     fun parse(raw: String): Command? {
         val text = raw.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
         if (text.isEmpty() || text.length > 160 || text.any { it.isISOControl() }) return null
+        val namedVolumePatterns = listOf(
+            Regex("^(?:set )?(?:phone )?(ring|alarm|notification|call) volume (100|[0-9]{1,2})%?$"),
+            Regex("^(रिंगटोन|रिंग|अलार्म|नोटिफिकेशन|सूचना|कॉल)(?: का)? वॉल्यूम (100|[0-9]{1,2})(?: प्रतिशत|%)?$")
+        )
+        namedVolumePatterns.forEach { pattern ->
+            val match = pattern.matchEntire(text) ?: return@forEach
+            val label = match.groupValues[1]
+            val percent = match.groupValues[2].toIntOrNull()?.takeIf { it in 0..100 } ?: return null
+            val stream = when (label) {
+                "ring", "रिंगटोन", "रिंग" -> VolumeStream.RING
+                "alarm", "अलार्म" -> VolumeStream.ALARM
+                "notification", "नोटिफिकेशन", "सूचना" -> VolumeStream.NOTIFICATION
+                "call", "कॉल" -> VolumeStream.CALL
+                else -> return null
+            }
+            return Command(Kind.SET_VOLUME, percent, volumeStream = stream)
+        }
         val percentPatterns = listOf(
             Regex("^(?:set )?(?:phone )?volume (100|[0-9]{1,2})%?$"),
             Regex("^(?:फोन|मोबाइल) का वॉल्यूम (100|[0-9]{1,2})(?: प्रतिशत|%)?$"),
