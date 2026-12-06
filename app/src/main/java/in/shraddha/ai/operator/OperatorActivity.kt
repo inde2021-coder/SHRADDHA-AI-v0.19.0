@@ -52,6 +52,17 @@ class OperatorActivity : Activity() {
         }
     }
 
+    private fun attachUniversalEngine(engine: OperatorEngine): Boolean =
+        synchronized(learnedRunnerLock) {
+            if (activityDestroyed) {
+                engine.cancel()
+                false
+            } else {
+                activeUniversalEngine = engine
+                true
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val assistantName = NovaPreferences.getString(
@@ -1077,6 +1088,7 @@ Rules:
         Thread {
             val engine = OperatorEngine(
                 emit = { event -> runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 val detail = event.snapshot?.let { "\nApp: ${it.packageName}\nElements: ${it.elements.size}\n" + it.elements.take(35).joinToString("\n") { e -> "• ${(e.text.ifBlank { e.description }).take(90)} ${if (e.clickable) "[click]" else ""}${if (e.editable && !e.password) "[input]" else ""}" } }.orEmpty()
                 log.text = "${event.state}: ${event.message}$detail\n\n" + log.text.take(5000)
             } },
@@ -1084,8 +1096,7 @@ Rules:
                     `in`.shraddha.ai.future.LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail)
                 }
             )
-            activeUniversalEngine = engine
-            work(engine)
+            if (attachUniversalEngine(engine)) work(engine)
         }.start()
     }
 
@@ -1096,11 +1107,11 @@ Rules:
             activityDestroyed = true
             activeLearnedRunner?.stop()
             activeLearnedRunner = null
+            // OperatorEngine work is transient and has no durable resume record;
+            // cancel it while holding the same lock used by late worker attachment.
+            activeUniversalEngine?.cancel()
+            activeUniversalEngine = null
         }
-        // OperatorEngine work is transient and has no durable resume record;
-        // cancel it on teardown. Main Brain scheduler tasks remain journal-led.
-        activeUniversalEngine?.cancel()
-        activeUniversalEngine = null
         super.onDestroy()
     }
 }
