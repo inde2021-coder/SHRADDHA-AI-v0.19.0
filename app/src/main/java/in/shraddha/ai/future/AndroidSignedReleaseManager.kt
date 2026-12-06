@@ -35,6 +35,13 @@ class AndroidSignedReleaseManager(
 
     data class ActivationState(val active: String?, val previous: String?, val history: List<String>)
 
+    /** Preferred constructor: loads trust anchors from the Android Keystore-encrypted pin store. */
+    constructor(
+        context: Context,
+        trustStore: ReleaseKeyPinStore,
+        productId: String = "in.shraddha.ai"
+    ) : this(context, trustStore.trustedKeys(), productId)
+
     private val appContext = context.applicationContext
     private val root = File(appContext.filesDir, "verified-releases")
     private val stateFile = File(root, "activation.json")
