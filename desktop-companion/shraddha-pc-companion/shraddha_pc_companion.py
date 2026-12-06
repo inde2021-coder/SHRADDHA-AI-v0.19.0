@@ -35,7 +35,7 @@ from urllib.parse import quote
 SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure|पासवर्ड|ओटीपी|पिन|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|लॉग.?इन|साइन.?इन", re.I)
 SENSITIVE_INPUT = re.compile(r"(?i)password|passcode|one[ -]?time|\botp\b|\bpin\b|cvv|cvc|security code|verification code|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|bearer|authorization|secret key|recovery phrase|seed phrase|पासवर्ड|ओटीपी|पिन|कैप्चा|गुप्त कुंजी|सुरक्षा कोड|सत्यापन कोड")
 SENSITIVE_FILE_PATH = re.compile(r"(?i)(password|passwd|secret|token|credential|api[_ -]?key|private[_ -]?key|id_rsa|keystore|\.env|bank|upi|recovery[_ -]?phrase|पासवर्ड|ओटीपी|गुप्त कुंजी|यूपीआई)")
-SUPPORTED_ACTIONS = {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "ocr_double_click", "ocr_right_click", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search", "browser_open", "browser_fill", "browser_choice", "hardware_status"}
+SUPPORTED_ACTIONS = {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "ocr_double_click", "ocr_right_click", "ocr_drag", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search", "browser_open", "browser_fill", "browser_choice", "hardware_status"}
 WINDOWS_ONLY_ACTIONS = {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "open_app", "media_control", "system_control", "browser_fill", "browser_choice"}
 
 
@@ -332,9 +332,13 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
             return False
     if kind in {"ocr", "ocr_click", "ocr_double_click", "ocr_right_click"} and not allow_ocr:
         return False
-    if kind in {"ocr_click", "ocr_double_click", "ocr_right_click"}:
+    if kind in {"ocr_click", "ocr_double_click", "ocr_right_click", "ocr_drag"}:
         label = action.get("label")
         return isinstance(label, str) and 1 <= len(label.strip()) <= 100 and label.strip() == label
+    if kind == "ocr_drag":
+        source = action.get("source_label")
+        target = action.get("target_label")
+        return all(isinstance(value, str) and 1 <= len(value.strip()) <= 100 and value.strip() == value for value in (source, target)) and source.casefold() != target.casefold()
     if kind == "offline_chat" and offline_model is None:
         return False
     if kind in {"offline_chat", "code_assistant"}:
@@ -687,7 +691,8 @@ def remote_action_approval_summary(action: dict) -> str:
         "click_text": lambda: "Visible control label: " + redact_ocr_text(str(action.get("label", action.get("text", ""))))[:120],
         "ocr_click": lambda: "Find and click one exact visible OCR text line: " + redact_ocr_text(str(action.get("label", "")))[:100],
         "ocr_double_click": lambda: "Find and double-click one exact visible OCR text line: " + redact_ocr_text(str(action.get("label", "")))[:100],
-        "ocr_right_click": lambda: "Find and right-click one exact visible OCR text line: " + redact_ocr_text(str(action.get("label", "")))[:100],
+        "ocr_right_click": lambda: "Find and right-click one exact visible OCR text line: " + redact_ocr_text(str(action.get("label", "")))[:100,
+        "ocr_drag": lambda: "Drag the unique visible item " + redact_ocr_text(str(action.get("source_label", "")))[:100] + " to " + redact_ocr_text(str(action.get("target_label", "")))[:100],
         "open_app": lambda: "Application: " + str(action.get("name", ""))[:80],
         "file_list": lambda: "List folder: " + str(action.get("path", "."))[:180],
         "file_read": lambda: "Read text file: " + str(action.get("path", ""))[:180],
@@ -1576,7 +1581,7 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
     import pyautogui
 
     kind = action["kind"]
-    if kind in {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "ocr_click", "ocr_double_click", "ocr_right_click"}:
+    if kind in {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "ocr_click", "ocr_double_click", "ocr_right_click", "ocr_drag"}:
         try:
             import pygetwindow
             active = pygetwindow.getActiveWindow()
@@ -2009,7 +2014,7 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             return json.dumps({"status": status, "answer": answer[:10000]}, ensure_ascii=False)
         except Exception as exc:
             return "offline_inference_failed: " + str(exc)[:180]
-    if kind in {"ocr", "ocr_click", "ocr_double_click", "ocr_right_click", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage"}:
+    if kind in {"ocr", "ocr_click", "ocr_double_click", "ocr_right_click", "ocr_drag", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage"}:
         if kind in {"ocr_click", "ocr_double_click", "ocr_right_click"}:
             try:
                 import pygetwindow
@@ -2022,9 +2027,14 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
                 return "blocked_unknown_or_sensitive_window"
             if region["width"] > 4000 or region["height"] > 3000:
                 return "ocr_click_window_too_large"
-            label = action["label"]
-            verb = {"ocr_click": "click", "ocr_double_click": "double-click", "ocr_right_click": "right-click"}[kind]
-            if not await asyncio.to_thread(confirm, f"Find and {verb} the exact visible text {label!r} in active window {title!r}? Only one unique OCR line will be targeted."):
+            label = action.get("label", "")
+            if kind == "ocr_drag":
+                source_label, target_label = action["source_label"], action["target_label"]
+                approval = f"Drag the unique visible item {source_label!r} to {target_label!r} in active window {title!r}?"
+            else:
+                verb = {"ocr_click": "click", "ocr_double_click": "double-click", "ocr_right_click": "right-click"}[kind]
+                approval = f"Find and {verb} the exact visible text {label!r} in active window {title!r}? Only one unique OCR line will be targeted."
+            if not await asyncio.to_thread(confirm, approval):
 
                 return "ocr_click_rejected_by_pc_user"
             try:
@@ -2045,6 +2055,18 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
                     pytesseract.image_to_data, image, lang="+".join(selected_languages),
                     output_type=pytesseract.Output.DICT
                 )
+                if kind == "ocr_drag":
+                    source_bounds = resolve_unique_ocr_line(data, source_label)
+                    target_bounds = resolve_unique_ocr_line(data, target_label)
+                    if source_bounds is None or target_bounds is None:
+                        return "ocr_drag_target_missing_or_ambiguous"
+                    sl, st, sr, sb = source_bounds
+                    tl, tt, tr, tb = target_bounds
+                    source_xy = (region["left"] + (sl + sr) // 2, region["top"] + (st + sb) // 2)
+                    target_xy = (region["left"] + (tl + tr) // 2, region["top"] + (tt + tb) // 2)
+                    pyautogui.moveTo(*source_xy)
+                    pyautogui.dragTo(*target_xy, duration=0.45)
+                    return json.dumps({"status": "ocr_drag_executed", "window": title[:120], "source": redact_ocr_text(source_label)[:100], "target": redact_ocr_text(target_label)[:100]}, ensure_ascii=False)
                 bounds = resolve_unique_ocr_line(data, label)
                 if bounds is None:
                     return "ocr_click_target_missing_or_ambiguous"
