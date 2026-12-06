@@ -68,6 +68,17 @@ class HealthSupervisorTests(unittest.TestCase):
         self.assertFalse(result[0].repaired)
         self.assertIn("recheck failed", result[0].detail)
 
+    def test_health_diagnostics_redact_credentials_and_bound_details(self):
+        supervisor = HealthSupervisor()
+        supervisor.register(
+            "secret-check",
+            lambda: (False, "password=hunter2 Bearer abc.def.ghi"),
+        )
+        result = supervisor.inspect()[0]
+        self.assertNotIn("hunter2", result.detail)
+        self.assertNotIn("abc.def.ghi", result.detail)
+        self.assertIn("[REDACTED]", result.detail)
+
     def test_unregistered_repair_is_not_attempted(self):
         supervisor = HealthSupervisor()
         supervisor.register("sample", lambda: (False, "broken"))
