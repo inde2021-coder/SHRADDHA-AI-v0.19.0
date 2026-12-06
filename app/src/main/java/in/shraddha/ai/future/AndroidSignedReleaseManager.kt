@@ -23,7 +23,8 @@ import java.util.Locale
 class AndroidSignedReleaseManager(
     context: Context,
     private val pinnedKeys: Map<String, ByteArray>,
-    private val productId: String = "in.shraddha.ai"
+    private val productId: String = "in.shraddha.ai",
+    private val liveTrustStore: ReleaseKeyPinStore? = null
 ) {
     data class Manifest(
         val version: String,
@@ -40,7 +41,7 @@ class AndroidSignedReleaseManager(
         context: Context,
         trustStore: ReleaseKeyPinStore,
         productId: String = "in.shraddha.ai"
-    ) : this(context, trustStore.trustedKeys(), productId)
+    ) : this(context, trustStore.trustedKeys(), productId, trustStore)
 
     private val appContext = context.applicationContext
     private val root = File(appContext.filesDir, "verified-releases")
@@ -72,8 +73,11 @@ class AndroidSignedReleaseManager(
         require(artifact.isFile && !artifact.isSymbolicLink() && artifact.length() in 1..maxArtifactBytes) {
             "Release artifact must be a bounded regular file."
         }
-        val keyBytes = pinnedKeys[manifest.signingKeyId]
-            ?: throw SecurityException("Release signing key is not pinned.")
+        // Refresh the encrypted trust store for every verification. A manager that
+        // was created before an emergency revocation must not keep stale authority.
+        val activeKeys = liveTrustStore?.trustedKeys() ?: pinnedKeys
+        val keyBytes = activeKeys[manifest.signingKeyId]
+            ?: throw SecurityException("Release signing key is not currently trusted (possibly revoked).")
         val canonical = listOf(productId, version, manifest.artifactName, manifest.sha256.lowercase(Locale.ROOT),
             manifest.signingKeyId).joinToString("\n").toByteArray(Charsets.UTF_8)
         val signatureBytes = try { Base64.decode(manifest.signatureBase64, Base64.DEFAULT) }
