@@ -997,7 +997,9 @@ class PcCompanionPolicyTests(unittest.TestCase):
         self.assertTrue(validate_action({"kind": "system_control", "command": "lock"}))
         self.assertTrue(validate_action({"kind": "system_control", "command": "set_brightness", "value": 55}))
         self.assertFalse(validate_action({"kind": "system_control", "command": "set_brightness", "value": 101}))
-        self.assertFalse(validate_action({"kind": "system_control", "command": "shutdown"}))
+        for command in ("shutdown", "restart", "wifi_settings", "bluetooth_settings", "network_settings", "airplane_mode_settings"):
+            self.assertTrue(validate_action({"kind": "system_control", "command": command}))
+        self.assertFalse(validate_action({"kind": "system_control", "command": "run_shell"}))
 
     def test_screenshot_and_clipboard_transform_actions_are_bounded(self):
         self.assertTrue(validate_action({"kind": "screenshot"}))
