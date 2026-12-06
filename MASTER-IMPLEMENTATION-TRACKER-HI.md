@@ -458,3 +458,4 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - `AndroidSignedReleaseManager` अब प्रत्येक manifest verification पर encrypted `ReleaseKeyPinStore` से current active keys दोबारा पढ़ता है। पहले से बना manager भी बाद में revoked signing key स्वीकार नहीं करेगा।
 - Instrumented test source जोड़ा जो manager बनाने के बाद key rotate/revoke करके पुराने manager से signed artifact staging अस्वीकार होने की पुष्टि करेगा।
 - Test source जोड़ा गया है; इसे execute नहीं किया गया।
+- Release manifest signature verify करते समय temporary canonical payload, decoded signature और copied public-key bytes अब success/failure दोनों में wipe होते हैं; malformed Base64 पर भी cleanup होता है।
