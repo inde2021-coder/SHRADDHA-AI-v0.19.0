@@ -1266,7 +1266,7 @@ class PcCompanionPolicyTests(unittest.TestCase):
 
     def test_active_window_capture_fails_closed(self):
         safe = SimpleNamespace(title="Notepad", isMinimized=False, left=20, top=30, width=800, height=600)
-        self.assertEqual(safe_active_window_region(safe), {"left": 20, "top": 30, "width": 800, "height": 600})
+        self.assertEqual(_validated_window_rect(safe), {"left": 20, "top": 30, "width": 800, "height": 600})
         sensitive = SimpleNamespace(title="Bank Login", isMinimized=False, left=20, top=30, width=800, height=600)
         self.assertIsNone(safe_active_window_region(sensitive))
         minimized = SimpleNamespace(title="Notepad", isMinimized=True, left=20, top=30, width=800, height=600)
