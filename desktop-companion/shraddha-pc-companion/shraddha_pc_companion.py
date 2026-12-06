@@ -1768,7 +1768,7 @@ def save_pairing(pair: dict, base_url: str) -> None:
 
 async def proactive_presence_loop(away_after_seconds: int, long_absence_hours: int, quiet_start: str, quiet_end: str, ws, peer_keys: dict, session_id: str, device_id: str) -> None:
     """Opt-in local Windows idle/return monitor; no content or input capture."""
-    from proactive_presence import PresenceStore, default_state_path, windows_idle_seconds
+    from proactive_presence import PresenceStore, default_state_path, is_quiet_hours, windows_idle_seconds
 
     store = PresenceStore(default_state_path())
     store.configure(True)
@@ -1790,7 +1790,6 @@ async def proactive_presence_loop(away_after_seconds: int, long_absence_hours: i
                             pass
                 last_peer_heartbeat = time.time()
             local_hm = time.strftime("%H:%M", time.localtime())
-            from proactive_presence import is_quiet_hours
             quiet = is_quiet_hours(local_hm, quiet_start, quiet_end)
             decision = await asyncio.to_thread(
                 store.evaluate,
