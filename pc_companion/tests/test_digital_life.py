@@ -202,5 +202,86 @@ class DurableTaskJournalTests(unittest.TestCase):
                 journal.create_task("Enter bank password")
 
 
+class ReleaseTrustStoreTests(unittest.TestCase):
+    @staticmethod
+    def _encoded_public(private):
+        return base64.b64encode(private.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )).decode("ascii")
+
+    def test_release_must_use_pinned_key_and_matching_key_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            artifact = Path(tmp) / "release.bin"
+            artifact.write_bytes(b"trusted release")
+            signer = Ed25519PrivateKey.generate()
+            manifest = {
+                "product": "ShraddhaAI",
+                "version": "1.0",
+                "artifact_sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+                "min_schema": 1,
+                "signing_key_id": "root-2026",
+            }
+            canonical = json.dumps(manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+            signature = base64.b64encode(signer.sign(canonical)).decode()
+            store = ReleaseTrustStore({"root-2026": self._encoded_public(signer)})
+            self.assertTrue(store.verify_release(manifest, signature, "root-2026", artifact)["verified"])
+            with self.assertRaises(DigitalLifeError):
+                store.verify_release(manifest, signature, "attacker-key", artifact)
+            with self.assertRaises(DigitalLifeError):
+                store.verify_release(manifest, signature, "other-key", artifact)
+
+    def test_key_rotation_requires_signature_from_existing_trusted_key(self):
+        old = Ed25519PrivateKey.generate()
+        new = Ed25519PrivateKey.generate()
+        new_public = self._encoded_public(new)
+        rotation = {
+            "product": "ShraddhaAI",
+            "purpose": "release-key-rotation",
+            "old_key_id": "root-2026",
+            "new_key_id": "root-2027",
+            "new_public_key_b64": new_public,
+        }
+        canonical = json.dumps(rotation, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+        signature = base64.b64encode(old.sign(canonical)).decode()
+        store = ReleaseTrustStore({"root-2026": self._encoded_public(old)})
+        store.rotate_key(
+            old_key_id="root-2026", new_key_id="root-2027",
+            new_public_key_b64=new_public, rotation_signature_b64=signature,
+        )
+        self.assertEqual(store.trusted_key_ids(), ("root-2026", "root-2027"))
+
+    def test_untrusted_or_tampered_rotation_is_rejected(self):
+        old = Ed25519PrivateKey.generate()
+        attacker = Ed25519PrivateKey.generate()
+        new_public = self._encoded_public(Ed25519PrivateKey.generate())
+        store = ReleaseTrustStore({"root-2026": self._encoded_public(old)})
+        rotation = {
+            "product": "ShraddhaAI",
+            "purpose": "release-key-rotation",
+            "old_key_id": "root-2026",
+            "new_key_id": "root-2027",
+            "new_public_key_b64": new_public,
+        }
+        canonical = json.dumps(rotation, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+        bad_signature = base64.b64encode(attacker.sign(canonical)).decode()
+        with self.assertRaises(DigitalLifeError):
+            store.rotate_key(
+                old_key_id="root-2026", new_key_id="root-2027",
+                new_public_key_b64=new_public, rotation_signature_b64=bad_signature,
+            )
+        self.assertEqual(store.trusted_key_ids(), ("root-2026",))
+
+    def test_duplicate_key_id_cannot_be_replaced(self):
+        signer = Ed25519PrivateKey.generate()
+        store = ReleaseTrustStore({"root": self._encoded_public(signer)})
+        with self.assertRaises(DigitalLifeError):
+            store.rotate_key(
+                old_key_id="root", new_key_id="root",
+                new_public_key_b64=self._encoded_public(Ed25519PrivateKey.generate()),
+                rotation_signature_b64="unused",
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
