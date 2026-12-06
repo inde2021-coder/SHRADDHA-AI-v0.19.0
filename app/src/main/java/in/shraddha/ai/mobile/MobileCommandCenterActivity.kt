@@ -170,11 +170,56 @@ class MobileCommandCenterActivity : AppCompatActivity() {
                     0 -> openMainPage("devices")
                     1 -> chooseVoiceLanguage()
                     2 -> openAiWorkspace()
-                    3 -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        android.net.Uri.parse("package:$packageName")))
+                    3 -> showPermissionDashboard()
                 }
             }
             .setNegativeButton("बंद करें", null)
+            .show()
+    }
+
+    private fun showPermissionDashboard() {
+        fun granted(permission: String): Boolean =
+            androidx.core.content.ContextCompat.checkSelfPermission(this, permission) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        val enabledServices = Settings.Secure.getString(
+            contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        val accessibilityComponent = android.content.ComponentName(
+            this, ShraddhaAccessibilityService::class.java
+        ).flattenToString()
+        val accessibilityEnabled = enabledServices.split(':').any {
+            it.equals(accessibilityComponent, ignoreCase = true)
+        }
+        val power = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        val notificationsEnabled = androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()
+        val notificationPermission = if (android.os.Build.VERSION.SDK_INT < 33 ||
+            granted(android.Manifest.permission.POST_NOTIFICATIONS)) {
+            if (notificationsEnabled) "Allowed" else "Blocked in system settings"
+        } else "Not allowed"
+        val lines = listOf(
+            "Microphone: ${if (granted(android.Manifest.permission.RECORD_AUDIO)) "Allowed" else "Not allowed"}",
+            "Camera / Torch: ${if (granted(android.Manifest.permission.CAMERA)) "Allowed" else "Not allowed"}",
+            "Contacts: ${if (granted(android.Manifest.permission.READ_CONTACTS)) "Allowed" else "Not allowed"}",
+            "Phone calls: ${if (granted(android.Manifest.permission.CALL_PHONE)) "Allowed" else "Not allowed"}",
+            "SMS: ${if (granted(android.Manifest.permission.SEND_SMS)) "Allowed" else "Not allowed"}",
+            "Task notifications: $notificationPermission",
+            "Accessibility service: ${if (accessibilityEnabled) "Enabled" else "Disabled"}",
+            "Display over other apps: ${if (android.os.Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)) "Allowed / not required" else "Not allowed"}",
+            "Modify system brightness/settings: ${if (android.os.Build.VERSION.SDK_INT < 23 || Settings.System.canWrite(this)) "Allowed / not required" else "Not allowed"}",
+            "Do Not Disturb policy access: ${if (android.os.Build.VERSION.SDK_INT < 23 || (getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).isNotificationPolicyAccessGranted) "Allowed / not required" else "Not allowed"}",
+            "Ignore battery optimization: ${if (android.os.Build.VERSION.SDK_INT < 23 || power.isIgnoringBatteryOptimizations(packageName)) "Allowed / not required" else "Restricted"}"
+        )
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Android Permission Dashboard")
+            .setMessage(lines.joinToString("\\n"))
+            .setPositiveButton("App permissions") { _, _ ->
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:$packageName")))
+            }
+            .setNeutralButton("Accessibility settings") { _, _ ->
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            .setNegativeButton("Close", null)
             .show()
     }
 
