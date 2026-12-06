@@ -180,8 +180,8 @@ class FileAccessActivity : Activity() {
                 filename.setText(selectedName)
                 val selectedLabels = unique.map { queryDisplayName(it) ?: "Unknown file" }
                 status.text = if (unique.size == 1) "फ़ाइल चुनी गई: " + selectedName
-                    else unique.size.toString() + " फ़ाइलें चुनी गईं:\\n" + selectedLabels.joinToString("\\n") +
-                        "\\nOpen/Rename single-file actions के लिए एक फ़ाइल चुनें; Copy/Move/Delete/Share multiple उपलब्ध हैं।"
+                    else unique.size.toString() + " फ़ाइलें चुनी गईं: " + selectedLabels.joinToString(" • ") +
+                        " • Open/Rename single-file actions के लिए एक फ़ाइल चुनें; Copy/Move/Delete/Share multiple उपलब्ध हैं।"
             }
         }
     }
