@@ -391,7 +391,12 @@ class ReleaseKeyPinStore(
         fun fromBuildConfig(context: Context): ReleaseKeyPinStore? {
             val keyId = `in`.shraddha.ai.BuildConfig.RELEASE_ROOT_KEY_ID.trim()
             val encoded = `in`.shraddha.ai.BuildConfig.RELEASE_ROOT_PUBLIC_KEY_B64.trim()
-            if (keyId.isBlank() && encoded.isBlank()) return null
+            val releaseKeyId = `in`.shraddha.ai.BuildConfig.RELEASE_SIGNING_KEY_ID.trim()
+            val releasePublicKeyB64 = `in`.shraddha.ai.BuildConfig.RELEASE_SIGNING_PUBLIC_KEY_B64.trim()
+            val rotationSignatureB64 = `in`.shraddha.ai.BuildConfig.RELEASE_SIGNING_KEY_ROTATION_SIGNATURE_B64.trim()
+            val hasAnyReleasePin = releaseKeyId.isNotBlank() ||
+                releasePublicKeyB64.isNotBlank() || rotationSignatureB64.isNotBlank()
+            if (keyId.isBlank() && encoded.isBlank() && !hasAnyReleasePin) return null
             require(keyId.isNotBlank() && encoded.isNotBlank()) {
                 "Release root key ID and public key must be provisioned together."
             }
@@ -407,17 +412,13 @@ class ReleaseKeyPinStore(
                 publicKey.fill(0)
             }
 
-            val releaseKeyId = `in`.shraddha.ai.BuildConfig.RELEASE_SIGNING_KEY_ID.trim()
-            val releasePublicKeyB64 = `in`.shraddha.ai.BuildConfig.RELEASE_SIGNING_PUBLIC_KEY_B64.trim()
-            val rotationSignatureB64 = `in`.shraddha.ai.BuildConfig.RELEASE_SIGNING_KEY_ROTATION_SIGNATURE_B64.trim()
-            val hasAnyReleasePin = releaseKeyId.isNotBlank() ||
-                releasePublicKeyB64.isNotBlank() || rotationSignatureB64.isNotBlank()
             if (hasAnyReleasePin) {
                 require(releaseKeyId.isNotBlank() && releasePublicKeyB64.isNotBlank() &&
                     rotationSignatureB64.isNotBlank()) {
                     "Release signing key ID, public key, and root-signed rotation signature must be provisioned together."
                 }
-                require(releasePublicKeyB64.length <= 8192 && rotationSignatureB64.length <= 1024) {
+                require(releaseKeyId.matches(KEY_ID)) { "Provisioned release signing key ID is invalid." }
+                require(releasePublicKeyB64.length in 1..8192 && rotationSignatureB64.length in 1..1024) {
                     "Provisioned release key material exceeds the size limit."
                 }
                 val releasePublicKey = try {
@@ -427,6 +428,7 @@ class ReleaseKeyPinStore(
                 }
                 val existingPins = store.trustedKeys()
                 try {
+                    require(releasePublicKey.size in 1..MAX_KEY_BYTES) { "Provisioned release signing public key size is invalid." }
                     KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(releasePublicKey))
                     val alreadyPinned = existingPins[releaseKeyId]
                     if (alreadyPinned != null) {
