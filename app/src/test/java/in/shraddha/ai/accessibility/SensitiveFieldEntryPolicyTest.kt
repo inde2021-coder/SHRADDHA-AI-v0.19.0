@@ -1,0 +1,37 @@
+package `in`.shraddha.ai.accessibility
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SensitiveFieldEntryPolicyTest {
+    @Test fun acceptsInstalledPackageShapeAndBoundedLabel() {
+        assertTrue(SensitiveFieldEntryPolicy.isValidPackageName("com.example.bank"))
+        assertTrue(SensitiveFieldEntryPolicy.isValidTargetLabel("One-time code"))
+        assertTrue(SensitiveFieldEntryPolicy.isValidSecretLength(6))
+    }
+
+    @Test fun rejectsMalformedPackageAndUnboundedOrControlLabels() {
+        assertFalse(SensitiveFieldEntryPolicy.isValidPackageName("com"))
+        assertFalse(SensitiveFieldEntryPolicy.isValidPackageName("../com.example.app"))
+        assertFalse(SensitiveFieldEntryPolicy.isValidTargetLabel(" "))
+        assertFalse(SensitiveFieldEntryPolicy.isValidTargetLabel("OTP\nfield"))
+        assertFalse(SensitiveFieldEntryPolicy.isValidSecretLength(0))
+        assertFalse(SensitiveFieldEntryPolicy.isValidSecretLength(513))
+    }
+
+    @Test fun handoffOnlyRunsForExactForegroundPackageBeforeExpiry() {
+        assertTrue(SensitiveFieldEntryPolicy.shouldAttempt(
+            "com.example.bank", "com.example.bank", "com.example.bank", 2_000L, 1_999L
+        ))
+        assertFalse(SensitiveFieldEntryPolicy.shouldAttempt(
+            "com.example.other", "com.example.bank", "com.example.bank", 2_000L, 1_999L
+        ))
+        assertFalse(SensitiveFieldEntryPolicy.shouldAttempt(
+            "com.example.bank", "com.example.other", "com.example.bank", 2_000L, 1_999L
+        ))
+        assertFalse(SensitiveFieldEntryPolicy.shouldAttempt(
+            "com.example.bank", "com.example.bank", "com.example.bank", 2_000L, 2_001L
+        ))
+    }
+}
