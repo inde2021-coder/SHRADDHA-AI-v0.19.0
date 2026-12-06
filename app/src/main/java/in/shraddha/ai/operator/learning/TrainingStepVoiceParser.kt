@@ -27,7 +27,9 @@ object TrainingStepVoiceParser {
 
         // Button commands: "click Search", "tap the Save button", "बटन सेव दबाओ".
         val clickPatterns = listOf(
-            Regex("^(?:click|tap|press|क्लिक|टैप)(?:\\s+(?:the|button|बटन))?(?:\\s+करो)?\\s+(.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(?:click|tap|press)(?:\\s+on)?(?:\\s+(?:the|button))?(?:\\s+करो)?\\s+(.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(?:क्लिक|टैप)(?:\\s+(?:करो|करें))?(?:\\s+(?:पर|बटन))?\\s+(.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(?:बटन|लिंक)\\s+(.+?)\\s+(?:दबाओ|दबाएँ|क्लिक करो|खोलो)$", RegexOption.IGNORE_CASE),
             Regex("^बटन\\s+(.+?)\\s+(?:दबाओ|दबाएँ|क्लिक करो)$", RegexOption.IGNORE_CASE),
             Regex("^(.+?)\\s+बटन\\s+(?:दबाओ|दबाएँ)$", RegexOption.IGNORE_CASE)
         )
@@ -40,14 +42,16 @@ object TrainingStepVoiceParser {
 
         // Variable keys represent values supplied at run time; actual spoken values are rejected.
         val typePatterns = listOf(
-            Regex("^(?:type|enter|fill)\\s+([A-Za-z][A-Za-z0-9_.-]{0,99})\\s+(?:in|into)\\s+(.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(?:type|enter|fill)\\s+([A-Za-z][A-Za-z0-9_.-]{0,99})\\s+(?:in|into)\\s+(?:the\\s+)?(.+?)(?:\\s+field)?$", RegexOption.IGNORE_CASE),
+            Regex("^(?:fill|type|enter)\\s+(?:the\\s+)?(.+?)\\s+field\\s+with\\s+([A-Za-z][A-Za-z0-9_.-]{0,99})$", RegexOption.IGNORE_CASE),
             Regex("^(?:टाइप|लिखो|भरें|भरो)\\s+([A-Za-z][A-Za-z0-9_.-]{0,99})\\s+(?:फील्ड|क्षेत्र)\\s+(.+?)(?:\\s+में)?$", RegexOption.IGNORE_CASE),
             Regex("^(?:फील्ड|क्षेत्र)\\s+(.+?)\\s+में\\s+([A-Za-z][A-Za-z0-9_.-]{0,99})\\s+(?:भरो|भरें|लिखो)$", RegexOption.IGNORE_CASE)
         )
         for ((index, pattern) in typePatterns.withIndex()) {
             pattern.matchEntire(text)?.let { match ->
-                val key = cleanVariable(if (index == 2) match.groupValues[2] else match.groupValues[1]) ?: return null
-                val label = cleanLabel(if (index == 2) match.groupValues[1] else match.groupValues[2]) ?: return null
+                val reversed = index == 2 || index == 3
+                val key = cleanVariable(if (reversed) match.groupValues[2] else match.groupValues[1]) ?: return null
+                val label = cleanLabel(if (reversed) match.groupValues[1] else match.groupValues[2]) ?: return null
                 return TrainingStepDraft("TYPE", label, key, "field")
             }
         }
