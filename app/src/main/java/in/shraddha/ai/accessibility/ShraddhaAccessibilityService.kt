@@ -45,7 +45,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         if (packageName != pending.packageName) return
         val rootPackage = rootInActiveWindow?.packageName?.toString().orEmpty()
         if (rootPackage != pending.packageName) return
-        val completed = fillSensitiveFieldOnce(pending.targetLabel, pending.secret, pending.packageName)
+        val completed = fillSensitiveFieldOnce(pending.targetLabel, pending.secret.copyOf(), pending.packageName)
         if (completed) clearPendingSensitiveEntry()
     }
 
