@@ -29,7 +29,7 @@ object UniversalVisibleTaskPlanner {
             return Result(error = "AI plan में JSON के बाद अतिरिक्त सामग्री मिली।")
         }
         val array = root.optJSONArray("steps") ?: return Result(error = "Plan में steps नहीं मिले।")
-        if (array.length() !in 1..16) return Result(error = "एक plan में 1 से 16 steps ही स्वीकार हैं।")
+        if (array.length() !in 1..32) return Result(error = "एक plan में 1 से 32 steps ही स्वीकार हैं।")
 
         val plannedAppLaunches = (0 until array.length()).mapNotNull { index ->
             array.optJSONObject(index)?.takeIf { it.optString("action") == "OPEN_APP" }
