@@ -338,9 +338,16 @@ class FileAccessActivity : Activity() {
                     val action = pendingVoiceAction
                     pendingVoiceAction = ""
                     if (action.isNotBlank()) runVoiceAction(action)
-                }.show()
+                }
+                .setOnCancelListener {
+                    pendingVoiceAction = ""
+                    pendingRenameName = ""
+                    status.text = "फ़ाइल चयन रद्द हुआ। कोई action नहीं किया गया।"
+                }
+                .show()
         } else {
             pendingVoiceAction = ""
+            pendingRenameName = ""
         }
     }
 
