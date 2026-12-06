@@ -367,6 +367,15 @@ class GeneralBrowserWindow:
                 *metadata.get("describedBy", []), metadata["placeholder"], metadata["title"],
                 metadata["name"], metadata["id"]
             ]
+            metadata_text = " ".join(str(item or "") for item in [
+                *names, metadata.get("context", "")
+            ])
+            try:
+                from .web_page_reader import _SECRET
+            except ImportError:
+                from web_page_reader import _SECRET
+            if _SECRET.search(metadata_text):
+                continue
             normalized_names = [" ".join(str(item).casefold().split()) for item in names if item]
             context = " ".join(str(metadata.get("context", "")).casefold().split())
             # Prefer exact accessible names. If the page only exposes a longer
