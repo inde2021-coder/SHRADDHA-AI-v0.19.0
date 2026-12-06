@@ -136,6 +136,17 @@ class BackgroundAgentWorker(
         // it alive within the platform's foreground-service limits.
         try {
             setForeground(createForegroundInfo(schedulerTaskId))
+        } catch (cancelled: CancellationException) {
+            runCatching { scheduler.cancel(schedulerTaskId) }
+            runCatching {
+                evidence.saveStatus(
+                    schedulerTaskId,
+                    "CANCELLED",
+                    "Task was cancelled while foreground execution was being prepared; no provider call was started.",
+                    attempt = attempt
+                )
+            }
+            throw cancelled
         } catch (error: Exception) {
             val message = "Android could not start the visible background-task notification; the AI task was stopped before provider execution."
             runCatching { scheduler.fail(schedulerTaskId, message) }
