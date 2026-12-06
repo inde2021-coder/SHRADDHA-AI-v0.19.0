@@ -91,6 +91,34 @@ class TrainingStepVoiceParserTest {
     }
 
     @Test
+    fun parsesSequentialEnglishVoicePlanAsSeparateReviewableDrafts() {
+        val drafts = TrainingStepVoiceParser.parseSequence(
+            "click Search until Results then type customer_name into Name until Customer profile"
+        )
+        assertEquals(2, drafts?.size)
+        assertEquals(TrainingStepDraft("CLICK", "Search", targetRole = "button", expectedText = "Results"), drafts?.get(0))
+        assertEquals(TrainingStepDraft("TYPE", "Name", "customer_name", "field", expectedText = "Customer profile"), drafts?.get(1))
+    }
+
+    @Test
+    fun parsesHindiSequenceAndDoesNotExecuteOrAcceptInvalidClause() {
+        val drafts = TrainingStepVoiceParser.parseSequence(
+            "सेव बटन दबाओ जब तक ग्राहक सूची; फिर नीचे स्क्रॉल जब तक पुराने रिकॉर्ड"
+        )
+        assertEquals(2, drafts?.size)
+        assertEquals("CLICK", drafts?.get(0)?.action)
+        assertEquals("SCROLL", drafts?.get(1)?.action)
+        assertEquals(null, TrainingStepVoiceParser.parseSequence("click Search then delete everything"))
+    }
+
+    @Test
+    fun rejectsOversizedOrTooManyVoiceSteps() {
+        assertNull(TrainingStepVoiceParser.parseSequence("x".repeat(1_201)))
+        val nineSteps = (1..9).joinToString(" then ") { "click Button$it until Result$it" }
+        assertNull(TrainingStepVoiceParser.parseSequence(nineSteps))
+    }
+
+    @Test
     fun parsesAllFourSwipeDirections() {
         assertEquals(TrainingStepDraft("SWIPE", targetRole = "label", swipeDirection = "UP"), TrainingStepVoiceParser.parse("swipe up"))
         assertEquals(TrainingStepDraft("SWIPE", targetRole = "label", swipeDirection = "DOWN"), TrainingStepVoiceParser.parse("नीचे स्वाइप"))
