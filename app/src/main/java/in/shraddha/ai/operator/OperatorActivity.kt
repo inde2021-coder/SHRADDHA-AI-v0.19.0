@@ -1090,6 +1090,7 @@ Rules:
     private fun runLearned(profile: AppTrainingProfile, name: String, values: Map<String, String>, resume: Boolean = false) {
         lateinit var emit: (`in`.shraddha.ai.operator.OperatorEvent) -> Unit
         emit = { event -> runOnUiThread {
+            if (activityDestroyed || isFinishing || isDestroyed) return@runOnUiThread
             val snapshot = event.snapshot?.let { "\nऐप: ${it.packageName} • UI: ${it.elements.size} तत्व" }.orEmpty()
             log.text = "${event.state}: ${event.message}$snapshot\n\n" + log.text.take(4000)
             if (event.state == OperatorTaskState.WAITING_CONFIRMATION) {
