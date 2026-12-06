@@ -409,7 +409,8 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
     if kind in {"tap", "double_click", "right_click", "swipe"}:
         keys = ("x", "y") if kind in {"tap", "double_click", "right_click"} else ("x1", "y1", "x2", "y2")
         try:
-            return all(0.0 <= float(action[k]) <= 1.0 for k in keys)
+            values = [action[k] for k in keys]
+            return all(type(value) in (int, float) and 0.0 <= value <= 1.0 for value in values)
         except (KeyError, TypeError, ValueError):
             return False
     if kind == "type":
