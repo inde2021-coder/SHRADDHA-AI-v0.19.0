@@ -2,8 +2,8 @@
 
 > यह दस्तावेज़ SHRADDHA AI के सभी बड़े कामों का स्थायी source-of-truth है। हर नई चैट/PR में पहले इसे और संबंधित code/tests को पढ़ें। पूरा फीचर दोबारा न बनाएं; मौजूदा implementation को audit करके केवल वास्तविक gap पर काम करें।
 
-**Baseline audited:** `main` @ `8656d0cab1920cdc7532f6725b4a130fb9b66b07`  
-**Last tracker update:** 2026-12-06  
+**Baseline audited:** `main` @ `8656d0cab1920cdc7532f6725b4a130fb9b66b07`
+**Last tracker update:** 2026-12-06
 **Product rule:** यूज़र command देता है; SHRADDHA AI उसी task को execute करता है। कोई अनचाहा task, download, recording, message या background action नहीं। Permission/confirmation task और platform की जरूरत के अनुसार ली जाएगी।
 
 ## 1. काम करने के अनिवार्य नियम
