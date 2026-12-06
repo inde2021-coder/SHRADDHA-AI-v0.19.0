@@ -5,8 +5,6 @@ import android.app.AlertDialog
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
-import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -193,7 +191,7 @@ class OfficialLibraryDownloadActivity : Activity() {
                         current = next
                         continue
                     }
-                    if (response !in 200..299) error("Publisher server ने HTTP $response लौटाया।")
+                    if (response != 200) error("Publisher server ने HTTP $response लौटाया।")
                     val declaredLength = connection.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
                     if (declaredLength > MAX_DOWNLOAD_BYTES) error("Download 100 MB सीमा से बड़ी है।")
                     val digest = MessageDigest.getInstance("SHA-256")
@@ -254,24 +252,6 @@ class OfficialLibraryDownloadActivity : Activity() {
             unit++
         }
         return String.format(java.util.Locale.ROOT, "%.1f %s", value, units[unit])
-    }
-
-    private fun enqueueDownload(url: String, fileName: String) {
-        runCatching {
-            val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            val request = DownloadManager.Request(Uri.parse(url))
-                .setTitle(fileName)
-                .setDescription("Official library download")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setAllowedOverMetered(false)
-                .setAllowedOverRoaming(false)
-                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-            manager.enqueue(request)
-        }.onSuccess {
-            Toast.makeText(this, "Download शुरू हुआ। पूरा होने पर Downloads में मिलेगा।", Toast.LENGTH_LONG).show()
-        }.onFailure {
-            Toast.makeText(this, "Download शुरू नहीं हो सका: ${it.message}", Toast.LENGTH_LONG).show()
-        }
     }
 
     @Deprecated("Deprecated in Android 13; retained for older devices")
