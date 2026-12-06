@@ -98,14 +98,20 @@ object AndroidPackageInstallCoordinator {
     }
 
     @Suppress("DEPRECATION")
-    private fun packageInfo(pm: PackageManager, source: String): PackageInfo? =
-        if (source.startsWith("/")) {
-            pm.getPackageArchiveInfo(source, PackageManager.GET_SIGNING_CERTIFICATES)
-        } else if (Build.VERSION.SDK_INT >= 33) {
-            pm.getPackageInfo(source, PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong()))
+    private fun packageInfo(pm: PackageManager, source: String): PackageInfo? {
+        val signingFlags = if (Build.VERSION.SDK_INT >= 28) {
+            PackageManager.GET_SIGNING_CERTIFICATES
         } else {
-            pm.getPackageInfo(source, PackageManager.GET_SIGNING_CERTIFICATES)
+            PackageManager.GET_SIGNATURES
         }
+        return if (source.startsWith("/")) {
+            pm.getPackageArchiveInfo(source, signingFlags)
+        } else if (Build.VERSION.SDK_INT >= 33) {
+            pm.getPackageInfo(source, PackageManager.PackageInfoFlags.of(signingFlags.toLong()))
+        } else {
+            pm.getPackageInfo(source, signingFlags)
+        }
+    }
 
     private fun versionCode(info: PackageInfo): Long =
         if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
@@ -116,11 +122,22 @@ object AndroidPackageInstallCoordinator {
             return candidate.signatures?.map { sha256(it.toByteArray()) }?.toSet() ==
                 installed.signatures?.map { sha256(it.toByteArray()) }?.toSet()
         }
-        val candidateSigners = candidate.signingInfo?.apkContentsSigners
+        val candidateInfo = candidate.signingInfo ?: return false
+        val installedInfo = installed.signingInfo ?: return false
+        val candidateSigners = candidateInfo.apkContentsSigners
+            .map { sha256(it.toByteArray()) }.toSet()
+        val installedSigners = installedInfo.apkContentsSigners
+            .map { sha256(it.toByteArray()) }.toSet()
+        if (candidateSigners.isEmpty() || installedSigners.isEmpty()) return false
+        if (candidateSigners == installedSigners) return true
+
+        // For a single-signer certificate rotation, require the candidate APK's
+        // Android signing lineage to include the currently installed signer.
+        val candidateHistory = candidateInfo.signingCertificateHistory
             ?.map { sha256(it.toByteArray()) }?.toSet().orEmpty()
-        val installedSigners = installed.signingInfo?.apkContentsSigners
-            ?.map { sha256(it.toByteArray()) }?.toSet().orEmpty()
-        return candidateSigners.isNotEmpty() && candidateSigners == installedSigners
+        candidateSigners.size == 1 && installedSigners.size == 1 &&
+            installedSigners.single() in candidateHistory &&
+            candidateSigners.single() in candidateHistory
     }
 
     private fun sha256(bytes: ByteArray): String =
