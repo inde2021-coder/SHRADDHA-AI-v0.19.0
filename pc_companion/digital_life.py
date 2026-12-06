@@ -601,11 +601,15 @@ class EncryptedMemoryArchive:
         if not files:
             raise DigitalLifeError("No eligible memory files were selected.")
 
+        actual_total = 0
         with tempfile.SpooledTemporaryFile(max_size=16 * 1024 * 1024) as buffer:
             with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
                 manifest = {"version": _ARCHIVE_VERSION, "created_at": int(time.time()), "files": []}
                 for path, relative in files:
                     data = cls._read_selected_file(path)
+                    actual_total += len(data)
+                    if actual_total > _MAX_TOTAL_BYTES:
+                        raise DigitalLifeError("Selected memory changed and now exceeds the total archive limit.")
                     manifest["files"].append({"path": relative, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
                     archive.writestr(relative, data)
                 archive.writestr("SHRADDHA-MANIFEST.json", json.dumps(manifest, separators=(",", ":")))
@@ -631,7 +635,7 @@ class EncryptedMemoryArchive:
         finally:
             if temporary.exists():
                 temporary.unlink()
-        return {"path": str(output), "files": len(files), "plaintext_bytes": total,
+        return {"path": str(output), "files": len(files), "plaintext_bytes": actual_total,
                 "encrypted_bytes": len(encrypted), "encrypted": True}
 
     @classmethod
