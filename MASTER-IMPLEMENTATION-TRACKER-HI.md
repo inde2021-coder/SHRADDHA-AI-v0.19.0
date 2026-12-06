@@ -419,3 +419,11 @@ The product goal is a command-first operator: the user gives a voice or text ins
 
 **सीमाएँ/अगले काम:** वास्तविक production root public key, release signing pipeline secrets और HTTPS manifest endpoint अभी उपलब्ध/प्रोविजन नहीं हैं; इसलिए signed update अभी production में चालू नहीं है। Emergency key revocation तथा device पर end-to-end validation बाकी हैं। इस coding चरण में कोई test/build/CI नहीं चलाया गया और कोई PR merge/deploy नहीं हुआ।
 
+## 2026-12-06 — app launch से ठीक पहले fresh-screen guard
+
+- Universal Operator अब प्रत्येक OPEN_APP से ठीक पहले नया Accessibility snapshot लेता है।
+- Snapshot ID, timestamp और वर्तमान foreground package अपेक्षित state से match न हों तो launch dispatch नहीं होता।
+- पहले से खुला requested app तभी relaunch किए बिना स्वीकार होता है जब pre-launch fresh snapshot उसी package की पुष्टि करे।
+- App launch के बाद अलग fresh snapshot और foreground wait verification जारी रहती है।
+- Already-foreground स्थिति के लिए regression test source जोड़ा गया है (चलाया नहीं गया)।
+
