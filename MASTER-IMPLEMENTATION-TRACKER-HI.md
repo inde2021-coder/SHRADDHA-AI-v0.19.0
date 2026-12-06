@@ -33,9 +33,9 @@
 | Android hardware status, torch, brightness, settings handoff | `MobileHardwareController.kt` | PARTIAL; Wi-Fi/Bluetooth/data/airplane actions restricted by OS and need command integration |
 | Android file access/picker | `DeviceFileLocator.kt`, `FileAccessActivity.kt`, `FilePickerPackagePolicy.kt` | PARTIAL; complete voice file/folder workflows need audit |
 | App learning/workflow checkpoints | `operator/learning/*` | PARTIAL; voice can now open and prefill App Training Lab and voice-fill bounded drafts for click/type/select-file/back/scroll; user must verify the live target, provide the postcondition, add the step and save. Free-form conversational step authoring and broad app recovery remain incomplete |
-| Declarative plugin trust/sandbox | `DeclarativePluginRuntime.kt`, `PluginGatewayClient.kt`, `docs/PLUGIN-SECURITY.md`, `docs/PLUGIN-TRUST-AND-SANDBOX.md` | DONE-SOURCE; catalog/download UI not complete |
+| Declarative plugin trust/sandbox | `DeclarativePluginRuntime.kt`, `PluginGatewayClient.kt`, `docs/PLUGIN-SECURITY.md`, `docs/PLUGIN-TRUST-AND-SANDBOX.md` | DONE-SOURCE; Android official-link catalog PARTIAL; install/update lifecycle and PC in-app catalogue pending |
 | PC companion pairing, bounded screen sharing, limited mouse/keyboard control | `desktop-companion/shraddha-pc-companion/*` | PARTIAL; PC OCR, window-aware targeting, file management/workflows need completion |
-| Desktop dependency groups | `requirements*.txt` in PC companion | DONE-SOURCE; in-app optional library catalogue not complete |
+| Desktop dependency groups | `requirements*.txt` in PC companion | DONE-SOURCE; Android in-app official-link catalogue PARTIAL; PC in-app install/update UI pending |
 | Voice-first minimal Android UI | PR #391, branch `feat/voice-first-minimal-mobile-home` | MERGED into `main`; release/device validation remains pending |
 | Android app release/build | GitHub Actions workflows | CI exists; latest run status must be rechecked before claims |
 
