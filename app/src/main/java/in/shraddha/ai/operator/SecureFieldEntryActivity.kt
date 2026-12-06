@@ -75,7 +75,7 @@ class SecureFieldEntryActivity : Activity() {
             status.text = "Installed target app का valid package ID दें; Shraddha AI को target न चुनें।"
             return
         }
-        if (target.isBlank() || target.length > 128) {
+        if (!`in`.shraddha.ai.accessibility.SensitiveFieldEntryPolicy.isValidTargetLabel(target)) {
             status.text = "Sensitive field का exact label लिखें।"
             return
         }
