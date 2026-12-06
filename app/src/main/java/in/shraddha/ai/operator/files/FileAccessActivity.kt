@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.os.Build
+import android.speech.RecognizerIntent
 import android.graphics.Color
 import android.widget.*
 import com.Lia.assistant.data.AssistantBrand
@@ -33,6 +34,7 @@ class FileAccessActivity : Activity() {
         filename = field("उदाहरण: Rahul.jpg या invoice.pdf"); root.addView(filename)
         folder = field("वैकल्पिक फ़ोल्डर संकेत: Download"); root.addView(folder)
         root.addView(button("फ़ाइल खोजें") { search() })
+        root.addView(button("🎙 आवाज़ से फ़ाइल खोजें") { startVoiceSearch() })
         root.addView(button("फ़ाइल चुनें (Open / Copy / Move)") { chooseSourceFile() })
         root.addView(button("चुनी हुई फ़ाइल खोलें") { openSelected() })
         root.addView(button("Destination folder चुनें") { chooseDestination() })
@@ -52,6 +54,19 @@ class FileAccessActivity : Activity() {
         super.onActivityResult(requestCode,resultCode,data)
         if (resultCode != RESULT_OK || data == null) return
         when (requestCode) {
+            44 -> {
+                val spoken = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+                val request = FileVoiceCommandParser.parse(spoken)
+                if (request == null) {
+                    status.text = "आवाज़ समझ नहीं आई। उदाहरण: Download में invoice.pdf खोजो। कोई file action नहीं हुआ।"
+                } else {
+                    filename.setText(request.fileName)
+                    folder.setText(request.folderHint)
+                    status.text = "आवाज़ से खोज: ${request.fileName}" +
+                        if (request.folderHint.isBlank()) "" else " • ${request.folderHint}"
+                    search()
+                }
+            }
             41 -> data.data?.let { uri ->
                 locator.rememberGrantedTree(uri, data.flags)
                 destinationTree = uri
@@ -67,6 +82,18 @@ class FileAccessActivity : Activity() {
                 status.text = "फ़ाइल चुनी गई: $selectedName"
             }
         }
+    }
+
+    private fun startVoiceSearch() {
+        val speech = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, NovaPreferences.getString(
+                this@FileAccessActivity, NovaPreferences.Keys.LANGUAGE, "hi-IN"
+            ))
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "उदाहरण: Download में invoice.pdf खोजो या find invoice.pdf in Downloads")
+        }
+        runCatching { startActivityForResult(speech, 44) }
+            .onFailure { status.text = "Voice input उपलब्ध नहीं है। फ़ाइल का नाम manually लिखें।" }
     }
 
     private fun chooseSourceFile() {
