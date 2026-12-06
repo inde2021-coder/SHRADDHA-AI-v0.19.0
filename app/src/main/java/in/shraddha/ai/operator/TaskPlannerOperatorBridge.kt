@@ -28,7 +28,13 @@ class TaskPlannerOperatorBridge(
     private val audit: (event: String, outcome: String, detail: String) -> Unit = { _, _, _ -> },
     private val beforeExecute: (workflowId: String, action: PlannedOperatorAction) -> Boolean = { _, _ -> true },
     private val afterExecute: (workflowId: String, action: PlannedOperatorAction, verified: Boolean) -> Boolean = { _, _, _ -> true },
-    private val shouldCancel: () -> Boolean = { false }
+    private val shouldCancel: () -> Boolean = { false },
+    /** Required for plans containing OPEN_APP: capture a new accessibility snapshot on demand. */
+    private val captureFreshSnapshot: (() -> ScreenSnapshot?)? = null,
+    /** Resolves only installed, launcher-visible app labels to their exact package names. */
+    private val resolveAppPackage: ((String) -> String?)? = null,
+    /** Waits for Android to report the requested package in the foreground; must be bounded. */
+    private val awaitForegroundPackage: ((String) -> Boolean)? = null
 ) {
     private val actions = linkedMapOf<String, PlannedOperatorAction>()
     private val verified = mutableSetOf<String>()
@@ -186,6 +192,17 @@ class TaskPlannerOperatorBridge(
 
     private fun dispatchReadySteps(initial: ShraddhaIntegrationHub.Session): ShraddhaIntegrationHub.Session {
         var session = initial
+        val requiresAppTransitionGuard = actions.values.any { it.step.action == OperatorActionType.OPEN_APP }
+        if (requiresAppTransitionGuard &&
+            (captureFreshSnapshot == null || resolveAppPackage == null || awaitForegroundPackage == null)) {
+            return hub.failCurrentStep("Multi-app execution requires fresh screen capture, exact package resolution and foreground verification adapters.")
+        }
+        var expectedForegroundPackage: String? = if (requiresAppTransitionGuard) {
+            runCatching { captureFreshSnapshot?.invoke()?.packageName }.getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?: return hub.failCurrentStep("Initial foreground package could not be verified; no app action was dispatched.")
+        } else null
+        var lastSnapshotId: String? = null
         while (session.workflow.status == WorkflowStatus.RUNNING) {
             if (runCatching { shouldCancel() }.getOrDefault(true)) {
                 session = hub.cancel()
@@ -204,6 +221,24 @@ class TaskPlannerOperatorBridge(
             if (needsApproval && !approvalGranted) {
                 return hub.failCurrentStep("Sensitive action reached execution without step-specific approval")
             }
+            if (requiresAppTransitionGuard) {
+                if (action.step.action == OperatorActionType.OPEN_APP) {
+                    val targetPackage = runCatching { resolveAppPackage?.invoke(action.step.target) }
+                        .getOrNull()?.takeIf { it.isNotBlank() }
+                        ?: return hub.failCurrentStep("Requested app could not be resolved to one installed package.")
+                    if (targetPackage == expectedForegroundPackage) {
+                        return hub.failCurrentStep("Requested app is already foreground; duplicate launch was blocked.")
+                    }
+                } else {
+                    val fresh = runCatching { captureFreshSnapshot?.invoke() }.getOrNull()
+                        ?: return hub.failCurrentStep("Fresh screen snapshot unavailable; app-scoped action was not dispatched.")
+                    if (fresh.id == lastSnapshotId || fresh.packageName != expectedForegroundPackage ||
+                        fresh.packageName.isBlank() || fresh.capturedAt <= 0L) {
+                        return hub.failCurrentStep("Foreground app changed or screen evidence is stale; app-scoped action was not dispatched.")
+                    }
+                    lastSnapshotId = fresh.id
+                }
+            }
             audit("operator_dispatch", "requested", "workflow=${session.workflow.id}; step=${action.id}")
             val journalReady = runCatching { beforeExecute(session.workflow.id, action) }.getOrElse { false }
             if (!journalReady) {
@@ -214,6 +249,18 @@ class TaskPlannerOperatorBridge(
             // If the process stops from this point onward, recovery treats dispatch as ambiguous and never replays it.
             session = hub.markActionDispatched()
             val executed = runCatching { executeVerified(action.step, approvalGranted) }.getOrElse { false }
+            if (executed && requiresAppTransitionGuard && action.step.action == OperatorActionType.OPEN_APP) {
+                val targetPackage = runCatching { resolveAppPackage?.invoke(action.step.target) }.getOrNull()
+                val foregroundReady = targetPackage != null &&
+                    runCatching { awaitForegroundPackage?.invoke(targetPackage) == true }.getOrDefault(false)
+                val fresh = if (foregroundReady) runCatching { captureFreshSnapshot?.invoke() }.getOrNull() else null
+                if (!foregroundReady || fresh == null || fresh.packageName != targetPackage ||
+                    fresh.id == lastSnapshotId || fresh.capturedAt <= 0L) {
+                    return hub.failCurrentStep("App transition did not produce a fresh snapshot from the requested foreground package; workflow stopped.")
+                }
+                expectedForegroundPackage = targetPackage
+                lastSnapshotId = fresh.id
+            }
             val journalCommitted = runCatching { afterExecute(session.workflow.id, action, executed) }.getOrElse { false }
             if (!executed || !journalCommitted) {
                 audit("operator_dispatch", "failed", "workflow=${session.workflow.id}; step=${action.id}")
