@@ -580,3 +580,7 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Universal Operator Stop button और terminal workflow cleanup अब उसी lifecycle lock से serialize होते हैं; Stop और नया attach एक साथ race नहीं कर सकते। Source commit: b4578066920c8c4ae570416489ae1a36f2f27d97.
 
 - Background task notification receiver में cancellation persistence errors अब contained/logged होते हैं और `goAsync()` result हर स्थिति में finish होता है; transient storage failure से receiver thread का uncaught crash नहीं होगा। Source commit: 5b5725b4fe92e4fb4a866a4397fd69ccff877d92.
+
+## 2026-12-06 — Android voice tool single-flight guard
+
+- VoiceSessionManager अब एक समय में केवल एक external voice-tool handoff स्वीकार करता है, Main Brain के single-flight action journal के अनुरूप। दूसरा concurrent tool call स्पष्ट `voice_tool_busy` response पाता है; वह queue में जमा होकर बाद में अनजाने में execute नहीं होता। Session stop पर active tool job cancellation पहले की तरह लागू रहती है। Source commit: 09867a9ae8e842738806d8b48359b546d92cbc14.
