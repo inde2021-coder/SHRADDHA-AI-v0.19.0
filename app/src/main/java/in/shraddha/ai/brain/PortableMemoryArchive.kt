@@ -3,7 +3,6 @@ package `in`.shraddha.ai.brain
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
-import java.nio.ByteBuffer
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
@@ -35,8 +34,8 @@ object PortableMemoryArchive {
             }
         }).toString().toByteArray(Charsets.UTF_8)
         require(json.size <= MAX_ARCHIVE_BYTES - 128) { "Memory backup is too large." }
-        val salt = ByteArray(SALT_BYTES).also(SecureRandom()::nextBytes)
-        val iv = ByteArray(IV_BYTES).also(SecureRandom()::nextBytes)
+        val salt = ByteArray(SALT_BYTES).apply { SecureRandom().nextBytes(this) }
+        val iv = ByteArray(IV_BYTES).apply { SecureRandom().nextBytes(this) }
         val key = derive(passphrase, salt)
         return try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
