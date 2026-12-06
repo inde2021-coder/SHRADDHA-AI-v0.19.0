@@ -140,7 +140,10 @@ def inspect_page(page):
           editable: isTextField && !e.readOnly && !e.disabled,
           required: !!e.required || e.getAttribute('aria-required') === 'true',
           disabled: !!e.disabled,
-          readOnly: !!e.readOnly
+          readOnly: !!e.readOnly,
+          checked: (type === 'checkbox' || type === 'radio') ? !!e.checked : null,
+          options: tag === 'select' ? [...e.options].filter(option => !option.disabled)
+            .slice(0, 30).map(option => norm(option.label || option.textContent)) : []
         };
       });
       return {title: document.title || '', text, headings, links, controls};
@@ -165,6 +168,10 @@ def inspect_page(page):
         ))
         if field_type in {"password", "hidden"} or _SECRET.search(sensitive_metadata):
             continue
+        options = [
+            _clean_text(value, 120) for value in item.get("options", [])[:30]
+            if value and not _SECRET.search(str(value))
+        ]
         safe_controls.append({
             "type": field_type,
             "role": _clean_text(item.get("role", ""), 40),
@@ -179,6 +186,8 @@ def inspect_page(page):
             "required": bool(item.get("required", False)),
             "disabled": bool(item.get("disabled", False)),
             "read_only": bool(item.get("readOnly", False)),
+            "checked": item.get("checked") if field_type in {"checkbox", "radio"} else None,
+            "options": options if field_type == "select" else [],
         })
     return {
         "url": urlsplit(str(page.url))._replace(query="", fragment="").geturl()[:1500],
