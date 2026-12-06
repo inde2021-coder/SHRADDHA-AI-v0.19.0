@@ -82,6 +82,21 @@ class PcCommandInterpreterTest {
         assertTrue(PcCommandInterpreter.parse("double click text ${"x".repeat(101)}").isFailure)
     }
 
+    @Test fun parsesHindiAndEnglishDragGesturesWithBoundedCoordinates() {
+        val english = PcCommandInterpreter.parse("drag from 10,20 to 80,90").getOrThrow()
+        assertEquals("swipe", english.getString("kind"))
+        assertEquals(0.1, english.getDouble("x1"), 0.0001)
+        assertEquals(0.2, english.getDouble("y1"), 0.0001)
+        assertEquals(0.8, english.getDouble("x2"), 0.0001)
+        assertEquals(0.9, english.getDouble("y2"), 0.0001)
+
+        val hindi = PcCommandInterpreter.parse("खींचो 5 15 तक 75 85").getOrThrow()
+        assertEquals("swipe", hindi.getString("kind"))
+        assertEquals(0.05, hindi.getDouble("x1"), 0.0001)
+        assertEquals(0.85, hindi.getDouble("y2"), 0.0001)
+        assertTrue(PcCommandInterpreter.parse("drag 5,10 to 120,20").isFailure)
+    }
+
     @Test fun parsesBrowserPageReadCommand() {
         assertEquals("ocr", PcCommandInterpreter.parse("पेज पढ़ो").getOrThrow().getString("kind"))
         assertEquals("ocr", PcCommandInterpreter.parse("read current page").getOrThrow().getString("kind"))
