@@ -85,6 +85,10 @@ class PresenceStore:
         initial_time = float(self.clock())
         if not math.isfinite(initial_time):
             raise ValueError("Presence clock must return a finite timestamp.")
+        try:
+            os.chmod(database.parent, 0o700)
+        except OSError:
+            pass
         with self._connect() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS presence (
                 id INTEGER PRIMARY KEY CHECK(id=1),
@@ -99,6 +103,10 @@ class PresenceStore:
                 "INSERT OR IGNORE INTO presence(id, enabled, last_activity) VALUES(1, 0, ?)",
                 (initial_time,),
             )
+        try:
+            os.chmod(self.path, 0o600)
+        except OSError:
+            pass
 
     @contextmanager
     def _connect(self):
