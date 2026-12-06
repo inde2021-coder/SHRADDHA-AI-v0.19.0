@@ -248,3 +248,10 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - **Device/OS validation:**
 - **Known limitations:**
 - **Remaining checklist items:**
+
+
+### Android continuation — 2026-12-06 (source only)
+- PR #393 app-launch matching is now extracted into `MobileAppMatchPolicy`: Unicode-normalized exact matching takes precedence; partial matches require an explicit choice; more than eight candidates are rejected with a request for a clearer app name rather than silently truncating the candidate list. Added policy regression-test source (not run).
+- Android Accessibility visible-text click/long-click now rejects empty, over-120-character or control-character labels and only treats visible, enabled nodes as actionable. Existing unique-target and sensitive-node checks remain in place.
+- Latest PR #393 source head: `0f0c5ee6a922195c420336e458e3b0d4f24853c9`. No tests, build, CI, merge, deployment or device validation has been run.
+- Remaining work includes full app interaction coverage, long-running voice-task orchestration and recovery, broader task status/recovery UI, Universal Operator integration, permission-edge handling and physical-device validation.
