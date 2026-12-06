@@ -1009,6 +1009,33 @@ class PcActionJournalTests(unittest.TestCase):
                 "android-device-1", "action_1234567890", "observed_completed", evidence
             ))
 
+    def test_legacy_action_journal_is_migrated_and_running_action_becomes_uncertain(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "legacy-actions.sqlite3"
+            with sqlite3.connect(path) as db:
+                db.execute("""
+                    CREATE TABLE pc_actions (
+                        sender_id TEXT NOT NULL, action_id TEXT NOT NULL,
+                        action_kind TEXT NOT NULL, state TEXT NOT NULL,
+                        outcome_code TEXT NOT NULL DEFAULT '',
+                        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+                        PRIMARY KEY(sender_id, action_id)
+                    )
+                """)
+                db.execute(
+                    "INSERT INTO pc_actions(sender_id,action_id,action_kind,state,created_at,updated_at) "
+                    "VALUES(?,?,?,?,?,?)",
+                    ("android-device-1", "action_1234567890", "click_text", "running", 1, 1)
+                )
+            journal = PcActionJournal(path)
+            self.assertEqual(
+                journal.get("android-device-1", "action_1234567890")["state"],
+                "uncertain"
+            )
+            with sqlite3.connect(path) as db:
+                columns = {row[1] for row in db.execute("PRAGMA table_info(pc_actions)")}
+            self.assertIn("evidence_sha256", columns)
+
     def test_reconciliation_requires_fresh_evidence(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "pc-actions.sqlite3"
