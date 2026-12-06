@@ -419,7 +419,6 @@ class GeneralBrowserWindow:
 
     def upload_user_selected_file(self, label, selected_path):
         """Upload one user-picked regular file after explicit disclosure and exact verification."""
-        import os
         import stat
         from pathlib import Path
         if not isinstance(label, str) or not is_safe_click_label(label):
