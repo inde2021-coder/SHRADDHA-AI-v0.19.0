@@ -715,3 +715,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Android App Training Lab voice sequences: reviewable Hindi/English multi-step voice drafts की सीमा 8 से बढ़ाकर 32 की; total input 4,000 chars तक bounded। हर step पहले की तरह अलग draft रहता है—auto execute या auto-save नहीं। 32 accepted / 33 rejected regression test source जोड़ा। Commits: `11abf23e85a5df827028dfbfec8cec41c9ad9c2f`, `48df28cea9a0560a55ecda3f58596ddbf1b0e1e5`. Tests run नहीं किए।
 
 - OCR drag validation review: allow_ocr opt-in को `ocr_drag` पर भी अनिवार्य किया और source/target label validation को अलग branch में ठीक किया; regression source में opt-in disabled/enabled दोनों cases हैं। Commit: `5ca7f6802fbd9485eb60b41b7542102b6f3726a0`. Tests run नहीं किए।
+
+- Sensitive OCR labels hardening: direct companion API पर भी credential-like labels (password/OTP/PIN आदि) से OCR click/double/right-click और drag reject होते हैं; केवल Android parser पर निर्भर नहीं। Regression test source बढ़ाया। Commits: `56d1396a2315f818bc3ba59847a291b148c033e3`, `3263edcda31563fc964166451d039f98ab4bc24c`. Tests run नहीं किए।
