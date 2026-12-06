@@ -475,6 +475,7 @@ class OperatorActivity : Activity() {
         Thread {
             val engine = OperatorEngine(
                 emit = { event -> runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     val detail = event.snapshot?.let { "\\nApp: ${it.packageName} • UI: ${it.elements.size}" }.orEmpty()
                     log.text = "${event.state}: ${event.message}$detail\\n\\n" + log.text.take(5000)
                 } },
@@ -496,6 +497,7 @@ class OperatorActivity : Activity() {
             )
             val result = brain.startNextWorkflow()
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 log.text = "Main Brain queue: ${queued.state} • priority ${queued.task.priority}\\n" + log.text
                 showMainBrainResult(brain, result)
             }
@@ -929,9 +931,11 @@ Rules:
 
     private fun startUniversalWorkflow(command: String, plannerJson: String) {
         Thread {
+            var engine: OperatorEngine? = null
             try {
-                val engine = OperatorEngine(
+                val activeEngine = OperatorEngine(
                     emit = { event -> runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
                         val detail = event.snapshot?.let { "\\nApp: ${it.packageName} • UI: ${it.elements.size}" }.orEmpty()
                         log.text = "${event.state}: ${event.message}$detail\\n\\n" + log.text.take(5000)
                     } },
@@ -939,19 +943,20 @@ Rules:
                         LocalAuditTrail(this@OperatorActivity).append("universal_$event", outcome, detail)
                     }
                 )
-                if (!attachUniversalEngine(engine)) return@Thread
+                engine = activeEngine
+                if (!attachUniversalEngine(activeEngine)) return@Thread
                 val brain = `in`.shraddha.ai.future.MainBrain(
-                    executeVerified = { step, confirmed -> engine.execute(step, confirmed) },
+                    executeVerified = { step, confirmed -> activeEngine.execute(step, confirmed) },
                     audit = { event, outcome, detail ->
                         LocalAuditTrail(this@OperatorActivity).append("universal_brain_$event", outcome, detail)
                     },
                     context = this@OperatorActivity,
-                    isExecutionCancelled = { engine.isCancelled() }
+                    isExecutionCancelled = { activeEngine.isCancelled() }
                 )
                 val result = brain.executeUniversalVisibleCommand(command, plannerJson)
                 runOnUiThread { if (!isFinishing && !isDestroyed) showMainBrainResult(brain, result) }
             } catch (error: Exception) {
-                clearUniversalEngine(engine)
+                engine?.let { clearUniversalEngine(it) }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     log.text = "Universal command failed safely: ${error.localizedMessage ?: "Action could not be queued"}\\n" +
@@ -1089,9 +1094,9 @@ Rules:
                     ))
                 ))
                 val result = brain.startNextWorkflow()
-                runOnUiThread { showMainBrainResult(brain, result) }
+                runOnUiThread { if (!isFinishing && !isDestroyed) showMainBrainResult(brain, result) }
             } catch (error: Exception) {
-                runOnUiThread { log.text = "Main Brain FAILED: ${error.localizedMessage ?: "Action could not be queued"}\n" + log.text.take(4500) }
+                runOnUiThread { if (isFinishing || isDestroyed) return@runOnUiThread; log.text = "Main Brain FAILED: ${error.localizedMessage ?: "Action could not be queued"}\n" + log.text.take(4500) }
             }
         }.start()
     }
