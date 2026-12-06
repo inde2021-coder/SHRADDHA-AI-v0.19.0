@@ -501,3 +501,10 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Operator Activity बंद होने पर केवल transient UI reference clear होता है; durable Main Brain task को Activity teardown के कारण स्वतः cancel नहीं किया जाता। Restart recovery encrypted journal/checkpoint से होगी; external side effects का automatic replay नहीं होगा।
 - Emergency release revocation में signature Base64 decode fail होने पर भी canonical payload buffer अब finally में wipe होता है; पहले decode failure पर cleanup block तक execution नहीं पहुँचता था।
 - Source changes commit किए गए। कोई test, build या CI execute नहीं किया गया।
+
+## 2026-12-06 — Android learned workflow stop/recovery wiring
+
+- Main Brain के learned-workflow entry point में active AdaptiveWorkflowRunner callback जोड़ा; caller अब running runner का वास्तविक reference प्राप्त कर सकता है।
+- OperatorActivity अब active learned runner को Stop/Cancel और Activity teardown पर stop request भेजती है। Runner अपने encrypted checkpoint और in-flight verification policy के अनुसार सुरक्षित boundary पर रुकता है; uncertain external action replay नहीं होता।
+- Approval के बाद resumed workflow पर भी active runner reference update होता है।
+- Existing WorkflowStopPolicy और interrupted recovery regression test source पहले से मौजूद है; इस चरण में कोई test/build/CI नहीं चलाया गया।
