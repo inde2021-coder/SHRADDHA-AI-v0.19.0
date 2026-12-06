@@ -134,6 +134,7 @@ class FileAccessActivity : Activity() {
                     status.text = "नया Folder बनाने के लिए destination folder चुनें।"
                     chooseDestination()
                 } else {
+                    pendingVoiceAction = ""
                     createFolder(pendingCreateFolderName)
                     pendingCreateFolderName = ""
                 }
