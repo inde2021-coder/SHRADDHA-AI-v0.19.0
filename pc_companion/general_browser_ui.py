@@ -273,6 +273,74 @@ class GeneralBrowserWindow:
         except Exception as exc:
             messagebox.showerror("Field entry blocked/failed", str(exc)[:500], parent=self.window)
 
+    def resolve_semantic_text_field(self, label):
+        """Resolve one live field by accessible name, associated label or placeholder.
+
+        Only visible editable text-like controls are candidates. The inspection reads
+        metadata/labels, never existing field values. Ambiguous matches are rejected.
+        """
+        if self.page is None:
+            raise RuntimeError("Open a website first.")
+        wanted = " ".join(str(label).casefold().split())
+        if not wanted:
+            raise ValueError("A non-empty field label is required.")
+        candidates = self.page.locator(
+            "input:not([type=hidden]), textarea, [role=textbox], [contenteditable=true]"
+        )
+        count = candidates.count()
+        if count > 200:
+            raise RuntimeError("The page exposes too many form controls; narrow the target before filling.")
+        matches = []
+        for index in range(count):
+            candidate = candidates.nth(index)
+            if not candidate.is_visible() or not candidate.is_enabled():
+                continue
+            metadata = candidate.evaluate("""el => {
+              const norm = value => String(value || '').replace(/\\s+/g, ' ').trim();
+              const labels = el.labels ? [...el.labels].map(item => norm(item.innerText || item.textContent)) : [];
+              const labelledBy = (el.getAttribute('aria-labelledby') || '').split(/\\s+/)
+                .filter(Boolean).map(id => document.getElementById(id))
+                .filter(Boolean).map(item => norm(item.innerText || item.textContent));
+              return {
+                tag: el.tagName.toLowerCase(),
+                type: (el.getAttribute('type') || 'text').toLowerCase(),
+                role: (el.getAttribute('role') || '').toLowerCase(),
+                ariaLabel: norm(el.getAttribute('aria-label')),
+                ariaLabelledBy: labelledBy,
+                labels,
+                placeholder: norm(el.getAttribute('placeholder')),
+                title: norm(el.getAttribute('title')),
+                name: norm(el.getAttribute('name')),
+                id: norm(el.id),
+                readOnly: !!el.readOnly,
+                disabled: !!el.disabled,
+                contentEditable: el.isContentEditable
+              };
+            }""")
+            tag = metadata["tag"]
+            field_type = metadata["type"]
+            editable = (
+                (tag == "input" and field_type in {"text", "search", "email", "url", "tel", "number"})
+                or tag == "textarea"
+                or metadata["contentEditable"] is True
+                or (metadata["role"] == "textbox" and tag not in {"button", "select"})
+            )
+            if not editable or metadata["readOnly"] or metadata["disabled"]:
+                continue
+            names = [
+                metadata["ariaLabel"], *metadata["ariaLabelledBy"], *metadata["labels"],
+                metadata["placeholder"], metadata["title"], metadata["name"], metadata["id"]
+            ]
+            normalized_names = {" ".join(str(item).casefold().split()) for item in names if item}
+            if wanted in normalized_names:
+                matches.append(candidate)
+        if len(matches) != 1:
+            raise RuntimeError(
+                "The field label must resolve to exactly one visible editable control; "
+                f"found {len(matches)} matching controls."
+            )
+        return matches[0]
+
     def fill_exact_text_field(self, label, value):
         """Fill one exact visible, non-sensitive text field; never submit the form."""
         if self.page is None:
@@ -291,23 +359,12 @@ class GeneralBrowserWindow:
             from web_page_reader import _SECRET, _TOKEN
         if _SECRET.search(value) or _TOKEN.search(value):
             raise ValueError("Credential-like text cannot be entered through the browser workspace.")
-        matches = self.page.get_by_label(label, exact=True)
-        count = matches.count()
-        if count != 1:
-            raise RuntimeError("The exact accessible label must match exactly one field.")
-        field = matches.first
-        if not field.is_visible() or not field.is_enabled():
-            raise RuntimeError("The requested field is hidden or disabled.")
+        field = self.resolve_semantic_text_field(label)
         metadata = field.evaluate("""el => ({
           tag: el.tagName.toLowerCase(),
           type: (el.getAttribute('type') || 'text').toLowerCase(),
-          readOnly: !!el.readOnly,
-          disabled: !!el.disabled
+          contentEditable: !!el.isContentEditable
         })""")
-        if (metadata["tag"] not in {"input", "textarea"} or
-                metadata["type"] not in {"text", "search", "email", "url"} or
-                metadata["readOnly"] or metadata["disabled"]):
-            raise RuntimeError("Only visible editable text/search/email/url fields and textareas are supported.")
         if not messagebox.askyesno(
             "Confirm field entry",
             f"Fill this exact field?\n\n{label}\n\n{value[:500]}\n\nThe form will NOT be submitted.",
@@ -315,7 +372,11 @@ class GeneralBrowserWindow:
         ):
             raise RuntimeError("Field entry cancelled by the PC user; no value was entered.")
         field.fill(value, timeout=10000)
-        observed_value = field.input_value(timeout=10000)
+        observed_value = (
+            field.input_value(timeout=10000)
+            if metadata["tag"] in {"input", "textarea"}
+            else field.inner_text(timeout=10000)
+        )
         if observed_value != value:
             raise RuntimeError("Field value could not be read back exactly; entry is unverified and the form was not submitted.")
         self._show(f"Verified exact text in field: {label}\nThe form was not submitted. Review it and submit manually if intended.")
