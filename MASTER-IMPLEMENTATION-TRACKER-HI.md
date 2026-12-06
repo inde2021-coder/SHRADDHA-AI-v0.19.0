@@ -620,3 +620,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Source commits: 5cf6a983fba2d5ab183e2b7df30fcc782016f2be, cdce0dbfa3c00a0c63b91d9fe80921a644d62be5, 0c56cf1e98167fd272a41d3e1cae990ddca10076, a1b68514f6758893d23b43e1587441f02aa20f1c. Tests source added but not executed.
 
 - WorkflowRunGate और उसके तीन boundary tests (stop-before-start, single-use start, start के बाद cooperative stop) Android implementation branch में जोड़े गए; इनका execution coding phase के निर्देशानुसार नहीं किया गया।
+
+- Main Brain के terminal/failed/no-ready callbacks अब केवल उसी exact brain instance को clear करते हैं जो active है। पुराने workflow का देर से आया callback नया Operator engine/brain reference नहीं मिटा सकता। Source commit: b1c1bd62e2f1afe41ebec4ee3fa13b4b4cc76046.
