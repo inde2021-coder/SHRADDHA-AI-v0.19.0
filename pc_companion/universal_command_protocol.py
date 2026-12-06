@@ -111,10 +111,10 @@ class CommandResponse:
         now = int(time.time() * 1000) if now_epoch_ms is None else now_epoch_ms
         return (
             type(now) is int and type(max_age_ms) is int and 0 < max_age_ms <= 600_000
-            and self.protocolVersion == PROTOCOL_VERSION
+            and type(self.protocolVersion) is int and self.protocolVersion == PROTOCOL_VERSION
             and isinstance(self.commandId, str) and bool(_ID.fullmatch(self.commandId))
             and self.outcome == "VERIFIED"
-            and isinstance(self.reason, str) and len(self.reason) <= 256
+            and isinstance(self.reason, str) and bool(self.reason.strip()) and len(self.reason) <= 256
             and isinstance(self.evidence, (list, tuple))
             and 0 < len(self.evidence) <= MAX_EVIDENCE_ITEMS
             and all(
