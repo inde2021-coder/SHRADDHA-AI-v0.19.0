@@ -1,6 +1,23 @@
 import unittest
 from types import SimpleNamespace
-from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, resolve_unique_ocr_line, list_safe_files, read_safe_text_file, write_safe_text_file, create_safe_folder, manage_safe_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal, verify_windows_command_postcondition
+from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, validate_public_https_url, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, resolve_unique_ocr_line, list_safe_files, read_safe_text_file, write_safe_text_file, create_safe_folder, manage_safe_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal, verify_windows_command_postcondition
+
+
+class WindowsBrowserOpenPolicyTests(unittest.TestCase):
+    def test_browser_open_requires_public_https_and_local_confirmation_summary(self):
+        from unittest.mock import patch
+        public_dns = [(2, 1, 6, "", ("93.184.216.34", 443))]
+        with patch("socket.getaddrinfo", return_value=public_dns):
+            self.assertTrue(validate_public_https_url("https://example.com/path"))
+            self.assertTrue(validate_action({"kind": "browser_open", "url": "https://example.com/path"}))
+        self.assertFalse(validate_public_https_url("http://example.com"))
+        self.assertFalse(validate_public_https_url("https://localhost"))
+        self.assertFalse(validate_public_https_url("https://127.0.0.1"))
+        self.assertFalse(validate_public_https_url("https://user:pass@example.com"))
+        with patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("192.168.1.10", 443))]):
+            self.assertFalse(validate_public_https_url("https://internal.example"))
+        summary = remote_action_approval_summary({"kind": "browser_open", "url": "https://example.com"})
+        self.assertIn("https://example.com", summary)
 
 
 class WindowsTypingPolicyTests(unittest.TestCase):
