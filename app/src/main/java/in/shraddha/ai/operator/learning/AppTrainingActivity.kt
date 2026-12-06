@@ -50,6 +50,8 @@ class AppTrainingActivity : Activity() {
         status = TextView(this).apply { setTextColor(0xFFE6F5F7.toInt()); textSize = 13f; setPadding(12, 18, 12, 18); text = "पहले ऐप खोलें और Accessibility अनुमति चालू करें।" }
         root.addView(status)
         root.addView(button("वापस") { finish() })
+        intent.getStringExtra("training_app_name")?.trim()?.takeIf { it.isNotBlank() }?.let { appLabel.setText(it) }
+        intent.getStringExtra("training_workflow_name")?.trim()?.takeIf { it.isNotBlank() }?.let { workflow.setText(it) }
         val outer = ScrollView(this); outer.addView(root); setContentView(outer)
     }
 
