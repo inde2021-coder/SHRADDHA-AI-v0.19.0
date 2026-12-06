@@ -100,7 +100,9 @@ class UniversalCommandAdapterRegistry {
     private fun suggestedAlternative(action: OperatorActionType): String = when (action) {
         OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT, OperatorActionType.TYPE_TEXT,
         OperatorActionType.BACK, OperatorActionType.HOME, OperatorActionType.SCROLL_FORWARD,
-        OperatorActionType.SCROLL_BACKWARD, OperatorActionType.SELECT_FILE ->
+        OperatorActionType.SCROLL_BACKWARD, OperatorActionType.SELECT_FILE,
+        OperatorActionType.LONG_CLICK, OperatorActionType.SWIPE_UP, OperatorActionType.SWIPE_DOWN,
+        OperatorActionType.SWIPE_LEFT, OperatorActionType.SWIPE_RIGHT ->
             "Enable the authorized Android Accessibility adapter, or connect a supported Windows/browser adapter for the target device."
     }
 }
