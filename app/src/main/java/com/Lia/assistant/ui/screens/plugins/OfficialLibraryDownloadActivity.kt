@@ -81,8 +81,8 @@ class OfficialLibraryDownloadActivity : Activity() {
                 handler.cancel()
             }
         }
-        browser.setDownloadListener(DownloadListener { url, _userAgent, contentDisposition, mimeType, _contentLength ->
-            requestDownload(url, contentDisposition, mimeType)
+        browser.setDownloadListener(DownloadListener { url, _userAgent, contentDisposition, mimeType, contentLength ->
+            requestDownload(url, contentDisposition, mimeType, contentLength)
         })
         root.addView(browser, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
@@ -91,7 +91,7 @@ class OfficialLibraryDownloadActivity : Activity() {
         browser.loadUrl(initialUrl)
     }
 
-    private fun requestDownload(url: String, contentDisposition: String?, mimeType: String?) {
+    private fun requestDownload(url: String, contentDisposition: String?, mimeType: String?, contentLength: Long) {
         if (!OfficialLibraryDownloadPolicy.isAllowedHttpsUrl(url)) {
             Toast.makeText(this, "Download host allowlist में नहीं है।", Toast.LENGTH_LONG).show()
             return
@@ -117,7 +117,7 @@ class OfficialLibraryDownloadActivity : Activity() {
                 .setTitle(fileName)
                 .setDescription("Official library download")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setAllowedOverMetered(true)
+                .setAllowedOverMetered(false)
                 .setAllowedOverRoaming(false)
                 .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
             manager.enqueue(request)
