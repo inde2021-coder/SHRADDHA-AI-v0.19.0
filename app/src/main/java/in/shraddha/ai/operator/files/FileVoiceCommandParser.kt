@@ -59,8 +59,11 @@ object FileVoiceCommandParser {
 
         val split = Regex("^(.+?)\\s+(?:in|from|में|से)\\s+(.+)$", RegexOption.IGNORE_CASE)
             .matchEntire(remainder)
-        val fileName = cleanName(split?.groupValues?.get(1) ?: remainder) ?: return null
-        var folder = (split?.groupValues?.get(2) ?: "").trim()
+        val alternate = if (split == null) {
+            Regex("^([^\\s]+)\\s+(.+?)\\s+में$", RegexOption.IGNORE_CASE).matchEntire(remainder)
+        } else null
+        val fileName = cleanName(split?.groupValues?.get(1) ?: alternate?.groupValues?.get(1) ?: remainder) ?: return null
+        var folder = (split?.groupValues?.get(2) ?: alternate?.groupValues?.get(2).orEmpty()).trim()
         folder = folder.replace(Regex("(?i)^(?:folder|फ़ोल्डर|फोल्डर)\\s+"), "").trim()
         if (folder.length > 100 || folder.contains('/') || folder.contains('\\') ||
             folder.any { it.isISOControl() }) return null
