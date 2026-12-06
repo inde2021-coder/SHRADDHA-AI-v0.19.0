@@ -1334,6 +1334,30 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             key = {"volume_up": "volumeup", "volume_down": "volumedown", "mute": "volumemute"}[command]
             pyautogui.press(key)
             return "system_volume_control_sent:" + command
+        if command in {"shutdown", "restart"}:
+            verb = "shut down" if command == "shutdown" else "restart"
+            if not await asyncio.to_thread(confirm, f"Confirm local Windows PC {verb}? Save all open work first."):
+                return "power_action_rejected_by_pc_user"
+            try:
+                args = ["shutdown.exe", "/s" if command == "shutdown" else "/r", "/t", "0"]
+                subprocess.Popen(args, close_fds=True)
+                return command + "_requested"
+            except Exception as exc:
+                return "power_action_failed:" + type(exc).__name__
+        settings = {
+            "wifi_settings": "ms-settings:network-wifi",
+            "bluetooth_settings": "ms-settings:bluetooth",
+            "network_settings": "ms-settings:network-status",
+            "airplane_mode_settings": "ms-settings:network-airplanemode"
+        }
+        if command in settings:
+            try:
+                os.startfile(settings[command])
+                return "settings_open_requested:" + command
+            except Exception as exc:
+                return "settings_open_failed:" + type(exc).__name__
+        if command not in {"brightness_up", "brightness_down", "set_brightness"}:
+            return "blocked_unsupported_system_control"
         try:
             import screen_brightness_control as sbc
             current = sbc.get_brightness()
