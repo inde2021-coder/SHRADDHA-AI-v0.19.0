@@ -492,4 +492,39 @@ class UniversalVisibleTaskPlannerTest {
         )
     }
 
+    @Test fun multiAppTransitionsRequireExplicitPhraseAndUniqueNamedTargets() {
+        val accepted = """{"steps":[
+            {"action":"OPEN_APP","target":"Calendar"},
+            {"action":"OPEN_APP","target":"Maps"}
+        ]}"""
+        assertNull(UniversalVisibleTaskPlanner.parseAndValidate(
+            accepted, "open Calendar then open Maps", snapshot
+        ).error)
+
+        val missingTransition = UniversalVisibleTaskPlanner.parseAndValidate(
+            accepted, "open Calendar and Maps", snapshot
+        )
+        assertNotNull(missingTransition.error)
+
+        val duplicate = """{"steps":[
+            {"action":"OPEN_APP","target":"Calendar"},
+            {"action":"OPEN_APP","target":"Calendar"}
+        ]}"""
+        assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(
+            duplicate, "open Calendar then open Calendar", snapshot
+        ).error)
+    }
+
+    @Test fun multiAppTransitionCountIsBoundedBeforeDispatch() {
+        val tooMany = """{"steps":[
+            {"action":"OPEN_APP","target":"Calendar"},
+            {"action":"OPEN_APP","target":"Maps"},
+            {"action":"OPEN_APP","target":"Chrome"},
+            {"action":"OPEN_APP","target":"Files"}
+        ]}"""
+        assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(
+            tooMany, "open Calendar then open Maps then open Chrome then open Files", snapshot
+        ).error)
+    }
+
 }
