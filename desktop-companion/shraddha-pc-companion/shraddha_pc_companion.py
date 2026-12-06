@@ -32,7 +32,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 
 SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure|पासवर्ड|ओटीपी|पिन|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|लॉग.?इन|साइन.?इन", re.I)
-SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "file_list", "file_read", "file_search", "file_write", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search"}
+SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "file_list", "file_read", "file_search", "file_write", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search"}
 
 
 def create_e2e_identity():
@@ -275,8 +275,11 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
             return False
         if chord == "ctrl+v" and not allow_typing:
             return False
-    if kind == "ocr" and not allow_ocr:
+    if kind in {"ocr", "ocr_click"} and not allow_ocr:
         return False
+    if kind == "ocr_click":
+        label = action.get("label")
+        return isinstance(label, str) and 1 <= len(label.strip()) <= 100 and label.strip() == label
     if kind == "offline_chat" and offline_model is None:
         return False
     if kind in {"offline_chat", "code_assistant"}:
@@ -472,6 +475,7 @@ def remote_action_approval_summary(action: dict) -> str:
             "Keyboard shortcut: " + str(action.get("chord", ""))[:40]),
         "type": lambda: "Text to type: " + (redact_ocr_text(str(action.get("text", "")))[:180] or "[empty or sensitive text]"),
         "click_text": lambda: "Visible control label: " + redact_ocr_text(str(action.get("label", action.get("text", ""))))[:120],
+        "ocr_click": lambda: "Find one exact visible OCR text line and click its center: " + redact_ocr_text(str(action.get("label", "")))[:100],
         "open_app": lambda: "Application: " + str(action.get("name", ""))[:80],
         "file_list": lambda: "List folder: " + str(action.get("path", "."))[:180],
         "file_read": lambda: "Read text file: " + str(action.get("path", ""))[:180],
@@ -503,6 +507,49 @@ def remote_action_approval_summary(action: dict) -> str:
     except Exception:
         detail = "Action details could not be safely summarized."
     return ("Action: " + kind + "\n" + detail).strip()[:700]
+
+
+def resolve_unique_ocr_line(data: dict, label: str) -> tuple[int, int, int, int] | None:
+    """Return one exact OCR line bounding box; zero or multiple matches fail closed."""
+    wanted = " ".join(str(label).casefold().split())
+    if not wanted or not isinstance(data, dict):
+        return None
+    required = ("text", "conf", "left", "top", "width", "height", "block_num", "par_num", "line_num")
+    if any(key not in data for key in required):
+        return None
+    try:
+        count = len(data["text"])
+        if any(len(data[key]) != count for key in required):
+            return None
+        lines = {}
+        for index in range(count):
+            word = " ".join(str(data["text"][index]).split())
+            if not word:
+                continue
+            try:
+                confidence = float(data["conf"][index])
+                left, top = int(data["left"][index]), int(data["top"][index])
+                width, height = int(data["width"][index]), int(data["height"][index])
+                block, paragraph, line = (int(data[key][index]) for key in ("block_num", "par_num", "line_num"))
+            except (TypeError, ValueError):
+                continue
+            if confidence < 45 or left < 0 or top < 0 or width <= 0 or height <= 0:
+                continue
+            key = (block, paragraph, line)
+            entry = lines.setdefault(key, {"words": [], "left": left, "top": top, "right": left + width, "bottom": top + height})
+            entry["words"].append(word)
+            entry["left"] = min(entry["left"], left)
+            entry["top"] = min(entry["top"], top)
+            entry["right"] = max(entry["right"], left + width)
+            entry["bottom"] = max(entry["bottom"], top + height)
+        matches = []
+        for entry in lines.values():
+            line_text = " ".join(entry["words"]).casefold()
+            if line_text == wanted:
+                matches.append((entry["left"], entry["top"], entry["right"], entry["bottom"]))
+        return matches[0] if len(matches) == 1 else None
+    except Exception:
+        return None
 
 
 def resolve_unique_text_target(candidates: list[dict], label: str) -> dict | None:
@@ -1210,7 +1257,7 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
     import pyautogui
 
     kind = action["kind"]
-    if kind in {"tap", "swipe", "scroll", "key_press"}:
+    if kind in {"tap", "swipe", "scroll", "key_press", "ocr_click"}:
         try:
             import pygetwindow
             active = pygetwindow.getActiveWindow()
@@ -1444,7 +1491,56 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             return json.dumps({"status": status, "answer": answer[:10000]}, ensure_ascii=False)
         except Exception as exc:
             return "offline_inference_failed: " + str(exc)[:180]
-    if kind in {"ocr", "file_list", "file_read", "file_search", "file_write", "folder_create", "folder_open", "file_manage"}:
+    if kind in {"ocr", "ocr_click", "file_list", "file_read", "file_search", "file_write", "folder_create", "folder_open", "file_manage"}:
+        if kind == "ocr_click":
+            try:
+                import pygetwindow
+                active = pygetwindow.getActiveWindow()
+                title = active.title if active else ""
+                region = safe_active_window_region(active) if active else None
+            except Exception:
+                active, title, region = None, "", None
+            if not active or not region or is_sensitive_window(title):
+                return "blocked_unknown_or_sensitive_window"
+            if region["width"] > 4000 or region["height"] > 3000:
+                return "ocr_click_window_too_large"
+            label = action["label"]
+            if not await asyncio.to_thread(confirm, f"Find and click the exact visible text {label!r} in active window {title!r}? Only one unique OCR line will be clicked."):
+                return "ocr_click_rejected_by_pc_user"
+            try:
+                import pytesseract
+                from PIL import Image
+                import mss
+                try:
+                    installed_languages = await asyncio.to_thread(pytesseract.get_languages, config="")
+                except Exception as exc:
+                    return "ocr_unavailable_install_tesseract_and_pytesseract: " + str(exc)[:180]
+                selected_languages, missing_languages = select_ocr_languages(installed_languages)
+                if not selected_languages:
+                    return "ocr_unavailable_install_tesseract_language_data: install eng and/or hin traineddata"
+                with mss.mss() as capture:
+                    shot = capture.grab(region)
+                    image = Image.frombytes("RGB", shot.size, shot.rgb)
+                data = await asyncio.to_thread(
+                    pytesseract.image_to_data, image, lang="+".join(selected_languages),
+                    output_type=pytesseract.Output.DICT
+                )
+                bounds = resolve_unique_ocr_line(data, label)
+                if bounds is None:
+                    return "ocr_click_target_missing_or_ambiguous"
+                left, top, right, bottom = bounds
+                x = region["left"] + (left + right) // 2
+                y = region["top"] + (top + bottom) // 2
+                pyautogui.click(x, y)
+                return json.dumps({
+                    "status": "ocr_click_executed",
+                    "window": title[:120],
+                    "label": redact_ocr_text(label)[:100],
+                    "languagesUsed": selected_languages,
+                    "languagesMissing": missing_languages
+                }, ensure_ascii=False)
+            except Exception as exc:
+                return "ocr_click_unavailable: " + str(exc)[:180]
         if kind == "ocr":
             try:
                 import pygetwindow
