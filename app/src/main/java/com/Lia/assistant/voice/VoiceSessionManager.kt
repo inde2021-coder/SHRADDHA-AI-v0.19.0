@@ -94,7 +94,8 @@ object VoiceSessionManager {
     // voice tool handoff equally bounded instead of accumulating parallel tool jobs.
     private const val MAX_CONCURRENT_TOOL_JOBS = 1
 
-    fun isCurrentSession(epoch: Long): Boolean = sessionEpoch.get() == epoch
+    fun isCurrentSession(epoch: Long): Boolean =
+        VoiceSessionEpochPolicy.isCurrentSession(epoch, sessionEpoch.get(), _isActive.value)
     fun currentSessionEpoch(): Long = sessionEpoch.get()
     fun isActiveNow(): Boolean = _isActive.value
 
@@ -304,10 +305,13 @@ object VoiceSessionManager {
         val currentSessionId = expectedEpoch ?: sessionEpoch.get()
         if (!_isActive.value || sessionEpoch.get() != currentSessionId) return
         val currentEpoch = connectionEpoch.incrementAndGet()
-        fun isCurrentConnection(): Boolean =
-            _isActive.value &&
-                sessionEpoch.get() == currentSessionId &&
-                connectionEpoch.get() == currentEpoch
+        fun isCurrentConnection(): Boolean = VoiceSessionEpochPolicy.isCurrentConnection(
+            expectedSessionId = currentSessionId,
+            currentSessionId = sessionEpoch.get(),
+            expectedConnectionEpoch = currentEpoch,
+            currentConnectionEpoch = connectionEpoch.get(),
+            active = _isActive.value
+        )
         if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(currentContext)) {
             _lastError.value = "Online AI consent is off. The cloud voice session was stopped."
             _state.value = NovaOrbState.ERROR
@@ -774,7 +778,7 @@ object VoiceSessionManager {
         reconnectJob = scope.launch {
             delay(backoffMs)
             sessionMutex.withLock {
-                if (_isActive.value && sessionEpoch.get() == reconnectSessionEpoch) {
+                if (VoiceSessionEpochPolicy.isCurrentSession(reconnectSessionEpoch, sessionEpoch.get(), _isActive.value)) {
                     connectSession(isResuming = true)
                 }
             }
@@ -787,7 +791,7 @@ object VoiceSessionManager {
         val expectedSessionEpoch = sessionEpoch.get()
         scope.launch {
             sessionMutex.withLock {
-                if (_isActive.value && sessionEpoch.get() == expectedSessionEpoch) {
+                if (VoiceSessionEpochPolicy.isCurrentSession(expectedSessionEpoch, sessionEpoch.get(), _isActive.value)) {
                     connectSession(isResuming = true)
                 }
             }
