@@ -40,8 +40,16 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
                 "Stop अनुरोध मिल गया, लेकिन encrypted checkpoint पढ़ा नहीं जा सका। कोई नया action शुरू नहीं होगा; saved data सुरक्षित रखा गया है।"))
             return
         } ?: run {
-            emit(OperatorEvent(OperatorTaskState.FAILED,
-                "Stop अनुरोध मिल गया, लेकिन resumable checkpoint उपलब्ध नहीं है। कोई नया action शुरू नहीं होगा।"))
+            if (running.get()) {
+                // The runner may be between preflight and its first durable checkpoint.
+                // Do not report a false failure here: run() checks the stop flag before
+                // every side effect and persists PAUSED at the first safe boundary.
+                emit(OperatorEvent(OperatorTaskState.OBSERVING,
+                    "Stop अनुरोध मिल गया। पहला सुरक्षित checkpoint अभी बन रहा है; कोई UI action शुरू नहीं होगा और runner PAUSED checkpoint save करेगा।"))
+            } else {
+                emit(OperatorEvent(OperatorTaskState.FAILED,
+                    "Stop अनुरोध मिल गया, लेकिन resumable checkpoint उपलब्ध नहीं है। कोई नया action शुरू नहीं होगा।"))
+            }
             return
         }
         when (WorkflowStopPolicy.decide(saved.state)) {
