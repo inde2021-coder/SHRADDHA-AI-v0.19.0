@@ -43,6 +43,31 @@ class HealthSupervisorTests(unittest.TestCase):
         self.assertTrue(result[0].repaired)
         self.assertTrue(supervisor.inspect()[0].healthy)
 
+    def test_repair_is_not_reported_successful_until_health_recheck_passes(self):
+        state = {"healthy": False}
+        supervisor = HealthSupervisor()
+        supervisor.register(
+            "stuck",
+            lambda: (state["healthy"], "still unhealthy"),
+            lambda: "handler returned without fixing the component",
+        )
+        result = supervisor.repair_unhealthy()
+        self.assertFalse(result[0].repaired)
+        self.assertIn("did not restore health", result[0].detail)
+
+    def test_repair_recheck_exception_is_reported_as_failure(self):
+        calls = {"count": 0}
+        def check():
+            calls["count"] += 1
+            if calls["count"] == 1:
+                return False, "initial failure"
+            raise RuntimeError("diagnostic unavailable")
+        supervisor = HealthSupervisor()
+        supervisor.register("flaky", check, lambda: "attempted")
+        result = supervisor.repair_unhealthy()
+        self.assertFalse(result[0].repaired)
+        self.assertIn("recheck failed", result[0].detail)
+
     def test_unregistered_repair_is_not_attempted(self):
         supervisor = HealthSupervisor()
         supervisor.register("sample", lambda: (False, "broken"))
