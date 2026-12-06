@@ -1067,6 +1067,16 @@ Rules:
             }
         }.start()
     }
+    override fun onDestroy() {
+        // Activity teardown must not leave an accessibility operator acting on
+        // another app after its controlling screen has disappeared.
+        activeUniversalEngine?.cancel()
+        activeUniversalEngine = null
+        activeLearnedRunner?.stop()
+        activeLearnedRunner = null
+        super.onDestroy()
+    }
+
     private fun runOperator(work: (OperatorEngine) -> Unit) {
         Thread {
             val engine = OperatorEngine(
