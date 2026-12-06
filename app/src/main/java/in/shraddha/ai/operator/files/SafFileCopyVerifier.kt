@@ -19,18 +19,22 @@ internal object SafFileCopyVerifier {
         val digest = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(64 * 1024)
         var total = 0L
-        while (true) {
-            if (Thread.currentThread().isInterrupted) throw InterruptedException("File copy cancelled.")
-            val count = source.read(buffer)
-            if (Thread.currentThread().isInterrupted) throw InterruptedException("File copy cancelled.")
-            if (count < 0) break
-            total += count
-            require(total <= maxBytes) { "File exceeds the allowed copy size limit." }
-            destination.write(buffer, 0, count)
-            digest.update(buffer, 0, count)
+        try {
+            while (true) {
+                if (Thread.currentThread().isInterrupted) throw InterruptedException("File copy cancelled.")
+                val count = source.read(buffer)
+                if (Thread.currentThread().isInterrupted) throw InterruptedException("File copy cancelled.")
+                if (count < 0) break
+                require(count <= maxBytes - total) { "File exceeds the allowed copy size limit." }
+                total += count
+                destination.write(buffer, 0, count)
+                digest.update(buffer, 0, count)
+            }
+            destination.flush()
+            return Fingerprint(total, digest.digest().toHex())
+        } finally {
+            buffer.fill(0)
         }
-        destination.flush()
-        return Fingerprint(total, digest.digest().toHex())
     }
 
     fun fingerprint(input: InputStream, maxBytes: Long = DEFAULT_MAX_BYTES): Fingerprint {
@@ -38,16 +42,20 @@ internal object SafFileCopyVerifier {
         val digest = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(64 * 1024)
         var total = 0L
-        while (true) {
-            if (Thread.currentThread().isInterrupted) throw InterruptedException("File verification cancelled.")
-            val count = input.read(buffer)
-            if (Thread.currentThread().isInterrupted) throw InterruptedException("File verification cancelled.")
-            if (count < 0) break
-            total += count
-            require(total <= maxBytes) { "File exceeds the allowed verification size limit." }
-            digest.update(buffer, 0, count)
+        try {
+            while (true) {
+                if (Thread.currentThread().isInterrupted) throw InterruptedException("File verification cancelled.")
+                val count = input.read(buffer)
+                if (Thread.currentThread().isInterrupted) throw InterruptedException("File verification cancelled.")
+                if (count < 0) break
+                require(count <= maxBytes - total) { "File exceeds the allowed verification size limit." }
+                total += count
+                digest.update(buffer, 0, count)
+            }
+            return Fingerprint(total, digest.digest().toHex())
+        } finally {
+            buffer.fill(0)
         }
-        return Fingerprint(total, digest.digest().toHex())
     }
 
     fun matches(expected: Fingerprint, observed: Fingerprint): Boolean =
