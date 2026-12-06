@@ -542,6 +542,23 @@ class EncryptedMemoryArchive:
             return False
         return True
 
+    @staticmethod
+    def _read_selected_file(path: Path) -> bytes:
+        """Read a selected file without following a last-moment symlink swap or unbounded growth."""
+        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            descriptor = os.open(path, flags)
+        except OSError as exc:
+            raise DigitalLifeError("Selected memory file could not be opened safely.") from exc
+        with os.fdopen(descriptor, "rb") as stream:
+            metadata = os.fstat(stream.fileno())
+            if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > _MAX_FILE_BYTES:
+                raise DigitalLifeError("Selected memory file is unsafe or exceeds the 32 MiB limit.")
+            data = stream.read(_MAX_FILE_BYTES + 1)
+            if len(data) > _MAX_FILE_BYTES or len(data) != metadata.st_size:
+                raise DigitalLifeError("Selected memory file changed or exceeded its size limit while being read.")
+            return data
+
     @classmethod
     def create(cls, selected_paths: Iterable[str | Path], output_path: str | Path,
                password: str) -> dict:
@@ -588,7 +605,7 @@ class EncryptedMemoryArchive:
             with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
                 manifest = {"version": _ARCHIVE_VERSION, "created_at": int(time.time()), "files": []}
                 for path, relative in files:
-                    data = path.read_bytes()
+                    data = cls._read_selected_file(path)
                     manifest["files"].append({"path": relative, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
                     archive.writestr(relative, data)
                 archive.writestr("SHRADDHA-MANIFEST.json", json.dumps(manifest, separators=(",", ":")))
