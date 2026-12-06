@@ -68,7 +68,7 @@ class AppTrainingActivity : Activity() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, NovaPreferences.getString(
                 this@AppTrainingActivity, NovaPreferences.Keys.LANGUAGE, "hi-IN"
             ))
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "उदाहरण: click Search, tap the Save button, बटन सेव दबाओ, type customer_name in Name, या वापस")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "उदाहरण: click on Search, long press on More options, type customer_name into the Name field, swipe left, scroll up, या वापस")
         }
         runCatching { startActivityForResult(speech, REQUEST_TRAINING_STEP_VOICE) }
             .onFailure { report("Voice input उपलब्ध नहीं है। आप fields manually भर सकते हैं।") }
