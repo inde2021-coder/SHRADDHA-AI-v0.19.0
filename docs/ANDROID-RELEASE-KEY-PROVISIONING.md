@@ -95,7 +95,7 @@ The workflow:
 
 **Publishing remains a deliberate human-controlled step:** download the Actions artifact and upload both `manifest.json` and the APK to the exact same HTTPS origin/path layout configured by `SHRADDHA_RELEASE_MANIFEST_URL`. The current downloader rejects redirects and cross-origin artifact URLs. The workflow does not publish to an unknown hosting provider or invent an upload API. Confirm the static host serves the manifest and APK directly with no redirect before distributing the app update.
 
-The first release cannot be enabled until the offline root public key and a matching release signing public key have been provisioned in a trusted app build. Do not place either private key in repository variables or source control. Never use the offline root private key as the routine CI signing key.
+The workflow validates the embedded root public key as DER RSA, validates the CI release private key, and rejects a release signing key ID equal to the root key ID. The first release cannot be enabled until the offline root public key and a matching release signing public key have been provisioned in a trusted app build. Do not place either private key in repository variables or source control. Never use the offline root private key as the routine CI signing key.
 
 ## 7. Emergency release-key revocation
 
