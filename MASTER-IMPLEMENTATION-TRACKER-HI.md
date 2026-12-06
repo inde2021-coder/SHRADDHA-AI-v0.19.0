@@ -605,3 +605,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Regression test source for bitmap limits, line count and sensitive digit redaction port किया; execute नहीं किया। Source commits: 2b9ffff26eb49faaaf58fde6d4a7e3a952efd6a5, 90bfa579efbd2d2b58d26daaafa37305c727e28a.
 
 - Android Operator में read-only `OCR से स्क्रीन पढ़ें` action जोड़ा। यह Accessibility screenshot API + local ML Kit Hindi/English OCR इस्तेमाल करता है, sensitive labels/adjacent values और private digit strings redacted रखता है, output केवल UI पर bounded रूप में दिखाता है; OCR coordinates को click/type action में नहीं बदलता और text upload/persist नहीं करता। Source commit: 2d7b7006718dbb17bfd1adbf12ecd576451b2cec.
+
+- OCR fallback request पर 15-second timeout जोड़ा ताकि blocked/slow screenshot provider Operator worker thread को अनिश्चित समय तक न रोके। Source commit: 365d2b99b3b1fbfa567dcdd799c867a59c30b627.
