@@ -768,6 +768,8 @@ def safe_relative_path(root: str, relative: str):
     raw = Path(raw_text)
     if raw.is_absolute() or bool(raw.drive) or any(part == ".." for part in raw.parts) or ".shraddha-backups" in raw.parts:
         raise ValueError("Only relative paths inside the approved file root are allowed")
+    if any(SENSITIVE_FILE_PATH.search(part) for part in raw.parts if part not in {"", "."}):
+        raise ValueError("Credential and sensitive-named paths are blocked from the remote workspace")
     candidate = base
     for part in raw.parts:
         if part in {"", "."}:
@@ -786,6 +788,8 @@ def create_safe_folder(root: str, relative: str) -> dict:
     base, candidate = safe_relative_path(root, relative)
     if candidate == base:
         raise ValueError("A named child folder is required")
+    if SENSITIVE_FILE_PATH.search(candidate.name):
+        raise ValueError("Sensitive-named folders cannot be created remotely")
     if not candidate.parent.exists() or not candidate.parent.is_dir():
         raise ValueError("Parent folder must already exist inside the approved root")
     if candidate.exists():
@@ -800,6 +804,8 @@ def manage_safe_file(root: str, operation: str, relative: str, destination: str 
     base, source = safe_relative_path(root, relative)
     if source == base or not source.exists() or source.is_symlink():
         raise ValueError("A real child file or folder inside the approved root is required")
+    if SENSITIVE_FILE_PATH.search(source.name):
+        raise ValueError("Sensitive-named files and folders cannot be managed remotely")
     if operation == "delete":
         if source.is_dir():
             source.rmdir()  # only empty folders; never recursively delete user data
@@ -811,6 +817,8 @@ def manage_safe_file(root: str, operation: str, relative: str, destination: str 
     if operation not in {"rename", "move", "copy"}:
         raise ValueError("Unsupported file operation")
     _, target = safe_relative_path(root, destination)
+    if SENSITIVE_FILE_PATH.search(target.name):
+        raise ValueError("Sensitive-named destinations are blocked")
     if target == base or target == source:
         raise ValueError("A different destination inside the approved root is required")
     if not target.parent.exists() or not target.parent.is_dir():
@@ -851,7 +859,7 @@ def list_safe_files(root: str, relative: str = "") -> list[dict]:
         raise ValueError("Folder does not exist")
     results = []
     for item in sorted(folder.iterdir(), key=lambda p: p.name.casefold())[:100]:
-        if item.is_symlink() or item.name == ".shraddha-backups":
+        if item.is_symlink() or item.name == ".shraddha-backups" or SENSITIVE_FILE_PATH.search(item.name):
             continue
         results.append({"name": item.name[:180], "type": "folder" if item.is_dir() else "file",
                         "size": item.stat().st_size if item.is_file() else 0})
@@ -866,7 +874,8 @@ def read_safe_text_file(root: str, relative: str) -> str:
         raise ValueError("File type is not allowed for text preview")
     if candidate.stat().st_size > 256_000:
         raise ValueError("File exceeds 256 KB preview limit")
-    return candidate.read_text(encoding="utf-8", errors="replace")[:256_000]
+    raw = candidate.read_text(encoding="utf-8", errors="replace")
+    return redact_ocr_text(raw)[:256_000]
 
 
 def write_safe_text_file(root: str, relative: str, content: str, overwrite: bool = False) -> dict:
@@ -883,6 +892,8 @@ def write_safe_text_file(root: str, relative: str, content: str, overwrite: bool
     allowed = {".txt", ".md", ".csv", ".json", ".log", ".py", ".js", ".kt", ".html", ".css", ".xml", ".yaml", ".yml"}
     if candidate == base or candidate.suffix.lower() not in allowed:
         raise ValueError("Only named text/code files with an approved extension can be written")
+    if SENSITIVE_FILE_PATH.search(candidate.name) or SENSITIVE_INPUT.search(content):
+        raise ValueError("Sensitive-named files or credential-like content cannot be written remotely")
     if not candidate.parent.exists() or not candidate.parent.is_dir():
         raise ValueError("Parent folder must already exist inside the approved root")
     if candidate.exists() and not overwrite:
@@ -987,7 +998,8 @@ def search_safe_text_files(root: str, relative: str, query: str, limit: int = 20
             dirs[:] = []
         for name in sorted(files, key=str.casefold):
             path = current_path / name
-            if name.startswith(".") or path.is_symlink() or path.suffix.lower() not in allowed:
+            if (name.startswith(".") or path.is_symlink() or
+                    SENSITIVE_FILE_PATH.search(name) or path.suffix.lower() not in allowed):
                 continue
             visited += 1
             if visited > 2000:
@@ -997,7 +1009,7 @@ def search_safe_text_files(root: str, relative: str, query: str, limit: int = 20
                 if size > 256_000 or total_bytes + size > 4_000_000:
                     continue
                 total_bytes += size
-                content = path.read_text(encoding="utf-8", errors="replace")
+                content = redact_ocr_text(path.read_text(encoding="utf-8", errors="replace"))
                 index = content.casefold().find(needle)
                 if index >= 0:
                     start, end = max(0, index - 100), min(len(content), index + len(needle) + 180)
