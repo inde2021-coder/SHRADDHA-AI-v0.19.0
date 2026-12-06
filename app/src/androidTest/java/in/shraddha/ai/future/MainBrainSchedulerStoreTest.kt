@@ -18,12 +18,14 @@ class MainBrainSchedulerStoreTest {
             SharedTaskScheduler.Snapshot(
                 task = SharedTaskScheduler.Task(id, "Pending durable task", payload = "typed-payload"),
                 state = SharedTaskScheduler.State.PENDING,
-                submittedOrder = 1L
+                submittedOrder = 1L,
+                executionAttempts = 2
             ),
             SharedTaskScheduler.Snapshot(
                 task = SharedTaskScheduler.Task("${id}_running", "Interrupted task"),
                 state = SharedTaskScheduler.State.RUNNING,
-                submittedOrder = 2L
+                submittedOrder = 2L,
+                executionAttempts = 1
             )
         )
         val firstStore = MainBrainSchedulerStore(context)
@@ -33,7 +35,9 @@ class MainBrainSchedulerStoreTest {
         assertEquals(2, restored.size)
         assertEquals(SharedTaskScheduler.State.PENDING, restored[0].state)
         assertEquals("typed-payload", restored[0].task.payload)
+        assertEquals(2, restored[0].executionAttempts)
         assertEquals(SharedTaskScheduler.State.FAILED, restored[1].state)
+        assertEquals(1, restored[1].executionAttempts)
         assertTrue(restored[1].error.orEmpty().contains("not replayed"))
     }
 }
