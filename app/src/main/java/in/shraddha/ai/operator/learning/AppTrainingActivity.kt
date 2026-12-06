@@ -7,6 +7,8 @@ import android.os.Bundle
 import android.graphics.Color
 import android.view.Gravity
 import android.widget.*
+import org.json.JSONArray
+import org.json.JSONObject
 import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
 import `in`.shraddha.ai.operator.OperatorEvent
 import `in`.shraddha.ai.operator.OperatorTaskState
@@ -63,6 +65,89 @@ class AppTrainingActivity : Activity() {
         intent.getStringExtra("training_app_name")?.trim()?.takeIf { it.isNotBlank() }?.let { appLabel.setText(it) }
         intent.getStringExtra("training_workflow_name")?.trim()?.takeIf { it.isNotBlank() }?.let { workflow.setText(it) }
         val outer = ScrollView(this); outer.addView(root); setContentView(outer)
+        restoreTrainingDraft(savedInstanceState)
+    }
+
+    /**
+     * Android may recreate this Activity while the user is training an app. Keep the
+     * reviewed-but-unsaved recipe and remaining voice drafts in saved instance state;
+     * these fields contain labels and variable names, never runtime values or secrets.
+     */
+    private fun restoreTrainingDraft(state: Bundle?) {
+        if (state == null) return
+        runCatching {
+            currentPackage = state.getString(STATE_PACKAGE).orEmpty().take(255)
+            appLabel.setText(state.getString(STATE_APP_LABEL).orEmpty().take(160))
+            workflow.setText(state.getString(STATE_WORKFLOW).orEmpty().take(120))
+            target.setText(state.getString(STATE_TARGET).orEmpty().take(200))
+            inputKey.setText(state.getString(STATE_INPUT_KEY).orEmpty().take(100))
+            expected.setText(state.getString(STATE_EXPECTED).orEmpty().take(500))
+            role.setSelection(state.getInt(STATE_ROLE, 0).coerceIn(0, role.count - 1))
+            action.setSelection(state.getInt(STATE_ACTION, 0).coerceIn(0, action.count - 1))
+            scrollDirection.setSelection(state.getInt(STATE_SCROLL_DIRECTION, 0).coerceIn(0, scrollDirection.count - 1))
+            swipeDirection.setSelection(state.getInt(STATE_SWIPE_DIRECTION, 0).coerceIn(0, swipeDirection.count - 1))
+            val steps = JSONArray(state.getString(STATE_PENDING_STEPS).orEmpty())
+            require(steps.length() <= 100) { "Training draft contains too many steps." }
+            repeat(steps.length()) { index ->
+                val item = steps.getJSONObject(index)
+                pending += LearnedStep.fromJson(item)
+            }
+            val drafts = JSONArray(state.getString(STATE_VOICE_DRAFTS).orEmpty())
+            require(drafts.length() <= 8) { "Voice draft contains too many steps." }
+            voiceDrafts = (0 until drafts.length()).map { index ->
+                val item = drafts.getJSONObject(index)
+                TrainingStepDraft(
+                    action = item.optString("action"),
+                    targetLabel = item.optString("targetLabel"),
+                    inputKey = item.optString("inputKey"),
+                    targetRole = item.optString("targetRole", "button"),
+                    scrollDirection = item.optString("scrollDirection", "DOWN"),
+                    swipeDirection = item.optString("swipeDirection", "UP"),
+                    expectedText = item.optString("expectedText")
+                )
+            }
+            voiceDraftIndex = state.getInt(STATE_VOICE_DRAFT_INDEX, 0)
+                .coerceIn(0, voiceDrafts.size)
+            if (voiceDraftIndex < voiceDrafts.size) populateVoiceDraft(voiceDrafts[voiceDraftIndex])
+            if (pending.isNotEmpty() || voiceDrafts.isNotEmpty()) {
+                report("Training draft restore हुआ • ${pending.size} reviewed step(s) • ${(voiceDrafts.size - voiceDraftIndex).coerceAtLeast(0)} voice draft(s) बाकी। पहले वर्तमान ऐप/स्क्रीन से फिर verify करें; कोई action execute नहीं हुआ।")
+            }
+        }.onFailure {
+            pending.clear()
+            voiceDrafts = emptyList()
+            voiceDraftIndex = 0
+            report("पुराना training draft सुरक्षित रूप से restore नहीं हुआ। कोई action execute नहीं हुआ; कृपया दोबारा review करें।")
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_PACKAGE, currentPackage.take(255))
+        outState.putString(STATE_APP_LABEL, appLabel.text.toString().take(160))
+        outState.putString(STATE_WORKFLOW, workflow.text.toString().take(120))
+        outState.putString(STATE_TARGET, target.text.toString().take(200))
+        outState.putString(STATE_INPUT_KEY, inputKey.text.toString().take(100))
+        outState.putString(STATE_EXPECTED, expected.text.toString().take(500))
+        outState.putInt(STATE_ROLE, role.selectedItemPosition)
+        outState.putInt(STATE_ACTION, action.selectedItemPosition)
+        outState.putInt(STATE_SCROLL_DIRECTION, scrollDirection.selectedItemPosition)
+        outState.putInt(STATE_SWIPE_DIRECTION, swipeDirection.selectedItemPosition)
+        outState.putString(STATE_PENDING_STEPS, JSONArray().apply {
+            pending.take(100).forEach { put(it.toJson()) }
+        }.toString())
+        outState.putString(STATE_VOICE_DRAFTS, JSONArray().apply {
+            voiceDrafts.take(8).forEach { draft ->
+                put(JSONObject()
+                    .put("action", draft.action)
+                    .put("targetLabel", draft.targetLabel.take(100))
+                    .put("inputKey", draft.inputKey.take(100))
+                    .put("targetRole", draft.targetRole.take(80))
+                    .put("scrollDirection", draft.scrollDirection)
+                    .put("swipeDirection", draft.swipeDirection)
+                    .put("expectedText", draft.expectedText.take(100)))
+            }
+        }.toString())
+        outState.putInt(STATE_VOICE_DRAFT_INDEX, voiceDraftIndex.coerceIn(0, 8))
+        super.onSaveInstanceState(outState)
     }
 
     private fun startVoiceStepInput() {
@@ -225,5 +310,18 @@ class AppTrainingActivity : Activity() {
 
     companion object {
         private const val REQUEST_TRAINING_STEP_VOICE = 7421
+        private const val STATE_PACKAGE = "training_package"
+        private const val STATE_APP_LABEL = "training_app_label"
+        private const val STATE_WORKFLOW = "training_workflow"
+        private const val STATE_TARGET = "training_target"
+        private const val STATE_INPUT_KEY = "training_input_key"
+        private const val STATE_EXPECTED = "training_expected"
+        private const val STATE_ROLE = "training_role"
+        private const val STATE_ACTION = "training_action"
+        private const val STATE_SCROLL_DIRECTION = "training_scroll_direction"
+        private const val STATE_SWIPE_DIRECTION = "training_swipe_direction"
+        private const val STATE_PENDING_STEPS = "training_pending_steps"
+        private const val STATE_VOICE_DRAFTS = "training_voice_drafts"
+        private const val STATE_VOICE_DRAFT_INDEX = "training_voice_draft_index"
     }
 }
