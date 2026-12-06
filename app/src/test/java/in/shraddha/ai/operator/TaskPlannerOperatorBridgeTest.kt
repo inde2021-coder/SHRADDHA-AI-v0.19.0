@@ -427,7 +427,8 @@ class TaskPlannerOperatorBridgeTest {
                     else -> null
                 }
             },
-            awaitForegroundPackage = { requested ->
+            awaitForegroundPackage = { requested, timeoutMillis ->
+                assertEquals(10_000L, timeoutMillis)
                 foreground = requested
                 true
             }
