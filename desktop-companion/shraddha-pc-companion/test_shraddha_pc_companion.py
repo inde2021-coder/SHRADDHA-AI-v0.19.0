@@ -978,9 +978,6 @@ class PcWorkspaceRecursiveSearchPrivacyTests(unittest.TestCase):
             self.assertEqual([item["path"] for item in matches], ["public.txt"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class PcActionJournalTests(unittest.TestCase):
     def test_action_id_claim_survives_process_restart_and_completed_action_cannot_replay(self):
@@ -1411,3 +1408,7 @@ class WindowsPointerGesturePolicyTests(unittest.TestCase):
         for kind in ("double_click", "right_click"):
             with patch("shraddha_pc_companion.platform.system", return_value="Linux"):
                 self.assertFalse(validate_action({"kind": kind, "x": 0.5, "y": 0.5}))
+
+
+if __name__ == "__main__":
+    unittest.main()
