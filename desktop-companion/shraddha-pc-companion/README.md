@@ -87,7 +87,7 @@ A claimed ID remains non-replayable after a companion restart, including when th
 - Text paste default में disabled है; enabled होने पर हर paste की पुष्टि जरूरी है।
 - Approved-root file/folder listing, reading, searching, writing, folder create/open and file rename/move/copy/delete are supported only after `--file-root` is set; every operation asks the Windows user for local confirmation.
 - Password, login, banking, OTP, PIN और payment जैसे window titles में text paste block किया जाता है। यह heuristic है, perfect detector नहीं।
-- App launching, arbitrary shell commands, file access, remote webcam and PC screen streaming इस first bridge में enabled नहीं हैं।
+- App launching केवल allowlisted apps तक सीमित है; arbitrary shell/PowerShell commands कभी execute नहीं होते। Approved-root file/folder actions enabled हैं। PC screen streaming optional है और हर session पर local confirmation माँगती है; remote webcam control इस bridge में enabled नहीं है।
 - Windows UAC secure desktop, lock screen, protected apps और elevated windows को control करने का दावा नहीं है।
 - Companion बंद करने के लिए Ctrl+C करें; Android से device unpair करने पर access revoke करें।
 
