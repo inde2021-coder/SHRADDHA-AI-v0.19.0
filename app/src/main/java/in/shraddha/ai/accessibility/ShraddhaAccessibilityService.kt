@@ -24,9 +24,38 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         active = this
     }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) { /* Screen content is not uploaded or logged. */ }
+    @Volatile private var pendingSensitiveEntry: PendingSensitiveEntry? = null
+
+    private data class PendingSensitiveEntry(
+        val packageName: String,
+        val targetLabel: String,
+        val secret: CharArray,
+        val expiresAt: Long
+    )
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // Only an explicitly armed, short-lived, one-time secret can be entered.
+        // No event text is read, copied, logged, or sent anywhere.
+        val pending = pendingSensitiveEntry ?: return
+        if (System.currentTimeMillis() > pending.expiresAt) {
+            clearPendingSensitiveEntry()
+            return
+        }
+        val packageName = event?.packageName?.toString().orEmpty()
+        if (packageName != pending.packageName) return
+        val rootPackage = rootInActiveWindow?.packageName?.toString().orEmpty()
+        if (rootPackage != pending.packageName) return
+        val completed = fillSensitiveFieldOnce(pending.targetLabel, pending.secret, pending.packageName)
+        if (completed) clearPendingSensitiveEntry()
+    }
+
+    private fun clearPendingSensitiveEntry() {
+        val pending = pendingSensitiveEntry
+        pendingSensitiveEntry = null
+        pending?.secret?.fill(0.toChar())
+    }
     override fun onInterrupt() { }
-    override fun onDestroy() { if (active === this) active = null; super.onDestroy() }
+    override fun onDestroy() { clearPendingSensitiveEntry(); if (active === this) active = null; super.onDestroy() }
 
     private fun isSensitiveNode(node: AccessibilityNodeInfo): Boolean {
         if (node.isPassword) return true
@@ -507,11 +536,22 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         suspend fun captureOcrText(): String? =
             captureOcrTargets()?.filterNot { it.sensitive }?.joinToString("\n") { it.text }
                 fun fillFocusedField(text: String): Boolean = active?.setFocusedText(text) ?: false
-        fun fillSensitiveFieldOnce(target: String, secret: CharArray, expectedPackage: String): Boolean =
-            active?.fillSensitiveFieldOnce(target, secret, expectedPackage) ?: run {
+        fun armSensitiveFieldOnce(target: String, secret: CharArray, expectedPackage: String): Boolean {
+            val service = active
+            val wanted = target.trim()
+            if (service == null || wanted.isBlank() || wanted.length > 128 ||
+                expectedPackage.isBlank() || secret.isEmpty() || secret.size > 512) {
                 secret.fill(0.toChar())
-                false
+                return false
             }
+            service.clearPendingSensitiveEntry()
+            service.pendingSensitiveEntry = PendingSensitiveEntry(
+                expectedPackage, wanted, secret.copyOf(), System.currentTimeMillis() + 120_000L
+            )
+            secret.fill(0.toChar())
+            return true
+        }
+
         fun openApp(name: String): Boolean = active?.openInstalledApp(name) ?: false
         fun isRequestedAppForeground(name: String): Boolean = active?.isRequestedAppForeground(name) ?: false
         fun goHome(): Boolean = active?.performGlobalAction(GLOBAL_ACTION_HOME) ?: false
