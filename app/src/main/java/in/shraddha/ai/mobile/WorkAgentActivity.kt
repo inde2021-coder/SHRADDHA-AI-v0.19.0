@@ -651,8 +651,8 @@ class WorkAgentActivity : AppCompatActivity() {
             .setItems(labels) { _, index ->
                 val item = items[index]
                 val failure = item.error?.takeIf { it.isNotBlank() }
-                    ?.let { "\\nकारण: ${it.take(220)}" }.orEmpty()
-                val details = "काम: ${item.task.title.take(160)}\\nस्थिति: ${item.state}\\nAttempts: ${item.executionAttempts}\\nID: ${item.task.id}$failure"
+                    ?.let { "\nकारण: ${it.take(220)}" }.orEmpty()
+                val details = "काम: ${item.task.title.take(160)}\nस्थिति: ${item.state}\nAttempts: ${item.executionAttempts}\nID: ${item.task.id}$failure"
                 val builder = android.app.AlertDialog.Builder(this)
                     .setTitle("Task Details")
                     .setMessage(details)
