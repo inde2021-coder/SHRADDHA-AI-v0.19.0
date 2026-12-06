@@ -1,5 +1,7 @@
 package com.Lia.assistant.ui.screens.plugins
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +40,54 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+
+private data class OfficialLibrary(
+    val name: String,
+    val category: String,
+    val platforms: String,
+    val purpose: String,
+    val installNote: String,
+    val officialUrl: String
+)
+
+private val officialLibraries = listOf(
+    OfficialLibrary("Google ML Kit Text Recognition", "OCR / screen text", "Android",
+        "On-device text recognition for reading documents, screenshots and visible text.",
+        "Add the official Android Gradle dependency; some language packs may download separately.",
+        "https://developers.google.com/ml-kit/vision/text-recognition/v2/android"),
+    OfficialLibrary("OpenCV", "Computer vision", "Android / Windows / Linux",
+        "Image processing, camera frames, object and visual matching foundations.",
+        "Use the official Android SDK or platform package; native binaries must match the target ABI.",
+        "https://opencv.org/releases/"),
+    OfficialLibrary("Vosk", "Offline speech recognition", "Android / Desktop",
+        "Offline speech-to-text; Hindi and multilingual model availability depends on model choice.",
+        "Install the platform integration and separately select a compatible speech model.",
+        "https://alphacephei.com/vosk/models"),
+    OfficialLibrary("llama.cpp", "Local AI model runtime", "Android / Windows / Linux / macOS",
+        "Run compatible quantized language models locally; model files are separate and can be large.",
+        "Choose a build for the exact CPU/GPU/ABI and download a compatible model only when requested.",
+        "https://github.com/ggml-org/llama.cpp/releases"),
+    OfficialLibrary("whisper.cpp", "Speech-to-text", "Android / Windows / Linux / macOS",
+        "Local speech transcription using Whisper-compatible model files.",
+        "Native build and model weights are separate; check memory and device compatibility first.",
+        "https://github.com/ggml-org/whisper.cpp/releases"),
+    OfficialLibrary("Tesseract OCR", "Desktop OCR", "Windows / Linux / macOS",
+        "Read text from images and desktop screenshots; language data is installed separately.",
+        "Install from the official release/source page and add required language data.",
+        "https://github.com/tesseract-ocr/tesseract/releases"),
+    OfficialLibrary("PyAutoGUI", "Desktop UI control", "Windows / Linux / macOS",
+        "Mouse, keyboard, screenshot and desktop input automation for the PC companion.",
+        "Python package; install inside the companion's managed environment, not system Python.",
+        "https://pypi.org/project/PyAutoGUI/"),
+    OfficialLibrary("pywinauto", "Windows app control", "Windows",
+        "Windows UI Automation controls, window targeting and accessible control inspection.",
+        "Python package; Windows-only capabilities depend on the target app's UI Automation support.",
+        "https://pypi.org/project/pywinauto/"),
+    OfficialLibrary("Playwright", "Browser automation", "Windows / Linux / macOS",
+        "Browser automation and verification for Chromium, Firefox and WebKit.",
+        "Install through the official Node.js package instructions and download matching browser binaries.",
+        "https://playwright.dev/docs/intro")
+)
 
 @Composable
 fun PluginManagerScreen(navController: NavController) {
@@ -91,11 +141,34 @@ fun PluginManagerScreen(navController: NavController) {
         Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        NovaTopBar(title = "PLUGIN VAULT", navigationIcon = {
+        NovaTopBar(title = "LIBRARY & PLUGIN CENTER", navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
             }
         })
+        NovaGlassCard {
+            Text("OFFICIAL LIBRARY DOWNLOADS", color = colors.accent)
+            Text("जरूरत के अनुसार trusted libraries के official download / install pages खोलें। SHRADDHA AI कोई library अपने-आप download या execute नहीं करेगी। Android runtime code को signed app release / approved modular delivery से ही जोड़ें; arbitrary APK, JAR, DEX, scripts या native binaries execute नहीं होंगे.", color = colors.textSecondary)
+            Text("${officialLibraries.size} curated official sources • Android और Desktop", color = colors.textSecondary)
+        }
+        officialLibraries.forEach { library ->
+            NovaGlassCard {
+                Text(library.name, color = colors.textPrimary)
+                Text("${library.category} • ${library.platforms}", color = colors.accent)
+                Text(library.purpose, color = colors.textSecondary)
+                Text("Install: ${library.installNote}", color = colors.textSecondary)
+                NovaButton(
+                    text = "OPEN OFFICIAL DOWNLOAD / INSTALL PAGE",
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(library.officialUrl)))
+                        }.onFailure { status = "Official page नहीं खुला: ${it.message}" }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    type = NovaButtonType.SECONDARY
+                )
+            }
+        }
         NovaGlassCard {
             Text("SIGNED DECLARATIVE PLUGINS", color = colors.accent)
             Text("Only Ed25519-trusted manifests and four built-in actions are supported: encrypted local note, Android notification, clipboard copy and safe HTTPS browser hand-off. Scripts, shell commands, remote URLs, DEX/JAR and arbitrary permissions are never executed.", color = colors.textSecondary)
