@@ -84,10 +84,12 @@ class UniversalServiceCommandProtocolTest {
                 matched = true
             ))
         )
-        assertTrue(response.mayReportSuccess())
+        assertTrue(response.mayReportSuccess(nowEpochMs = 1000L))
         assertFalse(response.copy(evidence = listOf(
             response.evidence.single().copy(observedAtEpochMs = 0)
-        )).mayReportSuccess())
+        )).mayReportSuccess(nowEpochMs = 1000L))
+        assertFalse(response.mayReportSuccess(nowEpochMs = 121001L))
+        assertFalse(response.mayReportSuccess(nowEpochMs = 999L))
         assertFalse(response.copy(evidence = listOf(
             response.evidence.single().copy(source = "s".repeat(81))
         )).mayReportSuccess())
@@ -108,9 +110,9 @@ class UniversalServiceCommandProtocolTest {
                 packageOrOrigin = "com.whatsapp", postcondition = "outgoing message visible", matched = true
             ))
         )
-        assertTrue(verified.mayReportSuccess())
-        assertFalse(verified.copy(evidence = emptyList()).mayReportSuccess())
-        assertFalse(verified.copy(evidence = listOf(verified.evidence.single().copy(matched = false))).mayReportSuccess())
+        assertTrue(verified.mayReportSuccess(nowEpochMs = 1000L))
+        assertFalse(verified.copy(evidence = emptyList()).mayReportSuccess(nowEpochMs = 1000L))
+        assertFalse(verified.copy(evidence = listOf(verified.evidence.single().copy(matched = false))).mayReportSuccess(nowEpochMs = 1000L))
     }
 
     @Test fun idempotencyBlocksRetriesAfterUncertainExternalSideEffects() {
