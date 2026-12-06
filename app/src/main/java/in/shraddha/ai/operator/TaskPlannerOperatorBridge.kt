@@ -101,6 +101,9 @@ class TaskPlannerOperatorBridge(
                 "Send requires the exact typed message as its independent postcondition"
             }
         }
+        if (step.action == OperatorActionType.LONG_CLICK) {
+            require(step.value.isBlank()) { "LONG_CLICK does not accept a typed value" }
+        }
         when (step.action) {
             OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT, OperatorActionType.LONG_CLICK ->
                 require(step.target.isNotBlank()) { "Action requires an explicit target" }
