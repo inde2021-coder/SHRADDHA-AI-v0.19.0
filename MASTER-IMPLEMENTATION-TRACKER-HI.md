@@ -648,3 +648,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Task details dialog के status/error/ID text में escaped literal `\\n` की जगह वास्तविक readable line breaks ठीक किए। Source commit: fdca6862005de957797293ac01a67d4eabf80655.
 
 - App Training Lab अब Activity recreation/process recreation के saved-state restore पर reviewed pending steps, remaining Hindi/English voice drafts, current draft index और form selections वापस लाता है। Restore के समय action types, labels, variable-key lengths और scroll/swipe directions validate होते हैं; कोई workflow execute/auto-save नहीं होता। Source commits: 749c44b6a05558c248c70f2d8dfb0e8c9e5c6a1a, 857b38aad77f7ab0dd406cf0c9daf78246d617d9.
+
+- Signed Android release download अब MainActivity teardown पर interrupt होता है और destroyed Activity के TextView/Toast callbacks guard किए गए हैं। नया download शुरू होने पर पिछला worker cancel request पाता है; stale worker नए worker reference को clear नहीं कर सकता। Source commit: 70e70250ecf2b4f261f639941e2e9d361371623f.
