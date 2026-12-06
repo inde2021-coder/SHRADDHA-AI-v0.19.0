@@ -690,3 +690,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Main Brain के NoReadyWorkflow/Failed terminal outcomes पर active OperatorEngine भी clear होता है, जिससे failure के बाद अगला task block नहीं रहता। Source: e34136bb36e1aefef822eb1f89464ccd7b198b72. Tests/build नहीं चलाए।
 
 - Windows startup health अब interrupted PC actions की संख्या और manual-review warning दिखाता है; journal integrity सही रहने पर नए unrelated tasks blocked नहीं होते और पुराने actions replay नहीं होते। Source: ee40e345c55ed28f4437b630538075e47e6739ac; test: 8c01a588a2c28651f4d801badae0ce0a03fad406. Validation नहीं चलाई।
+
+- Interrupted workflow resume में exception आने पर recovery engine release और safe failure status दिखता है; Activity को stuck/busy नहीं छोड़ता। Source: 5ac7a93a42255c78bd15167bea17a579b1cc9911. Validation pending.
