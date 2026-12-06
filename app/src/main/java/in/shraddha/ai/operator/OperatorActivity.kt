@@ -942,11 +942,11 @@ Rules:
                 .setView(container)
                 .setNegativeButton("रद्द", null)
                 .setPositiveButton("शुरू से चलाएँ") { _, _ ->
-                    val map = vars.text.toString().split(",").mapNotNull { part -> val pair = part.trim().split("=", limit = 2); if (pair.size == 2) pair[0].trim() to pair[1].trim() else null }.toMap()
+                    val map = `in`.shraddha.ai.operator.learning.WorkflowVariableBinder.bind(vars.text.toString(), steps)
                     runLearned(profile, name, map, resume = false)
                 }
                 .setNeutralButton("Checkpoint से Resume") { _, _ ->
-                    val map = vars.text.toString().split(",").mapNotNull { part -> val pair = part.trim().split("=", limit = 2); if (pair.size == 2) pair[0].trim() to pair[1].trim() else null }.toMap()
+                    val map = `in`.shraddha.ai.operator.learning.WorkflowVariableBinder.bind(vars.text.toString(), steps)
                     runLearned(profile, name, map, resume = true)
                 }.create()
             dialog.setOnShowListener {
