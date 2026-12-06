@@ -76,18 +76,18 @@ object NaturalLanguageWorkflowRouter {
             val escaped = Regex.escape(key)
             val aliasPattern = Regex.escape(alias)
             val patterns = listOf(
-                Regex("(?i)(?:^|\\\\s)$escaped\\\\s*(?:=|:|is|to)\\\\s*(.+?)(?:\\\\s+(?:and|then|फिर)\\\\s+|$)"),
-                Regex("(?i)(?:^|\\\\s)$aliasPattern\\\\s+(?:is|as|=|:)\\\\s*(.+?)(?:\\\\s+(?:and|then|फिर)\\\\s+|$)")
+                Regex("(?i)(?:^|\\s)$escaped\\s*(?:=|:|is|to)\\s*(.+?)(?:\\s+(?:and|then|फिर)\\s+|$)"),
+                Regex("(?i)(?:^|\\s)$aliasPattern\\s+(?:is|as|=|:)\\s*(.+?)(?:\\s+(?:and|then|फिर)\\s+|$)")
             )
             var value = patterns.firstNotNullOfOrNull { pattern ->
                 pattern.find(command)?.groupValues?.getOrNull(1)?.trim()
             }
             if (value.isNullOrBlank() && typed.count { it.inputTemplate.endsWith("_name", true) } == 1 &&
                 key.endsWith("_name", true)) {
-                value = Regex("(?i)\\\\b(?:named|name is|नाम)\\\\s+(.+)$")
+                value = Regex("(?i)\\b(?:named|name is|नाम)\\s+(.+)$")
                     .find(command)?.groupValues?.getOrNull(1)?.trim()
             }
-            value = value?.trim()?.trim('"', '\\'')
+            value = value?.trim()?.removeSurrounding("\"")?.removeSurrounding("'")
             if (value.isNullOrBlank() || value.length > 1_000 || value.any { it.isISOControl() }) continue
             val safety = OperatorSafetyPolicy.assess("TYPE", step.targetLabel, value, step.expectedText)
             if (safety.risk == OperatorSafetyPolicy.Risk.BLOCK) continue
