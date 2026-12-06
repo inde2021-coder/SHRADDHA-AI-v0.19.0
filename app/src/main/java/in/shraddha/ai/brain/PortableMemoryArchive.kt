@@ -2,7 +2,6 @@ package `in`.shraddha.ai.brain
 
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
@@ -37,19 +36,23 @@ object PortableMemoryArchive {
         val salt = ByteArray(SALT_BYTES).apply { SecureRandom().nextBytes(this) }
         val iv = ByteArray(IV_BYTES).apply { SecureRandom().nextBytes(this) }
         val key = derive(passphrase, salt)
-        return try {
+        var encrypted: ByteArray? = null
+        try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
             cipher.updateAAD(MAGIC)
-            val encrypted = cipher.doFinal(json)
-            ByteArrayOutputStream().use { output ->
-                output.write(MAGIC)
-                output.write(salt)
-                output.write(iv)
-                output.write(encrypted)
-                output.toByteArray().also { require(it.size <= MAX_ARCHIVE_BYTES) { "Memory backup is too large." } }
-            }.also { encrypted.fill(0) }
+            encrypted = cipher.doFinal(json)
+            val archiveSize = MAGIC.size + salt.size + iv.size + encrypted.size
+            require(archiveSize <= MAX_ARCHIVE_BYTES) { "Memory backup is too large." }
+            ByteArray(archiveSize).also { archive ->
+                var offset = 0
+                MAGIC.copyInto(archive, offset); offset += MAGIC.size
+                salt.copyInto(archive, offset); offset += salt.size
+                iv.copyInto(archive, offset); offset += iv.size
+                encrypted.copyInto(archive, offset)
+            }
         } finally {
+            encrypted?.fill(0)
             key.fill(0)
             salt.fill(0)
             iv.fill(0)
