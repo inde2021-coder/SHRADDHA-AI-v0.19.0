@@ -367,8 +367,12 @@ class OperatorActivity : Activity() {
                                             alreadyCompleted -> {
                                                 clearActiveEngine(engine)
                                                 log.text = "Journal ने workflow के सभी चरण पूरे सत्यापित किए। कोई action दोबारा नहीं चलाया गया।\\n" + log.text.take(4500)
+                                            }
                                             result != null -> showMainBrainResult(brain, result)
-                                            else -> log.text = "Recovery resume नहीं हुआ। कोई नया action execute नहीं किया गया।\\n" + log.text.take(4500)
+                                            else -> {
+                                                clearActiveEngine(engine)
+                                                log.text = "Recovery resume नहीं हुआ। कोई नया action execute नहीं किया गया।\\n" + log.text.take(4500)
+                                            }
                                         }
                                     }
                                 }.start()
