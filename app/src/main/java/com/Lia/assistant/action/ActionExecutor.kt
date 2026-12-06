@@ -371,6 +371,16 @@ object ActionExecutor {
                         }
                         action.put("label", label)
                     }
+                    "ocr_drag" -> {
+                        val source = args.optString("source_label").trim()
+                        val target = args.optString("target_label").trim()
+                        if (source.isBlank() || target.isBlank() || source.length > 100 || target.length > 100 ||
+                            source.any { it.isISOControl() } || target.any { it.isISOControl() } ||
+                            source.equals(target, ignoreCase = true)) {
+                            return result.put("status", "error").put("message", "OCR drag source और target अलग-अलग, 1-100 safe characters के होने चाहिए।")
+                        }
+                        action.put("source_label", source).put("target_label", target)
+                    }
                     "web_search" -> {
                         val query = args.optString("query").trim()
                         if (query.length !in 2..160) return result.put("status", "error").put("message", "PC web search query 2-160 characters की होनी चाहिए।")
