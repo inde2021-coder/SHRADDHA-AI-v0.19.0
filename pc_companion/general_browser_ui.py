@@ -301,13 +301,21 @@ class GeneralBrowserWindow:
               const labelledBy = (el.getAttribute('aria-labelledby') || '').split(/\\s+/)
                 .filter(Boolean).map(id => document.getElementById(id))
                 .filter(Boolean).map(item => norm(item.innerText || item.textContent));
+              const describedBy = (el.getAttribute('aria-describedby') || '').split(/\\s+/)
+                .filter(Boolean).map(id => document.getElementById(id))
+                .filter(Boolean).map(item => norm(item.innerText || item.textContent));
+              const fieldset = el.closest('fieldset');
+              const legend = fieldset ? norm(fieldset.querySelector('legend')?.innerText) : '';
+              const parentContext = el.parentElement ? norm(el.parentElement.innerText || el.parentElement.textContent).slice(0, 180) : '';
               return {
                 tag: el.tagName.toLowerCase(),
                 type: (el.getAttribute('type') || 'text').toLowerCase(),
                 role: (el.getAttribute('role') || '').toLowerCase(),
                 ariaLabel: norm(el.getAttribute('aria-label')),
                 ariaLabelledBy: labelledBy,
+                describedBy,
                 labels,
+                context: legend || parentContext,
                 placeholder: norm(el.getAttribute('placeholder')),
                 title: norm(el.getAttribute('title')),
                 name: norm(el.getAttribute('name')),
@@ -329,11 +337,27 @@ class GeneralBrowserWindow:
                 continue
             names = [
                 metadata["ariaLabel"], *metadata["ariaLabelledBy"], *metadata["labels"],
-                metadata["placeholder"], metadata["title"], metadata["name"], metadata["id"]
+                *metadata.get("describedBy", []), metadata["placeholder"], metadata["title"],
+                metadata["name"], metadata["id"]
             ]
-            normalized_names = {" ".join(str(item).casefold().split()) for item in names if item}
+            normalized_names = [" ".join(str(item).casefold().split()) for item in names if item]
+            context = " ".join(str(metadata.get("context", "")).casefold().split())
+            # Prefer exact accessible names. If the page only exposes a longer
+            # descriptive label (e.g. "Enter your work email"), allow a unique
+            # whole-word match. Context may disambiguate only when it is unique;
+            # it never permits fuzzy/partial coordinate guessing.
             if wanted in normalized_names:
-                matches.append(candidate)
+                matches.append((2, candidate))
+            elif any(re.search(r"(?<![\\w])" + re.escape(wanted) + r"(?![\\w])", name) for name in normalized_names):
+                matches.append((1, candidate))
+            elif context and re.search(r"(?<![\\w])" + re.escape(wanted) + r"(?![\\w])", context):
+                matches.append((0, candidate))
+        exact_matches = [candidate for score, candidate in matches if score == 2]
+        if exact_matches:
+            matches = exact_matches
+        elif matches:
+            best_score = max(score for score, _candidate in matches)
+            matches = [candidate for score, candidate in matches if score == best_score]
         if len(matches) != 1:
             raise RuntimeError(
                 "The field label must resolve to exactly one visible editable control; "
