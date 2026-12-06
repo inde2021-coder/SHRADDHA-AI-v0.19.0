@@ -107,6 +107,17 @@ object BackgroundTaskQueue {
                     .getOrDefault(false)
             }
             .forEach { snapshot ->
+                if (!BackgroundCouncilRetryPolicy.mayRecover(snapshot.executionAttempts)) {
+                    if (snapshot.state == SharedTaskScheduler.State.PENDING) {
+                        runCatching {
+                            scheduler.failPending(
+                                snapshot.task.id,
+                                "Background council exhausted its durable retry budget; saved evidence remains available for review."
+                            )
+                        }
+                    }
+                    return@forEach
+                }
                 val eligible = when (snapshot.state) {
                     SharedTaskScheduler.State.PENDING -> true
                     SharedTaskScheduler.State.FAILED -> scheduler.requeueInterrupted(snapshot.task.id) { task ->
