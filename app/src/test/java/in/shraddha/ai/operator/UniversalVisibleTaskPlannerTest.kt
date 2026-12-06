@@ -40,6 +40,34 @@ class UniversalVisibleTaskPlannerTest {
         val json = """{"steps":[{"action":"CLICK_TEXT","target":"Delete"}]}"""
         assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(json, "delete this item", withDelete).error)
     }
+    @Test fun acceptsExplicitLongPressOnOneVisibleLongClickableTarget() {
+        val screen = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "more", "More options", "", "Button", Rect(0,100,100,140),
+            true, false, false, false, longClickable = true
+        ))
+        val plan = """{"steps":[{"action":"LONG_CLICK","target":"More options","expectedVisibleText":"Context menu"}]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "long press on More options", screen
+        )
+        assertNull(result.error)
+        assertEquals(OperatorActionType.LONG_CLICK, result.steps.single().action)
+    }
+
+    @Test fun acceptsAllFourExplicitSwipeDirections() {
+        val examples = listOf(
+            Triple("SWIPE_UP", "swipe up", "Top section"),
+            Triple("SWIPE_DOWN", "swipe down", "Bottom section"),
+            Triple("SWIPE_LEFT", "swipe left", "Next page"),
+            Triple("SWIPE_RIGHT", "swipe right", "Previous page")
+        )
+        examples.forEach { (action, command, expected) ->
+            val plan = """{"steps":[{"action":"$action","expectedVisibleText":"$expected"}]}"""
+            val result = UniversalVisibleTaskPlanner.parseAndValidate(plan, command, snapshot)
+            assertNull("$action: ${result.error}", result.error)
+            assertEquals(1, result.steps.size)
+        }
+    }
+
     @Test fun rejectsOversizedPlansAndUnsupportedActions() {
         assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate("x".repeat(20001), "do this", snapshot).error)
         val bad = """{"steps":[{"action":"DELETE","target":"file"}]}"""
