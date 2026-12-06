@@ -925,6 +925,39 @@ class PcCompanionPolicyTests(unittest.TestCase):
         self.assertFalse(validate_action({"kind": "code_assistant", "prompt": " "}, offline_model=object()))
 
 
+class PcWorkspacePrivacyTests(unittest.TestCase):
+    def test_sensitive_named_paths_are_blocked(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "Documents").mkdir()
+            with self.assertRaisesRegex(ValueError, "sensitive-named paths"):
+                safe_relative_path(str(root), "Documents/passwords.txt")
+            with self.assertRaisesRegex(ValueError, "sensitive-named paths"):
+                safe_relative_path(str(root), "Documents/bank/notes.txt")
+
+    def test_listing_hides_sensitive_names_and_read_redacts_sensitive_lines(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "ordinary.txt").write_text(
+                "Meeting notes\nPassword: sample-secret-value\nNext steps\n",
+                encoding="utf-8"
+            )
+            (root / "api_token.txt").write_text("token", encoding="utf-8")
+            items = list_safe_files(str(root))
+            self.assertEqual([item["name"] for item in items], ["ordinary.txt"])
+            content = read_safe_text_file(str(root), "ordinary.txt")
+            self.assertNotIn("sample-secret-value", content)
+            self.assertIn("संवेदनशील जानकारी छिपाई गई", content)
+
+    def test_remote_write_rejects_sensitive_paths_and_credential_content(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            with self.assertRaisesRegex(ValueError, "Sensitive-named"):
+                write_safe_text_file(str(root), "passwords.txt", "ordinary text")
+            with self.assertRaisesRegex(ValueError, "Sensitive-named"):
+                write_safe_text_file(str(root), "notes.txt", "API key: abc123")
+
+
 if __name__ == "__main__":
     unittest.main()
 
