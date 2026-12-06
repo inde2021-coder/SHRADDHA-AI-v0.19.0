@@ -174,6 +174,23 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         return foregroundPackage == expectedPackage
     }
 
+    /** Waits for the exact resolved package; timeout is strictly bounded to 10 seconds. */
+    private fun awaitPackageForeground(packageName: String, timeoutMillis: Long): Boolean {
+        if (!packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) return false
+        val timeout = timeoutMillis.coerceIn(1L, 10_000L)
+        val deadline = android.os.SystemClock.elapsedRealtime() + timeout
+        while (android.os.SystemClock.elapsedRealtime() < deadline) {
+            if (rootInActiveWindow?.packageName?.toString() == packageName) return true
+            try {
+                Thread.sleep(100L)
+            } catch (interrupted: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+        }
+        return rootInActiveWindow?.packageName?.toString() == packageName
+    }
+
     private fun performVisibleTextAction(
         label: String,
         action: Int,
@@ -468,6 +485,10 @@ class ShraddhaAccessibilityService : AccessibilityService() {
                 fun fillFocusedField(text: String): Boolean = active?.setFocusedText(text) ?: false
         fun openApp(name: String): Boolean = active?.openInstalledApp(name) ?: false
         fun isRequestedAppForeground(name: String): Boolean = active?.isRequestedAppForeground(name) ?: false
+        fun resolveLauncherAppPackage(name: String): String? =
+            active?.resolveInstalledAppPackage(name)
+        fun awaitPackageForeground(packageName: String, timeoutMillis: Long): Boolean =
+            active?.awaitPackageForeground(packageName, timeoutMillis) ?: false
         fun goHome(): Boolean = active?.performGlobalAction(GLOBAL_ACTION_HOME) ?: false
         /** Opens Android's system-owned power menu; the user chooses Power off or Restart. */
         fun showPowerDialog(): Boolean = active?.performGlobalAction(GLOBAL_ACTION_POWER_DIALOG) ?: false
