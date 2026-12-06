@@ -611,3 +611,10 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - `read screen` / `स्क्रीन पढ़ो` जैसे स्पष्ट Hindi/English voice/text commands अब सीधे local read-only OCR चलाते हैं; command को cloud planner या action executor तक नहीं भेजा जाता। Source commit: 35495958e850b3edf306043eb92ead83ca888a5d.
 
 - Android Permission Dashboard को Digital Life branch में भी जोड़ा; runtime permissions, Accessibility, overlay, system-write, DND, battery optimization और नए background-task notification permission/channel status एक जगह दिखते हैं। App permissions तथा Accessibility settings के OS-owned shortcuts उपलब्ध हैं। Source commit: e6d77e860e1340a78c43f2d2e9495beb5909bb26.
+
+## 2026-12-06 — Android learned workflow stop-before-start race fix
+
+- OperatorActivity destroy के ठीक बाद worker callback से runner attach होने पर `stop()` call हो सकती थी, लेकिन `AdaptiveWorkflowRunner.run()` का पुराना startup `stopped=false` करके उस stop को मिटा देता था। इससे Activity बंद होने के बाद भी workflow आगे बढ़ सकता था।
+- Single-use `WorkflowRunGate` जोड़ा: pre-start stop कायम रहता है, runner दोबारा शुरू नहीं हो सकता और start के बाद stop अगली सुरक्षित execution boundary पर दिखता है। Runner अब startup में stop flag reset नहीं करता।
+- `runLearned` event callback पर destroyed/finishing Activity UI update guard भी जोड़ा।
+- Source commits: 5cf6a983fba2d5ab183e2b7df30fcc782016f2be, cdce0dbfa3c00a0c63b91d9fe80921a644d62be5, 0c56cf1e98167fd272a41d3e1cae990ddca10076, a1b68514f6758893d23b43e1587441f02aa20f1c. Tests source added but not executed.
