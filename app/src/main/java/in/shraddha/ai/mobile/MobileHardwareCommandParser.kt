@@ -9,7 +9,7 @@ object MobileHardwareCommandParser {
 
     fun parse(raw: String): Command? {
         val text = raw.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
-        if (text.isEmpty() || text.length > 160 || text.any(Char::isISOControl)) return null
+        if (text.isEmpty() || text.length > 160 || text.any { it.isISOControl() }) return null
         val percentPatterns = listOf(
             Regex("^(?:set )?(?:phone )?volume (100|[0-9]{1,2})%?$"),
             Regex("^(?:फोन|मोबाइल) का वॉल्यूम (100|[0-9]{1,2})(?: प्रतिशत|%)?$"),
