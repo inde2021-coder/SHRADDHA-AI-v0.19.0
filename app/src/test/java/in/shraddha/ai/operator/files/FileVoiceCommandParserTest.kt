@@ -68,7 +68,7 @@ class FileVoiceCommandParserTest {
     @Test
     fun rejectsPathsAndMalformedCommands() {
         assertNull(FileVoiceCommandParser.parse(""))
-        assertNull(FileVoiceCommandParser.parse("delete invoice.pdf"))
+        assertNull(FileVoiceCommandParser.parse("delete ../invoice.pdf"))
         assertNull(FileVoiceCommandParser.parse("rename ../invoice.pdf to safe.pdf"))
         assertNull(FileVoiceCommandParser.parse("rename invoice.pdf to ../safe.pdf"))
         assertNull(FileVoiceCommandParser.parse("delete C:\\secret.txt"))
