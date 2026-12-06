@@ -1036,6 +1036,22 @@ class PcActionJournalTests(unittest.TestCase):
                 columns = {row[1] for row in db.execute("PRAGMA table_info(pc_actions)")}
             self.assertIn("evidence_sha256", columns)
 
+    def test_startup_health_reports_interrupted_actions_without_blocking_other_capabilities(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "pc-actions.sqlite3"
+            first = PcActionJournal(path)
+            self.assertTrue(first.claim("android-device-1", "action_1234567890", "click_text"))
+            restarted = PcActionJournal(path)
+            endpoint_path = Path(folder) / "endpoint.sqlite3"
+            with sqlite3.connect(endpoint_path) as db:
+                db.execute("CREATE TABLE browser_command_receipts (idempotency_key TEXT PRIMARY KEY)")
+            endpoint = SimpleNamespace(_client=SimpleNamespace(journal_path=str(endpoint_path)))
+            results = inspect_pc_startup_health(restarted, endpoint, "")
+            recovery = next(item for item in results if item["component"] == "pc-action-recovery")
+            self.assertFalse(recovery["healthy"])
+            self.assertIn("1 interrupted action", recovery["detail"])
+            self.assertTrue(next(item for item in results if item["component"] == "pc-action-journal")["healthy"])
+
     def test_reconciliation_requires_fresh_evidence(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "pc-actions.sqlite3"
