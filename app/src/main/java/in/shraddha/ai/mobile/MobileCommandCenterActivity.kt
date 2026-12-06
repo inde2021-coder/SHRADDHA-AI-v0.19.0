@@ -191,7 +191,7 @@ class MobileCommandCenterActivity : AppCompatActivity() {
         )
         android.app.AlertDialog.Builder(this)
             .setTitle("Android Permission Dashboard")
-            .setMessage(lines.joinToString("\\n"))
+            .setMessage(lines.joinToString("\n"))
             .setPositiveButton("App permissions") { _, _ ->
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
             }
