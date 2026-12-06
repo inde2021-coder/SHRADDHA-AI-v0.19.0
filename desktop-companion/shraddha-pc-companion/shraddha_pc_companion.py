@@ -553,7 +553,7 @@ def create_safe_folder(root: str, relative: str) -> dict:
 
 
 def manage_safe_file(root: str, operation: str, relative: str, destination: str = "") -> dict:
-    """Rename/move/delete one item inside the approved root without overwriting or recursive deletion."""
+    """Copy regular files or rename/move/delete one item inside the approved root without overwriting or recursive deletion."""
     import shutil
     base, source = safe_relative_path(root, relative)
     if source == base or not source.exists() or source.is_symlink():
@@ -581,16 +581,20 @@ def manage_safe_file(root: str, operation: str, relative: str, destination: str 
         if not source.is_file():
             raise ValueError("Copy currently supports regular files only; folder copy is disabled to avoid recursive data duplication")
         # Exclusive creation closes the check-then-write race: an existing destination is never overwritten.
+        created_destination = False
         try:
             with source.open("rb") as source_stream, target.open("xb") as target_stream:
+                created_destination = True
                 shutil.copyfileobj(source_stream, target_stream)
             shutil.copystat(source, target, follow_symlinks=False)
         except Exception:
-            try:
-                if target.is_file() and not target.is_symlink():
-                    target.unlink()
-            except OSError:
-                pass
+            # Never remove a pre-existing destination when exclusive creation fails.
+            if created_destination:
+                try:
+                    if target.is_file() and not target.is_symlink():
+                        target.unlink()
+                except OSError:
+                    pass
             raise
         return {"status": "copied", "path": source.relative_to(base).as_posix(),
                 "destination": target.relative_to(base).as_posix()}
