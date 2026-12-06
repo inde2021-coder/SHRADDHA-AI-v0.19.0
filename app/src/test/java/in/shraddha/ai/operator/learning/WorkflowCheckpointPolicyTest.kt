@@ -53,4 +53,41 @@ class WorkflowCheckpointPolicyTest {
     @Test fun rejectsInvalidTimestamp() {
         assertFalse(WorkflowCheckpointPolicy.isValid(checkpoint(updatedAt = 0L)))
     }
+
+    @Test fun interruptedRecoveryRequiresAWholeVisiblePhrase() {
+        assertEquals(
+            InterruptedStepRecovery.Decision.VERIFIED_COMPLETE,
+            InterruptedStepRecovery.assess(
+                "Payment complete", listOf("Order status: Payment complete."),
+                "before-1", "after-2", true
+            )
+        )
+        assertEquals(
+            InterruptedStepRecovery.Decision.AMBIGUOUS,
+            InterruptedStepRecovery.assess(
+                "OK", listOf("TOKEN"), "before-1", "after-2", true
+            )
+        )
+    }
+
+    @Test fun interruptedRecoveryRejectsUnchangedOrUntrustedEvidence() {
+        assertEquals(
+            InterruptedStepRecovery.Decision.AMBIGUOUS,
+            InterruptedStepRecovery.assess(
+                "Saved", listOf("Saved"), "same", "same", true
+            )
+        )
+        assertEquals(
+            InterruptedStepRecovery.Decision.AMBIGUOUS,
+            InterruptedStepRecovery.assess(
+                "Saved", listOf("Saved"), "before", "after", false
+            )
+        )
+        assertEquals(
+            InterruptedStepRecovery.Decision.AMBIGUOUS,
+            InterruptedStepRecovery.assess(
+                "Saved", listOf("x".repeat(2_001)), "before", "after", true
+            )
+        )
+    }
 }
