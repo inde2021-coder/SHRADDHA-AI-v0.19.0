@@ -508,3 +508,10 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - OperatorActivity अब active learned runner को Stop/Cancel और Activity teardown पर stop request भेजती है। Runner अपने encrypted checkpoint और in-flight verification policy के अनुसार सुरक्षित boundary पर रुकता है; uncertain external action replay नहीं होता।
 - Approval के बाद resumed workflow पर भी active runner reference update होता है।
 - Existing WorkflowStopPolicy और interrupted recovery regression test source पहले से मौजूद है; इस चरण में कोई test/build/CI नहीं चलाया गया।
+
+## 2026-12-06 — Android early-stop race recovery
+
+- Main Brain द्वारा AdaptiveWorkflowRunner publish होने और runner के run() में active workflow identity सेट होने के बीच Stop दबाने की race ठीक की।
+- पहले इस timing में stop flag लग जाता था, लेकिन runner शुरुआती loop guard पर बिना PAUSED checkpoint के लौट सकता था; अब first safe step boundary पर encrypted PAUSED checkpoint save होता है और Resume उपलब्ध रहता है।
+- कोई UI action शुरू नहीं होता जब तक यह checkpoint सफलतापूर्वक save न हो।
+- Source commit: b927b14f2ea1b09559a21fa576242a2123594a62. Tests/build/CI execute नहीं किए गए।
