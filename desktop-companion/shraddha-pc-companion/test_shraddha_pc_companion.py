@@ -40,6 +40,15 @@ class WindowsOcrTargetResolutionTests(unittest.TestCase):
         self.assertFalse(validate_action({**action, "label": "x" * 101}, allow_ocr=True))
 
 
+class WindowsSystemControlValidationTests(unittest.TestCase):
+    def test_shutdown_restart_and_settings_handoffs_are_allowlisted(self):
+        for command in ("shutdown", "restart", "wifi_settings", "bluetooth_settings", "network_settings", "airplane_mode_settings"):
+            self.assertTrue(validate_action({"kind": "system_control", "command": command}), command)
+        self.assertFalse(validate_action({"kind": "system_control", "command": "run_shell"}))
+        self.assertTrue(validate_action({"kind": "system_control", "command": "set_brightness", "value": 65}))
+        self.assertFalse(validate_action({"kind": "system_control", "command": "set_brightness", "value": 101}))
+
+
 class WindowsPostconditionVerificationTests(unittest.TestCase):
     def test_open_app_requires_matching_active_window_evidence(self):
         request = SimpleNamespace(action="OPEN", commandId="open-1",
