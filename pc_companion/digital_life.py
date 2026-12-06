@@ -358,31 +358,43 @@ class VerifiedReleaseActivator:
         """Serialize activation metadata and immutable-slot changes across processes."""
         if self._lock.is_symlink():
             raise DigitalLifeError("Release activation lock cannot be a symbolic link.")
-        with self._lock.open("a+b") as stream:
-            try:
-                os.chmod(self._lock, 0o600)
-            except OSError:
-                pass
-            if os.name == "nt":
-                import msvcrt
-                stream.seek(0, os.SEEK_END)
-                if stream.tell() == 0:
-                    stream.write(b"\0")
-                    stream.flush()
-                stream.seek(0)
-                msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
-                try:
-                    yield
-                finally:
+        flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+        if os.name == "nt":
+            flags |= getattr(os, "O_BINARY", 0)
+        try:
+            descriptor = os.open(self._lock, flags, 0o600)
+        except OSError as exc:
+            raise DigitalLifeError("Release activation lock could not be opened safely.") from exc
+        try:
+            import stat
+            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+                raise DigitalLifeError("Release activation lock must be a regular file.")
+            os.chmod(self._lock, 0o600)
+            with os.fdopen(descriptor, "r+b") as stream:
+                descriptor = -1
+                if os.name == "nt":
+                    import msvcrt
+                    stream.seek(0, os.SEEK_END)
+                    if stream.tell() == 0:
+                        stream.write(b"\\0")
+                        stream.flush()
                     stream.seek(0)
-                    msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
-                try:
-                    yield
-                finally:
-                    fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+                    msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
+                    try:
+                        yield
+                    finally:
+                        stream.seek(0)
+                        msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+                    try:
+                        yield
+                    finally:
+                        fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+        finally:
+            if descriptor >= 0:
+                os.close(descriptor)
 
     def activate(self, verified_artifact: str | Path, *, version: str,
                  expected_sha256: str, approval_confirmed: bool) -> dict:
