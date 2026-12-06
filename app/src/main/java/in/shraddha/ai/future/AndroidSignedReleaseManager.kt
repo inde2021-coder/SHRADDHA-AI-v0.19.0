@@ -258,4 +258,12 @@ class AndroidSignedReleaseManager(
 
     private fun File.isSymbolicLink(): Boolean =
         runCatching { java.nio.file.Files.isSymbolicLink(toPath()) }.getOrDefault(false)
+
+    companion object {
+        /** Builds the release manager only when a trusted public root was provisioned. */
+        fun fromBuildConfig(context: Context): AndroidSignedReleaseManager? {
+            val trustStore = ReleaseKeyPinStore.fromBuildConfig(context) ?: return null
+            return AndroidSignedReleaseManager(context, trustStore)
+        }
+    }
 }
