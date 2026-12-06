@@ -37,7 +37,7 @@ class BackgroundAgentWorker(
             return Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message.take(1000)))
         }
         val evidence = CouncilEvidenceStore(applicationContext)
-        val attempt = runAttemptCount.coerceIn(0, 99)
+        var attempt = runAttemptCount.coerceIn(0, 99)
         val usageLock = Any()
         val tokenUsageRecords = java.util.Collections.synchronizedList(
             mutableListOf<com.Lia.assistant.voice.ProviderTokenUsage>()
@@ -119,6 +119,15 @@ class BackgroundAgentWorker(
                 Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to
                     (current?.error ?: "Task is not claimable in the shared Main Brain scheduler.")))
             }
+        }
+        // Scheduler claims are durably counted before provider work starts. Unlike
+        // WorkManager's runAttemptCount, this survives a fresh WorkRequest after process death.
+        attempt = maxOf(attempt, (claimed.executionAttempts - 1).coerceIn(0, 99))
+        if (claimed.executionAttempts > MAX_DURABLE_ATTEMPTS) {
+            val message = "Background council reached its durable execution-attempt limit; no further provider calls were made. Review saved evidence and start a new task if needed."
+            runCatching { scheduler.fail(schedulerTaskId, message.take(500)) }
+            runCatching { evidence.saveStatus(schedulerTaskId, "FAILED", message, attempt = attempt) }
+            return Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message))
         }
 
         val payload = runCatching { JSONObject(claimed.task.payload) }.getOrNull()
@@ -292,7 +301,7 @@ class BackgroundAgentWorker(
             // WorkManager's next attempt must see an explicitly retry-safe FAILED state.
             val message = (error.message ?: error.javaClass.simpleName).take(1000)
             val retryable = isRetryableProviderFailure(error)
-            if (!isStopped && retryable && runAttemptCount < 2) {
+            if (!isStopped && retryable && attempt < 2) {
                 runCatching {
                     evidence.saveStatus(
                         schedulerTaskId,
@@ -435,4 +444,9 @@ class BackgroundAgentWorker(
             Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message))
         }
     }
+
+    private companion object {
+        const val MAX_DURABLE_ATTEMPTS = 3
+    }
+
 }
