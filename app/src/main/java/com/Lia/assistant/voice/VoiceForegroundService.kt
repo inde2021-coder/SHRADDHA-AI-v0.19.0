@@ -125,7 +125,7 @@ class VoiceForegroundService : Service() {
                     return START_NOT_STICKY
                 }
                 createNotificationChannel()
-                val notification = buildNotification()
+                val notification = buildNotification(null)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
                 } else {
