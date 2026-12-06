@@ -20,4 +20,18 @@ class MobileAppMatchPolicyTest {
         assertEquals(MobileAppMatchPolicy.Result.NoMatch, MobileAppMatchPolicy.resolve("", listOf("Maps")))
         assertEquals(MobileAppMatchPolicy.Result.NoMatch, MobileAppMatchPolicy.resolve("x".repeat(61), listOf("Maps")))
     }
+
+    @Test fun launcherSearchUsesNormalizedLabelsAndKeepsAllMatches() {
+        assertEquals(listOf(0, 2), MobileAppMatchPolicy.filterIndices(
+            "maps", listOf("Google Maps", "Photos", "Maps Lite", "Calendar")
+        ))
+        assertEquals(listOf(0), MobileAppMatchPolicy.filterIndices(
+            "google-maps", listOf("Google Maps", "Photos")
+        ))
+    }
+
+    @Test fun launcherSearchRejectsOversizedOrControlQueries() {
+        assertEquals(emptyList<Int>(), MobileAppMatchPolicy.filterIndices("x".repeat(61), listOf("Maps")))
+        assertEquals(emptyList<Int>(), MobileAppMatchPolicy.filterIndices("map\\n", listOf("Maps")))
+    }
 }
