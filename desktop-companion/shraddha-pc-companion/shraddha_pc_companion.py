@@ -2078,17 +2078,38 @@ async def run_once(args) -> None:
                     result_payload = build_remote_action_result_payload(action_kind, result)
                     if isinstance(protocol_response, dict):
                         result_payload.update(protocol_response)
-                    # Persist only a bounded outcome code; never persist message contents.
+                    # Persist only bounded outcome codes; never message contents or field values.
                     protocol_outcome = protocol_response.get("outcome") if isinstance(protocol_response, dict) else ""
                     outcome_code = (
                         "unknown" if protocol_outcome == "UNKNOWN" else
                         "rejected" if protocol_outcome == "REJECTED" else
                         "accepted_unverified" if result_payload.get("ok") is True else "not_verified"
                     )
-                    # Only a verified postcondition is completed. A remote side effect
-                    # with an unknown/unverified result is explicitly marked uncertain.
+                    journal_finished = await asyncio.to_thread(
+                        action_journal.finish, sender_id, action_id, outcome_code
+                    )
+                    if not journal_finished:
+                        # If either durable journal cannot record the outcome, both task
+                        # layers must remain uncertain and the client must not retry.
+                        outcome_code = "unknown"
+                        protocol_outcome = "UNKNOWN"
+                        result_payload = {
+                            "ok": False,
+                            "action_kind": action_kind,
+                            "result": "outcome_uncertain_journal_write_failed_do_not_retry"
+                        }
+                        if isinstance(shared_request, dict):
+                            result_payload.update({
+                                "protocolVersion": 1, "commandId": action_id,
+                                "outcome": "UNKNOWN",
+                                "reason": "outcome_uncertain_journal_write_failed_do_not_retry",
+                                "evidence": []
+                            })
+                    # Only an independently verified postcondition is completed. A
+                    # denied action is failed; everything else without proof is uncertain.
                     digital_action_state = (
-                        "completed" if protocol_outcome == "VERIFIED" or result_payload.get("verified") is True
+                        "completed" if journal_finished and
+                            (protocol_outcome == "VERIFIED" or result_payload.get("verified") is True)
                         else "failed" if outcome_code == "rejected" or result == "denied_by_local_user"
                         else "uncertain"
                     )
@@ -2105,31 +2126,19 @@ async def run_once(args) -> None:
                                     else "Outcome requires re-observation; do not replay automatically.")
                         )
                     except Exception as task_journal_error:
-                        digital_action_state = "uncertain"
                         result_payload = {
                             "ok": False,
                             "action_kind": action_kind,
                             "result": "outcome_uncertain_digital_task_journal_write_failed_do_not_retry"
                         }
-                        print("Digital task journal finalization failed:", type(task_journal_error).__name__)
-                    journal_finished = await asyncio.to_thread(
-                        action_journal.finish, sender_id, action_id, outcome_code
-                    )
-                    if not journal_finished:
-                        # The external action may have happened, but durable completion
-                        # could not be recorded. Report uncertainty, never success.
-                        result_payload = {
-                            "ok": False,
-                            "action_kind": action_kind,
-                            "result": "outcome_uncertain_journal_write_failed_do_not_retry"
-                        }
                         if isinstance(shared_request, dict):
                             result_payload.update({
                                 "protocolVersion": 1, "commandId": action_id,
                                 "outcome": "UNKNOWN",
-                                "reason": "outcome_uncertain_journal_write_failed_do_not_retry",
+                                "reason": "outcome_uncertain_digital_task_journal_write_failed_do_not_retry",
                                 "evidence": []
                             })
+                        print("Digital task journal finalization failed:", type(task_journal_error).__name__)
                     await send_e2e_message(ws, peer_keys, session_id, device_id, sender_id,
                                            "remote_action_result", action_id, result_payload,
                                            action_kind=action_kind)
