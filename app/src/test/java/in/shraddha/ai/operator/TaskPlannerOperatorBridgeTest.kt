@@ -6,12 +6,37 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TaskPlannerOperatorBridgeTest {
+    private class FakeAppRuntime {
+        var foregroundPackage: String = "com.android.launcher"
+        private var sequence = 0L
+        fun capture(): ScreenSnapshot {
+            sequence += 1
+            return ScreenSnapshot(
+                id = "runtime-$sequence",
+                packageName = foregroundPackage,
+                activityName = "FakeActivity",
+                capturedAt = sequence,
+                elements = emptyList()
+            )
+        }
+        fun resolve(label: String): String? =
+            label.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,40}")) }
+                ?.let { "test.${it.lowercase(java.util.Locale.ROOT)}" }
+        fun await(packageName: String, timeoutMillis: Long): Boolean {
+            if (timeoutMillis !in 1L..10_000L) return false
+            foregroundPackage = packageName
+            return true
+        }
+    }
     @Test fun plannerDispatchesOnlyAfterStartAndVerifiesInDependencyOrder() {
         val executed = mutableListOf<String>()
-        val bridge = TaskPlannerOperatorBridge(executeVerified = { step, _ ->
-            executed += step.target
-            true
-        })
+        val runtime = FakeAppRuntime()
+        val bridge = TaskPlannerOperatorBridge(
+            executeVerified = { step, _ -> executed += step.target; true },
+            captureFreshSnapshot = runtime::capture,
+            resolveAppPackage = runtime::resolve,
+            awaitForegroundPackage = runtime::await
+        )
         bridge.createPlan("bridge-1", "Open and inspect", listOf(
             PlannedOperatorAction("open", "Open settings", OperatorStep(OperatorActionType.OPEN_APP, target = "Settings")),
             PlannedOperatorAction("inspect", "Inspect screen", OperatorStep(OperatorActionType.BACK), dependsOn = setOf("open"))
@@ -262,10 +287,13 @@ class TaskPlannerOperatorBridgeTest {
 
     @Test fun validMultiDependencyGraphStillExecutesInDependencyOrder() {
         val executed = mutableListOf<String>()
-        val bridge = TaskPlannerOperatorBridge(executeVerified = { step, _ ->
-            executed += step.target
-            true
-        })
+        val runtime = FakeAppRuntime()
+        val bridge = TaskPlannerOperatorBridge(
+            executeVerified = { step, _ -> executed += step.target; true },
+            captureFreshSnapshot = runtime::capture,
+            resolveAppPackage = runtime::resolve,
+            awaitForegroundPackage = runtime::await
+        )
         bridge.createPlan("multi-dependency", "Valid graph", listOf(
             PlannedOperatorAction("a", "A", OperatorStep(OperatorActionType.OPEN_APP, target = "A")),
             PlannedOperatorAction("b", "B", OperatorStep(OperatorActionType.OPEN_APP, target = "B")),
@@ -279,10 +307,13 @@ class TaskPlannerOperatorBridgeTest {
 
     @Test fun rejectedReplacementPlanDoesNotEraseCurrentWorkflowAdapters() {
         val executed = mutableListOf<String>()
-        val bridge = TaskPlannerOperatorBridge(executeVerified = { step, _ ->
-            executed += step.target
-            true
-        })
+        val runtime = FakeAppRuntime()
+        val bridge = TaskPlannerOperatorBridge(
+            executeVerified = { step, _ -> executed += step.target; true },
+            captureFreshSnapshot = runtime::capture,
+            resolveAppPackage = runtime::resolve,
+            awaitForegroundPackage = runtime::await
+        )
         bridge.createPlan("atomic-1", "Existing valid plan", listOf(
             PlannedOperatorAction("back", "Go back", OperatorStep(OperatorActionType.OPEN_APP, target = "original"))
         ))
