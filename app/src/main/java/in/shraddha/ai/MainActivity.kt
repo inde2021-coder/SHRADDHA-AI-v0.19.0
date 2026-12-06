@@ -2384,7 +2384,13 @@ class MainActivity : AppCompatActivity() {
                     .setMessage("Shraddha AI verified APK को Android PackageInstaller को देगी। अंतिम installation केवल Android की अपनी confirmation के बाद होगी।")
                     .setNegativeButton("अभी नहीं", null)
                     .setPositiveButton("आगे बढ़ें") { _, _ ->
-                        when (val result = manager.requestInstallActive(approvalConfirmed = true)) {
+                        when (val result = runCatching {
+                            manager.requestInstallActive(approvalConfirmed = true)
+                        }.getOrElse { error ->
+                            `in`.shraddha.ai.future.AndroidPackageInstallCoordinator.Result.Rejected(
+                                error.message?.take(180) ?: "Verified release could not be handed to Android."
+                            )
+                        }) {
                             is `in`.shraddha.ai.future.AndroidPackageInstallCoordinator.Result.ConfirmationRequested ->
                                 Toast.makeText(this@MainActivity, "Android installation confirmation तैयार है।", Toast.LENGTH_LONG).show()
                             is `in`.shraddha.ai.future.AndroidPackageInstallCoordinator.Result.NeedsUnknownSourcesApproval ->
