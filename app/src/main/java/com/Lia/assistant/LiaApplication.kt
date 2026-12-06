@@ -14,15 +14,25 @@ import java.util.Locale
 class LiaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        DeviceLinkManager.initialize(this)
-        // Reconcile interrupted universal-command steps before any background task or
-        // adapter can accept new work. A failed recovery keeps the journal startup gate closed.
+        // Repair only the app-owned private files directory before attempting journal recovery.
+        // No Android permissions, OS settings, user files or third-party app data are changed.
+        AndroidStartupHealthSupervisor.repairOwnedStorage(this)
+        // Reconcile interrupted universal-command steps before any device link or background
+        // adapter can accept work. An uncertain journal keeps all external adapters gated.
         val commandJournalRecovered = `in`.shraddha.ai.operator.CommandExecutionJournalStartup.recover(this)
-        if (!commandJournalRecovered) {
-            android.util.Log.e("ShraddhaCommandRecovery", "Command journal recovery failed; unresolved actions remain blocked.")
-        }
+        val startupHealth = AndroidStartupHealthSupervisor.inspect(this, commandJournalRecovered)
         installCrashHandler()
-        // Recover encrypted, retry-safe offline council tasks on every process start,
+        startupHealth.forEach { check ->
+            val message = "Startup health ${check.component}: ${if (check.healthy) "healthy" else "unhealthy"} — ${check.detail}"
+            if (check.healthy) android.util.Log.i("ShraddhaStartupHealth", message)
+            else android.util.Log.e("ShraddhaStartupHealth", message)
+        }
+        if (!AndroidStartupHealthSupervisor.canStartExternalAdapters(startupHealth)) {
+            android.util.Log.e("ShraddhaStartupHealth", "External adapters and background task recovery withheld until startup health is restored.")
+            return
+        }
+        DeviceLinkManager.initialize(this)
+        // Recover encrypted, retry-safe offline council tasks on every healthy process start,
         // not only when the user opens the Work Agent screen.
         Thread({
             runCatching { `in`.shraddha.ai.future.MainBrainSchedulerRuntime.get(applicationContext) }
