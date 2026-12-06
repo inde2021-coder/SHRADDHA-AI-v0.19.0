@@ -1,0 +1,37 @@
+package com.Lia.assistant.ui.screens.plugins
+
+import android.net.Uri
+
+/** Allowlist for official library pages and their known release/CDN hosts. */
+object OfficialLibraryDownloadPolicy {
+    private val allowedHosts = setOf(
+        "developers.google.com", "developer.android.com", "ai.google.dev", "dl.google.com",
+        "storage.googleapis.com", "opencv.org", "alphacephei.com", "github.com",
+        "release-assets.githubusercontent.com", "objects.githubusercontent.com",
+        "onnxruntime.ai", "pypi.org", "files.pythonhosted.org", "playwright.dev"
+    )
+
+    private val allowedExtensions = setOf(
+        "zip", "7z", "gz", "tgz", "xz", "whl", "aar", "jar",
+        "msi", "exe", "dmg", "pkg", "tar"
+    )
+
+    fun isAllowedHttpsUrl(raw: String): Boolean = runCatching {
+        val uri = Uri.parse(raw)
+        uri.scheme.equals("https", true) &&
+            uri.host?.lowercase() in allowedHosts &&
+            uri.userInfo == null &&
+            (uri.port == -1 || uri.port == 443)
+    }.getOrDefault(false)
+
+    fun safeDownloadFileName(rawName: String): String? {
+        val name = rawName.substringAfterLast('/').substringAfterLast('\\\\')
+            .filterNot { it.isISOControl() }
+            .replace(Regex("[^\\\\p{L}\\\\p{N}._() -]"), "_")
+            .trim().take(120)
+        if (name.isBlank() || name in setOf(".", "..")) return null
+        val extension = name.substringAfterLast('.', "").lowercase()
+        if (extension !in allowedExtensions) return null
+        return name
+    }
+}
