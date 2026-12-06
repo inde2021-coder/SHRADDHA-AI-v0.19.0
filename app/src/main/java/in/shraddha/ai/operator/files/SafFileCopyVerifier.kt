@@ -20,7 +20,9 @@ internal object SafFileCopyVerifier {
         val buffer = ByteArray(64 * 1024)
         var total = 0L
         while (true) {
+            if (Thread.currentThread().isInterrupted) throw InterruptedException("File copy cancelled.")
             val count = source.read(buffer)
+            if (Thread.currentThread().isInterrupted) throw InterruptedException("File copy cancelled.")
             if (count < 0) break
             total += count
             require(total <= maxBytes) { "File exceeds the allowed copy size limit." }
@@ -37,7 +39,9 @@ internal object SafFileCopyVerifier {
         val buffer = ByteArray(64 * 1024)
         var total = 0L
         while (true) {
+            if (Thread.currentThread().isInterrupted) throw InterruptedException("File verification cancelled.")
             val count = input.read(buffer)
+            if (Thread.currentThread().isInterrupted) throw InterruptedException("File verification cancelled.")
             if (count < 0) break
             total += count
             require(total <= maxBytes) { "File exceeds the allowed verification size limit." }
