@@ -178,8 +178,10 @@ class FileAccessActivity : Activity() {
                 } else unique.size.toString() + " files selected"
                 selectedMime = if (unique.size == 1) contentResolver.getType(unique.single()) ?: "*/*" else "*/*"
                 filename.setText(selectedName)
+                val selectedLabels = unique.map { queryDisplayName(it) ?: "Unknown file" }
                 status.text = if (unique.size == 1) "फ़ाइल चुनी गई: " + selectedName
-                    else unique.size.toString() + " फ़ाइलें चुनी गईं। Open/Copy/Move/Delete single-file actions के लिए एक फ़ाइल चुनें; Share Multiple उपलब्ध है।"
+                    else unique.size.toString() + " फ़ाइलें चुनी गईं:\\n" + selectedLabels.joinToString("\\n") +
+                        "\\nOpen/Rename single-file actions के लिए एक फ़ाइल चुनें; Copy/Move/Delete/Share multiple उपलब्ध हैं।"
             }
         }
     }
