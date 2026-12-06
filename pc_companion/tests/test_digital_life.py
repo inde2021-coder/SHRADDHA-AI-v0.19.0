@@ -6,6 +6,7 @@ Run from the repository root with:
 import base64
 import hashlib
 import json
+import os
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 import unittest
@@ -214,6 +215,18 @@ class VerifiedReleaseActivatorTests(unittest.TestCase):
             rolled_back = activator.rollback(approval_confirmed=True)
             self.assertEqual(rolled_back["active"], "1.0")
             self.assertEqual(activator.status()["active"], "1.0")
+
+    @unittest.skipIf(os.name == "nt", "POSIX symlink permissions are platform-specific")
+    def test_release_activation_lock_rejects_symlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "releases"
+            manager = VerifiedReleaseActivator(root)
+            target = Path(tmp) / "outside-lock"
+            target.write_bytes(b"do not lock this file")
+            (root / ".activation.lock").symlink_to(target)
+            with self.assertRaises(DigitalLifeError):
+                manager.status()
+            self.assertEqual(target.read_bytes(), b"do not lock this file")
 
     def test_concurrent_activation_cannot_overwrite_immutable_release_slot(self):
         with tempfile.TemporaryDirectory() as tmp:
