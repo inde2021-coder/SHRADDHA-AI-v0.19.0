@@ -167,12 +167,12 @@
 
 ### PR #393 — Windows + Android device-control continuation
 - Branch: `feat/windows-system-controls`
-- Latest commit: `ce28748cc5928142666fd19d358c04c80d0b96e6`
+- Latest commit: `4e555da9289a9a63e7533bfc1ce52737e03fd956`
 - Status: OPEN; CI is still running; not merged; not device-verified.
 - Windows: allowlisted shutdown/restart with second local confirmation; Wi-Fi/Bluetooth/network/Airplane Mode Settings handoff; approved-root folder create/open and file rename/move/delete actions; delete is limited to regular files and empty folders. Alt+F4 active-window close requires local confirmation. Removed a shadowed duplicate action dispatcher so these actions reach the active execution path.
 - Android: voice command aliases for Wi-Fi, Bluetooth, mobile data and Airplane Mode open OS-owned panels/settings; confirmed phone shutdown/restart opens Android's system Power Menu. Standard apps cannot directly toggle protected radios on every Android/OEM version.
 - Tests added: Windows action validation, approval summaries, safe folder create/path validation, and safe file rename/move/delete behaviour. Windows policy/protocol tests and EXE package build passed in CI.
-- Library Center: curated official pages for ML Kit OCR, OpenCV, Vosk Android/models, ONNX Runtime Mobile, Piper TTS, llama.cpp, whisper.cpp, Tesseract, PyAutoGUI, pywinauto and Playwright; links open publisher pages only and preserve the no-arbitrary-code execution boundary.
+- Library Center: curated official pages for ML Kit OCR, OpenCV, Vosk Android/models, ONNX Runtime Mobile, Piper TTS, llama.cpp, whisper.cpp, Tesseract, PyAutoGUI, pywinauto and Playwright; links open publisher pages only and preserve the no-arbitrary-code execution boundary. Added a Settings → AI Automation entry.
 - Pending: latest Android CI result, Android physical-device validation, Windows physical-device validation, command routing through complete voice pipeline, remaining file workflows and full end-to-end validation.
 - Do not mark these features DONE until PR checks pass and target device validation is recorded.
 
