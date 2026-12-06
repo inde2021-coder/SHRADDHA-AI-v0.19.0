@@ -663,3 +663,4 @@ The product goal is a command-first operator: the user gives a voice or text ins
 ### PR #393 — Hindi offline long-press voice command (2026-12-06)
 - OfflineUniversalCommandParser अब Hindi/Hinglish शैली के स्पष्ट long-press निर्देश पहचानता है, जैसे “More options पर देर तक दबाओ जब तक Context menu”। Target और अपेक्षित postcondition दोनों bounded रहते हैं; action पर मौजूदा confirmation, live unique-target और sensitive-screen guards लागू रहते हैं।
 - Regression test source जोड़ा गया; tests/build/CI/device validation नहीं चलाए गए। Source commit: fe3f6b702fccda0f7072022b91cdb47c9b86ea15; test commit: 8baea8e305308d97a5ec277b3a295a6fa8f9d6cb.
+- Hindi long-press parser में “दबाकर रखें/दबाकर रखो/दबाकर रखिए” जैसे सामान्य बोलचाल के रूप भी जोड़े; regression test source विस्तारित। Source commit: 8878178562bd12bea9f18ce082eb2c62c65c1a23; test commit: 9bc4938b93fa82c696ff94b16552d46f955f627e. Tests अभी नहीं चलाए गए।
