@@ -179,14 +179,14 @@ object ActionExecutor {
                     }
                     "file_list" -> {
                         val path = args.optString("path", ".").trim()
-                        if (path.length > 500 || path.startsWith("/") || path.split("/", "\\\\").any { it == ".." }) {
+                        if (path.length > 500 || path.startsWith("/") || path.split("/", "\\").any { it == ".." }) {
                             return result.put("status", "error").put("message", "PC folder path must be relative and stay inside the approved workspace.")
                         }
                         action.put("path", path.ifBlank { "." })
                     }
                     "file_read" -> {
                         val path = args.optString("path").trim()
-                        if (path.isBlank() || path.length > 500 || path.startsWith("/") || path.split("/", "\\\\").any { it == ".." }) {
+                        if (path.isBlank() || path.length > 500 || path.startsWith("/") || path.split("/", "\\").any { it == ".." }) {
                             return result.put("status", "error").put("message", "PC file path must be a safe relative path inside the approved workspace.")
                         }
                         action.put("path", path)
@@ -196,7 +196,7 @@ object ActionExecutor {
                         val path = args.optString("path", ".").trim()
                         val limit = args.optInt("limit", 20)
                         if (query.isBlank() || query.length > 120 || path.length > 500 || path.startsWith("/") ||
-                            path.split("/", "\\\\").any { it == ".." } || limit !in 1..50) {
+                            path.split("/", "\\").any { it == ".." } || limit !in 1..50) {
                             return result.put("status", "error").put("message", "PC file search query/path/limit is invalid.")
                         }
                         action.put("query", query).put("path", path.ifBlank { "." }).put("limit", limit)
@@ -206,7 +206,7 @@ object ActionExecutor {
                         val content = args.optString("content")
                         val overwrite = args.optBoolean("overwrite", false)
                         if (path.isBlank() || path.length > 500 || path.startsWith("/") ||
-                            path.split("/", "\\\\").any { it == ".." } || content.length > 256_000) {
+                            path.split("/", "\\").any { it == ".." } || content.length > 256_000) {
                             return result.put("status", "error").put("message", "PC file write path/content is invalid or too large.")
                         }
                         action.put("path", path).put("content", content).put("overwrite", overwrite)
@@ -214,7 +214,7 @@ object ActionExecutor {
                     "folder_create", "folder_open" -> {
                         val path = args.optString("path").trim()
                         if (path.isBlank() || path.length > 500 || path.startsWith("/") ||
-                            path.split("/", "\\\\").any { it == ".." }) {
+                            path.split("/", "\\").any { it == ".." }) {
                             return result.put("status", "error").put("message", "PC folder path must be a safe relative path.")
                         }
                         action.put("path", path)
@@ -225,7 +225,7 @@ object ActionExecutor {
                         val destination = args.optString("destination").trim()
                         if (operation !in setOf("rename", "move", "copy", "delete") ||
                             path.isBlank() || path.length > 500 || path.startsWith("/") ||
-                            path.split("/", "\\\\").any { it == ".." } ||
+                            path.split("/", "\\").any { it == ".." } ||
                             (operation != "delete" && (destination.isBlank() || destination.length > 500 ||
                                 destination.startsWith("/") || destination.split("/", "\\\\").any { it == ".." }))) {
                             return result.put("status", "error").put("message", "PC file operation/path is invalid.")
