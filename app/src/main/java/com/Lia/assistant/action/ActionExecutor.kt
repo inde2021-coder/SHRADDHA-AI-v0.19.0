@@ -364,7 +364,7 @@ object ActionExecutor {
                         if (amount !in -10..10 || amount == 0) return result.put("status", "error").put("message", "Scroll amount -10 से 10 के बीच non-zero होना चाहिए।")
                         action.put("amount", amount)
                     }
-                    "ocr_click" -> {
+                    "ocr_click", "ocr_double_click", "ocr_right_click" -> {
                         val label = args.optString("label").trim()
                         if (label.isBlank() || label.length > 100 || label.any { it.isISOControl() }) {
                             return result.put("status", "error").put("message", "OCR target label 1-100 safe characters का होना चाहिए।")
