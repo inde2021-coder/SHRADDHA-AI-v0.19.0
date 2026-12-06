@@ -63,14 +63,19 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
         }
     }
 
-    fun resumableCheckpoint(profile: AppTrainingProfile, workflowName: String): WorkflowCheckpoint? {
-        val steps = profile.workflows[workflowName] ?: return null
-        val saved = checkpoints.getResult(profile.packageName, workflowName).getOrNull() ?: return null
+    fun resumableCheckpoint(profile: AppTrainingProfile, workflowName: String): WorkflowCheckpoint? =
+        resumableCheckpointResult(profile, workflowName).getOrNull()
+
+    /** Preserves the distinction between no checkpoint and unreadable/corrupt encrypted state. */
+    fun resumableCheckpointResult(profile: AppTrainingProfile, workflowName: String): Result<WorkflowCheckpoint?> = runCatching {
+        val steps = profile.workflows[workflowName] ?: return@runCatching null
+        val saved = checkpoints.getResult(profile.packageName, workflowName).getOrThrow()
+            ?: return@runCatching null
         if (saved.workflowHash != checkpoints.fingerprint(steps) ||
             saved.totalSteps != steps.size ||
             saved.nextStep !in 0..steps.size ||
-            saved.state !in setOf("READY", "PAUSED", "WAITING_CONFIRMATION", "WAITING_AUTHENTICATION")) return null
-        return saved
+            saved.state !in setOf("READY", "PAUSED", "WAITING_CONFIRMATION", "WAITING_AUTHENTICATION")) return@runCatching null
+        saved
     }
 
     fun clearCheckpoint(profile: AppTrainingProfile, workflowName: String): Boolean =
