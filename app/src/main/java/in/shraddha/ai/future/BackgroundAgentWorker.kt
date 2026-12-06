@@ -1,7 +1,17 @@
 package `in`.shraddha.ai.future
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
+import androidx.work.ForegroundInfo
+import com.Lia.assistant.MainActivity
+import `in`.shraddha.ai.R
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import kotlinx.coroutines.CancellationException
@@ -119,6 +129,18 @@ class BackgroundAgentWorker(
                 Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to
                     (current?.error ?: "Task is not claimable in the shared Main Brain scheduler.")))
             }
+        }
+
+        // User-requested multi-agent work can run for several minutes. Promote the
+        // claimed worker to a visible data-sync foreground task so Android can keep
+        // it alive within the platform's foreground-service limits.
+        try {
+            setForeground(createForegroundInfo())
+        } catch (error: Exception) {
+            val message = "Android could not start the visible background-task notification; the AI task was stopped before provider execution."
+            runCatching { scheduler.fail(schedulerTaskId, message) }
+            runCatching { evidence.saveStatus(schedulerTaskId, "FAILED", message, attempt = attempt) }
+            return Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message))
         }
 
         val payload = runCatching { JSONObject(claimed.task.payload) }.getOrNull()
@@ -434,5 +456,55 @@ class BackgroundAgentWorker(
             }
             Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message))
         }
+    }
+
+    private fun createForegroundInfo(): ForegroundInfo {
+        val channelId = "shraddha_background_tasks"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = applicationContext.getSystemService(NotificationManager::class.java)
+            manager?.createNotificationChannel(
+                NotificationChannel(
+                    channelId,
+                    "Shraddha AI background tasks",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "Visible status for user-requested AI background work"
+                    setShowBadge(false)
+                }
+            )
+        }
+        val openIntent = Intent(applicationContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openPendingIntent = PendingIntent.getActivity(
+            applicationContext,
+            2301,
+            openIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val notification = NotificationCompat.Builder(applicationContext, channelId)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("Shraddha AI is working")
+            .setContentText("A requested background task is running. Open the app to view or cancel it.")
+            .setContentIntent(openPendingIntent)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setProgress(0, 0, true)
+            .build()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(
+                BACKGROUND_NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            )
+        } else {
+            ForegroundInfo(BACKGROUND_NOTIFICATION_ID, notification)
+        }
+    }
+
+    private companion object {
+        const val BACKGROUND_NOTIFICATION_ID = 2302
     }
 }
