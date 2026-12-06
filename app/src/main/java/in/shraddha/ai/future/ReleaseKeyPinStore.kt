@@ -37,6 +37,13 @@ class ReleaseKeyPinStore(
         val signatureBase64: String
     )
 
+    /** Root-authorized emergency revocation; sequence numbers prevent replay. */
+    data class RevocationEnvelope(
+        val sequence: Long,
+        val revokedKeyIds: List<String>,
+        val signatureBase64: String
+    )
+
     init {
         require(embeddedRootKeyId.matches(KEY_ID)) { "Invalid embedded root key ID." }
         require(rootKey.isNotEmpty() && rootKey.size <= MAX_KEY_BYTES) { "Invalid embedded root public key." }
@@ -54,8 +61,59 @@ class ReleaseKeyPinStore(
     }
 
     @Synchronized
-    fun trustedKeys(): Map<String, ByteArray> =
-        readPins().mapValues { (_, bytes) -> bytes.copyOf() }
+    fun trustedKeys(): Map<String, ByteArray> {
+        val revoked = readRevocations().first
+        return readPins().filterKeys { it !in revoked }
+            .mapValues { (_, bytes) -> bytes.copyOf() }
+    }
+
+    /**
+     * Applies a root-signed, monotonic emergency revocation list.
+     * A compromised release key cannot revoke peers or restore itself; only the
+     * embedded offline root authorizes this operation. Root replacement/revocation
+     * requires a separately trusted application update.
+     */
+    @Synchronized
+    fun revoke(envelope: RevocationEnvelope): Set<String> {
+        require(envelope.sequence > 0L) { "Revocation sequence must be positive." }
+        require(envelope.revokedKeyIds.isNotEmpty() && envelope.revokedKeyIds.size <= MAX_KEYS) {
+            "Revocation list size is invalid."
+        }
+        require(envelope.revokedKeyIds.distinct().size == envelope.revokedKeyIds.size) {
+            "Revocation list contains duplicate key IDs."
+        }
+        require(envelope.revokedKeyIds.all { it.matches(KEY_ID) && it != embeddedRootKeyId }) {
+            "Invalid key ID in revocation list; the embedded root cannot be revoked remotely."
+        }
+        val (alreadyRevoked, currentSequence) = readRevocations()
+        if (envelope.sequence <= currentSequence) {
+            throw SecurityException("Revocation sequence is stale or has already been applied.")
+        }
+        val pins = readPins()
+        if (envelope.revokedKeyIds.any { it !in pins }) {
+            throw SecurityException("Revocation list references a key that is not pinned.")
+        }
+        val canonicalIds = envelope.revokedKeyIds.sorted()
+        val canonical = "SHRADDHA-RELEASE-KEY-REVOCATION\\n${envelope.sequence}\\n${canonicalIds.joinToString(",")}"
+            .toByteArray(Charsets.UTF_8)
+        val signatureBytes = try {
+            Base64.decode(envelope.signatureBase64, Base64.DEFAULT)
+        } catch (error: Exception) {
+            throw SecurityException("Revocation signature encoding is invalid.", error)
+        }
+        val verifier = Signature.getInstance("SHA256withRSA")
+        verifier.initVerify(KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(rootKey)))
+        verifier.update(canonical)
+        canonical.fill(0)
+        if (!verifier.verify(signatureBytes)) {
+            signatureBytes.fill(0)
+            throw SecurityException("Emergency revocation signature is invalid.")
+        }
+        signatureBytes.fill(0)
+        val updated = alreadyRevoked + canonicalIds
+        writeRevocations(updated, envelope.sequence)
+        return updated
+    }
 
     @Synchronized
     fun rotate(envelope: RotationEnvelope): Set<String> {
@@ -76,6 +134,10 @@ class ReleaseKeyPinStore(
             "Rotated public key exceeds the size limit."
         }
         KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(newKeyBytes))
+        val revoked = readRevocations().first
+        if (envelope.signedByKeyId in revoked) {
+            throw SecurityException("A revoked release key cannot authorize another key rotation.")
+        }
         val signerBytes = current[envelope.signedByKeyId]
             ?: throw SecurityException("Rotation signer is not currently trusted.")
         val canonical = "SHRADDHA-RELEASE-KEY-ROTATION\n${envelope.newKeyId}\n${envelope.newPublicKeyBase64}"
@@ -92,6 +154,53 @@ class ReleaseKeyPinStore(
         val updated = current + (envelope.newKeyId to newKeyBytes)
         writePins(updated)
         return updated.keys
+    }
+
+    private fun readRevocations(): Pair<Set<String>, Long> {
+        val encoded = prefs.getString(REVOCATION_DATA, null) ?: return emptySet<String>() to 0L
+        val iv = try { Base64.decode(prefs.getString(REVOCATION_IV, null) ?: "", Base64.NO_WRAP) }
+            catch (error: Exception) { throw SecurityException("Release revocation IV is corrupt.", error) }
+        val ciphertext = try { Base64.decode(encoded, Base64.NO_WRAP) }
+            catch (error: Exception) { throw SecurityException("Release revocation data is corrupt.", error) }
+        if (iv.size != GCM_IV_BYTES || ciphertext.size !in 1..MAX_CIPHERTEXT_BYTES) {
+            throw SecurityException("Release revocation state size is invalid.")
+        }
+        val plain = decrypt(key(), iv, ciphertext, REVOCATION_AAD)
+        return try {
+            val json = JSONObject(String(plain, Charsets.UTF_8))
+            val sequence = json.getLong("sequence")
+            require(sequence >= 0L)
+            val array = json.getJSONArray("revoked")
+            require(array.length() <= MAX_KEYS)
+            val ids = (0 until array.length()).map { array.getString(it) }
+            require(ids.distinct().size == ids.size && ids.all { it.matches(KEY_ID) && it != embeddedRootKeyId })
+            ids.toSet() to sequence
+        } catch (error: Exception) {
+            throw SecurityException("Release revocation state could not be validated.", error)
+        } finally {
+            plain.fill(0)
+            ciphertext.fill(0)
+            iv.fill(0)
+        }
+    }
+
+    private fun writeRevocations(revoked: Set<String>, sequence: Long) {
+        require(revoked.size <= MAX_KEYS && sequence >= 0L)
+        val plain = JSONObject()
+            .put("sequence", sequence)
+            .put("revoked", org.json.JSONArray().apply { revoked.sorted().forEach { put(it) } })
+            .toString().toByteArray(Charsets.UTF_8)
+        val iv = ByteArray(GCM_IV_BYTES).also(java.security.SecureRandom()::nextBytes)
+        val ciphertext = try { encrypt(key(), iv, plain, REVOCATION_AAD) } finally { plain.fill(0) }
+        try {
+            check(prefs.edit()
+                .putString(REVOCATION_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
+                .putString(REVOCATION_DATA, Base64.encodeToString(ciphertext, Base64.NO_WRAP))
+                .commit()) { "Could not persist emergency release revocations." }
+        } finally {
+            iv.fill(0)
+            ciphertext.fill(0)
+        }
     }
 
     private fun readPins(): Map<String, ByteArray> {
@@ -165,19 +274,27 @@ class ReleaseKeyPinStore(
         return generator.generateKey()
     }
 
-    private fun encrypt(key: SecretKey, iv: ByteArray, plain: ByteArray): ByteArray =
-        Cipher.getInstance("AES/GCM/NoPadding").run {
-            init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
-            updateAAD(AAD)
-            doFinal(plain)
-        }
+    private fun encrypt(
+        key: SecretKey,
+        iv: ByteArray,
+        plain: ByteArray,
+        aad: ByteArray = AAD
+    ): ByteArray = Cipher.getInstance("AES/GCM/NoPadding").run {
+        init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+        updateAAD(aad)
+        doFinal(plain)
+    }
 
-    private fun decrypt(key: SecretKey, iv: ByteArray, ciphertext: ByteArray): ByteArray =
-        Cipher.getInstance("AES/GCM/NoPadding").run {
-            init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
-            updateAAD(AAD)
-            doFinal(ciphertext)
-        }
+    private fun decrypt(
+        key: SecretKey,
+        iv: ByteArray,
+        ciphertext: ByteArray,
+        aad: ByteArray = AAD
+    ): ByteArray = Cipher.getInstance("AES/GCM/NoPadding").run {
+        init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+        updateAAD(aad)
+        doFinal(ciphertext)
+    }
 
     private object MessageDigestCompat {
         fun constantTimeEquals(a: ByteArray, b: ByteArray): Boolean =
@@ -204,6 +321,8 @@ class ReleaseKeyPinStore(
         private const val PREFS = "release_key_pins"
         private const val PIN_DATA = "encrypted_pins"
         private const val PIN_IV = "encrypted_pins_iv"
+        private const val REVOCATION_DATA = "encrypted_revocations"
+        private const val REVOCATION_IV = "encrypted_revocations_iv"
         private const val KEY_ALIAS = "shraddha_release_pin_store_aes_v1"
         private const val GCM_IV_BYTES = 12
         private const val GCM_TAG_BITS = 128
@@ -211,6 +330,7 @@ class ReleaseKeyPinStore(
         private const val MAX_KEYS = 8
         private const val MAX_CIPHERTEXT_BYTES = 48 * 1024
         private val AAD = "shraddha-release-pins-v1".toByteArray(Charsets.UTF_8)
+        private val REVOCATION_AAD = "shraddha-release-revocations-v1".toByteArray(Charsets.UTF_8)
         private val KEY_ID = Regex("[A-Za-z0-9._-]{1,64}")
     }
 }
