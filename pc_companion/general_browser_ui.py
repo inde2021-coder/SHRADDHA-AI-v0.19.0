@@ -298,7 +298,7 @@ class GeneralBrowserWindow:
             if value is None:
                 return
             result = self.fill_exact_text_field(label, value)
-            self._show(result + "\\nReview the website. No form was submitted.")
+            self._show(result + "\nReview the website. No form was submitted.")
         except Exception as exc:
             messagebox.showerror("Field entry blocked/failed", str(exc)[:500], parent=self.window)
 
@@ -331,7 +331,7 @@ class GeneralBrowserWindow:
             if choice is None:
                 return
             result = self.set_native_choice_control(label, kind, choice)
-            self._show(result + "\\nThe form was NOT submitted.")
+            self._show(result + "\nThe form was NOT submitted.")
         except Exception as exc:
             messagebox.showerror("Form control blocked/failed", str(exc)[:500], parent=self.window)
 
@@ -351,7 +351,7 @@ class GeneralBrowserWindow:
             if not label:
                 return
             result = self.upload_user_selected_file(label, selected)
-            self._show(result + "\\nThe form was NOT submitted.")
+            self._show(result + "\nThe form was NOT submitted.")
         except Exception as exc:
             messagebox.showerror("File upload blocked/failed", str(exc)[:500], parent=self.window)
 
@@ -440,7 +440,7 @@ class GeneralBrowserWindow:
         origin = urlsplit(self.page.url)
         if not messagebox.askyesno(
             "Confirm external file upload",
-            f"Upload this user-selected file to the current website?\\n\\nSite: {origin.scheme}://{origin.netloc}\\nField: {label}\\nFile: {resolved.name} ({info.st_size} bytes)\\n\\nThe file contents will be sent to this website. Review the selected file and destination. The form will NOT be submitted.",
+            f"Upload this user-selected file to the current website?\n\nSite: {origin.scheme}://{origin.netloc}\nField: {label}\nFile: {resolved.name} ({info.st_size} bytes)\n\nThe file contents will be sent to this website. Review the selected file and destination. The form will NOT be submitted.",
             parent=getattr(self, "window", None)
         ):
             raise RuntimeError("File upload cancelled by the PC user.")
@@ -540,7 +540,7 @@ class GeneralBrowserWindow:
                 raise RuntimeError("Dropdown option must exactly match one enabled visible option.")
             if not messagebox.askyesno(
                 "Confirm dropdown selection",
-                f"Select this exact option?\\n\\n{label}\\n{exact[0]}\\n\\nThe form will NOT be submitted.",
+                f"Select this exact option?\n\n{label}\n{exact[0]}\n\nThe form will NOT be submitted.",
                 parent=getattr(self, "window", None)
             ):
                 raise RuntimeError("Dropdown change cancelled by the PC user.")
@@ -556,7 +556,7 @@ class GeneralBrowserWindow:
             raise ValueError("Radio state must be exactly select.")
         if not messagebox.askyesno(
             "Confirm form control change",
-            f"{'Select' if kind == 'radio' else desired.capitalize()} this exact {kind}?\\n\\n{label}\\n\\nThe form will NOT be submitted.",
+            f"{'Select' if kind == 'radio' else desired.capitalize()} this exact {kind}?\n\n{label}\n\nThe form will NOT be submitted.",
             parent=getattr(self, "window", None)
         ):
             raise RuntimeError("Form control change cancelled by the PC user.")
