@@ -21,13 +21,34 @@ import java.util.Locale
 
 /** Android-safe device controls. Protected radios/settings open the OS-owned settings UI. */
 object MobileHardwareController {
-    fun setMediaVolume(context: Context, percent: Int): String {
+    fun setMediaVolume(context: Context, percent: Int): String =
+        setVolume(context, percent, MobileHardwareCommandParser.VolumeStream.MEDIA)
+
+    fun setVolume(
+        context: Context,
+        percent: Int,
+        stream: MobileHardwareCommandParser.VolumeStream
+    ): String {
         require(percent in 0..100) { "Volume 0–100% के बीच होना चाहिए।" }
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val audioStream = when (stream) {
+            MobileHardwareCommandParser.VolumeStream.MEDIA -> AudioManager.STREAM_MUSIC
+            MobileHardwareCommandParser.VolumeStream.RING -> AudioManager.STREAM_RING
+            MobileHardwareCommandParser.VolumeStream.ALARM -> AudioManager.STREAM_ALARM
+            MobileHardwareCommandParser.VolumeStream.NOTIFICATION -> AudioManager.STREAM_NOTIFICATION
+            MobileHardwareCommandParser.VolumeStream.CALL -> AudioManager.STREAM_VOICE_CALL
+        }
+        val max = audio.getStreamMaxVolume(audioStream).coerceAtLeast(1)
         val target = (max * percent / 100f).toInt().coerceIn(0, max)
-        audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, AudioManager.FLAG_SHOW_UI)
-        return "Phone media volume ${percent}% कर दिया।"
+        audio.setStreamVolume(audioStream, target, AudioManager.FLAG_SHOW_UI)
+        val label = when (stream) {
+            MobileHardwareCommandParser.VolumeStream.MEDIA -> "media"
+            MobileHardwareCommandParser.VolumeStream.RING -> "ringtone"
+            MobileHardwareCommandParser.VolumeStream.ALARM -> "alarm"
+            MobileHardwareCommandParser.VolumeStream.NOTIFICATION -> "notification"
+            MobileHardwareCommandParser.VolumeStream.CALL -> "call"
+        }
+        return "Phone ${label} volume ${percent}% कर दिया।"
     }
 
     fun setBrightness(context: Context, percent: Int): String {
