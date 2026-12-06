@@ -628,3 +628,11 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - OperatorActivity अब पहले से attached learned runner रहते दूसरे runner को attach नहीं करता; दूसरे runner को pre-start stop मिलता है। इससे अलग-अलग MainBrain caller instances भी एक ही foreground app UI पर parallel learned workflows नहीं चला सकते। Source commit: 148e83b7ebb948b60d7cb258d851f3b5bffd0182.
 
 - Process recovery अब retry budget समाप्त हो चुके background council task को WorkManager में दोबारा enqueue नहीं करता। यदि exhausted task अभी PENDING हो तो fail-closed terminal state में रखता है; FAILED evidence review के लिए सुरक्षित रहती है। इससे process restart पर बेकार चौथा worker claim नहीं बनता। Source commits: e6c097c311eb0de5b510087b5b9237d8ecd4b70a, aee98560e4c6ce30e511f6db51d59f6ebdd852a8, b887071e1c99d8c7856f30cfe455c704f432cc09. Tests execute नहीं किए गए।
+
+## 2026-12-06 — Android voice reconnect/session identity hardening
+
+- Stable user-started `sessionEpoch` और per-WebSocket `connectionEpoch` अलग किए। Reconnect अब notification Stop token को stale नहीं करता; पुराने socket callbacks फिर भी connection generation से reject होते हैं।
+- Reconnect और instruction-refresh jobs अब उसी user session के epoch को capture करके verify करते हैं; पुराने session का delayed reconnect नए microphone session को प्रभावित नहीं कर सकता।
+- Network reconnect के समय चल रहे durable voice tool jobs को cancel नहीं किया जाता; उनका external result journal में पूरा होता है, जबकि पुराने socket पर response भेजना connection-epoch guard से रोका जाता है। Explicit user Stop पर tool jobs अब भी cancel-request होते हैं।
+- Online AI consent reconnect के बीच revoke होने पर voice session के साथ foreground notification/service भी बंद होती है।
+- Source commits: 3c70c8225fd68ff00023c68104cad2d60727e796, 8ce33b7bf76197f5e0bd42ef49f79694ff4e6ad2, 133ae3117213b0c99bc69f23c67c19ee75f9e5bc, 22ccaaeca9ed88c920b26ab3ce8402e384e72c75. Tests/build/CI execute नहीं किए गए।
