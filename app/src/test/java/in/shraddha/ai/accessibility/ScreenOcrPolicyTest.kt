@@ -1,0 +1,23 @@
+package `in`.shraddha.ai.accessibility
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ScreenOcrPolicyTest {
+    @Test fun acceptsOnlyValidBoundedBitmaps() {
+        assertTrue(ScreenOcrPolicy.acceptsBitmap(4000, 3000, false))
+        assertFalse(ScreenOcrPolicy.acceptsBitmap(5000, 3000, false))
+        assertFalse(ScreenOcrPolicy.acceptsBitmap(0, 100, false))
+        assertFalse(ScreenOcrPolicy.acceptsBitmap(100, 100, true))
+    }
+
+    @Test fun limitsOcrLinesAndTextLength() {
+        assertTrue(ScreenOcrPolicy.canAppendLine(0))
+        assertTrue(ScreenOcrPolicy.canAppendLine(99))
+        assertFalse(ScreenOcrPolicy.canAppendLine(100))
+        assertEquals(120, ScreenOcrPolicy.visibleText("x".repeat(200), false).length)
+        assertEquals("संवेदनशील अंक छिपाए गए", ScreenOcrPolicy.visibleText("123456789012", true))
+    }
+}
