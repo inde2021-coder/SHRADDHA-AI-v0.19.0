@@ -627,21 +627,29 @@ object VoiceSessionManager {
         }
 
         val nextClient = GeminiLiveClient(liveListener, assistantName)
-        synchronized(clientLock) {
+        var consentRevokedBeforeConnect = false
+        val connectionAborted = synchronized(clientLock) {
             if (!_isActive.value || sessionEpoch.get() != currentEpoch ||
                 !`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(currentContext)) {
                 nextClient.disconnect()
-                if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(currentContext)) {
+                consentRevokedBeforeConnect =
+                    !`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(currentContext)
+                if (consentRevokedBeforeConnect) {
                     _lastError.value = "Online AI consent was revoked before voice connection."
                     _state.value = NovaOrbState.ERROR
                     _statusText.value = "Online AI disabled"
-                    stop()
                 }
-                return
+                true
+            } else {
+                client = nextClient
+                nextClient.connect(ephemeralToken, prompt)
+                false
             }
-            client = nextClient
-            nextClient.connect(ephemeralToken, prompt)
         }
+        // Never acquire the VoiceSessionManager monitor while holding clientLock:
+        // stop() takes them in the opposite order to release the current client.
+        if (consentRevokedBeforeConnect) stop()
+        if (connectionAborted) return
     }
 
     /** Adds the latest camera observation to the active Gemini Live conversation for the next spoken question. */
