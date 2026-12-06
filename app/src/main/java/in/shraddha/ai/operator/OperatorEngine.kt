@@ -155,6 +155,16 @@ class OperatorEngine(
             record("operator_action", "blocked", step)
             return false
         }
+        if (step.action in setOf(
+                OperatorActionType.LONG_CLICK, OperatorActionType.SWIPE_UP,
+                OperatorActionType.SWIPE_DOWN, OperatorActionType.SWIPE_LEFT,
+                OperatorActionType.SWIPE_RIGHT
+            ) && step.expectedVisibleText.isBlank()) {
+            emit(OperatorEvent(OperatorTaskState.FAILED,
+                "Long press और swipe से पहले नई स्क्रीन पर दिखने वाला exact postcondition देना आवश्यक है।"))
+            record("operator_action", "missing_gesture_postcondition", step)
+            return false
+        }
         if ((step.requiresConfirmation || safety.risk == OperatorSafetyPolicy.Risk.CONFIRM) && !confirmed) {
             emit(OperatorEvent(OperatorTaskState.WAITING_CONFIRMATION, safety.reason))
             record("operator_action", "awaiting_confirmation", step)
