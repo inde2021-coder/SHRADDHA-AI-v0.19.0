@@ -19,6 +19,16 @@ class WindowsBrowserOpenPolicyTests(unittest.TestCase):
         summary = remote_action_approval_summary({"kind": "browser_open", "url": "https://example.com"})
         self.assertIn("https://example.com", summary)
 
+    def test_browser_fill_requires_typing_permission_and_rejects_sensitive_fields(self):
+        action = {"kind": "browser_fill", "label": "Project title", "value": "Deployment notes"}
+        self.assertFalse(validate_action(action, allow_typing=False))
+        self.assertTrue(validate_action(action, allow_typing=True))
+        self.assertFalse(validate_action({**action, "label": "Password"}, allow_typing=True))
+        self.assertFalse(validate_action({**action, "value": "OTP 123456"}, allow_typing=True))
+        summary = remote_action_approval_summary(action)
+        self.assertIn("Project title", summary)
+        self.assertIn("Deployment notes", summary)
+
 
 class WindowsTypingPolicyTests(unittest.TestCase):
     def test_pc_typing_requires_opt_in_and_rejects_credential_terms(self):
