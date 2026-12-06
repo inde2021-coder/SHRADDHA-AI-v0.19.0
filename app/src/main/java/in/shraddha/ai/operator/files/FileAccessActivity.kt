@@ -7,7 +7,7 @@ import android.os.Build
 import android.speech.RecognizerIntent
 import android.graphics.Color
 import android.widget.*
-import androidx.documentfile.provider.DocumentFile
+import android.provider.DocumentsContract
 import com.Lia.assistant.data.AssistantBrand
 import com.Lia.assistant.data.NovaPreferences
 
@@ -25,13 +25,15 @@ class FileAccessActivity : Activity() {
     private var pendingCreateFolderName = ""
     private var destinationTree: android.net.Uri? = null
     private var currentFolderTree: android.net.Uri? = null
-    private val folderStack = mutableListOf<android.net.Uri>()
+    private var currentDocumentId = ""
+    private val folderStack = mutableListOf<String>()
     private var pendingOpenFolderName = ""
     private var latestMatches = emptyList<DeviceFileLocator.LocatedFile>()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         currentFolderTree = savedInstanceState?.getString("current_folder_tree")?.let(android.net.Uri::parse)
-        folderStack.addAll(savedInstanceState?.getStringArrayList("folder_stack")?.mapNotNull { runCatching { android.net.Uri.parse(it) }.getOrNull() }.orEmpty())
+        currentDocumentId = savedInstanceState?.getString("current_document_id").orEmpty()
+        folderStack.addAll(savedInstanceState?.getStringArrayList("folder_stack").orEmpty())
         val assistantName = NovaPreferences.getString(
             this, NovaPreferences.Keys.ASSISTANT_NAME, AssistantBrand.NAME
         ).trim().ifBlank { AssistantBrand.NAME }
@@ -109,6 +111,7 @@ class FileAccessActivity : Activity() {
                 locator.rememberGrantedTree(uri, data.flags)
                 destinationTree = uri
                 currentFolderTree = uri
+                currentDocumentId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrDefault("")
                 folderStack.clear()
                 status.text = "Folder permission मिली और destination चुना गया।"
                 when (pendingVoiceAction) {
@@ -346,45 +349,82 @@ class FileAccessActivity : Activity() {
         }.onFailure { status.text = "Share नहीं खुला: ${it.message}" }
     }
 
+    private data class FolderEntry(
+        val name: String,
+        val mimeType: String,
+        val uri: android.net.Uri,
+        val documentId: String,
+        val isDirectory: Boolean
+    )
+
+    private fun listCurrentEntries(): List<FolderEntry> {
+        val tree = currentFolderTree ?: return emptyList()
+        if (currentDocumentId.isBlank()) return emptyList()
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, currentDocumentId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE
+        )
+        val entries = mutableListOf<FolderEntry>()
+        contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mimeColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            while (cursor.moveToNext() && entries.size < 500) {
+                val documentId = cursor.getString(idColumn) ?: continue
+                val name = cursor.getString(nameColumn).orEmpty()
+                val mime = cursor.getString(mimeColumn).orEmpty()
+                if (name.isBlank()) continue
+                val childUri = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
+                entries += FolderEntry(
+                    name = name,
+                    mimeType = mime,
+                    uri = childUri,
+                    documentId = documentId,
+                    isDirectory = mime == DocumentsContract.Document.MIME_TYPE_DIR
+                )
+            }
+        }
+        return entries.sortedWith(compareByDescending<FolderEntry> { it.isDirectory }.thenBy { it.name.lowercase() })
+    }
+
     private fun listCurrentFolder() {
-        val uri = currentFolderTree ?: run {
+        if (currentFolderTree == null || currentDocumentId.isBlank()) {
             status.text = "पहले SAF से अपना folder चुनें।"
             return
         }
-        val directory = runCatching { DocumentFile.fromTreeUri(this, uri) }.getOrNull()
-        if (directory == null || !directory.isDirectory) {
-            status.text = "चुना गया folder अब उपलब्ध नहीं है। दोबारा अनुमति दें।"
+        val children = runCatching { listCurrentEntries() }.getOrElse {
+            status.text = "इस granted folder की सूची नहीं पढ़ी जा सकी: ${it.message.orEmpty().take(160)}"
             return
         }
-        val children = runCatching { directory.listFiles().toList() }.getOrDefault(emptyList())
-            .sortedWith(compareByDescending<DocumentFile> { it.isDirectory }.thenBy { it.name.orEmpty().lowercase() })
         if (children.isEmpty()) {
             status.text = "इस granted folder में कोई दिखाई देने वाली file या subfolder नहीं है।"
             return
         }
         val labels = children.take(200).map { item ->
-            (if (item.isDirectory) "📁 " else "📄 ") + item.name.orEmpty()
+            (if (item.isDirectory) "📁 " else "📄 ") + item.name
         }.toTypedArray()
         android.app.AlertDialog.Builder(this)
             .setTitle("इस Folder की सामग्री")
             .setItems(labels) { _, index ->
                 val item = children[index]
                 if (item.isDirectory) {
-                    folderStack.add(uri)
-                    currentFolderTree = item.uri
-                    status.text = "Folder खोला गया: ${item.name.orEmpty()}"
+                    folderStack.add(currentDocumentId)
+                    currentDocumentId = item.documentId
+                    status.text = "Folder खोला गया: ${item.name}"
                     listCurrentFolder()
                 } else {
                     selectedUri = item.uri
-                    selectedName = item.name.orEmpty()
-                    selectedMime = item.type ?: "*/*"
+                    selectedName = item.name
+                    selectedMime = item.mimeType.ifBlank { "*/*" }
                     filename.setText(selectedName)
                     status.text = "फ़ाइल चुनी गई: $selectedName"
                 }
             }
             .setNegativeButton("बंद करें", null)
             .show()
-        status.text = "Folder: ${directory.name.orEmpty()} • ${children.size} entries (अधिकतम 200 दिखाए गए)"
+        status.text = "Folder entries: ${children.size} • अधिकतम 200 दिखाई गईं"
     }
 
     private fun openChildFolder(requestedName: String) {
@@ -393,20 +433,24 @@ class FileAccessActivity : Activity() {
             status.text = "Folder का सटीक नाम दें; path traversal स्वीकार नहीं है।"
             return
         }
-        val uri = currentFolderTree ?: run {
+        if (currentFolderTree == null || currentDocumentId.isBlank()) {
             status.text = "पहले SAF से अपना root folder चुनें।"
             return
         }
-        val parent = runCatching { DocumentFile.fromTreeUri(this, uri) }.getOrNull()
-        val matches = parent?.listFiles()?.filter { it.isDirectory && it.name.equals(name, true) }.orEmpty()
+        val matches = runCatching {
+            listCurrentEntries().filter { it.isDirectory && it.name.equals(name, true) }
+        }.getOrElse {
+            status.text = "Folder सूची नहीं पढ़ी जा सकी।"
+            return
+        }
         if (matches.size != 1) {
             status.text = if (matches.isEmpty()) "इस folder में '$name' नाम का subfolder नहीं मिला।"
                 else "'$name' नाम के कई subfolder हैं; पहले सूची खोलकर सही चुनें।"
             if (matches.size > 1) listCurrentFolder()
             return
         }
-        folderStack.add(uri)
-        currentFolderTree = matches.single().uri
+        folderStack.add(currentDocumentId)
+        currentDocumentId = matches.single().documentId
         status.text = "Folder खोला गया: $name"
         listCurrentFolder()
     }
@@ -417,13 +461,14 @@ class FileAccessActivity : Activity() {
             status.text = "यह SAF द्वारा चुना गया root folder है; इससे ऊपर जाने की अनुमति नहीं है।"
             return
         }
-        currentFolderTree = parent
+        currentDocumentId = parent
         listCurrentFolder()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         currentFolderTree?.let { outState.putString("current_folder_tree", it.toString()) }
-        outState.putStringArrayList("folder_stack", ArrayList(folderStack.map { it.toString() }))
+        outState.putString("current_document_id", currentDocumentId)
+        outState.putStringArrayList("folder_stack", ArrayList(folderStack))
         super.onSaveInstanceState(outState)
     }
 
