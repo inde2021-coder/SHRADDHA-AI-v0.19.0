@@ -266,6 +266,10 @@ class MobileCommandCenterActivity : AppCompatActivity() {
                 runCatching { status.text = MobileHardwareController.setTorch(this, false) }
                     .onFailure { status.text = "Flashlight failed: ${it.message}" }
             }
+            lower in listOf("phone shutdown", "shut down phone", "power off phone", "फोन बंद करो", "मोबाइल बंद करो", "फोन शटडाउन करो") ->
+                confirmPhonePowerMenu("बंद")
+            lower in listOf("phone restart", "restart phone", "reboot phone", "फोन रीस्टार्ट करो", "मोबाइल रीस्टार्ट करो") ->
+                confirmPhonePowerMenu("रीस्टार्ट")
             lower in listOf("mobile hardware status", "phone status", "फोन की जानकारी बताओ", "मोबाइल का स्टेटस बताओ") -> showMobileHardwareStatus()
             lower in listOf("phone controls", "फोन कंट्रोल खोलो", "brightness volume controls") -> showPhoneLevelControls()
             lower in listOf("media controls", "मीडिया कंट्रोल खोलो") -> showMediaControls()
@@ -352,6 +356,21 @@ class MobileCommandCenterActivity : AppCompatActivity() {
         torchEnabled = !torchEnabled
         runCatching { status.text = MobileHardwareController.setTorch(this, torchEnabled) }
             .onFailure { torchEnabled = false; status.text = "Flashlight control failed: ${it.message}" }
+    }
+
+    private fun confirmPhonePowerMenu(action: String) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("फोन $action करना है?")
+            .setMessage("Android का सुरक्षित Power Menu खोला जाएगा। वहाँ आप स्वयं Power off या Restart चुनें। SHRADDHA AI बिना system की अनुमति के फोन को जबरन बंद नहीं करेगी।")
+            .setNegativeButton("रद्द करें", null)
+            .setPositiveButton("Power Menu खोलें") { _, _ ->
+                if (ShraddhaAccessibilityService.showPowerDialog()) {
+                    status.text = "Android Power Menu खुल गया। अब $action करने का विकल्प आप चुनें।"
+                } else {
+                    status.text = "Power Menu खोलने के लिए SHRADDHA AI की Accessibility Service चालू करें; Android ने अभी यह सुविधा उपलब्ध नहीं की।"
+                }
+            }
+            .show()
     }
 
     private fun showMobileHardwareStatus() {
