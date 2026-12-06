@@ -10,8 +10,8 @@ data class TrainingStepDraft(
 )
 
 /**
- * Parses a deliberately small, reviewable voice grammar for App Training Lab.
- * It only fills the form; it never performs the described action or stores live values.
+ * Parses reviewable, value-free voice instructions for App Training Lab.
+ * Parsing only fills a draft; it never executes an action or stores live values.
  */
 object TrainingStepVoiceParser {
     private val sensitiveTrainingText = Regex(
@@ -24,36 +24,46 @@ object TrainingStepVoiceParser {
         if (text.isBlank() || text.length > 240) return null
         val normalized = text.lowercase(Locale.ROOT)
 
-        Regex("^(?:click|tap|क्लिक|टैप)(?: करो)?\\s+(.+)$", RegexOption.IGNORE_CASE)
-            .matchEntire(text)?.let { match ->
+        // Button commands: "click Search", "tap the Save button", "बटन सेव दबाओ".
+        val clickPatterns = listOf(
+            Regex("^(?:click|tap|press|क्लिक|टैप)(?:\\s+(?:the|button|बटन))?(?:\\s+करो)?\\s+(.+)$", RegexOption.IGNORE_CASE),
+            Regex("^बटन\\s+(.+?)\\s+(?:दबाओ|दबाएँ|क्लिक करो)$", RegexOption.IGNORE_CASE),
+            Regex("^(.+?)\\s+बटन\\s+(?:दबाओ|दबाएँ)$", RegexOption.IGNORE_CASE)
+        )
+        for (pattern in clickPatterns) {
+            pattern.matchEntire(text)?.let { match ->
                 val label = cleanLabel(match.groupValues[1]) ?: return null
                 return TrainingStepDraft("CLICK", label, targetRole = "button")
             }
+        }
 
-        Regex("^(?:type|enter)\\s+([A-Za-z][A-Za-z0-9_]{0,79})\\s+(?:in|into)\\s+(.+)$", RegexOption.IGNORE_CASE)
-            .matchEntire(text)?.let { match ->
-                val key = cleanVariable(match.groupValues[1]) ?: return null
-                val label = cleanLabel(match.groupValues[2]) ?: return null
+        // Variable keys represent values supplied at run time; actual spoken values are rejected.
+        val typePatterns = listOf(
+            Regex("^(?:type|enter|fill)\\s+([A-Za-z][A-Za-z0-9_.-]{0,99})\\s+(?:in|into)\\s+(.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(?:टाइप|लिखो|भरें|भरो)\\s+([A-Za-z][A-Za-z0-9_.-]{0,99})\\s+(?:फील्ड|क्षेत्र)\\s+(.+?)(?:\\s+में)?$", RegexOption.IGNORE_CASE),
+            Regex("^(?:फील्ड|क्षेत्र)\\s+(.+?)\\s+में\\s+([A-Za-z][A-Za-z0-9_.-]{0,99})\\s+(?:भरो|भरें|लिखो)$", RegexOption.IGNORE_CASE)
+        )
+        for ((index, pattern) in typePatterns.withIndex()) {
+            pattern.matchEntire(text)?.let { match ->
+                val key = cleanVariable(if (index == 2) match.groupValues[2] else match.groupValues[1]) ?: return null
+                val label = cleanLabel(if (index == 2) match.groupValues[1] else match.groupValues[2]) ?: return null
                 return TrainingStepDraft("TYPE", label, key, "field")
             }
+        }
 
-        Regex("^(?:टाइप|लिखो)\\s+([A-Za-z][A-Za-z0-9_]{0,79})\\s+(?:फील्ड|क्षेत्र)\\s+(.+?)(?:\\s+में)?$", RegexOption.IGNORE_CASE)
-            .matchEntire(text)?.let { match ->
-                val key = cleanVariable(match.groupValues[1]) ?: return null
-                val label = cleanLabel(match.groupValues[2]) ?: return null
-                return TrainingStepDraft("TYPE", label, key, "field")
-            }
-
-        Regex("^(?:select file|choose file|फ़ाइल चुनो|फाइल चुनो)\\s+([A-Za-z][A-Za-z0-9_.-]{0,99})$", RegexOption.IGNORE_CASE)
+        Regex("^(?:select file|choose file|attach file|फ़ाइल चुनो|फाइल चुनो|फ़ाइल लगाओ|फाइल लगाओ)\\s+([A-Za-z][A-Za-z0-9_.-]{0,99})$", RegexOption.IGNORE_CASE)
             .matchEntire(text)?.let { match ->
                 val key = cleanVariable(match.groupValues[1]) ?: return null
                 return TrainingStepDraft("SELECT_FILE", inputKey = key, targetRole = "upload")
             }
 
-        if (normalized in setOf("back", "go back", "वापस", "पीछे जाओ")) {
+        if (normalized in setOf("back", "go back", "वापस", "पीछे जाओ", "एक कदम पीछे")) {
             return TrainingStepDraft("BACK", targetRole = "menu")
         }
-        if (normalized in setOf("scroll", "scroll down", "स्क्रॉल", "नीचे स्क्रॉल")) {
+        if (normalized in setOf("scroll", "scroll down", "नीचे स्क्रॉल", "नीचे जाओ", "स्क्रॉल नीचे")) {
+            return TrainingStepDraft("SCROLL", targetRole = "label")
+        }
+        if (normalized in setOf("scroll up", "ऊपर स्क्रॉल", "ऊपर जाओ", "स्क्रॉल ऊपर")) {
             return TrainingStepDraft("SCROLL", targetRole = "label")
         }
         return null
@@ -62,6 +72,8 @@ object TrainingStepVoiceParser {
     private fun cleanLabel(raw: String): String? {
         val value = raw.trim().trimEnd('.', ',', ';')
         if (value.isBlank() || value.length > 100 || value.any { it.isISOControl() } || sensitiveTrainingText.containsMatchIn(value)) return null
+        // A label must identify a UI target, not contain a literal value to be typed.
+        if (value.split(Regex("\\s+")).size > 12) return null
         return value
     }
 
