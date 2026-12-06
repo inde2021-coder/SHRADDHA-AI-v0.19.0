@@ -756,3 +756,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Portable Memory Backup UI अब EditText passphrase को immutable `String` बनाए बिना सीधे char array में पढ़कर field clear करती है; import के लिए 4 MiB fixed upper-bound buffer उपयोग होता है और success/failure/cancel पर read buffer तथा full archive staging buffer wipe होते हैं। Commit: `af244f21ca5bfa13337aedaf4086a6fff83766f6`. Tests/build नहीं चलाए।
 
 - Android PackageInstaller handoff में symbolic-link APK reject होने का instrumented regression test source जोड़ा; यह जाँच package metadata parse/installer session बनाने से पहले होनी चाहिए। Commit: `a2a01348458b10b8c5ef7d170224bf544a62e1bc`. Tests/build नहीं चलाए।
+
+- AndroidSignedReleaseManager में पुराने local symlink extension को हटाकर Java NIO `Files.isSymbolicLink(Path)` calls पर standard API उपयोग सुनिश्चित किया; source review में regex migration से बचा हुआ invalid extension declaration भी हटाया। Commit: `01449e3dd1263e7dbac55ce050a2f499976728ec`. Build/test अभी नहीं चलाए।
