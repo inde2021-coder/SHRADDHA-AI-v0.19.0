@@ -656,6 +656,26 @@ object ActionExecutor {
                 result.put("action", if (ok) "done" else "accessibility_not_enabled")
             }
 
+            "start_app_workflow_training" -> {
+                val appName = args.optString("app_name", "").trim().take(120)
+                val workflowName = args.optString("workflow_name", "").trim().take(120)
+                if (appName.isBlank()) {
+                    result.put("status", "error").put("action", "training_app_name_required")
+                        .put("message", "जिस ऐप को सिखाना है उसका नाम बताइए।")
+                } else {
+                    withContext(Dispatchers.Main.immediate) {
+                        val launch = android.content.Intent(context, `in`.shraddha.ai.operator.learning.AppTrainingActivity::class.java)
+                            .putExtra("training_app_name", appName)
+                            .putExtra("training_workflow_name", workflowName)
+                        if (context !is android.app.Activity) launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(launch)
+                    }
+                    result.put("status", "needs_user_action").put("action", "app_training_lab_opened")
+                        .put("app_name", appName).put("workflow_name", workflowName)
+                        .put("message", "App Training Lab खुल गया है। अब target app खोलकर स्क्रीन और steps स्वयं चुनें; कोई background recording या action नहीं चल रहा।")
+                }
+            }
+
             "list_app_workflows" -> {
                 val profiles = AppProfileStore(context).all()
                 val array = JSONArray()
