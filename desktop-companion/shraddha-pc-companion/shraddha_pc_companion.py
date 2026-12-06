@@ -270,11 +270,9 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
         allowed_chords = {
             "enter", "escape", "tab", "up", "down", "left", "right", "home", "end",
             "pageup", "pagedown", "ctrl+a", "ctrl+c", "ctrl+f", "ctrl+z", "ctrl+y",
-            "alt+tab", "alt+left", "alt+right", "alt+f4", "win+d", "ctrl+v"
+            "alt+tab", "alt+left", "alt+right", "alt+f4", "win+d"
         }
         if not isinstance(chord, str) or chord not in allowed_chords:
-            return False
-        if chord == "ctrl+v" and not allow_typing:
             return False
     if kind in {"ocr", "ocr_click"} and not allow_ocr:
         return False
