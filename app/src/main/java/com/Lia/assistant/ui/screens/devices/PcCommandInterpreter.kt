@@ -342,6 +342,13 @@ object PcCommandInterpreter {
             }
             lower in setOf("read screen", "screen ocr", "ocr", "स्क्रीन पढ़ो", "स्क्रीन का टेक्स्ट पढ़ो", "स्क्रीन से टेक्स्ट निकालो") ->
                 JSONObject().put("kind", "ocr")
+            Regex("^(double click text|right click text|डबल क्लिक टेक्स्ट|राइट क्लिक टेक्स्ट|टेक्स्ट पर डबल क्लिक करो|टेक्स्ट पर राइट क्लिक करो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val match = Regex("^(double click text|right click text|डबल क्लिक टेक्स्ट|राइट क्लिक टेक्स्ट|टेक्स्ट पर डबल क्लिक करो|टेक्स्ट पर राइट क्लिक करो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!
+                val label = safeWorkflowText(match.groupValues[2])
+                require(label.length <= 100) { "Visible text label 1 से 100 characters तक होना चाहिए।" }
+                val kind = if (match.groupValues[1].lowercase() in setOf("right click text", "राइट क्लिक टेक्स्ट", "टेक्स्ट पर राइट क्लिक करो")) "ocr_right_click" else "ocr_double_click"
+                JSONObject().put("kind", kind).put("label", label)
+            }
             Regex("^(click text|click button|press button|बटन दबाओ|टेक्स्ट पर क्लिक करो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val label = Regex("^(click text|click button|press button|बटन दबाओ|टेक्स्ट पर क्लिक करो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[2].trim()
                 require(label.isNotBlank() && label.length <= 120) { "Button text 1 से 120 characters तक होना चाहिए।" }
