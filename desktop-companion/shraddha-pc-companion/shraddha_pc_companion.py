@@ -330,9 +330,9 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
         # Paste is a text-entry operation; require the same explicit opt-in as typing.
         if chord == "ctrl+v" and not allow_typing:
             return False
-    if kind in {"ocr", "ocr_click", "ocr_double_click", "ocr_right_click"} and not allow_ocr:
+    if kind in {"ocr", "ocr_click", "ocr_double_click", "ocr_right_click", "ocr_drag"} and not allow_ocr:
         return False
-    if kind in {"ocr_click", "ocr_double_click", "ocr_right_click", "ocr_drag"}:
+    if kind in {"ocr_click", "ocr_double_click", "ocr_right_click"}:
         label = action.get("label")
         return isinstance(label, str) and 1 <= len(label.strip()) <= 100 and label.strip() == label
     if kind == "ocr_drag":
