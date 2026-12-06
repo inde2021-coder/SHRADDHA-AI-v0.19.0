@@ -56,7 +56,10 @@ object NaturalLanguageWorkflowRouter {
         val selectedSteps = profile.workflows[best.first].orEmpty()
         values.putAll(extractTypedValues(command, selectedSteps))
         if (!file.isNullOrBlank()) {
-            selectedSteps.filter { it.action.equals("SELECT_FILE", true) }.forEach { values[it.inputTemplate] = file }
+            val fileSteps = selectedSteps.filter { it.action.equals("SELECT_FILE", true) }
+            // A single spoken filename may bind only one trained file variable. Never
+            // silently attach the same file to multiple distinct upload steps.
+            if (fileSteps.size == 1) values[fileSteps.single().inputTemplate] = file
             if (folder.isNotBlank()) values["__file_folder"] = folder
         }
         return Result(Route(profile, best.first, best.second, values, "सीखे हुए Workflow से निर्देश मिलाया गया; कोई नया ऐप व्यवहार अनुमान से नहीं बनाया गया।"), "Workflow चुना गया: ${best.first}")
