@@ -98,8 +98,7 @@ private val officialLibraries = listOf(
     OfficialLibrary("Playwright", "Browser automation", "Windows / Linux / macOS",
         "Browser automation and verification for Chromium, Firefox and WebKit.",
         "Install through the official Node.js package instructions and download matching browser binaries.",
-        "https://playwright.dev/docs/intro")
-,
+        "https://playwright.dev/docs/intro"),
     OfficialLibrary("Appium", "Mobile app automation", "Android / iOS / Desktop",
         "Cross-platform app automation through WebDriver-compatible drivers; useful for device and app test automation.",
         "Install the Appium server and only the platform driver you need; device permissions and driver setup remain user-controlled.",
