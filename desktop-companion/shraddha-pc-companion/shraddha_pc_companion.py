@@ -1790,14 +1790,8 @@ async def proactive_presence_loop(away_after_seconds: int, long_absence_hours: i
                             pass
                 last_peer_heartbeat = time.time()
             local_hm = time.strftime("%H:%M", time.localtime())
-            quiet = False
-            try:
-                current_minutes = int(local_hm[:2]) * 60 + int(local_hm[3:])
-                start_minutes = int(quiet_start[:2]) * 60 + int(quiet_start[3:])
-                end_minutes = int(quiet_end[:2]) * 60 + int(quiet_end[3:])
-                quiet = (start_minutes <= current_minutes < end_minutes) if start_minutes <= end_minutes else (current_minutes >= start_minutes or current_minutes < end_minutes)
-            except (ValueError, TypeError):
-                quiet = False
+            from proactive_presence import is_quiet_hours
+            quiet = is_quiet_hours(local_hm, quiet_start, quiet_end)
             decision = await asyncio.to_thread(
                 store.evaluate,
                 idle_seconds=idle,
