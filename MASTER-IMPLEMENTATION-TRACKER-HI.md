@@ -467,3 +467,9 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Android 13+ `POST_NOTIFICATIONS` permission और notification channel enabled state जांची जाती है। Permission/notification blocked होने पर background activity launch करने के बजाय actionable status persist होता है।
 - Notification post failure भी सुरक्षित status में बदलता है; receiver crash या silent success claim नहीं करता।
 - Regression test source: missing system confirmation intent और unrelated broadcast ignore; tests execute नहीं किए गए।
+
+## 2026-12-06 — Android signed artifact staging cancellation
+
+- APK staging copy loop अब interruption को तुरंत पहचानता है और max-size check subtraction-safe है।
+- Copy buffer success, exception और cancellation—हर स्थिति में wipe होता है। Interrupted staging `.stage-*` cleanup के साथ partial version slot commit नहीं करता।
+- Instrumented regression test source जोड़ा: interrupted staging के बाद version slot मौजूद नहीं होना चाहिए। Test execute नहीं किया।
