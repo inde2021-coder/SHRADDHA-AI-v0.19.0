@@ -2467,6 +2467,35 @@ class MainActivity : AppCompatActivity() {
                         refreshReleaseTrustStatus()
                     }.show()
             })
+            addView(actionButton("SELECT PREVIOUS VERIFIED RELEASE", "पिछले verified APK को active slot बनाएँ; install अलग से Android confirmation से होगा") {
+                val manager = runCatching {
+                    `in`.shraddha.ai.future.AndroidSignedReleaseManager.fromBuildConfig(this@MainActivity)
+                }.getOrNull()
+                if (manager == null) {
+                    Toast.makeText(this@MainActivity, "Release trust configuration उपलब्ध नहीं है।", Toast.LENGTH_LONG).show()
+                    return@actionButton
+                }
+                val state = runCatching { manager.status() }.getOrNull()
+                val previous = state?.previous
+                if (previous.isNullOrBlank()) {
+                    Toast.makeText(this@MainActivity, "कोई previous verified release उपलब्ध नहीं है।", Toast.LENGTH_LONG).show()
+                    return@actionButton
+                }
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Select previous release $previous?")
+                    .setMessage("यह केवल पहले से verified previous APK को active release चुनेगा। Android पर वास्तविक rollback install करने के लिए बाद में INSTALL VERIFIED UPDATE दबाकर system confirmation देनी होगी।")
+                    .setNegativeButton("रद्द", null)
+                    .setPositiveButton("Previous release चुनें") { _, _ ->
+                        runCatching { manager.rollback(approvalConfirmed = true) }
+                            .onSuccess {
+                                refreshReleaseTrustStatus()
+                                Toast.makeText(this@MainActivity, "Previous verified release $previous चुनी गई। अब INSTALL VERIFIED UPDATE दबाएँ।", Toast.LENGTH_LONG).show()
+                            }
+                            .onFailure {
+                                Toast.makeText(this@MainActivity, "Rollback selection असफल: ${it.message?.take(160)}", Toast.LENGTH_LONG).show()
+                            }
+                    }.show()
+            })
         }
         section(root, "ANDROID APP UPDATE STATUS", "Verified update install की स्थिति और Android confirmation यहाँ देखें।") {
             val installStatus = TextView(this@MainActivity).apply {
