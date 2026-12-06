@@ -434,3 +434,11 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Android File Manager में चल रही Copy/Move/Delete के दौरान नया Folder creation, Rename या दूसरा Delete शुरू नहीं किया जा सकता; confirmation dialog खुला रहने के दौरान operation शुरू हो जाए तो positive action भी रोकता है।
 - कोई test/build/CI नहीं चलाया गया।
 
+## 2026-12-06 — approval-gated Android release bundle pipeline
+
+- `.github/workflows/android-signed-release.yml` जोड़ा: केवल manual dispatch, protected GitHub Environment approval, Gradle version match, APK signing, SHA-256, canonical five-line manifest payload और RSA signature।
+- Workflow `manifest.json`, APK और canonical payload को 14-day Actions artifact में देता है; किसी अज्ञात hosting provider पर स्वतः publish नहीं करता।
+- Provisioning guide में required Environment variables/secrets और human-controlled same-origin HTTPS publishing प्रक्रिया दर्ज है।
+- Offline root private key routine CI में इस्तेमाल नहीं होती; CI signing key अलग और पहले से trusted app में provisioned होना जरूरी है।
+- अभी वास्तविक secrets, Android keystore, root public key, pinned release signing key और HTTPS hosting endpoint repository owner को सुरक्षित रूप से configure करने होंगे। इसलिए production release अभी activate नहीं है।
+- इस coding चरण में कोई workflow, test, build या CI run नहीं किया गया; कोई merge/deploy नहीं हुआ।
