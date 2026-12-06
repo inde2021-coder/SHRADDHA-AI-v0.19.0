@@ -29,6 +29,7 @@ class OperatorActivity : Activity() {
     private lateinit var typedTarget: EditText
     private lateinit var commandInput: EditText
     @Volatile private var activeUniversalEngine: OperatorEngine? = null
+    @Volatile private var activeLearnedRunner: AdaptiveWorkflowRunner? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -153,6 +154,7 @@ class OperatorActivity : Activity() {
                 engine.cancel()
                 activeUniversalEngine = null
             }
+            activeLearnedRunner?.stop()
         }, LinearLayout.LayoutParams(-1, dp(46)))
         page.addView(commandCard)
 
@@ -971,7 +973,9 @@ Rules:
                         Thread {
                             `in`.shraddha.ai.future.MainBrain.runLearnedWorkflow(
                                 this@OperatorActivity, profile, name, values,
-                                confirmed = true, resume = true, onEvent = emit
+                                confirmed = true, resume = true,
+                                onRunnerCreated = { runner -> activeLearnedRunner = runner },
+                                onEvent = emit
                             )
                         }.start()
                     }.show()
@@ -980,7 +984,9 @@ Rules:
         Thread {
             `in`.shraddha.ai.future.MainBrain.runLearnedWorkflow(
                 this, profile, name, values,
-                confirmed = false, resume = resume, onEvent = emit
+                confirmed = false, resume = resume,
+                onRunnerCreated = { runner -> activeLearnedRunner = runner },
+                onEvent = emit
             )
         }.start()
     }
@@ -1062,6 +1068,8 @@ Rules:
     override fun onDestroy() {
         // Durable Main Brain work is not cancelled merely because this screen closes.
         // Drop only the Activity's transient control reference; recovery remains journal-led.
+        activeLearnedRunner?.stop()
+        activeLearnedRunner = null
         activeUniversalEngine = null
         super.onDestroy()
     }
