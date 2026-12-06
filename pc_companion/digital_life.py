@@ -362,6 +362,7 @@ class EncryptedMemoryArchive:
 
 import sqlite3
 import uuid
+from contextlib import contextmanager
 
 _TASK_STATES = {
     "queued", "running", "waiting_user", "paused",
@@ -428,8 +429,17 @@ class DurableTaskJournal:
         connection.execute("PRAGMA busy_timeout=10000")
         return connection
 
+    @contextmanager
+    def _session(self):
+        connection = self._connect()
+        try:
+            with connection:
+                yield connection
+        finally:
+            connection.close()
+
     def _initialize(self) -> None:
-        with self._connect() as db:
+        with self._session() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("PRAGMA synchronous=FULL")
             db.executescript("""
@@ -491,7 +501,7 @@ class DurableTaskJournal:
         safe_title = self._safe_label(title, 120, "Task title")
         now = time.time()
         task_id = uuid.uuid4().hex
-        with self._connect() as db:
+        with self._session() as db:
             db.execute(
                 "INSERT INTO tasks(task_id,title,state,created_at,updated_at) VALUES(?,?,?,?,?)",
                 (task_id, safe_title, "queued", now, now),
@@ -499,7 +509,7 @@ class DurableTaskJournal:
         return self.get_task(task_id)
 
     def get_task(self, task_id: str) -> TaskJournalRecord:
-        with self._connect() as db:
+        with self._session() as db:
             row = db.execute("SELECT * FROM tasks WHERE task_id=?", (task_id,)).fetchone()
         if row is None:
             raise DigitalLifeError("Task was not found.")
@@ -514,7 +524,7 @@ class DurableTaskJournal:
             raise DigitalLifeError("Unknown task state.")
         safe_detail = "" if not detail else self._safe_label(detail, 500, "Task detail")
         now = time.time()
-        with self._connect() as db:
+        with self._session() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT state FROM tasks WHERE task_id=?", (task_id,)).fetchone()
             if row is None:
@@ -539,7 +549,7 @@ class DurableTaskJournal:
             raise DigitalLifeError("Unknown checkpoint state.")
         digest = self._digest(evidence_sha256) if evidence_sha256 else ""
         now = time.time()
-        with self._connect() as db:
+        with self._session() as db:
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT 1 FROM tasks WHERE task_id=?", (task_id,)).fetchone() is None:
                 raise DigitalLifeError("Task was not found.")
@@ -564,7 +574,7 @@ class DurableTaskJournal:
         if type(external) is not bool:
             raise DigitalLifeError("External-action flag must be boolean.")
         now = time.time()
-        with self._connect() as db:
+        with self._session() as db:
             db.execute("BEGIN IMMEDIATE")
             task = db.execute("SELECT state FROM tasks WHERE task_id=?", (task_id,)).fetchone()
             if task is None or task["state"] != "running":
@@ -583,7 +593,7 @@ class DurableTaskJournal:
         if state not in {"completed", "failed", "uncertain"}:
             raise DigitalLifeError("Action result state must be completed, failed, or uncertain.")
         now = time.time()
-        with self._connect() as db:
+        with self._session() as db:
             cursor = db.execute(
                 "UPDATE actions SET state=?,finished_at=? WHERE task_id=? AND action_id=? AND state='started'",
                 (state, now, task_id, action_id),
@@ -594,12 +604,12 @@ class DurableTaskJournal:
     def recover_after_restart(self) -> dict:
         """Pause interrupted tasks and mark all in-flight actions uncertain; never replay."""
         now = time.time()
-        with self._connect() as db:
+        with self._session() as db:
             db.execute("BEGIN IMMEDIATE")
             rows = db.execute("SELECT task_id FROM tasks WHERE state='running'").fetchall()
             task_ids = [row["task_id"] for row in rows]
             db.execute(
-                "UPDATE actions SET state='uncertain',finished_at=? WHERE state='started'",
+                "UPDATE actions SET state='uncertain',finished_at=? WHERE state='started' AND task_id IN (SELECT task_id FROM tasks WHERE state='running')",
                 (now,),
             )
             db.execute(
@@ -613,7 +623,7 @@ class DurableTaskJournal:
         return {"paused_tasks": task_ids, "uncertain_actions": True, "replay_performed": False}
 
     def list_checkpoints(self, task_id: str) -> list[dict]:
-        with self._connect() as db:
+        with self._session() as db:
             rows = db.execute(
                 "SELECT step_index,checkpoint_key,state,evidence_sha256,created_at FROM checkpoints "
                 "WHERE task_id=? ORDER BY step_index,checkpoint_key", (task_id,)
@@ -621,7 +631,7 @@ class DurableTaskJournal:
         return [dict(row) for row in rows]
 
     def list_actions(self, task_id: str) -> list[TaskActionRecord]:
-        with self._connect() as db:
+        with self._session() as db:
             rows = db.execute(
                 "SELECT * FROM actions WHERE task_id=? ORDER BY started_at,action_id", (task_id,)
             ).fetchall()
