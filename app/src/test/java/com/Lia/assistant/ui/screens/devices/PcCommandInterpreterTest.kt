@@ -51,8 +51,8 @@ class PcCommandInterpreterTest {
     }
 
     @Test fun parsesBrowserPageReadCommand() {
-        assertEquals("browser_read", PcCommandInterpreter.parse("पेज पढ़ो").getOrThrow().getString("kind"))
-        assertEquals("browser_read", PcCommandInterpreter.parse("read current page").getOrThrow().getString("kind"))
+        assertEquals("ocr", PcCommandInterpreter.parse("पेज पढ़ो").getOrThrow().getString("kind"))
+        assertEquals("ocr", PcCommandInterpreter.parse("read current page").getOrThrow().getString("kind"))
     }
 
     @Test fun parsesHindiAndEnglishGuardedBrowserFieldEntry() {
@@ -138,11 +138,11 @@ class PcCommandInterpreterTest {
 
     @Test fun parsesNaturalHindiEnglishBrowserNavigationAndSearchSafely() {
         val open = PcCommandInterpreter.parse("website kholo example.com").getOrThrow()
-        assertEquals("browser_workspace", open.getString("kind"))
+        assertEquals("browser_open", open.getString("kind"))
         assertEquals("https://example.com", open.getString("url"))
 
         val hindi = PcCommandInterpreter.parse("वेब पर खोजो tent house booking").getOrThrow()
-        assertEquals("browser_workspace", hindi.getString("kind"))
+        assertEquals("browser_open", hindi.getString("kind"))
         assertEquals("https://www.google.com/search?q=tent+house+booking", hindi.getString("url"))
 
         val english = PcCommandInterpreter.parse("search the web for Shraddha AI").getOrThrow()
@@ -158,12 +158,12 @@ class PcCommandInterpreterTest {
 
     @Test fun routesCommonWebsiteCommandsToVisibleBrowserWorkspace() {
         val github = PcCommandInterpreter.parse("GitHub kholo").getOrThrow()
-        assertEquals("browser_workspace", github.getString("kind"))
+        assertEquals("browser_open", github.getString("kind"))
         assertEquals("https://github.com", github.getString("url"))
         val vercel = PcCommandInterpreter.parse("open Vercel").getOrThrow()
         assertEquals("https://vercel.com/dashboard", vercel.getString("url"))
         val workspace = PcCommandInterpreter.parse("website workspace खोलो").getOrThrow()
-        assertEquals("browser_workspace", workspace.getString("kind"))
+        assertEquals("browser_open", workspace.getString("kind"))
     }
 
     @Test fun routesGitHubRepositorySectionsFromEnglishAndHindiCommands() {
