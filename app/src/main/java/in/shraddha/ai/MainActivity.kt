@@ -91,6 +91,7 @@ class MainActivity : AppCompatActivity() {
     private var currentPage: String = "home"
     private var activeOrb: ShraddhaOrbView? = null
     private var activeCouncilWorkId: java.util.UUID? = null
+    @Volatile private var signedReleaseDownloadThread: Thread? = null
     private lateinit var relayUrl: EditText
     private lateinit var deviceName: EditText
     private lateinit var pairingCode: EditText
@@ -2375,18 +2376,28 @@ class MainActivity : AppCompatActivity() {
                     return@actionButton
                 }
                 releaseTrustStatus.text = "Signed release manifest और APK सुरक्षित रूप से प्राप्त किए जा रहे हैं…"
-                Thread {
-                    val result = runCatching { downloader.checkAndStage() }
-                    runOnUiThread {
-                        result.onSuccess { staged ->
-                            releaseTrustStatus.text = "Verified release ${staged.version} stage हो गई। SHA-256: ${staged.sha256.take(16)}…"
-                            Toast.makeText(this@MainActivity, "Signed update verified और stage हो गई। अब Install दबाएँ।", Toast.LENGTH_LONG).show()
-                        }.onFailure { error ->
-                            refreshReleaseTrustStatus()
-                            Toast.makeText(this@MainActivity, "Signed update रोक दी गई: ${error.message?.take(140) ?: "verification failed"}", Toast.LENGTH_LONG).show()
+                val worker = Thread {
+                    try {
+                        val result = runCatching { downloader.checkAndStage() }
+                        runOnUiThread {
+                            if (isFinishing || isDestroyed) return@runOnUiThread
+                            result.onSuccess { staged ->
+                                releaseTrustStatus.text = "Verified release ${staged.version} stage हो गई। SHA-256: ${staged.sha256.take(16)}…"
+                                Toast.makeText(this@MainActivity, "Signed update verified और stage हो गई। अब Install दबाएँ।", Toast.LENGTH_LONG).show()
+                            }.onFailure { error ->
+                                refreshReleaseTrustStatus()
+                                Toast.makeText(this@MainActivity, "Signed update रोक दी गई: ${error.message?.take(140) ?: "verification failed"}", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    } finally {
+                        if (signedReleaseDownloadThread === Thread.currentThread()) {
+                            signedReleaseDownloadThread = null
                         }
                     }
-                }.start()
+                }.apply { name = "Shraddha-SignedReleaseDownload" }
+                signedReleaseDownloadThread?.interrupt()
+                signedReleaseDownloadThread = worker
+                worker.start()
             })
             addView(actionButton("INSTALL VERIFIED UPDATE", "केवल staged verified APK • Android system confirmation अनिवार्य") {
                 val manager = runCatching {
@@ -3726,6 +3737,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        signedReleaseDownloadThread?.interrupt()
+        signedReleaseDownloadThread = null
         liveVisualTranslationSession?.stop()
         liveVisualTranslationSession = null
         DeviceLinkManager.onStatus = null
