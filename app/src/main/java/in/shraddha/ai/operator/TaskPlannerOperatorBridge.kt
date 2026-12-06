@@ -236,9 +236,17 @@ class TaskPlannerOperatorBridge(
                     val targetPackage = runCatching { resolveAppPackage?.invoke(action.step.target) }
                         .getOrNull()?.takeIf { it.isNotBlank() }
                         ?: return hub.failCurrentStep("Requested app could not be resolved to one installed package.")
-                    // Treat an already-foreground requested app as satisfied without
-                    // launching it again; still take a fresh snapshot before proceeding.
-                    appAlreadyForeground = targetPackage == expectedForegroundPackage
+                    // Re-capture immediately before deciding whether launch is needed.
+                    // The initial plan snapshot may be stale by the time this step runs.
+                    val fresh = runCatching { captureFreshSnapshot?.invoke() }.getOrNull()
+                        ?: return hub.failCurrentStep("Fresh foreground snapshot unavailable before app launch.")
+                    if (fresh.id == lastSnapshotId || fresh.packageName != expectedForegroundPackage ||
+                        fresh.packageName.isBlank() || fresh.capturedAt <= lastCapturedAt) {
+                        return hub.failCurrentStep("Foreground app changed or screen evidence is stale; app launch was not dispatched.")
+                    }
+                    lastSnapshotId = fresh.id
+                    lastCapturedAt = fresh.capturedAt
+                    appAlreadyForeground = targetPackage == fresh.packageName
                 } else {
                     val fresh = runCatching { captureFreshSnapshot?.invoke() }.getOrNull()
                         ?: return hub.failCurrentStep("Fresh screen snapshot unavailable; app-scoped action was not dispatched.")
