@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 from types import SimpleNamespace
-from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, validate_public_https_url, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, resolve_unique_ocr_line, list_safe_files, read_safe_text_file, write_safe_text_file, create_safe_folder, manage_safe_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal, verify_windows_command_postcondition, resolve_unique_edit_target
+from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, validate_public_https_url, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, resolve_unique_ocr_line, list_safe_files, read_safe_text_file, write_safe_text_file, create_safe_folder, manage_safe_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal, verify_windows_command_postcondition, resolve_unique_edit_target, resolve_unique_choice_target
 
 
 class WindowsHardwareAndAudioPolicyTests(unittest.TestCase):
@@ -60,6 +60,30 @@ class WindowsBrowserOpenPolicyTests(unittest.TestCase):
             self.assertFalse(validate_public_https_url("https://internal.example"))
         summary = remote_action_approval_summary({"kind": "browser_open", "url": "https://example.com"})
         self.assertIn("https://example.com", summary)
+
+    def test_browser_choice_requires_typing_permission_and_exact_safe_schema(self):
+        action = {"kind": "browser_choice", "label": "Email updates", "control": "checkbox", "choice": "check"}
+        self.assertFalse(validate_action(action, allow_typing=False))
+        self.assertTrue(validate_action(action, allow_typing=True))
+        self.assertFalse(validate_action({**action, "label": "Verification code"}, allow_typing=True))
+        self.assertFalse(validate_action({**action, "choice": "OTP 123456"}, allow_typing=True))
+        self.assertFalse(validate_action({**action, "choice": "toggle"}, allow_typing=True))
+        self.assertTrue(validate_action({**action, "control": "dropdown", "choice": "Weekly"}, allow_typing=True))
+        self.assertTrue(validate_action({**action, "control": "radio", "choice": "select"}, allow_typing=True))
+        self.assertFalse(validate_action({**action, "control": "script"}, allow_typing=True))
+
+    def test_browser_choice_resolver_requires_unique_visible_safe_control(self):
+        candidates = [
+            {"control": "one", "control_kind": "dropdown", "name": "Country", "help_text": "",
+             "automation_id": "country", "context": "Profile", "visible": True, "enabled": True}
+        ]
+        self.assertEqual(resolve_unique_choice_target(candidates, "Country", "dropdown")["control"], "one")
+        self.assertIsNone(resolve_unique_choice_target(candidates, "Country", "checkbox"))
+        self.assertIsNone(resolve_unique_choice_target(candidates + candidates, "Country", "dropdown"))
+        secret = [{**candidates[0], "help_text": "verification code"}]
+        self.assertIsNone(resolve_unique_choice_target(secret, "Country", "dropdown"))
+        hidden = [{**candidates[0], "visible": False}]
+        self.assertIsNone(resolve_unique_choice_target(hidden, "Country", "dropdown"))
 
     def test_browser_fill_requires_typing_permission_and_rejects_sensitive_fields(self):
         action = {"kind": "browser_fill", "label": "Project title", "value": "Deployment notes"}
