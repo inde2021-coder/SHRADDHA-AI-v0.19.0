@@ -74,6 +74,18 @@ class FileVoiceCommandParserTest {
     }
 
     @Test
+    fun parsesParentFolderNavigationCommands() {
+        assertEquals(
+            FileVoiceCommandParser.SearchRequest("", action = "PARENT_FOLDER"),
+            FileVoiceCommandParser.parse("go to parent folder")
+        )
+        assertEquals(
+            FileVoiceCommandParser.SearchRequest("", action = "PARENT_FOLDER"),
+            FileVoiceCommandParser.parse("पिछले फ़ोल्डर में जाओ")
+        )
+    }
+
+    @Test
     fun parsesSearchWithoutFolderHint() {
         assertEquals(
             FileVoiceCommandParser.SearchRequest("invoice.pdf"),
