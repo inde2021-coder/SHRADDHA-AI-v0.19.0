@@ -96,7 +96,7 @@ class OperatorEngine(
                     .append(element.className).append(':').append(element.packageName).append(':')
                     .append(element.bounds.flattenToString()).append(':').append(element.clickable)
                     .append(':').append(element.editable).append(':').append(element.password)
-                    .append(':').append(element.scrollable)
+                    .append(':').append(element.scrollable).append(':').append(element.longClickable)
             }
         }
 
@@ -186,10 +186,15 @@ class OperatorEngine(
         }
         if (step.action in setOf(
                 OperatorActionType.CLICK_TEXT,
+                OperatorActionType.LONG_CLICK,
                 OperatorActionType.BACK,
                 OperatorActionType.HOME,
                 OperatorActionType.SCROLL_FORWARD,
-                OperatorActionType.SCROLL_BACKWARD
+                OperatorActionType.SCROLL_BACKWARD,
+                OperatorActionType.SWIPE_UP,
+                OperatorActionType.SWIPE_DOWN,
+                OperatorActionType.SWIPE_LEFT,
+                OperatorActionType.SWIPE_RIGHT
             ) && step.expectedVisibleText.isNotBlank() && !step.explicitlyAuthorizedByUser) {
             val postconditionAlreadyVisible = before.elements.any { element ->
                 !element.password &&
@@ -214,6 +219,17 @@ class OperatorEngine(
             record("operator_action", "target_missing_or_ambiguous", step, before)
             return false
         }
+        val longClickTarget = if (step.action == OperatorActionType.LONG_CLICK) {
+            OperatorTargetResolutionPolicy.selectUnique(
+                step.target, before.elements.filter { it.longClickable && !it.password }
+            ) { element -> listOf(element.text, element.description) }
+        } else null
+        if (step.action == OperatorActionType.LONG_CLICK && longClickTarget == null) {
+            emit(OperatorEvent(OperatorTaskState.FAILED,
+                "Long-press target गायब, संवेदनशील या ambiguous है; कोई gesture नहीं किया गया।", before))
+            record("operator_action", "long_click_target_missing_or_ambiguous", step, before)
+            return false
+        }
         val scrollTarget = if (step.action in setOf(
                 OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD
             )) before.elements.filter { it.scrollable }.singleOrNull() else null
@@ -231,6 +247,10 @@ class OperatorEngine(
             OperatorActionType.CLICK_TEXT -> ShraddhaAccessibilityService.clickVisibleText(
                 step.target, clickTarget?.id, clickTarget?.className, clickTarget?.bounds,
                 clickTarget?.packageName
+            )
+            OperatorActionType.LONG_CLICK -> ShraddhaAccessibilityService.longClickVisibleText(
+                step.target, longClickTarget?.id, longClickTarget?.className, longClickTarget?.bounds,
+                longClickTarget?.packageName
             )
             OperatorActionType.SELECT_FILE -> ShraddhaAccessibilityService.selectFileInPicker(step.target) { fresh ->
                 if (cancelled || fresh == null) false else {
@@ -253,6 +273,10 @@ class OperatorEngine(
             OperatorActionType.SCROLL_BACKWARD -> ShraddhaAccessibilityService.scrollBackward(
                 scrollTarget?.id, scrollTarget?.className, scrollTarget?.bounds, scrollTarget?.packageName
             )
+            OperatorActionType.SWIPE_UP -> ShraddhaAccessibilityService.remoteSwipe(.5f, .78f, .5f, .22f)
+            OperatorActionType.SWIPE_DOWN -> ShraddhaAccessibilityService.remoteSwipe(.5f, .22f, .5f, .78f)
+            OperatorActionType.SWIPE_LEFT -> ShraddhaAccessibilityService.remoteSwipe(.78f, .5f, .22f, .5f)
+            OperatorActionType.SWIPE_RIGHT -> ShraddhaAccessibilityService.remoteSwipe(.22f, .5f, .78f, .5f)
         }
         if (!ok) {
             emit(OperatorEvent(OperatorTaskState.FAILED, "कार्रवाई नहीं हुई या बीच का UI target बदल गया। अनुमान से आगे नहीं बढ़ा।", before))
@@ -299,6 +323,10 @@ class OperatorEngine(
                 }
             }
             OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD ->
+                step.expectedVisibleText.isNotBlank() && OperatorPostconditionPolicy.verify(step, before, after)
+            OperatorActionType.LONG_CLICK,
+            OperatorActionType.SWIPE_UP, OperatorActionType.SWIPE_DOWN,
+            OperatorActionType.SWIPE_LEFT, OperatorActionType.SWIPE_RIGHT ->
                 step.expectedVisibleText.isNotBlank() && OperatorPostconditionPolicy.verify(step, before, after)
             OperatorActionType.BACK, OperatorActionType.HOME ->
                 step.expectedVisibleText.isNotBlank() &&
