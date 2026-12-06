@@ -486,6 +486,7 @@ class BackgroundAgentWorker(
         }
         val openIntent = Intent(applicationContext, WorkAgentActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("show_background_task_status", true)
         }
         val openPendingIntent = PendingIntent.getActivity(
             applicationContext,
