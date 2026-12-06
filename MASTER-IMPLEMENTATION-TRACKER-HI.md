@@ -492,3 +492,4 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - `AndroidSignedReleaseManager` constructor, BuildConfig factory और हर live verification इसी अलग signer set का उपयोग करते हैं; root key से सीधे signed APK manifest स्वीकार नहीं होगा। कोई dedicated release key provision न हो तो production manager उपलब्ध नहीं होगा।
 - Regression test source: root signer rejection, release signer inclusion और revoked signer exclusion। Tests execute नहीं किए।
 - Manifest verification के दौरान live trust store से copy हुई सभी public-key byte arrays अब success, invalid signature encoding और missing signer—हर path में wipe होती हैं; सिर्फ चुनी गई key नहीं।
+- Release-key rotation और emergency revocation signature verification में canonical payload/signature buffers अब verification success, invalid signature और crypto exception—सभी paths पर `finally` से wipe होते हैं। Rotation के दौरान temporary decoded public-key copies भी साफ होती हैं।
