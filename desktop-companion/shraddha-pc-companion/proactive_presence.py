@@ -50,6 +50,26 @@ def default_state_path() -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     return folder / "presence_state.sqlite3"
 
+def is_quiet_hours(current_time: str, quiet_start: str, quiet_end: str) -> bool:
+    """Evaluate local HH:MM quiet hours; malformed settings fail closed."""
+    def minutes(value: str) -> int:
+        if not isinstance(value, str) or not __import__("re").fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value):
+            raise ValueError("Quiet-hours values must use 24-hour HH:MM.")
+        hour, minute = (int(part) for part in value.split(":"))
+        return hour * 60 + minute
+
+    try:
+        current = minutes(current_time)
+        start = minutes(quiet_start)
+        end = minutes(quiet_end)
+    except (TypeError, ValueError):
+        return True
+    if start == end:
+        return False
+    if start < end:
+        return start <= current < end
+    return current >= start or current < end
+
 
 class PresenceStore:
     """Small SQLite store containing opt-in, timestamps, cooldown and counters only."""
