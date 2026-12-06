@@ -38,6 +38,10 @@ class PcCommandInterpreterTest {
         assertEquals("नमस्ते", PcCommandInterpreter.parse("लिखो नमस्ते").getOrThrow().getString("text"))
         assertEquals(-5, PcCommandInterpreter.parse("scroll down").getOrThrow().getInt("amount"))
         assertEquals(40, PcCommandInterpreter.parse("volume 40").getOrThrow().getInt("percent"))
+        val brightness = PcCommandInterpreter.parse("brightness 40").getOrThrow()
+        assertEquals("system_control", brightness.getString("kind"))
+        assertEquals("set_brightness", brightness.getString("command"))
+        assertEquals(40, brightness.getInt("value"))
         assertEquals("hardware_status", PcCommandInterpreter.parse("PC status").getOrThrow().getString("kind"))
     }
 
