@@ -1116,6 +1116,7 @@ Rules:
                 val result = brain.startNextWorkflow()
                 postOperatorUi { showMainBrainResult(brain, result) }
             } catch (error: Exception) {
+                clearActiveEngine(engine)
                 postOperatorUi { log.text = "Main Brain FAILED: ${error.localizedMessage ?: "Action could not be queued"}\n" + log.text.take(4500) }
             }
         }.start()
