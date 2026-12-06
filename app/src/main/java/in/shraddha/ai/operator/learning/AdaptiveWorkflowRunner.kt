@@ -176,7 +176,20 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
         for ((index, step) in steps.withIndex()) {
             if (index < startIndex) continue
             activeIndex = index
-            if (stopped) return false
+            if (stopped) {
+                // Stop can arrive immediately after MainBrain publishes this runner,
+                // before run() has populated activePackage/activeWorkflow. Persist the
+                // first safe boundary here so that early Stop remains resumable.
+                val paused = checkpoints.save(WorkflowCheckpoint(
+                    profile.packageName, workflowName, stepsHash, index, steps.size, "PAUSED"
+                ))
+                if (!paused) return fail("शुरुआती Stop अनुरोध मिला, लेकिन सुरक्षित PAUSED checkpoint save नहीं हुआ। कोई action execute नहीं किया गया।")
+                emit(OperatorEvent(
+                    OperatorTaskState.CANCELLED,
+                    "Workflow शुरू होने से पहले रोक दिया गया। सुरक्षित checkpoint से Resume किया जा सकता है।"
+                ))
+                return false
+            }
             val inputResolution = WorkflowRuntimeInputPolicy.resolve(step, values)
             if (!inputResolution.valid) {
                 return fail("चरण ${index + 1}: ${inputResolution.error}")
