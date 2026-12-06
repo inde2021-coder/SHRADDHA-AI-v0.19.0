@@ -55,6 +55,31 @@ class TaskPlannerOperatorBridgeTest {
         assertTrue(failed.audit.any { it.event == "ACTION_FAILED" })
     }
 
+    @Test fun bridgeAcceptsConfirmedLongPressAndFourWaySwipeActions() {
+        val executed = mutableListOf<OperatorActionType>()
+        val bridge = TaskPlannerOperatorBridge(executeVerified = { step, _ ->
+            executed += step.action
+            true
+        })
+        bridge.createPlan("bridge-gesture-actions", "Open context and swipe", listOf(
+            PlannedOperatorAction(
+                "long-press", "Open context menu",
+                OperatorStep(OperatorActionType.LONG_CLICK, target = "More options", expectedVisibleText = "Context menu"),
+                risk = Risk.SENSITIVE, requiresApproval = true
+            ),
+            PlannedOperatorAction(
+                "swipe-left", "Swipe to next page",
+                OperatorStep(OperatorActionType.SWIPE_LEFT, expectedVisibleText = "Next page"),
+                dependsOn = setOf("long-press"), risk = Risk.READ_ONLY
+            )
+        ))
+        val waiting = bridge.start()
+        assertEquals(WorkflowStatus.WAITING_FOR_APPROVAL, waiting.workflow.status)
+        val afterLongPress = bridge.approveCurrentStep(true)
+        assertEquals(listOf(OperatorActionType.LONG_CLICK), executed)
+        assertEquals(WorkflowStatus.COMPLETED, afterLongPress.workflow.status)
+    }
+
     @Test fun explicitSingleRecipientSendDoesNotAskForDuplicateApproval() {
         val executed = mutableListOf<String>()
         val bridge = TaskPlannerOperatorBridge(executeVerified = { step, confirmed ->
