@@ -146,7 +146,7 @@ object UniversalCommandProtocol {
         ): Boolean =
             protocolVersion == VERSION &&
                 commandId.matches(Regex("^[A-Za-z0-9_-]{1,128}$")) &&
-                outcome == Outcome.VERIFIED && reason.length <= 256 &&
+                outcome == Outcome.VERIFIED && reason.isNotBlank() && reason.length <= 256 &&
                 maxAgeMs in 1L..600_000L &&
                 evidence.isNotEmpty() && evidence.size <= MAX_EVIDENCE_ITEMS &&
                 evidence.all {
