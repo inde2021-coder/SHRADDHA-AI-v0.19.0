@@ -72,7 +72,9 @@ def is_safe_click_label(label):
     """Allow routine navigation/settings only; high-impact actions use a dedicated flow."""
     return (
         isinstance(label, str)
-        and 0 < len(label.strip()) <= 120
+        and label == label.strip()
+        and 0 < len(label) <= 120
+        and not any(ord(char) < 32 or ord(char) == 127 or ord(char) in {0x200B, 0x200C, 0x200D, 0xFEFF} for char in label)
         and not _BLOCKED_GENERIC_CLICK.search(label)
     )
 
@@ -777,7 +779,7 @@ class GeneralBrowserWindow:
         """Set a native choice control after local confirmation and verify its live state."""
         if not isinstance(label, str) or not is_safe_click_label(label):
             raise ValueError("Sensitive or high-impact form labels are blocked.")
-        if not isinstance(choice, str) or not choice.strip() or len(choice) > 120:
+        if not isinstance(choice, str) or not choice.strip() or len(choice) > 120 or any(ord(char) < 32 or ord(char) == 127 or ord(char) in {0x200B, 0x200C, 0x200D, 0xFEFF} for char in choice):
             raise ValueError("A short, exact option or state is required.")
         field = self.resolve_semantic_choice_control(label, kind)
         if kind == "dropdown":
