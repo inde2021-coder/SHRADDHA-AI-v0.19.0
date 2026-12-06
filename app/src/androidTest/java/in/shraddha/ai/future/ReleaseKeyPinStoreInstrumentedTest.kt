@@ -131,6 +131,29 @@ class ReleaseKeyPinStoreInstrumentedTest {
         }
     }
 
+    @Test fun rejectsOversizedEncodedTrustInputsBeforeBase64Decoding() {
+        resetStore()
+        val root = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val release = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        try {
+            val store = ReleaseKeyPinStore(context, "root-1", root.public.encoded)
+            val oversizedRotation = ReleaseKeyPinStore.RotationEnvelope(
+                newKeyId = "release-2", newPublicKeyBase64 = "A".repeat(8193),
+                signedByKeyId = "root-1", signatureBase64 = "A"
+            )
+            assertThrows(IllegalArgumentException::class.java) { store.rotate(oversizedRotation) }
+            store.rotate(envelope(root.private, "release-2", release.public.encoded))
+            val oversizedRevocation = ReleaseKeyPinStore.RevocationEnvelope(
+                sequence = 1L, revokedKeyIds = listOf("release-2"),
+                signatureBase64 = "A".repeat(1025)
+            )
+            assertThrows(IllegalArgumentException::class.java) { store.revoke(oversizedRevocation) }
+            assertEquals(setOf("release-2"), store.releaseSigningKeys().keys)
+        } finally {
+            resetStore()
+        }
+    }
+
     @Test fun rejectsKeyIdReuseAndUnknownRotationSigner() {
         resetStore()
         val root = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
