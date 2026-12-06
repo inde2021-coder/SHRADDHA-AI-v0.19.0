@@ -480,3 +480,8 @@ The product goal is a command-first operator: the user gives a voice or text ins
 
 - `FileAccessActivity.onDestroy()` अब Move की irreversible source-deletion phase शुरू होने के बाद worker को interrupt नहीं करता; उससे पहले Copy/verification cancellation लागू रहती है।
 - Activity destroy होने के बाद worker का अंतिम UI callback status view को touch नहीं करता। इससे teardown के दौरान stale Activity UI access रोका गया।
+
+## 2026-12-06 — Universal Operator lifecycle stop
+
+- Operator screen (`OperatorActivity`) बंद होने पर active Universal Operator को cancel और active learned workflow को सुरक्षित stop/pause request भेजी जाती है।
+- इससे controlling screen बंद होने के बाद registered Universal/learned workflow अगले step पर आगे नहीं बढ़ता; learned workflow अपने encrypted checkpoint policy के अनुसार सुरक्षित boundary संभालता है।
