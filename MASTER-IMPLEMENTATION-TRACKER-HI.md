@@ -403,3 +403,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - MainActivity Cloud workspace में CHECK & DOWNLOAD SIGNED UPDATE button जोड़ा; download worker thread पर चलता है, success/failure UI में दिखता है; उसके बाद अलग INSTALL VERIFIED UPDATE user-confirmation path उपलब्ध है।
 - Provisioning docs में endpoint और no-redirect same-origin contract दर्ज; HTTPS/userinfo/fragment rejection test sources जोड़े। Commits: `a61d726b28c6d0933860022a32abe41f705cf7b7`, `24c8e964ba19c2ea8454dc837632b29fb886d714`, `95ef3a6f07f2744fe118adbc822f6d3bf8e4e2f6`, `387400aa681e6d032ac1fdbbc788860bb818311d`, `1dbe18ea860ce786686a61d6653ddf07028c33be`.
 - Remaining: trusted endpoint और real production root key को release pipeline में provision करना; production manifest publishing/signing pipeline, key revocation protocol और device/network lifecycle validation अभी बाकी। No tests/build/CI/device run; no merge/deploy.
+
+- UI hardening: Install action अब corrupt/missing staged release की verification exception को catch करके safe rejection message दिखाता है; app UI crash नहीं करता। Commit: `a08f3d092d933872a1771d4e1f7560f25fe2a7ed`.
