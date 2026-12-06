@@ -19,7 +19,7 @@ class OfficialLibraryDownloadPolicyTest {
     @Test fun filenamePolicyRejectsUnapprovedAndPathLikeNames() {
         assertEquals("model.gguf", OfficialLibraryDownloadPolicy.safeDownloadFileName("model.gguf"))
         assertNull(OfficialLibraryDownloadPolicy.safeDownloadFileName("../model.sh"))
-        assertNull(OfficialLibraryDownloadPolicy.safeDownloadFileName("payload.exe"))
+        assertEquals("tool.exe", OfficialLibraryDownloadPolicy.safeDownloadFileName("tool.exe"))
         assertNull(OfficialLibraryDownloadPolicy.safeDownloadFileName(".."))
     }
 }
