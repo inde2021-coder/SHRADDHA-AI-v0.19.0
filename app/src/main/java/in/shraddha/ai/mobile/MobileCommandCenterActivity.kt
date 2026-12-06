@@ -243,6 +243,32 @@ class MobileCommandCenterActivity : AppCompatActivity() {
         val text = raw.trim()
         if (text.isBlank()) { status.text = "पहले command बोलें या लिखें।"; return }
         val lower = text.lowercase(Locale.ROOT)
+        val hardwareCommand = MobileHardwareCommandParser.parse(text)
+        if (hardwareCommand != null) {
+            when (hardwareCommand.kind) {
+                MobileHardwareCommandParser.Kind.SET_VOLUME -> runCatching {
+                    status.text = MobileHardwareController.setMediaVolume(this, requireNotNull(hardwareCommand.percent))
+                }.onFailure { status.text = it.message ?: "Volume control failed." }
+                MobileHardwareCommandParser.Kind.SET_BRIGHTNESS -> runCatching {
+                    status.text = MobileHardwareController.setBrightness(this, requireNotNull(hardwareCommand.percent))
+                }.onFailure { status.text = it.message ?: "Brightness control failed." }
+                MobileHardwareCommandParser.Kind.TORCH_ON, MobileHardwareCommandParser.Kind.TORCH_OFF -> {
+                    torchEnabled = hardwareCommand.kind == MobileHardwareCommandParser.Kind.TORCH_ON
+                    runCatching { status.text = MobileHardwareController.setTorch(this, torchEnabled) }
+                        .onFailure { status.text = "Flashlight control failed: ${it.message}" }
+                }
+                MobileHardwareCommandParser.Kind.STATUS -> showMobileHardwareStatus()
+                MobileHardwareCommandParser.Kind.WIFI_PANEL ->
+                    openConnectivitySetting("wifi", hardwareCommand.requestedEnabled == true)
+                MobileHardwareCommandParser.Kind.BLUETOOTH_PANEL ->
+                    openConnectivitySetting("bluetooth", hardwareCommand.requestedEnabled == true)
+                MobileHardwareCommandParser.Kind.INTERNET_PANEL ->
+                    openConnectivitySetting("mobile_data", hardwareCommand.requestedEnabled == true)
+                MobileHardwareCommandParser.Kind.AIRPLANE_PANEL ->
+                    openConnectivitySetting("airplane", hardwareCommand.requestedEnabled == true)
+            }
+            return
+        }
         when {
             lower.matches(Regex("^(?:set )?(?:phone )?volume (?:100|[0-9]{1,2})%?$")) ||
                 lower.matches(Regex("^(?:फोन|मोबाइल) का वॉल्यूम (?:100|[0-9]{1,2})(?: प्रतिशत|%)?$")) -> {
