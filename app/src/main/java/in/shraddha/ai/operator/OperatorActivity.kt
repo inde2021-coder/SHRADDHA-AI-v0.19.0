@@ -405,10 +405,10 @@ class OperatorActivity : Activity() {
             if (!id.matches(Regex("[A-Za-z0-9_-]{1,48}")) || title.isBlank() || title.length > 100) continue
             if (target.length > 120 || value.length > 500 || expected.length > 120) continue
             if (action == OperatorActionType.OPEN_APP && target.isBlank()) continue
-            if (action == OperatorActionType.CLICK_TEXT && target.isBlank()) continue
+            if (action in setOf(OperatorActionType.CLICK_TEXT, OperatorActionType.LONG_CLICK) && target.isBlank()) continue
             if (action == OperatorActionType.SELECT_FILE && (target.isBlank() || value.isNotBlank())) continue
             if (action == OperatorActionType.TYPE_TEXT && (value.isBlank() || target.isBlank())) continue
-            if (action !in setOf(OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT, OperatorActionType.TYPE_TEXT, OperatorActionType.SELECT_FILE) && (target.isNotBlank() || value.isNotBlank())) continue
+            if (action !in setOf(OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT, OperatorActionType.LONG_CLICK, OperatorActionType.TYPE_TEXT, OperatorActionType.SELECT_FILE) && (target.isNotBlank() || value.isNotBlank())) continue
             val risk = if (action in setOf(OperatorActionType.OPEN_APP, OperatorActionType.BACK, OperatorActionType.HOME, OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD)) Risk.READ_ONLY else Risk.SENSITIVE
             planned += PlannedOperatorAction(
                 id, title, OperatorStep(action, target, value, expected, requiresConfirmation = true),
@@ -1005,11 +1005,11 @@ Rules:
             log.text = "पहले उस टेक्स्ट फील्ड का सटीक label / hint लिखें जिसमें टेक्स्ट भरना है।"
             return
         }
-        if (step.action == OperatorActionType.CLICK_TEXT && step.target.isBlank()) {
+        if (step.action in setOf(OperatorActionType.CLICK_TEXT, OperatorActionType.LONG_CLICK) && step.target.isBlank()) {
             log.text = "क्लिक करने वाले दृश्य बटन/टेक्स्ट का नाम लिखें।"
             return
         }
-        val risk = if (step.action in setOf(OperatorActionType.CLICK_TEXT, OperatorActionType.TYPE_TEXT, OperatorActionType.SELECT_FILE)) Risk.SENSITIVE else Risk.READ_ONLY
+        val risk = if (step.action in setOf(OperatorActionType.CLICK_TEXT, OperatorActionType.LONG_CLICK, OperatorActionType.TYPE_TEXT, OperatorActionType.SELECT_FILE)) Risk.SENSITIVE else Risk.READ_ONLY
         val engine = OperatorEngine(
             emit = { event -> runOnUiThread {
                 val detail = event.snapshot?.let { "\nApp: ${it.packageName} • UI: ${it.elements.size}" }.orEmpty()
