@@ -105,6 +105,55 @@ class NaturalLanguageWorkflowRouterTest {
         assertEquals("Download", result.route?.values?.get("__file_folder"))
     }
 
+    @Test fun explicitlyNamedRuntimeVariablesAreBoundOnlyForThisRoute() {
+        val profileWithVariables = AppTrainingProfile(
+            packageName = "com.example.crm",
+            displayName = "Example CRM",
+            workflows = mapOf(
+                "Create customer" to listOf(
+                    LearnedStep(action = "TYPE", targetLabel = "Full Name", inputTemplate = "customer_name", expectedText = "Customer profile"),
+                    LearnedStep(action = "TYPE", targetLabel = "Work email", inputTemplate = "customer_email", expectedText = "Customer profile")
+                )
+            )
+        )
+        val result = NaturalLanguageWorkflowRouter.route(
+            "Create customer customer_name=Rahul customer_email=rahul@example.org",
+            profileWithVariables
+        )
+        assertNotNull(result.route)
+        assertEquals("Rahul", result.route?.values?.get("customer_name"))
+        assertEquals("rahul@example.org", result.route?.values?.get("customer_email"))
+    }
+
+    @Test fun naturalNamePhraseCanBindOneUnambiguousNameVariable() {
+        val profileWithName = AppTrainingProfile(
+            packageName = "com.example.crm",
+            displayName = "Example CRM",
+            workflows = mapOf(
+                "Create customer" to listOf(
+                    LearnedStep(action = "TYPE", targetLabel = "Full Name", inputTemplate = "customer_name", expectedText = "Customer profile")
+                )
+            )
+        )
+        val result = NaturalLanguageWorkflowRouter.route("Create customer named Rahul", profileWithName)
+        assertEquals("Rahul", result.route?.values?.get("customer_name"))
+    }
+
+    @Test fun secretLikeRuntimeValuesAreNeverBound() {
+        val profileWithVariables = AppTrainingProfile(
+            packageName = "com.example.crm",
+            displayName = "Example CRM",
+            workflows = mapOf(
+                "Create customer" to listOf(
+                    LearnedStep(action = "TYPE", targetLabel = "Full Name", inputTemplate = "customer_name", expectedText = "Customer profile")
+                )
+            )
+        )
+        val result = NaturalLanguageWorkflowRouter.route("Create customer customer_name=OTP 123456", profileWithVariables)
+        assertNotNull(result.route)
+        assertEquals(null, result.route?.values?.get("customer_name"))
+    }
+
     @Test fun equallyMatchingLearnedWorkflowsAskForClarification() {
         val ambiguous = AppTrainingProfile(
             packageName = "com.example.crm",
