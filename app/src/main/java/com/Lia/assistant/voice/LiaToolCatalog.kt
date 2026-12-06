@@ -130,7 +130,7 @@ object LiaToolCatalog {
                 params = mapOf(
                     "target_device_id" to "Exact paired Windows device ID shown in Device Universe",
                     "kind" to "One of hardware_status, set_volume, set_brightness, power, open_app, back, home, scroll, ocr_click, file_list, file_read, file_search, file_write, folder_create, folder_open, file_manage, system_control, media_control, akkps_open, akkps_runner, akkps_inspect, akkps_module, akkps_workflow",
-                    "operation" to "For power: shutdown/restart/sleep; for akkps_workflow: inspect_map, verify_map_layers, add_awd_row, fill_awd_row, autocomplete, activate_map_tool, attach_document, upload_document, attach_boundary_kml, upload_boundary_kml, reopen_plot_after_boundary_upload",
+                    "operation" to "For power: shutdown/restart/sleep; for file_manage: rename/move/copy/delete; for akkps_workflow: inspect_map, verify_map_layers, add_awd_row, fill_awd_row, autocomplete, activate_map_tool, attach_document, upload_document, attach_boundary_kml, upload_boundary_kml, reopen_plot_after_boundary_upload",
                     "section" to "Exact AWD repeated section label for add_awd_row",
                     "button" to "Exact visible Add/Upload/Draw/Edit button label for the selected workflow",
                     "values" to "JSON object of exact AWD newest-row field labels and user-provided text values for fill_awd_row",
