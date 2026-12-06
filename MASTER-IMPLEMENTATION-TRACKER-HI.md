@@ -609,3 +609,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - OCR fallback request पर 15-second timeout जोड़ा ताकि blocked/slow screenshot provider Operator worker thread को अनिश्चित समय तक न रोके। Source commit: 365d2b99b3b1fbfa567dcdd799c867a59c30b627.
 
 - `read screen` / `स्क्रीन पढ़ो` जैसे स्पष्ट Hindi/English voice/text commands अब सीधे local read-only OCR चलाते हैं; command को cloud planner या action executor तक नहीं भेजा जाता। Source commit: 35495958e850b3edf306043eb92ead83ca888a5d.
+
+- Android Permission Dashboard को Digital Life branch में भी जोड़ा; runtime permissions, Accessibility, overlay, system-write, DND, battery optimization और नए background-task notification permission/channel status एक जगह दिखते हैं। App permissions तथा Accessibility settings के OS-owned shortcuts उपलब्ध हैं। Source commit: e6d77e860e1340a78c43f2d2e9495beb5909bb26.
