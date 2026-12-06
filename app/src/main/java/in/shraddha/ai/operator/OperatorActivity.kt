@@ -556,6 +556,7 @@ class OperatorActivity : Activity() {
         brain: `in`.shraddha.ai.future.MainBrain,
         result: `in`.shraddha.ai.future.MainBrainExecutionResult
     ) {
+        if (isFinishing || isDestroyed) return
         when (result) {
             is `in`.shraddha.ai.future.MainBrainExecutionResult.Started ->
                 showMainBrainSession(brain, result.workflowId, result.session)
@@ -573,6 +574,7 @@ class OperatorActivity : Activity() {
         workflowId: String,
         session: ShraddhaIntegrationHub.Session
     ) {
+        if (isFinishing || isDestroyed) return
         val step = session.workflow.steps.getOrNull(session.workflow.currentStep)
         log.text = "Main Brain • ${session.workflow.status}\\n${session.workflow.message}\\n" + log.text.take(4500)
         if (session.workflow.status.name in setOf("COMPLETED", "FAILED", "CANCELLED")) {
@@ -1096,6 +1098,7 @@ Rules:
                 val result = brain.startNextWorkflow()
                 runOnUiThread { if (!isFinishing && !isDestroyed) showMainBrainResult(brain, result) }
             } catch (error: Exception) {
+                clearUniversalEngine(engine)
                 runOnUiThread { if (isFinishing || isDestroyed) return@runOnUiThread; log.text = "Main Brain FAILED: ${error.localizedMessage ?: "Action could not be queued"}\n" + log.text.take(4500) }
             }
         }.start()
