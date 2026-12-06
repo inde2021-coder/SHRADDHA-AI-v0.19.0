@@ -939,10 +939,16 @@ Rules:
             val steps = profile.workflows[name].orEmpty()
             val vars = field("Variable values: customer_name=Rahul, phone=...")
             val container = LinearLayout(this).apply { setPadding(24, 12, 24, 0); addView(vars) }
-            val checkpoint = AdaptiveWorkflowRunner(this) { }.resumableCheckpoint(profile, name)
+            val checkpointResult = AdaptiveWorkflowRunner(this) { }.resumableCheckpointResult(profile, name)
+            val checkpoint = checkpointResult.getOrNull()
+            val checkpointError = checkpointResult.exceptionOrNull()?.message
+            val message = "ऐप: ${profile.displayName}\nचरण: ${steps.size}\nहर चरण पर स्क्रीन दोबारा पढ़ी जाएगी। संवेदनशील/पासवर्ड फ़ील्ड ब्लॉक रहेंगे।" +
+                if (checkpointError != null) "\n\nसुरक्षित checkpoint पढ़ने में समस्या: ${checkpointError}\nकोई workflow शुरू नहीं होगा; saved data सुरक्षित रखा गया है।"
+                else if (checkpoint?.state == "WAITING_AUTHENTICATION") "\n\nLogin/verification screen मिली थी। पहले ऐप में स्वयं sign in करें; फिर Checkpoint से Resume दबाएँ। Password/OTP Shraddha नहीं भरेगी।"
+                else if (checkpoint != null) "\n\nसुरक्षित checkpoint: चरण ${checkpoint.nextStep + 1}/${checkpoint.totalSteps} से आगे बढ़ सकते हैं।"
+                else ""
             val dialog = android.app.AlertDialog.Builder(this).setTitle("Workflow: $name")
-                .setMessage("ऐप: ${profile.displayName}\nचरण: ${steps.size}\nहर चरण पर स्क्रीन दोबारा पढ़ी जाएगी। संवेदनशील/पासवर्ड फ़ील्ड ब्लॉक रहेंगे।" +
-                    if (checkpoint?.state == "WAITING_AUTHENTICATION") "\n\nLogin/verification screen मिली थी। पहले ऐप में स्वयं sign in करें; फिर Checkpoint से Resume दबाएँ। Password/OTP Shraddha नहीं भरेगी।" else if (checkpoint != null) "\n\nसुरक्षित checkpoint: चरण ${checkpoint.nextStep + 1}/${checkpoint.totalSteps} से आगे बढ़ सकते हैं।" else "")
+                .setMessage(message)
                 .setView(container)
                 .setNegativeButton("रद्द", null)
                 .setPositiveButton("शुरू से चलाएँ") { _, _ ->
@@ -955,6 +961,7 @@ Rules:
                 }.create()
             dialog.setOnShowListener {
                 dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).isEnabled = checkpoint != null
+                dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).isEnabled = checkpointResult.isSuccess
             }
             dialog.show()
         }.show()
