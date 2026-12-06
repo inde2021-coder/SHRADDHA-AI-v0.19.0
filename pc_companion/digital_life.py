@@ -300,6 +300,23 @@ class VerifiedReleaseActivator:
         self._lock = self.root / ".activation.lock"
 
     @staticmethod
+    def _sha256_file(path: Path) -> str:
+        if not path.is_file() or path.is_symlink() or path.stat().st_size > 200 * 1024 * 1024:
+            raise DigitalLifeError("Release artifact is missing, unsafe, or exceeds the 200 MiB limit.")
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            buffer = bytearray(64 * 1024)
+            try:
+                while True:
+                    count = stream.readinto(buffer)
+                    if not count:
+                        break
+                    digest.update(memoryview(buffer)[:count])
+            finally:
+                buffer[:] = b"\\0" * len(buffer)
+        return digest.hexdigest()
+
+    @staticmethod
     def _version(value: str) -> str:
         import re
         if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}", value):
@@ -417,7 +434,7 @@ class VerifiedReleaseActivator:
         source = Path(verified_artifact)
         if not source.is_file() or source.is_symlink():
             raise DigitalLifeError("Only a regular verified staged artifact can be activated.")
-        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        digest = self._sha256_file(source)
         if digest != expected_sha256.lower():
             raise DigitalLifeError("Staged release digest changed before activation.")
         slot = self.root / version
@@ -428,7 +445,7 @@ class VerifiedReleaseActivator:
         try:
             target = temporary_slot / source.name
             shutil.copyfile(source, target)
-            if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
+            if self._sha256_file(target) != digest:
                 raise DigitalLifeError("Release slot copy failed integrity verification.")
             (temporary_slot / "release.json").write_text(
                 json.dumps({"version": version, "artifact": source.name, "sha256": digest},
@@ -477,7 +494,7 @@ class VerifiedReleaseActivator:
             artifact = slot / artifact_name
             if artifact.is_symlink() or not artifact.is_file():
                 raise ValueError("missing artifact")
-            if hashlib.sha256(artifact.read_bytes()).hexdigest() != metadata["sha256"]:
+            if self._sha256_file(artifact) != metadata["sha256"]:
                 raise ValueError("digest mismatch")
         except Exception as exc:
             raise DigitalLifeError("Previous release failed rollback integrity checks.") from exc
