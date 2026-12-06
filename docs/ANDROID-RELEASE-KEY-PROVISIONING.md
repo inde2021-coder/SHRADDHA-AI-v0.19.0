@@ -130,4 +130,3 @@ The key IDs must be unique, sorted lexicographically for signing, already pinned
 The sequence must strictly increase. Revoked keys remain recorded as historical pins so their IDs cannot be reused; they are excluded from `trustedKeys()` and cannot authorize future rotations. Revocation state is separately AES-GCM encrypted in Android Keystore-backed storage. A compromised release signing key cannot revoke another key because revocation signatures are verified only against the embedded root.
 
 The embedded root itself cannot be remotely revoked or replaced. If the offline root is compromised, recovery requires a separately distributed trusted application update/new trust anchor. Test source covers forged signatures, replay, root protection and active-key filtering; these tests have not been run.
-
