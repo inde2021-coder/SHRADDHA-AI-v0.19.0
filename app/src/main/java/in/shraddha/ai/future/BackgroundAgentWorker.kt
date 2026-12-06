@@ -10,7 +10,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
-import com.Lia.assistant.MainActivity
+import `in`.shraddha.ai.mobile.WorkAgentActivity
 import `in`.shraddha.ai.R
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -484,7 +484,7 @@ class BackgroundAgentWorker(
                 }
             )
         }
-        val openIntent = Intent(applicationContext, MainActivity::class.java).apply {
+        val openIntent = Intent(applicationContext, WorkAgentActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val openPendingIntent = PendingIntent.getActivity(
