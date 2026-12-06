@@ -80,6 +80,7 @@ class GeneralBrowserWindow:
         ttk.Button(controls, text="Read current page", command=self.inspect).pack(side="left")
         ttk.Button(controls, text="Click exact button/link", command=self.click_target).pack(side="left", padx=6)
         ttk.Button(controls, text="Fill exact text field", command=self.fill_target).pack(side="left")
+        ttk.Button(controls, text="Set dropdown / checkbox / radio", command=self.set_choice_target).pack(side="left", padx=6)
         ttk.Button(controls, text="Close browser", command=self.close_browser).pack(side="left", padx=6)
         ttk.Label(root, text="Sign in manually in the browser. Shraddha AI does not read passwords, OTPs, cookies or form values.").pack(anchor="w", pady=(0, 6))
         self.output = tk.Text(root, wrap="word", height=28)
@@ -299,6 +300,160 @@ class GeneralBrowserWindow:
             self._show(result + "\\nReview the website. No form was submitted.")
         except Exception as exc:
             messagebox.showerror("Field entry blocked/failed", str(exc)[:500], parent=self.window)
+
+    def set_choice_target(self):
+        """Change one native select/checkbox/radio control; never submit its form."""
+        try:
+            if self.page is None:
+                raise RuntimeError("Open a website first.")
+            from tkinter import simpledialog
+            label = simpledialog.askstring(
+                "Exact form control", "Enter the exact visible dropdown / checkbox / radio label:",
+                parent=self.window
+            )
+            if not label:
+                return
+            kind = simpledialog.askstring(
+                "Control type", "Enter exactly: dropdown, checkbox, or radio",
+                parent=self.window
+            )
+            if kind is None:
+                return
+            kind = kind.strip().casefold()
+            if kind not in {"dropdown", "checkbox", "radio"}:
+                raise ValueError("Only native dropdown, checkbox and radio controls are supported.")
+            choice = simpledialog.askstring(
+                "Desired state",
+                "Enter the exact visible dropdown option, or check / uncheck for a checkbox, or select for a radio:",
+                parent=self.window
+            )
+            if choice is None:
+                return
+            result = self.set_native_choice_control(label, kind, choice)
+            self._show(result + "\\nThe form was NOT submitted.")
+        except Exception as exc:
+            messagebox.showerror("Form control blocked/failed", str(exc)[:500], parent=self.window)
+
+    def resolve_semantic_choice_control(self, label, kind):
+        """Resolve a unique visible native choice control using non-secret labels only."""
+        if self.page is None:
+            raise RuntimeError("Open a website first.")
+        wanted = " ".join(str(label).casefold().split())
+        if not wanted or len(wanted) > 120:
+            raise ValueError("A short, exact control label is required.")
+        selectors = {
+            "dropdown": "select",
+            "checkbox": 'input[type="checkbox"]',
+            "radio": 'input[type="radio"]'
+        }
+        candidates = self.page.locator(selectors[kind])
+        count = candidates.count()
+        if count > 200:
+            raise RuntimeError("Too many controls are present; narrow the target.")
+        matches = []
+        for index in range(count):
+            candidate = candidates.nth(index)
+            if not candidate.is_visible() or not candidate.is_enabled():
+                continue
+            metadata = candidate.evaluate("""el => {
+              const norm = value => String(value || '').replace(/\\s+/g, ' ').trim();
+              const labels = el.labels ? [...el.labels].map(item => norm(item.innerText || item.textContent)) : [];
+              const labelledBy = (el.getAttribute('aria-labelledby') || '').split(/\\s+/)
+                .filter(Boolean).map(id => document.getElementById(id))
+                .filter(Boolean).map(item => norm(item.innerText || item.textContent));
+              const fieldset = el.closest('fieldset');
+              const legend = fieldset ? norm(fieldset.querySelector('legend')?.innerText) : '';
+              const context = legend || (el.parentElement ? norm(el.parentElement.innerText || el.parentElement.textContent).slice(0, 180) : '');
+              return {
+                labels, labelledBy, ariaLabel: norm(el.getAttribute('aria-label')),
+                name: norm(el.getAttribute('name')), id: norm(el.id), context,
+                disabled: !!el.disabled, type: (el.getAttribute('type') || el.tagName).toLowerCase()
+              };
+            }""")
+            names = [
+                *metadata["labels"], *metadata["labelledBy"], metadata["ariaLabel"],
+                metadata["name"], metadata["id"]
+            ]
+            metadata_text = " ".join(str(item or "") for item in [*names, metadata["context"]])
+            try:
+                from .web_page_reader import _SECRET
+            except ImportError:
+                from web_page_reader import _SECRET
+            if metadata["disabled"] or _SECRET.search(metadata_text):
+                continue
+            normalized = [" ".join(str(item).casefold().split()) for item in names if item]
+            context = " ".join(str(metadata["context"]).casefold().split())
+            if wanted in normalized:
+                matches.append((2, candidate))
+            elif any(re.search(r"(?<![\\w])" + re.escape(wanted) + r"(?![\\w])", name) for name in normalized):
+                matches.append((1, candidate))
+            elif context and re.search(r"(?<![\\w])" + re.escape(wanted) + r"(?![\\w])", context):
+                matches.append((0, candidate))
+        exact = [item for score, item in matches if score == 2]
+        if exact:
+            matches = exact
+        elif matches:
+            best = max(score for score, _item in matches)
+            matches = [item for score, item in matches if score == best]
+        if len(matches) != 1:
+            raise RuntimeError(
+                "The form control label must resolve to exactly one visible, enabled, non-sensitive control; "
+                f"found {len(matches)}."
+            )
+        return matches[0]
+
+    def set_native_choice_control(self, label, kind, choice):
+        """Set a native choice control after local confirmation and verify its live state."""
+        if not isinstance(label, str) or not is_safe_click_label(label):
+            raise ValueError("Sensitive or high-impact form labels are blocked.")
+        if not isinstance(choice, str) or not choice.strip() or len(choice) > 120:
+            raise ValueError("A short, exact option or state is required.")
+        field = self.resolve_semantic_choice_control(label, kind)
+        if kind == "dropdown":
+            options = field.locator("option")
+            available = []
+            for index in range(options.count()):
+                option = options.nth(index)
+                text = " ".join(str(option.inner_text(timeout=3000) or "").split())
+                if text and option.is_enabled():
+                    available.append(text)
+            exact = [item for item in available if item.casefold() == choice.strip().casefold()]
+            if len(exact) != 1:
+                raise RuntimeError("Dropdown option must exactly match one enabled visible option.")
+            if not messagebox.askyesno(
+                "Confirm dropdown selection",
+                f"Select this exact option?\\n\\n{label}\\n{exact[0]}\\n\\nThe form will NOT be submitted.",
+                parent=getattr(self, "window", None)
+            ):
+                raise RuntimeError("Dropdown change cancelled by the PC user.")
+            field.select_option(label=exact[0], timeout=10000)
+            selected = " ".join(str(field.locator("option:checked").inner_text(timeout=3000) or "").split())
+            if selected != exact[0]:
+                raise RuntimeError("Dropdown selection is unverified; the form was not submitted.")
+            return f"Verified dropdown selection: {label} = {selected}"
+        desired = choice.strip().casefold()
+        if kind == "checkbox" and desired not in {"check", "uncheck"}:
+            raise ValueError("Checkbox state must be exactly check or uncheck.")
+        if kind == "radio" and desired != "select":
+            raise ValueError("Radio state must be exactly select.")
+        if not messagebox.askyesno(
+            "Confirm form control change",
+            f"{'Select' if kind == 'radio' else desired.capitalize()} this exact {kind}?\\n\\n{label}\\n\\nThe form will NOT be submitted.",
+            parent=getattr(self, "window", None)
+        ):
+            raise RuntimeError("Form control change cancelled by the PC user.")
+        if kind == "radio":
+            field.check(timeout=10000)
+            verified = field.is_checked()
+        else:
+            if desired == "check":
+                field.check(timeout=10000)
+            else:
+                field.uncheck(timeout=10000)
+            verified = field.is_checked() is (desired == "check")
+        if not verified:
+            raise RuntimeError("Form control state is unverified; the form was not submitted.")
+        return f"Verified {kind} state: {label} = {'selected' if kind == 'radio' else desired}"
 
     def resolve_semantic_text_field(self, label):
         """Resolve one live field by accessible name, associated label or placeholder.
