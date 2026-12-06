@@ -385,6 +385,18 @@ class WebPageReaderTests(unittest.TestCase):
                             "labels": ["Password"], "placeholder": "", "name": "password",
                             "id": "password", "context": "Sign in",
                             "editable": True, "required": True, "disabled": False, "readOnly": False
+                        },
+                        {
+                            "type": "select", "role": "select", "label": "Country",
+                            "labels": ["Country"], "placeholder": "", "name": "country",
+                            "id": "country", "context": "Profile", "options": ["India", "Canada", "OTP"],
+                            "editable": False, "required": True, "disabled": False, "readOnly": False
+                        },
+                        {
+                            "type": "checkbox", "role": "checkbox", "label": "Email updates",
+                            "labels": ["Email updates"], "placeholder": "", "name": "email_updates",
+                            "id": "email-updates", "context": "Preferences", "checked": True,
+                            "editable": False, "required": False, "disabled": False, "readOnly": False
                         }
                     ]
                 }
@@ -398,6 +410,10 @@ class WebPageReaderTests(unittest.TestCase):
         self.assertTrue(field["required"])
         self.assertTrue(field["editable"])
         self.assertNotIn("Password", str(result["controls"]))
+        select = next(item for item in result["controls"] if item["type"] == "select")
+        self.assertEqual(select["options"], ["India", "Canada"])
+        checkbox = next(item for item in result["controls"] if item["type"] == "checkbox")
+        self.assertTrue(checkbox["checked"])
 
     def test_sensitive_text_redacted(self):
         self.assertIn("omitted", _clean_text("Password: mysecret"))
