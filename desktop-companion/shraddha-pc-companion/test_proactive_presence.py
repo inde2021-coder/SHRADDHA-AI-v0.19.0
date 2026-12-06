@@ -98,8 +98,9 @@ class PresenceStoreTests(unittest.TestCase):
     def test_non_finite_idle_and_activity_values_fail_closed(self):
         self.store.configure(True)
         self.assertEqual(self.store.evaluate(idle_seconds=float("nan")).reason, "invalid_idle_signal")
+        self.assertEqual(self.store.evaluate(idle_seconds=10 ** 1000).reason, "invalid_idle_signal")
         self.store.record_activity(float("nan"))
-        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "active" if False else "no_return_transition")
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "no_return_transition")
 
     def test_presence_thresholds_are_bounded(self):
         self.store.configure(True)
