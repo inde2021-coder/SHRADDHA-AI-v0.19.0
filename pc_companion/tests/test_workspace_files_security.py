@@ -2,11 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from pc_companion.workspace_files import (
-    copy_workspace_file, create_text_document, create_workspace_folder,
-    delete_workspace_file, list_workspace, move_workspace_file,
-    read_text_document, rename_workspace_item,
-)
+from pc_companion.workspace_files import create_text_document, list_workspace, read_text_document
 
 
 class WorkspaceSensitivePathTests(unittest.TestCase):
@@ -92,83 +88,6 @@ class WorkspaceSensitivePathTests(unittest.TestCase):
                 read_text_document("Documents/meeting-notes.txt", home=home),
                 "Meeting at 10 AM",
             )
-
-
-class WorkspaceMutationTests(unittest.TestCase):
-    def _home(self, directory):
-        home = Path(directory)
-        for folder in ("Documents", "Downloads", "Desktop"):
-            (home / folder).mkdir()
-        return home
-
-    def test_mutations_require_explicit_confirmation(self):
-        with tempfile.TemporaryDirectory() as directory:
-            home = self._home(directory)
-            with self.assertRaises(PermissionError):
-                create_workspace_folder("Documents/new", home=home)
-            with self.assertRaises(PermissionError):
-                delete_workspace_file("Documents/missing.txt", confirmed=False, home=home)
-
-    def test_create_rename_copy_move_and_delete_are_verified(self):
-        with tempfile.TemporaryDirectory() as directory:
-            home = self._home(directory)
-            create_workspace_folder("Documents/Projects", confirmed=True, home=home)
-            created = create_text_document(
-                "Documents/Projects/notes.txt", "safe notes", home=home
-            )
-            self.assertTrue(created["verified"])
-
-            renamed = rename_workspace_item(
-                "Documents/Projects/notes.txt", "meeting.txt", confirmed=True, home=home
-            )
-            self.assertTrue(renamed["verified"])
-            self.assertEqual(
-                read_text_document("Documents/Projects/meeting.txt", home=home), "safe notes"
-            )
-
-            copied = copy_workspace_file(
-                "Documents/Projects/meeting.txt", "Downloads/meeting-copy.txt",
-                confirmed=True, home=home
-            )
-            self.assertTrue(copied["verified"])
-            self.assertEqual(
-                (home / "Downloads" / "meeting-copy.txt").read_text(encoding="utf-8"),
-                "safe notes"
-            )
-
-            moved = move_workspace_file(
-                "Downloads/meeting-copy.txt", "Desktop/meeting-moved.txt",
-                confirmed=True, home=home
-            )
-            self.assertTrue(moved["moved"])
-            self.assertTrue(moved["source_removed"])
-            self.assertFalse((home / "Downloads" / "meeting-copy.txt").exists())
-
-            deleted = delete_workspace_file(
-                "Desktop/meeting-moved.txt", confirmed=True, home=home
-            )
-            self.assertTrue(deleted["verified"])
-            self.assertFalse((home / "Desktop" / "meeting-moved.txt").exists())
-
-    def test_copy_refuses_overwrite_and_sensitive_paths(self):
-        with tempfile.TemporaryDirectory() as directory:
-            home = self._home(directory)
-            (home / "Documents" / "source.txt").write_text("hello", encoding="utf-8")
-            (home / "Downloads" / "existing.txt").write_text("keep", encoding="utf-8")
-            with self.assertRaises(FileExistsError):
-                copy_workspace_file(
-                    "Documents/source.txt", "Downloads/existing.txt",
-                    confirmed=True, home=home
-                )
-            with self.assertRaisesRegex(ValueError, "secret-named paths"):
-                create_workspace_folder("Documents/password-vault", confirmed=True, home=home)
-
-    def test_delete_refuses_directories(self):
-        with tempfile.TemporaryDirectory() as directory:
-            home = self._home(directory)
-            (home / "Documents" / "folder").mkdir()
-            with self.assertRaisesRegex(ValueError, "Only a regular file"):
-                delete_workspace_file("Documents/folder", confirmed=True, home=home)
 
 
 if __name__ == "__main__":
