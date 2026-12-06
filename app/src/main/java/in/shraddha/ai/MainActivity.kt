@@ -397,10 +397,9 @@ class MainActivity : AppCompatActivity() {
             }
             renderHealthSnapshot()
             addView(healthText)
-            addView(actionButton("REFRESH SYSTEM HEALTH", "वर्तमान Android health checks फिर चलाएँ") {
-                val refresh = it as? android.widget.Button
-                refresh?.isEnabled = false
-                refresh?.text = "CHECKING…"
+            var refreshControl: LinearLayout? = null
+            val refreshButton = actionButton("REFRESH SYSTEM HEALTH", "वर्तमान Android health checks फिर चलाएँ") {
+                refreshControl?.isEnabled = false
                 val previous = `in`.shraddha.ai.future.AndroidHealthSupervisor.snapshot()
                 val journalRecovered = previous.firstOrNull { check -> check.name == "command_journal_recovery" }?.healthy ?: false
                 Thread({
@@ -410,12 +409,13 @@ class MainActivity : AppCompatActivity() {
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             renderHealthSnapshot()
-                            refresh?.isEnabled = true
-                            refresh?.text = "REFRESH SYSTEM HEALTH"
+                            refreshControl?.isEnabled = true
                         }
                     }
                 }, "shraddha-health-manual-refresh").apply { isDaemon = true }.start()
-            })
+            }
+            refreshControl = refreshButton
+            addView(refreshButton)
         }
     }
 
