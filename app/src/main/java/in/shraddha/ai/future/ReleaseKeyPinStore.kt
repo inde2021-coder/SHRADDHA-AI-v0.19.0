@@ -1,0 +1,200 @@
+package `in`.shraddha.ai.future
+
+import android.content.Context
+import android.util.Base64
+import org.json.JSONObject
+import java.security.KeyFactory
+import java.security.KeyStore
+import java.security.Signature
+import java.security.spec.X509EncodedKeySpec
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+
+/**
+ * Encrypted, monotonic release-key pin store.
+ *
+ * The first root key must be supplied by trusted application code/release packaging.
+ * This class intentionally cannot invent, download, or trust a first key from the network.
+ * Subsequent rotations must be authorized by a currently pinned RSA key.
+ */
+class ReleaseKeyPinStore(
+    context: Context,
+    private val embeddedRootKeyId: String,
+    embeddedRootPublicKey: ByteArray
+) {
+    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val rootKey = embeddedRootPublicKey.copyOf()
+    private val appContext = context.applicationContext
+
+    data class RotationEnvelope(
+        val newKeyId: String,
+        val newPublicKeyBase64: String,
+        val signedByKeyId: String,
+        val signatureBase64: String
+    )
+
+    init {
+        require(embeddedRootKeyId.matches(KEY_ID)) { "Invalid embedded root key ID." }
+        require(rootKey.isNotEmpty() && rootKey.size <= MAX_KEY_BYTES) { "Invalid embedded root public key." }
+        KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(rootKey))
+        val existing = readPins()
+        if (existing.isEmpty()) {
+            writePins(mapOf(embeddedRootKeyId to rootKey))
+        } else {
+            val storedRoot = existing[embeddedRootKeyId]
+                ?: throw SecurityException("Embedded root key is absent from the persisted trust store.")
+            if (!MessageDigestCompat.constantTimeEquals(storedRoot, rootKey)) {
+                throw SecurityException("Persisted root key does not match the trusted application root.")
+            }
+        }
+    }
+
+    @Synchronized
+    fun trustedKeys(): Map<String, ByteArray> =
+        readPins().mapValues { (_, bytes) -> bytes.copyOf() }
+
+    @Synchronized
+    fun rotate(envelope: RotationEnvelope): Set<String> {
+        require(envelope.newKeyId.matches(KEY_ID)) { "Invalid rotated key ID." }
+        require(envelope.signedByKeyId.matches(KEY_ID)) { "Invalid signing key ID." }
+        require(envelope.newKeyId != embeddedRootKeyId) { "The root key cannot be replaced by a rotation envelope." }
+        val current = readPins()
+        if (current.containsKey(envelope.newKeyId)) {
+            throw SecurityException("Release key IDs are immutable and cannot be reused.")
+        }
+        if (current.size >= MAX_KEYS) throw SecurityException("Release trust store is full.")
+        val newKeyBytes = try {
+            Base64.decode(envelope.newPublicKeyBase64, Base64.NO_WRAP)
+        } catch (error: Exception) {
+            throw SecurityException("Rotated public key encoding is invalid.", error)
+        }
+        require(newKeyBytes.isNotEmpty() && newKeyBytes.size <= MAX_KEY_BYTES) {
+            "Rotated public key exceeds the size limit."
+        }
+        KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(newKeyBytes))
+        val signerBytes = current[envelope.signedByKeyId]
+            ?: throw SecurityException("Rotation signer is not currently trusted.")
+        val canonical = "SHRADDHA-RELEASE-KEY-ROTATION\n${envelope.newKeyId}\n${envelope.newPublicKeyBase64}"
+            .toByteArray(Charsets.UTF_8)
+        val signatureBytes = try {
+            Base64.decode(envelope.signatureBase64, Base64.DEFAULT)
+        } catch (error: Exception) {
+            throw SecurityException("Rotation signature encoding is invalid.", error)
+        }
+        val verifier = Signature.getInstance("SHA256withRSA")
+        verifier.initVerify(KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(signerBytes)))
+        verifier.update(canonical)
+        if (!verifier.verify(signatureBytes)) throw SecurityException("Release key rotation signature is invalid.")
+        val updated = current + (envelope.newKeyId to newKeyBytes)
+        writePins(updated)
+        return updated.keys
+    }
+
+    private fun readPins(): Map<String, ByteArray> {
+        val encoded = prefs.getString(PIN_DATA, null) ?: return emptyMap()
+        val iv = try { Base64.decode(prefs.getString(PIN_IV, null) ?: "", Base64.NO_WRAP) }
+            catch (error: Exception) { throw SecurityException("Release trust store IV is corrupt.", error) }
+        val ciphertext = try { Base64.decode(encoded, Base64.NO_WRAP) }
+            catch (error: Exception) { throw SecurityException("Release trust store data is corrupt.", error) }
+        if (iv.size != GCM_IV_BYTES || ciphertext.size !in 1..MAX_CIPHERTEXT_BYTES) {
+            throw SecurityException("Release trust store size is invalid.")
+        }
+        val plain = decrypt(key(), iv, ciphertext)
+        return try {
+            val json = JSONObject(String(plain, Charsets.UTF_8))
+            require(json.length() in 1..MAX_KEYS) { "Release trust store key count is invalid." }
+            buildMap {
+                val iterator = json.keys()
+                while (iterator.hasNext()) {
+                    val id = iterator.next()
+                    require(id.matches(KEY_ID)) { "Release trust store contains an invalid key ID." }
+                    val bytes = Base64.decode(json.getString(id), Base64.NO_WRAP)
+                    require(bytes.isNotEmpty() && bytes.size <= MAX_KEY_BYTES) { "Stored public key size is invalid." }
+                    KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(bytes))
+                    put(id, bytes)
+                }
+            }
+        } catch (error: Exception) {
+            throw SecurityException("Release trust store could not be validated.", error)
+        } finally {
+            plain.fill(0)
+            ciphertext.fill(0)
+            iv.fill(0)
+        }
+    }
+
+    private fun writePins(pins: Map<String, ByteArray>) {
+        require(pins.size in 1..MAX_KEYS)
+        val json = JSONObject()
+        pins.toSortedMap().forEach { (id, bytes) ->
+            require(id.matches(KEY_ID) && bytes.size in 1..MAX_KEY_BYTES)
+            json.put(id, Base64.encodeToString(bytes, Base64.NO_WRAP))
+        }
+        val plain = json.toString().toByteArray(Charsets.UTF_8)
+        val iv = ByteArray(GCM_IV_BYTES).also(java.security.SecureRandom()::nextBytes)
+        val ciphertext = try { encrypt(key(), iv, plain) } finally { plain.fill(0) }
+        try {
+            check(prefs.edit()
+                .putString(PIN_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
+                .putString(PIN_DATA, Base64.encodeToString(ciphertext, Base64.NO_WRAP))
+                .commit()) { "Could not persist release trust anchors." }
+        } finally {
+            iv.fill(0)
+            ciphertext.fill(0)
+        }
+    }
+
+    private fun key(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            ).setKeySize(256)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    private fun encrypt(key: SecretKey, iv: ByteArray, plain: ByteArray): ByteArray =
+        Cipher.getInstance("AES/GCM/NoPadding").run {
+            init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+            updateAAD(AAD)
+            doFinal(plain)
+        }
+
+    private fun decrypt(key: SecretKey, iv: ByteArray, ciphertext: ByteArray): ByteArray =
+        Cipher.getInstance("AES/GCM/NoPadding").run {
+            init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+            updateAAD(AAD)
+            doFinal(ciphertext)
+        }
+
+    private object MessageDigestCompat {
+        fun constantTimeEquals(a: ByteArray, b: ByteArray): Boolean =
+            java.security.MessageDigest.isEqual(a, b)
+    }
+
+    companion object {
+        private const val PREFS = "release_key_pins"
+        private const val PIN_DATA = "encrypted_pins"
+        private const val PIN_IV = "encrypted_pins_iv"
+        private const val KEY_ALIAS = "shraddha_release_pin_store_aes_v1"
+        private const val GCM_IV_BYTES = 12
+        private const val GCM_TAG_BITS = 128
+        private const val MAX_KEY_BYTES = 4096
+        private const val MAX_KEYS = 8
+        private const val MAX_CIPHERTEXT_BYTES = 48 * 1024
+        private val AAD = "shraddha-release-pins-v1".toByteArray(Charsets.UTF_8)
+        private val KEY_ID = Regex("[A-Za-z0-9._-]{1,64}")
+    }
+}
