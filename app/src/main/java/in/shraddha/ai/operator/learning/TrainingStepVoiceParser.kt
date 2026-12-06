@@ -14,9 +14,14 @@ data class TrainingStepDraft(
  * It only fills the form; it never performs the described action or stores live values.
  */
 object TrainingStepVoiceParser {
+    private val sensitiveTrainingText = Regex(
+        "(?i)\\b(password|passcode|otp|pin|cvv|cvc|captcha|bank|payment|secret|recovery|security code|verification code)\\b|पासवर्ड|ओटीपी|पिन|बैंक|भुगतान|पेमेंट|गुप्त कुंजी|सुरक्षा कोड|सत्यापन कोड"
+    )
+
     fun parse(raw: String): TrainingStepDraft? {
+        if (raw.length > 240 || raw.any { it.isISOControl() }) return null
         val text = raw.trim().replace(Regex("\\s+"), " ")
-        if (text.isBlank() || text.length > 240 || text.any { it.isISOControl() }) return null
+        if (text.isBlank() || text.length > 240) return null
         val normalized = text.lowercase(Locale.ROOT)
 
         Regex("^(?:click|tap|क्लिक|टैप)(?: करो)?\\s+(.+)$", RegexOption.IGNORE_CASE)
@@ -56,13 +61,13 @@ object TrainingStepVoiceParser {
 
     private fun cleanLabel(raw: String): String? {
         val value = raw.trim().trimEnd('.', ',', ';')
-        if (value.isBlank() || value.length > 100 || value.any { it.isISOControl() }) return null
+        if (value.isBlank() || value.length > 100 || value.any { it.isISOControl() } || sensitiveTrainingText.containsMatchIn(value)) return null
         return value
     }
 
     private fun cleanVariable(raw: String): String? {
         val value = raw.trim()
-        if (!Regex("^[A-Za-z][A-Za-z0-9_.-]{0,99}$").matches(value)) return null
+        if (!Regex("^[A-Za-z][A-Za-z0-9_.-]{0,99}$").matches(value) || sensitiveTrainingText.containsMatchIn(value)) return null
         return value
     }
 }
