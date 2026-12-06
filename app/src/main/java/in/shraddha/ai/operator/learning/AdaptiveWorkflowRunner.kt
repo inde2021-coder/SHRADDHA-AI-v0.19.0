@@ -27,13 +27,34 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
         stopped = true
         val pkg = activePackage
         val workflow = activeWorkflow
-        if (pkg != null && workflow != null) {
-            val existing = checkpoints.get(pkg, workflow)
-            if (existing != null && existing.state == "READY") {
-                checkpoints.save(existing.copy(state = "PAUSED"))
-            }
+        if (pkg == null || workflow == null) {
+            emit(OperatorEvent(OperatorTaskState.CANCELLED, "ऑपरेटर रोक दिया गया।"))
+            return
         }
-        emit(OperatorEvent(OperatorTaskState.CANCELLED, "ऑपरेटर रोक दिया गया।"))
+        val saved = checkpoints.getResult(pkg, workflow).getOrElse {
+            emit(OperatorEvent(OperatorTaskState.FAILED,
+                "Stop अनुरोध मिल गया, लेकिन encrypted checkpoint पढ़ा नहीं जा सका। कोई नया action शुरू नहीं होगा; saved data सुरक्षित रखा गया है।"))
+            return
+        } ?: run {
+            emit(OperatorEvent(OperatorTaskState.FAILED,
+                "Stop अनुरोध मिल गया, लेकिन resumable checkpoint उपलब्ध नहीं है। कोई नया action शुरू नहीं होगा।"))
+            return
+        }
+        when (saved.state) {
+            "READY" -> {
+                if (!checkpoints.save(saved.copy(state = "PAUSED"))) {
+                    emit(OperatorEvent(OperatorTaskState.FAILED,
+                        "काम रोकने का checkpoint सुरक्षित नहीं हो सका। कोई अगला action शुरू नहीं होगा।"))
+                    return
+                }
+                emit(OperatorEvent(OperatorTaskState.CANCELLED,
+                    "काम सुरक्षित step boundary पर pause कर दिया गया है।"))
+            }
+            "EXECUTING" -> emit(OperatorEvent(OperatorTaskState.OBSERVING,
+                "वर्तमान UI action बीच में नहीं काटा जाएगा। उसका परिणाम verify करके ही task सुरक्षित pause होगा; कोई अगला action शुरू नहीं होगा।"))
+            else -> emit(OperatorEvent(OperatorTaskState.CANCELLED,
+                "काम रोक दिया गया। मौजूदा checkpoint state '" + saved.state + "' बदली नहीं गई है।"))
+        }
     }
 
     fun resumableCheckpoint(profile: AppTrainingProfile, workflowName: String): WorkflowCheckpoint? {
