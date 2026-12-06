@@ -520,6 +520,11 @@ class FileAccessActivity : Activity() {
                     val deleted = mutableListOf<String>()
                     val failed = mutableListOf<String>()
                     val failedUris = mutableListOf<android.net.Uri>()
+                    // Deletion is irreversible and cannot be rolled back. Once the
+                    // confirmed batch begins, finish recording every per-file outcome
+                    // rather than allowing Activity teardown/Stop to leave an unknown
+                    // partially deleted selection.
+                    sourceDeletionStarted = true
                     for (index in uris.indices) {
                         val uri = uris[index]
                         if (Thread.currentThread().isInterrupted) {
@@ -535,6 +540,7 @@ class FileAccessActivity : Activity() {
                             failedUris.add(uri)
                         }
                     }
+                    sourceDeletionStarted = false
                     runOnUiThread {
                         if (isFinishing || isDestroyed) return@runOnUiThread
                         status.text = when {
