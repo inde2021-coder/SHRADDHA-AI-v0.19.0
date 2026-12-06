@@ -23,6 +23,7 @@ class AppTrainingActivity : Activity() {
     private lateinit var workflow: EditText
     private lateinit var action: Spinner
     private lateinit var scrollDirection: Spinner
+    private lateinit var swipeDirection: Spinner
     private lateinit var inputKey: EditText
     private lateinit var expected: EditText
     private val pending = mutableListOf<LearnedStep>()
@@ -44,8 +45,9 @@ class AppTrainingActivity : Activity() {
         root.addView(button("इस UI लक्ष्य को सीखकर सहेजें") { saveAnchor() })
         root.addView(TextView(this).apply { text = "वर्कफ़्लो ट्रेनिंग"; setTextColor(Color.WHITE); textSize = 17f; setPadding(0, 18, 0, 6) })
         workflow = field("वर्कफ़्लो नाम (जैसे नया ग्राहक जोड़ना)"); root.addView(workflow)
-        action = spinner(listOf("CLICK", "LONG_CLICK", "TYPE", "SELECT_FILE", "BACK", "SCROLL")); root.addView(action)
+        action = spinner(listOf("CLICK", "LONG_CLICK", "TYPE", "SELECT_FILE", "BACK", "SCROLL", "SWIPE")); root.addView(action)
         scrollDirection = spinner(listOf("DOWN", "UP")); root.addView(scrollDirection)
+        swipeDirection = spinner(listOf("UP", "DOWN", "LEFT", "RIGHT")); root.addView(swipeDirection)
         inputKey = field("TYPE के लिए Variable key / value (जैसे customer_name)"); root.addView(inputKey)
         expected = field("अनिवार्य: चरण के बाद स्क्रीन पर दिखने वाला नया टेक्स्ट"); root.addView(expected)
         root.addView(button("🎙 आवाज़ से Workflow Step भरें") { startVoiceStepInput() })
@@ -85,13 +87,14 @@ class AppTrainingActivity : Activity() {
             report("Voice command समझ नहीं आया। उदाहरण: click Search, सेव बटन दबाओ, type customer_name in Name, या फील्ड पूरा नाम में customer_name भरो। कोई action execute नहीं हुआ।")
             return
         }
-        val actionIndex = listOf("CLICK", "LONG_CLICK", "TYPE", "SELECT_FILE", "BACK", "SCROLL").indexOf(draft.action)
+        val actionIndex = listOf("CLICK", "LONG_CLICK", "TYPE", "SELECT_FILE", "BACK", "SCROLL", "SWIPE").indexOf(draft.action)
         if (actionIndex >= 0) action.setSelection(actionIndex)
         target.setText(draft.targetLabel)
         inputKey.setText(draft.inputKey)
         val roleIndex = listOf("button", "field", "label", "menu", "tab", "upload").indexOf(draft.targetRole)
         if (roleIndex >= 0) role.setSelection(roleIndex)
         scrollDirection.setSelection(if (draft.scrollDirection == "UP") 1 else 0)
+        swipeDirection.setSelection(listOf("UP", "DOWN", "LEFT", "RIGHT").indexOf(draft.swipeDirection).coerceAtLeast(0))
         report("Voice से ${draft.action} step का draft भरा गया। अब expected post-step text स्वयं भरें और वर्तमान screen पर target verify करके Add Step दबाएँ। कोई action execute या workflow save नहीं हुआ।")
     }
 
@@ -144,7 +147,7 @@ class AppTrainingActivity : Activity() {
         val safety = OperatorSafetyPolicy.assess(type, label, key)
         if (safety.risk == OperatorSafetyPolicy.Risk.BLOCK) return report(safety.reason)
         val targetRole = if (type == "TYPE") "field" else role.selectedItem.toString()
-        pending.add(LearnedStep(action = type, targetRole = targetRole, targetLabel = label, inputTemplate = key, expectedText = expectedText, destructive = safety.risk == OperatorSafetyPolicy.Risk.CONFIRM, scrollDirection = if (type == "SCROLL") scrollDirection.selectedItem.toString() else "DOWN"))
+        pending.add(LearnedStep(action = type, targetRole = targetRole, targetLabel = label, inputTemplate = key, expectedText = expectedText, destructive = safety.risk == OperatorSafetyPolicy.Risk.CONFIRM, scrollDirection = if (type == "SCROLL") scrollDirection.selectedItem.toString() else "DOWN", swipeDirection = if (type == "SWIPE") swipeDirection.selectedItem.toString() else "UP"))
         report("Step जोड़ा गया: ${pending.size}\n${pending.joinToString("\n") { "${it.action} → ${it.targetLabel.ifBlank { "(none)" }}" }}")
     }
 
