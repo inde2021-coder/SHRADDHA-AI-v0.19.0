@@ -492,7 +492,7 @@ class WebPageReaderTests(unittest.TestCase):
                 }
         with patch("pc_companion.web_page_reader.validate_page_url"):
             result = inspect_page(FakePage())
-        self.assertEqual(len(result["controls"]), 1)
+        self.assertEqual(len(result["controls"]), 3)
         field = result["controls"][0]
         self.assertEqual(field["label"], "Work email")
         self.assertEqual(field["role"], "textbox")
