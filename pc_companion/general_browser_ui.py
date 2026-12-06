@@ -438,7 +438,7 @@ class GeneralBrowserWindow:
             field.fill(secret, timeout=10000)
             verified = field.evaluate("el => el.type === 'password' && el.value.length > 0")
             if not verified:
-                raise RuntimeError("Password-field state could not be verified; the form was not submitted.")
+                raise RuntimeError("Password-field state could not be verified; the app did not click Submit; check the page manually.")
             self._show("Password entered locally into the exact password field. It was not read back, logged or copied; the app did not click Submit.")
         except Exception as exc:
             messagebox.showerror("Local password entry blocked/failed", "No password was submitted. Check the exact visible password field and try again.", parent=self.window)
@@ -494,7 +494,7 @@ class GeneralBrowserWindow:
             origin = urlsplit(self.page.url)
             if not messagebox.askyesno(
                 "Confirm local one-time-code entry",
-                f"Fill the declared one-time-code field '{label}' on {origin.scheme}://{origin.netloc}?\\n\\nThe code is requested in a masked local dialog, sent directly to this field, never sent to the AI, clipboard or action journal, and the form will NOT be submitted.",
+                f"Fill the declared one-time-code field '{label}' on {origin.scheme}://{origin.netloc}?\\n\\nThe code is requested in a masked local dialog, sent directly to this field, never sent to the AI, clipboard or action journal, and the app will not click Submit; the website may react or auto-submit.",
                 parent=self.window
             ):
                 raise RuntimeError("One-time-code entry cancelled by the PC user.")
@@ -511,7 +511,7 @@ class GeneralBrowserWindow:
             field.fill(code, timeout=10000)
             verified = field.evaluate("el => el.autocomplete === 'one-time-code' && el.value.length > 0")
             if not verified:
-                raise RuntimeError("One-time-code field state could not be verified; the form was not submitted.")
+                raise RuntimeError("One-time-code field state could not be verified; the app did not click Submit; check the page manually.")
             self._show("One-time code entered locally into the declared field. It was not read back, logged or copied; the app did not click Submit.")
         except Exception as exc:
             messagebox.showerror("Local one-time-code entry blocked/failed", "No one-time code was submitted. Check the exact declared one-time-code field and try again.", parent=self.window)
@@ -702,7 +702,7 @@ class GeneralBrowserWindow:
           name: file.name, size: file.size
         }))""")
         if observed != [{"name": resolved.name, "size": info.st_size}]:
-            raise RuntimeError("Selected file was not verified in the exact upload field; the form was not submitted.")
+            raise RuntimeError("Selected file was not verified in the exact upload field; the app did not click Submit; check the page manually.")
         return f"Verified file selected for upload: {resolved.name} ({info.st_size} bytes) to {label}. The app did not click Submit; the website may react or auto-submit."
 
     def resolve_semantic_choice_control(self, label, kind):
@@ -800,7 +800,7 @@ class GeneralBrowserWindow:
             field.select_option(label=exact[0], timeout=10000)
             selected = " ".join(str(field.locator("option:checked").inner_text(timeout=3000) or "").split())
             if selected != exact[0]:
-                raise RuntimeError("Dropdown selection is unverified; the form was not submitted.")
+                raise RuntimeError("Dropdown selection is unverified; the app did not click Submit; check the page manually.")
             return f"Verified dropdown selection: {label} = {selected}"
         desired = choice.strip().casefold()
         if kind == "checkbox" and desired not in {"check", "uncheck"}:
@@ -823,7 +823,7 @@ class GeneralBrowserWindow:
                 field.uncheck(timeout=10000)
             verified = field.is_checked() is (desired == "check")
         if not verified:
-            raise RuntimeError("Form control state is unverified; the form was not submitted.")
+            raise RuntimeError("Form control state is unverified; the app did not click Submit; check the page manually.")
         return f"Verified {kind} state: {label} = {'selected' if kind == 'radio' else desired}"
 
     def resolve_semantic_text_field(self, label):
@@ -964,7 +964,7 @@ class GeneralBrowserWindow:
             else field.inner_text(timeout=10000)
         )
         if observed_value != value:
-            raise RuntimeError("Field value could not be read back exactly; entry is unverified and the form was not submitted.")
+            raise RuntimeError("Field value could not be read back exactly; entry is unverified and the app did not click Submit; check the page manually.")
         self._show(f"Verified exact text in field: {label}\nThe app did not click Submit; the website may react or auto-submit. Review it and submit manually if intended.")
         return f"Verified field '{label}' by exact read-back. Form submission was not performed."
 
