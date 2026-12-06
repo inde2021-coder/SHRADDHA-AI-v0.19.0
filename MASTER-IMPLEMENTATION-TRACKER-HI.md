@@ -407,3 +407,15 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - UI hardening: Install action अब corrupt/missing staged release की verification exception को catch करके safe rejection message दिखाता है; app UI crash नहीं करता। Commit: `a08f3d092d933872a1771d4e1f7560f25fe2a7ed`.
 
 - Downloader cancellation: manifest और APK stream दोनों worker interruption पर रुकते हैं; existing finally cleanup temporary artifact हटाता है और HTTP connection बंद करता है। Commit: `69f1e8f63c20e4bb2dc3d68a5515576731e98aba`.
+
+## 2026-12-06 — अतिरिक्त release handoff hardening (coding only)
+
+- Android PackageInstaller handoff अब active staged release के trusted SHA-256 digest को अनिवार्य रूप से साथ लेता है।
+- Install से पहले APK का app-private path, regular-file status, symlink rejection और size जाँचा जाता है।
+- PackageInstaller session में APK copy होते समय digest दोबारा निकाला जाता है; copied byte count या digest mismatch होने पर session commit नहीं होती।
+- Copy के दौरान cancellation/interruption पर handoff रोक दिया जाता है; कोई silent install नहीं होता।
+- Release downloader में manifest-read buffer अब success और failure दोनों स्थितियों में साफ होता है।
+- Install coordinator instrumented test source को नए digest-required API के अनुरूप किया गया है।
+
+**सीमाएँ/अगले काम:** वास्तविक production root public key, release signing pipeline secrets और HTTPS manifest endpoint अभी उपलब्ध/प्रोविजन नहीं हैं; इसलिए signed update अभी production में चालू नहीं है। Emergency key revocation तथा device पर end-to-end validation बाकी हैं। इस coding चरण में कोई test/build/CI नहीं चलाया गया और कोई PR merge/deploy नहीं हुआ।
+
