@@ -593,7 +593,7 @@ def remote_action_approval_summary(action: dict) -> str:
         "web_search": lambda: "Search query: " + redact_ocr_text(str(action.get("query", "")))[:140],
         "browser_open": lambda: "Open public HTTPS page in the default browser: " + str(action.get("url", ""))[:240],
         "browser_fill": lambda: "Fill the unique browser field " + str(action.get("label", ""))[:100] + " with: " + redact_ocr_text(str(action.get("value", "")))[:120],
-        "browser_choice": lambda: "Set the unique browser " + str(action.get("control", "")) + " control " + str(action.get("label", ""))[:100] + " to " + redact_ocr_text(str(action.get("choice", "")))[:80] + ". The form will not be submitted.",
+        "browser_choice": lambda: "Set the unique browser " + str(action.get("control", "")) + " control " + str(action.get("label", ""))[:100] + " to " + redact_ocr_text(str(action.get("choice", "")))[:80] + ". The companion will not click Submit; the website may react or auto-submit.",
         "hardware_status": lambda: "Read basic PC hardware status (OS, CPU count, memory and disk capacity).",
     }
     try:
@@ -1667,7 +1667,7 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             targets = matching_choices()
             if len(targets) != 1:
                 return "browser_choice_blocked_missing_or_ambiguous_control"
-            prompt = f"Set the unique browser {control_kind} {label!r} to {choice!r} in {title!r}? The form will NOT be submitted."
+            prompt = f"Set the unique browser {control_kind} {label!r} to {choice!r} in {title!r}? The companion will not click Submit; the website may react or auto-submit."
             if not await asyncio.to_thread(confirm, prompt):
                 return "browser_choice_rejected_by_pc_user"
             targets = matching_choices()
@@ -1687,7 +1687,7 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
                 target.check()
                 if int(target.get_check_state()) != 1:
                     return "browser_choice_unverified_radio_state"
-            return "browser_choice_verified_no_form_submission"
+            return "browser_choice_verified_without_submit_click"
         except Exception:
             return "browser_choice_unavailable_or_control_not_supported"
     if kind == "browser_fill":
