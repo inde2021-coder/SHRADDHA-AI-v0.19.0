@@ -109,8 +109,10 @@ class AndroidSignedReleaseDownloader(
                             }
                             val count = input.read(buffer)
                             if (count < 0) break
+                            if (count > maxArtifactBytes - total) {
+                                throw IllegalArgumentException("Release APK exceeds the size limit.")
+                            }
                             total += count
-                            if (total > maxArtifactBytes) throw IllegalArgumentException("Release APK exceeds the size limit.")
                             output.write(buffer, 0, count)
                         }
                         output.fd.sync()
@@ -164,6 +166,9 @@ class AndroidSignedReleaseDownloader(
             val buffer = ByteArray(64 * 1024)
             try {
                 while (true) {
+                    if (Thread.currentThread().isInterrupted) {
+                        throw java.io.InterruptedIOException("Release digest verification was cancelled.")
+                    }
                     val count = input.read(buffer)
                     if (count < 0) break
                     digest.update(buffer, 0, count)
