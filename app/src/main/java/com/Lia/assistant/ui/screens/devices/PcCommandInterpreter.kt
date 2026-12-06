@@ -350,6 +350,15 @@ object PcCommandInterpreter {
             }
             lower in setOf("read screen", "screen ocr", "ocr", "स्क्रीन पढ़ो", "स्क्रीन का टेक्स्ट पढ़ो", "स्क्रीन से टेक्स्ट निकालो") ->
                 JSONObject().put("kind", "ocr")
+            Regex("^(?:drag text|ड्रैग टेक्स्ट|टेक्स्ट खींचो)\\s+(.+?)\\s+(?:to|पर|तक)\\s+(?:text\\s+)?(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val match = Regex("^(?:drag text|ड्रैग टेक्स्ट|टेक्स्ट खींचो)\\s+(.+?)\\s+(?:to|पर|तक)\\s+(?:text\\s+)?(.+)$", RegexOption.IGNORE_CASE).find(command)!!
+                val source = safeWorkflowText(match.groupValues[1])
+                val target = safeWorkflowText(match.groupValues[2])
+                require(source.length <= 100 && target.length <= 100 && !source.equals(target, true)) {
+                    "Drag source और target अलग-अलग तथा 1-100 characters के होने चाहिए।"
+                }
+                JSONObject().put("kind", "ocr_drag").put("source_label", source).put("target_label", target)
+            }
             Regex("^(double click text|right click text|डबल क्लिक टेक्स्ट|राइट क्लिक टेक्स्ट|टेक्स्ट पर डबल क्लिक करो|टेक्स्ट पर राइट क्लिक करो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val match = Regex("^(double click text|right click text|डबल क्लिक टेक्स्ट|राइट क्लिक टेक्स्ट|टेक्स्ट पर डबल क्लिक करो|टेक्स्ट पर राइट क्लिक करो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!
                 val label = safeWorkflowText(match.groupValues[2])
