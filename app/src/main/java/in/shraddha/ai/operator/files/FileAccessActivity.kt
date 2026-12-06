@@ -21,6 +21,7 @@ class FileAccessActivity : Activity() {
     private var selectedMime = "*/*"
     private var pendingVoiceAction = ""
     private var pendingRenameName = ""
+    private var pendingCreateFolderName = ""
     private var destinationTree: android.net.Uri? = null
     private var latestMatches = emptyList<DeviceFileLocator.LocatedFile>()
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -65,12 +66,16 @@ class FileAccessActivity : Activity() {
                     filename.setText(request.fileName)
                     folder.setText(request.folderHint)
                     pendingVoiceAction = request.action
-                    if (request.action == "RENAME") {
-                        pendingRenameName = request.newName
+                    if (request.action == "RENAME") pendingRenameName = request.newName
+                    if (request.action == "CREATE_FOLDER") {
+                        pendingCreateFolderName = request.fileName
+                        status.text = "आवाज़ से नया Folder: ${request.fileName}"
+                        runVoiceAction(request.action)
+                    } else {
+                        status.text = "आवाज़ से ${request.action}: ${request.fileName}" +
+                            if (request.folderHint.isBlank()) "" else " • ${request.folderHint}"
+                        search()
                     }
-                    status.text = "आवाज़ से ${request.action}: ${request.fileName}" +
-                        if (request.folderHint.isBlank()) "" else " • ${request.folderHint}"
-                    search()
                 }
             }
             41 -> data.data?.let { uri ->
@@ -80,6 +85,11 @@ class FileAccessActivity : Activity() {
                 when (pendingVoiceAction) {
                     "COPY_DESTINATION" -> { pendingVoiceAction = ""; copyOrMove(false) }
                     "MOVE_DESTINATION" -> { pendingVoiceAction = ""; confirmMoveSelected() }
+                    "CREATE_FOLDER_DESTINATION" -> {
+                        pendingVoiceAction = ""
+                        createFolder(pendingCreateFolderName)
+                        pendingCreateFolderName = ""
+                    }
                 }
             }
             43 -> data.data?.let { uri ->
@@ -109,6 +119,16 @@ class FileAccessActivity : Activity() {
     private fun runVoiceAction(action: String) {
         when (action) {
             "SEARCH" -> status.text = "फ़ाइल मिली और चुनी गई: $selectedName"
+            "CREATE_FOLDER" -> {
+                if (destinationTree == null) {
+                    pendingVoiceAction = "CREATE_FOLDER_DESTINATION"
+                    status.text = "नया Folder बनाने के लिए destination folder चुनें।"
+                    chooseDestination()
+                } else {
+                    createFolder(pendingCreateFolderName)
+                    pendingCreateFolderName = ""
+                }
+            }
             "OPEN" -> openSelected()
             "DELETE" -> deleteSelected()
             "RENAME" -> {
@@ -150,9 +170,9 @@ class FileAccessActivity : Activity() {
         ), 41)
     }
 
-    private fun createFolder() {
+    private fun createFolder(requestedName: String? = null) {
         val tree = destinationTree ?: run { status.text = "पहले destination folder चुनें।"; return }
-        val input = EditText(this).apply { hint = "नए folder का नाम"; setSingleLine(true) }
+        val input = EditText(this).apply { hint = "नए folder का नाम"; setSingleLine(true); requestedName?.let { setText(it); setSelection(text.length) } }
         android.app.AlertDialog.Builder(this)
             .setTitle("नया Folder बनाएँ")
             .setMessage("चुने हुए destination के अंदर नया subfolder बनेगा।")
