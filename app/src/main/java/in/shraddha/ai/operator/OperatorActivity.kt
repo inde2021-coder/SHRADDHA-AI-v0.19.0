@@ -718,7 +718,9 @@ class OperatorActivity : Activity() {
         Thread({
             val lines = runCatching {
                 kotlinx.coroutines.runBlocking {
-                    `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.captureOcrTargets()
+                    kotlinx.coroutines.withTimeout(15_000L) {
+                        `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.captureOcrTargets()
+                    }
                 }
             }.getOrNull()
             runOnUiThread {
