@@ -395,3 +395,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Remaining: trusted release pipeline में वास्तविक root public key provision करना, private key offline custody, revocation/emergency rotation protocol, और release builds पर verification अभी बाकी है।
 
 - BuildConfig trust factory correction: `ReleaseKeyPinStore.fromBuildConfig()` को existing companion object में समाहित किया; duplicate companion declaration हटाई। Commit: ae3c0e14ee525d14408bf52084e97bd605dfb13a.
+
+- Signed Android update UI integration: `AndroidSignedReleaseManager.fromBuildConfig()` trusted public root provisioned होने पर manager बनाता है; MainActivity Cloud workspace में trust configuration, staged verified release और install action दिखाता है। Install से पहले in-app confirmation, उसके बाद PackageInstaller handoff; unknown-sources permission आवश्यक होने पर Android Settings खोलने का स्पष्ट user action है। कोई update download/stage source अभी नहीं जोड़ा गया, इसलिए active release न होने पर install control केवल स्थिति बताता है। Commits: 8150ab9e3bc5a4be3a97cee9a55505c51a5e6b86, 61b24ee30e6f246532f3d687290b143ab2fa4a78.
