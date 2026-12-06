@@ -25,7 +25,9 @@ class SharedTaskScheduler(
         val task: Task,
         val state: State,
         val submittedOrder: Long,
-        val error: String? = null
+        val error: String? = null,
+        /** Durable count of times an adapter has claimed this task; survives process death. */
+        val executionAttempts: Int = 0
     )
 
     private val entries = linkedMapOf<String, Snapshot>()
@@ -96,7 +98,7 @@ class SharedTaskScheduler(
             .take(slots)
 
         val claimed = ready.map { item ->
-            item.copy(state = State.RUNNING).also { entries[item.task.id] = it }
+            item.copy(state = State.RUNNING, executionAttempts = item.executionAttempts + 1).also { entries[item.task.id] = it }
         }
         if (claimed.isNotEmpty()) notifyChanged()
         return claimed
@@ -113,7 +115,7 @@ class SharedTaskScheduler(
                 item.task.dependsOn.all { dependency -> entries[dependency]?.state == State.SUCCEEDED }
         }.minWithOrNull(compareBy<Snapshot> { it.task.priority }.thenBy { it.submittedOrder })
         if (nextReady?.task?.id != taskId) return null
-        return current.copy(state = State.RUNNING).also {
+        return current.copy(state = State.RUNNING, executionAttempts = current.executionAttempts + 1).also {
             entries[taskId] = it
             notifyChanged()
         }
@@ -224,6 +226,9 @@ class SharedTaskScheduler(
         }
         require(saved.all { it.error == null || it.error.length <= 500 }) {
             "Persisted scheduler error text exceeds its limit"
+        }
+        require(saved.all { it.executionAttempts in 0..1_000 }) {
+            "Persisted scheduler execution-attempt count is invalid"
         }
         val validator = SharedTaskScheduler(maxParallel)
         if (saved.isNotEmpty()) validator.submitAll(saved.sortedBy { it.submittedOrder }.map { it.task })
