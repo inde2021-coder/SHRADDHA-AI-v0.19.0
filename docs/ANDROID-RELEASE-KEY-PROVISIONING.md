@@ -68,7 +68,16 @@ NEW_KEY_ID
 NEW_PUBLIC_KEY_BASE64
 ```
 
-Sign those UTF-8 bytes with SHA256withRSA using a currently pinned key. Submit the new key ID, DER X.509 public key Base64, signer key ID, and signature Base64 as a rotation envelope. Rotation is monotonic: key IDs cannot be reused and the embedded root cannot be replaced by an ordinary rotation.
+Sign those UTF-8 bytes with SHA256withRSA using the offline root private key for the first routine release key. For example, after setting `NEW_KEY_ID` and `NEW_PUBLIC_KEY_BASE64` to the exact values being provisioned:
+
+```sh
+printf 'SHRADDHA-RELEASE-KEY-ROTATION\\n%s\\n%s' "$NEW_KEY_ID" "$NEW_PUBLIC_KEY_BASE64" > rotation-payload.txt
+openssl dgst -sha256 -sign shraddha-release-root-private.pem \\
+  -out rotation-signature.bin rotation-payload.txt
+base64 -w0 rotation-signature.bin > rotation-signature.b64
+```
+
+Submit the new key ID, DER X.509 public key Base64, signer key ID (the embedded root ID for first bootstrap), and signature Base64 as the rotation envelope. Put only the public key and signature into the protected GitHub Environment variables described below. Rotation is monotonic: key IDs cannot be reused and the embedded root cannot be replaced by an ordinary rotation.
 
 ## 5. Operational controls
 
