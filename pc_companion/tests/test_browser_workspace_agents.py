@@ -78,6 +78,39 @@ class SafeBrowserDownloadNameTests(unittest.TestCase):
                     safe_download_filename(name)
 
 
+class LocalPasswordFieldResolutionTests(unittest.TestCase):
+    class FakePasswordField:
+        def __init__(self, labels=("Account password",), visible=True, enabled=True):
+            self.labels = list(labels)
+            self.visible = visible
+            self.enabled = enabled
+        def is_visible(self): return self.visible
+        def is_enabled(self): return self.enabled
+        def evaluate(self, _script):
+            return {"labels": self.labels, "labelledBy": [], "ariaLabel": ""}
+
+    class FakePage:
+        def __init__(self, fields): self.fields = fields
+        def locator(self, selector):
+            if selector != 'input[type="password"]':
+                raise AssertionError(selector)
+            return BrowserFieldFillTests.FakeCandidates(self.fields)
+
+    def test_password_entry_resolves_only_one_visible_exact_password_field(self):
+        window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
+        window.page = self.FakePage([self.FakePasswordField()])
+        self.assertIsNotNone(window.resolve_password_field("Account password"))
+        with self.assertRaisesRegex(RuntimeError, "exactly one"):
+            window.resolve_password_field("Account")
+        window.page = self.FakePage([
+            self.FakePasswordField(), self.FakePasswordField()
+        ])
+        with self.assertRaisesRegex(RuntimeError, "exactly one"):
+            window.resolve_password_field("Account password")
+        window.page = self.FakePage([self.FakePasswordField(visible=False)])
+        with self.assertRaisesRegex(RuntimeError, "exactly one"):
+            window.resolve_password_field("Account password")
+
 class BrowserFieldFillTests(unittest.TestCase):
     class FakeField:
         def __init__(self, mismatch=False):
