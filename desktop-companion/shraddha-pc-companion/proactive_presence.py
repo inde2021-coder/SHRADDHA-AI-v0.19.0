@@ -156,6 +156,9 @@ class PresenceStore:
         if not math.isfinite(now):
             return PresenceDecision("unknown", False, "invalid_clock")
         with self._connect() as db:
+            # Reserve the policy row before reading it. Concurrent companion processes
+            # must not both observe the same return transition and emit duplicate prompts.
+            db.execute("BEGIN IMMEDIATE")
             row = db.execute(
                 "SELECT enabled,last_activity,last_notification,last_local_date,"
                 "notifications_today,away_since FROM presence WHERE id=1"
