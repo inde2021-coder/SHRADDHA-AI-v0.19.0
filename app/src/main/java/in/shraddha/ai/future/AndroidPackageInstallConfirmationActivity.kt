@@ -2,6 +2,7 @@ package `in`.shraddha.ai.future
 
 import android.app.Activity
 import android.content.Intent
+import android.content.ActivityNotFoundException
 import android.os.Build
 import android.os.Bundle
 
@@ -25,9 +26,20 @@ class AndroidPackageInstallConfirmationActivity : Activity() {
         confirmation.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
             startActivity(confirmation)
+        } catch (error: ActivityNotFoundException) {
+            recordLaunchFailure("Android's install confirmation screen is unavailable.")
+        } catch (error: SecurityException) {
+            recordLaunchFailure("Android blocked the install confirmation screen. Open the update status in Shraddha AI.")
         } finally {
             finish()
         }
+    }
+
+    private fun recordLaunchFailure(message: String) {
+        getSharedPreferences("package_install_status", MODE_PRIVATE).edit()
+            .putString("status", "CONFIRMATION_UNAVAILABLE")
+            .putString("message", message)
+            .apply()
     }
 
     companion object {
