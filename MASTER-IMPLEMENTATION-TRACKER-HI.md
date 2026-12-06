@@ -717,3 +717,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - OCR drag validation review: allow_ocr opt-in को `ocr_drag` पर भी अनिवार्य किया और source/target label validation को अलग branch में ठीक किया; regression source में opt-in disabled/enabled दोनों cases हैं। Commit: `5ca7f6802fbd9485eb60b41b7542102b6f3726a0`. Tests run नहीं किए।
 
 - Sensitive OCR labels hardening: direct companion API पर भी credential-like labels (password/OTP/PIN आदि) से OCR click/double/right-click और drag reject होते हैं; केवल Android parser पर निर्भर नहीं। Regression test source बढ़ाया। Commits: `56d1396a2315f818bc3ba59847a291b148c033e3`, `3263edcda31563fc964166451d039f98ab4bc24c`. Tests run नहीं किए।
+
+- PC Device Center command hint में नए double-click और semantic drag-and-drop examples जोड़े, ताकि उपयोगकर्ता supported Hindi/English workflow controls खोज सके। Commit: `5a2ad8db7e1371c62d11d54e937a2b965c832634`.
