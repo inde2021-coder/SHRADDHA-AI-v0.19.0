@@ -39,6 +39,8 @@ jobs:
           ROOT_PUBLIC_KEY_B64: ${{ vars.SHRADDHA_RELEASE_ROOT_PUBLIC_KEY_B64 }}
           MANIFEST_URL: ${{ vars.SHRADDHA_RELEASE_MANIFEST_URL }}
           SIGNING_KEY_ID: ${{ vars.SHRADDHA_RELEASE_SIGNING_KEY_ID }}
+          SIGNING_PUBLIC_KEY_B64: ${{ vars.SHRADDHA_RELEASE_SIGNING_PUBLIC_KEY_B64 }}
+          ROTATION_SIGNATURE_B64: ${{ vars.SHRADDHA_RELEASE_SIGNING_KEY_ROTATION_SIGNATURE_B64 }}
           SIGNING_PRIVATE_KEY_B64: ${{ secrets.SHRADDHA_RELEASE_SIGNING_PRIVATE_KEY_B64 }}
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -53,7 +55,7 @@ jobs:
           [[ "$ROOT_KEY_ID" =~ ^[A-Za-z0-9._-]{1,64}$ ]]
           [[ "$SIGNING_KEY_ID" =~ ^[A-Za-z0-9._-]{1,64}$ ]]
           [[ "$SIGNING_KEY_ID" != "$ROOT_KEY_ID" ]]
-          [[ -n "$SIGNING_PRIVATE_KEY_B64" ]]
+          [[ -n "$SIGNING_PRIVATE_KEY_B64" && -n "$SIGNING_PUBLIC_KEY_B64" && -n "$ROTATION_SIGNATURE_B64" ]]
           [[ -n "$KEYSTORE_B64" && -n "$STORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]]
           python3 - "$RELEASE_VERSION" <<'PY'
           import pathlib, re, sys
@@ -83,14 +85,27 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           SIGNING_PRIVATE_KEY_B64: ${{ secrets.SHRADDHA_RELEASE_SIGNING_PRIVATE_KEY_B64 }}
+          SIGNING_PUBLIC_KEY_B64: ${{ vars.SHRADDHA_RELEASE_SIGNING_PUBLIC_KEY_B64 }}
+          ROTATION_SIGNATURE_B64: ${{ vars.SHRADDHA_RELEASE_SIGNING_KEY_ROTATION_SIGNATURE_B64 }}
+          SIGNING_KEY_ID: ${{ vars.SHRADDHA_RELEASE_SIGNING_KEY_ID }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/shraddha-release"
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/shraddha-release/release.keystore"
           printf '%s' "$SIGNING_PRIVATE_KEY_B64" | base64 --decode > "$RUNNER_TEMP/shraddha-release/release-signing.pem"
           printf '%s' "${{ vars.SHRADDHA_RELEASE_ROOT_PUBLIC_KEY_B64 }}" | base64 --decode > "$RUNNER_TEMP/shraddha-release/root-public.der"
+          printf '%s' "$SIGNING_PUBLIC_KEY_B64" | base64 --decode > "$RUNNER_TEMP/shraddha-release/release-public.der"
+          printf '%s' "$ROTATION_SIGNATURE_B64" | base64 --decode > "$RUNNER_TEMP/shraddha-release/release-rotation-signature.bin"
           openssl pkey -in "$RUNNER_TEMP/shraddha-release/release-signing.pem" -check -noout
-          openssl rsa -pubin -inform DER -in "$RUNNER_TEMP/shraddha-release/root-public.der" -noout
+          openssl pkey -pubin -inform DER -in "$RUNNER_TEMP/shraddha-release/root-public.der" -out "$RUNNER_TEMP/shraddha-release/root-public.pem"
+          openssl pkey -pubin -inform DER -in "$RUNNER_TEMP/shraddha-release/release-public.der" -noout
+          openssl pkey -in "$RUNNER_TEMP/shraddha-release/release-signing.pem" -pubout -outform DER > "$RUNNER_TEMP/shraddha-release/release-derived-public.der"
+          cmp "$RUNNER_TEMP/shraddha-release/release-public.der" "$RUNNER_TEMP/shraddha-release/release-derived-public.der"
+          printf 'SHRADDHA-RELEASE-KEY-ROTATION\\n%s\\n%s' "$SIGNING_KEY_ID" "$SIGNING_PUBLIC_KEY_B64" > "$RUNNER_TEMP/shraddha-release/rotation-payload.txt"
+          openssl dgst -sha256 -verify "$RUNNER_TEMP/shraddha-release/root-public.pem" \\
+            -signature "$RUNNER_TEMP/shraddha-release/release-rotation-signature.bin" \\
+            "$RUNNER_TEMP/shraddha-release/rotation-payload.txt"
+          chmod 600 "$RUNNER_TEMP/shraddha-release/"*
           chmod 600 "$RUNNER_TEMP/shraddha-release/"*
 
       - name: Build signed Android release
@@ -101,6 +116,9 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           SHRADDHA_RELEASE_ROOT_KEY_ID: ${{ vars.SHRADDHA_RELEASE_ROOT_KEY_ID }}
           SHRADDHA_RELEASE_ROOT_PUBLIC_KEY_B64: ${{ vars.SHRADDHA_RELEASE_ROOT_PUBLIC_KEY_B64 }}
+          SHRADDHA_RELEASE_SIGNING_KEY_ID: ${{ vars.SHRADDHA_RELEASE_SIGNING_KEY_ID }}
+          SHRADDHA_RELEASE_SIGNING_PUBLIC_KEY_B64: ${{ vars.SHRADDHA_RELEASE_SIGNING_PUBLIC_KEY_B64 }}
+          SHRADDHA_RELEASE_SIGNING_KEY_ROTATION_SIGNATURE_B64: ${{ vars.SHRADDHA_RELEASE_SIGNING_KEY_ROTATION_SIGNATURE_B64 }}
           SHRADDHA_RELEASE_MANIFEST_URL: ${{ vars.SHRADDHA_RELEASE_MANIFEST_URL }}
         run: ./gradlew --no-daemon :app:assembleRelease
 
