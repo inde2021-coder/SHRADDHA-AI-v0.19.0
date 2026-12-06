@@ -2344,6 +2344,41 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun addFirebaseCloudSection(root: LinearLayout) {
+        section(root, "ANDROID APP UPDATE STATUS", "Verified update install की स्थिति और Android confirmation यहाँ देखें।") {
+            val installStatus = TextView(this@MainActivity).apply {
+                setTextColor(0xFFDCE5F6.toInt())
+                textSize = 13f
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = rounded(0xFF0C1525.toInt(), 14)
+            }
+            fun refreshInstallStatus() {
+                val prefs = getSharedPreferences("package_install_status", MODE_PRIVATE)
+                val sessionId = prefs.getInt("session_id", -1)
+                val state = prefs.getString("status", "NO_UPDATE_REQUEST") ?: "NO_UPDATE_REQUEST"
+                val detail = prefs.getString("message", "").orEmpty().take(180)
+                installStatus.text = when (state) {
+                    "PENDING_USER_ACTION" -> "Android confirmation pending • Session $sessionId\nUpdate notification पर tap करें। यदि notification नहीं दिखती, तो नीचे notification permission चालू करें।"
+                    "SUCCESS" -> "Android ने update installation सफल बताया • Session $sessionId"
+                    "ABORTED" -> "Update installation रद्द हुई • Session $sessionId"
+                    "NO_UPDATE_REQUEST" -> "अभी कोई update installation request दर्ज नहीं है।"
+                    else -> "Update status: $state • Session $sessionId\n$detail"
+                }
+            }
+            refreshInstallStatus()
+            addView(installStatus)
+            addView(actionButton("REFRESH UPDATE STATUS", "Android PackageInstaller का latest saved result") {
+                refreshInstallStatus()
+            })
+            if (Build.VERSION.SDK_INT >= 33) {
+                addView(actionButton("ENABLE UPDATE NOTIFICATIONS", "Android permission dialog खुलेगा; अनुमति optional है") {
+                    if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 732)
+                    } else {
+                        Toast.makeText(this@MainActivity, "Update notifications पहले से enabled हैं।", Toast.LENGTH_SHORT).show()
+                    }
+                })
+            }
+        }
         section(root, "PORTABLE MEMORY BACKUP", "दूसरे Android device पर local memory को encrypted file के रूप में ले जाएँ।") {
             addView(actionButton("OPEN ENCRYPTED BACKUP / RESTORE", "AES-GCM encrypted • passphrase protected • user-selected file location") {
                 startActivity(Intent(this@MainActivity, `in`.shraddha.ai.brain.PortableMemoryBackupActivity::class.java))
