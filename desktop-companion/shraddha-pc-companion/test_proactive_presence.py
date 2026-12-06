@@ -90,6 +90,33 @@ class PresenceStoreTests(unittest.TestCase):
         if __import__("os").name != "nt":
             self.assertIsNone(result)
 
+    def test_opt_in_requires_an_explicit_boolean(self):
+        with self.assertRaises(TypeError):
+            self.store.configure("false")
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "opt_in_disabled")
+
+    def test_non_finite_idle_and_activity_values_fail_closed(self):
+        self.store.configure(True)
+        self.assertEqual(self.store.evaluate(idle_seconds=float("nan")).reason, "invalid_idle_signal")
+        self.store.record_activity(float("nan"))
+        self.assertEqual(self.store.evaluate(idle_seconds=0).reason, "active" if False else "no_return_transition")
+
+    def test_presence_thresholds_are_bounded(self):
+        self.store.configure(True)
+        with self.assertRaises(ValueError):
+            self.store.evaluate(idle_seconds=0, away_after_seconds=-1)
+        with self.assertRaises(TypeError):
+            self.store.evaluate(idle_seconds=0, quiet_hours=1)
+
+    @unittest.skipIf(__import__("os").name == "nt", "POSIX symlink behavior is platform-specific")
+    def test_database_symlink_is_rejected(self):
+        real_database = Path(self.tmp.name) / "real.sqlite3"
+        PresenceStore(real_database, self.clock)
+        linked_database = Path(self.tmp.name) / "linked.sqlite3"
+        linked_database.symlink_to(real_database)
+        with self.assertRaisesRegex(ValueError, "cannot be a symbolic link"):
+            PresenceStore(linked_database, self.clock)
+
 
 if __name__ == "__main__":
     unittest.main()
