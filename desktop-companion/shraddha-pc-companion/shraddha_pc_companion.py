@@ -927,12 +927,19 @@ def safe_active_window_region(window) -> dict | None:
             class RECT(ctypes.Structure):
                 _fields_ = [("left", wintypes.LONG), ("top", wintypes.LONG),
                             ("right", wintypes.LONG), ("bottom", wintypes.LONG)]
-            monitor = ctypes.windll.user32.MonitorFromWindow(
-                wintypes.HWND(int(window._hWnd)), 2  # MONITOR_DEFAULTTONEAREST
-            )
-            info = wintypes.MONITORINFO()
+            class MONITORINFO(ctypes.Structure):
+                _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", RECT),
+                            ("rcWork", RECT), ("dwFlags", wintypes.DWORD)]
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
+            user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+            user32.MonitorFromWindow.restype = wintypes.HMONITOR
+            user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(MONITORINFO)]
+            user32.GetMonitorInfoW.restype = wintypes.BOOL
+            hwnd = wintypes.HWND(int(window._hWnd))
+            monitor = user32.MonitorFromWindow(hwnd, 2)  # MONITOR_DEFAULTTONEAREST
+            info = MONITORINFO()
             info.cbSize = ctypes.sizeof(info)
-            if not monitor or not ctypes.windll.user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
+            if not monitor or not user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
                 return None
             bounds = info.rcMonitor
             if left < bounds.left or top < bounds.top or left + width > bounds.right or top + height > bounds.bottom:
