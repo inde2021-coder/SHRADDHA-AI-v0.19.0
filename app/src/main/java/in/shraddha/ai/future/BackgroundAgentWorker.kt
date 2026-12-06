@@ -35,6 +35,7 @@ internal object BackgroundCouncilRetryPolicy {
     const val MAX_ATTEMPTS = 3
     fun mayStart(executionAttempts: Int): Boolean = executionAttempts in 1..MAX_ATTEMPTS
     fun mayRetry(executionAttempts: Int): Boolean = executionAttempts in 1 until MAX_ATTEMPTS
+    fun mayRecover(executionAttempts: Int): Boolean = executionAttempts in 0 until MAX_ATTEMPTS
 }
 
 /** WorkManager adapter for the shared Main Brain scheduler and provider council. */
