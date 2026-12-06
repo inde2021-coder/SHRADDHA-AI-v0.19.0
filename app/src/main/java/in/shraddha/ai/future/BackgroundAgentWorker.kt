@@ -135,7 +135,7 @@ class BackgroundAgentWorker(
         // claimed worker to a visible data-sync foreground task so Android can keep
         // it alive within the platform's foreground-service limits.
         try {
-            setForeground(createForegroundInfo())
+            setForeground(createForegroundInfo(schedulerTaskId))
         } catch (error: Exception) {
             val message = "Android could not start the visible background-task notification; the AI task was stopped before provider execution."
             runCatching { scheduler.fail(schedulerTaskId, message) }
@@ -458,7 +458,7 @@ class BackgroundAgentWorker(
         }
     }
 
-    private fun createForegroundInfo(): ForegroundInfo {
+    private fun createForegroundInfo(schedulerTaskId: String): ForegroundInfo {
         val channelId = "shraddha_background_tasks"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = applicationContext.getSystemService(NotificationManager::class.java)
@@ -482,11 +482,21 @@ class BackgroundAgentWorker(
             openIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        val cancelIntent = Intent(applicationContext, BackgroundTaskCancelReceiver::class.java).apply {
+            putExtra(BackgroundTaskCancelReceiver.EXTRA_SCHEDULER_TASK_ID, schedulerTaskId)
+        }
+        val cancelPendingIntent = PendingIntent.getBroadcast(
+            applicationContext,
+            BACKGROUND_NOTIFICATION_ID,
+            cancelIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
         val notification = NotificationCompat.Builder(applicationContext, channelId)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle("Shraddha AI is working")
-            .setContentText("A requested background task is running. Open the app to view or cancel it.")
+            .setContentText("A requested background task is running. Open the app to view its status.")
             .setContentIntent(openPendingIntent)
+            .addAction(0, "Cancel task", cancelPendingIntent)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
