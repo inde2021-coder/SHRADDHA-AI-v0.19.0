@@ -363,3 +363,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 
 - Runtime guard follow-up: strict snapshot/package adapters केवल तब अनिवार्य हैं जब workflow में एक से अधिक OPEN_APP हों; इससे single-app legacy flows नहीं टूटते। Multi-app bridge regression-test source में missing-adapter fail-closed और Calendar → Maps → app-scoped action का fresh foreground snapshot sequence जोड़ा। Planner tests में explicit phrase, duplicate app और >3 app launches के cases जोड़े। Latest PR #393 commits: e4dd2c240792deeedd4ac2aa219a1cf47dc44903, 7321ed0a4905b874c4843d5d82eaf142abac3d00, 6d81b9a85d83dfb51a96fad54ae7a2e30852823c.
 - Android PackageInstaller follow-up: legacy Android signing metadata के लिए GET_SIGNATURES fallback और single-signer certificate lineage validation जोड़ी। Commit: 786e26bcbdc5f4eaa5a4c6763a86a8c8229e4cbc. All test sources remain unexecuted.
+
+- Android installer Kotlin compatibility follow-up: legacy versionCode branch का deprecation suppression function-level पर रखा। Commit: 7ddcd9f74de474da44991f53e8b48a2f6e82be4a.
