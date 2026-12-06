@@ -81,17 +81,32 @@ class BrowserFieldFillTests(unittest.TestCase):
         def is_enabled(self):
             return True
         def evaluate(self, _script):
-            return {"tag": "input", "type": "text", "readOnly": False, "disabled": False}
+            return {
+                "tag": "input", "type": "text", "role": "", "ariaLabel": "",
+                "ariaLabelledBy": [], "describedBy": [], "labels": ["Title"],
+                "placeholder": "", "title": "", "name": "title", "id": "title",
+                "context": "Release details", "readOnly": False, "disabled": False,
+                "contentEditable": False
+            }
         def fill(self, value, timeout=0):
             self.value = value
         def input_value(self, timeout=0):
             return "wrong" if self.mismatch else self.value
 
+    class FakeCandidates:
+        def __init__(self, fields):
+            self.fields = fields
+        def count(self):
+            return len(self.fields)
+        def nth(self, index):
+            return self.fields[index]
+
     class FakePage:
         def __init__(self, field):
-            self.field = field
-        def get_by_label(self, label, exact=False):
-            return self.field
+            self.fields = field if isinstance(field, list) else [field]
+            self.field = self.fields[0]
+        def locator(self, _selector):
+            return BrowserFieldFillTests.FakeCandidates(self.fields)
 
     def test_field_fill_requires_exact_readback_and_never_submits(self):
         window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
@@ -101,6 +116,43 @@ class BrowserFieldFillTests(unittest.TestCase):
             result = window.fill_exact_text_field("Title", "Release notes")
         self.assertIn("Verified field", result)
         self.assertEqual(window.page.field.value, "Release notes")
+
+
+    def test_semantic_field_match_accepts_unique_descriptive_accessible_label(self):
+        class DescriptiveField(BrowserFieldFillTests.FakeField):
+            def evaluate(self, _script):
+                return {
+                    "tag": "input", "type": "text", "role": "", "ariaLabel": "",
+                    "ariaLabelledBy": [], "describedBy": [], "labels": ["Enter your work email"],
+                    "placeholder": "", "title": "", "name": "work_email", "id": "work-email",
+                    "context": "Contact details", "readOnly": False, "disabled": False,
+                    "contentEditable": False
+                }
+        window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
+        window.page = self.FakePage(DescriptiveField())
+        window._show = lambda _value: None
+        with patch("pc_companion.general_browser_ui.messagebox.askyesno", return_value=True):
+            result = window.fill_exact_text_field("email", "team@example.org")
+        self.assertIn("Verified field", result)
+        self.assertEqual(window.page.field.value, "team@example.org")
+
+    def test_ambiguous_semantic_field_match_is_rejected_without_typing(self):
+        class EmailField(BrowserFieldFillTests.FakeField):
+            def evaluate(self, _script):
+                return {
+                    "tag": "input", "type": "text", "role": "", "ariaLabel": "",
+                    "ariaLabelledBy": [], "describedBy": [], "labels": ["Email address"],
+                    "placeholder": "", "title": "", "name": "email", "id": "email",
+                    "context": "Contact", "readOnly": False, "disabled": False,
+                    "contentEditable": False
+                }
+        first, second = EmailField(), EmailField()
+        window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
+        window.page = self.FakePage([first, second])
+        with self.assertRaisesRegex(RuntimeError, "exactly one"):
+            window.resolve_semantic_text_field("email")
+        self.assertEqual(first.value, "")
+        self.assertEqual(second.value, "")
 
     def test_declined_field_confirmation_is_not_reported_as_success(self):
         window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
