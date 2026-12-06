@@ -100,8 +100,8 @@ jobs:
           printf '%s' "$ROTATION_SIGNATURE_B64" | base64 --decode > "$RUNNER_TEMP/shraddha-release/release-rotation-signature.bin"
           openssl pkey -in "$RUNNER_TEMP/shraddha-release/release-signing.pem" -check -noout
           openssl rsa -pubin -inform DER -in "$RUNNER_TEMP/shraddha-release/root-public.der" -pubout -out "$RUNNER_TEMP/shraddha-release/root-public.pem"
-          ROOT_BITS="$(openssl rsa -pubin -inform DER -in "$RUNNER_TEMP/shraddha-release/root-public.der" -text -noout | sed -n '1s/.*(\\([0-9][0-9]*\\) bit).*/\\1/p')"
-          RELEASE_BITS="$(openssl rsa -pubin -inform DER -in "$RUNNER_TEMP/shraddha-release/release-public.der" -text -noout | sed -n '1s/.*(\\([0-9][0-9]*\\) bit).*/\\1/p')"
+          ROOT_BITS="$(openssl rsa -pubin -inform DER -in "$RUNNER_TEMP/shraddha-release/root-public.der" -text -noout | sed -n '1s/.*(\([0-9][0-9]*\) bit).*/\1/p')"
+          RELEASE_BITS="$(openssl rsa -pubin -inform DER -in "$RUNNER_TEMP/shraddha-release/release-public.der" -text -noout | sed -n '1s/.*(\([0-9][0-9]*\) bit).*/\1/p')"
           [[ "$ROOT_BITS" =~ ^[0-9]+$ && "$ROOT_BITS" -ge 2048 ]]
           [[ "$RELEASE_BITS" =~ ^[0-9]+$ && "$RELEASE_BITS" -ge 2048 ]]
           openssl pkey -in "$RUNNER_TEMP/shraddha-release/release-signing.pem" -pubout -outform DER > "$RUNNER_TEMP/shraddha-release/release-derived-public.der"
