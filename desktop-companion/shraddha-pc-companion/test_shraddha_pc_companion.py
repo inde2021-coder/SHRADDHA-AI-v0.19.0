@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, list_safe_files, read_safe_text_file, write_safe_text_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal, verify_windows_command_postcondition
+from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, list_safe_files, read_safe_text_file, write_safe_text_file, create_safe_folder, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal, verify_windows_command_postcondition
 
 
 class WindowsPostconditionVerificationTests(unittest.TestCase):
@@ -72,6 +72,10 @@ class RemoteInputWindowSafetyTests(unittest.TestCase):
         self.assertIn("local confirmation required", shutdown)
         wifi = remote_action_approval_summary({"kind": "system_control", "command": "wifi_settings"})
         self.assertIn("Wi-Fi settings", wifi)
+        folder = remote_action_approval_summary({"kind": "folder_create", "path": "Projects/Notes"})
+        self.assertIn("Projects/Notes", folder)
+        opened = remote_action_approval_summary({"kind": "folder_open", "path": "Projects"})
+        self.assertIn("File Explorer", opened)
 
     def test_remote_action_result_payload_matches_android_authenticated_contract(self):
         success = build_remote_action_result_payload("tap", "Mouse click completed.")
@@ -351,6 +355,25 @@ class PcCompanionPolicyTests(unittest.TestCase):
         for indexes, total in [([0, 0], 5), ([-1], 5), ([5], 5), ([True], 5), (list(range(2201)), 2201)]:
             with self.assertRaises(ValueError):
                 validate_missing_transfer_indexes(indexes, total)
+
+    def test_folder_create_stays_inside_approved_root_and_rejects_existing_or_traversal(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as root:
+            created = create_safe_folder(root, "Projects")
+            self.assertEqual(created, {"status": "folder_created", "path": "Projects"})
+            self.assertTrue((Path(root) / "Projects").is_dir())
+            with self.assertRaises(FileExistsError):
+                create_safe_folder(root, "Projects")
+            with self.assertRaises(ValueError):
+                create_safe_folder(root, "../outside")
+
+    def test_folder_actions_require_approved_root_and_bounded_relative_path(self):
+        self.assertFalse(validate_action({"kind": "folder_create", "path": "Docs"}))
+        self.assertTrue(validate_action({"kind": "folder_create", "path": "Docs"}, file_root="C:/Approved"))
+        self.assertTrue(validate_action({"kind": "folder_open", "path": "Docs"}, file_root="C:/Approved"))
+        self.assertFalse(validate_action({"kind": "folder_open", "path": "../outside"}, file_root="C:/Approved"))
+        self.assertFalse(validate_action({"kind": "folder_create", "path": "x" * 501}, file_root="C:/Approved"))
 
     def test_file_write_is_atomic_requires_overwrite_and_keeps_backup(self):
         import tempfile
