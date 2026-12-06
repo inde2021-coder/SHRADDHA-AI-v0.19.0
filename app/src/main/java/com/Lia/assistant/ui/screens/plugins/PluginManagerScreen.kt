@@ -1,7 +1,6 @@
 package com.Lia.assistant.ui.screens.plugins
 
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -184,7 +183,7 @@ fun PluginManagerScreen(navController: NavController) {
         })
         NovaGlassCard {
             Text("OFFICIAL LIBRARY DOWNLOADS", color = colors.accent)
-            Text("जरूरत के अनुसार trusted libraries के official download / install pages खोलें। SHRADDHA AI कोई library अपने-आप download या execute नहीं करेगी। Android runtime code को signed app release / approved modular delivery से ही जोड़ें; arbitrary APK, JAR, DEX, scripts या native binaries execute नहीं होंगे.", color = colors.textSecondary)
+            Text("Trusted official library pages अब इसी ऐप के अंदर खुलेंगे। Download शुरू करने से पहले हर file के लिए पुष्टि माँगी जाएगी। SHRADDHA AI किसी library को अपने-आप install या execute नहीं करेगी; arbitrary APK, JAR, DEX, scripts या native binaries execute नहीं होंगे.", color = colors.textSecondary)
             Text("${officialLibraries.size} curated official sources • Android और Desktop", color = colors.textSecondary)
         }
         officialLibraries.forEach { library ->
@@ -197,7 +196,11 @@ fun PluginManagerScreen(navController: NavController) {
                     text = "OPEN OFFICIAL DOWNLOAD / INSTALL PAGE",
                     onClick = {
                         runCatching {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(library.officialUrl)))
+                            context.startActivity(
+                                Intent(context, OfficialLibraryDownloadActivity::class.java)
+                                    .putExtra(OfficialLibraryDownloadActivity.EXTRA_URL, library.officialUrl)
+                                    .putExtra(OfficialLibraryDownloadActivity.EXTRA_TITLE, library.name)
+                            )
                         }.onFailure { status = "Official page नहीं खुला: ${it.message}" }
                     },
                     modifier = Modifier.fillMaxWidth(),
