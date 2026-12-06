@@ -693,7 +693,7 @@ class GeneralBrowserWindow:
         origin = urlsplit(self.page.url)
         if not messagebox.askyesno(
             "Confirm external file upload",
-            f"Upload this user-selected file to the current website?\n\nSite: {origin.scheme}://{origin.netloc}\nField: {label}\nFile: {resolved.name} ({info.st_size} bytes)\n\nThe file contents will be sent to this website. Review the selected file and destination. The form will NOT be submitted.",
+            f"Upload this user-selected file to the current website?\n\nSite: {origin.scheme}://{origin.netloc}\nField: {label}\nFile: {resolved.name} ({info.st_size} bytes)\n\nThe file contents will be sent to this website. Review the selected file and destination. The app will not click Submit; the website may react or auto-submit.",
             parent=getattr(self, "window", None)
         ):
             raise RuntimeError("File upload cancelled by the PC user.")
@@ -703,7 +703,7 @@ class GeneralBrowserWindow:
         }))""")
         if observed != [{"name": resolved.name, "size": info.st_size}]:
             raise RuntimeError("Selected file was not verified in the exact upload field; the form was not submitted.")
-        return f"Verified file selected for upload: {resolved.name} ({info.st_size} bytes) to {label}. The website form was not submitted."
+        return f"Verified file selected for upload: {resolved.name} ({info.st_size} bytes) to {label}. The app did not click Submit; the website may react or auto-submit."
 
     def resolve_semantic_choice_control(self, label, kind):
         """Resolve a unique visible native choice control using non-secret labels only."""
@@ -965,7 +965,7 @@ class GeneralBrowserWindow:
         )
         if observed_value != value:
             raise RuntimeError("Field value could not be read back exactly; entry is unverified and the form was not submitted.")
-        self._show(f"Verified exact text in field: {label}\nThe form was not submitted. Review it and submit manually if intended.")
+        self._show(f"Verified exact text in field: {label}\nThe app did not click Submit; the website may react or auto-submit. Review it and submit manually if intended.")
         return f"Verified field '{label}' by exact read-back. Form submission was not performed."
 
     def close_browser(self):
