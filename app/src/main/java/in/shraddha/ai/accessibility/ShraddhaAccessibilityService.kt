@@ -488,7 +488,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
                         description = if (sensitive) "संवेदनशील फ़ील्ड छिपाया गया" else node.contentDescription?.toString()?.take(300).orEmpty(),
                         className = node.className?.toString().orEmpty(), bounds = Rect(rect),
                         clickable = node.isClickable, editable = node.isEditable,
-                        scrollable = node.isScrollable, password = sensitive, packageName = node.packageName?.toString().orEmpty(),
+                        scrollable = node.isScrollable, password = sensitive, packageName = node.packageName?.toString().orEmpty(), longClickable = node.isLongClickable,
                         hintText = if (sensitive) "" else node.hintText?.toString().orEmpty()
                     ))
                 }
