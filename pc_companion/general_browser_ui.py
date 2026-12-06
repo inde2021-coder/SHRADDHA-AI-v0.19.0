@@ -80,7 +80,9 @@ def is_safe_click_label(label):
 
 
 class GeneralBrowserWindow:
-    def __init__(self, parent, initial_url="https://github.com"):
+    def __init__(self, parent, initial_url="https://github.com", close_parent_on_exit=False):
+        self.parent = parent
+        self.close_parent_on_exit = close_parent_on_exit
         self.initial_url = initial_url
         self.window = tk.Toplevel(parent)
         self.window.title("Shraddha AI • Website Workspace")
@@ -985,3 +987,9 @@ class GeneralBrowserWindow:
                 self._playwright.stop()
         finally:
             self.window.destroy()
+            if self.close_parent_on_exit:
+                try:
+                    self.parent.quit()
+                    self.parent.destroy()
+                except Exception:
+                    pass
