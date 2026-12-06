@@ -474,3 +474,4 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Copy buffer success, exception और cancellation—हर स्थिति में wipe होता है। Interrupted staging `.stage-*` cleanup के साथ partial version slot commit नहीं करता।
 - Instrumented regression test source जोड़ा: interrupted staging के बाद version slot मौजूद नहीं होना चाहिए। Test execute नहीं किया।
 - Release artifact SHA-256 streaming verification में भी interruption check और `finally` buffer wipe जोड़ा; cancellation/error पर temporary digest buffer साफ होता है।
+- Signed release downloader में APK size accounting subtraction-safe किया और final downloaded-artifact SHA-256 loop में interruption handling जोड़ी; digest buffer पहले से मौजूद `finally` cleanup में wipe होता है।
