@@ -137,8 +137,22 @@ class PortableMemoryBackupActivity : AppCompatActivity() {
             Thread {
                 val result = try {
                     runCatching {
-                        contentResolver.openOutputStream(uri, "w")?.use { it.write(archive) }
-                            ?: error("चुनी हुई जगह पर backup नहीं लिख सके।")
+                        try {
+                            contentResolver.openOutputStream(uri, "w")?.use { output ->
+                                output.write(archive)
+                                output.flush()
+                            } ?: error("चुनी हुई जगह पर backup नहीं लिख सके।")
+                        } catch (error: Exception) {
+                            // A failed write must not leave a truncated file that looks like a valid backup.
+                            runCatching {
+                                if (android.os.Build.VERSION.SDK_INT >= 19) {
+                                    android.provider.DocumentsContract.deleteDocument(contentResolver, uri)
+                                } else {
+                                    contentResolver.delete(uri, null, null)
+                                }
+                            }
+                            throw error
+                        }
                     }
                 } finally {
                     archive.fill(0)
