@@ -29,12 +29,18 @@ object AndroidPackageInstallCoordinator {
     fun unknownSourcesSettingsIntent(context: Context): Intent =
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
 
-    fun requestUpdate(context: Context, verifiedApk: File, userConfirmed: Boolean): Result {
+    fun requestUpdate(context: Context, verifiedApk: File, expectedSha256: String, userConfirmed: Boolean): Result {
         if (!userConfirmed) return Result.Rejected("User approval is required before requesting installation.")
         val app = context.applicationContext
-        if (!verifiedApk.isFile || verifiedApk.length() !in 1..(200L * 1024L * 1024L)) {
-            return Result.Rejected("Verified APK is missing or outside the size limit.")
+        if (!expectedSha256.matches(Regex("[a-fA-F0-9]{64}"))) {
+            return Result.Rejected("A trusted SHA-256 digest is required for installation.")
         }
+        if (!verifiedApk.isFile || verifiedApk.isSymbolicLink() ||
+            !verifiedApk.canonicalPath.startsWith(app.filesDir.canonicalPath + File.separator) ||
+            verifiedApk.length() !in 1..(200L * 1024L * 1024L)) {
+            return Result.Rejected("Verified APK is missing, unsafe, or outside the size limit.")
+        }
+        val expectedLength = verifiedApk.length()
         return try {
             val archive = packageInfo(app.packageManager, verifiedApk.absolutePath)
                 ?: return Result.Rejected("Android could not read the APK package metadata.")
@@ -66,11 +72,25 @@ object AndroidPackageInstallCoordinator {
                     FileInputStream(verifiedApk).use { input ->
                         session.openWrite("base.apk", 0, verifiedApk.length()).use { output ->
                             val buffer = ByteArray(64 * 1024)
+                            val digest = MessageDigest.getInstance("SHA-256")
+                            var copied = 0L
                             try {
                                 while (true) {
+                                    if (Thread.currentThread().isInterrupted) {
+                                        throw java.io.InterruptedIOException("Update handoff was cancelled.")
+                                    }
                                     val count = input.read(buffer)
                                     if (count < 0) break
+                                    copied += count
+                                    if (copied > expectedLength || copied > 200L * 1024L * 1024L) {
+                                        throw SecurityException("APK changed or exceeded its verified size during handoff.")
+                                    }
+                                    digest.update(buffer, 0, count)
                                     output.write(buffer, 0, count)
+                                }
+                                val copiedDigest = digest.digest().joinToString("") { "%02x".format(it) }
+                                if (copied != expectedLength || !copiedDigest.equals(expectedSha256, ignoreCase = true)) {
+                                    throw SecurityException("APK digest changed before PackageInstaller handoff.")
                                 }
                                 session.fsync(output)
                             } finally {
