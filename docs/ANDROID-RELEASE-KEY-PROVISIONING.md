@@ -20,7 +20,14 @@ Set these protected build environment variables in the trusted release pipeline:
 - `SHRADDHA_RELEASE_ROOT_KEY_ID`: stable identifier, e.g. `shraddha-root-2026`.
 - `SHRADDHA_RELEASE_ROOT_PUBLIC_KEY_B64`: contents of `shraddha-release-root-public.der.b64`.
 
-Gradle emits only those public values into `BuildConfig.RELEASE_ROOT_KEY_ID` and `BuildConfig.RELEASE_ROOT_PUBLIC_KEY_B64`. `ReleaseKeyPinStore.fromBuildConfig(context)` returns null when no root has been provisioned and fails closed when only one value or malformed key data is supplied.
+Gradle emits only those public values into `BuildConfig.RELEASE_ROOT_KEY_ID` and `BuildConfig.RELEASE_ROOT_PUBLIC_KEY_B64`. `ReleaseKeyPinStore.fromBuildConfig(context)` returns null when no trust configuration has been provisioned and fails closed when the root configuration is partial or malformed.
+
+To bootstrap the routine release-signing key into a fresh install, also provision these **public** values:
+- `SHRADDHA_RELEASE_SIGNING_KEY_ID`: routine release key ID.
+- `SHRADDHA_RELEASE_SIGNING_PUBLIC_KEY_B64`: DER X.509 RSA public key, Base64 encoded.
+- `SHRADDHA_RELEASE_SIGNING_KEY_ROTATION_SIGNATURE_B64`: offline-root RSA/SHA-256 signature over the exact rotation payload in section 4.
+
+The app verifies this root-signed rotation envelope and pins the release key in Android Keystore-encrypted storage on first launch. Subsequent launches accept the same key only if its bytes match the immutable stored pin. A partial envelope, changed key under an existing ID, invalid signature, or previously revoked key fails closed. The root private key is never needed by the app or CI.
 
 The public key is not a secret, but the build pipeline must protect its integrity: only a trusted, signed application release may establish the initial root. Do not accept a root key downloaded at runtime.
 
@@ -79,7 +86,9 @@ Configure these Environment variables:
 - `SHRADDHA_RELEASE_ROOT_KEY_ID`: the offline root key ID embedded in the trusted app.
 - `SHRADDHA_RELEASE_ROOT_PUBLIC_KEY_B64`: DER X.509 root public key, Base64 encoded.
 - `SHRADDHA_RELEASE_MANIFEST_URL`: final absolute HTTPS manifest URL; the APK is published beside it.
-- `SHRADDHA_RELEASE_SIGNING_KEY_ID`: a release signing key ID already provisioned in the app's trusted key set.
+- `SHRADDHA_RELEASE_SIGNING_KEY_ID`: routine release signing key ID.
+- `SHRADDHA_RELEASE_SIGNING_PUBLIC_KEY_B64`: Base64 DER public key matching the CI release private key.
+- `SHRADDHA_RELEASE_SIGNING_KEY_ROTATION_SIGNATURE_B64`: offline-root signature authorizing that public key for this ID.
 
 Configure these Environment secrets:
 - `SHRADDHA_RELEASE_SIGNING_PRIVATE_KEY_B64`: Base64-encoded PEM private key for the currently pinned release signing key. This is not the offline root private key.
@@ -95,7 +104,7 @@ The workflow:
 
 **Publishing remains a deliberate human-controlled step:** download the Actions artifact and upload both `manifest.json` and the APK to the exact same HTTPS origin/path layout configured by `SHRADDHA_RELEASE_MANIFEST_URL`. The current downloader rejects redirects and cross-origin artifact URLs. The workflow does not publish to an unknown hosting provider or invent an upload API. Confirm the static host serves the manifest and APK directly with no redirect before distributing the app update.
 
-The workflow validates the embedded root public key as DER RSA, validates the CI release private key, and rejects a release signing key ID equal to the root key ID. The first release cannot be enabled until the offline root public key and a matching release signing public key have been provisioned in a trusted app build. Do not place either private key in repository variables or source control. Never use the offline root private key as the routine CI signing key.
+The workflow validates the embedded root and release public keys as DER RSA, verifies the release public key matches the CI private key, verifies the offline-root signature over the exact rotation payload, and rejects a release signing key ID equal to the root key ID. The trusted app build embeds only the root public key, release public key, key IDs and root-signed rotation signature; no private trust key is embedded. Do not place either private key in repository variables or source control. Never use the offline root private key as the routine CI signing key.
 
 ## 7. Emergency release-key revocation
 
