@@ -33,6 +33,34 @@ class OfflineUniversalCommandParserTest {
         assertEquals(OperatorActionType.HOME, OfflineUniversalCommandParser.parse("गृहं गच्छ।").step?.action)
     }
 
+    @Test fun parsesOnlyVerifiedOfflineGestureCommands() {
+        assertEquals(
+            OperatorActionType.SWIPE_LEFT,
+            OfflineUniversalCommandParser.parse("swipe left until Messages").step?.action
+        )
+        assertEquals(
+            "messages",
+            OfflineUniversalCommandParser.parse("swipe left until Messages").step?.expectedVisibleText
+        )
+        assertEquals(
+            OperatorActionType.SWIPE_UP,
+            OfflineUniversalCommandParser.parse("ऊपर स्वाइप जब तक संदेश").step?.action
+        )
+        val longPress = OfflineUniversalCommandParser.parse("long press on More options until Context menu").step
+        assertEquals(OperatorActionType.LONG_CLICK, longPress?.action)
+        assertEquals("more options", longPress?.target)
+        assertEquals("context menu", longPress?.expectedVisibleText)
+        assertTrue(longPress?.requiresConfirmation == true)
+        assertNull(OfflineUniversalCommandParser.parse("swipe left").step)
+        val hindiLongPress = OfflineUniversalCommandParser.parse("More options पर देर तक दबाओ जब तक Context menu").step
+        assertEquals(OperatorActionType.LONG_CLICK, hindiLongPress?.action)
+        assertEquals("more options", hindiLongPress?.target)
+        assertEquals("context menu", hindiLongPress?.expectedVisibleText)
+        assertTrue(hindiLongPress?.requiresConfirmation == true)
+        assertEquals(OperatorActionType.LONG_CLICK, OfflineUniversalCommandParser.parse("More options को दबाकर रखें जब तक Context menu").step?.action)
+        assertNull(OfflineUniversalCommandParser.parse("long press More options").step)
+    }
+
     @Test fun rejectsAmbiguousOrDangerousCommands() {
         assertNull(OfflineUniversalCommandParser.parse("send message to Rahul").step)
         assertNull(OfflineUniversalCommandParser.parse("open Settings").step)

@@ -102,11 +102,11 @@ object LiaToolCatalog {
         array.put(
             GeminiToolUtils.functionDecl(
                 name = "control_phone",
-                description = "Controls this Android phone locally. Supported action values: status, set_volume, set_brightness, flashlight_on, flashlight_off, volume_up, volume_down, media_play_pause, media_next, media_previous, and open_settings. set_volume/set_brightness require percent 0-100. open_settings accepts wifi, bluetooth, internet, display, sound, battery, location, nfc, accessibility, notifications, apps, date, language, security, dnd, rotation, or storage. Android-protected radios/settings open the official system panel instead of silently bypassing OS restrictions. Brightness may require Modify System Settings permission; flashlight requires Camera permission.",
+                description = "Controls this Android phone locally. Supported action values: status, set_volume, set_brightness, flashlight_on, flashlight_off, volume_up, volume_down, media_play_pause, media_next, media_previous, and open_settings. set_volume/set_brightness require percent 0-100. open_settings accepts wifi, bluetooth, internet, mobile_data, airplane, display, sound, battery, location, nfc, accessibility, notifications, apps, date, language, security, dnd, rotation, or storage. Android-protected radios/settings open the official system panel instead of silently bypassing OS restrictions. Brightness may require Modify System Settings permission; flashlight requires Camera permission.",
                 params = mapOf(
                     "action" to "One supported phone action: status, set_volume, set_brightness, flashlight_on, flashlight_off, volume_up, volume_down, media_play_pause, media_next, media_previous, open_settings",
                     "percent" to "Required for set_volume and set_brightness; integer from 0 to 100",
-                    "setting" to "Required for open_settings; one of the documented Android settings keys"
+                    "setting" to "Required for open_settings; one of the documented Android settings keys, including mobile_data and airplane"
                 ),
                 required = listOf("action")
             )
@@ -126,23 +126,32 @@ object LiaToolCatalog {
         array.put(
             GeminiToolUtils.functionDecl(
                 name = "control_paired_pc",
-                description = "Sends a typed command to one already paired Windows PC through the encrypted device relay. The user must identify the exact paired device ID shown in Device Universe; never guess a target. Supported kind values: hardware_status, set_volume, set_brightness, power, open_app, back, home, scroll, akkps_open, akkps_runner, akkps_inspect, akkps_module, and akkps_workflow. AKKPS workflow operations: inspect_map, verify_map_layers, add_awd_row (section + exact Add button), fill_awd_row (values object for newest verified row), autocomplete (field + query + exact option), activate_map_tool (draw/edit + exact button), attach_document (field; Windows user chooses local file), upload_document (exact Upload button), attach_boundary_kml (field; Windows user chooses local KML), upload_boundary_kml (exact boundary Upload button), reopen_plot_after_boundary_upload (verified Record ID). No arbitrary file paths, scripts, portal record Submit or geometry automation are accepted. Login remains manual. Every action needs fresh PC permission and a separate Windows per-action approval; file selection and portal upload require additional local confirmation. A queued request is not proof of execution.",
+                description = "Sends a typed command to one already paired Windows PC through the encrypted device relay. The user must identify the exact paired device ID shown in Device Universe; never guess a target. Supported kind values: hardware_status, set_volume, set_brightness, power, open_app, back, home, scroll, tap, swipe, type, click_text, key_press, ocr, screenshot, ocr_click, clipboard_transform, web_search, browser_open, browser_fill, file_list, file_read, file_search, file_write, file_open, folder_create, folder_open, file_manage, system_control, and media_control. File actions stay inside the Windows companion's approved root and show a local confirmation; file copy is regular-file-only and delete is empty-folder/file-only. Browser navigation accepts public HTTPS only and needs local confirmation; browser field fill needs PC typing permission, a unique visible named field and local confirmation. Semantic page extraction and AKKPS-specific paired-PC workflows are not supported by this companion build. Every action needs fresh PC permission and a separate Windows per-action approval. A queued request is not proof of execution.",
                 params = mapOf(
                     "target_device_id" to "Exact paired Windows device ID shown in Device Universe",
-                    "kind" to "One of hardware_status, set_volume, set_brightness, power, open_app, back, home, scroll, akkps_open, akkps_runner, akkps_inspect, akkps_module, akkps_workflow",
-                    "operation" to "For power: shutdown/restart/sleep; for akkps_workflow: inspect_map, verify_map_layers, add_awd_row, fill_awd_row, autocomplete, activate_map_tool, attach_document, upload_document, attach_boundary_kml, upload_boundary_kml, reopen_plot_after_boundary_upload",
-                    "section" to "Exact AWD repeated section label for add_awd_row",
-                    "button" to "Exact visible Add/Upload/Draw/Edit button label for the selected workflow",
-                    "values" to "JSON object of exact AWD newest-row field labels and user-provided text values for fill_awd_row",
-                    "field" to "Exact visible autocomplete or document field label",
-                    "query" to "User-confirmed autocomplete search text",
-                    "option" to "Exact autocomplete suggestion to select",
-                    "tool" to "draw or edit for activate_map_tool",
-                    "record_id" to "Exact distinct boundary Record ID returned by the immediately preceding verified boundary upload",
-                    "module" to "Exact AKKPS Runner module for akkps_module: farmers, plots, awd reports, profile, or data sync",
+                    "kind" to "One of hardware_status, set_volume, set_brightness, power, open_app, back, home, scroll, tap, swipe, type, click_text, key_press, ocr, screenshot, ocr_click, clipboard_transform, web_search, browser_open, browser_fill, file_list, file_read, file_search, file_write, file_open, folder_create, folder_open, file_manage, system_control, media_control",
+                    "operation" to "For power: shutdown/restart; for file_manage: rename/move/copy/delete",
                     "percent" to "0-100 for set_volume or set_brightness",
                     "name" to "Installed application name for open_app",
                     "amount" to "Scroll amount -10..10",
+                    "label" to "Exact visible label for ocr_click or browser_fill; browser_fill requires one unique visible Edit field and PC typing permission",
+                    "path" to "Relative path inside the Windows companion's user-approved root for file/folder actions",
+                    "destination" to "Relative destination path for file_manage rename/move/copy",
+                    "content" to "Text content for file_write, maximum 256000 characters",
+                    "overwrite" to "true only when the user explicitly requests replacing an existing text file; backup is created",
+                    "limit" to "Maximum file_search matches, 1-50",
+                    "command" to "Windows system_control or media_control command",
+                    "value" to "0-100 value for system_control set_brightness/set_volume; text value for browser_fill",
+                    "url" to "Public HTTPS URL for browser_open, without credentials or local/private host",
+                    "x" to "Normalized 0-1 horizontal position for tap",
+                    "y" to "Normalized 0-1 vertical position for tap",
+                    "x1" to "Normalized 0-1 start horizontal position for swipe",
+                    "y1" to "Normalized 0-1 start vertical position for swipe",
+                    "x2" to "Normalized 0-1 end horizontal position for swipe",
+                    "y2" to "Normalized 0-1 end vertical position for swipe",
+                    "text" to "Text to type on PC; max 500 characters and no credential values",
+                    "chord" to "Allowlisted keyboard shortcut such as enter, tab, ctrl+a or alt+f4",
+
                     "user_confirmed" to "yes only after the user explicitly confirms a shutdown/restart/sleep command"
                 ),
                 required = listOf("target_device_id", "kind")
@@ -223,6 +232,18 @@ object LiaToolCatalog {
             GeminiToolUtils.functionDecl(
                 name = "list_app_workflows",
                 description = "Lists app-specific workflows that the user has explicitly trained and saved in Universal App Operator.",
+            )
+        )
+
+        array.put(
+            GeminiToolUtils.functionDecl(
+                name = "start_app_workflow_training",
+                description = "Opens the App Training Lab only when the user explicitly asks to teach or record a repeatable workflow for an app. It only opens the training screen and pre-fills the app/workflow labels; the user must open the target app, inspect the live screen, use the bounded voice-to-form grammar or manual fields to draft each step, enter the expected post-step text, verify/add each step and save the workflow. It does not record or execute actions in the background.",
+                params = mapOf(
+                    "app_name" to "The app the user wants to teach, such as WhatsApp or Chrome",
+                    "workflow_name" to "Optional short name for the workflow the user wants to teach"
+                ),
+                required = listOf("app_name")
             )
         )
 

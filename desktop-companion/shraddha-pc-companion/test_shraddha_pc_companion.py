@@ -1,6 +1,232 @@
 import unittest
+from contextlib import closing, contextmanager
+import sqlite3
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
 from types import SimpleNamespace
-from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, list_safe_files, read_safe_text_file, write_safe_text_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal, verify_windows_command_postcondition
+@contextmanager
+def _closed_sqlite_connection(path):
+    connection = sqlite3.connect(path)
+    try:
+        with connection:
+            yield connection
+    finally:
+        connection.close()
+
+
+from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, validate_public_https_url, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, _validated_window_rect, resolve_unique_text_target, safe_relative_path, resolve_unique_ocr_line, list_safe_files, read_safe_text_file, write_safe_text_file, create_safe_folder, manage_safe_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal, inspect_pc_startup_health, verify_windows_command_postcondition, resolve_unique_edit_target, resolve_unique_choice_target
+
+
+class PcStartupHealthTests(unittest.TestCase):
+    def test_healthy_journals_and_approved_root_are_reported(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "approved"
+            root.mkdir()
+            action_journal = PcActionJournal(Path(temp) / "actions.sqlite3")
+            endpoint_path = Path(temp) / "endpoint.sqlite3"
+            with _closed_sqlite_connection(endpoint_path) as db:
+                db.execute("CREATE TABLE browser_command_receipts (idempotency_key TEXT PRIMARY KEY)")
+            endpoint = SimpleNamespace(_client=SimpleNamespace(journal_path=str(endpoint_path)))
+            results = inspect_pc_startup_health(action_journal, endpoint, str(root))
+            self.assertTrue(next(item for item in results if item["component"] == "pc-action-journal")["healthy"])
+            self.assertTrue(next(item for item in results if item["component"] == "universal-command-journal")["healthy"])
+            self.assertTrue(next(item for item in results if item["component"] == "approved-file-root")["healthy"])
+
+    def test_corrupt_journal_is_reported_unhealthy_without_repair(self):
+        with tempfile.TemporaryDirectory() as temp:
+            broken = Path(temp) / "broken.sqlite3"
+            broken.write_text("not a sqlite database", encoding="utf-8")
+            action_journal = SimpleNamespace(path=str(broken))
+            endpoint_path = Path(temp) / "endpoint.sqlite3"
+            with _closed_sqlite_connection(endpoint_path) as db:
+                db.execute("CREATE TABLE browser_command_receipts (idempotency_key TEXT PRIMARY KEY)")
+            endpoint = SimpleNamespace(_client=SimpleNamespace(journal_path=str(endpoint_path)))
+            results = inspect_pc_startup_health(action_journal, endpoint, "")
+            self.assertFalse(next(item for item in results if item["component"] == "pc-action-journal")["healthy"])
+            self.assertTrue(next(item for item in results if item["component"] == "approved-file-root")["healthy"])
+            self.assertEqual(broken.read_text(encoding="utf-8"), "not a sqlite database")
+
+class WindowsHostValidationTestCase(unittest.TestCase):
+    """Exercise Windows-only validation rules deterministically on any CI host."""
+    def setUp(self):
+        host = patch("shraddha_pc_companion.platform.system", return_value="Windows")
+        host.start()
+        self.addCleanup(host.stop)
+
+
+class WindowsHardwareAndAudioPolicyTests(WindowsHostValidationTestCase):
+    def test_windows_only_controls_fail_closed_on_other_platforms(self):
+        with patch("shraddha_pc_companion.platform.system", return_value="Linux"):
+            self.assertFalse(validate_action({"kind": "system_control", "command": "set_volume", "value": 40}))
+            self.assertFalse(validate_action({"kind": "browser_choice", "control": "dropdown", "label": "Country", "choice": "India"}, allow_typing=True))
+            self.assertFalse(validate_action({"kind": "open_app", "appName": "notepad"}))
+            self.assertTrue(validate_action({"kind": "hardware_status"}))
+
+    def test_hardware_status_and_percentage_volume_are_allowlisted(self):
+        self.assertTrue(validate_action({"kind": "hardware_status"}))
+        self.assertTrue(validate_action({"kind": "system_control", "command": "set_volume", "value": 40}))
+        self.assertFalse(validate_action({"kind": "system_control", "command": "set_volume", "value": 101}))
+        self.assertFalse(validate_action({"kind": "system_control", "command": "set_volume", "value": True}))
+
+
+class WindowsSemanticBrowserFieldResolutionTests(unittest.TestCase):
+    def test_unique_descriptive_field_label_resolves(self):
+        target = {"name": "Enter your work email", "help_text": "", "automation_id": "work_email",
+                  "context": "Contact details", "visible": True, "enabled": True, "is_password": False}
+        self.assertIs(resolve_unique_edit_target([target], "email"), target)
+
+    def test_ambiguous_descriptive_labels_are_rejected(self):
+        first = {"name": "Work email", "visible": True, "enabled": True}
+        second = {"name": "Confirm email", "visible": True, "enabled": True}
+        self.assertIsNone(resolve_unique_edit_target([first, second], "email"))
+
+    def test_exact_label_has_priority_over_descriptive_match(self):
+        exact = {"name": "Email", "visible": True, "enabled": True}
+        descriptive = {"name": "Enter your email address", "visible": True, "enabled": True}
+        self.assertIs(resolve_unique_edit_target([descriptive, exact], "email"), exact)
+
+    def test_sensitive_help_text_and_context_are_never_resolved(self):
+        sensitive = {
+            "name": "Email", "help_text": "verification code field",
+            "context": "Account security", "visible": True, "enabled": True,
+            "is_password": False
+        }
+        self.assertIsNone(resolve_unique_edit_target([sensitive], "email"))
+
+    def test_hidden_disabled_and_password_controls_are_never_resolved(self):
+        blocked = [
+            {"name": "Email", "visible": False, "enabled": True},
+            {"name": "Email", "visible": True, "enabled": False},
+            {"name": "Email", "visible": True, "enabled": True, "is_password": True},
+        ]
+        self.assertIsNone(resolve_unique_edit_target(blocked, "email"))
+
+
+class WindowsBrowserOpenPolicyTests(WindowsHostValidationTestCase):
+    def test_browser_open_requires_public_https_and_local_confirmation_summary(self):
+        from unittest.mock import patch
+        public_dns = [(2, 1, 6, "", ("93.184.216.34", 443))]
+        with patch("socket.getaddrinfo", return_value=public_dns):
+            self.assertTrue(validate_public_https_url("https://example.com/path"))
+            self.assertTrue(validate_action({"kind": "browser_open", "url": "https://example.com/path"}))
+        self.assertFalse(validate_public_https_url("http://example.com"))
+        self.assertFalse(validate_public_https_url("https://localhost"))
+        self.assertFalse(validate_public_https_url("https://127.0.0.1"))
+        self.assertFalse(validate_public_https_url("https://user:pass@example.com"))
+        with patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("192.168.1.10", 443))]):
+            self.assertFalse(validate_public_https_url("https://internal.example"))
+        summary = remote_action_approval_summary({"kind": "browser_open", "url": "https://example.com"})
+        self.assertIn("https://example.com", summary)
+
+    def test_browser_choice_requires_typing_permission_and_exact_safe_schema(self):
+        action = {"kind": "browser_choice", "label": "Email updates", "control": "checkbox", "choice": "check"}
+        self.assertFalse(validate_action(action, allow_typing=False))
+        self.assertTrue(validate_action(action, allow_typing=True))
+        self.assertFalse(validate_action({**action, "label": "Verification code"}, allow_typing=True))
+        self.assertFalse(validate_action({**action, "choice": "OTP 123456"}, allow_typing=True))
+        self.assertFalse(validate_action({**action, "choice": "toggle"}, allow_typing=True))
+        self.assertTrue(validate_action({**action, "control": "dropdown", "choice": "Weekly"}, allow_typing=True))
+        self.assertTrue(validate_action({**action, "control": "radio", "choice": "select"}, allow_typing=True))
+        self.assertFalse(validate_action({**action, "control": "script"}, allow_typing=True))
+        self.assertFalse(validate_action({**action, "label": "Email\nupdates"}, allow_typing=True))
+        self.assertFalse(validate_action({**action, "choice": "Weekly\u200b"}, allow_typing=True))
+
+    def test_browser_choice_resolver_requires_unique_visible_safe_control(self):
+        candidates = [
+            {"control": "one", "control_kind": "dropdown", "name": "Country", "help_text": "",
+             "automation_id": "country", "context": "Profile", "visible": True, "enabled": True}
+        ]
+        self.assertEqual(resolve_unique_choice_target(candidates, "Country", "dropdown")["control"], "one")
+        self.assertIsNone(resolve_unique_choice_target(candidates, "Country", "checkbox"))
+        self.assertIsNone(resolve_unique_choice_target(candidates + candidates, "Country", "dropdown"))
+        secret = [{**candidates[0], "help_text": "verification code"}]
+        self.assertIsNone(resolve_unique_choice_target(secret, "Country", "dropdown"))
+        hidden = [{**candidates[0], "visible": False}]
+        self.assertIsNone(resolve_unique_choice_target(hidden, "Country", "dropdown"))
+
+    def test_browser_fill_requires_typing_permission_and_rejects_sensitive_fields(self):
+        action = {"kind": "browser_fill", "label": "Project title", "value": "Deployment notes"}
+        self.assertFalse(validate_action(action, allow_typing=False))
+        self.assertTrue(validate_action(action, allow_typing=True))
+        self.assertFalse(validate_action({**action, "label": "Password"}, allow_typing=True))
+        self.assertFalse(validate_action({**action, "label": "OTP"}, allow_typing=True))
+        self.assertFalse(validate_action({**action, "value": "OTP 123456"}, allow_typing=True))
+        summary = remote_action_approval_summary(action)
+        self.assertIn("Project title", summary)
+        self.assertIn("Deployment notes", summary)
+
+
+class WindowsTypingPolicyTests(WindowsHostValidationTestCase):
+    def test_pc_typing_requires_opt_in_and_rejects_credential_terms(self):
+        self.assertTrue(validate_action({"kind": "type", "text": "Hello from Shraddha"}, allow_typing=True))
+        self.assertFalse(validate_action({"kind": "type", "text": "Hello from Shraddha"}, allow_typing=False))
+        for text in ("Enter OTP 123456", "password is secret", "मेरा पिन 1234 है", "CVV 123"):
+            self.assertFalse(validate_action({"kind": "type", "text": text}, allow_typing=True))
+
+
+class WindowsOcrTargetResolutionTests(unittest.TestCase):
+    def _data(self, lines):
+        data = {key: [] for key in ("text", "conf", "left", "top", "width", "height", "block_num", "par_num", "line_num")}
+        for line_number, words in enumerate(lines, start=1):
+            for word_index, word in enumerate(words):
+                data["text"].append(word)
+                data["conf"].append("92")
+                data["left"].append(20 + word_index * 60)
+                data["top"].append(line_number * 40)
+                data["width"].append(50)
+                data["height"].append(20)
+                data["block_num"].append(1)
+                data["par_num"].append(1)
+                data["line_num"].append(line_number)
+        return data
+
+    def test_exact_unique_ocr_line_returns_combined_bounds(self):
+        bounds = resolve_unique_ocr_line(self._data([["Open", "Settings"], ["Cancel"]]), "Open Settings")
+        self.assertEqual(bounds, (20, 40, 130, 60))
+
+    def test_missing_or_duplicate_ocr_lines_fail_closed(self):
+        self.assertIsNone(resolve_unique_ocr_line(self._data([["Open"], ["Cancel"]]), "Settings"))
+        self.assertIsNone(resolve_unique_ocr_line(self._data([["Open"], ["Open"]]), "Open"))
+
+    def test_ocr_drag_requires_opt_in_distinct_bounded_labels(self):
+        action = {"kind": "ocr_drag", "source_label": "File A", "target_label": "Folder B"}
+        self.assertFalse(validate_action(action, allow_ocr=False))
+        self.assertTrue(validate_action(action, allow_ocr=True))
+        self.assertFalse(validate_action({**action, "target_label": "File A"}, allow_ocr=True))
+        self.assertFalse(validate_action({**action, "source_label": "x" * 101}, allow_ocr=True))
+        self.assertFalse(validate_action({**action, "source_label": "password"}, allow_ocr=True))
+        self.assertFalse(validate_action({**action, "target_label": "OTP"}, allow_ocr=True))
+
+    def test_ocr_double_and_right_click_require_opt_in_and_exact_safe_labels(self):
+        for kind in ("ocr_double_click", "ocr_right_click"):
+            action = {"kind": kind, "label": "Open Settings"}
+            self.assertFalse(validate_action(action, allow_ocr=False))
+            self.assertTrue(validate_action(action, allow_ocr=True))
+            self.assertFalse(validate_action({**action, "label": " "}, allow_ocr=True))
+            self.assertFalse(validate_action({**action, "label": "x" * 101}, allow_ocr=True))
+            self.assertFalse(validate_action({**action, "label": "OTP"}, allow_ocr=True))
+
+    def test_low_confidence_ocr_words_are_not_click_targets(self):
+        data = self._data([["Delete"]])
+        data["conf"][0] = "20"
+        self.assertIsNone(resolve_unique_ocr_line(data, "Delete"))
+
+    def test_ocr_click_requires_opt_in_and_a_bounded_exact_label(self):
+        action = {"kind": "ocr_click", "label": "Open Settings"}
+        self.assertFalse(validate_action(action, allow_ocr=False))
+        self.assertTrue(validate_action(action, allow_ocr=True))
+        self.assertFalse(validate_action({**action, "label": " "}, allow_ocr=True))
+        self.assertFalse(validate_action({**action, "label": "x" * 101}, allow_ocr=True))
+
+
+class WindowsSystemControlValidationTests(WindowsHostValidationTestCase):
+    def test_shutdown_restart_and_settings_handoffs_are_allowlisted(self):
+        for command in ("shutdown", "restart", "wifi_settings", "bluetooth_settings", "network_settings", "airplane_mode_settings"):
+            self.assertTrue(validate_action({"kind": "system_control", "command": command}), command)
+        self.assertFalse(validate_action({"kind": "system_control", "command": "run_shell"}))
+        self.assertTrue(validate_action({"kind": "system_control", "command": "set_brightness", "value": 65}))
+        self.assertFalse(validate_action({"kind": "system_control", "command": "set_brightness", "value": 101}))
 
 
 class WindowsPostconditionVerificationTests(unittest.TestCase):
@@ -32,7 +258,7 @@ class WindowsPostconditionVerificationTests(unittest.TestCase):
         self.assertEqual(verify_windows_command_postcondition(request, "Notepad"), ())
 
 
-class RemoteInputWindowSafetyTests(unittest.TestCase):
+class RemoteInputWindowSafetyTests(WindowsHostValidationTestCase):
     def test_remote_pointer_and_keyboard_input_fails_closed_for_unknown_or_sensitive_windows(self):
         self.assertFalse(active_window_allows_remote_input(""))
         self.assertFalse(active_window_allows_remote_input("Bank - secure payment"))
@@ -66,6 +292,28 @@ class RemoteInputWindowSafetyTests(unittest.TestCase):
         self.assertIn("notes.txt", write)
         self.assertIn("overwrite=True", write)
         self.assertNotIn("4321", write)
+
+        shutdown = remote_action_approval_summary({"kind": "system_control", "command": "shutdown"})
+        self.assertIn("Shut down this Windows PC", shutdown)
+        self.assertIn("local confirmation required", shutdown)
+        wifi = remote_action_approval_summary({"kind": "system_control", "command": "wifi_settings"})
+        self.assertIn("Wi-Fi settings", wifi)
+        close_window = remote_action_approval_summary({"kind": "key_press", "chord": "alt+f4"})
+        self.assertIn("Close the active window", close_window)
+        self.assertIn("local confirmation required", close_window)
+        folder = remote_action_approval_summary({"kind": "folder_create", "path": "Projects/Notes"})
+        self.assertIn("Projects/Notes", folder)
+        managed = remote_action_approval_summary({"kind": "file_manage", "operation": "move", "path": "a.txt", "destination": "Archive/a.txt"})
+        self.assertIn("Archive/a.txt", managed)
+        ocr_click = remote_action_approval_summary({"kind": "ocr_click", "label": "Open Settings"})
+        self.assertIn("Open Settings", ocr_click)
+        opened = remote_action_approval_summary({"kind": "folder_open", "path": "Projects"})
+        self.assertIn("File Explorer", opened)
+        file_open = remote_action_approval_summary({"kind": "file_open", "path": "Reports/summary.pdf"})
+        self.assertIn("Reports/summary.pdf", file_open)
+        copied = remote_action_approval_summary({"kind": "file_manage", "operation": "copy", "path": "a.txt", "destination": "Backup/a.txt"})
+        self.assertIn("copy", copied.lower())
+        self.assertIn("Backup/a.txt", copied)
 
     def test_remote_action_result_payload_matches_android_authenticated_contract(self):
         success = build_remote_action_result_payload("tap", "Mouse click completed.")
@@ -319,7 +567,7 @@ class DeviceE2ECryptoTests(unittest.TestCase):
             DeviceE2ECrypto.encrypt(b"x" * 31, b"hello", b"aad")
 
 
-class PcCompanionPolicyTests(unittest.TestCase):
+class PcCompanionPolicyTests(WindowsHostValidationTestCase):
     def test_clipboard_payload_roundtrip_and_integrity(self):
         payload = build_clipboard_payload('Namaste Shraddha')
         message = dict(payload, sizeBytes=payload['sizeBytes'], sha256=payload['sha256'])
@@ -345,6 +593,79 @@ class PcCompanionPolicyTests(unittest.TestCase):
         for indexes, total in [([0, 0], 5), ([-1], 5), ([5], 5), ([True], 5), (list(range(2201)), 2201)]:
             with self.assertRaises(ValueError):
                 validate_missing_transfer_indexes(indexes, total)
+
+    def test_folder_create_stays_inside_approved_root_and_rejects_existing_or_traversal(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as root:
+            created = create_safe_folder(root, "Projects")
+            self.assertEqual(created, {"status": "folder_created", "path": "Projects"})
+            self.assertTrue((Path(root) / "Projects").is_dir())
+            with self.assertRaises(FileExistsError):
+                create_safe_folder(root, "Projects")
+            with self.assertRaises(ValueError):
+                create_safe_folder(root, "../outside")
+            with self.assertRaises(ValueError):
+                create_safe_folder(root, "bad\nfolder")
+
+    def test_file_manage_rename_move_and_delete_are_confined_and_non_recursive(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / "a").mkdir()
+            (Path(root) / "b").mkdir()
+            (Path(root) / "a" / "one.txt").write_text("hello", encoding="utf-8")
+            renamed = manage_safe_file(root, "rename", "a/one.txt", "a/two.txt")
+            self.assertEqual(renamed["status"], "renamed")
+            self.assertTrue((Path(root) / "a" / "two.txt").is_file())
+            moved = manage_safe_file(root, "move", "a/two.txt", "b/two.txt")
+            self.assertEqual(moved["status"], "moved")
+            self.assertTrue((Path(root) / "b" / "two.txt").is_file())
+            copied = manage_safe_file(root, "copy", "b/two.txt", "a/copy.txt")
+            self.assertEqual(copied["status"], "copied")
+            self.assertEqual((Path(root) / "a" / "copy.txt").read_text(encoding="utf-8"), "hello")
+            self.assertTrue((Path(root) / "b" / "two.txt").is_file())
+            with self.assertRaises(FileExistsError):
+                manage_safe_file(root, "copy", "b/two.txt", "a/copy.txt")
+            self.assertEqual((Path(root) / "a" / "copy.txt").read_text(encoding="utf-8"), "hello")
+            with self.assertRaises(ValueError):
+                manage_safe_file(root, "copy", "b", "a/b-copy")
+            deleted_copy = manage_safe_file(root, "delete", "a/copy.txt")
+            self.assertEqual(deleted_copy["status"], "deleted")
+            deleted = manage_safe_file(root, "delete", "b/two.txt")
+            self.assertEqual(deleted["status"], "deleted")
+            (Path(root) / "b" / "not-empty.txt").write_text("keep", encoding="utf-8")
+            with self.assertRaises(OSError):
+                manage_safe_file(root, "delete", "b")
+            self.assertTrue((Path(root) / "b" / "not-empty.txt").exists())
+            with self.assertRaises(ValueError):
+                manage_safe_file(root, "delete", "../outside.txt")
+
+    def test_file_manage_action_requires_safe_parameters_and_approved_root(self):
+        action = {"kind": "file_manage", "operation": "rename", "path": "old.txt", "destination": "new.txt"}
+        self.assertFalse(validate_action(action))
+        self.assertTrue(validate_action(action, file_root="C:/Approved"))
+        self.assertFalse(validate_action({**action, "operation": "execute"}, file_root="C:/Approved"))
+        self.assertFalse(validate_action({**action, "destination": "../outside"}, file_root="C:/Approved"))
+        self.assertTrue(validate_action({"kind": "file_manage", "operation": "delete", "path": "old.txt"}, file_root="C:/Approved"))
+        copy_action = {"kind": "file_manage", "operation": "copy", "path": "old.txt", "destination": "Backup/old.txt"}
+        self.assertFalse(validate_action(copy_action))
+        self.assertTrue(validate_action(copy_action, file_root="C:/Approved"))
+        self.assertFalse(validate_action({**copy_action, "destination": "../outside/old.txt"}, file_root="C:/Approved"))
+
+    def test_file_open_requires_approved_root_and_bounded_relative_path(self):
+        action = {"kind": "file_open", "path": "Reports/summary.pdf"}
+        self.assertFalse(validate_action(action))
+        self.assertTrue(validate_action(action, file_root="C:/Approved"))
+        self.assertFalse(validate_action({**action, "path": "../outside.txt"}, file_root="C:/Approved"))
+        self.assertFalse(validate_action({**action, "path": "x" * 501}, file_root="C:/Approved"))
+
+    def test_folder_actions_require_approved_root_and_bounded_relative_path(self):
+        self.assertFalse(validate_action({"kind": "folder_create", "path": "Docs"}))
+        self.assertTrue(validate_action({"kind": "folder_create", "path": "Docs"}, file_root="C:/Approved"))
+        self.assertTrue(validate_action({"kind": "folder_open", "path": "Docs"}, file_root="C:/Approved"))
+        self.assertFalse(validate_action({"kind": "folder_open", "path": "../outside"}, file_root="C:/Approved"))
+        self.assertFalse(validate_action({"kind": "folder_create", "path": "x" * 501}, file_root="C:/Approved"))
 
     def test_file_write_is_atomic_requires_overwrite_and_keeps_backup(self):
         import tempfile
@@ -468,7 +789,7 @@ class PcCompanionPolicyTests(unittest.TestCase):
         self.assertTrue(validate_action({"kind": "type", "text": "hello"}, allow_typing=True))
 
     def test_remote_keyboard_shortcuts_are_allowlisted_and_paste_requires_typing_consent(self):
-        for chord in ("enter", "escape", "tab", "up", "ctrl+a", "ctrl+c", "ctrl+f", "alt+tab", "win+d"):
+        for chord in ("enter", "escape", "tab", "up", "ctrl+a", "ctrl+c", "ctrl+f", "alt+tab", "alt+f4", "win+d"):
             self.assertTrue(validate_action({"kind": "key_press", "chord": chord}))
         self.assertFalse(validate_action({"kind": "key_press", "chord": "ctrl+v"}))
         self.assertTrue(validate_action({"kind": "key_press", "chord": "ctrl+v"}, allow_typing=True))
@@ -484,7 +805,9 @@ class PcCompanionPolicyTests(unittest.TestCase):
 
     def test_active_window_capture_fails_closed(self):
         safe = SimpleNamespace(title="Notepad", isMinimized=False, left=20, top=30, width=800, height=600)
-        self.assertEqual(safe_active_window_region(safe), {"left": 20, "top": 30, "width": 800, "height": 600})
+        # This assertion covers platform-independent geometry validation. The
+        # separate Win32 monitor-boundary check requires a real HWND.
+        self.assertEqual(_validated_window_rect(safe), {"left": 20, "top": 30, "width": 800, "height": 600})
         sensitive = SimpleNamespace(title="Bank Login", isMinimized=False, left=20, top=30, width=800, height=600)
         self.assertIsNone(safe_active_window_region(sensitive))
         minimized = SimpleNamespace(title="Notepad", isMinimized=True, left=20, top=30, width=800, height=600)
@@ -619,7 +942,9 @@ class PcCompanionPolicyTests(unittest.TestCase):
         self.assertTrue(validate_action({"kind": "system_control", "command": "lock"}))
         self.assertTrue(validate_action({"kind": "system_control", "command": "set_brightness", "value": 55}))
         self.assertFalse(validate_action({"kind": "system_control", "command": "set_brightness", "value": 101}))
-        self.assertFalse(validate_action({"kind": "system_control", "command": "shutdown"}))
+        for command in ("shutdown", "restart", "wifi_settings", "bluetooth_settings", "network_settings", "airplane_mode_settings"):
+            self.assertTrue(validate_action({"kind": "system_control", "command": command}))
+        self.assertFalse(validate_action({"kind": "system_control", "command": "run_shell"}))
 
     def test_screenshot_and_clipboard_transform_actions_are_bounded(self):
         self.assertTrue(validate_action({"kind": "screenshot"}))
@@ -636,8 +961,50 @@ class PcCompanionPolicyTests(unittest.TestCase):
         self.assertFalse(validate_action({"kind": "code_assistant", "prompt": " "}, offline_model=object()))
 
 
-if __name__ == "__main__":
-    unittest.main()
+class PcWorkspacePrivacyTests(unittest.TestCase):
+    def test_sensitive_named_paths_are_blocked(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "Documents").mkdir()
+            with self.assertRaisesRegex(ValueError, "sensitive-named paths"):
+                safe_relative_path(str(root), "Documents/passwords.txt")
+            with self.assertRaisesRegex(ValueError, "sensitive-named paths"):
+                safe_relative_path(str(root), "Documents/bank/notes.txt")
+
+    def test_listing_hides_sensitive_names_and_read_redacts_sensitive_lines(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "ordinary.txt").write_text(
+                "Meeting notes\nPassword: sample-secret-value\nNext steps\n",
+                encoding="utf-8"
+            )
+            (root / "api_token.txt").write_text("token", encoding="utf-8")
+            items = list_safe_files(str(root))
+            self.assertEqual([item["name"] for item in items], ["ordinary.txt"])
+            content = read_safe_text_file(str(root), "ordinary.txt")
+            self.assertNotIn("sample-secret-value", content)
+            self.assertIn("संवेदनशील जानकारी छिपाई गई", content)
+
+    def test_remote_write_rejects_sensitive_paths_and_credential_content(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            with self.assertRaisesRegex(ValueError, "Sensitive-named"):
+                write_safe_text_file(str(root), "passwords.txt", "ordinary text")
+            with self.assertRaisesRegex(ValueError, "Sensitive-named"):
+                write_safe_text_file(str(root), "notes.txt", "API key: abc123")
+
+
+class PcWorkspaceRecursiveSearchPrivacyTests(unittest.TestCase):
+    def test_recursive_search_skips_sensitive_named_subfolders(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            secret_dir = root / "password-vault"
+            secret_dir.mkdir()
+            (secret_dir / "notes.txt").write_text("private meeting phrase", encoding="utf-8")
+            (root / "public.txt").write_text("public meeting notes", encoding="utf-8")
+            matches = search_safe_text_files(str(root), ".", "meeting")
+            self.assertEqual([item["path"] for item in matches], ["public.txt"])
+
 
 
 class PcActionJournalTests(unittest.TestCase):
@@ -654,15 +1021,82 @@ class PcActionJournalTests(unittest.TestCase):
             )
 
             restarted_process = PcActionJournal(path)
+            self.assertEqual(
+                restarted_process.get("android-device-1", "action_1234567890")["state"],
+                "uncertain"
+            )
             self.assertFalse(restarted_process.claim("android-device-1", "action_1234567890", "click_text"))
-            self.assertTrue(restarted_process.finish(
+            self.assertFalse(restarted_process.finish(
                 "android-device-1", "action_1234567890", "verified_click"
+            ))
+            evidence = __import__("hashlib").sha256(b"fresh desktop observation").hexdigest()
+            self.assertTrue(restarted_process.reconcile(
+                "android-device-1", "action_1234567890", "observed_completed", evidence
             ))
             self.assertFalse(restarted_process.claim("android-device-1", "action_1234567890", "click_text"))
             self.assertEqual(
                 restarted_process.get("android-device-1", "action_1234567890")["outcome_code"],
-                "verified_click"
+                "observed_completed"
             )
+            self.assertFalse(restarted_process.reconcile(
+                "android-device-1", "action_1234567890", "observed_completed", evidence
+            ))
+
+    def test_legacy_action_journal_is_migrated_and_running_action_becomes_uncertain(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "legacy-actions.sqlite3"
+            with _closed_sqlite_connection(path) as db:
+                db.execute("""
+                    CREATE TABLE pc_actions (
+                        sender_id TEXT NOT NULL, action_id TEXT NOT NULL,
+                        action_kind TEXT NOT NULL, state TEXT NOT NULL,
+                        outcome_code TEXT NOT NULL DEFAULT '',
+                        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+                        PRIMARY KEY(sender_id, action_id)
+                    )
+                """)
+                db.execute(
+                    "INSERT INTO pc_actions(sender_id,action_id,action_kind,state,created_at,updated_at) "
+                    "VALUES(?,?,?,?,?,?)",
+                    ("android-device-1", "action_1234567890", "click_text", "running", 1, 1)
+                )
+            journal = PcActionJournal(path)
+            self.assertEqual(
+                journal.get("android-device-1", "action_1234567890")["state"],
+                "uncertain"
+            )
+            with _closed_sqlite_connection(path) as db:
+                columns = {row[1] for row in db.execute("PRAGMA table_info(pc_actions)")}
+            self.assertIn("evidence_sha256", columns)
+
+    def test_startup_health_reports_interrupted_actions_without_blocking_other_capabilities(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "pc-actions.sqlite3"
+            first = PcActionJournal(path)
+            self.assertTrue(first.claim("android-device-1", "action_1234567890", "click_text"))
+            restarted = PcActionJournal(path)
+            endpoint_path = Path(folder) / "endpoint.sqlite3"
+            with _closed_sqlite_connection(endpoint_path) as db:
+                db.execute("CREATE TABLE browser_command_receipts (idempotency_key TEXT PRIMARY KEY)")
+            endpoint = SimpleNamespace(_client=SimpleNamespace(journal_path=str(endpoint_path)))
+            results = inspect_pc_startup_health(restarted, endpoint, "")
+            recovery = next(item for item in results if item["component"] == "pc-action-recovery")
+            self.assertFalse(recovery["healthy"])
+            self.assertIn("1 interrupted action", recovery["detail"])
+            self.assertTrue(next(item for item in results if item["component"] == "pc-action-journal")["healthy"])
+
+    def test_reconciliation_requires_fresh_evidence(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "pc-actions.sqlite3"
+            first = PcActionJournal(path)
+            self.assertTrue(first.claim("android-device-1", "action_1234567890", "click_text"))
+            restarted = PcActionJournal(path)
+            self.assertFalse(restarted.reconcile(
+                "android-device-1", "action_1234567890", "observed_completed", ""
+            ))
+            self.assertFalse(restarted.reconcile(
+                "android-device-1", "action_1234567890", "completed", "0" * 64
+            ))
 
     def test_action_id_is_scoped_to_sender_and_invalid_ids_are_rejected(self):
         import tempfile
@@ -677,7 +1111,7 @@ class PcActionJournalTests(unittest.TestCase):
             self.assertFalse(journal.finish("android-device-1", "action_1234567890", "x" * 161))
 
 
-class PcCompanionPolicyTests(unittest.TestCase):
+class PcCompanionPolicyTests(WindowsHostValidationTestCase):
     def test_clipboard_payload_roundtrip_and_integrity(self):
         payload = build_clipboard_payload('Namaste Shraddha')
         message = dict(payload, sizeBytes=payload['sizeBytes'], sha256=payload['sha256'])
@@ -840,7 +1274,7 @@ class PcCompanionPolicyTests(unittest.TestCase):
 
     def test_active_window_capture_fails_closed(self):
         safe = SimpleNamespace(title="Notepad", isMinimized=False, left=20, top=30, width=800, height=600)
-        self.assertEqual(safe_active_window_region(safe), {"left": 20, "top": 30, "width": 800, "height": 600})
+        self.assertEqual(_validated_window_rect(safe), {"left": 20, "top": 30, "width": 800, "height": 600})
         sensitive = SimpleNamespace(title="Bank Login", isMinimized=False, left=20, top=30, width=800, height=600)
         self.assertIsNone(safe_active_window_region(sensitive))
         minimized = SimpleNamespace(title="Notepad", isMinimized=True, left=20, top=30, width=800, height=600)
@@ -966,7 +1400,9 @@ class PcCompanionPolicyTests(unittest.TestCase):
         self.assertTrue(validate_action({"kind": "system_control", "command": "lock"}))
         self.assertTrue(validate_action({"kind": "system_control", "command": "set_brightness", "value": 55}))
         self.assertFalse(validate_action({"kind": "system_control", "command": "set_brightness", "value": 101}))
-        self.assertFalse(validate_action({"kind": "system_control", "command": "shutdown"}))
+        for command in ("shutdown", "restart", "wifi_settings", "bluetooth_settings", "network_settings", "airplane_mode_settings"):
+            self.assertTrue(validate_action({"kind": "system_control", "command": command}))
+        self.assertFalse(validate_action({"kind": "system_control", "command": "run_shell"}))
 
     def test_screenshot_and_clipboard_transform_actions_are_bounded(self):
         self.assertTrue(validate_action({"kind": "screenshot"}))
@@ -981,6 +1417,33 @@ class PcCompanionPolicyTests(unittest.TestCase):
         self.assertFalse(validate_action({"kind": "code_assistant", "prompt": "debug"}))
         self.assertTrue(validate_action({"kind": "code_assistant", "prompt": "debug this function"}, offline_model=object()))
         self.assertFalse(validate_action({"kind": "code_assistant", "prompt": " "}, offline_model=object()))
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class WindowsPointerGesturePolicyTests(unittest.TestCase):
+    def test_double_and_right_click_require_bounded_normalized_coordinates(self):
+        with patch("shraddha_pc_companion.platform.system", return_value="Windows"):
+            for kind in ("double_click", "right_click"):
+                self.assertTrue(validate_action({"kind": kind, "x": 0.5, "y": 0.5}))
+                self.assertFalse(validate_action({"kind": kind, "x": -0.1, "y": 0.5}))
+                self.assertFalse(validate_action({"kind": kind, "x": 0.5, "y": 1.1}))
+                self.assertFalse(validate_action({"kind": kind, "x": "0.5", "y": 0.5}))
+
+    def test_pointer_approval_summary_discloses_exact_gesture_and_position(self):
+        double = remote_action_approval_summary({"kind": "double_click", "x": 0.25, "y": 0.75})
+        right = remote_action_approval_summary({"kind": "right_click", "x": 0.5, "y": 0.5})
+        self.assertIn("Double-click position", double)
+        self.assertIn("0.25", double)
+        self.assertIn("Right-click position", right)
+        self.assertIn("0.50", right)
+
+    def test_pointer_gestures_fail_closed_off_windows(self):
+        for kind in ("double_click", "right_click"):
+            with patch("shraddha_pc_companion.platform.system", return_value="Linux"):
+                self.assertFalse(validate_action({"kind": kind, "x": 0.5, "y": 0.5}))
 
 
 if __name__ == "__main__":

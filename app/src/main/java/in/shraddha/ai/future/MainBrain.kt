@@ -303,7 +303,12 @@ class MainBrain(
                     payload = payload
                 )))
             }.getOrElse { return false }
-            val claim = runCatching { scheduler.claimSpecific(taskId) }.getOrElse { return false }
+            val claim = runCatching { scheduler.claimSpecific(taskId) }.getOrElse { error ->
+                runCatching {
+                    scheduler.fail(taskId, "Website Forge could not claim its scheduler slot: ${error.message ?: "unknown scheduler error"}".take(500))
+                }
+                return false
+            }
             if (claim == null) {
                 runCatching { scheduler.cancel(taskId) }
                 return false
@@ -379,13 +384,15 @@ class MainBrain(
             confirmed: Boolean,
             resume: Boolean,
             withinMainBrainTask: Boolean = false,
-            onEvent: (`in`.shraddha.ai.operator.OperatorEvent) -> Unit
+            onEvent: (`in`.shraddha.ai.operator.OperatorEvent) -> Unit,
+            onRunnerReady: ((`in`.shraddha.ai.operator.learning.AdaptiveWorkflowRunner) -> Unit)? = null
         ): Boolean {
             val appContext = context.applicationContext
             if (withinMainBrainTask) {
                 return runCatching {
-                    `in`.shraddha.ai.operator.learning.AdaptiveWorkflowRunner(appContext, onEvent)
-                        .run(profile, workflowName, values, confirmed, resume)
+                    val runner = `in`.shraddha.ai.operator.learning.AdaptiveWorkflowRunner(appContext, onEvent)
+                    onRunnerReady?.invoke(runner)
+                    runner.run(profile, workflowName, values, confirmed, resume)
                 }.getOrDefault(false)
             }
             val scheduler = runCatching { MainBrainSchedulerRuntime.get(appContext) }.getOrElse { return false }
@@ -402,14 +409,20 @@ class MainBrain(
                     payload = payload
                 )))
             }.getOrElse { return false }
-            val claim = runCatching { scheduler.claimSpecific(taskId) }.getOrElse { return false }
+            val claim = runCatching { scheduler.claimSpecific(taskId) }.getOrElse { error ->
+                runCatching {
+                    scheduler.fail(taskId, "Learned workflow could not claim its scheduler slot: ${error.message ?: "unknown scheduler error"}".take(500))
+                }
+                return false
+            }
             if (claim == null) {
                 runCatching { scheduler.cancel(taskId) }
                 return false
             }
             return try {
-                val completed = `in`.shraddha.ai.operator.learning.AdaptiveWorkflowRunner(appContext, onEvent)
-                    .run(profile, workflowName, values, confirmed, resume)
+                val runner = `in`.shraddha.ai.operator.learning.AdaptiveWorkflowRunner(appContext, onEvent)
+                onRunnerReady?.invoke(runner)
+                val completed = runner.run(profile, workflowName, values, confirmed, resume)
                 if (completed) scheduler.complete(taskId)
                 else scheduler.fail(taskId, "Learned workflow paused or failed; resume only from its verified checkpoint.")
                 completed
@@ -647,6 +660,19 @@ class MainBrain(
                     )
                 }
                 actionSaved && commandSaved
+            },
+            // Real Android adapters: the bridge will fail closed if Accessibility cannot
+            // capture a fresh screen or resolve a unique launcher-visible package.
+            captureFreshSnapshot = {
+                `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.captureVisibleScreen()
+            },
+            resolveAppPackage = { label ->
+                `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.resolveLauncherAppPackage(label)
+            },
+            awaitForegroundPackage = { packageName, timeoutMillis ->
+                `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.awaitPackageForeground(
+                    packageName, timeoutMillis
+                )
             }
         )
         bridges[request.id] = bridge

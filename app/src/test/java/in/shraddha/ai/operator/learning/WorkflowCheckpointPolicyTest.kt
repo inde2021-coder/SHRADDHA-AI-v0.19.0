@@ -1,5 +1,6 @@
 package `in`.shraddha.ai.operator.learning
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -46,7 +47,56 @@ class WorkflowCheckpointPolicyTest {
         assertFalse(WorkflowCheckpointPolicy.isValid(checkpoint(beforeScreenFingerprint = "x".repeat(129))))
     }
 
+    @Test fun acceptsManualAuthenticationWaitCheckpoint() {
+        assertTrue(WorkflowCheckpointPolicy.isValid(checkpoint(state = "WAITING_AUTHENTICATION")))
+    }
+
     @Test fun rejectsInvalidTimestamp() {
         assertFalse(WorkflowCheckpointPolicy.isValid(checkpoint(updatedAt = 0L)))
+    }
+
+    @Test fun interruptedRecoveryRequiresAWholeVisiblePhrase() {
+        assertEquals(
+            InterruptedStepRecovery.Decision.VERIFIED_COMPLETE,
+            InterruptedStepRecovery.assess(
+                "Payment complete", listOf("Order status: Payment complete."),
+                "before-1", "after-2", true
+            )
+        )
+        assertEquals(
+            InterruptedStepRecovery.Decision.AMBIGUOUS,
+            InterruptedStepRecovery.assess(
+                "OK", listOf("TOKEN"), "before-1", "after-2", true
+            )
+        )
+    }
+
+    @Test fun interruptedRecoveryRejectsUnchangedOrUntrustedEvidence() {
+        assertEquals(
+            InterruptedStepRecovery.Decision.AMBIGUOUS,
+            InterruptedStepRecovery.assess(
+                "Saved", listOf("Saved"), "same", "same", true
+            )
+        )
+        assertEquals(
+            InterruptedStepRecovery.Decision.AMBIGUOUS,
+            InterruptedStepRecovery.assess(
+                "Saved", listOf("Saved"), "before", "after", false
+            )
+        )
+        assertEquals(
+            InterruptedStepRecovery.Decision.AMBIGUOUS,
+            InterruptedStepRecovery.assess(
+                "Saved", listOf("x".repeat(2_001)), "before", "after", true
+            )
+        )
+    }
+
+    @Test fun stopPausesOnlyAtVerifiedStepBoundaries() {
+        assertEquals(WorkflowStopPolicy.Decision.SAVE_PAUSED, WorkflowStopPolicy.decide("READY"))
+        assertEquals(WorkflowStopPolicy.Decision.WAIT_FOR_VERIFICATION, WorkflowStopPolicy.decide("EXECUTING"))
+        assertEquals(WorkflowStopPolicy.Decision.KEEP_EXISTING, WorkflowStopPolicy.decide("WAITING_CONFIRMATION"))
+        assertEquals(WorkflowStopPolicy.Decision.KEEP_EXISTING, WorkflowStopPolicy.decide("FAILED"))
+        assertEquals(WorkflowStopPolicy.Decision.NO_CHECKPOINT, WorkflowStopPolicy.decide(null))
     }
 }

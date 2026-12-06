@@ -28,9 +28,11 @@ class MessageReviewActivity : Activity() {
         val channel = intent.getStringExtra(EXTRA_CHANNEL).orEmpty()
         val recipient = intent.getStringExtra(EXTRA_RECIPIENT).orEmpty().trim()
         val body = intent.getStringExtra(EXTRA_BODY).orEmpty()
-        if (channel !in setOf("sms", "whatsapp") ||
-            !MessageApprovalPolicy.isValidE164(recipient) ||
-            body.isBlank() || body.length > 4000
+        val subject = intent.getStringExtra(EXTRA_SUBJECT).orEmpty()
+        if (channel !in setOf("sms", "whatsapp", "email") ||
+            !MessageApprovalPolicy.isValidRecipient(channel, recipient) ||
+            body.isBlank() || body.length > 4000 ||
+            (channel == "email" && (subject.length > 200 || subject.contains('\n') || subject.contains('\r')))
         ) {
             finishWithError("Message request invalid है। कोई संदेश नहीं भेजा गया।")
             return
@@ -46,7 +48,8 @@ class MessageReviewActivity : Activity() {
             textSize = 19f; setTextColor(Color.WHITE)
         })
         root.addView(TextView(this).apply {
-            text = "Channel: ${channel.uppercase()}\nRecipient: $recipient"
+            text = "Channel: ${channel.uppercase()}\nRecipient: $recipient" +
+                if (channel == "email") "\nSubject: $subject" else ""
             textSize = 15f; setTextColor(0xFF8DE4E5.toInt())
             setPadding(0, 24, 0, 12)
         })
@@ -67,9 +70,13 @@ class MessageReviewActivity : Activity() {
                 if (sending) return@setOnClickListener
                 AlertDialog.Builder(this@MessageReviewActivity)
                     .setTitle("संदेश भेजने की अंतिम पुष्टि")
-                    .setMessage("$recipient\n\n$body")
+                    .setMessage("$recipient" + (if (channel == "email") "\nSubject: $subject" else "") + "\n\n$body")
                     .setNegativeButton("रद्द करें", null)
-                    .setPositiveButton("भेजें") { _, _ ->
+                    .setPositiveButton(if (channel == "email") "Email app खोलें" else "भेजें") { _, _ ->
+                        if (channel == "email") {
+                            openNativeComposer(channel, recipient, body, subject)
+                            return@setPositiveButton
+                        }
                         val approval = runCatching {
                             MessageSendApproval.afterExplicitConfirmation(channel, recipient, body, requestId)
                         }.getOrElse { status.text = it.message ?: "Approval failed"; return@setPositiveButton }
@@ -153,8 +160,8 @@ class MessageReviewActivity : Activity() {
         setContentView(root)
     }
 
-    private fun openNativeComposer(channel: String, recipient: String, body: String) {
-        if (!MessageApprovalPolicy.isValidE164(recipient) || body.isBlank() || body.length > 4000) {
+    private fun openNativeComposer(channel: String, recipient: String, body: String, subject: String = "") {
+        if (!MessageApprovalPolicy.isValidRecipient(channel, recipient) || body.isBlank() || body.length > 4000) {
             status.text = "Fallback के लिए recipient/message मान्य नहीं है।"
             return
         }
@@ -167,14 +174,23 @@ class MessageReviewActivity : Activity() {
                 val url = "https://wa.me/$digits?text=" + Uri.encode(body)
                 Intent(Intent.ACTION_VIEW, Uri.parse(url))
             }
+            "email" -> Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + Uri.encode(recipient))).apply {
+                putExtra(Intent.EXTRA_EMAIL, arrayOf(recipient))
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_TEXT, body)
+            }
             else -> {
                 status.text = "इस channel का native fallback उपलब्ध नहीं है।"
                 return
             }
         }
         runCatching {
-            startActivity(Intent.createChooser(intent, if (channel == "sms") "SMS ऐप चुनें" else "WhatsApp में खोलें"))
-            status.text = "संदेश ऐप खुला है। भेजने से पहले recipient और पूरा message जाँचकर स्वयं Send दबाएँ।"
+            startActivity(Intent.createChooser(intent, when (channel) { "sms" -> "SMS ऐप चुनें"; "email" -> "Email ऐप चुनें"; else -> "WhatsApp में खोलें" }))
+            status.text = if (channel == "email") {
+                "Email app खुला है। To, subject और पूरा message जाँचकर स्वयं Send दबाएँ। SHRADDHA AI ने email अपने-आप नहीं भेजा।"
+            } else {
+                "संदेश ऐप खुला है। भेजने से पहले recipient और पूरा message जाँचकर स्वयं Send दबाएँ।"
+            }
         }.onFailure {
             status.text = "संदेश ऐप नहीं खुला: ${it.localizedMessage ?: "app unavailable"}"
         }
@@ -191,5 +207,6 @@ class MessageReviewActivity : Activity() {
         const val EXTRA_CHANNEL = "messageChannel"
         const val EXTRA_RECIPIENT = "messageRecipientE164"
         const val EXTRA_BODY = "messageExactBody"
+        const val EXTRA_SUBJECT = "messageEmailSubject"
     }
 }

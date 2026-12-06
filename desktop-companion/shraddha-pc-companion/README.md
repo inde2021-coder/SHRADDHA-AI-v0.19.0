@@ -29,6 +29,7 @@ py -m pip install -r requirements.txt
 | Offline voice commands | `py -m pip install -r requirements-voice.txt` |
 | QR pairing camera | `py -m pip install -r requirements-qr.txt` |
 | Local GGUF model inference (बड़ा optional runtime) | `py -m pip install -r requirements-offline.txt` |
+| General visible HTTPS browser workspace | `py -m pip install -r requirements-browser.txt` और `py -m playwright install chromium` |
 
 सभी PC features चाहिए हों तभी `requirements-all.txt` install करें। GGUF model weights इसमें शामिल नहीं हैं; वे PC पर अलग से चुने जाते हैं। Missing optional package होने पर संबंधित feature unavailable रहेगा; core pairing को crash नहीं करना चाहिए।
 
@@ -53,6 +54,18 @@ py shraddha_pc_companion.py --scan-pairing-qr --device-name "Office PC"
 py shraddha_pc_companion.py
 ```
 
+General browser workspace खोलने के लिए (relay pairing की जरूरत नहीं):
+
+```powershell
+py -m pip install -r requirements-browser.txt
+py -m playwright install chromium
+py shraddha_pc_companion.py --browser-workspace
+# Optional initial public HTTPS page:
+py shraddha_pc_companion.py --browser-workspace --browser-start-url https://github.com
+```
+
+यह visible Playwright browser exact visible links/fields के साथ काम करता है। Dropdown/checkbox/radio, local user-selected upload, no-overwrite verified download और masked local password/declared OTP entry उपलब्ध हैं। Password/OTP AI को नहीं भेजे जाते; app Submit नहीं दबाता, लेकिन कुछ websites field change पर खुद submit कर सकती हैं। Downloads 100 MB तक सीमित हैं, executable/installable file extensions block होते हैं और SHA-256 read-back verification होता है। Uploads 20 MB तक सीमित हैं और user confirmation के बाद site को भेजे जाते हैं।
+
 Pairing हटाने के लिए:
 
 ```powershell
@@ -71,10 +84,11 @@ A claimed ID remains non-replayable after a companion restart, including when th
 ## Consent & limits
 - PC user के स्पष्ट Yes के बिना remote-control permission enable नहीं होगी।
 - हर remote-control session के लिए PC पर अलग approval dialog आएगा; approval अधिकतम 5 मिनट का है।
-- Tap, swipe, scroll, Back और Desktop actions supported हैं।
+- Tap, swipe, scroll, Back, Desktop, allowlisted app launch, UI Automation text click और optional OCR text click supported हैं।
 - Text paste default में disabled है; enabled होने पर हर paste की पुष्टि जरूरी है।
+- Approved-root file/folder listing, reading, searching, writing, folder create/open and file rename/move/copy/delete are supported only after `--file-root` is set; every operation asks the Windows user for local confirmation.
 - Password, login, banking, OTP, PIN और payment जैसे window titles में text paste block किया जाता है। यह heuristic है, perfect detector नहीं।
-- App launching, arbitrary shell commands, file access, remote webcam and PC screen streaming इस first bridge में enabled नहीं हैं।
+- App launching केवल allowlisted apps तक सीमित है; arbitrary shell/PowerShell commands कभी execute नहीं होते। Approved-root file/folder actions enabled हैं। PC screen streaming optional है और हर session पर local confirmation माँगती है; remote webcam control इस bridge में enabled नहीं है।
 - Windows UAC secure desktop, lock screen, protected apps और elevated windows को control करने का दावा नहीं है।
 - Companion बंद करने के लिए Ctrl+C करें; Android से device unpair करने पर access revoke करें।
 
@@ -85,11 +99,11 @@ PC पर control permission को ON रखना तभी चुनें �
 Install the additional `mss` and `Pillow` dependencies (included in requirements), then run with `--share-screen`. The PC user must confirm sharing locally every session. Frames are JPEG-compressed and relayed only to paired devices in the same Shraddha session; use `--screen-target DEVICE_ID` to target one paired device instead of broadcasting. The stream captures only the active application window and pauses when its title matches password, sign-in, bank, OTP, PIN, payment or credential patterns. If the active window or its geometry cannot be identified, capture fails closed. Title matching is still a best-effort guard: sensitive content shown inside an ordinary-titled window may not be detected; close sensitive windows before enabling sharing. Stop the companion to revoke the stream.
 
 
-## Active-window OCR and safe file previews
+## Active-window OCR and approved-root file/folder operations
 
-Optional Windows OCR is enabled only when the companion is started with `--allow-ocr`. Install the Tesseract OCR engine separately and install Python dependencies from `requirements-vision.txt` (or `requirements-all.txt`); Hindi OCR additionally requires the Tesseract Hindi language data (`hin`). At runtime the companion checks the installed Tesseract language packs: it uses both English and Hindi when available, gracefully falls back to whichever of those packs is installed, and returns an explicit partial-language status instead of failing the entire OCR request. If neither pack is installed, it reports the exact language-data requirement. Every OCR request requires confirmation in the Windows console and refuses unknown or sensitive active windows. OCR reads only the active window capture, not the whole desktop.
+Optional Windows OCR and OCR text clicks are enabled only when the companion is started with `--allow-ocr`. Install the Tesseract OCR engine separately and install Python dependencies from `requirements-vision.txt` (or `requirements-all.txt`); Hindi OCR additionally requires the Tesseract Hindi language data (`hin`). At runtime the companion checks installed language packs, uses English and Hindi when available, falls back to whichever is installed, and reports partial language support. Every OCR read/click requires a local Windows confirmation and refuses unknown or sensitive active windows. OCR uses only the active window, never the whole desktop. OCR clicks require one exact, unique text line with sufficient confidence; missing or duplicate matches fail closed.
 
-Safe file browsing is disabled unless you explicitly set `--file-root "C:\\Users\\YourName\\Documents"`. File listing and text preview are limited to that root, reject path traversal and symlinks, cap listings at 100 entries, allow only selected text/code extensions, cap previews at 256 KB, and ask for local confirmation on every request. The companion does not execute, delete, move, or overwrite files.
+Approved-root file/folder access is disabled unless you explicitly set `--file-root "C:\\Users\\YourName\\Documents"`. All file operations remain inside that root and reject traversal, drive-relative paths, control characters and symlinks. Listings are bounded; text previews/search and text-file writes are limited to selected extensions and 256 KB. The PC user confirms every list/read/search/write/create/open/rename/move/copy/delete request. File copy is regular-file-only, never overwrites, and does not recursively copy folders. Delete removes regular files or empty folders only. Text overwrite requires an explicit overwrite flag and creates a timestamped backup before replacement. No file is executed and no arbitrary shell command is accepted.
 
 Example:
 
@@ -97,7 +111,7 @@ Example:
 python shraddha_pc_companion.py --allow-ocr --file-root "$HOME\\Documents"
 ```
 
-Remote OCR and file-preview results are relayed only to the paired requester while its temporary PC-control grant remains active.
+Remote OCR output and file-operation results are relayed only to the paired requester while its temporary PC-control grant remains active.
 
 
 ## Local offline AI inference (GGUF)
@@ -125,9 +139,10 @@ The companion binds no inference HTTP port and exposes no unauthenticated local 
 
 - Active-window OCR requires `--allow-ocr` and a separate local PC confirmation for each request.
 - OCR output is redacted before it is returned to the paired device: credential-labelled lines, nearby value lines, and long numeric identifiers are hidden. This is a defensive filter, not a guarantee that every secret can be detected; avoid OCR on sensitive screens.
-- Optional file browsing uses only the folder explicitly selected with `--file-root`. Listing, reading, and text search each require local PC confirmation.
+- Optional file/folder management uses only the folder explicitly selected with `--file-root`. Listing, reading, text search, writing, folder create/open and file mutations each require local PC confirmation.
 - File search is restricted to text/code formats, skips hidden files and symlinks, and enforces depth, file-count, file-size, result-count, and total-read limits.
-- The local GGUF Code Assistant can optionally read one selected approved text/code file as context after a separate PC confirmation; it returns a proposal only and never writes the file itself.\n- Android can request a bounded text/code file create or update inside that root. The PC owner must confirm each write locally; updates require an explicit overwrite flag and create a timestamped backup under the hidden `.shraddha-backups` folder before atomic replacement. Only selected text/code extensions and files up to 256 KB are supported. No file execution, delete, move, or arbitrary shell command is provided.
+- The local GGUF Code Assistant can optionally read one selected approved text/code file as context after a separate PC confirmation; it returns a proposal only and never writes the file itself.
+- Android can request bounded text/code file create/update and approved-root file/folder mutations. The PC owner confirms each action locally; updates require an explicit overwrite flag and create a timestamped backup under the hidden `.shraddha-backups` folder before atomic replacement. Text reads/writes are limited to selected text/code extensions and files up to 256 KB. Copy is regular-file-only, delete is limited to regular files or empty folders, and no file execution or arbitrary shell command is provided.
 
 
 ## Bidirectional Android control and screen viewing

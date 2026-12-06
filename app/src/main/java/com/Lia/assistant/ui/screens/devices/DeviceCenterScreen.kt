@@ -416,7 +416,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     value = commandText,
                     onValueChange = { commandText = it.take(8500) },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = "जैसे: Open Notepad, akkps map inspect, akkps awd add Drying events button Add row"
+                    placeholder = "जैसे: Open Notepad; double click at 50,40; drag text File A to Folder B; select dropdown Country to India; swipe up; read screen"
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     NovaButton(
@@ -430,6 +430,19 @@ fun DeviceCenterScreen(navController: NavController) {
                         text = if (busy) "Workflow चल रहा है…" else "Send command",
                         onClick = {
                             PcCommandInterpreter.parsePlan(commandText).onSuccess { actions ->
+                                val supportedPcActions = setOf(
+                                    "tap", "double_click", "right_click", "swipe", "scroll", "key_press", "back", "home", "type",
+                                    "click_text", "ocr", "ocr_click", "ocr_double_click", "ocr_right_click", "ocr_drag", "file_list", "file_read", "file_search",
+                                    "file_write", "file_open", "folder_create", "folder_open", "file_manage",
+                                    "offline_chat", "code_assistant", "open_app", "media_control",
+                                    "system_control", "screenshot", "hardware_status", "clipboard_transform", "web_search", "browser_open", "browser_fill", "browser_choice"
+                                )
+                                val unsupported = actions.map { it.optString("kind") }
+                                    .filterNot { it in supportedPcActions }.distinct()
+                                if (unsupported.isNotEmpty()) {
+                                    status = "इस PC companion build में ये action अभी उपलब्ध नहीं हैं: ${unsupported.joinToString()}। कोई command नहीं भेजी गई।"
+                                    return@onSuccess
+                                }
                                 if (!CommandExecutionJournalStartup.isReady()) {
                                     status = "Secure command journal अभी तैयार नहीं है। कोई PC action नहीं भेजा गया।"
                                     return@onSuccess

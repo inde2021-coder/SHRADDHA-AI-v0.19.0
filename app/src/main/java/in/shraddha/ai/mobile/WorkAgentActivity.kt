@@ -153,6 +153,8 @@ class WorkAgentActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(0, dp(44), 1f))
         backgroundActions.addView(button("Stop Background Task") { stopBackgroundTask() },
             LinearLayout.LayoutParams(0, dp(44), 1f))
+        backgroundActions.addView(button("Task Status") { showBackgroundTaskStatus() },
+            LinearLayout.LayoutParams(0, dp(44), 1f))
         chatPanel.addView(backgroundActions)
         addMessage("assistant", "नमस्ते! मैं आपके साथ वेबसाइट और फोन ऐप पर काम करने के लिए तैयार हूँ। पहले बताइए क्या करना है।")
     }
@@ -621,6 +623,57 @@ class WorkAgentActivity : AppCompatActivity() {
         if (backgroundWorkId == id) backgroundWorkId = backgroundWorkIds.lastOrNull()
         persistTrackedBackgroundTasks()
         return true
+    }
+
+    /** Shows recent durable task states without exposing stored payloads or credentials. */
+    private fun showBackgroundTaskStatus() {
+        val scheduler = runCatching {
+            `in`.shraddha.ai.future.MainBrainSchedulerRuntime.get(applicationContext)
+        }.getOrElse { error ->
+            addMessage("assistant", "Task status नहीं पढ़ा जा सका: ${error.message ?: "scheduler unavailable"}")
+            return
+        }
+        val items = scheduler.snapshot().takeLast(20).asReversed()
+        if (items.isEmpty()) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Background Task Status")
+                .setMessage("अभी कोई saved task नहीं है।")
+                .setPositiveButton("ठीक है", null)
+                .show()
+            return
+        }
+        val labels = items.map { item ->
+            val state = item.state.name.replace('_', ' ')
+            "${state} • ${item.task.title.take(70)} • Attempts ${item.executionAttempts}"
+        }.toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Recent Tasks • ${items.size}")
+            .setItems(labels) { _, index ->
+                val item = items[index]
+                val failure = item.error?.takeIf { it.isNotBlank() }
+                    ?.let { "\nकारण: ${it.take(220)}" }.orEmpty()
+                val details = "काम: ${item.task.title.take(160)}\nस्थिति: ${item.state}\nAttempts: ${item.executionAttempts}\nID: ${item.task.id}$failure"
+                val builder = android.app.AlertDialog.Builder(this)
+                    .setTitle("Task Details")
+                    .setMessage(details)
+                    .setPositiveButton("बंद करें", null)
+                val workId = `in`.shraddha.ai.future.BackgroundTaskQueue
+                    .workIdFromSchedulerTaskId(item.task.id)
+                if (workId != null && item.state in setOf(
+                        `in`.shraddha.ai.future.SharedTaskScheduler.State.PENDING,
+                        `in`.shraddha.ai.future.SharedTaskScheduler.State.RUNNING
+                    )) {
+                    builder.setNegativeButton("यह Task रोकें") { _, _ ->
+                        `in`.shraddha.ai.future.BackgroundTaskQueue.cancel(this, workId)
+                        status.text = "Task cancellation requested • ${item.task.id}"
+                        addMessage("assistant", "चुने हुए background task को रोकने का अनुरोध भेजा गया: ${item.task.title.take(100)}")
+                    }
+                }
+                builder.show()
+            }
+            .setNegativeButton("Refresh") { _, _ -> showBackgroundTaskStatus() }
+            .setPositiveButton("बंद करें", null)
+            .show()
     }
 
     private fun stopBackgroundTask() {

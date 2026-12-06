@@ -29,6 +29,13 @@ class OperatorSafetyPolicyTest {
         }
     }
 
+    @Test fun requiresExplicitConfirmationForLongPressContextActions() {
+        assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
+            OperatorSafetyPolicy.assess("LONG_CLICK", "More options", "").risk)
+        assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
+            OperatorSafetyPolicy.assess("long press", "फ़ाइल", "").risk)
+    }
+
     @Test fun blocksSecuritySettingChanges() {
         assertEquals(OperatorSafetyPolicy.Risk.BLOCK,
             OperatorSafetyPolicy.assess("open", "Accessibility settings", "").risk)

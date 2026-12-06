@@ -40,11 +40,61 @@ class UniversalVisibleTaskPlannerTest {
         val json = """{"steps":[{"action":"CLICK_TEXT","target":"Delete"}]}"""
         assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(json, "delete this item", withDelete).error)
     }
+    @Test fun acceptsExplicitLongPressOnOneVisibleLongClickableTarget() {
+        val screen = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "more", "More options", "", "Button", Rect(0,100,100,140),
+            true, false, false, false, longClickable = true
+        ))
+        val plan = """{"steps":[{"action":"LONG_CLICK","target":"More options","expectedVisibleText":"Context menu"}]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "long press on More options", screen
+        )
+        assertNull(result.error)
+        assertEquals(OperatorActionType.LONG_CLICK, result.steps.single().action)
+    }
+
+    @Test fun acceptsAllFourExplicitSwipeDirections() {
+        val examples = listOf(
+            Triple("SWIPE_UP", "swipe up", "Top section"),
+            Triple("SWIPE_DOWN", "swipe down", "Bottom section"),
+            Triple("SWIPE_LEFT", "swipe left", "Next page"),
+            Triple("SWIPE_RIGHT", "swipe right", "Previous page")
+        )
+        examples.forEach { (action, command, expected) ->
+            val plan = """{"steps":[{"action":"$action","expectedVisibleText":"$expected"}]}"""
+            val result = UniversalVisibleTaskPlanner.parseAndValidate(plan, command, snapshot)
+            assertNull("$action: ${result.error}", result.error)
+            assertEquals(1, result.steps.size)
+        }
+    }
+
     @Test fun rejectsOversizedPlansAndUnsupportedActions() {
         assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate("x".repeat(20001), "do this", snapshot).error)
         val bad = """{"steps":[{"action":"DELETE","target":"file"}]}"""
         assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(bad, "delete file", snapshot).error)
     }
+    @Test fun acceptsThirtyTwoSequentialUniversalOperatorStepsAndRejectsThirtyThree() {
+        val scrollableSnapshot = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "feed", "Feed", "", "RecyclerView", Rect(0,100,300,500),
+            false, false, true, false
+        ))
+        fun plan(count: Int): String {
+            val steps = (1..count).joinToString(",") { index ->
+                """{"action":"SCROLL_FORWARD","expectedVisibleText":"page-marker-$index"}"""
+            }
+            return """{"steps":[$steps]}"""
+        }
+        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan(32), "scroll down", scrollableSnapshot
+        )
+        assertNull(accepted.error)
+        assertEquals(32, accepted.steps.size)
+        val rejected = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan(33), "scroll down", scrollableSnapshot
+        )
+        assertNotNull(rejected.error)
+    }
+
     @Test fun permitsExplicitSingleRecipientSendOnlyWithExactTypedMessage() {
         // The composer and Send control appear only after the recipient is selected.
         val messagingScreen = snapshot.copy(packageName = "com.whatsapp", elements = snapshot.elements + ScreenElement(
@@ -462,6 +512,41 @@ class UniversalVisibleTaskPlannerTest {
         assertNotNull(
             UniversalVisibleTaskPlanner.parseAndValidate(plan, "scroll down", ambiguous).error
         )
+    }
+
+    @Test fun multiAppTransitionsRequireExplicitPhraseAndUniqueNamedTargets() {
+        val accepted = """{"steps":[
+            {"action":"OPEN_APP","target":"Calendar"},
+            {"action":"OPEN_APP","target":"Maps"}
+        ]}"""
+        assertNull(UniversalVisibleTaskPlanner.parseAndValidate(
+            accepted, "open Calendar then open Maps", snapshot
+        ).error)
+
+        val missingTransition = UniversalVisibleTaskPlanner.parseAndValidate(
+            accepted, "open Calendar and Maps", snapshot
+        )
+        assertNotNull(missingTransition.error)
+
+        val duplicate = """{"steps":[
+            {"action":"OPEN_APP","target":"Calendar"},
+            {"action":"OPEN_APP","target":"Calendar"}
+        ]}"""
+        assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(
+            duplicate, "open Calendar then open Calendar", snapshot
+        ).error)
+    }
+
+    @Test fun multiAppTransitionCountIsBoundedBeforeDispatch() {
+        val tooMany = """{"steps":[
+            {"action":"OPEN_APP","target":"Calendar"},
+            {"action":"OPEN_APP","target":"Maps"},
+            {"action":"OPEN_APP","target":"Chrome"},
+            {"action":"OPEN_APP","target":"Files"}
+        ]}"""
+        assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(
+            tooMany, "open Calendar then open Maps then open Chrome then open Files", snapshot
+        ).error)
     }
 
 }

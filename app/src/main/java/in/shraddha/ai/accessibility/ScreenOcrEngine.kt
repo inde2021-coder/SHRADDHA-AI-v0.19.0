@@ -8,6 +8,21 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
+/** Pure bounds shared by OCR processing and its regression tests. */
+internal object ScreenOcrPolicy {
+    const val MAX_BITMAP_PIXELS = 12_000_000L
+    const val MAX_LINES = 100
+    const val MAX_LINE_CHARS = 120
+
+    fun acceptsBitmap(width: Int, height: Int, recycled: Boolean): Boolean =
+        !recycled && width > 0 && height > 0 && width.toLong() * height.toLong() <= MAX_BITMAP_PIXELS
+
+    fun canAppendLine(currentCount: Int): Boolean = currentCount in 0 until MAX_LINES
+
+    fun visibleText(value: String, sensitiveDigits: Boolean): String =
+        if (sensitiveDigits) "संवेदनशील अंक छिपाए गए" else value.take(MAX_LINE_CHARS)
+}
+
 /** On-device OCR only. Text is redacted in memory and never uploaded or persisted. */
 object ScreenOcrEngine {
     data class OcrLine(
@@ -18,50 +33,69 @@ object ScreenOcrEngine {
     )
 
     fun recognize(bitmap: Bitmap, done: (Result<List<OcrLine>>) -> Unit) {
-        val image = InputImage.fromBitmap(bitmap, 0)
-        val latin = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        val devanagari = TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
-        val latinTask = latin.process(image)
-        val devanagariTask = devanagari.process(image)
-        Tasks.whenAllComplete(latinTask, devanagariTask).addOnSuccessListener { tasks ->
-            try {
-                val lines = tasks.flatMap { task -> if (task.isSuccessful) (task.result as? Text)?.textBlocks.orEmpty() else emptyList() }
-                    .flatMap { it.lines }
-                    .sortedWith(compareBy({ it.boundingBox?.top ?: Int.MAX_VALUE }, { it.boundingBox?.left ?: Int.MAX_VALUE }))
-                    .distinctBy { it.text.trim().lowercase() }
-                val safe = mutableListOf<OcrLine>()
-                var hideFollowing = 0
-                for (line in lines) {
-                    val value = line.text.trim()
-                    if (value.isBlank()) continue
-                    if (SensitiveFieldDetector.isSensitive(false, listOf(value))) {
-                        hideFollowing = 2
-                        continue
+        if (!ScreenOcrPolicy.acceptsBitmap(bitmap.width, bitmap.height, bitmap.isRecycled)) {
+            done(Result.failure(IllegalArgumentException("OCR image invalid or too large; maximum is 12 megapixels.")))
+            return
+        }
+
+        var latin: com.google.mlkit.vision.text.TextRecognizer? = null
+        var devanagari: com.google.mlkit.vision.text.TextRecognizer? = null
+        fun closeRecognizers() {
+            runCatching { latin?.close() }
+            runCatching { devanagari?.close() }
+            latin = null
+            devanagari = null
+        }
+
+        try {
+            val image = InputImage.fromBitmap(bitmap, 0)
+            latin = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            devanagari = TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
+            val latinTask = requireNotNull(latin).process(image)
+            val devanagariTask = requireNotNull(devanagari).process(image)
+            Tasks.whenAllComplete(latinTask, devanagariTask).addOnSuccessListener { tasks ->
+                val result = runCatching {
+                    val lines = tasks.flatMap { task ->
+                        if (task.isSuccessful) (task.result as? Text)?.textBlocks.orEmpty() else emptyList()
+                    }.flatMap { it.lines }
+                        .sortedWith(compareBy({ it.boundingBox?.top ?: Int.MAX_VALUE }, { it.boundingBox?.left ?: Int.MAX_VALUE }))
+                        .distinctBy { it.text.trim().lowercase(java.util.Locale.ROOT) }
+                    val safe = mutableListOf<OcrLine>()
+                    var hideFollowing = 0
+                    for (line in lines) {
+                        if (!ScreenOcrPolicy.canAppendLine(safe.size)) break
+                        val value = line.text.trim()
+                        if (value.isBlank()) continue
+                        if (SensitiveFieldDetector.isSensitive(false, listOf(value))) {
+                            hideFollowing = 2
+                            continue
+                        }
+                        if (hideFollowing > 0) {
+                            hideFollowing--
+                            continue
+                        }
+                        val bounds = line.boundingBox ?: continue
+                        val digitsSensitive = SensitiveFieldDetector.containsPrivateIdentifier(value)
+                        safe += OcrLine(
+                            text = ScreenOcrPolicy.visibleText(value, digitsSensitive),
+                            centerX = (bounds.exactCenterX() / bitmap.width).coerceIn(0f, 1f),
+                            centerY = (bounds.exactCenterY() / bitmap.height).coerceIn(0f, 1f),
+                            sensitive = digitsSensitive
+                        )
                     }
-                    if (hideFollowing > 0) {
-                        hideFollowing--
-                        continue
+                    if (safe.none { !it.sensitive }) {
+                        throw IllegalStateException("No readable non-sensitive screen text was found")
                     }
-                    val bounds = line.boundingBox ?: continue
-                    val digitsSensitive = SensitiveFieldDetector.containsPrivateIdentifier(value)
-                    safe += OcrLine(
-                        text = if (digitsSensitive) "संवेदनशील अंक छिपाए गए" else value.take(120),
-                        centerX = ((bounds.exactCenterX() / bitmap.width).coerceIn(0f, 1f)),
-                        centerY = ((bounds.exactCenterY() / bitmap.height).coerceIn(0f, 1f)),
-                        sensitive = digitsSensitive
-                    )
+                    safe.toList()
                 }
-                if (safe.none { !it.sensitive }) done(Result.failure(IllegalStateException("No readable non-sensitive screen text was found")))
-                else done(Result.success(safe.take(100)))
-            } catch (error: Exception) {
+                closeRecognizers()
+                done(result)
+            }.addOnFailureListener { error ->
+                closeRecognizers()
                 done(Result.failure(error))
-            } finally {
-                latin.close()
-                devanagari.close()
             }
-        }.addOnFailureListener { error ->
-            latin.close()
-            devanagari.close()
+        } catch (error: Exception) {
+            closeRecognizers()
             done(Result.failure(error))
         }
     }

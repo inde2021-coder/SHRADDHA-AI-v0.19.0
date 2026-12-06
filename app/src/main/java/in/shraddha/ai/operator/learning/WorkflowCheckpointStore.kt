@@ -24,7 +24,12 @@ class WorkflowCheckpointStore(context: Context) {
 
     fun fingerprint(steps: List<LearnedStep>): String {
         val canonical = steps.joinToString("|") {
-            listOf(it.id, it.action, it.targetRole, it.targetLabel, it.inputTemplate, it.expectedText, it.destructive).joinToString("¦")
+            val fields = listOf(it.id, it.action, it.targetRole, it.targetLabel, it.inputTemplate, it.expectedText, it.destructive)
+            // Legacy workflows default to DOWN. Keep their historical fingerprint
+            // unchanged so an existing verified checkpoint remains resumable.
+            val withScroll = if (it.scrollDirection.equals("DOWN", true)) fields else fields + it.scrollDirection.uppercase()
+            val canonicalFields = if (it.action.equals("SWIPE", true)) withScroll + it.swipeDirection.uppercase() else withScroll
+            canonicalFields.joinToString("¦")
         }
         return MessageDigest.getInstance("SHA-256")
             .digest(canonical.toByteArray(Charsets.UTF_8))
@@ -169,17 +174,37 @@ internal object InterruptedStepRecovery {
         val expected = expectedText.trim()
         if (expected.isBlank() || beforeScreenFingerprint.isBlank() ||
             beforeScreenFingerprint == currentScreenFingerprint || !expectedTextAbsentBefore) return Decision.AMBIGUOUS
-        val matched = visibleText.any { visible ->
-            visible.contains(expected, ignoreCase = true)
-        }
+        // Normalize whitespace and require phrase boundaries. A short expected label such
+        // as "OK" must not be accepted merely because it appears inside "TOKEN".
+        val normalizedExpected = expected.replace(Regex("\\s+"), " ")
+        val phrasePattern = Regex(
+            "(?<![\\p{L}\\p{N}])" + Regex.escape(normalizedExpected) + "(?![\\p{L}\\p{N}])",
+            RegexOption.IGNORE_CASE
+        )
+        val matched = visibleText.asSequence()
+            .filter { it.isNotBlank() && it.length <= 2_000 }
+            .map { it.replace(Regex("\\s+"), " ").trim() }
+            .any { visible -> phrasePattern.containsMatchIn(visible) }
         return if (matched) Decision.VERIFIED_COMPLETE else Decision.AMBIGUOUS
     }
 }
 
 
+/** Deterministic stop handling; an in-flight side effect must be verified before pausing. */
+internal object WorkflowStopPolicy {
+    enum class Decision { SAVE_PAUSED, WAIT_FOR_VERIFICATION, KEEP_EXISTING, NO_CHECKPOINT }
+
+    fun decide(state: String?): Decision = when (state) {
+        "READY" -> Decision.SAVE_PAUSED
+        "EXECUTING" -> Decision.WAIT_FOR_VERIFICATION
+        null -> Decision.NO_CHECKPOINT
+        else -> Decision.KEEP_EXISTING
+    }
+}
+
 /** Shared validation for encrypted checkpoint reads and writes. */
 internal object WorkflowCheckpointPolicy {
-    private val allowedStates = setOf("READY", "PAUSED", "WAITING_CONFIRMATION", "EXECUTING", "FAILED")
+    private val allowedStates = setOf("READY", "PAUSED", "WAITING_CONFIRMATION", "WAITING_AUTHENTICATION", "EXECUTING", "FAILED")
 
     fun isValid(checkpoint: WorkflowCheckpoint): Boolean {
         return checkpoint.packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) &&

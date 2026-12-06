@@ -58,6 +58,9 @@ object OperatorSafetyPolicy {
         // controls, generic "send" requests and every other side effect remain gated.
         val normalizedTarget = normalize(target).trim()
         val normalizedAction = normalize(action).trim()
+        if (normalizedAction in setOf("long_click", "long press", "long_press")) {
+            return Decision(Risk.CONFIRM, "Long press context menu खोल सकता है या item action बदल सकता है; पहले स्पष्ट पुष्टि आवश्यक है।")
+        }
         val exactSendControl = normalizedTarget in setOf("send", "send message", "भेजें", "भेजो", "सेंड")
         val normalizedRecipient = normalize(requiredContextText).trim()
         val broadcastOrGroupContext = Regex(

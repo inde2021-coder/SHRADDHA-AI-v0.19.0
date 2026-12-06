@@ -22,28 +22,80 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
     @Volatile private var activePackage: String? = null
     @Volatile private var activeWorkflow: String? = null
     @Volatile private var activeIndex: Int = 0
+    @Volatile private var completing: Boolean = false
 
     fun stop() {
         stopped = true
         val pkg = activePackage
         val workflow = activeWorkflow
-        if (pkg != null && workflow != null) {
-            val existing = checkpoints.get(pkg, workflow)
-            if (existing != null && existing.state == "READY") {
-                checkpoints.save(existing.copy(state = "PAUSED"))
+        if (pkg == null || workflow == null) {
+            val event = when {
+                completing -> OperatorEvent(
+                    OperatorTaskState.OBSERVING,
+                    "सभी चरण verify हो चुके हैं; workflow completion सुरक्षित रूप से finalize हो रहा है।"
+                )
+                running.get() -> OperatorEvent(
+                    OperatorTaskState.OBSERVING,
+                    "Stop अनुरोध मिल गया। Workflow अभी तैयारी में है; कोई UI action शुरू नहीं होगा और पहला PAUSED checkpoint सुरक्षित किया जाएगा।"
+                )
+                else -> OperatorEvent(OperatorTaskState.CANCELLED, "ऑपरेटर रोक दिया गया।")
             }
+            emit(event)
+            return
         }
-        emit(OperatorEvent(OperatorTaskState.CANCELLED, "ऑपरेटर रोक दिया गया।"))
+        val saved = checkpoints.getResult(pkg, workflow).getOrElse {
+            emit(OperatorEvent(OperatorTaskState.FAILED,
+                "Stop अनुरोध मिल गया, लेकिन encrypted checkpoint पढ़ा नहीं जा सका। कोई नया action शुरू नहीं होगा; saved data सुरक्षित रखा गया है।"))
+            return
+        } ?: run {
+            if (running.get()) {
+                // A missing checkpoint is expected both before the first checkpoint and
+                // during final cleanup after every step was verified. Distinguish those
+                // phases so Stop never reports a false failure at either safe boundary.
+                val message = if (completing) {
+                    "सभी चरण verify हो चुके हैं; workflow का completion record सुरक्षित किया जा रहा है।"
+                } else {
+                    "Stop अनुरोध मिल गया। पहला सुरक्षित checkpoint अभी बन रहा है; कोई UI action शुरू नहीं होगा और runner PAUSED checkpoint save करेगा।"
+                }
+                emit(OperatorEvent(OperatorTaskState.OBSERVING, message))
+            } else {
+                emit(OperatorEvent(OperatorTaskState.FAILED,
+                    "Stop अनुरोध मिल गया, लेकिन resumable checkpoint उपलब्ध नहीं है। कोई नया action शुरू नहीं होगा।"))
+            }
+            return
+        }
+        when (WorkflowStopPolicy.decide(saved.state)) {
+            WorkflowStopPolicy.Decision.SAVE_PAUSED -> {
+                if (!checkpoints.save(saved.copy(state = "PAUSED"))) {
+                    emit(OperatorEvent(OperatorTaskState.FAILED,
+                        "काम रोकने का checkpoint सुरक्षित नहीं हो सका। कोई अगला action शुरू नहीं होगा।"))
+                    return
+                }
+                emit(OperatorEvent(OperatorTaskState.CANCELLED,
+                    "काम सुरक्षित step boundary पर pause कर दिया गया है।"))
+            }
+            WorkflowStopPolicy.Decision.WAIT_FOR_VERIFICATION -> emit(OperatorEvent(OperatorTaskState.OBSERVING,
+                "वर्तमान UI action बीच में नहीं काटा जाएगा। उसका परिणाम verify करके ही task सुरक्षित pause होगा; कोई अगला action शुरू नहीं होगा।"))
+            WorkflowStopPolicy.Decision.KEEP_EXISTING -> emit(OperatorEvent(OperatorTaskState.CANCELLED,
+                "काम रोक दिया गया। मौजूदा checkpoint state '" + saved.state + "' बदली नहीं गई है।"))
+            WorkflowStopPolicy.Decision.NO_CHECKPOINT -> emit(OperatorEvent(OperatorTaskState.FAILED,
+                "Stop के समय सुरक्षित checkpoint उपलब्ध नहीं था।"))
+        }
     }
 
-    fun resumableCheckpoint(profile: AppTrainingProfile, workflowName: String): WorkflowCheckpoint? {
-        val steps = profile.workflows[workflowName] ?: return null
-        val saved = checkpoints.getResult(profile.packageName, workflowName).getOrNull() ?: return null
+    fun resumableCheckpoint(profile: AppTrainingProfile, workflowName: String): WorkflowCheckpoint? =
+        resumableCheckpointResult(profile, workflowName).getOrNull()
+
+    /** Preserves the distinction between no checkpoint and unreadable/corrupt encrypted state. */
+    fun resumableCheckpointResult(profile: AppTrainingProfile, workflowName: String): Result<WorkflowCheckpoint?> = runCatching {
+        val steps = profile.workflows[workflowName] ?: return@runCatching null
+        val saved = checkpoints.getResult(profile.packageName, workflowName).getOrThrow()
+            ?: return@runCatching null
         if (saved.workflowHash != checkpoints.fingerprint(steps) ||
             saved.totalSteps != steps.size ||
             saved.nextStep !in 0..steps.size ||
-            saved.state !in setOf("READY", "PAUSED", "WAITING_CONFIRMATION")) return null
-        return saved
+            saved.state !in setOf("READY", "PAUSED", "WAITING_CONFIRMATION", "WAITING_AUTHENTICATION")) return@runCatching null
+        saved
     }
 
     fun clearCheckpoint(profile: AppTrainingProfile, workflowName: String): Boolean =
@@ -60,8 +112,10 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
         if (!running.compareAndSet(false, true)) {
             return fail("यह Workflow पहले से चल रहा है। Duplicate execution रोक दी गई है।")
         }
+        completing = false
         try {
-        stopped = false
+        // A stop may arrive immediately after MainBrain publishes this runner to the UI.
+        // Do not reset the stop flag here: doing so could lose that early user request.
         val steps = profile.workflows[workflowName] ?: return fail("इस ऐप प्रोफ़ाइल में '$workflowName' वर्कफ़्लो नहीं मिला।")
         if (steps.isEmpty() || steps.size > 100) return fail("वर्कफ़्लो खाली है या निर्धारित सीमा से बड़ा है।")
         val preflight = WorkflowPlanValidator.validate(profile.packageName, workflowName, steps, values)
@@ -133,7 +187,9 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
             return fail("Old workflow checkpoint could not be cleared safely. No workflow action was started.")
         }
         if (startIndex >= steps.size) {
-            checkpoints.clear(profile.packageName, workflowName)
+            if (!checkpoints.clear(profile.packageName, workflowName)) {
+                return fail("सभी चरण पहले ही सत्यापित हैं, लेकिन completion checkpoint साफ़ नहीं हुआ। कोई action दोबारा execute नहीं होगा; सुरक्षित cleanup के लिए फिर प्रयास करें।")
+            }
             emit(OperatorEvent(OperatorTaskState.COMPLETED, "इस वर्कफ़्लो के सभी चरण पहले ही सत्यापित हो चुके हैं।"))
             return true
         }
@@ -143,8 +199,56 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
         for ((index, step) in steps.withIndex()) {
             if (index < startIndex) continue
             activeIndex = index
-            if (stopped) return false
-            val resolvedInput = values[step.inputTemplate] ?: step.inputTemplate
+            if (stopped) {
+                // Stop can arrive immediately after MainBrain publishes this runner,
+                // before run() has populated activePackage/activeWorkflow. Persist the
+                // first safe boundary here so that early Stop remains resumable.
+                val paused = checkpoints.save(WorkflowCheckpoint(
+                    profile.packageName, workflowName, stepsHash, index, steps.size, "PAUSED"
+                ))
+                if (!paused) return fail("शुरुआती Stop अनुरोध मिला, लेकिन सुरक्षित PAUSED checkpoint save नहीं हुआ। कोई action execute नहीं किया गया।")
+                emit(OperatorEvent(
+                    OperatorTaskState.CANCELLED,
+                    "Workflow शुरू होने से पहले रोक दिया गया। सुरक्षित checkpoint से Resume किया जा सकता है।"
+                ))
+                return false
+            }
+            val inputResolution = WorkflowRuntimeInputPolicy.resolve(step, values)
+            if (!inputResolution.valid) {
+                return fail("चरण ${index + 1}: ${inputResolution.error}")
+            }
+            val resolvedInput = inputResolution.value.orEmpty()
+            val before = ShraddhaAccessibilityService.captureVisibleScreen()
+                ?: return fail("स्क्रीन पढ़ने के लिए Accessibility सेवा चालू करें।")
+            if (before.packageName != profile.packageName &&
+                before.packageName !in setOf("com.google.android.documentsui", "com.google.android.providers.media.module", "com.android.documentsui")) {
+                return fail("खुला हुआ ऐप ${before.packageName} है, जबकि प्रशिक्षित ऐप ${profile.packageName} है।")
+            }
+            val nonEditableText = before.elements.filterNot { it.editable }
+                .flatMap { listOf(it.text, it.description, it.hintText) }
+            val editableLabels = before.elements.filter { it.editable }
+                .flatMap { listOf(it.description, it.hintText, it.id) }
+            if (AuthenticationScreenPolicy.requiresManualSignIn(
+                    visibleNonEditableText = nonEditableText,
+                    hasPasswordField = before.elements.any { it.password },
+                    editableFieldLabels = editableLabels
+                )) {
+                val savedForAuth = checkpoints.save(WorkflowCheckpoint(
+                    packageName = profile.packageName,
+                    workflowName = workflowName,
+                    workflowHash = stepsHash,
+                    nextStep = index,
+                    totalSteps = steps.size,
+                    state = "WAITING_AUTHENTICATION"
+                ))
+                if (!savedForAuth) return fail("Login screen पहचानी गई, लेकिन सुरक्षित checkpoint save नहीं हुआ। कोई action नहीं किया गया।")
+                emit(OperatorEvent(
+                    OperatorTaskState.WAITING_AUTHENTICATION,
+                    "Login/verification screen मिली। ऐप में स्वयं sign in करें; Shraddha password या OTP नहीं भरेगी। फिर Operator में इसी Workflow को Checkpoint से Resume करें।",
+                    before
+                ))
+                return false
+            }
             val risk = OperatorSafetyPolicy.assess(step.action, step.targetLabel, resolvedInput, step.expectedText)
             if (risk.risk == OperatorSafetyPolicy.Risk.BLOCK) {
                 checkpoints.save(WorkflowCheckpoint(profile.packageName, workflowName, stepsHash, index, steps.size, "FAILED"))
@@ -160,8 +264,6 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
                 }
                 checkpointConfirmationAvailable = false
             }
-            val before = ShraddhaAccessibilityService.captureVisibleScreen() ?: return fail("स्क्रीन पढ़ने के लिए Accessibility सेवा चालू करें।")
-            if (before.packageName != profile.packageName && before.packageName !in setOf("com.google.android.documentsui", "com.google.android.providers.media.module", "com.android.documentsui")) return fail("खुला हुआ ऐप ${before.packageName} है, जबकि प्रशिक्षित ऐप ${profile.packageName} है।")
             // Mark in-flight before the side effect. A process death here is intentionally not auto-resumable.
             val inFlightSaved = checkpoints.save(WorkflowCheckpoint(
                 packageName = profile.packageName,
@@ -182,8 +284,9 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
             ))
             if (!inFlightSaved) return fail("इस चरण का encrypted recovery checkpoint save नहीं हुआ; सुरक्षा के लिए action execute नहीं किया गया।")
             if (stopped) {
-                checkpoints.save(WorkflowCheckpoint(profile.packageName, workflowName, stepsHash, index, steps.size, "PAUSED"))
-                emit(OperatorEvent(OperatorTaskState.CANCELLED, "चरण शुरू होने से पहले रोक दिया गया; इसे सुरक्षित रूप से resume किया जा सकता है।", before))
+                val paused = checkpoints.save(WorkflowCheckpoint(profile.packageName, workflowName, stepsHash, index, steps.size, "PAUSED"))
+                if (!paused) return fail("Stop अनुरोध मिल गया, लेकिन सुरक्षित PAUSED checkpoint save नहीं हुआ। कोई action execute नहीं किया गया।")
+                emit(OperatorEvent(OperatorTaskState.CANCELLED, "चरण शुरू होने से पहले रोक दिया गया; सुरक्षित checkpoint से resume किया जा सकता है।", before))
                 return false
             }
             audit.append("operator_step", "started", "${profile.packageName}:${step.action}")
@@ -192,6 +295,9 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
             val match = anchor?.let { SemanticMatcher.best(before.elements, it) }
             val ok = when (step.action.uppercase()) {
                 "CLICK", "TAP" -> if (match != null && match.score >= .50f) ShraddhaAccessibilityService.clickByResourceId(match.element.id).let { clicked -> clicked || ShraddhaAccessibilityService.clickVisibleText(match.element.text.ifBlank { match.element.description }) } else false
+                "LONG_CLICK" -> if (match != null && match.score >= .50f) {
+                    ShraddhaAccessibilityService.longClickVisibleText(match.element.text.ifBlank { match.element.description })
+                } else false
                 "TYPE" -> {
                     val value = resolvedInput
                     // Never fall back to whichever field happens to have focus.
@@ -203,7 +309,14 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
                     }
                 }
                 "BACK" -> ShraddhaAccessibilityService.goBack()
-                "SCROLL" -> ShraddhaAccessibilityService.scrollForward()
+                "SCROLL" -> if (step.scrollDirection.equals("UP", true)) ShraddhaAccessibilityService.scrollBackward() else ShraddhaAccessibilityService.scrollForward()
+                "SWIPE" -> when (step.swipeDirection.uppercase()) {
+                    "UP" -> ShraddhaAccessibilityService.remoteSwipe(.5f, .78f, .5f, .22f)
+                    "DOWN" -> ShraddhaAccessibilityService.remoteSwipe(.5f, .22f, .5f, .78f)
+                    "LEFT" -> ShraddhaAccessibilityService.remoteSwipe(.78f, .5f, .22f, .5f)
+                    "RIGHT" -> ShraddhaAccessibilityService.remoteSwipe(.22f, .5f, .78f, .5f)
+                    else -> false
+                }
                 "SELECT_FILE" -> {
                     val requested = resolvedInput
                     val search = DeviceFileLocator(context).search(requested, values["__file_folder"].orEmpty())
@@ -250,7 +363,8 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
             // verifying that action, persist the next safe boundary, then pause.
             // Never leave an uncertain action eligible for automatic replay.
             if (stopped) {
-                checkpoints.save(WorkflowCheckpoint(profile.packageName, workflowName, stepsHash, next, steps.size, "PAUSED"))
+                val paused = checkpoints.save(WorkflowCheckpoint(profile.packageName, workflowName, stepsHash, next, steps.size, "PAUSED"))
+                if (!paused) return fail("वर्तमान चरण सत्यापित हुआ, लेकिन PAUSED checkpoint सुरक्षित नहीं हो सका। आगे कोई चरण execute नहीं होगा।")
                 emit(OperatorEvent(OperatorTaskState.CANCELLED, "वर्तमान चरण सत्यापित हुआ। Workflow अगले सुरक्षित चरण से रुका है।", after))
                 return false
             }
@@ -264,7 +378,10 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
             audit.append("operator_step", "verified", "${profile.packageName}:${step.action}")
             emit(OperatorEvent(OperatorTaskState.VERIFYING, "चरण ${index + 1} पूरा; स्क्रीन दोबारा पढ़ी गई।", after))
         }
-        checkpoints.clear(profile.packageName, workflowName)
+        completing = true
+        if (!checkpoints.clear(profile.packageName, workflowName)) {
+            return fail("सभी चरण verify हो चुके हैं, लेकिन encrypted completion checkpoint साफ़ नहीं हुआ। कोई चरण दोबारा execute नहीं होगा; cleanup पूरा होने तक workflow को complete नहीं दिखाया जाएगा।")
+        }
         activePackage = null
         activeWorkflow = null
         audit.append("operator_workflow", "completed", "${profile.packageName}:$workflowName")
@@ -273,6 +390,7 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
         } finally {
             activePackage = null
             activeWorkflow = null
+            completing = false
             running.set(false)
         }
     }

@@ -25,8 +25,72 @@ internal object OfflineUniversalCommandParser {
 
     fun parse(command: String): Result {
         val raw = Normalizer.normalize(command.trim(), Normalizer.Form.NFKC)
-        if (raw.isBlank() || raw.length > 240) return Result(message = "कमांड खाली या बहुत लंबी है।")
+        if (raw.isBlank() || raw.length > 240 || raw.any { it.isISOControl() }) return Result(message = "कमांड खाली, बहुत लंबी या control characters वाली है।")
         val normalizedCommand = raw.lowercase(Locale.ROOT).replace(Regex("[\\p{Punct}\\s\\u0964\\u0965\\u200B-\\u200F\\uFEFF]+"), " ").trim()
+        val swipe = Regex(
+            "^(?:please\\s+)?swipe\\s+(up|down|left|right)\\s+(?:until|to reveal|until you see)\\s+(.+)$",
+            RegexOption.IGNORE_CASE
+        ).matchEntire(normalizedCommand)
+        if (swipe != null) {
+            val action = when (swipe.groupValues[1]) {
+                "up" -> OperatorActionType.SWIPE_UP
+                "down" -> OperatorActionType.SWIPE_DOWN
+                "left" -> OperatorActionType.SWIPE_LEFT
+                else -> OperatorActionType.SWIPE_RIGHT
+            }
+            val expected = swipe.groupValues[2].trim()
+            if (expected.isNotBlank() && expected.length <= 120) return Result(
+                step = OperatorStep(action, expectedVisibleText = expected),
+                message = "ऑफलाइन swipe कमांड पहचानी गई। नई स्क्रीन पर दिए गए टेक्स्ट की पुष्टि होगी।"
+            )
+        }
+        val hindiSwipe = Regex(
+            "^(?:कृपया\\s+)?(ऊपर|नीचे|बाएँ|बाएं|दाएँ|दाएं)\\s+स्वाइप\\s+(?:करो|करें)?\\s*(?:जब\\s+तक|जब\\s+तक\\s+कि)\\s+(.+)$",
+            RegexOption.IGNORE_CASE
+        ).matchEntire(normalizedCommand)
+        if (hindiSwipe != null) {
+            val action = when (hindiSwipe.groupValues[1]) {
+                "ऊपर" -> OperatorActionType.SWIPE_UP
+                "नीचे" -> OperatorActionType.SWIPE_DOWN
+                "बाएँ", "बाएं" -> OperatorActionType.SWIPE_LEFT
+                else -> OperatorActionType.SWIPE_RIGHT
+            }
+            val expected = hindiSwipe.groupValues[2].trim()
+            if (expected.isNotBlank() && expected.length <= 120) return Result(
+                step = OperatorStep(action, expectedVisibleText = expected),
+                message = "ऑफलाइन swipe कमांड पहचानी गई। नई स्क्रीन पर दिए गए टेक्स्ट की पुष्टि होगी।"
+            )
+        }
+        val longPress = Regex(
+            "^(?:please\\s+)?(?:long\\s+press|long\\s+click)\\s+(?:on\\s+)?(.+?)\\s+(?:until|and\\s+wait\\s+for)\\s+(.+)$",
+            RegexOption.IGNORE_CASE
+        ).matchEntire(normalizedCommand)
+        if (longPress != null) {
+            val target = longPress.groupValues[1].trim()
+            val expected = longPress.groupValues[2].trim()
+            if (target.isNotBlank() && target.length <= 120 && expected.isNotBlank() && expected.length <= 120) {
+                return Result(
+                    step = OperatorStep(OperatorActionType.LONG_CLICK, target = target,
+                        expectedVisibleText = expected, requiresConfirmation = true),
+                    message = "Long-press कमांड पहचानी गई। Target की uniqueness और आपकी पुष्टि आवश्यक है।"
+                )
+            }
+        }
+        val hindiLongPress = Regex(
+            "^(?:कृपया\\s+)?(.+?)\\s+(?:पर|को)\\s+(?:देर\\s+तक\\s+दबाओ|देर\\s+तक\\s+दबाएँ|देर\\s+तक\\s+दबाएं|देर\\s+तक\\s+दबाकर\\s+रखो|देर\\s+तक\\s+दबाकर\\s+रखें|दबाकर\\s+रखो|दबाकर\\s+रखें|दबाकर\\s+रखिए|लंबे\\s+समय\\s+तक\\s+दबाओ|लंबे\\s+समय\\s+तक\\s+दबाएँ|लंबे\\s+समय\\s+तक\\s+दबाएं|लॉन्ग\\s+प्रेस\\s+करो|लॉन्ग\\s+प्रेस\\s+करें)\\s+(?:जब\\s+तक|और\\s+फिर)\\s+(.+)$",
+            RegexOption.IGNORE_CASE
+        ).matchEntire(normalizedCommand)
+        if (hindiLongPress != null) {
+            val target = hindiLongPress.groupValues[1].trim()
+            val expected = hindiLongPress.groupValues[2].trim()
+            if (target.isNotBlank() && target.length <= 120 && expected.isNotBlank() && expected.length <= 120) {
+                return Result(
+                    step = OperatorStep(OperatorActionType.LONG_CLICK, target = target,
+                        expectedVisibleText = expected, requiresConfirmation = true),
+                    message = "Hindi long-press कमांड पहचानी गई। Target की uniqueness और आपकी पुष्टि आवश्यक है।"
+                )
+            }
+        }
         val navigation = when (normalizedCommand) {
             "go home", "home", "go to home screen", "home screen par jao", "होम", "होम स्क्रीन", "होम स्क्रीन पर जाओ", "घर चलो", "गृहपृष्ठं गच्छ", "गृहं गच्छ" ->
                 OperatorStep(OperatorActionType.HOME)

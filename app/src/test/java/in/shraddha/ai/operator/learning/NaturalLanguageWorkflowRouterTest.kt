@@ -105,6 +105,129 @@ class NaturalLanguageWorkflowRouterTest {
         assertEquals("Download", result.route?.values?.get("__file_folder"))
     }
 
+    @Test fun explicitlyNamedRuntimeVariablesAreBoundOnlyForThisRoute() {
+        val profileWithVariables = AppTrainingProfile(
+            packageName = "com.example.crm",
+            displayName = "Example CRM",
+            workflows = mapOf(
+                "Create customer" to listOf(
+                    LearnedStep(action = "TYPE", targetLabel = "Full Name", inputTemplate = "customer_name", expectedText = "Customer profile"),
+                    LearnedStep(action = "TYPE", targetLabel = "Work email", inputTemplate = "customer_email", expectedText = "Customer profile")
+                )
+            )
+        )
+        val result = NaturalLanguageWorkflowRouter.route(
+            "Create customer customer_name=Rahul customer_email=rahul@example.org",
+            profileWithVariables
+        )
+        assertNotNull(result.route)
+        assertEquals("Rahul", result.route?.values?.get("customer_name"))
+        assertEquals("rahul@example.org", result.route?.values?.get("customer_email"))
+    }
+
+    @Test fun naturalNamePhraseCanBindOneUnambiguousNameVariable() {
+        val profileWithName = AppTrainingProfile(
+            packageName = "com.example.crm",
+            displayName = "Example CRM",
+            workflows = mapOf(
+                "Create customer" to listOf(
+                    LearnedStep(action = "TYPE", targetLabel = "Full Name", inputTemplate = "customer_name", expectedText = "Customer profile")
+                )
+            )
+        )
+        val result = NaturalLanguageWorkflowRouter.route("Create customer named Rahul", profileWithName)
+        assertEquals("Rahul", result.route?.values?.get("customer_name"))
+    }
+
+    @Test fun conversationalEnglishFieldLabelsBindOnlyUniqueTrainedInputs() {
+        val profileWithVariables = AppTrainingProfile(
+            packageName = "com.example.crm",
+            displayName = "Example CRM",
+            workflows = mapOf(
+                "Create customer" to listOf(
+                    LearnedStep(action = "TYPE", targetLabel = "Full Name", inputTemplate = "customer_name", expectedText = "Customer profile"),
+                    LearnedStep(action = "TYPE", targetLabel = "Work email", inputTemplate = "customer_email", expectedText = "Customer profile")
+                )
+            )
+        )
+        val result = NaturalLanguageWorkflowRouter.route(
+            "Create customer, fill the Full Name field with Rahul and enter rahul@example.org in the Work email field",
+            profileWithVariables
+        )
+        assertEquals("Rahul", result.route?.values?.get("customer_name"))
+        assertEquals("rahul@example.org", result.route?.values?.get("customer_email"))
+    }
+
+    @Test fun conversationalHindiFieldLabelsBindWithoutGuessingOtherFields() {
+        val profileWithVariables = AppTrainingProfile(
+            packageName = "com.example.crm",
+            displayName = "Example CRM",
+            workflows = mapOf(
+                "Create customer" to listOf(
+                    LearnedStep(action = "TYPE", targetLabel = "पूरा नाम", inputTemplate = "customer_name", expectedText = "Customer profile"),
+                    LearnedStep(action = "TYPE", targetLabel = "Work email", inputTemplate = "customer_email", expectedText = "Customer profile")
+                )
+            )
+        )
+        val result = NaturalLanguageWorkflowRouter.route(
+            "Create customer, पूरा नाम में राहुल भरो",
+            profileWithVariables
+        )
+        assertEquals("राहुल", result.route?.values?.get("customer_name"))
+        assertEquals(null, result.route?.values?.get("customer_email"))
+    }
+
+    @Test fun duplicateTrainedFieldLabelsAreNotBoundByConversationalText() {
+        val ambiguous = AppTrainingProfile(
+            packageName = "com.example.crm",
+            displayName = "Example CRM",
+            workflows = mapOf(
+                "Create customer" to listOf(
+                    LearnedStep(action = "TYPE", targetLabel = "Name", inputTemplate = "customer_name", expectedText = "Customer profile"),
+                    LearnedStep(action = "TYPE", targetLabel = "Name", inputTemplate = "manager_name", expectedText = "Customer profile")
+                )
+            )
+        )
+        val result = NaturalLanguageWorkflowRouter.route(
+            "Create customer, fill the Name field with Rahul",
+            ambiguous
+        )
+        assertEquals(null, result.route?.values?.get("customer_name"))
+        assertEquals(null, result.route?.values?.get("manager_name"))
+    }
+
+    @Test fun secretLikeRuntimeValuesAreNeverBound() {
+        val profileWithVariables = AppTrainingProfile(
+            packageName = "com.example.crm",
+            displayName = "Example CRM",
+            workflows = mapOf(
+                "Create customer" to listOf(
+                    LearnedStep(action = "TYPE", targetLabel = "Full Name", inputTemplate = "customer_name", expectedText = "Customer profile")
+                )
+            )
+        )
+        val result = NaturalLanguageWorkflowRouter.route("Create customer customer_name=OTP 123456", profileWithVariables)
+        assertNotNull(result.route)
+        assertEquals(null, result.route?.values?.get("customer_name"))
+    }
+
+    @Test fun oneFileNameIsNotReusedAcrossMultipleUploadVariables() {
+        val profileWithTwoUploads = AppTrainingProfile(
+            packageName = "com.example.crm",
+            displayName = "Example CRM",
+            workflows = mapOf(
+                "Upload documents" to listOf(
+                    LearnedStep(action = "SELECT_FILE", inputTemplate = "identity_file", expectedText = "Identity attached"),
+                    LearnedStep(action = "SELECT_FILE", inputTemplate = "address_file", expectedText = "Address attached")
+                )
+            )
+        )
+        val result = NaturalLanguageWorkflowRouter.route("Upload Rahul.pdf", profileWithTwoUploads)
+        assertNotNull(result.route)
+        assertEquals(null, result.route?.values?.get("identity_file"))
+        assertEquals(null, result.route?.values?.get("address_file"))
+    }
+
     @Test fun equallyMatchingLearnedWorkflowsAskForClarification() {
         val ambiguous = AppTrainingProfile(
             packageName = "com.example.crm",

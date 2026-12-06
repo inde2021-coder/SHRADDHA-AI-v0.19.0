@@ -29,6 +29,10 @@ class AppLearningModelsBackupTest {
                         targetRole = "button",
                         targetLabel = "Settings",
                         expectedText = "Settings"
+                    ),
+                    LearnedStep(
+                        id = "step-002", action = "SCROLL", expectedText = "Previous section",
+                        scrollDirection = "UP"
                     )
                 )
             ),
@@ -43,6 +47,21 @@ class AppLearningModelsBackupTest {
         assertEquals(original.anchors, restored.anchors)
         assertEquals(original.workflows, restored.workflows)
         assertEquals(original.notes, restored.notes)
+    }
+
+    @Test
+    fun legacyLearnedScrollStepDefaultsToDownAndNewDirectionRoundTrips() {
+        val legacy = LearnedStep.fromJson(
+            org.json.JSONObject().put("id", "legacy-scroll").put("action", "SCROLL")
+        )
+        assertEquals("DOWN", legacy.scrollDirection)
+
+        val saved = LearnedStep(action = "SCROLL", expectedText = "Top section", scrollDirection = "UP")
+        val restored = LearnedStep.fromJson(saved.toJson())
+        assertEquals("UP", restored.scrollDirection)
+        val swipe = LearnedStep(action = "SWIPE", expectedText = "Next screen", swipeDirection = "LEFT")
+        val restoredSwipe = LearnedStep.fromJson(swipe.toJson())
+        assertEquals("LEFT", restoredSwipe.swipeDirection)
     }
 
     @Test

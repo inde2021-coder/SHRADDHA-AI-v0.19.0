@@ -2,6 +2,7 @@ package `in`.shraddha.ai.operator.learning
 
 import java.text.Normalizer
 import java.util.Locale
+import `in`.shraddha.ai.operator.security.OperatorSafetyPolicy
 
 /** Routes a command to a workflow the user has already taught; never invents unseen app actions. */
 object NaturalLanguageWorkflowRouter {
@@ -52,11 +53,71 @@ object NaturalLanguageWorkflowRouter {
             else -> rawFolder
         }
         val values = linkedMapOf<String, String>()
+        values.putAll(WorkflowVariableBinder.bind(command, profile.workflows[best.first].orEmpty()))
+        val selectedSteps = profile.workflows[best.first].orEmpty()
+        values.putAll(extractTypedValues(command, selectedSteps))
         if (!file.isNullOrBlank()) {
-            profile.workflows[best.first].orEmpty().filter { it.action.equals("SELECT_FILE", true) }.forEach { values[it.inputTemplate] = file }
+            val fileSteps = selectedSteps.filter { it.action.equals("SELECT_FILE", true) }
+            // A single spoken filename may bind only one trained file variable. Never
+            // silently attach the same file to multiple distinct upload steps.
+            if (fileSteps.size == 1) values[fileSteps.single().inputTemplate] = file
             if (folder.isNotBlank()) values["__file_folder"] = folder
         }
         return Result(Route(profile, best.first, best.second, values, "सीखे हुए Workflow से निर्देश मिलाया गया; कोई नया ऐप व्यवहार अनुमान से नहीं बनाया गया।"), "Workflow चुना गया: ${best.first}")
+    }
+
+    /**
+     * Bind only values explicitly spoken next to a trained variable key/label.
+     * Values stay in the in-memory Route and are never written to the workflow profile.
+     */
+    private fun extractTypedValues(command: String, steps: List<LearnedStep>): Map<String, String> {
+        val typed = steps.filter { it.action.equals("TYPE", true) && it.inputTemplate.isNotBlank() }
+        if (typed.isEmpty()) return emptyMap()
+        val result = linkedMapOf<String, String>()
+        for (step in typed) {
+            val key = step.inputTemplate.trim()
+            val alias = key.replace(Regex("([a-z])([A-Z])"), "$1 $2").replace('_', ' ').replace('-', ' ')
+            val escaped = Regex.escape(key)
+            val aliasPattern = Regex.escape(alias)
+            val otherKeys = typed.map { it.inputTemplate.trim() }.filter { it.isNotBlank() && it != key }
+                .joinToString("|") { Regex.escape(it) }
+            val stop = if (otherKeys.isBlank()) {
+                "(?:\\s+(?:and|then|फिर)\\s+|$)"
+            } else {
+                "(?:\\s+(?:$otherKeys)\\s*(?:=|:|is|to)\\s*|\\s+(?:and|then|फिर)\\s+|$)"
+            }
+            val patterns = listOf(
+                Regex("(?i)(?:^|\\s)$escaped\\s*(?:=|:|is|to)\\s*(.+?)$stop"),
+                Regex("(?i)(?:^|\\s)$aliasPattern\\s+(?:is|as|=|:)\\s*(.+?)$stop")
+            )
+            var value = patterns.firstNotNullOfOrNull { pattern ->
+                pattern.find(command)?.groupValues?.getOrNull(1)?.trim()
+            }
+            val targetLabel = step.targetLabel.trim()
+            val sameLabelCount = typed.count { it.targetLabel.trim().equals(targetLabel, ignoreCase = true) }
+            if (value.isNullOrBlank() && targetLabel.isNotBlank() && sameLabelCount == 1) {
+                val label = Regex.escape(targetLabel)
+                val labelPatterns = listOf(
+                    Regex("(?i)\\b(?:fill|enter|type|put|set)\\s+(?:the\\s+)?$label(?:\\s+field)?\\s+(?:with|as|to)\\s+(.+?)$stop"),
+                    Regex("(?i)\\b(?:enter|type|put)\\s+(.+?)\\s+(?:in|into)\\s+(?:the\\s+)?$label(?:\\s+field)?\\b"),
+                    Regex("(?i)(?:^|[^\\p{L}\\p{M}\\p{N}])$label(?:\\s+field)?\\s+(?:में|मे|पर)\\s*(.+?)\\s*(?:भरो|भरें|लिखो|लिखें|डालो|डालें)$")
+                )
+                value = labelPatterns.firstNotNullOfOrNull { pattern ->
+                    pattern.find(command)?.groupValues?.getOrNull(1)?.trim()
+                }
+            }
+            if (value.isNullOrBlank() && typed.count { it.inputTemplate.endsWith("_name", true) } == 1 &&
+                key.endsWith("_name", true)) {
+                value = Regex("(?i)\\b(?:named|name is|नाम)\\s+(.+?)$stop")
+                    .find(command)?.groupValues?.getOrNull(1)?.trim()
+            }
+            value = value?.trim()?.removeSurrounding("\"")?.removeSurrounding("'")
+            if (value.isNullOrBlank() || value.length > 1_000 || value.any { it.isISOControl() }) continue
+            val safety = OperatorSafetyPolicy.assess("TYPE", step.targetLabel, value, step.expectedText)
+            if (safety.risk == OperatorSafetyPolicy.Risk.BLOCK) continue
+            result[key] = value
+        }
+        return result
     }
 
     private fun containsHighImpactAction(value: String): Boolean {

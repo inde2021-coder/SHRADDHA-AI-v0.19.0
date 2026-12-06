@@ -14,6 +14,7 @@ import sqlite3
 from contextlib import closing
 import io
 import os
+import platform
 import sys
 import time
 import subprocess
@@ -32,7 +33,10 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 
 SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure|पासवर्ड|ओटीपी|पिन|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|लॉग.?इन|साइन.?इन", re.I)
-SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "file_list", "file_read", "file_search", "file_write", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search"}
+SENSITIVE_INPUT = re.compile(r"(?i)password|passcode|one[ -]?time|\botp\b|\bpin\b|cvv|cvc|security code|verification code|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|bearer|authorization|secret key|recovery phrase|seed phrase|पासवर्ड|ओटीपी|पिन|कैप्चा|गुप्त कुंजी|सुरक्षा कोड|सत्यापन कोड")
+SENSITIVE_FILE_PATH = re.compile(r"(?i)(password|passwd|secret|token|credential|api[_ -]?key|private[_ -]?key|id_rsa|keystore|\.env|bank|upi|recovery[_ -]?phrase|पासवर्ड|ओटीपी|गुप्त कुंजी|यूपीआई)")
+SUPPORTED_ACTIONS = {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "ocr_double_click", "ocr_right_click", "ocr_drag", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search", "browser_open", "browser_fill", "browser_choice", "hardware_status"}
+WINDOWS_ONLY_ACTIONS = {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "open_app", "media_control", "system_control", "browser_fill", "browser_choice"}
 
 
 def create_e2e_identity():
@@ -258,25 +262,83 @@ def capture_active_window_title() -> str:
         return ""
 
 
+def validate_public_https_url(value: str) -> bool:
+    """Allow explicit public HTTPS navigation only; block credentials and local/private hosts."""
+    from urllib.parse import urlsplit, unquote_plus
+    import ipaddress
+    import socket
+    if not isinstance(value, str) or not 8 <= len(value) <= 2048 or any(ord(ch) < 32 for ch in value):
+        return False
+    try:
+        parsed = urlsplit(value)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            return False
+        host = parsed.hostname.rstrip(".").casefold()
+        if host in {"localhost", "localhost.localdomain"} or host.endswith((".local", ".internal", ".test")):
+            return False
+        try:
+            addresses = {ipaddress.ip_address(host)}
+        except ValueError:
+            addresses = {ipaddress.ip_address(item[4][0]) for item in socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)}
+        query_keys = [unquote_plus(item.split("=", 1)[0]).casefold() for item in parsed.query.split("&") if item]
+        if any(key in {"token", "access_token", "refresh_token", "id_token", "api_key", "apikey",
+                       "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
+                       "authorization", "session", "sessionid", "signature", "sig"} for key in query_keys):
+            return False
+        return bool(addresses) and all(address.is_global for address in addresses)
+    except Exception:
+        return False
+
+
 def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = False, file_root: str = "", offline_model=None) -> bool:
     kind = action.get("kind")
+    if platform.system() != "Windows" and kind in WINDOWS_ONLY_ACTIONS:
+        return False
     if kind not in SUPPORTED_ACTIONS:
         return False
-    if kind == "type" and not allow_typing:
+    if kind in {"type", "browser_fill"} and not allow_typing:
         return False
+    if kind == "browser_fill":
+        label, value = action.get("label"), action.get("value")
+        return (isinstance(label, str) and 1 <= len(label.strip()) <= 100 and label.strip() == label and
+                not SENSITIVE_INPUT.search(label) and isinstance(value, str) and 1 <= len(value) <= 2000 and
+                not SENSITIVE_INPUT.search(value))
+    if kind == "browser_choice":
+        label, control, choice = action.get("label"), action.get("control"), action.get("choice")
+        if not allow_typing:
+            return False
+        if (not isinstance(label, str) or not 1 <= len(label.strip()) <= 100 or label.strip() != label or
+                any(ord(char) < 32 or ord(char) == 127 or ord(char) in {0x200B, 0x200C, 0x200D, 0xFEFF} for char in label) or
+                SENSITIVE_INPUT.search(label) or control not in {"dropdown", "checkbox", "radio"} or
+                not isinstance(choice, str) or not 1 <= len(choice.strip()) <= 120 or
+                choice.strip() != choice or
+                any(ord(char) < 32 or ord(char) == 127 or ord(char) in {0x200B, 0x200C, 0x200D, 0xFEFF} for char in choice) or
+                SENSITIVE_INPUT.search(choice)):
+            return False
+        return (control == "checkbox" and choice in {"check", "uncheck"} or
+                control == "radio" and choice == "select" or
+                control == "dropdown")
     if kind == "key_press":
         chord = action.get("chord")
         allowed_chords = {
             "enter", "escape", "tab", "up", "down", "left", "right", "home", "end",
             "pageup", "pagedown", "ctrl+a", "ctrl+c", "ctrl+f", "ctrl+z", "ctrl+y",
-            "alt+tab", "alt+left", "alt+right", "win+d", "ctrl+v"
+            "alt+tab", "alt+left", "alt+right", "alt+f4", "win+d"
         }
-        if not isinstance(chord, str) or chord not in allowed_chords:
+        if not isinstance(chord, str) or (chord not in allowed_chords and chord != "ctrl+v"):
             return False
+        # Paste is a text-entry operation; require the same explicit opt-in as typing.
         if chord == "ctrl+v" and not allow_typing:
             return False
-    if kind == "ocr" and not allow_ocr:
+    if kind in {"ocr", "ocr_click", "ocr_double_click", "ocr_right_click", "ocr_drag"} and not allow_ocr:
         return False
+    if kind in {"ocr_click", "ocr_double_click", "ocr_right_click"}:
+        label = action.get("label")
+        return isinstance(label, str) and 1 <= len(label.strip()) <= 100 and label.strip() == label and not SENSITIVE_INPUT.search(label)
+    if kind == "ocr_drag":
+        source = action.get("source_label")
+        target = action.get("target_label")
+        return all(isinstance(value, str) and 1 <= len(value.strip()) <= 100 and value.strip() == value and not SENSITIVE_INPUT.search(value) for value in (source, target)) and source.casefold() != target.casefold()
     if kind == "offline_chat" and offline_model is None:
         return False
     if kind in {"offline_chat", "code_assistant"}:
@@ -296,18 +358,38 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
         return action.get("command") in {"play_pause", "next", "previous", "volume_up", "volume_down", "mute"}
     if kind == "system_control":
         command = action.get("command")
-        if command in {"lock", "volume_up", "volume_down", "mute", "brightness_up", "brightness_down"}:
+        if command in {
+            "lock", "volume_up", "volume_down", "mute", "brightness_up", "brightness_down",
+            "shutdown", "restart", "wifi_settings", "bluetooth_settings",
+            "network_settings", "airplane_mode_settings"
+        }:
             return True
-        return command == "set_brightness" and isinstance(action.get("value"), int) and not isinstance(action.get("value"), bool) and 0 <= action["value"] <= 100
-    if kind == "screenshot":
+        return command in {"set_brightness", "set_volume"} and isinstance(action.get("value"), int) and not isinstance(action.get("value"), bool) and 0 <= action["value"] <= 100
+    if kind in {"screenshot", "hardware_status"}:
         return True
     if kind == "clipboard_transform":
         return action.get("operation") in {"trim", "uppercase", "lowercase", "collapse_whitespace", "remove_blank_lines"}
     if kind == "web_search":
         query = action.get("query")
         return isinstance(query, str) and 2 <= len(query.strip()) <= 160
-    if kind in {"file_list", "file_read", "file_search", "file_write"} and not file_root:
+    if kind == "browser_open":
+        return validate_public_https_url(action.get("url"))
+    if kind in {"file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage"} and not file_root:
         return False
+    if kind in {"folder_create", "folder_open", "file_open"}:
+        relative = action.get("path")
+        return isinstance(relative, str) and 0 < len(relative) <= 500 and relative.strip() == relative
+    if kind == "file_manage":
+        operation = action.get("operation")
+        relative = action.get("path")
+        destination = action.get("destination")
+        if operation not in {"rename", "move", "copy", "delete"}:
+            return False
+        if not isinstance(relative, str) or not 0 < len(relative) <= 500 or relative.strip() != relative:
+            return False
+        if operation in {"rename", "move", "copy"}:
+            return isinstance(destination, str) and 0 < len(destination) <= 500 and destination.strip() == destination
+        return destination is None
     if kind == "file_list":
         return isinstance(action.get("path", ""), str) and len(action.get("path", "")) <= 500
     if kind == "file_read":
@@ -324,14 +406,16 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
         return (isinstance(relative, str) and 0 < len(relative) <= 500 and
                 isinstance(content, str) and len(content) <= 256_000 and
                 isinstance(overwrite, bool))
-    if kind in {"tap", "swipe"}:
-        keys = ("x", "y") if kind == "tap" else ("x1", "y1", "x2", "y2")
+    if kind in {"tap", "double_click", "right_click", "swipe"}:
+        keys = ("x", "y") if kind in {"tap", "double_click", "right_click"} else ("x1", "y1", "x2", "y2")
         try:
-            return all(0.0 <= float(action[k]) <= 1.0 for k in keys)
+            values = [action[k] for k in keys]
+            return all(type(value) in (int, float) and 0.0 <= value <= 1.0 for value in values)
         except (KeyError, TypeError, ValueError):
             return False
     if kind == "type":
-        return isinstance(action.get("text"), str) and 0 < len(action["text"]) <= 500
+        text = action.get("text")
+        return isinstance(text, str) and 0 < len(text) <= 500 and not SENSITIVE_INPUT.search(text)
     if kind == "click_text":
         label = action.get("label", action.get("text"))
         return isinstance(label, str) and 0 < len(label.strip()) <= 120 and label.strip() == label
@@ -339,6 +423,45 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
         amount = action.get("amount", -3)
         return isinstance(amount, (int, float)) and not isinstance(amount, bool) and -10 <= amount <= 10 and amount != 0
     return kind in {"back", "home", "ocr", "offline_chat", "key_press"}
+
+
+def resolve_unique_choice_target(candidates, label, control_kind):
+    """Resolve one visible, enabled, non-sensitive native browser choice control."""
+    if not isinstance(label, str) or not 1 <= len(label.strip()) <= 100 or label.strip() != label:
+        return None
+    if control_kind not in {"dropdown", "checkbox", "radio"} or SENSITIVE_INPUT.search(label):
+        return None
+    wanted = " ".join(label.casefold().split())
+    matches = []
+    for item in candidates:
+        if not item.get("visible") or not item.get("enabled"):
+            continue
+        if item.get("control_kind") != control_kind:
+            continue
+        metadata = " ".join(str(item.get(key, "")) for key in (
+            "name", "help_text", "automation_id", "context"
+        ))
+        if SENSITIVE_INPUT.search(metadata):
+            continue
+        names = [" ".join(str(item.get(key, "")).casefold().split()) for key in (
+            "name", "help_text", "automation_id"
+        ) if item.get(key)]
+        if wanted in names:
+            matches.append((2, item))
+        elif any(re.search(r"(?<![\w])" + re.escape(wanted) + r"(?![\w])", name) for name in names):
+            matches.append((1, item))
+        elif item.get("context") and re.search(
+            r"(?<![\w])" + re.escape(wanted) + r"(?![\w])",
+            " ".join(str(item["context"]).casefold().split())
+        ):
+            matches.append((0, item))
+    exact = [item for score, item in matches if score == 2]
+    if exact:
+        matches = exact
+    elif matches:
+        best = max(score for score, _item in matches)
+        matches = [item for score, item in matches if score == best]
+    return matches[0] if len(matches) == 1 else None
 
 
 def default_pc_action_journal_path() -> Path:
@@ -368,11 +491,21 @@ class PcActionJournal:
                     action_kind TEXT NOT NULL,
                     state TEXT NOT NULL,
                     outcome_code TEXT NOT NULL DEFAULT '',
+                    evidence_sha256 TEXT NOT NULL DEFAULT '',
                     created_at INTEGER NOT NULL,
                     updated_at INTEGER NOT NULL,
                     PRIMARY KEY(sender_id, action_id)
                 )
             """)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(pc_actions)").fetchall()}
+            if "evidence_sha256" not in columns:
+                db.execute("ALTER TABLE pc_actions ADD COLUMN evidence_sha256 TEXT NOT NULL DEFAULT ''")
+            # A new process cannot know whether an in-flight desktop side effect completed.
+            # Mark it uncertain before accepting any new remote command; never replay it.
+            db.execute(
+                "UPDATE pc_actions SET state='uncertain', updated_at=? WHERE state='running'",
+                (int(time.time()),)
+            )
             db.commit()
 
     def claim(self, sender_id: str, action_id: str, action_kind: str) -> bool:
@@ -404,6 +537,27 @@ class PcActionJournal:
             db.commit()
             return cursor.rowcount == 1
 
+    def reconcile(self, sender_id: str, action_id: str, outcome_code: str, evidence_sha256: str) -> bool:
+        """Record a fresh operator-observed result; never execute or replay the action."""
+        if (not isinstance(outcome_code, str) or
+                not re.fullmatch(r"(?:observed_completed|observed_failed)", outcome_code) or
+                not isinstance(evidence_sha256, str) or
+                not re.fullmatch(r"[0-9a-fA-F]{64}", evidence_sha256)):
+            return False
+        with closing(sqlite3.connect(self.path, timeout=5)) as db:
+            cursor = db.execute(
+                "UPDATE pc_actions SET state='reconciled', outcome_code=?, evidence_sha256=?, updated_at=? "
+                "WHERE sender_id=? AND action_id=? AND state='uncertain'",
+                (outcome_code, evidence_sha256.lower(), int(time.time()), sender_id, action_id)
+            )
+            db.commit()
+            return cursor.rowcount == 1
+
+    def uncertain_count(self) -> int:
+        with closing(sqlite3.connect(self.path, timeout=5)) as db:
+            row = db.execute("SELECT COUNT(*) FROM pc_actions WHERE state='uncertain'").fetchone()
+        return int(row[0])
+
     def get(self, sender_id: str, action_id: str):
         with closing(sqlite3.connect(self.path, timeout=5)) as db:
             row = db.execute(
@@ -413,316 +567,85 @@ class PcActionJournal:
         return None if row is None else {"action_kind": row[0], "state": row[1], "outcome_code": row[2]}
 
 
-async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = False, file_root: str = "", offline_model=None) -> str:
-    if not validate_action(action, allow_typing, allow_ocr, file_root, offline_model):
-        return "blocked_unsupported_or_invalid_action"
+def inspect_pc_startup_health(action_journal, command_endpoint, file_root=""):
+    """Inspect app-owned journals and the optional user-approved file root before remote actions."""
+    results = []
 
-    import pyautogui
+    def check_sqlite(name, path, required_table):
+        try:
+            with closing(sqlite3.connect(str(path), timeout=5)) as db:
+                integrity = db.execute("PRAGMA integrity_check").fetchone()
+                table = db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                    (required_table,)
+                ).fetchone()
+            healthy = bool(integrity and integrity[0] == "ok" and table)
+            results.append({
+                "component": name, "healthy": healthy,
+                "detail": "integrity and required table verified" if healthy else "database integrity/schema check failed"
+            })
+        except Exception:
+            results.append({
+                "component": name, "healthy": False,
+                "detail": "database unavailable; no automatic repair or replay attempted"
+            })
 
-    kind = action["kind"]
-    if kind in {"tap", "swipe", "scroll", "key_press"}:
-        try:
-            import pygetwindow
-            active = pygetwindow.getActiveWindow()
-            title = active.title if active else ""
-        except Exception:
-            title = ""
-        if not active_window_allows_remote_input(title):
-            return "blocked_unknown_or_sensitive_window"
-    width, height = pyautogui.size()
-    if kind == "tap":
-        pyautogui.click(round(normalize_point(action["x"]) * (width - 1)), round(normalize_point(action["y"]) * (height - 1)))
-        return "tap_executed"
-    if kind == "swipe":
-        pyautogui.moveTo(round(normalize_point(action["x1"]) * (width - 1)), round(normalize_point(action["y1"]) * (height - 1)))
-        pyautogui.dragTo(round(normalize_point(action["x2"]) * (width - 1)), round(normalize_point(action["y2"]) * (height - 1)), duration=0.35)
-        return "swipe_executed"
-    if kind == "scroll":
-        pyautogui.scroll(int(action.get("amount", -3)))
-        return "scroll_executed"
-    if kind == "key_press":
-        keys = action["chord"].split("+")
-        if len(keys) == 1:
-            pyautogui.press(keys[0])
-        else:
-            pyautogui.hotkey(*keys)
-        return "key_press_sent:" + action["chord"]
-    if kind == "back":
-        pyautogui.hotkey("alt", "left")
-        return "back_executed"
-    if kind == "home":
-        pyautogui.hotkey("win", "d")
-        return "desktop_shown"
-    if kind == "open_app":
-        aliases = {
-            "notepad": ["notepad.exe"], "calculator": ["calc.exe"], "paint": ["mspaint.exe"],
-            "file explorer": ["explorer.exe"], "explorer": ["explorer.exe"],
-            "task manager": ["taskmgr.exe"], "edge": ["msedge.exe"],
-            "chrome": ["chrome.exe"], "powershell": ["powershell.exe"],
-            "terminal": ["wt.exe"]
-        }
-        name = str(action.get("name", action.get("appName", ""))).strip().casefold()
-        if name == "settings":
-            try:
-                os.startfile("ms-settings:")
-                return "settings_open_requested"
-            except Exception as exc:
-                return "app_launch_failed:" + type(exc).__name__
-        executable = aliases.get(name)
-        if not executable:
-            return "blocked_app_not_allowlisted"
-        try:
-            subprocess.Popen(executable, close_fds=True)
-            return "app_launch_requested:" + name
-        except Exception as exc:
-            return "app_launch_failed:" + type(exc).__name__
-    if kind == "media_control":
-        keys = {"play_pause": "playpause", "next": "nexttrack", "previous": "prevtrack",
-                "volume_up": "volumeup", "volume_down": "volumedown", "mute": "volumemute"}
-        pyautogui.press(keys[action["command"]])
-        return "media_control_sent:" + action["command"]
-    if kind == "system_control":
-        command = action["command"]
-        if command == "lock":
-            try:
-                import ctypes
-                ctypes.windll.user32.LockWorkStation()
-                return "workstation_lock_requested"
-            except Exception as exc:
-                return "lock_failed:" + type(exc).__name__
-        if command in {"volume_up", "volume_down", "mute"}:
-            key = {"volume_up": "volumeup", "volume_down": "volumedown", "mute": "volumemute"}[command]
-            pyautogui.press(key)
-            return "system_volume_control_sent:" + command
-        try:
-            import screen_brightness_control as sbc
-            current = sbc.get_brightness()
-            current = int(current[0] if isinstance(current, (list, tuple)) else current)
-            value = action["value"] if command == "set_brightness" else max(0, min(100, current + (10 if command == "brightness_up" else -10)))
-            sbc.set_brightness(value)
-            return "brightness_set:" + str(value)
-        except Exception as exc:
-            return "brightness_unavailable:" + type(exc).__name__
-    if kind == "screenshot":
-        try:
-            import pygetwindow
-            active = pygetwindow.getActiveWindow()
-            title = active.title if active else ""
-        except Exception:
-            active, title = None, ""
-        if not active or is_sensitive_window(title):
-            return "blocked_unknown_or_sensitive_window"
-        jpeg = await asyncio.to_thread(capture_screen_jpeg, 1600, 75)
-        if not jpeg:
-            return "screenshot_capture_unavailable"
-        try:
-            from PIL import Image
-            folder = Path.home() / "Pictures" / "Shraddha AI Screenshots"
-            folder.mkdir(parents=True, exist_ok=True)
-            stamp = time.strftime("%Y%m%d_%H%M%S")
-            path = folder / f"shraddha_{stamp}.jpg"
-            Image.open(io.BytesIO(jpeg)).save(path, format="JPEG", quality=90)
-            return json.dumps({"status": "screenshot_saved", "path": str(path), "window": title[:120]}, ensure_ascii=False)
-        except Exception as exc:
-            return "screenshot_save_failed:" + type(exc).__name__
-    if kind == "clipboard_transform":
-        try:
-            import pyperclip
-            source = pyperclip.paste()
-            if not isinstance(source, str) or not source.strip():
-                return "clipboard_empty_or_not_text"
-            safe = sanitize_clipboard_text(source)
-            operation = action["operation"]
-            transformed = {
-                "trim": lambda value: value.strip(),
-                "uppercase": lambda value: value.upper(),
-                "lowercase": lambda value: value.lower(),
-                "collapse_whitespace": lambda value: re.sub(r"\s+", " ", value).strip(),
-                "remove_blank_lines": lambda value: "\n".join(line for line in value.splitlines() if line.strip())
-            }[operation](safe)
-            if not await asyncio.to_thread(confirm, f"Return transformed clipboard text to the paired phone? {transformed[:120]!r}"):
-                return "clipboard_transform_rejected_by_pc_user"
-            return json.dumps({"status": "clipboard_transformed", "operation": operation, "text": transformed[:20000]}, ensure_ascii=False)
-        except Exception as exc:
-            return "clipboard_transform_unavailable:" + type(exc).__name__
-    if kind == "web_search":
-        query = action["query"].strip()
-        try:
-            request = urllib.request.Request(
-                "https://html.duckduckgo.com/html/?q=" + quote(query),
-                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) ShraddhaAI/1.0"}
+    check_sqlite("pc-action-journal", action_journal.path, "pc_actions")
+    try:
+        uncertain = action_journal.uncertain_count()
+        results.append({
+            "component": "pc-action-recovery",
+            "healthy": uncertain == 0,
+            "detail": (
+                "No interrupted PC actions require review."
+                if uncertain == 0 else
+                f"{uncertain} interrupted action(s) have uncertain outcomes; inspect target apps manually. No action was replayed."
             )
-            with urllib.request.urlopen(request, timeout=12) as response:
-                page = response.read(1_500_000).decode("utf-8", "replace")
-            anchors = re.findall(r'<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', page, re.I | re.S)
-            results = []
-            for url, title in anchors[:5]:
-                clean_title = re.sub(r"<[^>]+>", "", title)
-                results.append({"title": html.unescape(clean_title)[:180], "url": html.unescape(url)[:1000]})
-            return json.dumps({"status": "web_search_complete" if results else "no_results", "query": query, "results": results}, ensure_ascii=False)
-        except Exception as exc:
-            return "web_search_unavailable:" + type(exc).__name__
-    if kind == "click_text":
-        label = action.get("label", action.get("text", ""))
+        })
+    except Exception:
+        results.append({
+            "component": "pc-action-recovery", "healthy": False,
+            "detail": "Uncertain PC action count unavailable; preserve the journal and do not retry prior actions."
+        })
+    endpoint_path = getattr(getattr(command_endpoint, "_client", None), "journal_path", "")
+    if endpoint_path:
+        check_sqlite("universal-command-journal", endpoint_path, "browser_command_receipts")
+    else:
+        results.append({
+            "component": "universal-command-journal", "healthy": False,
+            "detail": "endpoint journal path unavailable"
+        })
+
+    if file_root:
         try:
-            import pygetwindow
-            active = pygetwindow.getActiveWindow()
-            title = active.title if active else ""
+            raw_root = Path(file_root).expanduser()
+            if any(part.is_symlink() for part in (raw_root, *raw_root.parents)):
+                raise ValueError("symbolic-link path")
+            root = raw_root.resolve(strict=True)
+            healthy = root.is_dir() and os.access(root, os.R_OK | os.W_OK)
+            results.append({
+                "component": "approved-file-root", "healthy": healthy,
+                "detail": "approved root is readable/writable" if healthy else "approved root is unavailable or not writable"
+            })
         except Exception:
-            active, title = None, ""
-        if not active or is_sensitive_window(title):
-            return "blocked_unknown_or_sensitive_window"
-        try:
-            from pywinauto import Desktop
-            root = Desktop(backend="uia").get_active()
-            candidates = []
-            controls = root.descendants()
-            for control in controls[:1500]:
-                try:
-                    info = control.element_info
-                    candidates.append({
-                        "name": str(info.name or ""),
-                        "control_type": str(info.control_type or ""),
-                        "visible": bool(info.visible and info.enabled)
-                    })
-                except Exception:
-                    continue
-            target = resolve_unique_text_target(candidates, label)
-            if target is None:
-                return "blocked_missing_or_ambiguous_text"
-            if not await asyncio.to_thread(confirm, f"Click the unique PC control labelled {label!r} in {title!r}?"):
-                return "text_click_rejected_by_pc_user"
-            # Re-resolve immediately before acting so a changed UI cannot redirect the click.
-            fresh = root.descendants()
-            live = []
-            for control in fresh[:1500]:
-                try:
-                    info = control.element_info
-                    live.append((control, {"name": str(info.name or ""), "control_type": str(info.control_type or ""), "visible": bool(info.visible and info.enabled)}))
-                except Exception:
-                    continue
-            current = resolve_unique_text_target([item for _, item in live], label)
-            if current is None:
-                return "blocked_ui_changed_or_ambiguous"
-            for control, item in live:
-                if item == current:
-                    control.click_input()
-                    return "unique_text_click_executed_after_confirmation"
-            return "blocked_ui_target_disappeared"
-        except Exception:
-            return "blocked_ui_automation_unavailable"
-    if kind in {"offline_chat", "code_assistant"}:
-        prompt = action["prompt"].strip()
-        if kind == "code_assistant" and action.get("path"):
-            if not await asyncio.to_thread(confirm, f"Read approved project file {action['path']!r} into the local offline code assistant?"):
-                return "code_context_read_rejected_by_pc_user"
-            try:
-                file_context = await asyncio.to_thread(read_safe_text_file, file_root, action["path"])
-            except Exception as exc:
-                return "code_context_read_failed: " + str(exc)[:180]
-            prompt += "\n\nCURRENT APPROVED PROJECT FILE (read-only context; do not assume it has been changed):\n"
-            prompt += file_context[:12000]
-            if len(file_context) > 12000:
-                prompt += "\n[File context truncated at 12,000 characters.]"
-        if not await asyncio.to_thread(confirm, "Run this prompt on the local offline PC model? " + prompt[:160]):
-            return "offline_ai_request_rejected_by_pc_user"
-        system_prompt = (
-            "You are Shraddha AI Code Assistant running locally on this PC without network access. "
-            "Explain, write and debug code carefully. If a current file is supplied, preserve its intent and return a complete revised file or a minimal patch as requested. "
-            "State assumptions and risks. Never claim to have changed files or run tests unless tools actually did so. "
-            "Your response is a proposal only; file changes require a separate approved file_write action."
-            if kind == "code_assistant" else
-            "You are Shraddha AI running locally on this PC without network access. Be accurate, concise, and state uncertainty. Never claim to have performed external actions."
-        )
-        try:
-            result = await asyncio.to_thread(
-                offline_model.create_chat_completion,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": prompt}
-                ],
-                temperature=0.3,
-                max_tokens=1800 if kind == "code_assistant" else 600
-            )
-            answer = result.get("choices", [{}])[0].get("message", {}).get("content", "")
-            if not isinstance(answer, str) or not answer.strip():
-                return "offline_ai_returned_no_answer"
-            status = "code_assistant_complete" if kind == "code_assistant" else "offline_inference_complete"
-            return json.dumps({"status": status, "answer": answer[:10000]}, ensure_ascii=False)
-        except Exception as exc:
-            return "offline_inference_failed: " + str(exc)[:180]
-    if kind in {"ocr", "file_list", "file_read", "file_search", "file_write"}:
-        if kind == "ocr":
-            try:
-                import pygetwindow
-                active = pygetwindow.getActiveWindow()
-                title = active.title if active else ""
-            except Exception:
-                active, title = None, ""
-            if not active or is_sensitive_window(title):
-                return "blocked_unknown_or_sensitive_window"
-            if not await asyncio.to_thread(confirm, f"Read visible text from active PC window {title!r}?"):
-                return "ocr_rejected_by_pc_user"
-            jpeg = await asyncio.to_thread(capture_screen_jpeg)
-            if not jpeg:
-                return "ocr_capture_unavailable"
-            try:
-                import pytesseract
-                from PIL import Image
-                image = Image.open(io.BytesIO(jpeg))
-                try:
-                    installed_languages = await asyncio.to_thread(pytesseract.get_languages, config="")
-                except Exception as exc:
-                    return "ocr_unavailable_install_tesseract_and_pytesseract: " + str(exc)[:180]
-                selected_languages, missing_languages = select_ocr_languages(installed_languages)
-                if not selected_languages:
-                    return "ocr_unavailable_install_tesseract_language_data: install eng and/or hin traineddata"
-                text = await asyncio.to_thread(
-                    pytesseract.image_to_string, image, lang="+".join(selected_languages)
-                )
-                safe_text = redact_ocr_text(text)
-                status = "ocr_complete" if not missing_languages else "ocr_partial_language_support"
-                return json.dumps({
-                    "status": status,
-                    "window": title[:120],
-                    "languagesUsed": selected_languages,
-                    "languagesMissing": missing_languages,
-                    "text": safe_text
-                }, ensure_ascii=False)
-            except Exception as exc:
-                return "ocr_unavailable_install_tesseract_and_pytesseract: " + str(exc)[:180]
-        if not await asyncio.to_thread(confirm, f"Allow {kind} within approved folder {file_root!r}?"):
-            return "file_access_rejected_by_pc_user"
-        try:
-            if kind == "file_list":
-                return json.dumps({"status": "file_list", "items": list_safe_files(file_root, action.get("path", ""))}, ensure_ascii=False)
-            if kind == "file_search":
-                return json.dumps({"status": "file_search", "matches": search_safe_text_files(file_root, action.get("path", ""), action["query"], action.get("limit", 20))}, ensure_ascii=False)
-            if kind == "file_write":
-                preview = action["content"][:400].replace("\n", " ")
-                if not await asyncio.to_thread(confirm, f"Create/update {action['path']!r} under approved root? overwrite={action.get('overwrite', False)}. Backup is created before overwrite. Preview: {preview!r}"):
-                    return "file_write_rejected_by_pc_user"
-                result = write_safe_text_file(file_root, action["path"], action["content"], action.get("overwrite", False))
-                return json.dumps(result, ensure_ascii=False)
-            return json.dumps({"status": "file_read", "path": action["path"], "text": read_safe_text_file(file_root, action["path"])}, ensure_ascii=False)
-        except Exception as exc:
-            return "file_access_blocked: " + str(exc)[:180]
-    if kind == "type":
-        try:
-            import pygetwindow
-            title = pygetwindow.getActiveWindowTitle() or ""
-        except Exception:
-            title = ""
-        if is_sensitive_window(title):
-            return "blocked_sensitive_window"
-        text = action["text"]
-        if not await asyncio.to_thread(confirm, f"Paste this text into the active PC window? {text[:120]!r}"):
-            return "typing_rejected_by_pc_user"
-        import pyperclip
-        pyperclip.copy(text)
-        pyautogui.hotkey("ctrl", "v")
-        return "text_pasted_after_confirmation"
-    return "blocked_unsupported_action"
+            results.append({
+                "component": "approved-file-root", "healthy": False,
+                "detail": "approved root unavailable; file operations will be disabled"
+            })
+    else:
+        results.append({
+            "component": "approved-file-root", "healthy": True,
+            "detail": "not configured; file operations remain disabled"
+        })
+
+    is_windows = platform.system() == "Windows"
+    results.append({
+        "component": "windows-ui-automation",
+        "healthy": is_windows,
+        "detail": "Windows UI Automation platform available" if is_windows else "Windows-only UI Automation actions are unavailable on this OS"
+    })
+    return results
+
 
 def build_remote_action_result_payload(action_kind: str, result: str) -> dict:
     """Match Android's authenticated result contract; acceptance is not target verification."""
@@ -756,34 +679,127 @@ def remote_action_approval_summary(action: dict) -> str:
     kind = str(action.get("kind", "unknown"))[:32]
     details = {
         "tap": lambda: f"Position: ({normalize_point(action.get('x')):.2f}, {normalize_point(action.get('y')):.2f})",
+        "double_click": lambda: f"Double-click position: ({normalize_point(action.get('x')):.2f}, {normalize_point(action.get('y')):.2f})",
+        "right_click": lambda: f"Right-click position: ({normalize_point(action.get('x')):.2f}, {normalize_point(action.get('y')):.2f})",
         "swipe": lambda: f"From ({normalize_point(action.get('x1')):.2f}, {normalize_point(action.get('y1')):.2f}) to ({normalize_point(action.get('x2')):.2f}, {normalize_point(action.get('y2')):.2f})",
         "scroll": lambda: f"Scroll amount: {action.get('amount', -3)}",
         "home": lambda: "Show the Windows desktop.",
         "back": lambda: "Send the Back shortcut to the active window.",
-        "key_press": lambda: "Keyboard shortcut: " + str(action.get("chord", ""))[:40],
+        "key_press": lambda: ("Close the active window; save unsaved work first (local confirmation required)."
+            if action.get("chord") == "alt+f4" else
+            "Keyboard shortcut: " + str(action.get("chord", ""))[:40]),
         "type": lambda: "Text to type: " + (redact_ocr_text(str(action.get("text", "")))[:180] or "[empty or sensitive text]"),
         "click_text": lambda: "Visible control label: " + redact_ocr_text(str(action.get("label", action.get("text", ""))))[:120],
+        "ocr_click": lambda: "Find and click one exact visible OCR text line: " + redact_ocr_text(str(action.get("label", "")))[:100],
+        "ocr_double_click": lambda: "Find and double-click one exact visible OCR text line: " + redact_ocr_text(str(action.get("label", "")))[:100],
+        "ocr_right_click": lambda: "Find and right-click one exact visible OCR text line: " + redact_ocr_text(str(action.get("label", "")))[:100],
+        "ocr_drag": lambda: "Drag the unique visible item " + redact_ocr_text(str(action.get("source_label", "")))[:100] + " to " + redact_ocr_text(str(action.get("target_label", "")))[:100],
         "open_app": lambda: "Application: " + str(action.get("name", ""))[:80],
         "file_list": lambda: "List folder: " + str(action.get("path", "."))[:180],
         "file_read": lambda: "Read text file: " + str(action.get("path", ""))[:180],
+        "file_open": lambda: "Open file with its default Windows application: " + str(action.get("path", ""))[:180],
         "file_search": lambda: "Search " + str(action.get("path", "."))[:120] + " for " + redact_ocr_text(str(action.get("query", "")))[:100],
         "file_write": lambda: "Write file: " + str(action.get("path", ""))[:160] +
             f" | {len(str(action.get('content', '')))} characters | overwrite={bool(action.get('overwrite', False))} | preview: " +
             redact_ocr_text(str(action.get("content", "")))[:120],
+        "folder_create": lambda: "Create folder inside approved root: " + str(action.get("path", ""))[:180],
+        "folder_open": lambda: "Open folder in File Explorer: " + str(action.get("path", ""))[:180],
+        "file_manage": lambda: "File operation: " + str(action.get("operation", ""))[:12] + " " + str(action.get("path", ""))[:150] + (" -> " + str(action.get("destination", ""))[:150] if action.get("destination") else ""),
         "offline_chat": lambda: "Offline AI prompt: " + redact_ocr_text(str(action.get("prompt", "")))[:160],
         "code_assistant": lambda: "Code assistant prompt: " + redact_ocr_text(str(action.get("prompt", "")))[:160],
         "media_control": lambda: "Media command: " + str(action.get("command", ""))[:40],
-        "system_control": lambda: "System command: " + str(action.get("command", ""))[:40],
+        "system_control": lambda: {
+            "shutdown": "Shut down this Windows PC (local confirmation required).",
+            "restart": "Restart this Windows PC (local confirmation required).",
+            "wifi_settings": "Open Windows Wi-Fi settings; the user changes the switch.",
+            "bluetooth_settings": "Open Windows Bluetooth settings; the user changes the switch.",
+            "network_settings": "Open Windows network settings.",
+            "airplane_mode_settings": "Open Windows Airplane Mode settings; availability depends on hardware/Windows."
+        }.get(str(action.get("command", "")), "System command: " + str(action.get("command", ""))[:40]),
         "screenshot": lambda: "Capture active non-sensitive window and save screenshot locally.",
         "ocr": lambda: "Read and redact text from the active non-sensitive window.",
         "clipboard_transform": lambda: "Clipboard operation: " + str(action.get("operation", ""))[:40],
         "web_search": lambda: "Search query: " + redact_ocr_text(str(action.get("query", "")))[:140],
+        "browser_open": lambda: "Open public HTTPS page in the default browser: " + str(action.get("url", ""))[:240],
+        "browser_fill": lambda: "Fill the unique browser field " + str(action.get("label", ""))[:100] + " with: " + redact_ocr_text(str(action.get("value", "")))[:120],
+        "browser_choice": lambda: "Set the unique browser " + str(action.get("control", "")) + " control " + str(action.get("label", ""))[:100] + " to " + redact_ocr_text(str(action.get("choice", "")))[:80] + ". The companion will not click Submit; the website may react or auto-submit.",
+        "hardware_status": lambda: "Read basic PC hardware status (OS, CPU count, memory and disk capacity).",
     }
     try:
         detail = details[kind]() if kind in details else "Unsupported action kind."
     except Exception:
         detail = "Action details could not be safely summarized."
     return ("Action: " + kind + "\n" + detail).strip()[:700]
+
+
+def resolve_unique_ocr_line(data: dict, label: str) -> tuple[int, int, int, int] | None:
+    """Return one exact OCR line bounding box; zero or multiple matches fail closed."""
+    wanted = " ".join(str(label).casefold().split())
+    if not wanted or not isinstance(data, dict):
+        return None
+    required = ("text", "conf", "left", "top", "width", "height", "block_num", "par_num", "line_num")
+    if any(key not in data for key in required):
+        return None
+    try:
+        count = len(data["text"])
+        if any(len(data[key]) != count for key in required):
+            return None
+        lines = {}
+        for index in range(count):
+            word = " ".join(str(data["text"][index]).split())
+            if not word:
+                continue
+            try:
+                confidence = float(data["conf"][index])
+                left, top = int(data["left"][index]), int(data["top"][index])
+                width, height = int(data["width"][index]), int(data["height"][index])
+                block, paragraph, line = (int(data[key][index]) for key in ("block_num", "par_num", "line_num"))
+            except (TypeError, ValueError):
+                continue
+            if confidence < 45 or left < 0 or top < 0 or width <= 0 or height <= 0:
+                continue
+            key = (block, paragraph, line)
+            entry = lines.setdefault(key, {"words": [], "left": left, "top": top, "right": left + width, "bottom": top + height})
+            entry["words"].append(word)
+            entry["left"] = min(entry["left"], left)
+            entry["top"] = min(entry["top"], top)
+            entry["right"] = max(entry["right"], left + width)
+            entry["bottom"] = max(entry["bottom"], top + height)
+        matches = []
+        for entry in lines.values():
+            line_text = " ".join(entry["words"]).casefold()
+            if line_text == wanted:
+                matches.append((entry["left"], entry["top"], entry["right"], entry["bottom"]))
+        return matches[0] if len(matches) == 1 else None
+    except Exception:
+        return None
+
+
+def resolve_unique_edit_target(candidates: list[dict], label: str) -> dict | None:
+    """Resolve one editable UIA field by exact or unique whole-word semantic label."""
+    wanted = " ".join(str(label).casefold().split())
+    if not wanted or not isinstance(candidates, list):
+        return None
+    exact, descriptive = [], []
+    for item in candidates:
+        if not isinstance(item, dict) or item.get("visible") is not True or item.get("enabled") is not True:
+            continue
+        if item.get("is_password") is True:
+            continue
+        names = [
+            item.get("name", ""), item.get("help_text", ""),
+            item.get("automation_id", ""), item.get("context", "")
+        ]
+        metadata_text = " ".join(str(value or "") for value in names)
+        if SENSITIVE_INPUT.search(metadata_text):
+            continue
+        normalized = [" ".join(str(value or "").casefold().split()) for value in names if value]
+        if wanted in normalized:
+            exact.append(item)
+        elif any(re.search(r"(?<![\w])" + re.escape(wanted) + r"(?![\w])", value) for value in normalized):
+            descriptive.append(item)
+    matches = exact if exact else descriptive
+    return matches[0] if len(matches) == 1 else None
 
 
 def resolve_unique_text_target(candidates: list[dict], label: str) -> dict | None:
@@ -804,9 +820,14 @@ def safe_relative_path(root: str, relative: str):
     """Resolve only a relative path below the approved root; reject traversal and symlink components."""
     from pathlib import Path
     base = Path(root).expanduser().resolve()
-    raw = Path(relative or ".")
-    if raw.is_absolute() or any(part == ".." for part in raw.parts) or ".shraddha-backups" in raw.parts:
+    raw_text = relative or "."
+    if any(ord(char) < 32 or ord(char) == 127 for char in raw_text):
+        raise ValueError("Control characters are not allowed in approved workspace paths")
+    raw = Path(raw_text)
+    if raw.is_absolute() or bool(raw.drive) or any(part == ".." for part in raw.parts) or ".shraddha-backups" in raw.parts:
         raise ValueError("Only relative paths inside the approved file root are allowed")
+    if any(SENSITIVE_FILE_PATH.search(part) for part in raw.parts if part not in {"", "."}):
+        raise ValueError("Sensitive-named files; sensitive-named paths are blocked from the remote workspace")
     candidate = base
     for part in raw.parts:
         if part in {"", "."}:
@@ -820,13 +841,108 @@ def safe_relative_path(root: str, relative: str):
     return base, resolved
 
 
+def create_safe_folder(root: str, relative: str) -> dict:
+    """Create one new folder strictly below the user's approved root."""
+    base, candidate = safe_relative_path(root, relative)
+    if candidate == base:
+        raise ValueError("A named child folder is required")
+    if SENSITIVE_FILE_PATH.search(candidate.name):
+        raise ValueError("Sensitive-named folders cannot be created remotely")
+    if not candidate.parent.exists() or not candidate.parent.is_dir():
+        raise ValueError("Parent folder must already exist inside the approved root")
+    if candidate.exists():
+        raise FileExistsError("Folder already exists")
+    candidate.mkdir()
+    return {"status": "folder_created", "path": candidate.relative_to(base).as_posix()}
+
+
+def manage_safe_file(root: str, operation: str, relative: str, destination: str = "") -> dict:
+    """Copy regular files or rename/move/delete one item inside the approved root without overwriting or recursive deletion."""
+    import shutil
+    base, source = safe_relative_path(root, relative)
+    if source == base or not source.exists() or source.is_symlink():
+        raise ValueError("A real child file or folder inside the approved root is required")
+    if SENSITIVE_FILE_PATH.search(source.name):
+        raise ValueError("Sensitive-named files and folders cannot be managed remotely")
+    if operation == "delete":
+        if source.is_dir():
+            source.rmdir()  # only empty folders; never recursively delete user data
+        elif source.is_file():
+            source.unlink()
+        else:
+            raise ValueError("Only regular files and empty folders can be deleted")
+        if source.exists():
+            raise OSError("Delete result could not be verified")
+        return {"status": "deleted", "path": source.relative_to(base).as_posix(), "verified": True}
+    if operation not in {"rename", "move", "copy"}:
+        raise ValueError("Unsupported file operation")
+    _, target = safe_relative_path(root, destination)
+    if SENSITIVE_FILE_PATH.search(target.name):
+        raise ValueError("Sensitive-named destinations are blocked")
+    if target == base or target == source:
+        raise ValueError("A different destination inside the approved root is required")
+    if not target.parent.exists() or not target.parent.is_dir():
+        raise ValueError("Destination folder must already exist")
+    if target.exists() or target.is_symlink():
+        raise FileExistsError("Destination already exists; overwrite is not allowed")
+    if operation == "rename" and target.parent != source.parent:
+        raise ValueError("Rename destination must stay in the same folder; use move to change folders")
+    if operation == "copy":
+        if not source.is_file():
+            raise ValueError("Copy currently supports regular files only; folder copy is disabled to avoid recursive data duplication")
+        source_stat = source.stat()
+        if source_stat.st_size > 100 * 1024 * 1024:
+            raise ValueError("Copy is limited to regular files up to 100 MB")
+        # Exclusive creation closes the check-then-write race: an existing destination is never overwritten.
+        created_destination = False
+        digest = hashlib.sha256()
+        copied = 0
+        try:
+            with source.open("rb") as source_stream, target.open("xb") as target_stream:
+                created_destination = True
+                while True:
+                    chunk = source_stream.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    target_stream.write(chunk)
+                    digest.update(chunk)
+                    copied += len(chunk)
+                target_stream.flush()
+                os.fsync(target_stream.fileno())
+            current_source = source.stat()
+            expected_digest = digest.hexdigest()
+            actual_digest = hashlib.sha256(target.read_bytes()).hexdigest()
+            if (copied != source_stat.st_size or current_source.st_size != source_stat.st_size or
+                    current_source.st_mtime_ns != source_stat.st_mtime_ns or
+                    target.stat().st_size != copied or actual_digest != expected_digest):
+                raise OSError("Copied file failed size or SHA-256 verification")
+            shutil.copystat(source, target, follow_symlinks=False)
+        except Exception:
+            # Never remove a pre-existing destination when exclusive creation fails.
+            if created_destination:
+                try:
+                    if target.is_file() and not target.is_symlink():
+                        target.unlink()
+                except OSError:
+                    pass
+            raise
+        return {"status": "copied", "path": source.relative_to(base).as_posix(),
+                "destination": target.relative_to(base).as_posix(), "bytes": copied,
+                "sha256": expected_digest, "verified": True}
+    os.rename(str(source), str(target))
+    if not target.exists() or target.is_symlink() or source.exists():
+        raise OSError("Move/rename result could not be verified")
+    return {"status": operation + "d", "path": source.relative_to(base).as_posix(),
+            "destination": target.relative_to(base).as_posix(), "verified": True}
+
+
 def list_safe_files(root: str, relative: str = "") -> list[dict]:
     _, folder = safe_relative_path(root, relative or ".")
     if not folder.exists() or not folder.is_dir():
         raise ValueError("Folder does not exist")
     results = []
     for item in sorted(folder.iterdir(), key=lambda p: p.name.casefold())[:100]:
-        if item.is_symlink() or item.name == ".shraddha-backups":
+        if item.is_symlink() or item.name == ".shraddha-backups" or SENSITIVE_FILE_PATH.search(item.name):
             continue
         results.append({"name": item.name[:180], "type": "folder" if item.is_dir() else "file",
                         "size": item.stat().st_size if item.is_file() else 0})
@@ -841,7 +957,8 @@ def read_safe_text_file(root: str, relative: str) -> str:
         raise ValueError("File type is not allowed for text preview")
     if candidate.stat().st_size > 256_000:
         raise ValueError("File exceeds 256 KB preview limit")
-    return candidate.read_text(encoding="utf-8", errors="replace")[:256_000]
+    raw = candidate.read_text(encoding="utf-8", errors="replace")
+    return redact_ocr_text(raw)[:256_000]
 
 
 def write_safe_text_file(root: str, relative: str, content: str, overwrite: bool = False) -> dict:
@@ -858,6 +975,8 @@ def write_safe_text_file(root: str, relative: str, content: str, overwrite: bool
     allowed = {".txt", ".md", ".csv", ".json", ".log", ".py", ".js", ".kt", ".html", ".css", ".xml", ".yaml", ".yml"}
     if candidate == base or candidate.suffix.lower() not in allowed:
         raise ValueError("Only named text/code files with an approved extension can be written")
+    if SENSITIVE_FILE_PATH.search(candidate.name) or SENSITIVE_INPUT.search(content):
+        raise ValueError("Sensitive-named files or credential-like content cannot be written remotely")
     if not candidate.parent.exists() or not candidate.parent.is_dir():
         raise ValueError("Parent folder must already exist inside the approved root")
     if candidate.exists() and not overwrite:
@@ -957,12 +1076,13 @@ def search_safe_text_files(root: str, relative: str, query: str, limit: int = 20
     for current, dirs, files in __import__("os").walk(folder, followlinks=False):
         current_path = Path(current)
         depth = len(current_path.relative_to(folder).parts)
-        dirs[:] = [name for name in dirs if not name.startswith(".") and not (current_path / name).is_symlink()]
+        dirs[:] = [name for name in dirs if not name.startswith(".") and not SENSITIVE_FILE_PATH.search(name) and not (current_path / name).is_symlink()]
         if depth >= 3:
             dirs[:] = []
         for name in sorted(files, key=str.casefold):
             path = current_path / name
-            if name.startswith(".") or path.is_symlink() or path.suffix.lower() not in allowed:
+            if (name.startswith(".") or path.is_symlink() or
+                    SENSITIVE_FILE_PATH.search(name) or path.suffix.lower() not in allowed):
                 continue
             visited += 1
             if visited > 2000:
@@ -972,7 +1092,7 @@ def search_safe_text_files(root: str, relative: str, query: str, limit: int = 20
                 if size > 256_000 or total_bytes + size > 4_000_000:
                     continue
                 total_bytes += size
-                content = path.read_text(encoding="utf-8", errors="replace")
+                content = redact_ocr_text(path.read_text(encoding="utf-8", errors="replace"))
                 index = content.casefold().find(needle)
                 if index >= 0:
                     start, end = max(0, index - 100), min(len(content), index + len(needle) + 180)
@@ -1074,8 +1194,12 @@ def encode_encrypted_screen_frame(jpeg: bytes, target_device_id: str, peer_keys:
     return bytes((0x80 | frame_type, len(target))) + target + sequence.to_bytes(8, "big") + nonce + ciphertext
 
 
-def safe_active_window_region(window) -> dict | None:
-    """Return a bounded visible active-window rectangle; fail closed if unknown."""
+def _is_windows_host() -> bool:
+    return os.name == "nt"
+
+
+def _validated_window_rect(window) -> dict | None:
+    """Validate platform-independent active-window title and geometry."""
     try:
         title = str(window.title or "").strip()
         if not title or is_sensitive_window(title) or bool(window.isMinimized):
@@ -1089,6 +1213,48 @@ def safe_active_window_region(window) -> dict | None:
         return {"left": left, "top": top, "width": width, "height": height}
     except Exception:
         return None
+
+
+def safe_active_window_region(window) -> dict | None:
+    """Return a bounded visible active-window rectangle; fail closed if unknown."""
+    region = _validated_window_rect(window)
+    if region is None:
+        return None
+    if not _is_windows_host():
+        # Geometry is testable cross-platform; actual screen capture remains Windows-only.
+        return region
+    left, top, width, height = (region[key] for key in ("left", "top", "width", "height"))
+    try:
+        import ctypes
+        from ctypes import wintypes
+        class RECT(ctypes.Structure):
+            _fields_ = [("left", wintypes.LONG), ("top", wintypes.LONG),
+                        ("right", wintypes.LONG), ("bottom", wintypes.LONG)]
+        class MONITORINFO(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", RECT),
+                        ("rcWork", RECT), ("dwFlags", wintypes.DWORD)]
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+        user32.MonitorFromWindow.restype = wintypes.HANDLE
+        user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(MONITORINFO)]
+        user32.GetMonitorInfoW.restype = wintypes.BOOL
+        hwnd = wintypes.HWND(int(window._hWnd))
+        monitor = user32.MonitorFromWindow(hwnd, 2)
+        info = MONITORINFO()
+        info.cbSize = ctypes.sizeof(info)
+        if not monitor or not user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
+            return None
+        bounds = info.rcMonitor
+        if left < bounds.left or top < bounds.top or left + width > bounds.right or top + height > bounds.bottom:
+            return None
+        cloaked = wintypes.DWORD()
+        dwm = ctypes.WinDLL("dwmapi")
+        if dwm.DwmGetWindowAttribute(wintypes.HWND(int(window._hWnd)), 14,
+                                     ctypes.byref(cloaked), ctypes.sizeof(cloaked)) == 0 and cloaked.value:
+            return None
+    except Exception:
+        return None
+    return region
 
 
 def capture_screen_jpeg(max_width: int = 960, quality: int = 48) -> bytes | None:
@@ -1424,7 +1590,7 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
     import pyautogui
 
     kind = action["kind"]
-    if kind in {"tap", "swipe", "scroll", "key_press"}:
+    if kind in {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "ocr_click", "ocr_double_click", "ocr_right_click", "ocr_drag"}:
         try:
             import pygetwindow
             active = pygetwindow.getActiveWindow()
@@ -1434,8 +1600,16 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
         if not active_window_allows_remote_input(title):
             return "blocked_unknown_or_sensitive_window"
     width, height = pyautogui.size()
-    if kind == "tap":
-        pyautogui.click(round(normalize_point(action["x"]) * (width - 1)), round(normalize_point(action["y"]) * (height - 1)))
+    if kind in {"tap", "double_click", "right_click"}:
+        x = round(normalize_point(action["x"]) * (width - 1))
+        y = round(normalize_point(action["y"]) * (height - 1))
+        if kind == "double_click":
+            pyautogui.doubleClick(x, y, interval=0.12)
+            return "double_click_executed"
+        if kind == "right_click":
+            pyautogui.rightClick(x, y)
+            return "right_click_executed"
+        pyautogui.click(x, y)
         return "tap_executed"
     if kind == "swipe":
         pyautogui.moveTo(round(normalize_point(action["x1"]) * (width - 1)), round(normalize_point(action["y1"]) * (height - 1)))
@@ -1445,6 +1619,9 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
         pyautogui.scroll(int(action.get("amount", -3)))
         return "scroll_executed"
     if kind == "key_press":
+        if action["chord"] == "alt+f4":
+            if not await asyncio.to_thread(confirm, "Close the active window? Save any unsaved work first."):
+                return "window_close_rejected_by_pc_user"
         keys = action["chord"].split("+")
         if len(keys) == 1:
             pyautogui.press(keys[0])
@@ -1480,6 +1657,25 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             return "app_launch_requested:" + name
         except Exception as exc:
             return "app_launch_failed:" + type(exc).__name__
+    if kind == "hardware_status":
+        try:
+            import platform
+            import psutil
+            memory = psutil.virtual_memory()
+            disk = psutil.disk_usage(str(Path.home().anchor or Path.home()))
+            return json.dumps({
+                "status": "hardware_status",
+                "os": platform.system(),
+                "osVersion": platform.version()[:100],
+                "architecture": platform.machine()[:40],
+                "logicalCpuCount": os.cpu_count() or 0,
+                "memoryTotalBytes": int(memory.total),
+                "memoryAvailableBytes": int(memory.available),
+                "diskTotalBytes": int(disk.total),
+                "diskFreeBytes": int(disk.free)
+            }, ensure_ascii=False)
+        except Exception as exc:
+            return "hardware_status_unavailable:" + type(exc).__name__
     if kind == "media_control":
         keys = {"play_pause": "playpause", "next": "nexttrack", "previous": "prevtrack",
                 "volume_up": "volumeup", "volume_down": "volumedown", "mute": "volumemute"}
@@ -1498,6 +1694,42 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             key = {"volume_up": "volumeup", "volume_down": "volumedown", "mute": "volumemute"}[command]
             pyautogui.press(key)
             return "system_volume_control_sent:" + command
+        if command == "set_volume":
+            try:
+                from ctypes import POINTER, cast
+                from comtypes import CLSCTX_ALL
+                from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
+                device = AudioUtilities.GetSpeakers()
+                interface = device.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
+                endpoint = cast(interface, POINTER(IAudioEndpointVolume))
+                endpoint.SetMasterVolumeLevelScalar(action["value"] / 100.0, None)
+                return "system_volume_set:" + str(action["value"])
+            except Exception as exc:
+                return "system_volume_unavailable:" + type(exc).__name__
+        if command in {"shutdown", "restart"}:
+            verb = "shut down" if command == "shutdown" else "restart"
+            if not await asyncio.to_thread(confirm, f"Confirm local Windows PC {verb}? Save all open work first."):
+                return "power_action_rejected_by_pc_user"
+            try:
+                args = ["shutdown.exe", "/s" if command == "shutdown" else "/r", "/t", "0"]
+                subprocess.Popen(args, close_fds=True)
+                return command + "_requested"
+            except Exception as exc:
+                return "power_action_failed:" + type(exc).__name__
+        settings = {
+            "wifi_settings": "ms-settings:network-wifi",
+            "bluetooth_settings": "ms-settings:bluetooth",
+            "network_settings": "ms-settings:network-status",
+            "airplane_mode_settings": "ms-settings:network-airplanemode"
+        }
+        if command in settings:
+            try:
+                os.startfile(settings[command])
+                return "settings_open_requested:" + command
+            except Exception as exc:
+                return "settings_open_failed:" + type(exc).__name__
+        if command not in {"brightness_up", "brightness_down", "set_brightness"}:
+            return "blocked_unsupported_system_control"
         try:
             import screen_brightness_control as sbc
             current = sbc.get_brightness()
@@ -1549,6 +1781,16 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             return json.dumps({"status": "clipboard_transformed", "operation": operation, "text": transformed[:20000]}, ensure_ascii=False)
         except Exception as exc:
             return "clipboard_transform_unavailable:" + type(exc).__name__
+    if kind == "browser_open":
+        target_url = action["url"]
+        if not await asyncio.to_thread(confirm, f"Open this public HTTPS page in the default browser? {target_url[:240]}"):
+            return "browser_open_rejected_by_pc_user"
+        try:
+            import webbrowser
+            opened = await asyncio.to_thread(webbrowser.open_new_tab, target_url)
+            return "browser_open_requested" if opened else "browser_open_failed"
+        except Exception as exc:
+            return "browser_open_failed:" + type(exc).__name__
     if kind == "web_search":
         query = action["query"].strip()
         try:
@@ -1566,6 +1808,132 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             return json.dumps({"status": "web_search_complete" if results else "no_results", "query": query, "results": results}, ensure_ascii=False)
         except Exception as exc:
             return "web_search_unavailable:" + type(exc).__name__
+    if kind == "browser_choice":
+        label, control_kind, choice = action["label"], action["control"], action["choice"]
+        try:
+            import pygetwindow
+            active = pygetwindow.getActiveWindow()
+            title = active.title if active else ""
+        except Exception:
+            active, title = None, ""
+        if not active or is_sensitive_window(title) or not re.search(r"(?i)chrome|edge|firefox|brave|opera", title):
+            return "browser_choice_blocked_unknown_or_sensitive_window"
+        try:
+            from pywinauto import Desktop
+            root = Desktop(backend="uia").get_active()
+            expected_type = {"dropdown": "ComboBox", "checkbox": "CheckBox", "radio": "RadioButton"}[control_kind]
+            def matching_choices():
+                candidates = []
+                for control in root.descendants()[:1500]:
+                    try:
+                        info = control.element_info
+                        if str(info.control_type or "") != expected_type:
+                            continue
+                        parent_name = ""
+                        try:
+                            parent_name = str(control.parent().element_info.name or "")
+                        except Exception:
+                            pass
+                        candidates.append({
+                            "control": control, "control_kind": control_kind,
+                            "name": getattr(info, "name", ""),
+                            "help_text": getattr(info, "help_text", ""),
+                            "automation_id": getattr(info, "automation_id", ""),
+                            "context": parent_name,
+                            "visible": bool(info.visible), "enabled": bool(info.enabled)
+                        })
+                    except Exception:
+                        continue
+                match = resolve_unique_choice_target(candidates, label, control_kind)
+                return [match["control"]] if match is not None else []
+            targets = matching_choices()
+            if len(targets) != 1:
+                return "browser_choice_blocked_missing_or_ambiguous_control"
+            prompt = f"Set the unique browser {control_kind} {label!r} to {choice!r} in {title!r}? The companion will not click Submit; the website may react or auto-submit."
+            if not await asyncio.to_thread(confirm, prompt):
+                return "browser_choice_rejected_by_pc_user"
+            targets = matching_choices()
+            if len(targets) != 1:
+                return "browser_choice_blocked_ui_changed_or_ambiguous"
+            target = targets[0]
+            if control_kind == "dropdown":
+                target.select(choice)
+                observed = target.selected_text()
+                if observed != choice:
+                    return "browser_choice_unverified_dropdown_selection"
+            elif control_kind == "checkbox":
+                target.check() if choice == "check" else target.uncheck()
+                if bool(target.get_toggle_state()) is not (choice == "check"):
+                    return "browser_choice_unverified_checkbox_state"
+            else:
+                target.check()
+                if int(target.get_check_state()) != 1:
+                    return "browser_choice_unverified_radio_state"
+            return "browser_choice_verified_without_submit_click"
+        except Exception:
+            return "browser_choice_unavailable_or_control_not_supported"
+    if kind == "browser_fill":
+        label, value = action["label"], action["value"]
+        try:
+            import pygetwindow
+            active = pygetwindow.getActiveWindow()
+            title = active.title if active else ""
+        except Exception:
+            active, title = None, ""
+        if not active or is_sensitive_window(title) or not re.search(r"(?i)chrome|edge|firefox|brave|opera", title):
+            return "browser_fill_blocked_unknown_or_sensitive_window"
+        try:
+            from pywinauto import Desktop
+            root = Desktop(backend="uia").get_active()
+            def matching_edits():
+                candidates = []
+                for control in root.descendants()[:1500]:
+                    try:
+                        info = control.element_info
+                        if str(info.control_type or "") != "Edit":
+                            continue
+                        parent_name = ""
+                        try:
+                            parent_name = str(control.parent().element_info.name or "")
+                        except Exception:
+                            pass
+                        candidates.append({
+                            "control": control,
+                            "name": getattr(info, "name", ""),
+                            "help_text": getattr(info, "help_text", ""),
+                            "automation_id": getattr(info, "automation_id", ""),
+                            "context": parent_name,
+                            "visible": bool(info.visible),
+                            "enabled": bool(info.enabled),
+                            "is_password": bool(getattr(info, "is_password", False)),
+                        })
+                    except Exception:
+                        continue
+                match = resolve_unique_edit_target(candidates, label)
+                return [match["control"]] if match is not None else []
+            targets = matching_edits()
+            if len(targets) != 1:
+                return "browser_fill_blocked_missing_or_ambiguous_field"
+            preview = redact_ocr_text(value)[:120]
+            if not await asyncio.to_thread(confirm, f"Fill the unique browser field {label!r} in {title!r} with {preview!r}? Typing permission must be enabled."):
+                return "browser_fill_rejected_by_pc_user"
+            # Resolve again immediately before the write to avoid stale or redirected UI targets.
+            targets = matching_edits()
+            if len(targets) != 1:
+                return "browser_fill_blocked_ui_changed_or_ambiguous"
+            target = targets[0]
+            try:
+                target.set_edit_text(value)
+                # Verify only the exact value just entered, locally in the browser
+                # process; it is never sent to the model, relay, or task journal.
+                observed = target.get_value()
+                if observed != value:
+                    return "browser_fill_unverified_value_readback_mismatch"
+            except Exception:
+                return "browser_fill_unverified_control_rejected_value"
+            return "browser_fill_verified_exact_value"
+        except Exception:
+            return "browser_fill_unavailable_or_field_not_editable"
     if kind == "click_text":
         label = action.get("label", action.get("text", ""))
         try:
@@ -1655,7 +2023,80 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             return json.dumps({"status": status, "answer": answer[:10000]}, ensure_ascii=False)
         except Exception as exc:
             return "offline_inference_failed: " + str(exc)[:180]
-    if kind in {"ocr", "file_list", "file_read", "file_search", "file_write"}:
+    if kind in {"ocr", "ocr_click", "ocr_double_click", "ocr_right_click", "ocr_drag", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage"}:
+        if kind in {"ocr_click", "ocr_double_click", "ocr_right_click"}:
+            try:
+                import pygetwindow
+                active = pygetwindow.getActiveWindow()
+                title = active.title if active else ""
+                region = safe_active_window_region(active) if active else None
+            except Exception:
+                active, title, region = None, "", None
+            if not active or not region or is_sensitive_window(title):
+                return "blocked_unknown_or_sensitive_window"
+            if region["width"] > 4000 or region["height"] > 3000:
+                return "ocr_click_window_too_large"
+            label = action.get("label", "")
+            if kind == "ocr_drag":
+                source_label, target_label = action["source_label"], action["target_label"]
+                approval = f"Drag the unique visible item {source_label!r} to {target_label!r} in active window {title!r}?"
+            else:
+                verb = {"ocr_click": "click", "ocr_double_click": "double-click", "ocr_right_click": "right-click"}[kind]
+                approval = f"Find and {verb} the exact visible text {label!r} in active window {title!r}? Only one unique OCR line will be targeted."
+            if not await asyncio.to_thread(confirm, approval):
+
+                return "ocr_click_rejected_by_pc_user"
+            try:
+                import pytesseract
+                from PIL import Image
+                import mss
+                try:
+                    installed_languages = await asyncio.to_thread(pytesseract.get_languages, config="")
+                except Exception as exc:
+                    return "ocr_unavailable_install_tesseract_and_pytesseract: " + str(exc)[:180]
+                selected_languages, missing_languages = select_ocr_languages(installed_languages)
+                if not selected_languages:
+                    return "ocr_unavailable_install_tesseract_language_data: install eng and/or hin traineddata"
+                with mss.mss() as capture:
+                    shot = capture.grab(region)
+                    image = Image.frombytes("RGB", shot.size, shot.rgb)
+                data = await asyncio.to_thread(
+                    pytesseract.image_to_data, image, lang="+".join(selected_languages),
+                    output_type=pytesseract.Output.DICT
+                )
+                if kind == "ocr_drag":
+                    source_bounds = resolve_unique_ocr_line(data, source_label)
+                    target_bounds = resolve_unique_ocr_line(data, target_label)
+                    if source_bounds is None or target_bounds is None:
+                        return "ocr_drag_target_missing_or_ambiguous"
+                    sl, st, sr, sb = source_bounds
+                    tl, tt, tr, tb = target_bounds
+                    source_xy = (region["left"] + (sl + sr) // 2, region["top"] + (st + sb) // 2)
+                    target_xy = (region["left"] + (tl + tr) // 2, region["top"] + (tt + tb) // 2)
+                    pyautogui.moveTo(*source_xy)
+                    pyautogui.dragTo(*target_xy, duration=0.45)
+                    return json.dumps({"status": "ocr_drag_executed", "window": title[:120], "source": redact_ocr_text(source_label)[:100], "target": redact_ocr_text(target_label)[:100]}, ensure_ascii=False)
+                bounds = resolve_unique_ocr_line(data, label)
+                if bounds is None:
+                    return "ocr_click_target_missing_or_ambiguous"
+                left, top, right, bottom = bounds
+                x = region["left"] + (left + right) // 2
+                y = region["top"] + (top + bottom) // 2
+                if kind == "ocr_double_click":
+                    pyautogui.doubleClick(x, y, interval=0.12)
+                elif kind == "ocr_right_click":
+                    pyautogui.rightClick(x, y)
+                else:
+                    pyautogui.click(x, y)
+                return json.dumps({
+                    "status": kind + "_executed",
+                    "window": title[:120],
+                    "label": redact_ocr_text(label)[:100],
+                    "languagesUsed": selected_languages,
+                    "languagesMissing": missing_languages
+                }, ensure_ascii=False)
+            except Exception as exc:
+                return kind + "_unavailable: " + str(exc)[:180]
         if kind == "ocr":
             try:
                 import pygetwindow
@@ -1695,9 +2136,39 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
                 }, ensure_ascii=False)
             except Exception as exc:
                 return "ocr_unavailable_install_tesseract_and_pytesseract: " + str(exc)[:180]
-        if not await asyncio.to_thread(confirm, f"Allow {kind} within approved folder {file_root!r}?"):
-            return "file_access_rejected_by_pc_user"
         try:
+            if kind == "file_open":
+                relative = action["path"]
+                _, target = safe_relative_path(file_root, relative)
+                if target.is_symlink() or not target.exists() or not target.is_file():
+                    return "file_open_blocked: regular file does not exist"
+                if not await asyncio.to_thread(confirm, f"Open file {relative!r} with its default Windows application?"):
+                    return "file_open_rejected_by_pc_user"
+                os.startfile(str(target))
+                return json.dumps({"status": "file_open_requested", "path": target.relative_to(Path(file_root).expanduser().resolve()).as_posix()}, ensure_ascii=False)
+            if kind == "folder_create":
+                folder_path = action["path"]
+                if not await asyncio.to_thread(confirm, f"Create folder {folder_path!r} inside approved root {file_root!r}?"):
+                    return "folder_create_rejected_by_pc_user"
+                return json.dumps(create_safe_folder(file_root, folder_path), ensure_ascii=False)
+            if kind == "folder_open":
+                folder_path = action["path"]
+                _, folder = safe_relative_path(file_root, folder_path)
+                if not folder.exists() or not folder.is_dir():
+                    return "folder_open_blocked: folder does not exist"
+                if not await asyncio.to_thread(confirm, f"Open folder {folder_path!r} in File Explorer?"):
+                    return "folder_open_rejected_by_pc_user"
+                os.startfile(str(folder))
+                return json.dumps({"status": "folder_open_requested", "path": folder.relative_to(Path(file_root).expanduser().resolve()).as_posix()}, ensure_ascii=False)
+            if kind == "file_manage":
+                operation, source = action["operation"], action["path"]
+                destination = action.get("destination", "")
+                detail = f"{operation.upper()} {source!r}" + (f" -> {destination!r}" if destination else "")
+                if not await asyncio.to_thread(confirm, f"Confirm file operation inside approved root: {detail}. No overwrite; folder deletion is empty-only and folder copy is disabled."):
+                    return "file_manage_rejected_by_pc_user"
+                return json.dumps(manage_safe_file(file_root, operation, source, destination), ensure_ascii=False)
+            if not await asyncio.to_thread(confirm, f"Allow {kind} within approved folder {file_root!r}?"):
+                return "file_access_rejected_by_pc_user"
             if kind == "file_list":
                 return json.dumps({"status": "file_list", "items": list_safe_files(file_root, action.get("path", ""))}, ensure_ascii=False)
             if kind == "file_search":
@@ -1869,6 +2340,20 @@ async def run_once(args) -> None:
         command_endpoint = UniversalCommandEndpoint(
             default_pc_action_journal_path().with_name("universal_command_endpoint.sqlite3")
         )
+        startup_health = inspect_pc_startup_health(action_journal, command_endpoint, args.file_root)
+        for item in startup_health:
+            level = "OK" if item["healthy"] else "BLOCKED"
+            print(f"Startup health [{level}] {item['component']}: {item['detail']}")
+        critical_health = [
+            item for item in startup_health
+            if item["component"] in {"pc-action-journal", "universal-command-journal"} and not item["healthy"]
+        ]
+        if critical_health:
+            raise RuntimeError("PC startup health failed; remote actions are withheld. Preserve the journals for recovery.")
+        file_root_health = next(item for item in startup_health if item["component"] == "approved-file-root")
+        if not file_root_health["healthy"]:
+            args.file_root = ""
+            print("Approved-root file actions are disabled until the user selects a valid folder.")
         seen_visual_sequences = {}
         screen_task = asyncio.create_task(share_screen_loop(ws, args.screen_fps, args.screen_target, peer_keys, session_id, device_id)) if share_screen else None
         try:
@@ -2315,15 +2800,33 @@ def main() -> int:
     parser.add_argument("--phone-scroll", type=int, default=-3)
     parser.add_argument("--device-name", default="My Windows PC")
     parser.add_argument("--allow-typing", action="store_true", help="Enable text paste; each paste still asks PC user")
-    parser.add_argument("--allow-ocr", action="store_true", help="Enable active-window OCR; each request asks PC user")
-    parser.add_argument("--file-root", default="", help="Optional approved folder for file listing and text previews; each request asks PC user")
+    parser.add_argument("--allow-ocr", action="store_true", help="Enable active-window OCR and unique text clicks; each request asks PC user")
+    parser.add_argument("--file-root", default="", help="Optional approved workspace root for bounded file/folder operations; each request asks PC user")
     parser.add_argument("--offline-model", default="", help="Local GGUF model file for private offline inference on this PC")
     parser.add_argument("--share-screen", action="store_true", help="Offer optional live PC screen sharing; still requires a separate local confirmation")
     parser.add_argument("--view-phone-screen", action="store_true", help="Display targeted Android screen frames on this PC; install requirements-qr.txt")
     parser.add_argument("--screen-fps", type=float, default=1.0, help="PC screen share frame rate, clamped to 0.5–2 FPS")
     parser.add_argument("--screen-target", default="", help="Optional paired device ID; blank broadcasts to paired devices")
+    parser.add_argument("--browser-workspace", action="store_true", help="Open the general user-controlled HTTPS browser workspace instead of starting the paired relay")
+    parser.add_argument("--browser-start-url", default="https://github.com", help="Initial public HTTPS page for --browser-workspace")
     parser.add_argument("--forget-pairing", action="store_true", help="Delete saved PC pairing from Windows Credential Manager and exit")
     args = parser.parse_args()
+    if args.browser_workspace:
+        try:
+            from urllib.parse import urlsplit
+            parsed_start = urlsplit(args.browser_start_url)
+            if parsed_start.scheme != "https" or not parsed_start.hostname or parsed_start.username or parsed_start.password:
+                raise ValueError("Browser workspace start URL must be a public HTTPS URL without embedded credentials.")
+            import tkinter as tk
+            from pc_companion.general_browser_ui import GeneralBrowserWindow
+            root = tk.Tk()
+            root.withdraw()
+            GeneralBrowserWindow(root, initial_url=args.browser_start_url, close_parent_on_exit=True)
+            root.mainloop()
+            return 0
+        except Exception as exc:
+            print("Browser workspace could not start:", str(exc)[:240], file=sys.stderr)
+            return 1
     if args.forget_pairing:
         try:
             import keyring

@@ -6,12 +6,37 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TaskPlannerOperatorBridgeTest {
+    private class FakeAppRuntime {
+        var foregroundPackage: String = "com.android.launcher"
+        private var sequence = 0L
+        fun capture(): ScreenSnapshot {
+            sequence += 1
+            return ScreenSnapshot(
+                id = "runtime-$sequence",
+                packageName = foregroundPackage,
+                activityName = "FakeActivity",
+                capturedAt = sequence,
+                elements = emptyList()
+            )
+        }
+        fun resolve(label: String): String? =
+            label.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,40}")) }
+                ?.let { "test.${it.lowercase(java.util.Locale.ROOT)}" }
+        fun await(packageName: String, timeoutMillis: Long): Boolean {
+            if (timeoutMillis !in 1L..10_000L) return false
+            foregroundPackage = packageName
+            return true
+        }
+    }
     @Test fun plannerDispatchesOnlyAfterStartAndVerifiesInDependencyOrder() {
         val executed = mutableListOf<String>()
-        val bridge = TaskPlannerOperatorBridge(executeVerified = { step, _ ->
-            executed += step.target
-            true
-        })
+        val runtime = FakeAppRuntime()
+        val bridge = TaskPlannerOperatorBridge(
+            executeVerified = { step, _ -> executed += step.target; true },
+            captureFreshSnapshot = runtime::capture,
+            resolveAppPackage = runtime::resolve,
+            awaitForegroundPackage = runtime::await
+        )
         bridge.createPlan("bridge-1", "Open and inspect", listOf(
             PlannedOperatorAction("open", "Open settings", OperatorStep(OperatorActionType.OPEN_APP, target = "Settings")),
             PlannedOperatorAction("inspect", "Inspect screen", OperatorStep(OperatorActionType.BACK), dependsOn = setOf("open"))
@@ -53,6 +78,45 @@ class TaskPlannerOperatorBridgeTest {
         assertEquals(listOf("Send:true"), executed)
         assertEquals(WorkflowStatus.FAILED, failed.workflow.status)
         assertTrue(failed.audit.any { it.event == "ACTION_FAILED" })
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun gestureWithoutVisiblePostconditionIsRejectedBeforeTaskRegistration() {
+        val bridge = TaskPlannerOperatorBridge(executeVerified = { _, _ ->
+            fail("Gesture without a postcondition must never execute")
+            false
+        })
+        bridge.createPlan("gesture-without-proof", "Unsafe swipe", listOf(
+            PlannedOperatorAction(
+                "swipe", "Swipe without proof",
+                OperatorStep(OperatorActionType.SWIPE_LEFT)
+            )
+        ))
+    }
+
+    @Test fun bridgeAcceptsConfirmedLongPressAndFourWaySwipeActions() {
+        val executed = mutableListOf<OperatorActionType>()
+        val bridge = TaskPlannerOperatorBridge(executeVerified = { step, _ ->
+            executed += step.action
+            true
+        })
+        bridge.createPlan("bridge-gesture-actions", "Open context and swipe", listOf(
+            PlannedOperatorAction(
+                "long-press", "Open context menu",
+                OperatorStep(OperatorActionType.LONG_CLICK, target = "More options", expectedVisibleText = "Context menu"),
+                risk = Risk.SENSITIVE, requiresApproval = true
+            ),
+            PlannedOperatorAction(
+                "swipe-left", "Swipe to next page",
+                OperatorStep(OperatorActionType.SWIPE_LEFT, expectedVisibleText = "Next page"),
+                dependsOn = setOf("long-press"), risk = Risk.READ_ONLY
+            )
+        ))
+        val waiting = bridge.start()
+        assertEquals(WorkflowStatus.WAITING_FOR_APPROVAL, waiting.workflow.status)
+        val afterLongPress = bridge.approveCurrentStep(true)
+        assertEquals(listOf(OperatorActionType.LONG_CLICK, OperatorActionType.SWIPE_LEFT), executed)
+        assertEquals(WorkflowStatus.COMPLETED, afterLongPress.workflow.status)
     }
 
     @Test fun explicitSingleRecipientSendDoesNotAskForDuplicateApproval() {
@@ -223,10 +287,13 @@ class TaskPlannerOperatorBridgeTest {
 
     @Test fun validMultiDependencyGraphStillExecutesInDependencyOrder() {
         val executed = mutableListOf<String>()
-        val bridge = TaskPlannerOperatorBridge(executeVerified = { step, _ ->
-            executed += step.target
-            true
-        })
+        val runtime = FakeAppRuntime()
+        val bridge = TaskPlannerOperatorBridge(
+            executeVerified = { step, _ -> executed += step.target; true },
+            captureFreshSnapshot = runtime::capture,
+            resolveAppPackage = runtime::resolve,
+            awaitForegroundPackage = runtime::await
+        )
         bridge.createPlan("multi-dependency", "Valid graph", listOf(
             PlannedOperatorAction("a", "A", OperatorStep(OperatorActionType.OPEN_APP, target = "A")),
             PlannedOperatorAction("b", "B", OperatorStep(OperatorActionType.OPEN_APP, target = "B")),
@@ -240,10 +307,13 @@ class TaskPlannerOperatorBridgeTest {
 
     @Test fun rejectedReplacementPlanDoesNotEraseCurrentWorkflowAdapters() {
         val executed = mutableListOf<String>()
-        val bridge = TaskPlannerOperatorBridge(executeVerified = { step, _ ->
-            executed += step.target
-            true
-        })
+        val runtime = FakeAppRuntime()
+        val bridge = TaskPlannerOperatorBridge(
+            executeVerified = { step, _ -> executed += step.target; true },
+            captureFreshSnapshot = runtime::capture,
+            resolveAppPackage = runtime::resolve,
+            awaitForegroundPackage = runtime::await
+        )
         bridge.createPlan("atomic-1", "Existing valid plan", listOf(
             PlannedOperatorAction("back", "Go back", OperatorStep(OperatorActionType.OPEN_APP, target = "original"))
         ))
@@ -352,4 +422,108 @@ class TaskPlannerOperatorBridgeTest {
                     dependsOn = setOf("step-a"))
             ))
         }
+    @Test fun alreadyForegroundOpenAppUsesFreshSnapshotWithoutRelaunch() {
+        val runtime = FakeAppRuntime().apply { foregroundPackage = "test.settings" }
+        var launches = 0
+        val auditEvents = mutableListOf<Pair<String, String>>()
+        val bridge = TaskPlannerOperatorBridge(
+            executeVerified = { _, _ -> launches++; true },
+            audit = { event, outcome, _ -> auditEvents += event to outcome },
+            captureFreshSnapshot = runtime::capture,
+            resolveAppPackage = runtime::resolve,
+            awaitForegroundPackage = runtime::await
+        )
+        bridge.createPlan("already-open", "Use current app", listOf(
+            PlannedOperatorAction("open", "Open Settings", OperatorStep(OperatorActionType.OPEN_APP, target = "Settings"))
+        ))
+        val result = bridge.start()
+        assertEquals(0, launches)
+        assertEquals(WorkflowStatus.COMPLETED, result.workflow.status)
+        assertTrue(auditEvents.any { it == ("operator_dispatch" to "already_foreground_no_relaunch") })
+    }
+
+    @Test fun multiAppWorkflowFailsClosedWithoutRuntimePackageAdapters() {
+        var executions = 0
+        val bridge = TaskPlannerOperatorBridge(executeVerified = { _, _ -> executions++; true })
+        bridge.createPlan("multi-app-no-adapters", "Two app transition", listOf(
+            PlannedOperatorAction("open-a", "Open Calendar", OperatorStep(OperatorActionType.OPEN_APP, target = "Calendar")),
+            PlannedOperatorAction("open-b", "Open Maps", OperatorStep(OperatorActionType.OPEN_APP, target = "Maps"))
+        ))
+        val failed = bridge.start()
+        assertEquals(0, executions)
+        assertEquals(WorkflowStatus.FAILED, failed.workflow.status)
+        assertTrue(failed.workflow.message.contains("fresh screen", ignoreCase = true))
+    }
+
+    @Test fun multiAppWorkflowRechecksFreshForegroundPackageAfterEveryLaunch() {
+        var foreground = "com.android.launcher"
+        var snapshotNumber = 0L
+        val executed = mutableListOf<String>()
+        val bridge = TaskPlannerOperatorBridge(
+            executeVerified = { step, _ -> executed += step.target.ifBlank { step.action.name }; true },
+            captureFreshSnapshot = {
+                snapshotNumber += 1
+                ScreenSnapshot(
+                    id = "fresh-$snapshotNumber",
+                    packageName = foreground,
+                    activityName = "ObservedActivity",
+                    capturedAt = snapshotNumber,
+                    elements = emptyList()
+                )
+            },
+            resolveAppPackage = { label ->
+                when (label) {
+                    "Calendar" -> "com.google.android.calendar"
+                    "Maps" -> "com.google.android.apps.maps"
+                    else -> null
+                }
+            },
+            awaitForegroundPackage = { requested, timeoutMillis ->
+                assertEquals(10_000L, timeoutMillis)
+                foreground = requested
+                true
+            }
+        )
+        bridge.createPlan("multi-app-runtime-guard", "Calendar then Maps", listOf(
+            PlannedOperatorAction("calendar", "Open Calendar", OperatorStep(OperatorActionType.OPEN_APP, target = "Calendar")),
+            PlannedOperatorAction("maps", "Open Maps", OperatorStep(OperatorActionType.OPEN_APP, target = "Maps")),
+            PlannedOperatorAction("back", "Go back in Maps", OperatorStep(OperatorActionType.BACK))
+        ))
+        val completed = bridge.start()
+        assertEquals(listOf("Calendar", "Maps", "BACK"), executed)
+        assertEquals("com.google.android.apps.maps", foreground)
+        assertEquals(WorkflowStatus.COMPLETED, completed.workflow.status)
+    }
+
+    @Test fun evenSingleAppLaunchFailsClosedWithoutForegroundAdapters() {
+        var executions = 0
+        val bridge = TaskPlannerOperatorBridge(executeVerified = { _, _ -> executions++; true })
+        bridge.createPlan("single-app-no-adapters", "Open Calendar", listOf(
+            PlannedOperatorAction("open", "Open Calendar", OperatorStep(OperatorActionType.OPEN_APP, target = "Calendar"))
+        ))
+        val failed = bridge.start()
+        assertEquals(0, executions)
+        assertEquals(WorkflowStatus.FAILED, failed.workflow.status)
+    }
+
+    @Test fun alreadyForegroundRequestedAppIsVerifiedWithoutDuplicateLaunch() {
+        val runtime = FakeAppRuntime().apply { foregroundPackage = "test.calendar" }
+        val executed = mutableListOf<String>()
+        val bridge = TaskPlannerOperatorBridge(
+            executeVerified = { step, _ -> executed += step.target.ifBlank { step.action.name }; true },
+            captureFreshSnapshot = runtime::capture,
+            resolveAppPackage = runtime::resolve,
+            awaitForegroundPackage = runtime::await
+        )
+        bridge.createPlan("already-foreground", "Calendar then Maps", listOf(
+            PlannedOperatorAction("calendar", "Open Calendar", OperatorStep(OperatorActionType.OPEN_APP, target = "Calendar")),
+            PlannedOperatorAction("maps", "Open Maps", OperatorStep(OperatorActionType.OPEN_APP, target = "Maps"))
+        ))
+        val completed = bridge.start()
+        assertEquals(listOf("Maps"), executed)
+        assertEquals("test.maps", runtime.foregroundPackage)
+        assertEquals(WorkflowStatus.COMPLETED, completed.workflow.status)
+        assertTrue(completed.audit.any { it.event == "ACTION_VERIFIED" })
+    }
+
 }

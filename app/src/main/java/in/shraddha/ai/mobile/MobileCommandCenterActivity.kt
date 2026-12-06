@@ -156,11 +156,49 @@ class MobileCommandCenterActivity : AppCompatActivity() {
                     0 -> openMainPage("devices")
                     1 -> chooseVoiceLanguage()
                     2 -> openAiWorkspace()
-                    3 -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        android.net.Uri.parse("package:$packageName")))
+                    3 -> showPermissionDashboard()
                 }
             }
             .setNegativeButton("बंद करें", null)
+            .show()
+    }
+
+    private fun showPermissionDashboard() {
+        fun granted(permission: String): Boolean =
+            androidx.core.content.ContextCompat.checkSelfPermission(this, permission) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        val enabledServices = Settings.Secure.getString(
+            contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        val accessibilityComponent = android.content.ComponentName(
+            this, ShraddhaAccessibilityService::class.java
+        ).flattenToString()
+        val accessibilityEnabled = enabledServices.split(':').any {
+            it.equals(accessibilityComponent, ignoreCase = true)
+        }
+        val power = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        val lines = listOf(
+            "Microphone: ${if (granted(android.Manifest.permission.RECORD_AUDIO)) "Allowed" else "Not allowed"}",
+            "Camera / Torch: ${if (granted(android.Manifest.permission.CAMERA)) "Allowed" else "Not allowed"}",
+            "Contacts: ${if (granted(android.Manifest.permission.READ_CONTACTS)) "Allowed" else "Not allowed"}",
+            "Phone calls: ${if (granted(android.Manifest.permission.CALL_PHONE)) "Allowed" else "Not allowed"}",
+            "SMS: ${if (granted(android.Manifest.permission.SEND_SMS)) "Allowed" else "Not allowed"}",
+            "Accessibility service: ${if (accessibilityEnabled) "Enabled" else "Disabled"}",
+            "Display over other apps: ${if (android.os.Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)) "Allowed / not required" else "Not allowed"}",
+            "Modify system brightness/settings: ${if (android.os.Build.VERSION.SDK_INT < 23 || Settings.System.canWrite(this)) "Allowed / not required" else "Not allowed"}",
+            "Do Not Disturb policy access: ${if (android.os.Build.VERSION.SDK_INT < 23 || (getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).isNotificationPolicyAccessGranted) "Allowed / not required" else "Not allowed"}",
+            "Ignore battery optimization: ${if (android.os.Build.VERSION.SDK_INT < 23 || power.isIgnoringBatteryOptimizations(packageName)) "Allowed / not required" else "Restricted"}"
+        )
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Android Permission Dashboard")
+            .setMessage(lines.joinToString("\n"))
+            .setPositiveButton("App permissions") { _, _ ->
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
+            }
+            .setNeutralButton("Accessibility settings") { _, _ ->
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            .setNegativeButton("Close", null)
             .show()
     }
 
@@ -243,6 +281,61 @@ class MobileCommandCenterActivity : AppCompatActivity() {
         val text = raw.trim()
         if (text.isBlank()) { status.text = "पहले command बोलें या लिखें।"; return }
         val lower = text.lowercase(Locale.ROOT)
+        val navigationCommand = MobileNavigationCommandParser.parse(text)
+        if (navigationCommand != null) {
+            val completed = when (navigationCommand) {
+                MobileNavigationCommandParser.Action.BACK -> ShraddhaAccessibilityService.goBack()
+                MobileNavigationCommandParser.Action.HOME -> ShraddhaAccessibilityService.goHome()
+                MobileNavigationCommandParser.Action.SCROLL_FORWARD -> ShraddhaAccessibilityService.scrollForward()
+                MobileNavigationCommandParser.Action.SCROLL_BACKWARD -> ShraddhaAccessibilityService.scrollBackward()
+            }
+            status.text = if (completed) {
+                when (navigationCommand) {
+                    MobileNavigationCommandParser.Action.BACK -> "Android Back action भेज दिया।"
+                    MobileNavigationCommandParser.Action.HOME -> "Android Home screen खोली।"
+                    MobileNavigationCommandParser.Action.SCROLL_FORWARD -> "दिख रहे एकमात्र सुरक्षित scroll क्षेत्र में नीचे scroll किया।"
+                    MobileNavigationCommandParser.Action.SCROLL_BACKWARD -> "दिख रहे एकमात्र सुरक्षित scroll क्षेत्र में ऊपर scroll किया।"
+                }
+            } else {
+                "यह navigation action नहीं हुआ। SHRADDHA AI Accessibility Service चालू रखें और scroll के लिए स्क्रीन पर केवल एक सुरक्षित scroll क्षेत्र होना चाहिए।"
+            }
+            return
+        }
+        val hardwareCommand = MobileHardwareCommandParser.parse(text)
+        if (hardwareCommand != null) {
+            when (hardwareCommand.kind) {
+                MobileHardwareCommandParser.Kind.SET_VOLUME -> runCatching {
+                    status.text = MobileHardwareController.setVolume(
+                        this,
+                        requireNotNull(hardwareCommand.percent),
+                        hardwareCommand.volumeStream
+                    )
+                }.onFailure { status.text = it.message ?: "Volume control failed." }
+                MobileHardwareCommandParser.Kind.SET_BRIGHTNESS -> runCatching {
+                    status.text = MobileHardwareController.setBrightness(this, requireNotNull(hardwareCommand.percent))
+                }.onFailure { status.text = it.message ?: "Brightness control failed." }
+                MobileHardwareCommandParser.Kind.TORCH_ON, MobileHardwareCommandParser.Kind.TORCH_OFF -> {
+                    torchEnabled = hardwareCommand.kind == MobileHardwareCommandParser.Kind.TORCH_ON
+                    runCatching { status.text = MobileHardwareController.setTorch(this, torchEnabled) }
+                        .onFailure { status.text = "Flashlight control failed: ${it.message}" }
+                }
+                MobileHardwareCommandParser.Kind.STATUS -> showMobileHardwareStatus()
+                MobileHardwareCommandParser.Kind.WIFI_PANEL ->
+                    openConnectivitySetting("wifi", hardwareCommand.requestedEnabled == true)
+                MobileHardwareCommandParser.Kind.BLUETOOTH_PANEL ->
+                    openConnectivitySetting("bluetooth", hardwareCommand.requestedEnabled == true)
+                MobileHardwareCommandParser.Kind.INTERNET_PANEL ->
+                    openConnectivitySetting("mobile_data", hardwareCommand.requestedEnabled == true)
+                MobileHardwareCommandParser.Kind.AIRPLANE_PANEL ->
+                    openConnectivitySetting("airplane", hardwareCommand.requestedEnabled == true)
+            }
+            return
+        }
+        when (val appCommand = MobileAppCommandParser.parse(text)) {
+            MobileAppCommandParser.Action.SHOW_LAUNCHER -> { showAppLauncher(); return }
+            is MobileAppCommandParser.Action.LAUNCH_APP -> { launchApp(appCommand.name); return }
+            null -> Unit
+        }
         when {
             lower.matches(Regex("^(?:set )?(?:phone )?volume (?:100|[0-9]{1,2})%?$")) ||
                 lower.matches(Regex("^(?:फोन|मोबाइल) का वॉल्यूम (?:100|[0-9]{1,2})(?: प्रतिशत|%)?$")) -> {
@@ -266,13 +359,30 @@ class MobileCommandCenterActivity : AppCompatActivity() {
                 runCatching { status.text = MobileHardwareController.setTorch(this, false) }
                     .onFailure { status.text = "Flashlight failed: ${it.message}" }
             }
+            lower in listOf("phone shutdown", "shut down phone", "power off phone", "फोन बंद करो", "मोबाइल बंद करो", "फोन शटडाउन करो") ->
+                confirmPhonePowerMenu("बंद")
+            lower in listOf("phone restart", "restart phone", "reboot phone", "फोन रीस्टार्ट करो", "मोबाइल रीस्टार्ट करो") ->
+                confirmPhonePowerMenu("रीस्टार्ट")
             lower in listOf("mobile hardware status", "phone status", "फोन की जानकारी बताओ", "मोबाइल का स्टेटस बताओ") -> showMobileHardwareStatus()
+            lower in listOf("permissions", "permission status", "अनुमति दिखाओ", "परमिशन दिखाओ", "अनुमति की स्थिति बताओ") -> showPermissionDashboard()
             lower in listOf("phone controls", "फोन कंट्रोल खोलो", "brightness volume controls") -> showPhoneLevelControls()
             lower in listOf("media controls", "मीडिया कंट्रोल खोलो") -> showMediaControls()
             lower in listOf("toggle flashlight", "टॉर्च टॉगल करो") -> togglePhoneTorch()
             lower in listOf("connectivity controls", "कनेक्टिविटी कंट्रोल खोलो") -> showConnectivityControls()
             lower in listOf("clipboard tools", "clipboard text tools", "क्लिपबोर्ड टूल खोलो") -> openClipboardTools()
             lower in listOf("app launcher", "फोन के ऐप दिखाओ", "apps list") -> showAppLauncher()
+            lower in listOf("wifi on", "turn wifi on", "wifi off", "turn wifi off",
+                "वाईफाई चालू करो", "वाईफाई बंद करो", "वाई-फाई चालू करो", "वाई-फाई बंद करो") ->
+                openConnectivitySetting("wifi", lower.contains("on") || lower.contains("चालू"))
+            lower in listOf("bluetooth on", "turn bluetooth on", "bluetooth off", "turn bluetooth off",
+                "ब्लूटूथ चालू करो", "ब्लूटूथ बंद करो") ->
+                openConnectivitySetting("bluetooth", lower.contains("on") || lower.contains("चालू"))
+            lower in listOf("mobile data on", "turn mobile data on", "mobile data off", "turn mobile data off",
+                "मोबाइल डेटा चालू करो", "मोबाइल डेटा बंद करो", "डेटा चालू करो", "डेटा बंद करो") ->
+                openConnectivitySetting("mobile_data", lower.contains("on") || lower.contains("चालू"))
+            lower in listOf("airplane mode on", "turn airplane mode on", "airplane mode off", "turn airplane mode off",
+                "एयरप्लेन मोड चालू करो", "एयरप्लेन मोड बंद करो", "फ्लाइट मोड चालू करो", "फ्लाइट मोड बंद करो") ->
+                openConnectivitySetting("airplane", lower.contains("on") || lower.contains("चालू"))
             lower in listOf("wifi settings", "वाईफाई सेटिंग खोलो") -> openMobileSetting("wifi")
             lower in listOf("bluetooth settings", "ब्लूटूथ सेटिंग खोलो") -> openMobileSetting("bluetooth")
             lower in listOf("internet settings", "इंटरनेट सेटिंग खोलो") -> openMobileSetting("internet")
@@ -294,14 +404,34 @@ class MobileCommandCenterActivity : AppCompatActivity() {
             lower in listOf("स्क्रीन पढ़ो", "read screen", "screenshot ai", "स्क्रीनशॉट ai") -> readCurrentScreen()
             lower.startsWith("वेब पर खोजो ") -> webSearch(text.substringAfter("वेब पर खोजो ").trim())
             lower.startsWith("search web ") -> webSearch(text.substringAfter("search web ").trim())
-            lower in listOf("फाइल मैनेजर खोलो", "open file manager", "फाइल खोजो") -> startActivity(Intent(this, FileAccessActivity::class.java))
+            lower in listOf(
+                "फाइल मैनेजर खोलो", "फ़ाइल मैनेजर खोलो", "open file manager",
+                "फाइल खोजो", "फ़ाइल खोजो", "files खोलो", "open files",
+                "manage files", "फ़ाइलें मैनेज करो", "फाइलें मैनेज करो"
+            ) || lower.startsWith("search file ") || lower.startsWith("find file ") ||
+                lower.startsWith("खोजो ") || lower.startsWith("ढूंढो ") || lower.startsWith("ढूँढो ") ->
+                startActivity(Intent(this, FileAccessActivity::class.java).apply {
+                    val spokenQuery = when {
+                        lower.startsWith("search file ") -> text.substringAfter("search file ").trim()
+                        lower.startsWith("find file ") -> text.substringAfter("find file ").trim()
+                        lower.startsWith("खोजो ") -> text.substringAfter("खोजो ").trim()
+                        lower.startsWith("ढूंढो ") -> text.substringAfter("ढूंढो ").trim()
+                        lower.startsWith("ढूँढो ") -> text.substringAfter("ढूँढो ").trim()
+                        else -> ""
+                    }
+                    if (spokenQuery.isNotBlank()) putExtra("voice_file_query", spokenQuery)
+                })
             lower.startsWith("नोट बनाओ ") -> startActivity(Intent(this, NoteOcrActivity::class.java).putExtra("initial_note", text.substringAfter("नोट बनाओ ").trim()))
             lower.startsWith("create note ") -> startActivity(Intent(this, NoteOcrActivity::class.java).putExtra("initial_note", text.substringAfter("create note ").trim()))
             lower in listOf("नोट खोलो", "open notes", "नोट बनाओ") -> startActivity(Intent(this, NoteOcrActivity::class.java))
             lower in listOf("ऑटोमेशन खोलो", "task automation", "ऐप कंट्रोल खोलो", "control apps") -> openOperator()
             lower in listOf("code assistant", "कोड असिस्टेंट खोलो") -> openAiWorkspace()
+            lower in listOf("show apps", "list apps", "open app launcher", "ऐप दिखाओ", "एप्स दिखाओ", "सभी ऐप दिखाओ", "ऐप लिस्ट खोलो") -> showAppLauncher()
             lower.startsWith("खोलो ") -> launchApp(text.substringAfter("खोलो ").trim())
+            lower.startsWith("ऐप खोलो ") || lower.startsWith("एप खोलो ") -> launchApp(text.substringAfter("खोलो ").trim())
             lower.startsWith("open app ") -> launchApp(text.substringAfter("open app ").trim())
+            lower.startsWith("launch app ") -> launchApp(text.substringAfter("launch app ").trim())
+            lower.startsWith("open ") && lower !in listOf("open settings", "open notes", "open files") -> launchApp(text.substringAfter("open ").trim())
             else -> {
                 val intent = Intent(this, OperatorActivity::class.java).putExtra("mobile_voice_command", text)
                 startActivity(intent)
@@ -342,11 +472,46 @@ class MobileCommandCenterActivity : AppCompatActivity() {
             .onFailure { torchEnabled = false; status.text = "Flashlight control failed: ${it.message}" }
     }
 
+    private fun confirmPhonePowerMenu(action: String) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("फोन $action करना है?")
+            .setMessage("Android का सुरक्षित Power Menu खोला जाएगा। वहाँ आप स्वयं Power off या Restart चुनें। SHRADDHA AI बिना system की अनुमति के फोन को जबरन बंद नहीं करेगी।")
+            .setNegativeButton("रद्द करें", null)
+            .setPositiveButton("Power Menu खोलें") { _, _ ->
+                if (ShraddhaAccessibilityService.showPowerDialog()) {
+                    status.text = "Android Power Menu खुल गया। अब $action करने का विकल्प आप चुनें।"
+                } else {
+                    status.text = "Power Menu खोलने के लिए SHRADDHA AI की Accessibility Service चालू करें; Android ने अभी यह सुविधा उपलब्ध नहीं की।"
+                }
+            }
+            .show()
+    }
+
     private fun showMobileHardwareStatus() {
         runCatching {
             val data = MobileHardwareController.status(this)
             status.text = data.entries.joinToString("\n") { "${it.key}: ${it.value}" }
         }.onFailure { status.text = "Mobile hardware status unavailable: ${it.message}" }
+    }
+
+    private fun openConnectivitySetting(name: String, enabled: Boolean) {
+        val label = when (name) {
+            "wifi" -> "Wi-Fi"
+            "bluetooth" -> "Bluetooth"
+            "mobile_data" -> "Mobile data"
+            else -> "Airplane Mode"
+        }
+        runCatching {
+            startActivity(MobileHardwareController.settingsIntent(name))
+            status.text = if (name == "wifi" || name == "bluetooth" || name == "mobile_data") {
+                "$label को ${if (enabled) "चालू" else "बंद"} करने के लिए Android का system panel खोला है। Android version/OEM policy के कारण सामान्य app सीधे toggle नहीं कर सकती; panel में switch दबाएँ।"
+            } else {
+                "Airplane Mode ${if (enabled) "चालू" else "बंद"} करने के लिए Android system settings खोली हैं। अंतिम switch आप चुनें।"
+            }
+        }.onFailure {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+            status.text = "Connectivity settings उपलब्ध नहीं; main Android Settings खोली गई।"
+        }
     }
 
     private fun openMobileSetting(name: String) {
@@ -430,40 +595,103 @@ class MobileCommandCenterActivity : AppCompatActivity() {
             .distinctBy { it.activityInfo.packageName }
             .sortedBy { it.loadLabel(packageManager).toString().lowercase(Locale.ROOT) }
         if (apps.isEmpty()) { status.text = "कोई launchable app नहीं मिला।"; return }
-        val shown = apps.take(100)
-        android.app.AlertDialog.Builder(this).setTitle("फोन का App Launcher")
-            .setItems(shown.map { it.loadLabel(packageManager).toString() }.toTypedArray()) { _, which ->
-                val info = shown[which].activityInfo
-                val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                    .setClassName(info.packageName, info.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching { startActivity(launch); status.text = "${info.loadLabel(packageManager)} खोलने का अनुरोध भेजा।" }
-                    .onFailure { status.text = "App launch नहीं हो पाया: ${it.message}" }
-            }.show()
+
+        val search = EditText(this).apply {
+            hint = "ऐप का नाम खोजें…"
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(0xFF91A5BC.toInt())
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val list = ListView(this)
+        val empty = TextView(this).apply {
+            text = "इस नाम से कोई ऐप नहीं मिला।"
+            setTextColor(0xFFB8C9D9.toInt())
+            gravity = Gravity.CENTER
+            visibility = android.view.View.GONE
+        }
+        // Duplicate launcher labels are common (work/personal variants). Show the
+        // package suffix only for collisions so the user can choose the exact app.
+        val labels = appDisplayLabels(apps)
+        val adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_1, labels.toMutableList())
+        list.adapter = adapter
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+            addView(search, LinearLayout.LayoutParams(-1, -2))
+            addView(empty, LinearLayout.LayoutParams(-1, dp(42)))
+            addView(list, LinearLayout.LayoutParams(-1, dp(360)))
+        }
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("फोन का App Launcher • ${apps.size} ऐप")
+            .setView(container)
+            .setNegativeButton("बंद करें", null)
+            .create()
+        var visibleIndices = apps.indices.toList()
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val needle = s?.toString()?.trim().orEmpty()
+                visibleIndices = MobileAppMatchPolicy.filterIndices(needle, labels)
+                adapter.clear()
+                adapter.addAll(visibleIndices.map { labels[it] })
+                adapter.notifyDataSetChanged()
+                empty.visibility = if (visibleIndices.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+                list.visibility = if (visibleIndices.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+            }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+        list.setOnItemClickListener { _, _, position, _ ->
+            val selectedIndex = visibleIndices.getOrNull(position) ?: return@setOnItemClickListener
+            val info = apps[selectedIndex].activityInfo
+            val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                .setClassName(info.packageName, info.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching {
+                startActivity(launch)
+                status.text = "${labels[selectedIndex]} खोलने का अनुरोध भेजा।"
+                dialog.dismiss()
+            }.onFailure { status.text = "App launch नहीं हो पाया: ${it.message}" }
+        }
+        dialog.show()
     }
 
+    private fun appDisplayLabels(apps: List<android.content.pm.ResolveInfo>): List<String> {
+        val base = apps.map { it.loadLabel(packageManager).toString() }
+        val counts = base.groupingBy { it.lowercase(Locale.ROOT) }.eachCount()
+        return apps.mapIndexed { index, app ->
+            val label = base[index]
+            if ((counts[label.lowercase(Locale.ROOT)] ?: 0) > 1) {
+                "$label · ${app.activityInfo.packageName}"
+            } else label
+        }
+    }
     private fun launchApp(name: String) {
         val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val matches = packageManager.queryIntentActivities(query, 0).filter {
-            it.activityInfo.packageName != packageName &&
-                it.loadLabel(packageManager).toString().contains(name, ignoreCase = true)
-        }.take(8)
-        when (matches.size) {
-            0 -> status.text = "इस नाम का installed app नहीं मिला। App Launcher से चुनें।"
-            1 -> {
-                val info = matches.first().activityInfo
-                runCatching {
-                    startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                        .setClassName(info.packageName, info.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    status.text = "${info.loadLabel(packageManager)} launch request भेजा।"
-                }.onFailure { status.text = "App launch failed: ${it.message}" }
-            }
-            else -> android.app.AlertDialog.Builder(this).setTitle("कौन सा app खोलना है?")
-                .setItems(matches.map { it.loadLabel(packageManager).toString() }.toTypedArray()) { _, which ->
-                    val info = matches[which].activityInfo
-                    startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                        .setClassName(info.packageName, info.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }.show()
+        val installed = packageManager.queryIntentActivities(query, 0)
+            .filter { it.activityInfo.packageName != packageName }
+            .distinctBy { it.activityInfo.packageName }
+        val labels = appDisplayLabels(installed)
+        when (val resolution = MobileAppMatchPolicy.resolve(name, labels)) {
+            MobileAppMatchPolicy.Result.NoMatch ->
+                status.text = "इस नाम का installed app नहीं मिला। App Launcher से चुनें।"
+            is MobileAppMatchPolicy.Result.Unique -> launchInstalledApp(installed[resolution.index])
+            is MobileAppMatchPolicy.Result.Ambiguous ->
+                android.app.AlertDialog.Builder(this).setTitle("कौन सा app खोलना है?")
+                    .setItems(resolution.indices.map { labels[it] }.toTypedArray()) { _, which ->
+                        launchInstalledApp(installed[resolution.indices[which]])
+                    }.setNegativeButton("रद्द", null).show()
+            is MobileAppMatchPolicy.Result.TooManyMatches ->
+                status.text = "${resolution.count} apps मिले। कृपया ऐप का पूरा और स्पष्ट नाम बोलें।"
         }
+    }
+
+    private fun launchInstalledApp(resolveInfo: android.content.pm.ResolveInfo) {
+        val info = resolveInfo.activityInfo
+        runCatching {
+            startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                .setClassName(info.packageName, info.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            status.text = "${info.loadLabel(packageManager)} खोलने का अनुरोध भेजा।"
+        }.onFailure { status.text = "App launch failed: ${it.message}" }
     }
 
     private fun media(keyCode: Int) {

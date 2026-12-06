@@ -21,13 +21,52 @@ import java.util.Locale
 
 /** Android-safe device controls. Protected radios/settings open the OS-owned settings UI. */
 object MobileHardwareController {
-    fun setMediaVolume(context: Context, percent: Int): String {
+    fun setMediaVolume(context: Context, percent: Int): String =
+        setVolume(context, percent, MobileHardwareCommandParser.VolumeStream.MEDIA)
+
+    fun setVolume(
+        context: Context,
+        percent: Int,
+        stream: MobileHardwareCommandParser.VolumeStream
+    ): String {
         require(percent in 0..100) { "Volume 0–100% के बीच होना चाहिए।" }
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val audioStream = when (stream) {
+            MobileHardwareCommandParser.VolumeStream.MEDIA -> AudioManager.STREAM_MUSIC
+            MobileHardwareCommandParser.VolumeStream.RING -> AudioManager.STREAM_RING
+            MobileHardwareCommandParser.VolumeStream.ALARM -> AudioManager.STREAM_ALARM
+            MobileHardwareCommandParser.VolumeStream.NOTIFICATION -> AudioManager.STREAM_NOTIFICATION
+            MobileHardwareCommandParser.VolumeStream.CALL -> AudioManager.STREAM_VOICE_CALL
+        }
+        val max = audio.getStreamMaxVolume(audioStream).coerceAtLeast(1)
         val target = (max * percent / 100f).toInt().coerceIn(0, max)
-        audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, AudioManager.FLAG_SHOW_UI)
-        return "Phone media volume ${percent}% कर दिया।"
+        try {
+            audio.setStreamVolume(audioStream, target, AudioManager.FLAG_SHOW_UI)
+        } catch (denied: SecurityException) {
+            if (stream in setOf(
+                    MobileHardwareCommandParser.VolumeStream.RING,
+                    MobileHardwareCommandParser.VolumeStream.ALARM,
+                    MobileHardwareCommandParser.VolumeStream.NOTIFICATION
+                ) && Build.VERSION.SDK_INT >= 23) {
+                val notifications = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                if (!notifications.isNotificationPolicyAccessGranted) {
+                    context.startActivity(
+                        Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                    return "Android Do Not Disturb policy ने इस volume change को रोका। Notification Policy Access जाँचने के लिए system settings खोली गई; अनुमति देने के बाद command दोबारा दें।"
+                }
+            }
+            throw denied
+        }
+        val label = when (stream) {
+            MobileHardwareCommandParser.VolumeStream.MEDIA -> "media"
+            MobileHardwareCommandParser.VolumeStream.RING -> "ringtone"
+            MobileHardwareCommandParser.VolumeStream.ALARM -> "alarm"
+            MobileHardwareCommandParser.VolumeStream.NOTIFICATION -> "notification"
+            MobileHardwareCommandParser.VolumeStream.CALL -> "call"
+        }
+        return "Phone ${label} volume ${percent}% कर दिया।"
     }
 
     fun setBrightness(context: Context, percent: Int): String {
@@ -70,6 +109,10 @@ object MobileHardwareController {
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val maxVolume = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         val volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        fun streamPercent(stream: Int): Int {
+            val max = audio.getStreamMaxVolume(stream).coerceAtLeast(1)
+            return audio.getStreamVolume(stream) * 100 / max
+        }
         val stat = StatFs(Environment.getDataDirectory().absolutePath)
         val wifiState = runCatching { (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager).isWifiEnabled }.getOrNull()
         val bluetoothState = runCatching { BluetoothAdapter.getDefaultAdapter()?.isEnabled }.getOrNull()
@@ -87,6 +130,10 @@ object MobileHardwareController {
             "storage_total_bytes" to stat.totalBytes,
             "storage_available_bytes" to stat.availableBytes,
             "media_volume_percent" to (volume * 100 / maxVolume),
+            "ringtone_volume_percent" to streamPercent(AudioManager.STREAM_RING),
+            "alarm_volume_percent" to streamPercent(AudioManager.STREAM_ALARM),
+            "notification_volume_percent" to streamPercent(AudioManager.STREAM_NOTIFICATION),
+            "call_volume_percent" to streamPercent(AudioManager.STREAM_VOICE_CALL),
             "wifi_enabled" to wifiState,
             "bluetooth_enabled" to bluetoothState,
             "torch_hardware_available" to runCatching {
@@ -102,7 +149,8 @@ object MobileHardwareController {
         val action = when (name.lowercase(Locale.ROOT)) {
             "wifi" -> if (Build.VERSION.SDK_INT >= 29) "android.settings.panel.action.WIFI" else Settings.ACTION_WIFI_SETTINGS
             "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
-            "internet" -> if (Build.VERSION.SDK_INT >= 29) "android.settings.panel.action.INTERNET_CONNECTIVITY" else Settings.ACTION_WIRELESS_SETTINGS
+            "internet", "mobile_data" -> if (Build.VERSION.SDK_INT >= 29) "android.settings.panel.action.INTERNET_CONNECTIVITY" else Settings.ACTION_WIRELESS_SETTINGS
+            "airplane" -> Settings.ACTION_AIRPLANE_MODE_SETTINGS
             "display" -> Settings.ACTION_DISPLAY_SETTINGS
             "sound" -> Settings.ACTION_SOUND_SETTINGS
             "battery" -> Settings.ACTION_BATTERY_SAVER_SETTINGS

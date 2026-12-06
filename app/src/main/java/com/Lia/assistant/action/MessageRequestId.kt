@@ -8,13 +8,25 @@ import java.security.MessageDigest
  * for the same channel, recipient and body.
  */
 object MessageRequestId {
-    fun forExactMessage(channel: String, recipientE164: String, exactBody: String): String {
-        require(channel == "sms" || channel == "whatsapp")
-        require(MessageApprovalPolicy.isValidE164(recipientE164))
+    private const val HEX = "0123456789abcdef"
+
+    fun forExactMessage(channel: String, recipient: String, exactBody: String): String {
+        require(MessageApprovalPolicy.isValidRecipient(channel, recipient))
         require(exactBody.isNotBlank() && exactBody.length <= 4000)
-        val canonical = channel + "\u0000" + recipientE164 + "\u0000" + exactBody
-        return MessageDigest.getInstance("SHA-256")
-            .digest(canonical.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+        val canonical = channel + "\u0000" + recipient + "\u0000" + exactBody
+        val encoded = canonical.toByteArray(Charsets.UTF_8)
+        return try {
+            val digest = MessageDigest.getInstance("SHA-256").digest(encoded)
+            try {
+                digest.joinToString("") { byte ->
+                    val value = byte.toInt() and 0xff
+                    HEX[value ushr 4].toString() + HEX[value and 0x0f]
+                }
+            } finally {
+                digest.fill(0)
+            }
+        } finally {
+            encoded.fill(0)
+        }
     }
 }

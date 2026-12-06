@@ -1,0 +1,2 @@
+# Optional visible general browser workspace
+playwright>=1.45,<2

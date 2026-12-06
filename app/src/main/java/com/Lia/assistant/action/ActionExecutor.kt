@@ -22,6 +22,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URI
+import java.net.URLDecoder
 
 object ActionExecutor {
 
@@ -29,6 +31,34 @@ object ActionExecutor {
         val name = raw.trim()
         if (name.isBlank() || name.length > 80 || name.any { it == '\\' || it == '/' || it == ':' || it == '\u0000' } || ".." in name) return null
         return name
+    }
+
+    internal fun safePairedPcBrowserUrl(raw: String): String? {
+        if (raw.length !in 8..2048 || raw.any { it.isISOControl() }) return null
+        val uri = runCatching { URI(raw.trim()) }.getOrNull() ?: return null
+        val host = uri.host?.lowercase()?.trimEnd('.') ?: return null
+        if (!uri.scheme.equals("https", true) || uri.userInfo != null || uri.port !in listOf(-1, 443)) return null
+        if (host == "localhost" || host.endsWith(".local") || host.endsWith(".internal") ||
+            host.endsWith(".test") || host.matches(Regex("\\d{1,3}(?:\\.\\d{1,3}){3}")) || host.contains(':')) return null
+        val sensitiveKeys = setOf("token", "access_token", "refresh_token", "id_token", "api_key",
+            "apikey", "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
+            "authorization", "session", "sessionid", "signature", "sig")
+        val keys = (uri.rawQuery.orEmpty() + "&" + uri.rawFragment.orEmpty()).split("&")
+            .filter { it.isNotBlank() }.map {
+                runCatching { URLDecoder.decode(it.substringBefore("="), Charsets.UTF_8.name()).lowercase() }
+                    .getOrDefault(it.substringBefore("=").lowercase())
+            }
+        if (keys.any { it in sensitiveKeys }) return null
+        return uri.toASCIIString()
+    }
+
+    internal fun safePairedPcRelativePath(raw: String, allowRoot: Boolean = false): String? {
+        val path = raw.trim()
+        if (path.isBlank()) return if (allowRoot) "." else null
+        if (path.length > 500 || path.any { it.isISOControl() } ||
+            path.startsWith('/') || path.startsWith('\\') ||
+            path.contains(':') || path.split('/', '\\').any { it == ".." }) return null
+        return path
     }
 
     suspend fun execute(context: Context, toolName: String, args: JSONObject, withinMainBrainTask: Boolean = false): JSONObject {
@@ -177,16 +207,152 @@ object ActionExecutor {
                             }
                         }
                     }
+                    "tap", "double_click", "right_click" -> {
+                        val x = args.optDouble("x", Double.NaN)
+                        val y = args.optDouble("y", Double.NaN)
+                        if (!x.isFinite() || !y.isFinite() || x !in 0.0..1.0 || y !in 0.0..1.0) {
+                            return result.put("status", "error").put("message", "PC pointer coordinates must be normalized between 0 and 1.")
+                        }
+                        action.put("x", x).put("y", y)
+                    }
+                    "swipe" -> {
+                        val coords = listOf("x1", "y1", "x2", "y2").map { args.optDouble(it, Double.NaN) }
+                        if (coords.any { !it.isFinite() || it !in 0.0..1.0 }) {
+                            return result.put("status", "error").put("message", "PC swipe coordinates must be normalized between 0 and 1.")
+                        }
+                        action.put("x1", coords[0]).put("y1", coords[1]).put("x2", coords[2]).put("y2", coords[3])
+                    }
+                    "type" -> {
+                        val text = args.optString("text")
+                        if (text.isBlank() || text.length > 500 ||
+                            Regex("(?i)\\b(password|passcode|otp|pin|cvv|cvc|captcha|secret key|recovery phrase)\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|गुप्त कुंजी").containsMatchIn(text)) {
+                            return result.put("status", "error").put("message", "PC typing text is empty, too long or contains sensitive credential terms.")
+                        }
+                        action.put("text", text)
+                    }
+                    "click_text" -> {
+                        val label = args.optString("label").trim()
+                        if (label.isBlank() || label.length > 120 || label.any { it.isISOControl() }) {
+                            return result.put("status", "error").put("message", "PC visible UI label must be 1-120 safe characters.")
+                        }
+                        action.put("label", label)
+                    }
+                    "key_press" -> {
+                        val chord = args.optString("chord").trim().lowercase()
+                        val allowed = setOf("enter", "escape", "tab", "up", "down", "left", "right", "home", "end",
+                            "pageup", "pagedown", "ctrl+a", "ctrl+c", "ctrl+f", "ctrl+z", "ctrl+y",
+                            "alt+tab", "alt+left", "alt+right", "alt+f4", "win+d")
+                        if (chord !in allowed) return result.put("status", "error").put("message", "Unsupported Windows key shortcut.")
+                        action.put("chord", chord)
+                    }
+                    "ocr", "screenshot" -> Unit
+                    "browser_open" -> {
+                        val url = safePairedPcBrowserUrl(args.optString("url"))
+                            ?: return result.put("status", "error").put("message", "Only public HTTPS browser URLs without credentials or local/private hosts are allowed.")
+                        action.put("url", url)
+                    }
+                    "browser_fill" -> {
+                        val label = args.optString("label").trim()
+                        val value = args.optString("value")
+                        val sensitive = Regex("(?i)\\b(password|passcode|otp|pin|cvv|cvc|captcha|secret key|recovery phrase|security code|verification code)\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|गुप्त कुंजी|सुरक्षा कोड|सत्यापन कोड")
+                        if (label.isBlank() || label.length > 100 || value.isBlank() || value.length > 2000 ||
+                            label.any { it.isISOControl() } || sensitive.containsMatchIn(label + " " + value)) {
+                            return result.put("status", "error").put("message", "Browser field label/value is invalid or sensitive.")
+                        }
+                        action.put("label", label).put("value", value)
+                    }
+                    "file_open" -> {
+                        val path = safePairedPcRelativePath(args.optString("path"))
+                            ?: return result.put("status", "error").put("message", "PC file path must be a safe relative path inside the approved workspace.")
+                        action.put("path", path)
+                    }
+                    "clipboard_transform" -> {
+                        val operation = args.optString("operation").trim().lowercase()
+                        if (operation !in setOf("trim", "uppercase", "lowercase", "collapse_whitespace", "remove_blank_lines")) {
+                            return result.put("status", "error").put("message", "Unsupported clipboard transform.")
+                        }
+                        action.put("operation", operation)
+                    }
+                    "web_search" -> {
+                        val query = args.optString("query").trim()
+                        if (query.length !in 2..160) return result.put("status", "error").put("message", "PC web search query must be 2-160 characters.")
+                        action.put("query", query)
+                    }
+                    "file_list" -> {
+                        val path = safePairedPcRelativePath(args.optString("path", "."), allowRoot = true)
+                            ?: return result.put("status", "error").put("message", "PC folder path must be relative and stay inside the approved workspace.")
+                        action.put("path", path)
+                    }
+                    "file_read" -> {
+                        val path = safePairedPcRelativePath(args.optString("path"))
+                            ?: return result.put("status", "error").put("message", "PC file path must be a safe relative path inside the approved workspace.")
+                        action.put("path", path)
+                    }
+                    "file_search" -> {
+                        val query = args.optString("query").trim()
+                        val path = safePairedPcRelativePath(args.optString("path", "."), allowRoot = true)
+                        val limit = args.optInt("limit", 20)
+                        if (query.isBlank() || query.length > 120 || path == null || limit !in 1..50) {
+                            return result.put("status", "error").put("message", "PC file search query/path/limit is invalid.")
+                        }
+                        action.put("query", query).put("path", path).put("limit", limit)
+                    }
+                    "file_write" -> {
+                        val path = safePairedPcRelativePath(args.optString("path"))
+                        val content = args.optString("content")
+                        val overwrite = args.optBoolean("overwrite", false)
+                        if (path == null || content.length > 256_000) {
+                            return result.put("status", "error").put("message", "PC file write path/content is invalid or too large.")
+                        }
+                        action.put("path", path).put("content", content).put("overwrite", overwrite)
+                    }
+                    "folder_create", "folder_open" -> {
+                        val path = safePairedPcRelativePath(args.optString("path"))
+                            ?: return result.put("status", "error").put("message", "PC folder path must be a safe relative path.")
+                        action.put("path", path)
+                    }
+                    "file_manage" -> {
+                        val operation = args.optString("operation").trim().lowercase()
+                        val path = safePairedPcRelativePath(args.optString("path"))
+                        val destination = if (operation == "delete") null else safePairedPcRelativePath(args.optString("destination"))
+                        if (operation !in setOf("rename", "move", "copy", "delete") || path == null ||
+                            (operation != "delete" && destination == null)) {
+                            return result.put("status", "error").put("message", "PC file operation/path is invalid.")
+                        }
+                        action.put("operation", operation).put("path", path)
+                        if (destination != null) action.put("destination", destination)
+                    }
+                    "system_control" -> {
+                        val command = args.optString("command").trim().lowercase()
+                        val allowed = setOf("lock", "volume_up", "volume_down", "mute", "brightness_up", "brightness_down",
+                            "wifi_settings", "bluetooth_settings", "network_settings", "airplane_mode_settings", "set_brightness", "set_volume")
+                        if (command !in allowed) return result.put("status", "error").put("message", "Unsupported Windows system control.")
+                        action.put("command", command)
+                        if (command == "set_brightness" || command == "set_volume") {
+                            val value = args.optInt("value", -1)
+                            if (value !in 0..100) return result.put("status", "error").put("message", "PC brightness must be 0-100.")
+                            action.put("value", value)
+                        }
+                    }
+                    "media_control" -> {
+                        val command = args.optString("command").trim().lowercase()
+                        if (command !in setOf("play_pause", "next", "previous", "volume_up", "volume_down", "mute")) {
+                            return result.put("status", "error").put("message", "Unsupported Windows media control.")
+                        }
+                        action.put("command", command)
+                    }
                     "set_volume", "set_brightness" -> {
                         val percent = args.optInt("percent", -1)
                         if (percent !in 0..100) return result.put("status", "error").put("message", "PC percent 0 से 100 के बीच होना चाहिए।")
-                        action.put("percent", percent)
+                        action.put("kind", "system_control")
+                            .put("command", if (kind == "set_volume") "set_volume" else "set_brightness")
+                            .put("value", percent)
                     }
                     "power" -> {
-                        val operation = args.optString("operation").lowercase()
-                        if (operation !in setOf("shutdown", "restart", "sleep")) return result.put("status", "error").put("message", "Power operation shutdown, restart या sleep होना चाहिए।")
+                        val operation = args.optString("operation").trim().lowercase()
+                        if (operation !in setOf("shutdown", "restart")) return result.put("status", "error").put("message", "इस build में PC power operation केवल shutdown या restart है।")
                         if (!args.optString("user_confirmed").equals("yes", true)) return result.put("status", "confirmation_required").put("message", "PC $operation से पहले उपयोगकर्ता से स्पष्ट हाँ लें; अभी कोई command नहीं भेजी गई।")
-                        action.put("operation", operation)
+                        action.put("kind", "system_control").put("command", operation)
                     }
                     "open_app" -> {
                         val name = args.optString("name").trim()
@@ -197,6 +363,23 @@ object ActionExecutor {
                         val amount = args.optInt("amount", 0)
                         if (amount !in -10..10 || amount == 0) return result.put("status", "error").put("message", "Scroll amount -10 से 10 के बीच non-zero होना चाहिए।")
                         action.put("amount", amount)
+                    }
+                    "ocr_click", "ocr_double_click", "ocr_right_click" -> {
+                        val label = args.optString("label").trim()
+                        if (label.isBlank() || label.length > 100 || label.any { it.isISOControl() }) {
+                            return result.put("status", "error").put("message", "OCR target label 1-100 safe characters का होना चाहिए।")
+                        }
+                        action.put("label", label)
+                    }
+                    "ocr_drag" -> {
+                        val source = args.optString("source_label").trim()
+                        val target = args.optString("target_label").trim()
+                        if (source.isBlank() || target.isBlank() || source.length > 100 || target.length > 100 ||
+                            source.any { it.isISOControl() } || target.any { it.isISOControl() } ||
+                            source.equals(target, ignoreCase = true)) {
+                            return result.put("status", "error").put("message", "OCR drag source और target अलग-अलग, 1-100 safe characters के होने चाहिए।")
+                        }
+                        action.put("source_label", source).put("target_label", target)
                     }
                     "web_search" -> {
                         val query = args.optString("query").trim()
@@ -276,7 +459,7 @@ object ActionExecutor {
                     }
                     "open_settings" -> {
                         val setting = args.optString("setting").trim().lowercase()
-                        val allowed = setOf("wifi", "bluetooth", "internet", "display", "sound", "battery", "location", "nfc", "accessibility", "notifications", "apps", "date", "language", "security", "dnd", "rotation", "storage")
+                        val allowed = setOf("wifi", "bluetooth", "internet", "mobile_data", "airplane", "display", "sound", "battery", "location", "nfc", "accessibility", "notifications", "apps", "date", "language", "security", "dnd", "rotation", "storage")
                         if (setting !in allowed) return result.put("status", "error").put("message", "Unsupported Android settings key.")
                         context.startActivity(hardware.settingsIntent(setting).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                         result.put("status", "needs_user_action").put("action", "android_settings_opened")
@@ -656,6 +839,26 @@ object ActionExecutor {
                 result.put("action", if (ok) "done" else "accessibility_not_enabled")
             }
 
+            "start_app_workflow_training" -> {
+                val appName = args.optString("app_name", "").trim().take(120)
+                val workflowName = args.optString("workflow_name", "").trim().take(120)
+                if (appName.isBlank()) {
+                    result.put("status", "error").put("action", "training_app_name_required")
+                        .put("message", "जिस ऐप को सिखाना है उसका नाम बताइए।")
+                } else {
+                    withContext(Dispatchers.Main.immediate) {
+                        val launch = android.content.Intent(context, `in`.shraddha.ai.operator.learning.AppTrainingActivity::class.java)
+                            .putExtra("training_app_name", appName)
+                            .putExtra("training_workflow_name", workflowName)
+                        if (context !is android.app.Activity) launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(launch)
+                    }
+                    result.put("status", "needs_user_action").put("action", "app_training_lab_opened")
+                        .put("app_name", appName).put("workflow_name", workflowName)
+                        .put("message", "App Training Lab खुल गया है। अब target app खोलकर स्क्रीन और steps स्वयं चुनें; कोई background recording या action नहीं चल रहा।")
+                }
+            }
+
             "list_app_workflows" -> {
                 val profiles = AppProfileStore(context).all()
                 val array = JSONArray()
@@ -742,8 +945,9 @@ object ActionExecutor {
                                     val ok = `in`.shraddha.ai.future.MainBrain.runLearnedWorkflow(
                                         context.applicationContext, profile, workflowName, values,
                                         confirmed, args.optBoolean("resume", false),
-                                        withinMainBrainTask = withinMainBrainTask
-                                    ) { event -> detail = "${event.state}: ${event.message}" }
+                                        withinMainBrainTask = withinMainBrainTask,
+                                        onEvent = { event -> detail = "${event.state}: ${event.message}" }
+                                    )
                                     ok to detail
                                 }
                                 val waitingForApproval = runResult.second.startsWith("WAITING_CONFIRMATION:")

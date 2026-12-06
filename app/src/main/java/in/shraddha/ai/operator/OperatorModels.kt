@@ -20,7 +20,8 @@ data class ScreenElement(
     val screenLeft: Int = bounds.left,
     val screenTop: Int = bounds.top,
     val screenRight: Int = bounds.right,
-    val screenBottom: Int = bounds.bottom
+    val screenBottom: Int = bounds.bottom,
+    val longClickable: Boolean = false
 )
 
 data class ScreenSnapshot(
@@ -31,7 +32,7 @@ data class ScreenSnapshot(
     val elements: List<ScreenElement>
 )
 
-enum class OperatorActionType { OPEN_APP, CLICK_TEXT, TYPE_TEXT, SELECT_FILE, BACK, HOME, SCROLL_FORWARD, SCROLL_BACKWARD }
+enum class OperatorActionType { OPEN_APP, CLICK_TEXT, LONG_CLICK, TYPE_TEXT, SELECT_FILE, BACK, HOME, SCROLL_FORWARD, SCROLL_BACKWARD, SWIPE_UP, SWIPE_DOWN, SWIPE_LEFT, SWIPE_RIGHT }
 
 data class OperatorStep(
     val action: OperatorActionType,
@@ -46,6 +47,6 @@ data class OperatorStep(
     val expectedMessageText: String = ""
 )
 
-enum class OperatorTaskState { IDLE, OBSERVING, EXECUTING, VERIFYING, WAITING_CONFIRMATION, COMPLETED, FAILED, CANCELLED }
+enum class OperatorTaskState { IDLE, OBSERVING, EXECUTING, VERIFYING, WAITING_CONFIRMATION, WAITING_AUTHENTICATION, COMPLETED, FAILED, CANCELLED }
 
 data class OperatorEvent(val state: OperatorTaskState, val message: String, val snapshot: ScreenSnapshot? = null, val stepIndex: Int? = null)

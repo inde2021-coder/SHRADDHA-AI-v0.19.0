@@ -29,17 +29,47 @@ object UniversalVisibleTaskPlanner {
             return Result(error = "AI plan में JSON के बाद अतिरिक्त सामग्री मिली।")
         }
         val array = root.optJSONArray("steps") ?: return Result(error = "Plan में steps नहीं मिले।")
-        if (array.length() !in 1..16) return Result(error = "एक plan में 1 से 16 steps ही स्वीकार हैं।")
+        if (array.length() !in 1..32) return Result(error = "एक plan में 1 से 32 steps ही स्वीकार हैं।")
+
+        val plannedAppLaunches = (0 until array.length()).mapNotNull { index ->
+            array.optJSONObject(index)?.takeIf { it.optString("action") == "OPEN_APP" }
+                ?.optString("target")?.trim()
+        }
+        if (plannedAppLaunches.size > 3) {
+            return Result(error = "एक workflow में अधिकतम तीन app transitions स्वीकार हैं।")
+        }
+        if (plannedAppLaunches.distinctBy { it.lowercase(Locale.ROOT) }.size != plannedAppLaunches.size) {
+            return Result(error = "एक ही app को बार-बार खोलने वाला multi-app plan रोका गया।")
+        }
+        if (plannedAppLaunches.size > 1) {
+            val command = userCommand.lowercase(Locale.ROOT)
+            val explicitTransition = listOf(
+                "then open", "then switch", "switch to", "open next", "after that open",
+                "फिर खोल", "इसके बाद खोल", "बदलकर खोल", "दूसरे ऐप में"
+            ).any(command::contains)
+            if (!explicitTransition || plannedAppLaunches.any { app ->
+                    app.isBlank() || !containsMention(userCommand, app)
+                }) {
+                return Result(error = "हर अतिरिक्त app के लिए उसका नाम और स्पष्ट transition command आवश्यक है।")
+            }
+        }
 
         val serviceRequirement = explicitServiceRequirement(userCommand)
-        if (serviceRequirement != null && snapshot.packageName !in serviceRequirement.packages) {
-            val firstStep = array.optJSONObject(0)
-            val opensRequestedService = firstStep?.optString("action") == "OPEN_APP" &&
-                firstStep.optString("target").equals(serviceRequirement.appName, ignoreCase = true)
-            if (!opensRequestedService) {
-                return Result(error = serviceRequirement.appName + " command दिया गया है, लेकिन foreground app " +
-                    snapshot.packageName + " है। पहले सही app खोलें; दूसरे app में Like/Send/Comment/Share नहीं किया जाएगा।")
+        if (serviceRequirement != null) {
+            val plannedAppLaunches = (0 until array.length()).mapNotNull { index ->
+                array.optJSONObject(index)?.takeIf { it.optString("action") == "OPEN_APP" }
+                    ?.optString("target")?.trim()
             }
+            val policyError = ExplicitServiceWorkflowPolicy.validate(
+                foregroundPackage = snapshot.packageName,
+                allowedPackages = serviceRequirement.packages,
+                requiredAppName = serviceRequirement.appName,
+                firstAction = array.optJSONObject(0)?.optString("action").orEmpty(),
+                firstTarget = array.optJSONObject(0)?.optString("target").orEmpty(),
+                plannedAppLaunches = plannedAppLaunches,
+                userCommand = userCommand
+            )
+            if (policyError != null) return Result(error = policyError)
         }
 
         val requestedLikeCount = requestedLikeCount(userCommand)
@@ -68,7 +98,11 @@ object UniversalVisibleTaskPlanner {
                     if (target.isBlank() || !containsMention(userCommand, target)) {
                         return Result(error = "ऐप का नाम user command में स्पष्ट नहीं है।")
                     }
-                    if (hasNegatedIntent(userCommand, listOf("open", "launch", "खोलो", "खोलना", "खोलें", "खोलिए"))) {
+                    if (!UniversalOpenAppIntentPolicy.isExplicitlyRequested(userCommand) &&
+                        serviceRequirement?.appName?.equals(target, ignoreCase = true) != true) {
+                        return Result(error = "ऐप का नाम आया है, लेकिन उसे खोलने का स्पष्ट आदेश नहीं है। OPEN_APP step रोका गया।")
+                    }
+                    if (hasNegatedIntent(userCommand, listOf("open", "launch", "start", "खोल", "चालू करो", "शुरू करो"))) {
                         return Result(error = "User command में app खोलने का निषेध है; OPEN_APP step रोका गया।")
                     }
                     if (value.isNotEmpty()) return Result(error = "OPEN_APP step में अतिरिक्त value स्वीकार नहीं है।")
@@ -120,6 +154,23 @@ object UniversalVisibleTaskPlanner {
                         }
                     }
                 }
+                OperatorActionType.LONG_CLICK -> {
+                    val matches = snapshot.elements.filter { e ->
+                        e.longClickable && !e.password && listOf(e.text, e.description)
+                            .any { it.isNotBlank() && it.trim().equals(target, true) }
+                    }
+                    if (target.isBlank() || !containsMention(userCommand, target)) {
+                        return Result(error = "Long-press target user command में स्पष्ट होना चाहिए।")
+                    }
+                    if (expected.isBlank()) {
+                        return Result(error = "Long-press के बाद दिखने वाला postcondition text आवश्यक है।")
+                    }
+                    if (matches.size != 1 && !screenMayHaveChanged) {
+                        return Result(error = "Long-press target exact और unique नहीं है।")
+                    }
+                    if (value.isNotBlank()) return Result(error = "Long-click step में अतिरिक्त value स्वीकार नहीं है।")
+                    deferredTarget = screenMayHaveChanged || matches.size != 1
+                }
                 OperatorActionType.SELECT_FILE -> {
                     if (target.isBlank() || !containsMention(userCommand, target)) {
                         return Result(error = "चुनी जाने वाली file का exact नाम user command में स्पष्ट नहीं है।")
@@ -145,7 +196,10 @@ object UniversalVisibleTaskPlanner {
                         return Result(error = "Step $index का typed value user command में नहीं मिला; अनुमानित data रोका गया।")
                     }
                 }
-                OperatorActionType.BACK, OperatorActionType.HOME, OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD -> {
+                OperatorActionType.BACK, OperatorActionType.HOME,
+                OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD,
+                OperatorActionType.SWIPE_UP, OperatorActionType.SWIPE_DOWN,
+                OperatorActionType.SWIPE_LEFT, OperatorActionType.SWIPE_RIGHT -> {
                     if (target.isNotBlank() || value.isNotBlank()) {
                         return Result(error = "Navigation step में target/value नहीं होना चाहिए।")
                     }
@@ -154,6 +208,10 @@ object UniversalVisibleTaskPlanner {
                         OperatorActionType.HOME -> listOf("home", "होम", "मुख्य स्क्रीन", "होम स्क्रीन")
                         OperatorActionType.SCROLL_FORWARD -> listOf("scroll down", "scroll forward", "नीचे स्क्रॉल", "आगे स्क्रॉल")
                         OperatorActionType.SCROLL_BACKWARD -> listOf("scroll up", "scroll back", "ऊपर स्क्रॉल", "पीछे स्क्रॉल")
+                        OperatorActionType.SWIPE_UP -> listOf("swipe up", "ऊपर स्वाइप", "स्वाइप ऊपर")
+                        OperatorActionType.SWIPE_DOWN -> listOf("swipe down", "नीचे स्वाइप", "स्वाइप नीचे")
+                        OperatorActionType.SWIPE_LEFT -> listOf("swipe left", "बाएँ स्वाइप", "बाएं स्वाइप")
+                        OperatorActionType.SWIPE_RIGHT -> listOf("swipe right", "दाएँ स्वाइप", "दाएं स्वाइप")
                         else -> emptyList()
                     }
                     val explicitlyRequestedNavigation = navigationVerbs.any {
@@ -175,6 +233,11 @@ object UniversalVisibleTaskPlanner {
                         if (!screenMayHaveChanged && snapshot.elements.count { it.scrollable } != 1) {
                             return Result(error = "वर्तमान स्क्रीन पर एक unique scrollable area नहीं मिला; scroll अनुमान से नहीं किया जाएगा।")
                         }
+                    } else if (action in setOf(
+                            OperatorActionType.SWIPE_UP, OperatorActionType.SWIPE_DOWN,
+                            OperatorActionType.SWIPE_LEFT, OperatorActionType.SWIPE_RIGHT
+                        )) {
+                        deferredTarget = screenMayHaveChanged
                     }
                 }
             }
@@ -190,7 +253,9 @@ object UniversalVisibleTaskPlanner {
             if (action in setOf(
                     OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT,
                     OperatorActionType.BACK, OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD,
-                    OperatorActionType.SELECT_FILE, OperatorActionType.TYPE_TEXT
+                    OperatorActionType.SWIPE_UP, OperatorActionType.SWIPE_DOWN,
+                    OperatorActionType.SWIPE_LEFT, OperatorActionType.SWIPE_RIGHT,
+                    OperatorActionType.LONG_CLICK, OperatorActionType.SELECT_FILE, OperatorActionType.TYPE_TEXT
                 )) screenMayHaveChanged = true
         }
         if (requestedLikeCount != null) {
