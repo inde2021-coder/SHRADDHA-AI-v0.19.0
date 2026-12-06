@@ -636,3 +636,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Network reconnect के समय चल रहे durable voice tool jobs को cancel नहीं किया जाता; उनका external result journal में पूरा होता है, जबकि पुराने socket पर response भेजना connection-epoch guard से रोका जाता है। Explicit user Stop पर tool jobs अब भी cancel-request होते हैं।
 - Online AI consent reconnect के बीच revoke होने पर voice session के साथ foreground notification/service भी बंद होती है।
 - Source commits: 3c70c8225fd68ff00023c68104cad2d60727e796, 8ce33b7bf76197f5e0bd42ef49f79694ff4e6ad2, 133ae3117213b0c99bc69f23c67c19ee75f9e5bc, 22ccaaeca9ed88c920b26ab3ce8402e384e72c75. Tests/build/CI execute नहीं किए गए।
+
+- Voice session/socket generation separation के लिए pure `VoiceSessionEpochPolicy` और unit tests जोड़े: stable session Stop token valid रहता है, लेकिन old socket callbacks और पुराने user session के delayed reconnects reject होते हैं। Source commits: 1dfa03885cd657605071d32832a4794ce4e90526, e99962bcf0a5bd9a88b73168c12d23746a7a6b22, f47c380445ee7719623c4c2196371683aba5d171. Tests execute नहीं किए गए।
