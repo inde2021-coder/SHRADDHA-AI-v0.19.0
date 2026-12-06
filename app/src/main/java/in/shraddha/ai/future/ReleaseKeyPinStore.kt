@@ -140,30 +140,46 @@ class ReleaseKeyPinStore(
         } catch (error: Exception) {
             throw SecurityException("Rotated public key encoding is invalid.", error)
         }
-        require(newKeyBytes.isNotEmpty() && newKeyBytes.size <= MAX_KEY_BYTES) {
-            "Rotated public key exceeds the size limit."
+        var signerBytesForCleanup: ByteArray? = null
+        var canonicalForCleanup: ByteArray? = null
+        var signatureForCleanup: ByteArray? = null
+        try {
+            require(newKeyBytes.isNotEmpty() && newKeyBytes.size <= MAX_KEY_BYTES) {
+                "Rotated public key exceeds the size limit."
+            }
+            KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(newKeyBytes))
+            val revoked = readRevocations().first
+            if (envelope.signedByKeyId in revoked) {
+                throw SecurityException("A revoked release key cannot authorize another key rotation.")
+            }
+            val signerBytes = current[envelope.signedByKeyId]
+                ?: throw SecurityException("Rotation signer is not currently trusted.")
+            signerBytesForCleanup = signerBytes
+            val canonical = "SHRADDHA-RELEASE-KEY-ROTATION\n${envelope.newKeyId}\n${envelope.newPublicKeyBase64}"
+                .toByteArray(Charsets.UTF_8)
+            canonicalForCleanup = canonical
+            val signatureBytes = try {
+                Base64.decode(envelope.signatureBase64, Base64.DEFAULT)
+            } catch (error: Exception) {
+                throw SecurityException("Rotation signature encoding is invalid.", error)
+            }
+            signatureForCleanup = signatureBytes
+            val verifier = Signature.getInstance("SHA256withRSA")
+            verifier.initVerify(KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(signerBytes)))
+            verifier.update(canonical)
+            if (!verifier.verify(signatureBytes)) {
+                throw SecurityException("Release key rotation signature is invalid.")
+            }
+            val updated = current + (envelope.newKeyId to newKeyBytes)
+            writePins(updated)
+            return updated.keys - revoked
+        } finally {
+            newKeyBytes.fill(0)
+            signerBytesForCleanup?.fill(0)
+            canonicalForCleanup?.fill(0)
+            signatureForCleanup?.fill(0)
+            current.values.forEach { it.fill(0) }
         }
-        KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(newKeyBytes))
-        val revoked = readRevocations().first
-        if (envelope.signedByKeyId in revoked) {
-            throw SecurityException("A revoked release key cannot authorize another key rotation.")
-        }
-        val signerBytes = current[envelope.signedByKeyId]
-            ?: throw SecurityException("Rotation signer is not currently trusted.")
-        val canonical = "SHRADDHA-RELEASE-KEY-ROTATION\n${envelope.newKeyId}\n${envelope.newPublicKeyBase64}"
-            .toByteArray(Charsets.UTF_8)
-        val signatureBytes = try {
-            Base64.decode(envelope.signatureBase64, Base64.DEFAULT)
-        } catch (error: Exception) {
-            throw SecurityException("Rotation signature encoding is invalid.", error)
-        }
-        val verifier = Signature.getInstance("SHA256withRSA")
-        verifier.initVerify(KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(signerBytes)))
-        verifier.update(canonical)
-        if (!verifier.verify(signatureBytes)) throw SecurityException("Release key rotation signature is invalid.")
-        val updated = current + (envelope.newKeyId to newKeyBytes)
-        writePins(updated)
-        return updated.keys - revoked
     }
 
     private fun readRevocations(): Pair<Set<String>, Long> {
