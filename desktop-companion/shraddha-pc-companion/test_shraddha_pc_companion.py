@@ -32,6 +32,7 @@ class WindowsBrowserOpenPolicyTests(unittest.TestCase):
         self.assertFalse(validate_action(action, allow_typing=False))
         self.assertTrue(validate_action(action, allow_typing=True))
         self.assertFalse(validate_action({**action, "label": "Password"}, allow_typing=True))
+        self.assertFalse(validate_action({**action, "label": "OTP"}, allow_typing=True))
         self.assertFalse(validate_action({**action, "value": "OTP 123456"}, allow_typing=True))
         summary = remote_action_approval_summary(action)
         self.assertIn("Project title", summary)
