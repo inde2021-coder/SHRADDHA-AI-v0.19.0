@@ -47,6 +47,6 @@ data class OperatorStep(
     val expectedMessageText: String = ""
 )
 
-enum class OperatorTaskState { IDLE, OBSERVING, EXECUTING, VERIFYING, WAITING_CONFIRMATION, COMPLETED, FAILED, CANCELLED }
+enum class OperatorTaskState { IDLE, OBSERVING, EXECUTING, VERIFYING, WAITING_CONFIRMATION, WAITING_AUTHENTICATION, COMPLETED, FAILED, CANCELLED }
 
 data class OperatorEvent(val state: OperatorTaskState, val message: String, val snapshot: ScreenSnapshot? = null, val stepIndex: Int? = null)
