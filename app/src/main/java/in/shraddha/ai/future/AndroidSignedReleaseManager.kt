@@ -75,7 +75,7 @@ class AndroidSignedReleaseManager(
         }
         // Refresh the encrypted trust store for every verification. A manager that
         // was created before an emergency revocation must not keep stale authority.
-        val activeKeys = liveTrustStore?.trustedKeys() ?: pinnedKeys
+        val activeKeys = liveTrustStore?.releaseSigningKeys() ?: pinnedKeys
         val keyBytes = activeKeys[manifest.signingKeyId]
             ?: throw SecurityException("Release signing key is not currently trusted (possibly revoked).")
         val canonical = listOf(productId, version, manifest.artifactName, manifest.sha256.lowercase(Locale.ROOT),
