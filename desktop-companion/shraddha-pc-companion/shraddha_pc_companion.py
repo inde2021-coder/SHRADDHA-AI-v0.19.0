@@ -827,7 +827,7 @@ def safe_relative_path(root: str, relative: str):
     if raw.is_absolute() or bool(raw.drive) or any(part == ".." for part in raw.parts) or ".shraddha-backups" in raw.parts:
         raise ValueError("Only relative paths inside the approved file root are allowed")
     if any(SENSITIVE_FILE_PATH.search(part) for part in raw.parts if part not in {"", "."}):
-        raise ValueError("Credential and sensitive-named paths are blocked from the remote workspace")
+        raise ValueError("Credential and Sensitive-named paths are blocked from the remote workspace")
     candidate = base
     for part in raw.parts:
         if part in {"", "."}:
