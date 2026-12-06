@@ -27,6 +27,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 from pc_companion.universal_command_endpoint import UniversalCommandEndpoint
+from pc_companion.digital_life import DurableTaskJournal
 from pc_companion.universal_command_protocol import CommandEvidence, CommandRequest, CommandResponse
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -1869,6 +1870,11 @@ async def run_once(args) -> None:
         command_endpoint = UniversalCommandEndpoint(
             default_pc_action_journal_path().with_name("universal_command_endpoint.sqlite3")
         )
+        # Durable task/action journal: store labels and hashes only, never raw action payloads.
+        digital_task_journal = DurableTaskJournal(
+            default_pc_action_journal_path().with_name("digital_life_tasks.sqlite3")
+        )
+        await asyncio.to_thread(digital_task_journal.recover_after_restart)
         seen_visual_sequences = {}
         screen_task = asyncio.create_task(share_screen_loop(ws, args.screen_fps, args.screen_target, peer_keys, session_id, device_id)) if share_screen else None
         try:
@@ -1968,6 +1974,33 @@ async def run_once(args) -> None:
                         print("Blocked remote action: no active grant for this exact paired requester.")
                         continue
                     action_kind = str(action.get("kind", "unknown"))[:32]
+                    # A task record is created for each claimed action. The raw action,
+                    # typed text and credentials are never persisted; only a digest is.
+                    import hashlib
+                    import secrets
+                    action_journal_id = "action_" + hashlib.sha256(action_id.encode("utf-8")).hexdigest()[:32]
+                    action_digest = hashlib.sha256(
+                        json.dumps(action, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+                    ).hexdigest()
+                    digital_task = await asyncio.to_thread(
+                        digital_task_journal.create_task, "Paired PC action: " + action_kind
+                    )
+                    await asyncio.to_thread(
+                        digital_task_journal.transition, digital_task.task_id, "running",
+                        expected_state="queued"
+                    )
+                    try:
+                        await asyncio.to_thread(
+                            digital_task_journal.begin_action, digital_task.task_id,
+                            action_journal_id, action_kind, action_digest, external=True
+                        )
+                    except Exception as journal_error:
+                        await asyncio.to_thread(
+                            digital_task_journal.transition, digital_task.task_id, "failed",
+                            detail="Action journal could not safely claim this action."
+                        )
+                        print("Blocked remote action: durable task journal unavailable:", type(journal_error).__name__)
+                        continue
                     approval_summary = remote_action_approval_summary(action)
                     locally_confirmed = await asyncio.to_thread(
                         confirm,
@@ -2021,6 +2054,33 @@ async def run_once(args) -> None:
                         "rejected" if protocol_outcome == "REJECTED" else
                         "accepted_unverified" if result_payload.get("ok") is True else "not_verified"
                     )
+                    # Only a verified postcondition is completed. A remote side effect
+                    # with an unknown/unverified result is explicitly marked uncertain.
+                    digital_action_state = (
+                        "completed" if protocol_outcome == "VERIFIED" or result_payload.get("verified") is True
+                        else "failed" if outcome_code == "rejected" or result == "denied_by_local_user"
+                        else "uncertain"
+                    )
+                    try:
+                        await asyncio.to_thread(
+                            digital_task_journal.finish_action, digital_task.task_id,
+                            action_journal_id, digital_action_state
+                        )
+                        await asyncio.to_thread(
+                            digital_task_journal.transition, digital_task.task_id,
+                            digital_action_state, expected_state="running",
+                            detail=("Verified postcondition." if digital_action_state == "completed"
+                                    else "Action was denied or rejected." if digital_action_state == "failed"
+                                    else "Outcome requires re-observation; do not replay automatically.")
+                        )
+                    except Exception as task_journal_error:
+                        digital_action_state = "uncertain"
+                        result_payload = {
+                            "ok": False,
+                            "action_kind": action_kind,
+                            "result": "outcome_uncertain_digital_task_journal_write_failed_do_not_retry"
+                        }
+                        print("Digital task journal finalization failed:", type(task_journal_error).__name__)
                     journal_finished = await asyncio.to_thread(
                         action_journal.finish, sender_id, action_id, outcome_code
                     )
