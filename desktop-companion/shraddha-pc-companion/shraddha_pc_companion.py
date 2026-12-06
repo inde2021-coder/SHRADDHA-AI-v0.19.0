@@ -1570,7 +1570,7 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             if not await asyncio.to_thread(confirm, f"Fill the unique browser field {label!r} in {title!r} with {preview!r}? Typing permission must be enabled."):
                 return "browser_fill_rejected_by_pc_user"
             # Resolve again immediately before the write to avoid stale or redirected UI targets.
-            targets = await asyncio.to_thread(matching_edits)
+            targets = matching_edits()
             if len(targets) != 1:
                 return "browser_fill_blocked_ui_changed_or_ambiguous"
             targets[0].set_edit_text(value)
