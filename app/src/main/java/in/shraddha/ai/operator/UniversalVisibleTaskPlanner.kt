@@ -68,7 +68,10 @@ object UniversalVisibleTaskPlanner {
                     if (target.isBlank() || !containsMention(userCommand, target)) {
                         return Result(error = "ऐप का नाम user command में स्पष्ट नहीं है।")
                     }
-                    if (hasNegatedIntent(userCommand, listOf("open", "launch", "खोलो", "खोलना", "खोलें", "खोलिए"))) {
+                    if (!UniversalOpenAppIntentPolicy.isExplicitlyRequested(userCommand)) {
+                        return Result(error = "ऐप का नाम आया है, लेकिन उसे खोलने का स्पष्ट आदेश नहीं है। OPEN_APP step रोका गया।")
+                    }
+                    if (hasNegatedIntent(userCommand, listOf("open", "launch", "start", "खोल", "चालू करो", "शुरू करो"))) {
                         return Result(error = "User command में app खोलने का निषेध है; OPEN_APP step रोका गया।")
                     }
                     if (value.isNotEmpty()) return Result(error = "OPEN_APP step में अतिरिक्त value स्वीकार नहीं है।")
