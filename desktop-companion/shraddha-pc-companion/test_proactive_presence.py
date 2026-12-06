@@ -103,6 +103,20 @@ class PresenceStoreTests(unittest.TestCase):
         if __import__("os").name != "nt":
             self.assertIsNone(result)
 
+    def test_quiet_hours_support_overnight_and_daytime_ranges(self):
+        from proactive_presence import is_quiet_hours
+        self.assertTrue(is_quiet_hours("23:30", "22:00", "07:00"))
+        self.assertTrue(is_quiet_hours("06:59", "22:00", "07:00"))
+        self.assertFalse(is_quiet_hours("07:00", "22:00", "07:00"))
+        self.assertTrue(is_quiet_hours("12:30", "12:00", "13:00"))
+        self.assertFalse(is_quiet_hours("13:00", "12:00", "13:00"))
+
+    def test_malformed_quiet_hours_fail_closed(self):
+        from proactive_presence import is_quiet_hours
+        self.assertTrue(is_quiet_hours("not-a-time", "22:00", "07:00"))
+        self.assertTrue(is_quiet_hours("23:00", "25:00", "07:00"))
+        self.assertTrue(is_quiet_hours("23:00", "22:00", "07:99"))
+
     def test_opt_in_requires_an_explicit_boolean(self):
         with self.assertRaises(TypeError):
             self.store.configure("false")
