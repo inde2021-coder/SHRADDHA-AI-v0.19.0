@@ -59,6 +59,9 @@ class AppLearningModelsBackupTest {
         val saved = LearnedStep(action = "SCROLL", expectedText = "Top section", scrollDirection = "UP")
         val restored = LearnedStep.fromJson(saved.toJson())
         assertEquals("UP", restored.scrollDirection)
+        val swipe = LearnedStep(action = "SWIPE", expectedText = "Next screen", swipeDirection = "LEFT")
+        val restoredSwipe = LearnedStep.fromJson(swipe.toJson())
+        assertEquals("LEFT", restoredSwipe.swipeDirection)
     }
 
     @Test
