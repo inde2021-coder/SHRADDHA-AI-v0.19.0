@@ -30,6 +30,13 @@ internal fun isRetryableProviderFailure(error: Throwable): Boolean {
     return MainBrainProviderGateway.isTransientProviderFailure(description)
 }
 
+/** Durable retry budget shared by the worker and process-restart recovery. */
+internal object BackgroundCouncilRetryPolicy {
+    const val MAX_ATTEMPTS = 3
+    fun mayStart(executionAttempts: Int): Boolean = executionAttempts in 1..MAX_ATTEMPTS
+    fun mayRetry(executionAttempts: Int): Boolean = executionAttempts in 1 until MAX_ATTEMPTS
+}
+
 /** WorkManager adapter for the shared Main Brain scheduler and provider council. */
 class BackgroundAgentWorker(
     appContext: Context,
@@ -47,7 +54,7 @@ class BackgroundAgentWorker(
             return Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message.take(1000)))
         }
         val evidence = CouncilEvidenceStore(applicationContext)
-        val attempt = runAttemptCount.coerceIn(0, 99)
+        var attempt = runAttemptCount.coerceIn(0, 99)
         val usageLock = Any()
         val tokenUsageRecords = java.util.Collections.synchronizedList(
             mutableListOf<com.Lia.assistant.voice.ProviderTokenUsage>()
@@ -129,6 +136,15 @@ class BackgroundAgentWorker(
                 Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to
                     (current?.error ?: "Task is not claimable in the shared Main Brain scheduler.")))
             }
+        }
+
+        // Scheduler claims are durably counted before provider work starts.
+        attempt = maxOf(attempt, (claimed.executionAttempts - 1).coerceIn(0, 99))
+        if (!BackgroundCouncilRetryPolicy.mayStart(claimed.executionAttempts)) {
+            val message = "Background council reached its durable execution-attempt limit; no further provider calls were made. Review saved evidence and start a new task if needed."
+            runCatching { scheduler.fail(schedulerTaskId, message.take(500)) }
+            runCatching { evidence.saveStatus(schedulerTaskId, "FAILED", message, attempt = attempt) }
+            return Result.failure(workDataOf(BackgroundTaskQueue.KEY_ERROR to message))
         }
 
         // User-requested multi-agent work can run for several minutes. Promote the
@@ -325,7 +341,7 @@ class BackgroundAgentWorker(
             // WorkManager's next attempt must see an explicitly retry-safe FAILED state.
             val message = (error.message ?: error.javaClass.simpleName).take(1000)
             val retryable = isRetryableProviderFailure(error)
-            if (!isStopped && retryable && runAttemptCount < 2) {
+            if (!isStopped && retryable && BackgroundCouncilRetryPolicy.mayRetry(claimed.executionAttempts)) {
                 runCatching {
                     evidence.saveStatus(
                         schedulerTaskId,
@@ -425,7 +441,7 @@ class BackgroundAgentWorker(
             onFailure = { error ->
                 val message = (error.message ?: "Multi-agent execution failed").take(1000)
                 val retryable = isRetryableProviderFailure(error)
-                if (retryable && runAttemptCount < 2) {
+                if (retryable && BackgroundCouncilRetryPolicy.mayRetry(claimed.executionAttempts)) {
                     evidence.saveStatus(
                         schedulerTaskId,
                         "RETRY_PENDING",
