@@ -1,4 +1,5 @@
 import unittest
+from contextlib import closing
 import sqlite3
 import tempfile
 from pathlib import Path
@@ -14,7 +15,7 @@ class PcStartupHealthTests(unittest.TestCase):
             root.mkdir()
             action_journal = PcActionJournal(Path(temp) / "actions.sqlite3")
             endpoint_path = Path(temp) / "endpoint.sqlite3"
-            with sqlite3.connect(endpoint_path) as db:
+            with closing(sqlite3.connect(endpoint_path)) as db:
                 db.execute("CREATE TABLE browser_command_receipts (idempotency_key TEXT PRIMARY KEY)")
             endpoint = SimpleNamespace(_client=SimpleNamespace(journal_path=str(endpoint_path)))
             results = inspect_pc_startup_health(action_journal, endpoint, str(root))
@@ -28,7 +29,7 @@ class PcStartupHealthTests(unittest.TestCase):
             broken.write_text("not a sqlite database", encoding="utf-8")
             action_journal = SimpleNamespace(path=str(broken))
             endpoint_path = Path(temp) / "endpoint.sqlite3"
-            with sqlite3.connect(endpoint_path) as db:
+            with closing(sqlite3.connect(endpoint_path)) as db:
                 db.execute("CREATE TABLE browser_command_receipts (idempotency_key TEXT PRIMARY KEY)")
             endpoint = SimpleNamespace(_client=SimpleNamespace(journal_path=str(endpoint_path)))
             results = inspect_pc_startup_health(action_journal, endpoint, "")
@@ -788,7 +789,7 @@ class PcCompanionPolicyTests(unittest.TestCase):
         safe = SimpleNamespace(title="Notepad", isMinimized=False, left=20, top=30, width=800, height=600)
         # This assertion covers platform-independent geometry validation. The
         # separate Win32 monitor-boundary check requires a real HWND.
-        with patch("os.name", "posix"):
+        with patch("shraddha_pc_companion.os.name", "posix"):
             self.assertEqual(safe_active_window_region(safe), {"left": 20, "top": 30, "width": 800, "height": 600})
         sensitive = SimpleNamespace(title="Bank Login", isMinimized=False, left=20, top=30, width=800, height=600)
         self.assertIsNone(safe_active_window_region(sensitive))
@@ -1058,7 +1059,7 @@ class PcActionJournalTests(unittest.TestCase):
             self.assertTrue(first.claim("android-device-1", "action_1234567890", "click_text"))
             restarted = PcActionJournal(path)
             endpoint_path = Path(folder) / "endpoint.sqlite3"
-            with sqlite3.connect(endpoint_path) as db:
+            with closing(sqlite3.connect(endpoint_path)) as db:
                 db.execute("CREATE TABLE browser_command_receipts (idempotency_key TEXT PRIMARY KEY)")
             endpoint = SimpleNamespace(_client=SimpleNamespace(journal_path=str(endpoint_path)))
             results = inspect_pc_startup_health(restarted, endpoint, "")
