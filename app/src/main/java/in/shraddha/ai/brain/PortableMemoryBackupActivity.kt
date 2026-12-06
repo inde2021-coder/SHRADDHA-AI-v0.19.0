@@ -59,15 +59,27 @@ class PortableMemoryBackupActivity : AppCompatActivity() {
         }
         status.text = "Local memory records encrypt किए जा रहे हैं…"
         Thread {
-            val result = runCatching {
-                val records = repository.exportLocalRecordsForBackup().getOrThrow()
-                PortableMemoryArchive.encrypt(records, secret)
+            val result = try {
+                runCatching {
+                    val records = repository.exportLocalRecordsForBackup().getOrThrow()
+                    PortableMemoryArchive.encrypt(records, secret)
+                }
+            } finally {
+                secret.fill('\u0000')
             }
-            secret.fill('\u0000')
+            val archive = result.getOrNull()
+            if (Thread.currentThread().isInterrupted || isFinishing || isDestroyed) {
+                archive?.fill(0)
+                return@Thread
+            }
             runOnUiThread {
-                result.onSuccess { archive ->
+                if (isFinishing || isDestroyed) {
+                    archive?.fill(0)
+                    return@runOnUiThread
+                }
+                result.onSuccess { encryptedArchive ->
                     pendingArchive?.fill(0)
-                    pendingArchive = archive
+                    pendingArchive = encryptedArchive
                     status.text = "Encrypted backup तैयार है। Save location आप चुनें।"
                     startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
@@ -76,7 +88,7 @@ class PortableMemoryBackupActivity : AppCompatActivity() {
                     }, REQUEST_SAVE)
                 }.onFailure { status.text = "Backup नहीं बना: ${it.message ?: "unknown error"}" }
             }
-        }.start()
+        }.apply { name = "Shraddha-MemoryBackupEncrypt" }.start()
     }
 
     private fun chooseArchive() {
@@ -113,36 +125,52 @@ class PortableMemoryBackupActivity : AppCompatActivity() {
         val uri = data.data!!
         if (requestCode == REQUEST_SAVE) {
             val archive = pendingArchive ?: run { status.text = "Backup data उपलब्ध नहीं।"; return }
+            pendingArchive = null
             Thread {
-                val result = runCatching {
-                    contentResolver.openOutputStream(uri, "w")?.use { it.write(archive) }
-                        ?: error("चुनी हुई जगह पर backup नहीं लिख सके।")
+                val result = try {
+                    runCatching {
+                        contentResolver.openOutputStream(uri, "w")?.use { it.write(archive) }
+                            ?: error("चुनी हुई जगह पर backup नहीं लिख सके।")
+                    }
+                } finally {
+                    archive.fill(0)
                 }
-                archive.fill(0); pendingArchive = null
-                runOnUiThread { status.text = result.fold({ "Encrypted backup चुनी हुई जगह पर save हो गया।" }, { "Save failed: ${it.message}" }) }
-            }.start()
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    status.text = result.fold({ "Encrypted backup चुनी हुई जगह पर save हो गया।" }, { "Save failed: ${it.message}" })
+                }
+            }.apply { name = "Shraddha-MemoryBackupSave" }.start()
         } else if (requestCode == REQUEST_OPEN) {
             val secret = pendingPassphrase ?: run { status.text = "Restore passphrase उपलब्ध नहीं।"; return }
             Thread {
-                val result = runCatching {
-                    val bytes = contentResolver.openInputStream(uri)?.use { input ->
-                        val output = java.io.ByteArrayOutputStream()
-                        val buffer = ByteArray(8192)
-                        var total = 0
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            total += count
-                            require(total <= 4 * 1024 * 1024) { "Backup file 4 MB से बड़ी है।" }
-                            output.write(buffer, 0, count)
-                        }
-                        buffer.fill(0)
-                        output.toByteArray()
-                    } ?: error("Backup file पढ़ नहीं सके।")
-                    try { PortableMemoryArchive.decrypt(bytes, secret) } finally { bytes.fill(0) }
+                val result = try {
+                    runCatching {
+                        val bytes = contentResolver.openInputStream(uri)?.use { input ->
+                            val output = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(8192)
+                            var total = 0
+                            try {
+                                while (true) {
+                                    if (Thread.currentThread().isInterrupted) throw InterruptedException("Backup import cancelled.")
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    total += count
+                                    require(total <= 4 * 1024 * 1024) { "Backup file 4 MB से बड़ी है।" }
+                                    output.write(buffer, 0, count)
+                                }
+                                output.toByteArray()
+                            } finally {
+                                buffer.fill(0)
+                            }
+                        } ?: error("Backup file पढ़ नहीं सके।")
+                        try { PortableMemoryArchive.decrypt(bytes, secret) } finally { bytes.fill(0) }
+                    }
+                } finally {
+                    secret.fill('\u0000')
+                    if (pendingPassphrase === secret) pendingPassphrase = null
                 }
-                secret.fill('\u0000'); pendingPassphrase = null
                 runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     result.onSuccess { records ->
                         AlertDialog.Builder(this)
                             .setTitle("Restore memory backup?")
@@ -152,12 +180,15 @@ class PortableMemoryBackupActivity : AppCompatActivity() {
                                 status.text = "Local memory restore हो रही है…"
                                 Thread {
                                     val restored = repository.restoreLocalRecordsFromBackup(records)
-                                    runOnUiThread { status.text = restored.fold({ "Encrypted backup के ${records.size} records local memory में restore हो गए।" }, { "Restore failed: ${it.message}" }) }
-                                }.start()
+                                    runOnUiThread {
+                                        if (isFinishing || isDestroyed) return@runOnUiThread
+                                        status.text = restored.fold({ "Encrypted backup के ${records.size} records local memory में restore हो गए।" }, { "Restore failed: ${it.message}" })
+                                    }
+                                }.apply { name = "Shraddha-MemoryBackupRestore" }.start()
                             }.show()
                     }.onFailure { status.text = "Backup verify/decrypt नहीं हुआ: ${it.message ?: "wrong passphrase or damaged file"}" }
                 }
-            }.start()
+            }.apply { name = "Shraddha-MemoryBackupImport" }.start()
         }
     }
 
