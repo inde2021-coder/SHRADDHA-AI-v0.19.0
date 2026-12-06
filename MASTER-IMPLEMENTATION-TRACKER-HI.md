@@ -618,3 +618,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Single-use `WorkflowRunGate` जोड़ा: pre-start stop कायम रहता है, runner दोबारा शुरू नहीं हो सकता और start के बाद stop अगली सुरक्षित execution boundary पर दिखता है। Runner अब startup में stop flag reset नहीं करता।
 - `runLearned` event callback पर destroyed/finishing Activity UI update guard भी जोड़ा।
 - Source commits: 5cf6a983fba2d5ab183e2b7df30fcc782016f2be, cdce0dbfa3c00a0c63b91d9fe80921a644d62be5, 0c56cf1e98167fd272a41d3e1cae990ddca10076, a1b68514f6758893d23b43e1587441f02aa20f1c. Tests source added but not executed.
+
+- WorkflowRunGate और उसके तीन boundary tests (stop-before-start, single-use start, start के बाद cooperative stop) Android implementation branch में जोड़े गए; इनका execution coding phase के निर्देशानुसार नहीं किया गया।
