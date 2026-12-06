@@ -115,15 +115,23 @@ class AndroidSignedReleaseManager(
                 FileOutputStream(stagedArtifact).use { output ->
                     val buffer = ByteArray(64 * 1024)
                     var copied = 0L
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        copied += count
-                        require(copied <= maxArtifactBytes) { "Release artifact exceeded size limit." }
-                        output.write(buffer, 0, count)
+                    try {
+                        while (true) {
+                            if (Thread.currentThread().isInterrupted) {
+                                throw java.io.InterruptedIOException("Release staging was cancelled.")
+                            }
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            if (count > maxArtifactBytes - copied) {
+                                throw SecurityException("Release artifact exceeded size limit.")
+                            }
+                            copied += count
+                            output.write(buffer, 0, count)
+                        }
+                        output.fd.sync()
+                    } finally {
+                        buffer.fill(0)
                     }
-                    output.fd.sync()
-                    buffer.fill(0)
                 }
             }
             if (sha256(stagedArtifact) != digest) throw SecurityException("Staged release failed digest verification.")
