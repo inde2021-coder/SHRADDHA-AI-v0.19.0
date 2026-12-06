@@ -122,6 +122,24 @@ class UniversalCommandProtocolTests(unittest.TestCase):
         self.assertEqual(order, ["dispatch", "verify"])
         self.assertTrue(response.may_report_success())
 
+    def test_stale_or_future_verifier_evidence_never_marks_dispatch_verified(self):
+        client = self.client()
+        now = int(time.time() * 1000)
+        for observed_at in (now - 120_001, now + 60_000):
+            response = client.execute(
+                self.request(idempotencyKey=f"browser_idem_{observed_at}"),
+                lambda req: True,
+                lambda req: CommandEvidence(
+                    source="fresh_browser_dom_snapshot",
+                    observedAtEpochMs=observed_at,
+                    packageOrOrigin="https://example.com",
+                    postcondition="page state",
+                    matched=True,
+                ),
+                user_confirmed=True,
+            )
+            self.assertEqual(response.outcome, "EXECUTED_UNVERIFIED")
+
     def test_uncertain_attempt_is_not_dispatched_again(self):
         client = self.client()
         calls = []
