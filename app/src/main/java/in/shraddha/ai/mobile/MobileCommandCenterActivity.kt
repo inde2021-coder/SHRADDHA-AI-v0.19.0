@@ -243,6 +243,10 @@ class MobileCommandCenterActivity : AppCompatActivity() {
         val text = raw.trim()
         if (text.isBlank()) { status.text = "पहले command बोलें या लिखें।"; return }
         val lower = text.lowercase(Locale.ROOT)
+        MapNavigationCommandParser.parse(text)?.let { request ->
+            openMapRequest(request)
+            return
+        }
         when {
             lower.matches(Regex("^(?:set )?(?:phone )?volume (?:100|[0-9]{1,2})%?$")) ||
                 lower.matches(Regex("^(?:फोन|मोबाइल) का वॉल्यूम (?:100|[0-9]{1,2})(?: प्रतिशत|%)?$")) -> {
@@ -322,6 +326,41 @@ class MobileCommandCenterActivity : AppCompatActivity() {
                 status.text = "Command App Operator में भेजा गया। चलाने से पहले समीक्षा करें।"
             }
         }
+    }
+
+    private fun openMapRequest(request: MapNavigationCommandParser.Request) {
+        val encoded = android.net.Uri.encode(request.destination)
+        val primary = when (request.mode) {
+            MapNavigationCommandParser.Mode.SEARCH ->
+                Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q=" + encoded))
+            MapNavigationCommandParser.Mode.DIRECTIONS ->
+                Intent(Intent.ACTION_VIEW, android.net.Uri.parse("google.navigation:q=" + encoded))
+        }
+        val fallback = Intent(
+            Intent.ACTION_VIEW,
+            android.net.Uri.parse("geo:0,0?q=" + encoded)
+        )
+        val chosen = when {
+            primary.resolveActivity(packageManager) != null -> primary
+            fallback.resolveActivity(packageManager) != null -> fallback
+            else -> null
+        }
+        if (chosen == null) {
+            status.text = "इस फोन में कोई compatible Maps app नहीं मिला। Play Store से trusted map app install करें।"
+            return
+        }
+        runCatching {
+            startActivity(Intent.createChooser(
+                chosen,
+                if (request.mode == MapNavigationCommandParser.Mode.DIRECTIONS) "Directions खोलें" else "Map में जगह खोजें"
+            ))
+            status.text = if (request.mode == MapNavigationCommandParser.Mode.DIRECTIONS) {
+                "Directions app खुल रही है: " + request.destination +
+                    "\nCurrent location का access Maps app अपनी permission से माँगेगा।"
+            } else {
+                "Map search खुल रही है: " + request.destination
+            }
+        }.onFailure { status.text = "Maps नहीं खुला: " + (it.message ?: "अज्ञात त्रुटि") }
     }
 
     private fun askMobilePercent(kind: String) {
