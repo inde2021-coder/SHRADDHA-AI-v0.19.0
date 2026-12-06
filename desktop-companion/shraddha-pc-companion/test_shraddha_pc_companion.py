@@ -1111,7 +1111,7 @@ class PcActionJournalTests(unittest.TestCase):
             self.assertFalse(journal.finish("android-device-1", "action_1234567890", "x" * 161))
 
 
-class PcCompanionPolicyTests(unittest.TestCase):
+class PcCompanionPolicyTests(WindowsHostValidationTestCase):
     def test_clipboard_payload_roundtrip_and_integrity(self):
         payload = build_clipboard_payload('Namaste Shraddha')
         message = dict(payload, sizeBytes=payload['sizeBytes'], sha256=payload['sha256'])
