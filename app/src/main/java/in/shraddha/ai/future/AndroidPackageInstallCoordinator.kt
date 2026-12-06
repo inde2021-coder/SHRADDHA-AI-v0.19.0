@@ -1,0 +1,128 @@
+package `in`.shraddha.ai.future
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.content.pm.PackageInstaller
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import java.io.File
+import java.io.FileInputStream
+import java.security.MessageDigest
+
+/**
+ * Requests an Android-managed update for this already-installed app.
+ *
+ * This class deliberately does not install silently: PackageInstaller owns the
+ * confirmation UI and the OS validates the APK signing lineage again.
+ */
+object AndroidPackageInstallCoordinator {
+    sealed class Result {
+        data class ConfirmationRequested(val sessionId: Int) : Result()
+        data object NeedsUnknownSourcesApproval : Result()
+        data class Rejected(val reason: String) : Result()
+    }
+
+    fun unknownSourcesSettingsIntent(context: Context): Intent =
+        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+
+    fun requestUpdate(context: Context, verifiedApk: File, userConfirmed: Boolean): Result {
+        if (!userConfirmed) return Result.Rejected("User approval is required before requesting installation.")
+        val app = context.applicationContext
+        if (!verifiedApk.isFile || verifiedApk.length() !in 1..(200L * 1024L * 1024L)) {
+            return Result.Rejected("Verified APK is missing or outside the size limit.")
+        }
+        if (Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) {
+            return Result.NeedsUnknownSourcesApproval
+        }
+        return try {
+            val archive = packageInfo(app.packageManager, verifiedApk.absolutePath)
+                ?: return Result.Rejected("Android could not read the APK package metadata.")
+            if (archive.packageName != app.packageName) {
+                return Result.Rejected("APK package identity does not match this installed app.")
+            }
+            val installed = packageInfo(app.packageManager, app.packageName)
+                ?: return Result.Rejected("This update flow only supports updating the already-installed app.")
+            if (versionCode(archive) <= versionCode(installed)) {
+                return Result.Rejected("APK version must be newer than the installed version.")
+            }
+            if (!sameSigningIdentity(archive, installed)) {
+                return Result.Rejected("APK signing identity does not match the installed app.")
+            }
+
+            val installer = app.packageManager.packageInstaller
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                setAppPackageName(app.packageName)
+                setSize(verifiedApk.length())
+            }
+            val sessionId = installer.createSession(params)
+            try {
+                installer.openSession(sessionId).use { session ->
+                    FileInputStream(verifiedApk).use { input ->
+                        session.openWrite("base.apk", 0, verifiedApk.length()).use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            try {
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    output.write(buffer, 0, count)
+                                }
+                                session.fsync(output)
+                            } finally {
+                                buffer.fill(0)
+                            }
+                        }
+                    }
+                    val callback = Intent(app, AndroidPackageInstallResultReceiver::class.java)
+                        .setAction(AndroidPackageInstallResultReceiver.ACTION_INSTALL_STATUS)
+                        .putExtra(PackageInstaller.EXTRA_SESSION_ID, sessionId)
+                    val pending = PendingIntent.getBroadcast(
+                        app, sessionId, callback,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                    )
+                    session.commit(pending.intentSender)
+                }
+                Result.ConfirmationRequested(sessionId)
+            } catch (error: Exception) {
+                runCatching { installer.abandonSession(sessionId) }
+                throw error
+            }
+        } catch (error: SecurityException) {
+            Result.Rejected(error.message ?: "Android rejected the install request.")
+        } catch (error: Exception) {
+            Result.Rejected(error.message ?: "Could not hand the verified APK to Android.")
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun packageInfo(pm: PackageManager, source: String): PackageInfo? =
+        if (source.startsWith("/")) {
+            pm.getPackageArchiveInfo(source, PackageManager.GET_SIGNING_CERTIFICATES)
+        } else if (Build.VERSION.SDK_INT >= 33) {
+            pm.getPackageInfo(source, PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong()))
+        } else {
+            pm.getPackageInfo(source, PackageManager.GET_SIGNING_CERTIFICATES)
+        }
+
+    private fun versionCode(info: PackageInfo): Long =
+        if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+
+    private fun sameSigningIdentity(candidate: PackageInfo, installed: PackageInfo): Boolean {
+        if (Build.VERSION.SDK_INT < 28) {
+            @Suppress("DEPRECATION")
+            return candidate.signatures?.map { sha256(it.toByteArray()) }?.toSet() ==
+                installed.signatures?.map { sha256(it.toByteArray()) }?.toSet()
+        }
+        val candidateSigners = candidate.signingInfo?.apkContentsSigners
+            ?.map { sha256(it.toByteArray()) }?.toSet().orEmpty()
+        val installedSigners = installed.signingInfo?.apkContentsSigners
+            ?.map { sha256(it.toByteArray()) }?.toSet().orEmpty()
+        return candidateSigners.isNotEmpty() && candidateSigners == installedSigners
+    }
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+}
