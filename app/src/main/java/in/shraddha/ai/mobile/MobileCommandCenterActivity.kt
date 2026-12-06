@@ -156,11 +156,49 @@ class MobileCommandCenterActivity : AppCompatActivity() {
                     0 -> openMainPage("devices")
                     1 -> chooseVoiceLanguage()
                     2 -> openAiWorkspace()
-                    3 -> startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        android.net.Uri.parse("package:$packageName")))
+                    3 -> showPermissionDashboard()
                 }
             }
             .setNegativeButton("बंद करें", null)
+            .show()
+    }
+
+    private fun showPermissionDashboard() {
+        fun granted(permission: String): Boolean =
+            androidx.core.content.ContextCompat.checkSelfPermission(this, permission) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        val enabledServices = Settings.Secure.getString(
+            contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        val accessibilityComponent = android.content.ComponentName(
+            this, ShraddhaAccessibilityService::class.java
+        ).flattenToString()
+        val accessibilityEnabled = enabledServices.split(':').any {
+            it.equals(accessibilityComponent, ignoreCase = true)
+        }
+        val power = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        val lines = listOf(
+            "Microphone: ${if (granted(android.Manifest.permission.RECORD_AUDIO)) "Allowed" else "Not allowed"}",
+            "Camera / Torch: ${if (granted(android.Manifest.permission.CAMERA)) "Allowed" else "Not allowed"}",
+            "Contacts: ${if (granted(android.Manifest.permission.READ_CONTACTS)) "Allowed" else "Not allowed"}",
+            "Phone calls: ${if (granted(android.Manifest.permission.CALL_PHONE)) "Allowed" else "Not allowed"}",
+            "SMS: ${if (granted(android.Manifest.permission.SEND_SMS)) "Allowed" else "Not allowed"}",
+            "Accessibility service: ${if (accessibilityEnabled) "Enabled" else "Disabled"}",
+            "Display over other apps: ${if (Settings.canDrawOverlays(this)) "Allowed" else "Not allowed"}",
+            "Modify system brightness/settings: ${if (Settings.System.canWrite(this)) "Allowed" else "Not allowed"}",
+            "Do Not Disturb policy access: ${if (android.os.Build.VERSION.SDK_INT < 23 || (getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).isNotificationPolicyAccessGranted) "Allowed / not required" else "Not allowed"}",
+            "Ignore battery optimization: ${if (power.isIgnoringBatteryOptimizations(packageName)) "Allowed" else "Restricted"}"
+        )
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Android Permission Dashboard")
+            .setMessage(lines.joinToString("\\n"))
+            .setPositiveButton("App permissions") { _, _ ->
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
+            }
+            .setNeutralButton("Accessibility settings") { _, _ ->
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            .setNegativeButton("Close", null)
             .show()
     }
 
@@ -321,6 +359,7 @@ class MobileCommandCenterActivity : AppCompatActivity() {
             lower in listOf("phone restart", "restart phone", "reboot phone", "फोन रीस्टार्ट करो", "मोबाइल रीस्टार्ट करो") ->
                 confirmPhonePowerMenu("रीस्टार्ट")
             lower in listOf("mobile hardware status", "phone status", "फोन की जानकारी बताओ", "मोबाइल का स्टेटस बताओ") -> showMobileHardwareStatus()
+            lower in listOf("permissions", "permission status", "अनुमति दिखाओ", "परमिशन दिखाओ", "अनुमति की स्थिति बताओ") -> showPermissionDashboard()
             lower in listOf("phone controls", "फोन कंट्रोल खोलो", "brightness volume controls") -> showPhoneLevelControls()
             lower in listOf("media controls", "मीडिया कंट्रोल खोलो") -> showMediaControls()
             lower in listOf("toggle flashlight", "टॉर्च टॉगल करो") -> togglePhoneTorch()
