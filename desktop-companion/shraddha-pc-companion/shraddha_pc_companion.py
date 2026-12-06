@@ -33,7 +33,7 @@ from urllib.parse import quote
 
 SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure|पासवर्ड|ओटीपी|पिन|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|लॉग.?इन|साइन.?इन", re.I)
 SENSITIVE_INPUT = re.compile(r"(?i)password|passcode|one[ -]?time|\botp\b|\bpin\b|cvv|cvc|security code|verification code|secret key|recovery phrase|seed phrase|पासवर्ड|ओटीपी|पिन|कैप्चा|गुप्त कुंजी|सुरक्षा कोड|सत्यापन कोड")
-SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search", "browser_open", "browser_fill", "hardware_status"}
+SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search", "browser_open", "browser_fill", "browser_choice", "hardware_status"}
 
 
 def create_e2e_identity():
@@ -298,6 +298,18 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
         return (isinstance(label, str) and 1 <= len(label.strip()) <= 100 and label.strip() == label and
                 not SENSITIVE_INPUT.search(label) and isinstance(value, str) and 1 <= len(value) <= 2000 and
                 not SENSITIVE_INPUT.search(value))
+    if kind == "browser_choice":
+        label, control, choice = action.get("label"), action.get("control"), action.get("choice")
+        if not allow_typing:
+            return False
+        if (not isinstance(label, str) or not 1 <= len(label.strip()) <= 100 or label.strip() != label or
+                SENSITIVE_INPUT.search(label) or control not in {"dropdown", "checkbox", "radio"} or
+                not isinstance(choice, str) or not 1 <= len(choice.strip()) <= 120 or
+                choice.strip() != choice or SENSITIVE_INPUT.search(choice)):
+            return False
+        return (control == "checkbox" and choice in {"check", "uncheck"} or
+                control == "radio" and choice == "select" or
+                control == "dropdown")
     if kind == "key_press":
         chord = action.get("chord")
         allowed_chords = {
@@ -398,6 +410,45 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
         amount = action.get("amount", -3)
         return isinstance(amount, (int, float)) and not isinstance(amount, bool) and -10 <= amount <= 10 and amount != 0
     return kind in {"back", "home", "ocr", "offline_chat", "key_press"}
+
+
+def resolve_unique_choice_target(candidates, label, control_kind):
+    """Resolve one visible, enabled, non-sensitive native browser choice control."""
+    if not isinstance(label, str) or not 1 <= len(label.strip()) <= 100 or label.strip() != label:
+        return None
+    if control_kind not in {"dropdown", "checkbox", "radio"} or SENSITIVE_INPUT.search(label):
+        return None
+    wanted = " ".join(label.casefold().split())
+    matches = []
+    for item in candidates:
+        if not item.get("visible") or not item.get("enabled"):
+            continue
+        if item.get("control_kind") != control_kind:
+            continue
+        metadata = " ".join(str(item.get(key, "")) for key in (
+            "name", "help_text", "automation_id", "context"
+        ))
+        if SENSITIVE_INPUT.search(metadata):
+            continue
+        names = [" ".join(str(item.get(key, "")).casefold().split()) for key in (
+            "name", "help_text", "automation_id"
+        ) if item.get(key)]
+        if wanted in names:
+            matches.append((2, item))
+        elif any(re.search(r"(?<![\\w])" + re.escape(wanted) + r"(?![\\w])", name) for name in names):
+            matches.append((1, item))
+        elif item.get("context") and re.search(
+            r"(?<![\\w])" + re.escape(wanted) + r"(?![\\w])",
+            " ".join(str(item["context"]).casefold().split())
+        ):
+            matches.append((0, item))
+    exact = [item for score, item in matches if score == 2]
+    if exact:
+        matches = exact
+    elif matches:
+        best = max(score for score, _item in matches)
+        matches = [item for score, item in matches if score == best]
+    return matches[0] if len(matches) == 1 else None
 
 
 def default_pc_action_journal_path() -> Path:
@@ -542,6 +593,7 @@ def remote_action_approval_summary(action: dict) -> str:
         "web_search": lambda: "Search query: " + redact_ocr_text(str(action.get("query", "")))[:140],
         "browser_open": lambda: "Open public HTTPS page in the default browser: " + str(action.get("url", ""))[:240],
         "browser_fill": lambda: "Fill the unique browser field " + str(action.get("label", ""))[:100] + " with: " + redact_ocr_text(str(action.get("value", "")))[:120],
+        "browser_choice": lambda: "Set the unique browser " + str(action.get("control", "")) + " control " + str(action.get("label", ""))[:100] + " to " + redact_ocr_text(str(action.get("choice", "")))[:80] + ". The form will not be submitted.",
         "hardware_status": lambda: "Read basic PC hardware status (OS, CPU count, memory and disk capacity).",
     }
     try:
@@ -1574,6 +1626,70 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             return json.dumps({"status": "web_search_complete" if results else "no_results", "query": query, "results": results}, ensure_ascii=False)
         except Exception as exc:
             return "web_search_unavailable:" + type(exc).__name__
+    if kind == "browser_choice":
+        label, control_kind, choice = action["label"], action["control"], action["choice"]
+        try:
+            import pygetwindow
+            active = pygetwindow.getActiveWindow()
+            title = active.title if active else ""
+        except Exception:
+            active, title = None, ""
+        if not active or is_sensitive_window(title) or not re.search(r"(?i)chrome|edge|firefox|brave|opera", title):
+            return "browser_choice_blocked_unknown_or_sensitive_window"
+        try:
+            from pywinauto import Desktop
+            root = Desktop(backend="uia").get_active()
+            expected_type = {"dropdown": "ComboBox", "checkbox": "CheckBox", "radio": "RadioButton"}[control_kind]
+            def matching_choices():
+                candidates = []
+                for control in root.descendants()[:1500]:
+                    try:
+                        info = control.element_info
+                        if str(info.control_type or "") != expected_type:
+                            continue
+                        parent_name = ""
+                        try:
+                            parent_name = str(control.parent().element_info.name or "")
+                        except Exception:
+                            pass
+                        candidates.append({
+                            "control": control, "control_kind": control_kind,
+                            "name": getattr(info, "name", ""),
+                            "help_text": getattr(info, "help_text", ""),
+                            "automation_id": getattr(info, "automation_id", ""),
+                            "context": parent_name,
+                            "visible": bool(info.visible), "enabled": bool(info.enabled)
+                        })
+                    except Exception:
+                        continue
+                match = resolve_unique_choice_target(candidates, label, control_kind)
+                return [match["control"]] if match is not None else []
+            targets = matching_choices()
+            if len(targets) != 1:
+                return "browser_choice_blocked_missing_or_ambiguous_control"
+            prompt = f"Set the unique browser {control_kind} {label!r} to {choice!r} in {title!r}? The form will NOT be submitted."
+            if not await asyncio.to_thread(confirm, prompt):
+                return "browser_choice_rejected_by_pc_user"
+            targets = matching_choices()
+            if len(targets) != 1:
+                return "browser_choice_blocked_ui_changed_or_ambiguous"
+            target = targets[0]
+            if control_kind == "dropdown":
+                target.select(choice)
+                observed = target.selected_text()
+                if observed != choice:
+                    return "browser_choice_unverified_dropdown_selection"
+            elif control_kind == "checkbox":
+                target.check() if choice == "check" else target.uncheck()
+                if bool(target.get_toggle_state()) is not (choice == "check"):
+                    return "browser_choice_unverified_checkbox_state"
+            else:
+                target.check()
+                if int(target.get_check_state()) != 1:
+                    return "browser_choice_unverified_radio_state"
+            return "browser_choice_verified_no_form_submission"
+        except Exception:
+            return "browser_choice_unavailable_or_control_not_supported"
     if kind == "browser_fill":
         label, value = action["label"], action["value"]
         try:
