@@ -196,7 +196,7 @@ class TaskPlannerOperatorBridge(
 
     private fun dispatchReadySteps(initial: ShraddhaIntegrationHub.Session): ShraddhaIntegrationHub.Session {
         var session = initial
-        val requiresAppTransitionGuard = actions.values.count { it.step.action == OperatorActionType.OPEN_APP } > 1
+        val requiresAppTransitionGuard = actions.values.any { it.step.action == OperatorActionType.OPEN_APP }
         if (requiresAppTransitionGuard &&
             (captureFreshSnapshot == null || resolveAppPackage == null || awaitForegroundPackage == null)) {
             return hub.failCurrentStep("Multi-app execution requires fresh screen capture, exact package resolution and foreground verification adapters.")
