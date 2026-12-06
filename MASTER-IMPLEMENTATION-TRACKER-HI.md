@@ -485,3 +485,9 @@ The product goal is a command-first operator: the user gives a voice or text ins
 
 - Operator screen (`OperatorActivity`) बंद होने पर active Universal Operator को cancel और active learned workflow को सुरक्षित stop/pause request भेजी जाती है।
 - इससे controlling screen बंद होने के बाद registered Universal/learned workflow अगले step पर आगे नहीं बढ़ता; learned workflow अपने encrypted checkpoint policy के अनुसार सुरक्षित boundary संभालता है।
+
+## 2026-12-06 — Offline release root separation
+
+- `ReleaseKeyPinStore.releaseSigningKeys()` routine APK manifest signers से embedded offline root और revoked keys दोनों हटाता है। Root केवल trust rotation/emergency revocation authority में रहता है।
+- `AndroidSignedReleaseManager` constructor, BuildConfig factory और हर live verification इसी अलग signer set का उपयोग करते हैं; root key से सीधे signed APK manifest स्वीकार नहीं होगा। कोई dedicated release key provision न हो तो production manager उपलब्ध नहीं होगा।
+- Regression test source: root signer rejection, release signer inclusion और revoked signer exclusion। Tests execute नहीं किए।
