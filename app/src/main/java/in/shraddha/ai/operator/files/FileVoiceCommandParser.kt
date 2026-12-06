@@ -28,6 +28,13 @@ object FileVoiceCommandParser {
         if (text.isBlank()) return null
 
         if (Regex(
+                "^(?:list folder|show folder contents|show files in current folder|list current folder|इस फ़ोल्डर की सूची दिखाओ|इस फोल्डर की सूची दिखाओ|फ़ोल्डर की फ़ाइलें दिखाओ|फोल्डर की फाइलें दिखाओ)$",
+                RegexOption.IGNORE_CASE
+            ).matches(text)) {
+            return SearchRequest("", action = "LIST_FOLDER")
+        }
+
+        if (Regex(
                 "^(?:parent folder|go to parent folder|back to parent folder|ऊपर वाला फ़ोल्डर|ऊपर वाला फोल्डर|पिछले फ़ोल्डर में जाओ|पिछले फोल्डर में जाओ|एक फ़ोल्डर पीछे|एक फोल्डर पीछे)$",
                 RegexOption.IGNORE_CASE
             ).matches(text)) {
