@@ -705,3 +705,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Integration wiring: नए OCR gesture actions को Android Device Center allowlist और `ActionExecutor` PC relay में भी जोड़ा, ताकि voice parser से companion तक action silently drop न हो। Commits: `ee1f7d00be18a4d71ba90c0398ce227252e37694` और `c6d2aaae3a5841e9c427f2ff3065538a09bdea8f`. Tests अभी run नहीं किए।
 
 - Coordinate gesture relay completion: Android Device Center allowlist और `ActionExecutor` में `double_click`/`right_click` के bounded normalized coordinates validate करके forward किए जाते हैं। Commits: `d934237fce654b42c41ea143bc632ad0b8d035aa` और `96942ed3a59670c542c1ce82bda8b3db01f52aeb`. Tests अभी run नहीं किए।
+
+- Local approval UX: PC companion के pointer-action confirmation में double/right-click की exact normalized screen position भी स्पष्ट दिखाई जाती है; उसके regression test source जोड़ा। Commits: `79b97985264c3aeeb8be9df4c6ca53356a02ffb3` और `f0d104f13257d355d0aac3790f613215bac7ffb7`. Tests run नहीं किए।
