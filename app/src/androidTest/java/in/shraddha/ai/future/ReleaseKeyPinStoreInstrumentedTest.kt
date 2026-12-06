@@ -78,7 +78,7 @@ class ReleaseKeyPinStoreInstrumentedTest {
         ids: List<String>
     ): ReleaseKeyPinStore.RevocationEnvelope {
         val canonicalIds = ids.sorted()
-        val canonical = "SHRADDHA-RELEASE-KEY-REVOCATION\\n$sequence\\n${canonicalIds.joinToString(",")}"
+        val canonical = "SHRADDHA-RELEASE-KEY-REVOCATION\n$sequence\n${canonicalIds.joinToString(",")}"
             .toByteArray(Charsets.UTF_8)
         val signer = Signature.getInstance("SHA256withRSA")
         signer.initSign(rootPrivate)
