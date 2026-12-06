@@ -159,7 +159,7 @@ The product goal is a command-first operator: the user gives a voice or text ins
 **P2 — OS controls and maps**
 - [ ] Android Wi-Fi/Bluetooth/torch/brightness/location settings and capability-aware network/data/Airplane Mode handling.
 - [ ] PC network/device controls and shutdown/restart confirmation.
-- [ ] Maps and location command flows. PARTIAL: explicit Hindi/English map search and directions commands now hand off to a compatible Android Maps app; current-location permission/data minimization, in-app place search and route recovery remain pending.
+- [ ] Maps and location command flows. PARTIAL: explicit Hindi/English map search and directions commands hand off to a compatible Android Maps app; an explicit 'where am I' command now requests coarse/fine permission only when needed and performs a one-shot foreground location lookup with no server/memory persistence. In-app place search, route recovery and physical-device permission/provider validation remain pending.
 
 **P3 — libraries, integrations and release**
 - [ ] Library & Feature Center catalogue/download/install lifecycle.
@@ -233,7 +233,7 @@ The product goal is a command-first operator: the user gives a voice or text ins
 
 ### Other active PR branches (2026-12-06)
 - PR #392 (docs/master-agent-capabilities-tracker) remains open; current tracker branch head. It records the current source work and remaining gaps.
-- PR #394 (feature/digital-life-core) remains a draft; latest source branch head bf189742b5204c34624e4661ff8da90692a802a8. Do not treat its encrypted memory/release foundations as fully integrated or deployed.
+- PR #394 (feature/digital-life-core) remains a draft; latest source branch head e8d30469328c1250fd5b6785eba2680196b0e9ef. Do not treat its encrypted memory/release foundations as fully integrated or deployed.
 - PR #393 remains open and unmerged; latest source branch head 7f2d6a41ba81b8a58f92334a5cb7ac4e8ebf71f4. New browser choice controls, privacy-preserving previous-page recovery, official library download flow, sensitive PC workspace redaction/hash verification, voice training postconditions, per-run variable binding, SAF folder navigation and SHA-256-verified bounded copy are source changes only; final CI/device validation has intentionally not been run while the user is still asking to finish implementation first.
 
 ## 8. Update template for every completed work item
