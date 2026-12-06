@@ -312,7 +312,7 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
     if kind == "web_search":
         query = action.get("query")
         return isinstance(query, str) and 2 <= len(query.strip()) <= 160
-    if kind in {"file_list", "file_read", "file_search", "file_write", "folder_create", "folder_open", "file_manage"} and not file_root:
+    if kind in {"file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage"} and not file_root:
         return False
     if kind in {"folder_create", "folder_open", "file_open"}:
         relative = action.get("path")
