@@ -12,7 +12,8 @@ class WorkflowPlanValidatorTest {
         label: String = "Save",
         input: String = "",
         expected: String = "Saved",
-        scrollDirection: String = "DOWN"
+        scrollDirection: String = "DOWN",
+        swipeDirection: String = "UP"
     ) = LearnedStep(
         id = id,
         action = action,
@@ -20,7 +21,8 @@ class WorkflowPlanValidatorTest {
         targetLabel = label,
         inputTemplate = input,
         expectedText = expected,
-        scrollDirection = scrollDirection
+        scrollDirection = scrollDirection,
+        swipeDirection = swipeDirection
     )
 
     @Test fun acceptsSupportedPlanWithExplicitTargets() {
@@ -105,6 +107,26 @@ class WorkflowPlanValidatorTest {
         )
         assertTrue(down.valid)
         assertTrue(up.valid)
+    }
+
+    @Test fun acceptsAllFourSwipeDirections() {
+        listOf("UP", "DOWN", "LEFT", "RIGHT").forEach { direction ->
+            val result = WorkflowPlanValidator.validate(
+                "com.example.crm", "Swipe $direction",
+                listOf(step(action = "SWIPE", role = "", label = "", swipeDirection = direction)),
+                emptyMap()
+            )
+            assertTrue(result.valid)
+        }
+    }
+
+    @Test fun rejectsUnknownSwipeDirection() {
+        val result = WorkflowPlanValidator.validate(
+            "com.example.crm", "Invalid swipe",
+            listOf(step(action = "SWIPE", role = "", label = "", swipeDirection = "DIAGONAL")),
+            emptyMap()
+        )
+        assertFalse(result.valid)
     }
 
     @Test fun rejectsUnknownScrollDirection() {
