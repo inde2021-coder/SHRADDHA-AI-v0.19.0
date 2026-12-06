@@ -784,3 +784,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Android PackageInstaller APK handoff में streaming SHA-256 output bytes अब hex digest बनने के बाद finally में wipe होते हैं; certificate fingerprint helper भी digest buffer साफ़ करता है और locale-dependent formatter allocation हटाता है। Commit: `a6b3a329316cb2c336b7722c03e3d3f1966a17c0`. Tests/build नहीं चलाए।
 
 - Release trust में embedded root और rotated/bootstrap release keys के लिए RSA public key modulus कम-से-कम 2048-bit अनिवार्य किया; Android trust store और signed-release GitHub Actions दोनों अब weak RSA key reject करते हैं। Workflow bit-length extraction regex भी सुधारा। Commits: `f1ffc05ea445445bb6e3cd27c52d95410e0f0c48`, `d1b22ffbb0bf972facf733f99ba8628eec0ed42a`, `8c149a9655b4ec83114d142337b93dec8063c12f`. Tests/build/CI नहीं चलाए।
+
+- Portable encrypted memory backup को SAF destination पर save करते समय write/flush/close failure होने पर अधूरी document file delete करने का best-effort cleanup जोड़ा; ताकि truncated archive को सफल backup न समझा जाए। Commit: `fcf4b994b0e3aa91cb6685877b32e8cf6427988b`. Tests/build नहीं चलाए।
