@@ -248,8 +248,9 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
             ))
             if (!inFlightSaved) return fail("इस चरण का encrypted recovery checkpoint save नहीं हुआ; सुरक्षा के लिए action execute नहीं किया गया।")
             if (stopped) {
-                checkpoints.save(WorkflowCheckpoint(profile.packageName, workflowName, stepsHash, index, steps.size, "PAUSED"))
-                emit(OperatorEvent(OperatorTaskState.CANCELLED, "चरण शुरू होने से पहले रोक दिया गया; इसे सुरक्षित रूप से resume किया जा सकता है।", before))
+                val paused = checkpoints.save(WorkflowCheckpoint(profile.packageName, workflowName, stepsHash, index, steps.size, "PAUSED"))
+                if (!paused) return fail("Stop अनुरोध मिल गया, लेकिन सुरक्षित PAUSED checkpoint save नहीं हुआ। कोई action execute नहीं किया गया।")
+                emit(OperatorEvent(OperatorTaskState.CANCELLED, "चरण शुरू होने से पहले रोक दिया गया; सुरक्षित checkpoint से resume किया जा सकता है।", before))
                 return false
             }
             audit.append("operator_step", "started", "${profile.packageName}:${step.action}")
@@ -326,7 +327,8 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
             // verifying that action, persist the next safe boundary, then pause.
             // Never leave an uncertain action eligible for automatic replay.
             if (stopped) {
-                checkpoints.save(WorkflowCheckpoint(profile.packageName, workflowName, stepsHash, next, steps.size, "PAUSED"))
+                val paused = checkpoints.save(WorkflowCheckpoint(profile.packageName, workflowName, stepsHash, next, steps.size, "PAUSED"))
+                if (!paused) return fail("वर्तमान चरण सत्यापित हुआ, लेकिन PAUSED checkpoint सुरक्षित नहीं हो सका। आगे कोई चरण execute नहीं होगा।")
                 emit(OperatorEvent(OperatorTaskState.CANCELLED, "वर्तमान चरण सत्यापित हुआ। Workflow अगले सुरक्षित चरण से रुका है।", after))
                 return false
             }
