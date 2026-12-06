@@ -57,6 +57,20 @@ class PcCommandInterpreterTest {
         assertEquals("Submit", PcCommandInterpreter.parse("बटन दबाओ Submit").getOrThrow().getString("text"))
     }
 
+    @Test fun parsesHindiAndEnglishDoubleAndRightClickCommandsWithBoundedCoordinates() {
+        val doubleClick = PcCommandInterpreter.parse("double click at 50,40").getOrThrow()
+        assertEquals("double_click", doubleClick.getString("kind"))
+        assertEquals(0.5, doubleClick.getDouble("x"), 0.0001)
+        assertEquals(0.4, doubleClick.getDouble("y"), 0.0001)
+
+        val rightClick = PcCommandInterpreter.parse("राइट क्लिक 25 75").getOrThrow()
+        assertEquals("right_click", rightClick.getString("kind"))
+        assertEquals(0.25, rightClick.getDouble("x"), 0.0001)
+        assertEquals(0.75, rightClick.getDouble("y"), 0.0001)
+        assertTrue(PcCommandInterpreter.parse("double click 101 20").isFailure)
+        assertTrue(PcCommandInterpreter.parse("right click 20 -1").isFailure)
+    }
+
     @Test fun parsesBrowserPageReadCommand() {
         assertEquals("ocr", PcCommandInterpreter.parse("पेज पढ़ो").getOrThrow().getString("kind"))
         assertEquals("ocr", PcCommandInterpreter.parse("read current page").getOrThrow().getString("kind"))
