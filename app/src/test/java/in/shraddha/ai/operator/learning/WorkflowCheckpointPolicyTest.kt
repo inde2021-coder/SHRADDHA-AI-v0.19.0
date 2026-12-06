@@ -91,4 +91,12 @@ class WorkflowCheckpointPolicyTest {
             )
         )
     }
+
+    @Test fun stopPausesOnlyAtVerifiedStepBoundaries() {
+        assertEquals(WorkflowStopPolicy.Decision.SAVE_PAUSED, WorkflowStopPolicy.decide("READY"))
+        assertEquals(WorkflowStopPolicy.Decision.WAIT_FOR_VERIFICATION, WorkflowStopPolicy.decide("EXECUTING"))
+        assertEquals(WorkflowStopPolicy.Decision.KEEP_EXISTING, WorkflowStopPolicy.decide("WAITING_CONFIRMATION"))
+        assertEquals(WorkflowStopPolicy.Decision.KEEP_EXISTING, WorkflowStopPolicy.decide("FAILED"))
+        assertEquals(WorkflowStopPolicy.Decision.NO_CHECKPOINT, WorkflowStopPolicy.decide(null))
+    }
 }
