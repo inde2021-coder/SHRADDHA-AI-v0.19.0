@@ -46,7 +46,13 @@ private data class OfficialLibrary(
     val platforms: String,
     val purpose: String,
     val installNote: String,
-    val officialUrl: String
+    val officialUrl: String,
+    val versionInfo: String = "Publisher's current release page; SHRADDHA AI does not pin or silently update this dependency.",
+    val sizeInfo: String = "Varies by OS, ABI, optional model and selected package; check the official asset before download.",
+    val licenseInfo: String = "Review the exact upstream release LICENSE and any separate model/voice-data license.",
+    val permissionsInfo: String = "No permission is granted by opening/downloading this page; review the runtime permissions required by the selected integration.",
+    val integrityInfo: String = "Verify the publisher's SHA-256 checksum or signature when provided; no third-party binary is auto-executed.",
+    val installState: String = "Not downloaded or installed by SHRADDHA AI; user-managed."
 )
 
 private val officialLibraries = listOf(
@@ -192,6 +198,12 @@ fun PluginManagerScreen(navController: NavController) {
                 Text("${library.category} • ${library.platforms}", color = colors.accent)
                 Text(library.purpose, color = colors.textSecondary)
                 Text("Install: ${library.installNote}", color = colors.textSecondary)
+                Text("Version: ${library.versionInfo}", color = colors.textSecondary)
+                Text("Size / compatibility: ${library.sizeInfo}", color = colors.textSecondary)
+                Text("License: ${library.licenseInfo}", color = colors.textSecondary)
+                Text("Permissions: ${library.permissionsInfo}", color = colors.textSecondary)
+                Text("Integrity: ${library.integrityInfo}", color = colors.textSecondary)
+                Text("State: ${library.installState}", color = colors.textSecondary)
                 NovaButton(
                     text = "OPEN OFFICIAL DOWNLOAD / INSTALL PAGE",
                     onClick = {
