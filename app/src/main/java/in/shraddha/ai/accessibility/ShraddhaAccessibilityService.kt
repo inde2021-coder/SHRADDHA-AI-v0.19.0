@@ -427,6 +427,71 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         })
     }
 
+
+    /**
+     * One-time local entry for a user-approved password/OTP field.
+     * The secret is never read back, logged, placed in a workflow, or sent to a model.
+     */
+    private fun fillSensitiveFieldOnce(target: String, secret: CharArray, expectedPackage: String): Boolean {
+        val wanted = target.trim()
+        if (wanted.isBlank() || wanted.length > 128 || secret.isEmpty() || secret.size > 512 ||
+            expectedPackage.isBlank()) {
+            secret.fill('\\u0000')
+            return false
+        }
+        return try {
+            val root = rootInActiveWindow ?: return false
+            if (root.packageName?.toString() != expectedPackage) return false
+            val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
+            val candidates = mutableListOf<AccessibilityNodeInfo>()
+            queue.add(root)
+            var visited = 0
+            while (queue.isNotEmpty() && visited < 500) {
+                val node = queue.removeFirst()
+                visited++
+                if (node.isVisibleToUser && node.isEnabled && node.isEditable &&
+                    (node.isPassword || isSensitiveNode(node))) {
+                    val labels = mutableListOf<String>()
+                    var ancestor: AccessibilityNodeInfo? = node
+                    repeat(4) {
+                        val parent = ancestor ?: return@repeat
+                        labels += listOfNotNull(
+                            parent.hintText?.toString(),
+                            parent.contentDescription?.toString(),
+                            parent.viewIdResourceName
+                        )
+                        for (index in 0 until parent.childCount) {
+                            val sibling = parent.getChild(index) ?: continue
+                            labels += listOfNotNull(
+                                sibling.text?.toString(),
+                                sibling.contentDescription?.toString(),
+                                sibling.hintText?.toString(),
+                                sibling.viewIdResourceName
+                            )
+                        }
+                        ancestor = parent.parent
+                    }
+                    if (labels.any { it.isNotBlank() && it.trim().equals(wanted, ignoreCase = true) }) {
+                        candidates += node
+                    }
+                }
+                for (index in 0 until node.childCount) node.getChild(index)?.let(queue::addLast)
+            }
+            if (queue.isNotEmpty() || candidates.size != 1) return false
+            val value = String(secret)
+            val args = Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+            }
+            try {
+                candidates.single().performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            } finally {
+                args.clear()
+            }
+        } finally {
+            secret.fill('\\u0000')
+        }
+    }
+
     companion object {
         @Volatile private var active: ShraddhaAccessibilityService? = null
         suspend fun captureOcrTargets(): List<ScreenOcrEngine.OcrLine>? = suspendCancellableCoroutine { continuation ->
@@ -442,6 +507,11 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         suspend fun captureOcrText(): String? =
             captureOcrTargets()?.filterNot { it.sensitive }?.joinToString("\n") { it.text }
                 fun fillFocusedField(text: String): Boolean = active?.setFocusedText(text) ?: false
+        fun fillSensitiveFieldOnce(target: String, secret: CharArray, expectedPackage: String): Boolean =
+            active?.fillSensitiveFieldOnce(target, secret, expectedPackage) ?: run {
+                secret.fill('\\u0000')
+                false
+            }
         fun openApp(name: String): Boolean = active?.openInstalledApp(name) ?: false
         fun isRequestedAppForeground(name: String): Boolean = active?.isRequestedAppForeground(name) ?: false
         fun goHome(): Boolean = active?.performGlobalAction(GLOBAL_ACTION_HOME) ?: false
