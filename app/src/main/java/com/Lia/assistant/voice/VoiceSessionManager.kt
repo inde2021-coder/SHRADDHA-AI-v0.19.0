@@ -288,16 +288,30 @@ object VoiceSessionManager {
                     }
                 }
             )
-            offlineVoiceSession = session
-            runCatching { session.start(application, language) }.onFailure { error ->
-                if (sessionEpoch.get() == startupEpoch) {
-                    _lastError.value = error.localizedMessage ?: "Offline voice could not start."
-                    _statusText.value = _lastError.value.orEmpty()
-                    _state.value = NovaOrbState.ERROR
-                    _isActive.value = false
-                    _muted.value = true
-                    VoiceForegroundService.stop(application, startupEpoch)
+            // Serialize the final epoch check, session publication and microphone
+            // startup with stop()/start(). Otherwise Stop could release this session
+            // just before start(), allowing a stale coroutine to reopen the microphone.
+            val startResult = synchronized(this@VoiceSessionManager) {
+                if (!_isActive.value || sessionEpoch.get() != startupEpoch) {
+                    session.release()
+                    return@launch
                 }
+                offlineVoiceSession = session
+                runCatching { session.start(application, language) }
+            }
+            startResult.onFailure { error ->
+                synchronized(this@VoiceSessionManager) {
+                    if (sessionEpoch.get() == startupEpoch && offlineVoiceSession === session) {
+                        offlineVoiceSession = null
+                        session.release()
+                        _lastError.value = error.localizedMessage ?: "Offline voice could not start."
+                        _statusText.value = _lastError.value.orEmpty()
+                        _state.value = NovaOrbState.ERROR
+                        _isActive.value = false
+                        _muted.value = true
+                    }
+                }
+                VoiceForegroundService.stop(application, startupEpoch)
             }
         }
     }
