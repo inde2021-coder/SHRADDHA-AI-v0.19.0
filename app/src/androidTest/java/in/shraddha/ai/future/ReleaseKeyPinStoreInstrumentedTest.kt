@@ -56,6 +56,23 @@ class ReleaseKeyPinStoreInstrumentedTest {
         }
     }
 
+    @Test fun rejectsRsaTrustKeysBelow2048Bits() {
+        resetStore()
+        val weak = KeyPairGenerator.getInstance("RSA").apply { initialize(1024) }.generateKeyPair()
+        val root = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        try {
+            assertThrows(SecurityException::class.java) {
+                ReleaseKeyPinStore(context, "weak-root", weak.public.encoded)
+            }
+            val store = ReleaseKeyPinStore(context, "root-1", root.public.encoded)
+            assertThrows(SecurityException::class.java) {
+                store.rotate(envelope(root.private, "weak-release", weak.public.encoded))
+            }
+        } finally {
+            resetStore()
+        }
+    }
+
     @Test fun rejectsForgedRotationAndRootMismatch() {
         resetStore()
         val root = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
