@@ -632,7 +632,7 @@ class GeneralBrowserWindow:
             if not label:
                 return
             result = self.upload_user_selected_files(label, list(selected))
-            self._show(result + "\\nThe app did not click Submit; the website may react or auto-submit.")
+            self._show(result + "\nThe app did not click Submit; the website may react or auto-submit.")
         except Exception as exc:
             messagebox.showerror("Multiple file upload blocked/failed", str(exc)[:500], parent=self.window)
 
@@ -821,7 +821,10 @@ class GeneralBrowserWindow:
         if self.page is None:
             raise RuntimeError("Open a website first.")
         import re
-        from .web_page_reader import _SECRET
+        try:
+            from .web_page_reader import _SECRET
+        except ImportError:
+            from web_page_reader import _SECRET
         if not isinstance(label, str) or not label.strip() or len(label) > 120 or _SECRET.search(label):
             raise ValueError("A short non-sensitive exact control label is required.")
         if not isinstance(choice, str) or not choice.strip() or len(choice) > 120 or _SECRET.search(choice):
