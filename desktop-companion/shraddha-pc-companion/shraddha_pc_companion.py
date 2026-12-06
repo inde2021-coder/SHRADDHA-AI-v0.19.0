@@ -33,7 +33,7 @@ from urllib.parse import quote
 
 SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure|पासवर्ड|ओटीपी|पिन|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|लॉग.?इन|साइन.?इन", re.I)
 SENSITIVE_INPUT = re.compile(r"(?i)password|passcode|one[ -]?time|\\botp\\b|\\bpin\\b|cvv|cvc|security code|verification code|secret key|recovery phrase|seed phrase|पासवर्ड|ओटीपी|पिन|कैप्चा|गुप्त कुंजी|सुरक्षा कोड|सत्यापन कोड")
-SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search", "browser_open"}
+SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search", "browser_open", "browser_fill"}
 
 
 def create_e2e_identity():
@@ -286,8 +286,13 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
     kind = action.get("kind")
     if kind not in SUPPORTED_ACTIONS:
         return False
-    if kind == "type" and not allow_typing:
+    if kind in {"type", "browser_fill"} and not allow_typing:
         return False
+    if kind == "browser_fill":
+        label, value = action.get("label"), action.get("value")
+        return (isinstance(label, str) and 1 <= len(label.strip()) <= 100 and label.strip() == label and
+                not SENSITIVE_INPUT.search(label) and isinstance(value, str) and 1 <= len(value) <= 2000 and
+                not SENSITIVE_INPUT.search(value))
     if kind == "key_press":
         chord = action.get("chord")
         allowed_chords = {
@@ -528,6 +533,7 @@ def remote_action_approval_summary(action: dict) -> str:
         "clipboard_transform": lambda: "Clipboard operation: " + str(action.get("operation", ""))[:40],
         "web_search": lambda: "Search query: " + redact_ocr_text(str(action.get("query", "")))[:140],
         "browser_open": lambda: "Open public HTTPS page in the default browser: " + str(action.get("url", ""))[:240],
+        "browser_fill": lambda: "Fill the unique browser field " + str(action.get("label", ""))[:100] + " with: " + redact_ocr_text(str(action.get("value", "")))[:120],
     }
     try:
         detail = details[kind]() if kind in details else "Unsupported action kind."
@@ -1495,6 +1501,45 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             return json.dumps({"status": "web_search_complete" if results else "no_results", "query": query, "results": results}, ensure_ascii=False)
         except Exception as exc:
             return "web_search_unavailable:" + type(exc).__name__
+    if kind == "browser_fill":
+        label, value = action["label"], action["value"]
+        try:
+            import pygetwindow
+            active = pygetwindow.getActiveWindow()
+            title = active.title if active else ""
+        except Exception:
+            active, title = None, ""
+        if not active or is_sensitive_window(title) or not re.search(r"(?i)chrome|edge|firefox|brave|opera", title):
+            return "browser_fill_blocked_unknown_or_sensitive_window"
+        try:
+            from pywinauto import Desktop
+            root = Desktop(backend="uia").get_active()
+            def matching_edits():
+                matches = []
+                for control in root.descendants()[:1500]:
+                    try:
+                        info = control.element_info
+                        if (str(info.control_type or "") == "Edit" and
+                            " ".join(str(info.name or "").casefold().split()) ==
+                            " ".join(label.casefold().split()) and bool(info.visible and info.enabled)):
+                            matches.append(control)
+                    except Exception:
+                        continue
+                return matches
+            targets = await asyncio.to_thread(matching_edits)
+            if len(targets) != 1:
+                return "browser_fill_blocked_missing_or_ambiguous_field"
+            preview = redact_ocr_text(value)[:120]
+            if not await asyncio.to_thread(confirm, f"Fill the unique browser field {label!r} in {title!r} with {preview!r}? Typing permission must be enabled."):
+                return "browser_fill_rejected_by_pc_user"
+            # Resolve again immediately before the write to avoid stale or redirected UI targets.
+            targets = await asyncio.to_thread(matching_edits)
+            if len(targets) != 1:
+                return "browser_fill_blocked_ui_changed_or_ambiguous"
+            targets[0].set_edit_text(value)
+            return "browser_fill_executed_after_confirmation"
+        except Exception:
+            return "browser_fill_unavailable_or_field_not_editable"
     if kind == "click_text":
         label = action.get("label", action.get("text", ""))
         try:
