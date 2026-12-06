@@ -35,7 +35,7 @@ class AppTrainingActivity : Activity() {
         ).trim().ifBlank { AssistantBrand.NAME }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 24, 24, 24); setBackgroundColor(0xFF07131D.toInt()) }
         root.addView(TextView(this).apply { text = "$assistantName • APP LEARNING LAB"; textSize = 20f; gravity = Gravity.CENTER; setTextColor(Color.WHITE) })
-        root.addView(TextView(this).apply { text = "हर ऐप का अलग प्रोफ़ाइल • Semantic UI सीखना • सुरक्षित Workflow"; gravity = Gravity.CENTER; setTextColor(0xFF73DDE7.toInt()); setPadding(0, 8, 0, 16) })
+        root.addView(TextView(this).apply { text = "हर ऐप का अलग प्रोफ़ाइल • Hindi/English voice steps • सुरक्षित Workflow"; gravity = Gravity.CENTER; setTextColor(0xFF73DDE7.toInt()); setPadding(0, 8, 0, 16) })
         appLabel = field("ऐप का नाम (पहले स्क्रीन देखें)"); root.addView(appLabel)
         root.addView(button("वर्तमान ऐप/स्क्रीन पहचानें") { captureApp() })
         target = field("स्क्रीन पर दिखने वाला सटीक बटन/फ़ील्ड नाम"); root.addView(target)
@@ -64,7 +64,7 @@ class AppTrainingActivity : Activity() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, NovaPreferences.getString(
                 this@AppTrainingActivity, NovaPreferences.Keys.LANGUAGE, "hi-IN"
             ))
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "उदाहरण: click Search, type customer_name in Name, या वापस")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "उदाहरण: click Search, tap the Save button, बटन सेव दबाओ, type customer_name in Name, या वापस")
         }
         runCatching { startActivityForResult(speech, REQUEST_TRAINING_STEP_VOICE) }
             .onFailure { report("Voice input उपलब्ध नहीं है। आप fields manually भर सकते हैं।") }
@@ -80,7 +80,7 @@ class AppTrainingActivity : Activity() {
         val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
         val draft = TrainingStepVoiceParser.parse(spoken)
         if (draft == null) {
-            report("Voice command समझ नहीं आया। उदाहरण: click Search या type customer_name in Name. कोई action execute नहीं हुआ।")
+            report("Voice command समझ नहीं आया। उदाहरण: click Search, सेव बटन दबाओ, type customer_name in Name, या फील्ड पूरा नाम में customer_name भरो। कोई action execute नहीं हुआ।")
             return
         }
         val actionIndex = listOf("CLICK", "TYPE", "SELECT_FILE", "BACK", "SCROLL").indexOf(draft.action)
