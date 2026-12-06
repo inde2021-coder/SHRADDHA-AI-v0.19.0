@@ -28,7 +28,8 @@ py -m pip install -r requirements.txt
 | Clipboard transfer | `py -m pip install -r requirements-clipboard.txt` |
 | Offline voice commands | `py -m pip install -r requirements-voice.txt` |
 | QR pairing camera | `py -m pip install -r requirements-qr.txt` |
-| Local GGUF model inference (बड़ा optional runtime) | `py -m pip install -r requirements-offline.txt` |\n| General visible HTTPS browser workspace | `py -m pip install -r requirements-browser.txt` और `py -m playwright install chromium` |
+| Local GGUF model inference (बड़ा optional runtime) | `py -m pip install -r requirements-offline.txt` |
+| General visible HTTPS browser workspace | `py -m pip install -r requirements-browser.txt` और `py -m playwright install chromium` |
 
 सभी PC features चाहिए हों तभी `requirements-all.txt` install करें। GGUF model weights इसमें शामिल नहीं हैं; वे PC पर अलग से चुने जाते हैं। Missing optional package होने पर संबंधित feature unavailable रहेगा; core pairing को crash नहीं करना चाहिए।
 
@@ -140,7 +141,8 @@ The companion binds no inference HTTP port and exposes no unauthenticated local 
 - OCR output is redacted before it is returned to the paired device: credential-labelled lines, nearby value lines, and long numeric identifiers are hidden. This is a defensive filter, not a guarantee that every secret can be detected; avoid OCR on sensitive screens.
 - Optional file/folder management uses only the folder explicitly selected with `--file-root`. Listing, reading, text search, writing, folder create/open and file mutations each require local PC confirmation.
 - File search is restricted to text/code formats, skips hidden files and symlinks, and enforces depth, file-count, file-size, result-count, and total-read limits.
-- The local GGUF Code Assistant can optionally read one selected approved text/code file as context after a separate PC confirmation; it returns a proposal only and never writes the file itself.\n- Android can request bounded text/code file create/update and approved-root file/folder mutations. The PC owner confirms each action locally; updates require an explicit overwrite flag and create a timestamped backup under the hidden `.shraddha-backups` folder before atomic replacement. Text reads/writes are limited to selected text/code extensions and files up to 256 KB. Copy is regular-file-only, delete is limited to regular files or empty folders, and no file execution or arbitrary shell command is provided.
+- The local GGUF Code Assistant can optionally read one selected approved text/code file as context after a separate PC confirmation; it returns a proposal only and never writes the file itself.
+- Android can request bounded text/code file create/update and approved-root file/folder mutations. The PC owner confirms each action locally; updates require an explicit overwrite flag and create a timestamped backup under the hidden `.shraddha-backups` folder before atomic replacement. Text reads/writes are limited to selected text/code extensions and files up to 256 KB. Copy is regular-file-only, delete is limited to regular files or empty folders, and no file execution or arbitrary shell command is provided.
 
 
 ## Bidirectional Android control and screen viewing
