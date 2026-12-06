@@ -2,7 +2,7 @@
 
 > यह दस्तावेज़ SHRADDHA AI के सभी बड़े कामों का स्थायी source-of-truth है। हर नई चैट/PR में पहले इसे और संबंधित code/tests को पढ़ें। पूरा फीचर दोबारा न बनाएं; मौजूदा implementation को audit करके केवल वास्तविक gap पर काम करें।
 
-**Baseline audited:** `main` @ `8656d0cab1920cdc7532f6725b4a130fb9b66b07`
+**Baseline audited:** `main` @ `6945cfc681dcb453ebb164d8af3cad604984af5b`
 **Last tracker update:** 2026-12-06
 **Product rule:** यूज़र command देता है; SHRADDHA AI उसी task को execute करता है। कोई अनचाहा task, download, recording, message या background action नहीं। Permission/confirmation task और platform की जरूरत के अनुसार ली जाएगी।
 
@@ -193,7 +193,7 @@ The product goal is a command-first operator: the user gives a voice or text ins
 
 ### PR #393 — Windows + Android device-control continuation
 - Branch: `feat/windows-system-controls`
-- Latest commit: `df5ceb886f16e20875279acf70c4d4f871395a63`
+- Latest commit: `238e85d55fbe0b7be255b9ff8686f8efc4af6c2e`
 - Status: OPEN; not merged; not deployed; not device-verified.
 - Windows: allowlisted shutdown/restart with second local confirmation; Wi-Fi/Bluetooth/network/Airplane Mode Settings handoff; approved-root folder create/open and file rename/move/delete/copy/open actions. Delete is limited to regular files and empty folders; copy is limited to regular files and uses exclusive destination creation to prevent overwrite. Path handling rejects traversal, symlink components, drive-relative paths and control characters. File/folder operations require an approved workspace and local confirmation.
 - Critical dispatcher correction: the active `execute_action` branch previously routed `folder_create`, `folder_open` and `file_manage` into the generic file-read fallback. Explicit handlers now create/open folders, open a regular file in its default app, and perform the confirmed file operation.
@@ -218,10 +218,16 @@ The product goal is a command-first operator: the user gives a voice or text ins
   - SAF copy/move/create-folder now target the currently browsed document ID rather than always falling back to the tree root. Copy uses exclusive create/no overwrite, streams the content, verifies the destination display name and size when available, and deletes a partial destination on failure; Move deletes the source only after the verified copy.
   - Windows browser page inspection now returns bounded semantic control metadata (accessible labels, described-by text, placeholder, name/id, context, editable/required/disabled) while filtering password/hidden/secret controls and never reading field values. Browser fill resolves exact or unique whole-word semantic matches, rejects ambiguity, asks the local PC user, and verifies exact local read-back without submitting. The paired Windows UIA dispatcher uses the same exact-first/unique-semantic resolver and has regression cases for descriptive labels, ambiguity, hidden/disabled/password controls, and secret terms in nearby help/context metadata.
   - Generic browser clicks now permit routine navigation/settings controls only after explicit local confirmation and verify a fresh visible DOM state change; send/submit/payment/delete/publish/purchase/social and other high-impact actions remain blocked from this generic click route.
+  - Windows browser form control actions are exposed through the paired PC command protocol as browser_choice; English/Hindi voice parsing and Device Center allowlisting route exact dropdown/checkbox/radio requests to the companion. Native controls require typing permission, fresh unique UIA resolution, local confirmation and state read-back; the form is not submitted.
   - General browser workspace now supports exact unique native dropdown, checkbox and radio selection with local confirmation, sensitive-context rejection and immediate state read-back; the form is never submitted. It also supports one regular file chosen through the local OS file picker, a visible associated upload label, a 20 MB limit, explicit site/filename/size disclosure and exact file-input read-back. Windows paired companion adds a separate permission-gated UI Automation browser_choice action for native ComboBox/CheckBox/RadioButton controls, with local confirmation, fresh target resolution and post-action state verification.
   - Read-only page inspection now exposes up to 30 non-sensitive visible option labels for native dropdowns and current checked state for visible checkbox/radio controls, without reading text-field values; sensitive option labels are filtered.
 - Still pending: fully conversational multi-step workflow authoring and broader variable extraction beyond explicit named assignments/name phrases; custom/ARIA dropdown, checkbox and radio widgets, multi-file/drag-drop uploads and multi-page browser state recovery; remaining AKKPS-specific paired PC workflow actions; cross-platform file flows beyond the existing Android SAF and Windows approved-root handlers; Android/Windows physical-device validation; full end-to-end integration and final verification.
 - Do not mark these features DONE until the full implementation scope is complete, final CI checks pass and target-device validation is recorded.
+
+### Other active PR branches (2026-12-06)
+- PR #392 (docs/master-agent-capabilities-tracker) remains open; latest tracker commit ada9ff5183f246731a27749eee8c8957504f7f79. It records the current source work and remaining gaps.
+- PR #394 (feature/digital-life-core) remains a draft; latest known source commit b858c86eb8b209f3128e3abad97c586e3591d871. Do not treat its encrypted memory/release foundations as fully integrated or deployed.
+- PR #393 remains open and unmerged. New browser choice controls, voice training postconditions, per-run variable binding, SAF folder navigation and startup health gating are source changes only; final CI/device validation has intentionally not been run while the user is still asking to finish implementation first.
 
 ## 8. Update template for every completed work item
 
