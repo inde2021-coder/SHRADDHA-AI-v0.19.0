@@ -2686,7 +2686,7 @@ def main() -> int:
             from pc_companion.general_browser_ui import GeneralBrowserWindow
             root = tk.Tk()
             root.withdraw()
-            GeneralBrowserWindow(root, initial_url=args.browser_start_url)
+            GeneralBrowserWindow(root, initial_url=args.browser_start_url, close_parent_on_exit=True)
             root.mainloop()
             return 0
         except Exception as exc:
