@@ -475,3 +475,8 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Instrumented regression test source जोड़ा: interrupted staging के बाद version slot मौजूद नहीं होना चाहिए। Test execute नहीं किया।
 - Release artifact SHA-256 streaming verification में भी interruption check और `finally` buffer wipe जोड़ा; cancellation/error पर temporary digest buffer साफ होता है।
 - Signed release downloader में APK size accounting subtraction-safe किया और final downloaded-artifact SHA-256 loop में interruption handling जोड़ी; digest buffer पहले से मौजूद `finally` cleanup में wipe होता है।
+
+## 2026-12-06 — Android File Manager lifecycle safety
+
+- `FileAccessActivity.onDestroy()` अब Move की irreversible source-deletion phase शुरू होने के बाद worker को interrupt नहीं करता; उससे पहले Copy/verification cancellation लागू रहती है।
+- Activity destroy होने के बाद worker का अंतिम UI callback status view को touch नहीं करता। इससे teardown के दौरान stale Activity UI access रोका गया।
