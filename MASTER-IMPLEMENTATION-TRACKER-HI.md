@@ -553,3 +553,10 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Foreground promotion के दौरान WorkManager cancellation अब failure नहीं मानी जाती: scheduler task को `CANCELLED` दर्ज कर partial evidence सुरक्षित रखने की कोशिश होती है और `CancellationException` फिर throw होती है, जिससे WorkManager cancellation semantics बनी रहती हैं। Source commit: aa2b1b9e15d1e6a3df45c899f357e239a6c685ba.
 
 - Work Agent में `Task Status` panel भी जोड़ा और foreground notification tap अब सीधे WorkAgentActivity खोलकर recent durable task states (last 20), attempt count और bounded error दिखाता है। Prompt/output/credentials notification पर नहीं आते। Source commits: 28157419e06065683f7009499ff3cfa154be21b1, 9ef5123c9fe8fc4028f1f9f55feb753b5148e5d2, a82d4b2cd852da776bf3d9b7ec301f69fb8179b1, 2aaa3d72fbc29b9028c7daf1ef4f469d70376546.
+
+## 2026-12-06 — Android durable retry accounting integration
+
+- Digital Life branch में scheduler snapshot का durable `executionAttempts` field port किया; हर claim path counter बढ़ाता है और restore पर 0..1000 bounds validate होते हैं। Encrypted MainBrainSchedulerStore इसे persist/restore/backup/rollback में round-trip करता है; पुराने records 0 से compatible रहते हैं।
+- BackgroundAgentWorker अब WorkManager runAttemptCount पर निर्भर नहीं: fresh WorkRequest/process restart के बाद भी कुल तीन durable claims से आगे provider call नहीं करता और retry eligibility उसी persisted count से तय होती है।
+- Work Agent Task Status में durable attempt count field अब scheduler schema के साथ उपलब्ध है।
+- Source commits: e148ac20516cc8d734f5f5d4d6219c18b4f1636f, 66e1c6504d68071bd92fd862c6cfff18253efb58, a143974b32b1b9f99ab58dd1735a4ee9e674ebfe. Tests/build/CI execute नहीं किए गए।
