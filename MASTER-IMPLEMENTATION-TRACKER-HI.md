@@ -493,3 +493,11 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Regression test source: root signer rejection, release signer inclusion और revoked signer exclusion। Tests execute नहीं किए।
 - Manifest verification के दौरान live trust store से copy हुई सभी public-key byte arrays अब success, invalid signature encoding और missing signer—हर path में wipe होती हैं; सिर्फ चुनी गई key नहीं।
 - Release-key rotation और emergency revocation signature verification में canonical payload/signature buffers अब verification success, invalid signature और crypto exception—सभी paths पर `finally` से wipe होते हैं। Rotation के दौरान temporary decoded public-key copies भी साफ होती हैं।
+
+## 2026-12-06 — Universal Operator active-engine wiring और revocation cleanup
+
+- Operator console के Pause / Resume / Cancel controls को वास्तविक active OperatorEngine reference से जोड़ा; single-step, planned और generic Operator entry paths active engine register करते हैं।
+- इससे UI के control buttons अब केवल खाली/null reference पर निर्भर नहीं हैं; चल रहे engine पर pause/resume/cancel request भेज सकते हैं।
+- Operator Activity बंद होने पर केवल transient UI reference clear होता है; durable Main Brain task को Activity teardown के कारण स्वतः cancel नहीं किया जाता। Restart recovery encrypted journal/checkpoint से होगी; external side effects का automatic replay नहीं होगा।
+- Emergency release revocation में signature Base64 decode fail होने पर भी canonical payload buffer अब finally में wipe होता है; पहले decode failure पर cleanup block तक execution नहीं पहुँचता था।
+- Source changes commit किए गए। कोई test, build या CI execute नहीं किया गया।
