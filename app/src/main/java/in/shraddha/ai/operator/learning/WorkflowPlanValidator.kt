@@ -9,7 +9,7 @@ import `in`.shraddha.ai.operator.security.OperatorSafetyPolicy
 internal object WorkflowPlanValidator {
     data class Result(val valid: Boolean, val message: String = "")
 
-    private val supportedActions = setOf("CLICK", "TAP", "LONG_CLICK", "TYPE", "BACK", "SCROLL", "SELECT_FILE")
+    private val supportedActions = setOf("CLICK", "TAP", "LONG_CLICK", "TYPE", "BACK", "SCROLL", "SWIPE", "SELECT_FILE")
     private val packagePattern = Regex("^[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+$")
 
     fun validate(
@@ -50,6 +50,9 @@ internal object WorkflowPlanValidator {
             }
             if (action == "SCROLL" && step.scrollDirection.uppercase() !in setOf("UP", "DOWN")) {
                 return Result(false, "चरण ${index + 1} में scroll direction केवल UP या DOWN हो सकती है।")
+            }
+            if (action == "SWIPE" && step.swipeDirection.uppercase() !in setOf("UP", "DOWN", "LEFT", "RIGHT")) {
+                return Result(false, "चरण ${index + 1} में swipe direction UP, DOWN, LEFT या RIGHT होनी चाहिए।")
             }
             if (action == "TYPE" && step.inputTemplate.isBlank()) {
                 return Result(false, "चरण ${index + 1} में भरने के लिए कोई स्पष्ट input नहीं है।")
