@@ -127,8 +127,7 @@ private val officialLibraries = listOf(
     OfficialLibrary("MediaPipe Tasks", "On-device vision and perception", "Android / Desktop",
         "On-device vision tasks such as object detection and image classification without requiring cloud processing.",
         "Choose the task package and compatible model bundle for the device; model downloads remain separate and user-triggered.",
-        "https://ai.google.dev/edge/mediapipe/solutions/guide")
-,
+        "https://ai.google.dev/edge/mediapipe/solutions/guide"),
     OfficialLibrary("pywin32", "Windows system APIs", "Windows",
         "Python bindings for Win32 APIs, COM and Windows system integration used by desktop companion features.",
         "Install the wheel matching the supported Python version and architecture in the companion's managed environment.",
