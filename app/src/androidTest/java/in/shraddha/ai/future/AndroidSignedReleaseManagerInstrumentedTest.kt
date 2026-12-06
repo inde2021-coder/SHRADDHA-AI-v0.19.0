@@ -18,8 +18,12 @@ class AndroidSignedReleaseManagerInstrumentedTest {
     private fun digest(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
-    private fun signedManifest(version: String, bytes: ByteArray, privateKey: java.security.PrivateKey): AndroidSignedReleaseManager.Manifest {
-        val keyId = "test-root"
+    private fun signedManifest(
+        version: String,
+        bytes: ByteArray,
+        privateKey: java.security.PrivateKey,
+        keyId: String = "test-root"
+    ): AndroidSignedReleaseManager.Manifest {
         val hash = digest(bytes)
         val canonical = listOf("in.shraddha.ai", version, "shraddha.apk", hash, keyId)
             .joinToString("\n").toByteArray(Charsets.UTF_8)
@@ -29,6 +33,60 @@ class AndroidSignedReleaseManagerInstrumentedTest {
         return AndroidSignedReleaseManager.Manifest(
             version, "shraddha.apk", hash, keyId, Base64.encodeToString(signer.sign(), Base64.NO_WRAP)
         )
+    }
+
+    private fun signedRotation(
+        rootPrivate: java.security.PrivateKey,
+        keyId: String,
+        publicKey: ByteArray
+    ): ReleaseKeyPinStore.RotationEnvelope {
+        val encoded = Base64.encodeToString(publicKey, Base64.NO_WRAP)
+        val canonical = listOf(keyId, encoded, "root-1").joinToString("\n")
+            .toByteArray(Charsets.UTF_8)
+        val signer = Signature.getInstance("SHA256withRSA")
+        signer.initSign(rootPrivate)
+        signer.update(canonical)
+        return ReleaseKeyPinStore.RotationEnvelope(keyId, encoded, "root-1",
+            Base64.encodeToString(signer.sign(), Base64.NO_WRAP))
+    }
+
+    private fun signedRevocation(
+        rootPrivate: java.security.PrivateKey,
+        sequence: Long,
+        keyId: String
+    ): ReleaseKeyPinStore.RevocationEnvelope {
+        val canonical = "SHRADDHA-RELEASE-KEY-REVOCATION\n$sequence\n$keyId"
+            .toByteArray(Charsets.UTF_8)
+        val signer = Signature.getInstance("SHA256withRSA")
+        signer.initSign(rootPrivate)
+        signer.update(canonical)
+        return ReleaseKeyPinStore.RevocationEnvelope(sequence, listOf(keyId),
+            Base64.encodeToString(signer.sign(), Base64.NO_WRAP))
+    }
+
+    @Test fun managerRejectsSigningKeyRevokedAfterManagerWasCreated() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("release_key_pins", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val root = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val release = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val store = ReleaseKeyPinStore(context, "root-1", root.public.encoded)
+        val manager = AndroidSignedReleaseManager(context, store)
+        val directory = File(context.cacheDir, "release-revoked-" + System.currentTimeMillis()).apply { mkdirs() }
+        try {
+            store.rotate(signedRotation(root.private, "release-2", release.public.encoded))
+            val artifactBytes = "release-before-revocation".toByteArray()
+            val artifact = File(directory, "release.apk").apply { writeBytes(artifactBytes) }
+            val manifest = signedManifest("8.0", artifactBytes, release.private, "release-2")
+            store.revoke(signedRevocation(root.private, 1L, "release-2"))
+            assertThrows(SecurityException::class.java) {
+                manager.verifyAndStage(manifest, artifact)
+            }
+        } finally {
+            directory.deleteRecursively()
+            File(context.filesDir, "verified-releases").deleteRecursively()
+            prefs.edit().clear().commit()
+        }
     }
 
     @Test fun stagesOnlySignedDigestVerifiedImmutableArtifactsAndRollsBackWithApproval() {
