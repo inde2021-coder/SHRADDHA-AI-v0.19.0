@@ -265,18 +265,18 @@ class WorkAgentActivity : AppCompatActivity() {
             val parsed = runCatching { org.json.JSONObject(decoded) }.getOrNull()
             val items = parsed?.optJSONArray("items")
             val summary = buildString {
-                append("Page: ").append(parsed?.optString("title").orEmpty()).append("\\n")
-                append("URL: ").append(parsed?.optString("url").orEmpty()).append("\\n\\n")
+                append("Page: ").append(parsed?.optString("title").orEmpty()).append("\n")
+                append("URL: ").append(parsed?.optString("url").orEmpty()).append("\n\n")
                 if (items == null || items.length() == 0) append("कोई visible interactive controls नहीं मिले।")
                 else for (i in 0 until items.length()) {
                     val item = items.optJSONObject(i) ?: continue
                     append(i + 1).append(". [").append(item.optString("tag"))
                     if (item.optString("type").isNotBlank()) append("/").append(item.optString("type"))
-                    append("] ").append(item.optString("label")).append("\\n")
+                    append("] ").append(item.optString("label")).append("\n")
                 }
             }
             addMessage("assistant", summary)
-            pageText = (pageText + "\\n\\nVISIBLE PAGE CONTROLS:\\n" + summary).take(12_000)
+            pageText = (pageText + "\n\nVISIBLE PAGE CONTROLS:\n" + summary).take(12_000)
             showTab("chat")
             pageStatus.text = "Page controls inspect किए: ${items?.length() ?: 0}"
         }
@@ -642,10 +642,10 @@ class WorkAgentActivity : AppCompatActivity() {
                 .show()
             return
         }
-        val details = items.joinToString("\\n\\n") { item ->
+        val details = items.joinToString("\n\n") { item ->
             val state = item.state.name.replace('_', ' ')
-            val failure = item.error?.takeIf { it.isNotBlank() }?.let { "\\nकारण: ${it.take(160)}" }.orEmpty()
-            "• ${item.task.title.take(100)}\\nस्थिति: $state • Attempts: ${item.executionAttempts}\\nID: ${item.task.id}$failure"
+            val failure = item.error?.takeIf { it.isNotBlank() }?.let { "\nकारण: ${it.take(160)}" }.orEmpty()
+            "• ${item.task.title.take(100)}\nस्थिति: $state • Attempts: ${item.executionAttempts}\nID: ${item.task.id}$failure"
         }
         android.app.AlertDialog.Builder(this)
             .setTitle("Recent Tasks • ${items.size}")
