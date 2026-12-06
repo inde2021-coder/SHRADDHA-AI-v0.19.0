@@ -331,6 +331,11 @@ class MobileCommandCenterActivity : AppCompatActivity() {
             }
             return
         }
+        when (val appCommand = MobileAppCommandParser.parse(text)) {
+            MobileAppCommandParser.Action.SHOW_LAUNCHER -> { showAppLauncher(); return }
+            is MobileAppCommandParser.Action.LAUNCH_APP -> { launchApp(appCommand.name); return }
+            null -> Unit
+        }
         when {
             lower.matches(Regex("^(?:set )?(?:phone )?volume (?:100|[0-9]{1,2})%?$")) ||
                 lower.matches(Regex("^(?:फोन|मोबाइल) का वॉल्यूम (?:100|[0-9]{1,2})(?: प्रतिशत|%)?$")) -> {
