@@ -486,4 +486,24 @@ class TaskPlannerOperatorBridgeTest {
         assertEquals(WorkflowStatus.FAILED, failed.workflow.status)
     }
 
+    @Test fun alreadyForegroundRequestedAppIsVerifiedWithoutDuplicateLaunch() {
+        val runtime = FakeAppRuntime().apply { foregroundPackage = "test.calendar" }
+        val executed = mutableListOf<String>()
+        val bridge = TaskPlannerOperatorBridge(
+            executeVerified = { step, _ -> executed += step.target.ifBlank { step.action.name }; true },
+            captureFreshSnapshot = runtime::capture,
+            resolveAppPackage = runtime::resolve,
+            awaitForegroundPackage = runtime::await
+        )
+        bridge.createPlan("already-foreground", "Calendar then Maps", listOf(
+            PlannedOperatorAction("calendar", "Open Calendar", OperatorStep(OperatorActionType.OPEN_APP, target = "Calendar")),
+            PlannedOperatorAction("maps", "Open Maps", OperatorStep(OperatorActionType.OPEN_APP, target = "Maps"))
+        ))
+        val completed = bridge.start()
+        assertEquals(listOf("Maps"), executed)
+        assertEquals("test.maps", runtime.foregroundPackage)
+        assertEquals(WorkflowStatus.COMPLETED, completed.workflow.status)
+        assertTrue(completed.audit.any { it.event == "ACTION_VERIFIED" })
+    }
+
 }
