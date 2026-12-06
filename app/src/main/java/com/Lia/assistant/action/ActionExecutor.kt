@@ -224,7 +224,7 @@ object ActionExecutor {
                         if (chord !in allowed) return result.put("status", "error").put("message", "Unsupported Windows key shortcut.")
                         action.put("chord", chord)
                     }
-                    "ocr", "screenshot", "hardware_status", "back", "home" -> Unit
+                    "ocr", "screenshot" -> Unit
                     "clipboard_transform" -> {
                         val operation = args.optString("operation").trim().lowercase()
                         if (operation !in setOf("trim", "uppercase", "lowercase", "collapse_whitespace", "remove_blank_lines")) {
