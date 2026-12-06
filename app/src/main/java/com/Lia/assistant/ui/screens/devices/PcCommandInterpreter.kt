@@ -279,6 +279,14 @@ object PcCommandInterpreter {
                 JSONObject().put("kind", "scroll").put("amount", 5)
             lower in setOf("scroll down", "नीचे स्क्रॉल", "नीचे scroll करो", "नीचे स्क्रोल करो") ->
                 JSONObject().put("kind", "scroll").put("amount", -5)
+            Regex("^(double click|right click|डबल क्लिक|राइट क्लिक)\\s+(?:at\\s+)?(\\d{1,3})[,\\s]+(\\d{1,3})$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val match = Regex("^(double click|right click|डबल क्लिक|राइट क्लिक)\\s+(?:at\\s+)?(\\d{1,3})[,\\s]+(\\d{1,3})$", RegexOption.IGNORE_CASE).find(command)!!
+                val x = match.groupValues[2].toInt()
+                val y = match.groupValues[3].toInt()
+                require(x in 0..100 && y in 0..100) { "PC screen coordinates प्रतिशत में 0 से 100 के बीच दें।" }
+                val kind = if (match.groupValues[1].lowercase() in setOf("right click", "राइट क्लिक")) "right_click" else "double_click"
+                JSONObject().put("kind", kind).put("x", x / 100.0).put("y", y / 100.0)
+            }
             lower in setOf("hardware status", "pc status", "कंप्यूटर की स्थिति") ->
                 JSONObject().put("kind", "hardware_status")
             Regex("^(copy|move) file\\s+(.+?)\\s+to\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null ||
