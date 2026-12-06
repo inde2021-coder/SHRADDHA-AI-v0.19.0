@@ -25,7 +25,7 @@ object TrainingStepVoiceParser {
     fun parseSequence(raw: String): List<TrainingStepDraft>? {
         if (raw.length > 4_000 || raw.any { it.isISOControl() && it != '\n' && it != '\r' && it != '\t' }) return null
         val actionStart = "(?:click|tap|press|long\\s+press|long\\s+click|type|enter|fill|select file|choose file|attach file|back|go back|scroll|swipe|क्लिक|टैप|देर\\s+तक\\s+दबाओ|लंबा\\s+दबाओ|टाइप|लिखो|भरें|भरो|फ़ाइल चुनो|फाइल चुनो|वापस|पीछे जाओ|नीचे स्क्रॉल|ऊपर स्क्रॉल|स्वाइप)"
-        val separator = Regex("\\s+(?:and\\s+then|then|फिर)\\s+(?=$actionStart)", RegexOption.IGNORE_CASE)
+        val separator = Regex("\\s+(?:and\\s+then|then|फिर)\\s+", RegexOption.IGNORE_CASE)
         val clauses = raw.split(Regex("[;\\n\\r]+")).flatMap { line ->
             separator.split(line).map { it.trim() }.filter { it.isNotBlank() }
         }
@@ -70,7 +70,8 @@ object TrainingStepVoiceParser {
         )
         for (pattern in clickPatterns) {
             pattern.matchEntire(commandText)?.let { match ->
-                val label = cleanLabel(match.groupValues[1]) ?: return null
+                val rawLabel = match.groupValues[1].replace(Regex("(?i)\\s+button$"), "").trim()
+                val label = cleanLabel(rawLabel) ?: return null
                 return TrainingStepDraft("CLICK", label, targetRole = "button", expectedText = expectedText)
             }
         }
