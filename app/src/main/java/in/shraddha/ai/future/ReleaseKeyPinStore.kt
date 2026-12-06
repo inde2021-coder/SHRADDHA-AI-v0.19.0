@@ -67,6 +67,14 @@ class ReleaseKeyPinStore(
             .mapValues { (_, bytes) -> bytes.copyOf() }
     }
 
+    /** Manifest signing excludes the offline root; it is reserved for trust administration. */
+    @Synchronized
+    fun releaseSigningKeys(): Map<String, ByteArray> {
+        val revoked = readRevocations().first
+        return readPins().filterKeys { it != embeddedRootKeyId && it !in revoked }
+            .mapValues { (_, bytes) -> bytes.copyOf() }
+    }
+
     /**
      * Applies a root-signed, monotonic emergency revocation list.
      * A compromised release key cannot revoke peers or restore itself; only the
