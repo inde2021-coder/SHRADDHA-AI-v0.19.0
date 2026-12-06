@@ -94,6 +94,7 @@ class UniversalServiceCommandProtocolTest {
             response.evidence.single().copy(source = "s".repeat(81))
         )).mayReportSuccess())
         assertFalse(response.copy(reason = "r".repeat(257)).mayReportSuccess())
+        assertFalse(response.copy(reason = " ").mayReportSuccess(nowEpochMs = 1000L))
     }
 
     @Test fun acceptedOrUncertainExternalActionsNeverBecomeVerifiedWithoutEvidence() {
