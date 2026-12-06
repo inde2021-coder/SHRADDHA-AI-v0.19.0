@@ -814,7 +814,9 @@ def manage_safe_file(root: str, operation: str, relative: str, destination: str 
             source.unlink()
         else:
             raise ValueError("Only regular files and empty folders can be deleted")
-        return {"status": "deleted", "path": source.relative_to(base).as_posix()}
+        if source.exists():
+            raise OSError("Delete result could not be verified")
+        return {"status": "deleted", "path": source.relative_to(base).as_posix(), "verified": True}
     if operation not in {"rename", "move", "copy"}:
         raise ValueError("Unsupported file operation")
     _, target = safe_relative_path(root, destination)
@@ -831,12 +833,32 @@ def manage_safe_file(root: str, operation: str, relative: str, destination: str 
     if operation == "copy":
         if not source.is_file():
             raise ValueError("Copy currently supports regular files only; folder copy is disabled to avoid recursive data duplication")
+        source_stat = source.stat()
+        if source_stat.st_size > 100 * 1024 * 1024:
+            raise ValueError("Copy is limited to regular files up to 100 MB")
         # Exclusive creation closes the check-then-write race: an existing destination is never overwritten.
         created_destination = False
+        digest = hashlib.sha256()
+        copied = 0
         try:
             with source.open("rb") as source_stream, target.open("xb") as target_stream:
                 created_destination = True
-                shutil.copyfileobj(source_stream, target_stream)
+                while True:
+                    chunk = source_stream.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    target_stream.write(chunk)
+                    digest.update(chunk)
+                    copied += len(chunk)
+                target_stream.flush()
+                os.fsync(target_stream.fileno())
+            current_source = source.stat()
+            expected_digest = digest.hexdigest()
+            actual_digest = hashlib.sha256(target.read_bytes()).hexdigest()
+            if (copied != source_stat.st_size or current_source.st_size != source_stat.st_size or
+                    current_source.st_mtime_ns != source_stat.st_mtime_ns or
+                    target.stat().st_size != copied or actual_digest != expected_digest):
+                raise OSError("Copied file failed size or SHA-256 verification")
             shutil.copystat(source, target, follow_symlinks=False)
         except Exception:
             # Never remove a pre-existing destination when exclusive creation fails.
@@ -848,10 +870,13 @@ def manage_safe_file(root: str, operation: str, relative: str, destination: str 
                     pass
             raise
         return {"status": "copied", "path": source.relative_to(base).as_posix(),
-                "destination": target.relative_to(base).as_posix()}
+                "destination": target.relative_to(base).as_posix(), "bytes": copied,
+                "sha256": expected_digest, "verified": True}
     os.rename(str(source), str(target))
+    if not target.exists() or target.is_symlink() or source.exists():
+        raise OSError("Move/rename result could not be verified")
     return {"status": operation + "d", "path": source.relative_to(base).as_posix(),
-            "destination": target.relative_to(base).as_posix()}
+            "destination": target.relative_to(base).as_posix(), "verified": True}
 
 
 def list_safe_files(root: str, relative: str = "") -> list[dict]:
