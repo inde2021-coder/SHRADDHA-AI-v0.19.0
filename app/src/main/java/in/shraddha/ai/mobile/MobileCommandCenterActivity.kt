@@ -610,7 +610,9 @@ class MobileCommandCenterActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             visibility = android.view.View.GONE
         }
-        val labels = apps.map { it.loadLabel(packageManager).toString() }
+        // Duplicate launcher labels are common (work/personal variants). Show the
+        // package suffix only for collisions so the user can choose the exact app.
+        val labels = appDisplayLabels(apps)
         val adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_1, labels.toMutableList())
         list.adapter = adapter
         val container = LinearLayout(this).apply {
@@ -653,12 +655,22 @@ class MobileCommandCenterActivity : AppCompatActivity() {
         dialog.show()
     }
 
+    private fun appDisplayLabels(apps: List<android.content.pm.ResolveInfo>): List<String> {
+        val base = apps.map { it.loadLabel(packageManager).toString() }
+        val counts = base.groupingBy { it.lowercase(Locale.ROOT) }.eachCount()
+        return apps.mapIndexed { index, app ->
+            val label = base[index]
+            if ((counts[label.lowercase(Locale.ROOT)] ?: 0) > 1) {
+                "$label · ${app.activityInfo.packageName}"
+            } else label
+        }
+    }
     private fun launchApp(name: String) {
         val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val installed = packageManager.queryIntentActivities(query, 0)
             .filter { it.activityInfo.packageName != packageName }
             .distinctBy { it.activityInfo.packageName }
-        val labels = installed.map { it.loadLabel(packageManager).toString() }
+        val labels = appDisplayLabels(installed)
         when (val resolution = MobileAppMatchPolicy.resolve(name, labels)) {
             MobileAppMatchPolicy.Result.NoMatch ->
                 status.text = "इस नाम का installed app नहीं मिला। App Launcher से चुनें।"
