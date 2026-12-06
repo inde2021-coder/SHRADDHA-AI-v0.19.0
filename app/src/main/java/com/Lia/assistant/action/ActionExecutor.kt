@@ -186,6 +186,57 @@ object ActionExecutor {
                             }
                         }
                     }
+                    "tap" -> {
+                        val x = args.optDouble("x", Double.NaN)
+                        val y = args.optDouble("y", Double.NaN)
+                        if (!x.isFinite() || !y.isFinite() || x !in 0.0..1.0 || y !in 0.0..1.0) {
+                            return result.put("status", "error").put("message", "PC tap coordinates must be normalized between 0 and 1.")
+                        }
+                        action.put("x", x).put("y", y)
+                    }
+                    "swipe" -> {
+                        val coords = listOf("x1", "y1", "x2", "y2").map { args.optDouble(it, Double.NaN) }
+                        if (coords.any { !it.isFinite() || it !in 0.0..1.0 }) {
+                            return result.put("status", "error").put("message", "PC swipe coordinates must be normalized between 0 and 1.")
+                        }
+                        action.put("x1", coords[0]).put("y1", coords[1]).put("x2", coords[2]).put("y2", coords[3])
+                    }
+                    "type" -> {
+                        val text = args.optString("text")
+                        if (text.isBlank() || text.length > 500 ||
+                            Regex("(?i)\\b(password|passcode|otp|pin|cvv|cvc|captcha|secret key|recovery phrase)\\b|पासवर्ड|ओटीपी|पिन|कैप्चा|गुप्त कुंजी").containsMatchIn(text)) {
+                            return result.put("status", "error").put("message", "PC typing text is empty, too long or contains sensitive credential terms.")
+                        }
+                        action.put("text", text)
+                    }
+                    "click_text" -> {
+                        val label = args.optString("label").trim()
+                        if (label.isBlank() || label.length > 120 || label.any { it.isISOControl() }) {
+                            return result.put("status", "error").put("message", "PC visible UI label must be 1-120 safe characters.")
+                        }
+                        action.put("label", label)
+                    }
+                    "key_press" -> {
+                        val chord = args.optString("chord").trim().lowercase()
+                        val allowed = setOf("enter", "escape", "tab", "up", "down", "left", "right", "home", "end",
+                            "pageup", "pagedown", "ctrl+a", "ctrl+c", "ctrl+f", "ctrl+z", "ctrl+y",
+                            "alt+tab", "alt+left", "alt+right", "alt+f4", "win+d", "ctrl+v")
+                        if (chord !in allowed) return result.put("status", "error").put("message", "Unsupported Windows key shortcut.")
+                        action.put("chord", chord)
+                    }
+                    "ocr", "screenshot", "hardware_status", "back", "home" -> Unit
+                    "clipboard_transform" -> {
+                        val operation = args.optString("operation").trim().lowercase()
+                        if (operation !in setOf("trim", "uppercase", "lowercase", "collapse_whitespace", "remove_blank_lines")) {
+                            return result.put("status", "error").put("message", "Unsupported clipboard transform.")
+                        }
+                        action.put("operation", operation)
+                    }
+                    "web_search" -> {
+                        val query = args.optString("query").trim()
+                        if (query.length !in 2..160) return result.put("status", "error").put("message", "PC web search query must be 2-160 characters.")
+                        action.put("query", query)
+                    }
                     "file_list" -> {
                         val path = safePairedPcRelativePath(args.optString("path", "."), allowRoot = true)
                             ?: return result.put("status", "error").put("message", "PC folder path must be relative and stay inside the approved workspace.")
