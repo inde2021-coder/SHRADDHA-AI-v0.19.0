@@ -70,7 +70,7 @@ class VoiceForegroundService : Service() {
         return when (intent?.action) {
             ACTION_STOP -> {
                 val expectedEpoch = intent.getLongExtra(EXTRA_EXPECTED_SESSION_EPOCH, -1L)
-                if (expectedEpoch >= 0L && !VoiceSessionManager.isCurrentSession(expectedEpoch)) {
+                if (expectedEpoch >= 0L && !VoiceSessionManager.isSameSessionEpoch(expectedEpoch)) {
                     // An old connection failure must not stop a newer user-started session.
                     return START_NOT_STICKY
                 }
