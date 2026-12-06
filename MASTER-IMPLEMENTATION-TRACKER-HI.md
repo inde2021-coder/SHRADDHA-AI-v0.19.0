@@ -460,3 +460,10 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Test source जोड़ा गया है; इसे execute नहीं किया गया।
 - Release manifest signature verify करते समय temporary canonical payload, decoded signature और copied public-key bytes अब success/failure दोनों में wipe होते हैं; malformed Base64 पर भी cleanup होता है।
 - Android PackageInstaller confirmation trampoline में missing system screen और SecurityException अब app crash नहीं करते; bounded actionable failure status persist होता है ताकि user update status screen से आगे बढ़ सके।
+
+## 2026-12-06 — Android update approval notification fallback
+
+- PackageInstaller callback में Android confirmation Intent missing हो तो अब `CONFIRMATION_UNAVAILABLE` status और recoverable message सुरक्षित होता है।
+- Android 13+ `POST_NOTIFICATIONS` permission और notification channel enabled state जांची जाती है। Permission/notification blocked होने पर background activity launch करने के बजाय actionable status persist होता है।
+- Notification post failure भी सुरक्षित status में बदलता है; receiver crash या silent success claim नहीं करता।
+- Regression test source: missing system confirmation intent और unrelated broadcast ignore; tests execute नहीं किए गए।
