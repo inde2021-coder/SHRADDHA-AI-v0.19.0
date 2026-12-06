@@ -43,7 +43,8 @@ object UniversalVisibleTaskPlanner {
                 requiredAppName = serviceRequirement.appName,
                 firstAction = array.optJSONObject(0)?.optString("action").orEmpty(),
                 firstTarget = array.optJSONObject(0)?.optString("target").orEmpty(),
-                plannedAppLaunches = plannedAppLaunches
+                plannedAppLaunches = plannedAppLaunches,
+                userCommand = userCommand
             )
             if (policyError != null) return Result(error = policyError)
         }
