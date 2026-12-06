@@ -140,14 +140,20 @@ object UniversalCommandProtocol {
         val reason: String,
         val evidence: List<Evidence> = emptyList()
     ) {
-        fun mayReportSuccess(): Boolean =
+        fun mayReportSuccess(
+            nowEpochMs: Long = System.currentTimeMillis(),
+            maxAgeMs: Long = 120_000L
+        ): Boolean =
             protocolVersion == VERSION &&
                 commandId.matches(Regex("^[A-Za-z0-9_-]{1,128}$")) &&
                 outcome == Outcome.VERIFIED && reason.length <= 256 &&
+                maxAgeMs in 1L..600_000L &&
                 evidence.isNotEmpty() && evidence.size <= MAX_EVIDENCE_ITEMS &&
                 evidence.all {
                     it.matched && it.source.isNotBlank() && it.source.length <= 80 &&
                         it.observedAtEpochMs > 0 &&
+                        it.observedAtEpochMs <= nowEpochMs &&
+                        nowEpochMs - it.observedAtEpochMs <= maxAgeMs &&
                         it.packageOrOrigin.isNotBlank() && it.packageOrOrigin.length <= 512 &&
                         it.postcondition.isNotBlank() && it.postcondition.length <= 256
                 }
