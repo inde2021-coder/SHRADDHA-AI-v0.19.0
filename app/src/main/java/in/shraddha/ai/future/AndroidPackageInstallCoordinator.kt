@@ -21,6 +21,8 @@ import java.security.MessageDigest
  * confirmation UI and the OS validates the APK signing lineage again.
  */
 object AndroidPackageInstallCoordinator {
+    private const val HEX = "0123456789abcdef"
+
     sealed class Result {
         data class ConfirmationRequested(val sessionId: Int) : Result()
         data object NeedsUnknownSourcesApproval : Result()
@@ -89,7 +91,15 @@ object AndroidPackageInstallCoordinator {
                                     digest.update(buffer, 0, count)
                                     output.write(buffer, 0, count)
                                 }
-                                val copiedDigest = digest.digest().joinToString("") { "%02x".format(it) }
+                                val digestBytes = digest.digest()
+                                val copiedDigest = try {
+                                    digestBytes.joinToString("") { byte ->
+                                        val value = byte.toInt() and 0xff
+                                        HEX[value ushr 4].toString() + HEX[value and 0x0f]
+                                    }
+                                } finally {
+                                    digestBytes.fill(0)
+                                }
                                 if (copied != expectedLength || !copiedDigest.equals(expectedSha256, ignoreCase = true)) {
                                     throw SecurityException("APK digest changed before PackageInstaller handoff.")
                                 }
@@ -164,6 +174,15 @@ object AndroidPackageInstallCoordinator {
             candidateSigners.single() in candidateHistory
     }
 
-    private fun sha256(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    private fun sha256(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        return try {
+            digest.joinToString("") { byte ->
+                val value = byte.toInt() and 0xff
+                HEX[value ushr 4].toString() + HEX[value and 0x0f]
+            }
+        } finally {
+            digest.fill(0)
+        }
+    }
 }
