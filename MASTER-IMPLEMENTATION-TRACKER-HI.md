@@ -427,3 +427,10 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - App launch के बाद अलग fresh snapshot और foreground wait verification जारी रहती है।
 - Already-foreground स्थिति के लिए regression test source जोड़ा गया है (चलाया नहीं गया)।
 
+## 2026-12-06 — Android File Manager operation safety
+
+- SAF streaming copy और fingerprint verification के 64 KiB buffers अब हर success/failure/interruption path में wipe होते हैं।
+- Copy size-limit गणना overflow-safe subtraction से होती है; limit से अधिक byte destination में लिखे जाने से पहले reject होते हैं।
+- Android File Manager में चल रही Copy/Move/Delete के दौरान नया Folder creation, Rename या दूसरा Delete शुरू नहीं किया जा सकता; confirmation dialog खुला रहने के दौरान operation शुरू हो जाए तो positive action भी रोकता है।
+- कोई test/build/CI नहीं चलाया गया।
+
