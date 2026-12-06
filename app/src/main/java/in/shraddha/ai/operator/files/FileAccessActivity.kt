@@ -287,28 +287,41 @@ class FileAccessActivity : Activity() {
         status.text = "फ़ाइल copy हो रही है…"
         Thread {
             val result = runCatching {
-                val parent = androidx.documentfile.provider.DocumentFile.fromTreeUri(this, tree) ?: error("Destination folder उपलब्ध नहीं")
-                require(parent.isDirectory && parent.canWrite()) { "Destination folder में write permission नहीं है" }
-                require(parent.findFile(name) == null) { "इसी नाम की फ़ाइल पहले से है; overwrite नहीं किया गया" }
-                val created = parent.createFile(selectedMime, name) ?: error("Destination file create नहीं हुई")
+                val parentUri = if (currentFolderTree == tree && currentDocumentId.isNotBlank()) {
+                    DocumentsContract.buildDocumentUriUsingTree(tree, currentDocumentId)
+                } else tree
+                val duplicate = if (currentFolderTree == tree && currentDocumentId.isNotBlank()) {
+                    listCurrentEntries().any { it.name.equals(name, true) }
+                } else {
+                    val parent = androidx.documentfile.provider.DocumentFile.fromTreeUri(this, tree)
+                        ?: error("Destination folder उपलब्ध नहीं")
+                    parent.findFile(name) != null
+                }
+                require(!duplicate) { "इसी नाम की फ़ाइल पहले से है; overwrite नहीं किया गया" }
+                val createdUri = DocumentsContract.createDocument(
+                    contentResolver, parentUri,
+                    selectedMime.takeIf { it.isNotBlank() && it != "*/*" } ?: "application/octet-stream",
+                    name
+                ) ?: error("Destination file create नहीं हुई")
                 try {
                     contentResolver.openInputStream(source).use { input ->
                         requireNotNull(input) { "Source file पढ़ी नहीं जा सकी" }
-                        contentResolver.openOutputStream(created.uri, "w").use { output ->
+                        contentResolver.openOutputStream(createdUri, "w").use { output ->
                             requireNotNull(output) { "Destination file में लिख नहीं सके" }
                             input.copyTo(output, 64 * 1024)
                             output.flush()
                         }
                     }
+                    check(queryDisplayName(createdUri) == name) { "Copy filename verification failed" }
                     val sourceLength = runCatching { contentResolver.openAssetFileDescriptor(source, "r")?.use { it.length } ?: -1L }.getOrDefault(-1L)
-                    val destinationLength = runCatching { contentResolver.openAssetFileDescriptor(created.uri, "r")?.use { it.length } ?: -1L }.getOrDefault(-1L)
+                    val destinationLength = runCatching { contentResolver.openAssetFileDescriptor(createdUri, "r")?.use { it.length } ?: -1L }.getOrDefault(-1L)
                     if (sourceLength >= 0 && destinationLength >= 0) check(sourceLength == destinationLength) { "Copy size verification failed" }
                     if (deleteSource) {
                         val deleted = androidx.documentfile.provider.DocumentFile.fromSingleUri(this, source)?.delete() == true
-                        if (deleted) "move_complete:${created.uri}" else "copy_verified_source_delete_failed:${created.uri}"
-                    } else "copy_complete:${created.uri}"
+                        if (deleted) "move_complete:$createdUri" else "copy_verified_source_delete_failed:$createdUri"
+                    } else "copy_complete:$createdUri"
                 } catch (error: Exception) {
-                    created.delete()
+                    runCatching { DocumentsContract.deleteDocument(contentResolver, createdUri) }
                     throw error
                 }
             }
