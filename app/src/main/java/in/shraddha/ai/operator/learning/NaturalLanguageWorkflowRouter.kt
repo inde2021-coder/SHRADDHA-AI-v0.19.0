@@ -78,9 +78,16 @@ object NaturalLanguageWorkflowRouter {
             val alias = key.replace(Regex("([a-z])([A-Z])"), "$1 $2").replace('_', ' ').replace('-', ' ')
             val escaped = Regex.escape(key)
             val aliasPattern = Regex.escape(alias)
+            val otherKeys = typed.map { it.inputTemplate.trim() }.filter { it.isNotBlank() && it != key }
+                .joinToString("|") { Regex.escape(it) }
+            val stop = if (otherKeys.isBlank()) {
+                "(?:\\\\s+(?:and|then|फिर)\\\\s+|$)"
+            } else {
+                "(?:\\\\s+(?:$otherKeys)\\\\s*(?:=|:|is|to)\\\\s*|\\\\s+(?:and|then|फिर)\\\\s+|$)"
+            }
             val patterns = listOf(
-                Regex("(?i)(?:^|\\s)$escaped\\s*(?:=|:|is|to)\\s*(.+?)(?:\\s+(?:and|then|फिर)\\s+|$)"),
-                Regex("(?i)(?:^|\\s)$aliasPattern\\s+(?:is|as|=|:)\\s*(.+?)(?:\\s+(?:and|then|फिर)\\s+|$)")
+                Regex("(?i)(?:^|\\\\s)$escaped\\\\s*(?:=|:|is|to)\\\\s*(.+?)$stop"),
+                Regex("(?i)(?:^|\\\\s)$aliasPattern\\\\s+(?:is|as|=|:)\\\\s*(.+?)$stop")
             )
             var value = patterns.firstNotNullOfOrNull { pattern ->
                 pattern.find(command)?.groupValues?.getOrNull(1)?.trim()
