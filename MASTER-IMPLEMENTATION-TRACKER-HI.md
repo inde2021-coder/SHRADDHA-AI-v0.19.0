@@ -562,3 +562,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Source commits: e148ac20516cc8d734f5f5d4d6219c18b4f1636f, 66e1c6504d68071bd92fd862c6cfff18253efb58, a143974b32b1b9f99ab58dd1735a4ee9e674ebfe. Tests/build/CI execute नहीं किए गए।
 
 - Durable retry accounting के लिए unit-test source भी Android core branch में port किया: 3-claim policy boundaries, restart के बाद attempt counter preservation, invalid negative/oversized counters और सभी scheduler claim paths पर increment। ये केवल test files हैं; निर्देशानुसार execute नहीं किए गए। Source commits: 426d44deccb29c73712e5b00439fa44585a41ee3, b0ce2f841861a554212f82c9819f9bcce4cb1358.
+
+- Encrypted scheduler rollback snapshot में भी attempt count persist/restore रखा और instrumentation test source में PENDING/RUNNING task attempts का encrypted store recreation round-trip assertion जोड़ा। Source commits: c04bc7887543de2a9627788250c5d64c110a057e, 866ea190750dbd4a2ae807dee9638c7c9472bd6e. Tests execute नहीं किए गए।
