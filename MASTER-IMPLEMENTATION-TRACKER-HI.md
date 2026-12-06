@@ -263,3 +263,11 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Regression-test source जोड़ा: whole phrase, substring false-positive, unchanged screen, absent-before evidence और oversized text cases। Tests run नहीं किए गए, user के निर्देशानुसार अभी केवल coding जारी है।
 - PR #393 source commits: 066d59f80f1302067e4367ee09d10a2e668d7dc7, 4c73e4ec29e3bee420ca0512a1252c0bb53fb2a7, b89582e9338e71ff351fdcf579b3636e23cbd3fe।
 - Tests/build/CI, Android device validation, merge और deployment नहीं किए गए।
+
+
+### Android background recovery — durable retry budget and task status (2026-12-06)
+- SharedTaskScheduler snapshots now include durable executionAttempts, incremented atomically at each adapter claim and validated on restore. MainBrainSchedulerStore persists this field in encrypted local snapshots, portable backup and rollback snapshots; older records remain compatible with a default of zero.
+- BackgroundAgentWorker now derives retry position from the durable claim count and caps provider-council execution at three total claims across fresh WorkManager requests/process restarts. The limit is checked before provider work; a task over the limit fails closed and retains its saved evidence. Transient provider retry checks use this durable attempt position.
+- Work Agent UI now includes Task Status, showing the latest 20 scheduler records with state, durable attempts and bounded error summary; payloads are not displayed.
+- Added scheduler regression-test source for attempt increments across restore/requeue and invalid negative/excessive counters. Tests/build/CI/device validation have not been run.
+- PR #393 source commits: dbf02271dff9e4f74b511839536c69125d7efcb9, 3f00e68237443b4e1a5024150a67d7e52f3d3f31, aee53dbd5d98527cf19a3e090f9a0717a5b199b6, 5dad60ac0bcf60b59e672c640f50d6ae7eb609e4, c3cb2abe1f46a35b5e7ed17d6beebca599ffcca2, 8e4257590035d57e3992f58bf0a3e1433e3265ab.
