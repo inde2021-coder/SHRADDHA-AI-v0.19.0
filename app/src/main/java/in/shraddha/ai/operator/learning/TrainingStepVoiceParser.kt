@@ -8,7 +8,8 @@ data class TrainingStepDraft(
     val inputKey: String = "",
     val targetRole: String = "button",
     val scrollDirection: String = "DOWN",
-    val swipeDirection: String = "UP"
+    val swipeDirection: String = "UP",
+    val expectedText: String = ""
 )
 
 /**
@@ -24,7 +25,16 @@ object TrainingStepVoiceParser {
         if (raw.length > 240 || raw.any { it.isISOControl() }) return null
         val text = raw.trim().replace(Regex("\\s+"), " ")
         if (text.isBlank() || text.length > 240) return null
-        val normalized = text.lowercase(Locale.ROOT)
+        // A spoken postcondition completes the reviewable step draft. It is still
+        // only a label to verify on the next screen; parsing never executes the step.
+        val postcondition = Regex(
+            "^(.*?)(?:\\\\s+(?:until|and wait for|then wait for|जब तक|और फिर|फिर दिखे|दिखने तक))\\\\s+(.+)$",
+            RegexOption.IGNORE_CASE
+        ).matchEntire(text)
+        val commandText = postcondition?.groupValues?.get(1)?.trim().orEmpty().ifBlank { text }
+        val expectedText = postcondition?.groupValues?.get(2)?.let(::cleanLabel).orEmpty()
+        if (postcondition != null && expectedText.isBlank()) return null
+        val normalized = commandText.lowercase(Locale.ROOT)
 
         // Long press is separate because it can expose context menus and always requires approval.
         val longPressPatterns = listOf(
@@ -32,9 +42,9 @@ object TrainingStepVoiceParser {
             Regex("^(?:देर\\s+तक\\s+दबाओ|लंबा\\s+दबाओ|लंबे\\s+समय\\s+तक\\s+दबाओ)\\s+(.+)$", RegexOption.IGNORE_CASE)
         )
         for (pattern in longPressPatterns) {
-            pattern.matchEntire(text)?.let { match ->
+            pattern.matchEntire(commandText)?.let { match ->
                 val label = cleanLabel(match.groupValues[1]) ?: return null
-                return TrainingStepDraft("LONG_CLICK", label, targetRole = "button")
+                return TrainingStepDraft("LONG_CLICK", label, targetRole = "button", expectedText = expectedText)
             }
         }
 
@@ -47,9 +57,9 @@ object TrainingStepVoiceParser {
             Regex("^(.+?)\\s+बटन\\s+(?:दबाओ|दबाएँ)$", RegexOption.IGNORE_CASE)
         )
         for (pattern in clickPatterns) {
-            pattern.matchEntire(text)?.let { match ->
+            pattern.matchEntire(commandText)?.let { match ->
                 val label = cleanLabel(match.groupValues[1]) ?: return null
-                return TrainingStepDraft("CLICK", label, targetRole = "button")
+                return TrainingStepDraft("CLICK", label, targetRole = "button", expectedText = expectedText)
             }
         }
 
@@ -61,7 +71,7 @@ object TrainingStepVoiceParser {
             else -> null
         }
         if (swipeDirection != null) {
-            return TrainingStepDraft("SWIPE", targetRole = "label", swipeDirection = swipeDirection)
+            return TrainingStepDraft("SWIPE", targetRole = "label", swipeDirection = swipeDirection, expectedText = expectedText)
         }
 
         // Variable keys represent values supplied at run time; actual spoken values are rejected.
@@ -76,24 +86,24 @@ object TrainingStepVoiceParser {
                 val reversed = index == 1 || index == 3
                 val key = cleanVariable(if (reversed) match.groupValues[2] else match.groupValues[1]) ?: return null
                 val label = cleanLabel(if (reversed) match.groupValues[1] else match.groupValues[2]) ?: return null
-                return TrainingStepDraft("TYPE", label, key, "field")
+                return TrainingStepDraft("TYPE", label, key, "field", expectedText = expectedText)
             }
         }
 
         Regex("^(?:select file|choose file|attach file|फ़ाइल चुनो|फाइल चुनो|फ़ाइल लगाओ|फाइल लगाओ)\\s+([A-Za-z][A-Za-z0-9_.-]{0,99})$", RegexOption.IGNORE_CASE)
             .matchEntire(text)?.let { match ->
                 val key = cleanVariable(match.groupValues[1]) ?: return null
-                return TrainingStepDraft("SELECT_FILE", inputKey = key, targetRole = "upload")
+                return TrainingStepDraft("SELECT_FILE", inputKey = key, targetRole = "upload", expectedText = expectedText)
             }
 
         if (normalized in setOf("back", "go back", "वापस", "पीछे जाओ", "एक कदम पीछे")) {
             return TrainingStepDraft("BACK", targetRole = "menu")
         }
         if (normalized in setOf("scroll", "scroll down", "नीचे स्क्रॉल", "नीचे जाओ", "स्क्रॉल नीचे")) {
-            return TrainingStepDraft("SCROLL", targetRole = "label", scrollDirection = "DOWN")
+            return TrainingStepDraft("SCROLL", targetRole = "label", scrollDirection = "DOWN", expectedText = expectedText)
         }
         if (normalized in setOf("scroll up", "ऊपर स्क्रॉल", "ऊपर जाओ", "स्क्रॉल ऊपर")) {
-            return TrainingStepDraft("SCROLL", targetRole = "label", scrollDirection = "UP")
+            return TrainingStepDraft("SCROLL", targetRole = "label", scrollDirection = "UP", expectedText = expectedText)
         }
         return null
     }
