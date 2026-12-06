@@ -32,7 +32,7 @@
 | Send action recipient/message checks | `OperatorEngine.kt`, `UniversalVisibleTaskPlanner.kt` | PARTIAL; WhatsApp real-device reliability pending |
 | Android hardware status, torch, brightness, settings handoff | `MobileHardwareController.kt` | PARTIAL; Wi-Fi/Bluetooth/data/airplane actions restricted by OS and need command integration |
 | Android file access/picker | `DeviceFileLocator.kt`, `FileAccessActivity.kt`, `FilePickerPackagePolicy.kt` | PARTIAL; complete voice file/folder workflows need audit |
-| App learning/workflow checkpoints | `operator/learning/*` | PARTIAL; voice workflow authoring and broad app recovery incomplete |
+| App learning/workflow checkpoints | `operator/learning/*` | PARTIAL; voice can now open and prefill App Training Lab on explicit request; step teaching/saving remains user-guided UI, conversational step authoring and broad app recovery incomplete |
 | Declarative plugin trust/sandbox | `DeclarativePluginRuntime.kt`, `PluginGatewayClient.kt`, `docs/PLUGIN-SECURITY.md`, `docs/PLUGIN-TRUST-AND-SANDBOX.md` | DONE-SOURCE; catalog/download UI not complete |
 | PC companion pairing, bounded screen sharing, limited mouse/keyboard control | `desktop-companion/shraddha-pc-companion/*` | PARTIAL; PC OCR, window-aware targeting, file management/workflows need completion |
 | Desktop dependency groups | `requirements*.txt` in PC companion | DONE-SOURCE; in-app optional library catalogue not complete |
@@ -167,14 +167,16 @@
 
 ### PR #393 — Windows + Android device-control continuation
 - Branch: `feat/windows-system-controls`
-- Latest commit: `7490787cb579963bb8ebd4fb3ad11096c8bb94d7`
-- Status: OPEN; CI is still running; not merged; not device-verified.
-- Windows: allowlisted shutdown/restart with second local confirmation; Wi-Fi/Bluetooth/network/Airplane Mode Settings handoff; approved-root folder create/open and file rename/move/delete actions; delete is limited to regular files and empty folders. Alt+F4 active-window close requires local confirmation. Removed a shadowed duplicate action dispatcher so these actions reach the active execution path.
-- Android: voice command aliases for Wi-Fi, Bluetooth, mobile data and Airplane Mode open OS-owned panels/settings; confirmed phone shutdown/restart opens Android's system Power Menu. Android File Access now supports creating a named subfolder inside the user-granted destination tree. Standard apps cannot directly toggle protected radios on every Android/OEM version.
-- Tests added: Windows action validation, approval summaries, safe folder create/path validation, and safe file rename/move/delete behaviour. Windows policy/protocol tests and EXE package build passed in CI.
+- Latest commit: `daba56204f5b27f4e7c9047e622c34be4f7dbd2c`
+- Status: OPEN; not merged; not deployed; no final verification claim.
+- Windows: allowlisted shutdown/restart with second local confirmation; Wi-Fi/Bluetooth/network/Airplane Mode Settings handoff; approved-root folder create/open and file rename/move/delete/copy actions. Delete is limited to regular files and empty folders; copy is limited to regular files and uses exclusive destination creation to prevent overwrite. Path handling rejects traversal, symlink components, drive-relative paths and control characters. Alt+F4 active-window close requires local confirmation.
+- Critical dispatcher correction: the active `execute_action` branch previously routed `folder_create`, `folder_open` and `file_manage` into the generic file-read fallback. Explicit handlers now create/open folders and perform the confirmed file operation. The file-management action also now requires an approved root.
+- Android: voice command aliases for Wi-Fi, Bluetooth, mobile data and Airplane Mode open OS-owned panels/settings; confirmed phone shutdown/restart opens Android's system Power Menu. Android File Access supports creating a named subfolder inside the user-granted destination tree. Standard apps cannot directly toggle protected radios on every Android/OEM version.
+- Voice workflow entry: added `start_app_workflow_training` tool. On explicit user request it opens App Training Lab and pre-fills app/workflow labels; the user still selects and saves the actual steps. It does not start background recording or execution. Existing encrypted profile/checkpoint runner remains the execution path.
+- Tests added/updated: Windows action validation, approval summaries, safe folder create/path validation, file rename/move/delete/copy and no-overwrite behavior, plus voice-tool declaration coverage. Per user's instruction, do not manually run the test suite until implementation scope is complete; CI may be triggered automatically by GitHub pushes, but its result is not yet being treated as final verification.
 - Library Center: curated official pages for ML Kit OCR, OpenCV, Vosk Android/models, ONNX Runtime Mobile, Piper TTS, llama.cpp, whisper.cpp, Tesseract, PyAutoGUI, pywinauto and Playwright; links open publisher pages only and preserve the no-arbitrary-code execution boundary. Added a Settings → AI Automation entry.
-- Pending: latest Android CI result, Android physical-device validation, Windows physical-device validation, command routing through complete voice pipeline, remaining file workflows and full end-to-end validation.
-- Do not mark these features DONE until PR checks pass and target device validation is recorded.
+- Still pending: conversational voice authoring of workflow steps; PC OCR/window-aware target execution and broader app workflows; remaining cross-platform file flows; Android/Windows physical-device validation; remaining integration gaps and final end-to-end verification.
+- Do not mark these features DONE until the full implementation scope is complete, final CI checks pass and target-device validation is recorded.
 
 ## 8. Update template for every completed work item
 
