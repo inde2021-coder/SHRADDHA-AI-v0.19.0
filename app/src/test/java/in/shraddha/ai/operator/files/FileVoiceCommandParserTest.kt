@@ -86,6 +86,18 @@ class FileVoiceCommandParserTest {
     }
 
     @Test
+    fun parsesCurrentFolderListingCommands() {
+        assertEquals(
+            FileVoiceCommandParser.SearchRequest("", action = "LIST_FOLDER"),
+            FileVoiceCommandParser.parse("list folder")
+        )
+        assertEquals(
+            FileVoiceCommandParser.SearchRequest("", action = "LIST_FOLDER"),
+            FileVoiceCommandParser.parse("फ़ोल्डर की फ़ाइलें दिखाओ")
+        )
+    }
+
+    @Test
     fun parsesSearchWithoutFolderHint() {
         assertEquals(
             FileVoiceCommandParser.SearchRequest("invoice.pdf"),
