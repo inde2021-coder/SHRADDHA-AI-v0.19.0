@@ -67,7 +67,9 @@ object TrainingStepVoiceParser {
 
     private fun cleanVariable(raw: String): String? {
         val value = raw.trim()
-        if (!Regex("^[A-Za-z][A-Za-z0-9_.-]{0,99}$").matches(value) || sensitiveTrainingText.containsMatchIn(value)) return null
+        val words = value.replace(Regex("[_.-]"), " ")
+        if (!Regex("^[A-Za-z][A-Za-z0-9]*[_.-][A-Za-z0-9_.-]{0,98}$").matches(value) ||
+            sensitiveTrainingText.containsMatchIn(words)) return null
         return value
     }
 }
