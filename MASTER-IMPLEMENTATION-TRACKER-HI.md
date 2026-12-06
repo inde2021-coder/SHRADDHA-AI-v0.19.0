@@ -538,3 +538,10 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Source commits: 21f7cbbfc858d15b07587eedf1ba9cc096eea129, a6b8853745cf99445aab556c4215b5a18235ac0c. Tests/build/CI execute नहीं किए गए।
 
 - Voice session lock-order audit में consent-revocation branch का lock inversion ठीक किया: अब `clientLock` के भीतर `VoiceSessionManager.stop()` नहीं बुलाया जाता। इससे concurrent stop और connection setup के बीच deadlock का जोखिम हटता है; consent revoke होने पर cleanup lock से बाहर पूरा होता है। Source commit: dd2285acc86357ad87e66b51a8214c2e4b340057.
+
+## 2026-12-06 — Android long-running background task visibility
+
+- Claimed multi-agent background task अब provider execution शुरू करने से पहले WorkManager foreground mode में जाता है; persistent low-priority notification यूजर को बताती है कि requested task चल रहा है और app खोलकर status/cancel किया जा सकता है।
+- Notification में task goal, prompt, provider response या credentials नहीं दिखते। Foreground promotion fail हो तो provider call शुरू करने से पहले scheduler task fail-closed होता है और status evidence save करने की कोशिश होती है।
+- Android 10+ पर `dataSync` foreground service type और Android 14+ के लिए उसकी permission manifest में जोड़ी। WorkManager `SystemForegroundService` manifest merge configured है।
+- Source commits: aee9c3b405c9836392ff376d5d503736acf5e5e4, 40cfb1872170645ca202a6c98d8655e1cd47e692. Tests/build/CI execute नहीं किए गए।
