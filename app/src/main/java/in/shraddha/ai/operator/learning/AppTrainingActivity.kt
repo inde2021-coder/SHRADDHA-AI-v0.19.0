@@ -27,6 +27,8 @@ class AppTrainingActivity : Activity() {
     private lateinit var inputKey: EditText
     private lateinit var expected: EditText
     private val pending = mutableListOf<LearnedStep>()
+    private var voiceDrafts: List<TrainingStepDraft> = emptyList()
+    private var voiceDraftIndex = 0
     private var currentPackage = ""
     private val store by lazy { AppProfileStore(this) }
 
@@ -51,6 +53,7 @@ class AppTrainingActivity : Activity() {
         inputKey = field("TYPE के लिए Variable key / value (जैसे customer_name)"); root.addView(inputKey)
         expected = field("अनिवार्य: चरण के बाद स्क्रीन पर दिखने वाला नया टेक्स्ट"); root.addView(expected)
         root.addView(button("🎙 आवाज़ से Workflow Step भरें") { startVoiceStepInput() })
+        root.addView(button("बाकी Voice Drafts हटाएँ") { voiceDrafts = emptyList(); voiceDraftIndex = 0; report("बाकी voice drafts हटा दिए गए। पहले से जोड़े गए steps सुरक्षित हैं।") })
         root.addView(button("वर्तमान लक्ष्य के लिए Workflow Step जोड़ें") { addStep() })
         root.addView(button("पूरा Workflow इस ऐप में सहेजें") { saveWorkflow() })
         root.addView(button("सहेजे गए ऐप प्रोफ़ाइल देखें") { showProfiles() })
@@ -68,7 +71,7 @@ class AppTrainingActivity : Activity() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, NovaPreferences.getString(
                 this@AppTrainingActivity, NovaPreferences.Keys.LANGUAGE, "hi-IN"
             ))
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "उदाहरण: click Search until Results, long press More options until Context menu, type customer_name into Name until Welcome, swipe left until Messages, या scroll up until Settings")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "उदाहरण: click Search until Results then type customer_name into Name until Customer profile; या हिंदी में बटन दबाओ फिर नीचे स्क्रॉल जब तक परिणाम दिखें")
         }
         runCatching { startActivityForResult(speech, REQUEST_TRAINING_STEP_VOICE) }
             .onFailure { report("Voice input उपलब्ध नहीं है। आप fields manually भर सकते हैं।") }
@@ -82,11 +85,18 @@ class AppTrainingActivity : Activity() {
             return
         }
         val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-        val draft = TrainingStepVoiceParser.parse(spoken)
-        if (draft == null) {
-            report("Voice command समझ नहीं आया। उदाहरण: click Search, सेव बटन दबाओ, type customer_name in Name, या फील्ड पूरा नाम में customer_name भरो। कोई action execute नहीं हुआ।")
+        val drafts = TrainingStepVoiceParser.parseSequence(spoken)
+        if (drafts == null) {
+            report("Voice plan समझ नहीं आया। अधिकतम 8 steps को 'then' या 'फिर' से अलग बोलें; हर step में target और नया postcondition दें। कोई action execute नहीं हुआ।")
             return
         }
+        voiceDrafts = drafts
+        voiceDraftIndex = 0
+        populateVoiceDraft(drafts.first())
+        report("Voice से " + drafts.size + " reviewable draft(s) बने। एक-एक करके वर्तमान स्क्रीन पर target/postcondition जाँचें और Add Step दबाएँ। हर अगला draft तभी खुलेगा; कोई action execute या workflow save नहीं हुआ।")
+    }
+
+    private fun populateVoiceDraft(draft: TrainingStepDraft) {
         val actionIndex = listOf("CLICK", "LONG_CLICK", "TYPE", "SELECT_FILE", "BACK", "SCROLL", "SWIPE").indexOf(draft.action)
         if (actionIndex >= 0) action.setSelection(actionIndex)
         target.setText(draft.targetLabel)
@@ -96,7 +106,6 @@ class AppTrainingActivity : Activity() {
         scrollDirection.setSelection(if (draft.scrollDirection == "UP") 1 else 0)
         swipeDirection.setSelection(listOf("UP", "DOWN", "LEFT", "RIGHT").indexOf(draft.swipeDirection).coerceAtLeast(0))
         expected.setText(draft.expectedText)
-        report(if (draft.expectedText.isNotBlank()) "Voice से ${draft.action} और उसका expected post-step text draft में भर दिया गया। वर्तमान screen पर target और अगले screen का text verify करके Add Step दबाएँ। कोई action execute या workflow save नहीं हुआ." else "Voice से ${draft.action} step का draft भरा गया। Expected post-step text भी बोलें, जैसे click Search until Results; या field में स्वयं भरें। कोई action execute या workflow save नहीं हुआ.")
     }
 
     private fun captureApp() {
@@ -149,7 +158,21 @@ class AppTrainingActivity : Activity() {
         if (safety.risk == OperatorSafetyPolicy.Risk.BLOCK) return report(safety.reason)
         val targetRole = if (type == "TYPE") "field" else role.selectedItem.toString()
         pending.add(LearnedStep(action = type, targetRole = targetRole, targetLabel = label, inputTemplate = key, expectedText = expectedText, destructive = safety.risk == OperatorSafetyPolicy.Risk.CONFIRM, scrollDirection = if (type == "SCROLL") scrollDirection.selectedItem.toString() else "DOWN", swipeDirection = if (type == "SWIPE") swipeDirection.selectedItem.toString() else "UP"))
-        report("Step जोड़ा गया: ${pending.size}\n${pending.joinToString("\n") { "${it.action} → ${it.targetLabel.ifBlank { "(none)" }}" }}")
+        val summary = "Step जोड़ा गया: " + pending.size + "\n" +
+            pending.joinToString("\n") { it.action + " → " + it.targetLabel.ifBlank { "(none)" } }
+        if (voiceDraftIndex < voiceDrafts.size) {
+            voiceDraftIndex++
+            if (voiceDraftIndex < voiceDrafts.size) {
+                populateVoiceDraft(voiceDrafts[voiceDraftIndex])
+                report(summary + "\n\nअगला voice draft " + (voiceDraftIndex + 1) + "/" + voiceDrafts.size +
+                    " भरा गया। पहले प्रशिक्षित ऐप में अगली स्क्रीन पर जाएँ, फिर target और postcondition verify करके Add Step दबाएँ।")
+            } else {
+                val total = voiceDrafts.size
+                voiceDrafts = emptyList()
+                voiceDraftIndex = 0
+                report(summary + "\n\nसभी " + total + " voice drafts अलग-अलग जाँचकर जोड़े गए। अब पूरा Workflow review करके Save करें।")
+            }
+        } else report(summary)
     }
 
     private fun saveWorkflow() {
@@ -162,7 +185,7 @@ class AppTrainingActivity : Activity() {
         val validation = WorkflowPlanValidator.validate(currentPackage, name, pending.toList(), emptyMap())
         if (!validation.valid) return report("Workflow सहेजा नहीं गया: ${validation.message}")
         val ok = runCatching { store.saveWorkflow(currentPackage, appLabel.text.toString().ifBlank { currentPackage }, name, pending.toList()); true }.getOrDefault(false)
-        if (ok) { val count = pending.size; pending.clear(); report("'$name' सेव हुआ। $count चरण।\nअब रन करते समय हर स्क्रीन पर लक्ष्य दोबारा खोजा जाएगा।") } else report("Workflow सेव नहीं हुआ।")
+        if (ok) { val count = pending.size; pending.clear(); voiceDrafts = emptyList(); voiceDraftIndex = 0; report("'$name' सेव हुआ। $count चरण।\nअब रन करते समय हर स्क्रीन पर लक्ष्य दोबारा खोजा जाएगा।") } else report("Workflow सेव नहीं हुआ।")
     }
 
     private fun showProfiles() { report(store.all().joinToString("\n\n") { "${it.displayName} (${it.packageName})\nAnchors: ${it.anchors.size}\nWorkflows: ${it.workflows.keys.joinToString()}" }.ifBlank { "अभी कोई ऐप प्रोफ़ाइल नहीं है।" }) }
