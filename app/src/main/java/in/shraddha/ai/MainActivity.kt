@@ -380,18 +380,41 @@ class MainActivity : AppCompatActivity() {
             addView(workspaceTile("✧  FUTURE INTELLIGENCE", "Advanced systems • workflow safety • capability status") { showPage("future") })
         }
         section(pageRoot, "SYSTEM HEALTH", "Android startup checks • वास्तविक उपलब्धता और recovery स्थिति") {
-            val checks = `in`.shraddha.ai.future.AndroidHealthSupervisor.snapshot()
-            addView(TextView(this@MainActivity).apply {
-                text = if (checks.isEmpty()) {
-                    "HEALTH CHECKS  •  STARTING\nApp startup health snapshot अभी तैयार नहीं है।"
+            val healthText = TextView(this@MainActivity).apply {
+                textSize = 11f; setLineSpacing(dp(5).toFloat(), 1f); setTextColor(0xFFB8C6DF.toInt())
+                background = rounded(0xFF0B1422.toInt(), 16); setPadding(dp(14), dp(14), dp(14), dp(14))
+            }
+            fun renderHealthSnapshot() {
+                val checks = `in`.shraddha.ai.future.AndroidHealthSupervisor.snapshot()
+                healthText.text = if (checks.isEmpty()) {
+                    "HEALTH CHECKS  •  STARTING\\nApp startup health snapshot अभी तैयार नहीं है।"
                 } else {
-                    checks.joinToString("\n") { item ->
+                    checks.joinToString("\\n") { item ->
                         (if (item.healthy) "● " else "⚠ ") + item.name.replace('_', ' ').uppercase() +
                             "  •  " + item.detail
                     }
                 }
-                textSize = 11f; setLineSpacing(dp(5).toFloat(), 1f); setTextColor(0xFFB8C6DF.toInt())
-                background = rounded(0xFF0B1422.toInt(), 16); setPadding(dp(14), dp(14), dp(14), dp(14))
+            }
+            renderHealthSnapshot()
+            addView(healthText)
+            addView(actionButton("REFRESH SYSTEM HEALTH", "वर्तमान Android health checks फिर चलाएँ") {
+                val refresh = it as? android.widget.Button
+                refresh?.isEnabled = false
+                refresh?.text = "CHECKING…"
+                val previous = `in`.shraddha.ai.future.AndroidHealthSupervisor.snapshot()
+                val journalRecovered = previous.firstOrNull { check -> check.name == "command_journal_recovery" }?.healthy ?: false
+                Thread({
+                    runCatching {
+                        `in`.shraddha.ai.future.AndroidHealthSupervisor.run(applicationContext, journalRecovered)
+                    }
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            renderHealthSnapshot()
+                            refresh?.isEnabled = true
+                            refresh?.text = "REFRESH SYSTEM HEALTH"
+                        }
+                    }
+                }, "shraddha-health-manual-refresh").apply { isDaemon = true }.start()
             })
         }
     }
