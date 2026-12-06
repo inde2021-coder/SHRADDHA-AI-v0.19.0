@@ -179,7 +179,7 @@ internal object InterruptedStepRecovery {
 
 /** Shared validation for encrypted checkpoint reads and writes. */
 internal object WorkflowCheckpointPolicy {
-    private val allowedStates = setOf("READY", "PAUSED", "WAITING_CONFIRMATION", "EXECUTING", "FAILED")
+    private val allowedStates = setOf("READY", "PAUSED", "WAITING_CONFIRMATION", "WAITING_AUTHENTICATION", "EXECUTING", "FAILED")
 
     fun isValid(checkpoint: WorkflowCheckpoint): Boolean {
         return checkpoint.packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) &&
