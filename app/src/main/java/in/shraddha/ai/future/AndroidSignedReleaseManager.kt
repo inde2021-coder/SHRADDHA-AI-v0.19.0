@@ -173,9 +173,14 @@ class AndroidSignedReleaseManager(
         return AndroidPackageInstallCoordinator.requestUpdate(
             context = appContext,
             verifiedApk = verifiedActiveArtifact(),
+            expectedSha256 = verifiedActiveSha256(),
             userConfirmed = true
         )
     }
+
+    /** Revalidates the active slot and returns the trusted digest used at install handoff. */
+    @Synchronized
+    private fun verifiedActiveSha256(): String = sha256(verifiedActiveArtifact())
 
     @Synchronized
     fun status(): ActivationState = readState()
