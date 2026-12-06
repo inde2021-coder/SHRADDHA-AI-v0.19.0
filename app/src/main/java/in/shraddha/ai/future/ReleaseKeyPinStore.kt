@@ -426,10 +426,11 @@ class ReleaseKeyPinStore(
                 } catch (error: Exception) {
                     throw SecurityException("Provisioned release signing public key is not valid Base64.", error)
                 }
-                val existingPins = store.trustedKeys()
+                var existingPins: Map<String, ByteArray> = emptyMap()
                 try {
                     require(releasePublicKey.size in 1..MAX_KEY_BYTES) { "Provisioned release signing public key size is invalid." }
                     KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(releasePublicKey))
+                    existingPins = store.trustedKeys()
                     val alreadyPinned = existingPins[releaseKeyId]
                     if (alreadyPinned != null) {
                         if (!MessageDigestCompat.constantTimeEquals(alreadyPinned, releasePublicKey)) {
