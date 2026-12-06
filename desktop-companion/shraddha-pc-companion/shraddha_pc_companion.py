@@ -486,11 +486,21 @@ class PcActionJournal:
                     action_kind TEXT NOT NULL,
                     state TEXT NOT NULL,
                     outcome_code TEXT NOT NULL DEFAULT '',
+                    evidence_sha256 TEXT NOT NULL DEFAULT '',
                     created_at INTEGER NOT NULL,
                     updated_at INTEGER NOT NULL,
                     PRIMARY KEY(sender_id, action_id)
                 )
             """)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(pc_actions)").fetchall()}
+            if "evidence_sha256" not in columns:
+                db.execute("ALTER TABLE pc_actions ADD COLUMN evidence_sha256 TEXT NOT NULL DEFAULT ''")
+            # A new process cannot know whether an in-flight desktop side effect completed.
+            # Mark it uncertain before accepting any new remote command; never replay it.
+            db.execute(
+                "UPDATE pc_actions SET state='uncertain', updated_at=? WHERE state='running'",
+                (int(time.time()),)
+            )
             db.commit()
 
     def claim(self, sender_id: str, action_id: str, action_kind: str) -> bool:
@@ -518,6 +528,22 @@ class PcActionJournal:
                 "UPDATE pc_actions SET state='finished', outcome_code=?, updated_at=? "
                 "WHERE sender_id=? AND action_id=? AND state='running'",
                 (outcome_code, int(time.time()), sender_id, action_id)
+            )
+            db.commit()
+            return cursor.rowcount == 1
+
+    def reconcile(self, sender_id: str, action_id: str, outcome_code: str, evidence_sha256: str) -> bool:
+        """Record a fresh operator-observed result; never execute or replay the action."""
+        if (not isinstance(outcome_code, str) or
+                not re.fullmatch(r"(?:observed_completed|observed_failed)", outcome_code) or
+                not isinstance(evidence_sha256, str) or
+                not re.fullmatch(r"[0-9a-fA-F]{64}", evidence_sha256)):
+            return False
+        with closing(sqlite3.connect(self.path, timeout=5)) as db:
+            cursor = db.execute(
+                "UPDATE pc_actions SET state='reconciled', outcome_code=?, evidence_sha256=?, updated_at=? "
+                "WHERE sender_id=? AND action_id=? AND state='uncertain'",
+                (outcome_code, evidence_sha256.lower(), int(time.time()), sender_id, action_id)
             )
             db.commit()
             return cursor.rowcount == 1
