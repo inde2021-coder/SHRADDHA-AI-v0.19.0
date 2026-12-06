@@ -19,6 +19,15 @@ class FileSelectionPolicyTest {
         assertFalse(FileSelectionPolicy.isSingleFileActionAllowed(2))
     }
 
+    @Test fun batchCopyRejectsDuplicateOrUnsafeNames() {
+        assertTrue(FileSelectionPolicy.hasUniqueSafeNames(listOf("invoice.pdf", "photo.jpg")))
+        assertFalse(FileSelectionPolicy.hasUniqueSafeNames(listOf("invoice.pdf", "INVOICE.PDF")))
+        assertFalse(FileSelectionPolicy.hasUniqueSafeNames(listOf("../secret.txt")))
+        assertFalse(FileSelectionPolicy.hasUniqueSafeNames(listOf("safe.txt", "bad\\u0000name")))
+        assertFalse(FileSelectionPolicy.hasUniqueSafeNames(emptyList()))
+        assertFalse(FileSelectionPolicy.hasUniqueSafeNames((1..11).map { "file$it.txt" }))
+    }
+
     @Test fun selectsCorrectAndroidShareIntent() {
         assertEquals("android.intent.action.SEND", FileSelectionPolicy.shareAction(1))
         assertEquals("android.intent.action.SEND_MULTIPLE", FileSelectionPolicy.shareAction(2))
