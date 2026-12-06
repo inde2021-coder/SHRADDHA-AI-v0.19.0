@@ -42,7 +42,7 @@ class TrainingStepVoiceParserTest {
     @Test
     fun rejectsAmbiguousOrUnsafeVoiceText() {
         assertNull(TrainingStepVoiceParser.parse(""))
-        assertNull(TrainingStepVoiceParser.parse("type my actual password in Password"))
+        assertNull(TrainingStepVoiceParser.parse("type password in Password"))
         assertNull(TrainingStepVoiceParser.parse("click " + "x".repeat(120)))
         assertNull(TrainingStepVoiceParser.parse("delete everything"))
         assertNull(TrainingStepVoiceParser.parse("click Name\nButton"))
