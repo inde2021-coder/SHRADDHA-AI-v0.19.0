@@ -15,6 +15,10 @@ class TrainingStepVoiceParserTest {
             TrainingStepDraft("TYPE", "Full Name", "customer_name", "field"),
             TrainingStepVoiceParser.parse("type customer_name in Full Name")
         )
+        assertEquals(
+            TrainingStepDraft("CLICK", "Save", targetRole = "button"),
+            TrainingStepVoiceParser.parse("tap the Save button")
+        )
     }
 
     @Test
@@ -27,6 +31,14 @@ class TrainingStepVoiceParserTest {
             TrainingStepDraft("TYPE", "पूरा नाम", "customer_name", "field"),
             TrainingStepVoiceParser.parse("टाइप customer_name फील्ड पूरा नाम में")
         )
+        assertEquals(
+            TrainingStepDraft("CLICK", "सेव", targetRole = "button"),
+            TrainingStepVoiceParser.parse("सेव बटन दबाओ")
+        )
+        assertEquals(
+            TrainingStepDraft("TYPE", "पूरा नाम", "customer_name", "field"),
+            TrainingStepVoiceParser.parse("फील्ड पूरा नाम में customer_name भरो")
+        )
     }
 
     @Test
@@ -37,6 +49,7 @@ class TrainingStepVoiceParserTest {
         )
         assertEquals(TrainingStepDraft("BACK", targetRole = "menu"), TrainingStepVoiceParser.parse("वापस"))
         assertEquals(TrainingStepDraft("SCROLL", targetRole = "label"), TrainingStepVoiceParser.parse("scroll down"))
+        assertEquals(TrainingStepDraft("SCROLL", targetRole = "label"), TrainingStepVoiceParser.parse("ऊपर स्क्रॉल"))
     }
 
     @Test
@@ -48,5 +61,6 @@ class TrainingStepVoiceParserTest {
         assertNull(TrainingStepVoiceParser.parse("click " + "x".repeat(120)))
         assertNull(TrainingStepVoiceParser.parse("delete everything"))
         assertNull(TrainingStepVoiceParser.parse("click Name\nButton"))
+        assertNull(TrainingStepVoiceParser.parse("फील्ड पासवर्ड में secret_value भरो"))
     }
 }
