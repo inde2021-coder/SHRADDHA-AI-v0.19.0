@@ -1,4 +1,4 @@
-package \`in\`.shraddha.ai.operator.files
+package `in`.shraddha.ai.operator.files
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
