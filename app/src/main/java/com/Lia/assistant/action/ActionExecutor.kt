@@ -177,6 +177,81 @@ object ActionExecutor {
                             }
                         }
                     }
+                    "file_list" -> {
+                        val path = args.optString("path", ".").trim()
+                        if (path.length > 500 || path.startsWith("/") || path.split("/", "\\\\").any { it == ".." }) {
+                            return result.put("status", "error").put("message", "PC folder path must be relative and stay inside the approved workspace.")
+                        }
+                        action.put("path", path.ifBlank { "." })
+                    }
+                    "file_read" -> {
+                        val path = args.optString("path").trim()
+                        if (path.isBlank() || path.length > 500 || path.startsWith("/") || path.split("/", "\\\\").any { it == ".." }) {
+                            return result.put("status", "error").put("message", "PC file path must be a safe relative path inside the approved workspace.")
+                        }
+                        action.put("path", path)
+                    }
+                    "file_search" -> {
+                        val query = args.optString("query").trim()
+                        val path = args.optString("path", ".").trim()
+                        val limit = args.optInt("limit", 20)
+                        if (query.isBlank() || query.length > 120 || path.length > 500 || path.startsWith("/") ||
+                            path.split("/", "\\\\").any { it == ".." } || limit !in 1..50) {
+                            return result.put("status", "error").put("message", "PC file search query/path/limit is invalid.")
+                        }
+                        action.put("query", query).put("path", path.ifBlank { "." }).put("limit", limit)
+                    }
+                    "file_write" -> {
+                        val path = args.optString("path").trim()
+                        val content = args.optString("content")
+                        val overwrite = args.optBoolean("overwrite", false)
+                        if (path.isBlank() || path.length > 500 || path.startsWith("/") ||
+                            path.split("/", "\\\\").any { it == ".." } || content.length > 256_000) {
+                            return result.put("status", "error").put("message", "PC file write path/content is invalid or too large.")
+                        }
+                        action.put("path", path).put("content", content).put("overwrite", overwrite)
+                    }
+                    "folder_create", "folder_open" -> {
+                        val path = args.optString("path").trim()
+                        if (path.isBlank() || path.length > 500 || path.startsWith("/") ||
+                            path.split("/", "\\\\").any { it == ".." }) {
+                            return result.put("status", "error").put("message", "PC folder path must be a safe relative path.")
+                        }
+                        action.put("path", path)
+                    }
+                    "file_manage" -> {
+                        val operation = args.optString("operation").trim().lowercase()
+                        val path = args.optString("path").trim()
+                        val destination = args.optString("destination").trim()
+                        if (operation !in setOf("rename", "move", "copy", "delete") ||
+                            path.isBlank() || path.length > 500 || path.startsWith("/") ||
+                            path.split("/", "\\\\").any { it == ".." } ||
+                            (operation != "delete" && (destination.isBlank() || destination.length > 500 ||
+                                destination.startsWith("/") || destination.split("/", "\\\\").any { it == ".." }))) {
+                            return result.put("status", "error").put("message", "PC file operation/path is invalid.")
+                        }
+                        action.put("operation", operation).put("path", path)
+                        if (operation != "delete") action.put("destination", destination)
+                    }
+                    "system_control" -> {
+                        val command = args.optString("command").trim().lowercase()
+                        val allowed = setOf("lock", "volume_up", "volume_down", "mute", "brightness_up", "brightness_down",
+                            "wifi_settings", "bluetooth_settings", "network_settings", "airplane_mode_settings", "set_brightness")
+                        if (command !in allowed) return result.put("status", "error").put("message", "Unsupported Windows system control.")
+                        action.put("command", command)
+                        if (command == "set_brightness") {
+                            val value = args.optInt("value", -1)
+                            if (value !in 0..100) return result.put("status", "error").put("message", "PC brightness must be 0-100.")
+                            action.put("value", value)
+                        }
+                    }
+                    "media_control" -> {
+                        val command = args.optString("command").trim().lowercase()
+                        if (command !in setOf("play_pause", "next", "previous", "volume_up", "volume_down", "mute")) {
+                            return result.put("status", "error").put("message", "Unsupported Windows media control.")
+                        }
+                        action.put("command", command)
+                    }
                     "set_volume", "set_brightness" -> {
                         val percent = args.optInt("percent", -1)
                         if (percent !in 0..100) return result.put("status", "error").put("message", "PC percent 0 से 100 के बीच होना चाहिए।")
