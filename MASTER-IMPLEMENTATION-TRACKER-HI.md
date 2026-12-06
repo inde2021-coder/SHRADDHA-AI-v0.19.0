@@ -570,3 +570,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Foreground voice notification का Stop action अब exact session epoch carry करता है; पुरानी notification/action नए user-started microphone session को बंद नहीं कर सकती। Session start के बाद notification को current epoch के साथ refresh किया जाता है।
 - यदि runtime checks के बाद voice session वास्तव में active न हो तो foreground notification हटाकर service stop होती है; UI पर झूठा live-microphone status नहीं रहता।
 - Source commits: 1f7bd2b4eef3eb554011801aa5b7ba25c98872f2, 32fdfa7988c990145292ffd5c8015eec79923b97. Tests/build/CI execute नहीं किए गए।
+
+- Voice service के दोनों start paths को नई epoch-aware notification builder signature से align किया। Source commit: 09bb8ecd1a95216bb14fc0517ec2bafa980b9052.
