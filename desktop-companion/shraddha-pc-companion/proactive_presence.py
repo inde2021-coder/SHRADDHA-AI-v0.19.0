@@ -133,11 +133,17 @@ class PresenceStore:
         quiet_hours: bool = False,
         focus_suppressed: bool = False,
     ) -> PresenceDecision:
-        if idle_seconds is not None and (
-            isinstance(idle_seconds, bool) or not isinstance(idle_seconds, (int, float))
-            or not math.isfinite(float(idle_seconds)) or idle_seconds < 0
-        ):
-            return PresenceDecision("unknown", False, "invalid_idle_signal")
+        if idle_seconds is not None:
+            if isinstance(idle_seconds, bool) or not isinstance(idle_seconds, (int, float)):
+                return PresenceDecision("unknown", False, "invalid_idle_signal")
+            try:
+                idle_value = float(idle_seconds)
+            except (OverflowError, ValueError):
+                return PresenceDecision("unknown", False, "invalid_idle_signal")
+            if not math.isfinite(idle_value) or idle_value < 0:
+                return PresenceDecision("unknown", False, "invalid_idle_signal")
+        else:
+            idle_value = None
         if (type(away_after_seconds) is not int or not 1 <= away_after_seconds <= 86400
                 or type(long_absence_seconds) is not int
                 or long_absence_seconds < away_after_seconds or long_absence_seconds > 31_536_000
@@ -159,9 +165,7 @@ class PresenceStore:
                 return PresenceDecision("disabled", False, "opt_in_disabled")
             if idle_seconds is None:
                 return PresenceDecision("unknown", False, "idle_signal_unavailable")
-            if idle_seconds < 0:
-                return PresenceDecision("unknown", False, "invalid_idle_signal")
-            if idle_seconds >= away_after_seconds:
+            if idle_value >= away_after_seconds:
                 if not away_since:
                     db.execute("UPDATE presence SET away_since=? WHERE id=1", (last_activity,))
                 return PresenceDecision("away", False, "user_idle")
