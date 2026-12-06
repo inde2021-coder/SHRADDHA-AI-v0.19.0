@@ -72,6 +72,63 @@ class ReleaseKeyPinStoreInstrumentedTest {
         }
     }
 
+    private fun revocation(
+        rootPrivate: java.security.PrivateKey,
+        sequence: Long,
+        ids: List<String>
+    ): ReleaseKeyPinStore.RevocationEnvelope {
+        val canonicalIds = ids.sorted()
+        val canonical = "SHRADDHA-RELEASE-KEY-REVOCATION\\n$sequence\\n${canonicalIds.joinToString(",")}"
+            .toByteArray(Charsets.UTF_8)
+        val signer = Signature.getInstance("SHA256withRSA")
+        signer.initSign(rootPrivate)
+        signer.update(canonical)
+        return ReleaseKeyPinStore.RevocationEnvelope(
+            sequence = sequence,
+            revokedKeyIds = ids,
+            signatureBase64 = Base64.encodeToString(signer.sign(), Base64.NO_WRAP)
+        )
+    }
+
+    @Test fun rootSignedRevocationIsMonotonicAndRemovesKeyFromTrustedSet() {
+        resetStore()
+        val root = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val release = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        try {
+            val store = ReleaseKeyPinStore(context, "root-1", root.public.encoded)
+            store.rotate(envelope(root.private, "release-2", release.public.encoded))
+            assertEquals(setOf("root-1"), store.revoke(revocation(root.private, 1L, listOf("release-2"))))
+            assertEquals(setOf("root-1"), store.trustedKeys().keys)
+            assertThrows(SecurityException::class.java) {
+                store.revoke(revocation(root.private, 1L, listOf("release-2")))
+            }
+            assertThrows(SecurityException::class.java) {
+                store.rotate(envelope(root.private, "release-3", release.public.encoded)
+                    .copy(signedByKeyId = "release-2"))
+            }
+            val reloaded = ReleaseKeyPinStore(context, "root-1", root.public.encoded)
+            assertEquals(setOf("root-1"), reloaded.trustedKeys().keys)
+        } finally {
+            resetStore()
+        }
+    }
+
+    @Test fun rejectsForgedRevocationAndNeverRevokesEmbeddedRoot() {
+        resetStore()
+        val root = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val other = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        try {
+            val store = ReleaseKeyPinStore(context, "root-1", root.public.encoded)
+            val forged = revocation(other.private, 1L, listOf("root-1")).copy(signatureBase64 = "AAAA")
+            assertThrows(SecurityException::class.java) { store.revoke(forged) }
+            assertThrows(IllegalArgumentException::class.java) {
+                store.revoke(revocation(root.private, 1L, listOf("root-1")))
+            }
+        } finally {
+            resetStore()
+        }
+    }
+
     @Test fun rejectsKeyIdReuseAndUnknownRotationSigner() {
         resetStore()
         val root = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
