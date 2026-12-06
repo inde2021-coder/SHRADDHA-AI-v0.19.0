@@ -387,8 +387,8 @@ class MainBrain(
             if (withinMainBrainTask) {
                 return runCatching {
                     val runner = `in`.shraddha.ai.operator.learning.AdaptiveWorkflowRunner(appContext, onEvent)
-                    onRunnerCreated(runner)
                     try {
+                        onRunnerCreated(runner)
                         runner.run(profile, workflowName, values, confirmed, resume)
                     } finally {
                         runCatching { onRunnerFinished(runner) }
@@ -416,8 +416,8 @@ class MainBrain(
             }
             return try {
                 val runner = `in`.shraddha.ai.operator.learning.AdaptiveWorkflowRunner(appContext, onEvent)
-                onRunnerCreated(runner)
                 val completed = try {
+                    onRunnerCreated(runner)
                     runner.run(profile, workflowName, values, confirmed, resume)
                 } finally {
                     runCatching { onRunnerFinished(runner) }
