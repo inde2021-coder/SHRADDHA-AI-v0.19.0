@@ -658,3 +658,8 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Learned Workflow runner में Stop को preflight/first-checkpoint और final-cleanup phase से अलग किया। Stop के समय checkpoint न मिले तो preparation/completion के दौरान false FAILED नहीं दिखता। साथ ही सभी steps verify होने के बाद encrypted checkpoint clear सफल हुए बिना workflow COMPLETED नहीं दिखेगा; Resume-at-end भी cleanup success माँगता है। Source commits: 3b29b53c8267adccd465886fe84d9357545dbf23, c080ce0c3f61d3965fab9b968ad862e02d7066f9.
 
 - Offline voice startup का Stop race ठीक किया: model verification के बाद final session-epoch check, session publication और microphone start अब `stop()/start()` के साथ synchronized हैं। Stop के बाद पुराना coroutine नया microphone session शुरू नहीं कर सकता; stale session release होती है और startup failure पर केवल उसी current session की cleanup होती है। Source commit: 882062d5917410a99264cbf81e6e5558e43504c6.
+
+
+### PR #393 — Hindi offline long-press voice command (2026-12-06)
+- OfflineUniversalCommandParser अब Hindi/Hinglish शैली के स्पष्ट long-press निर्देश पहचानता है, जैसे “More options पर देर तक दबाओ जब तक Context menu”। Target और अपेक्षित postcondition दोनों bounded रहते हैं; action पर मौजूदा confirmation, live unique-target और sensitive-screen guards लागू रहते हैं।
+- Regression test source जोड़ा गया; tests/build/CI/device validation नहीं चलाए गए। Source commit: fe3f6b702fccda0f7072022b91cdb47c9b86ea15; test commit: 8baea8e305308d97a5ec277b3a295a6fa8f9d6cb.
