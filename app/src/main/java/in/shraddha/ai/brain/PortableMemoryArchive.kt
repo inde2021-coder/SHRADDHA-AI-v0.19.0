@@ -47,15 +47,16 @@ object PortableMemoryArchive {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(derivedKey, "AES"), GCMParameterSpec(128, generatedIv))
             cipher.updateAAD(MAGIC)
-            encrypted = cipher.doFinal(json)
-            val archiveSize = MAGIC.size + generatedSalt.size + generatedIv.size + encrypted.size
+            val encryptedBytes = cipher.doFinal(json)
+            encrypted = encryptedBytes
+            val archiveSize = MAGIC.size + generatedSalt.size + generatedIv.size + encryptedBytes.size
             require(archiveSize <= MAX_ARCHIVE_BYTES) { "Memory backup is too large." }
             ByteArray(archiveSize).also { archive ->
                 var offset = 0
                 MAGIC.copyInto(archive, offset); offset += MAGIC.size
                 generatedSalt.copyInto(archive, offset); offset += generatedSalt.size
                 generatedIv.copyInto(archive, offset); offset += generatedIv.size
-                encrypted.copyInto(archive, offset)
+                encryptedBytes.copyInto(archive, offset)
             }
         } finally {
             encrypted?.fill(0)
