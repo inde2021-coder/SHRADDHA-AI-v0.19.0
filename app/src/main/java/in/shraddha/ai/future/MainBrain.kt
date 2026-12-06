@@ -303,7 +303,12 @@ class MainBrain(
                     payload = payload
                 )))
             }.getOrElse { return false }
-            val claim = runCatching { scheduler.claimSpecific(taskId) }.getOrElse { return false }
+            val claim = runCatching { scheduler.claimSpecific(taskId) }.getOrElse { error ->
+                runCatching {
+                    scheduler.fail(taskId, "Learned workflow could not claim its scheduler slot: ${error.message ?: "unknown scheduler error"}".take(500))
+                }
+                return false
+            }
             if (claim == null) {
                 runCatching { scheduler.cancel(taskId) }
                 return false
