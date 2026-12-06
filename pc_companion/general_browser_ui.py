@@ -48,14 +48,20 @@ def safe_download_filename(name):
     """Accept a single non-executable filename; never honor a website-supplied path."""
     if not isinstance(name, str) or not 1 <= len(name) <= 180:
         raise ValueError("The website supplied an invalid or overly long download filename.")
-    if name in {".", ".."} or any(char in name for char in ("/", "\\\\", ":")):
-        raise ValueError("Path components are not accepted in a website download filename.")
-    if any(ord(char) < 32 or ord(char) == 127 for char in name):
-        raise ValueError("Control characters are not accepted in a download filename.")
+    if name in {".", ".."} or name != name.rstrip(" .") or any(char in name for char in ("/", "\\\\", ":")):
+        raise ValueError("Path components and trailing dot/space tricks are not accepted in a website download filename.")
+    if any(
+        ord(char) < 32 or ord(char) == 127 or ord(char) in set(range(0x202A, 0x202F)) | set(range(0x2066, 0x206A))
+        for char in name
+    ):
+        raise ValueError("Control and bidirectional override characters are not accepted in a download filename.")
     blocked = {
-        ".exe", ".msi", ".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".js",
-        ".jse", ".scr", ".com", ".dll", ".sys", ".jar", ".apk", ".dmg",
-        ".pkg", ".sh", ".app", ".reg", ".hta"
+        ".exe", ".msi", ".msp", ".msix", ".appx", ".bat", ".cmd", ".ps1", ".psm1",
+        ".psd1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".scr", ".com",
+        ".dll", ".sys", ".drv", ".ocx", ".cpl", ".jar", ".class", ".apk", ".aab",
+        ".dex", ".dmg", ".pkg", ".app", ".deb", ".rpm", ".run", ".bin", ".so",
+        ".dylib", ".sh", ".bash", ".zsh", ".fish", ".command", ".py", ".pyc",
+        ".rb", ".pl", ".php", ".hta", ".reg", ".lnk", ".url", ".desktop"
     }
     if Path(name).suffix.casefold() in blocked:
         raise ValueError("Executable or installable downloads are blocked in the browser workspace.")
