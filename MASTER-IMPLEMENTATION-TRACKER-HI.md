@@ -24,7 +24,7 @@
 | Capability | Existing source evidence | Status |
 |---|---|---|
 | Android screen accessibility, screen tree, text/button targets, gestures, scrolling, Back/Home | `ShraddhaAccessibilityService.kt`, `NovaAccessibilityService.kt` | DONE-SOURCE; device matrix pending |
-| OCR/vision foundation | `ScreenOcrEngine.kt`, accessibility screenshot capture | PARTIAL; OCR fallback and privacy review/device tests pending |
+| OCR/vision foundation | `ScreenOcrEngine.kt`, accessibility screenshot capture | PARTIAL; OCR fallback PARTIAL; on-device ML Kit now rejects recycled/invalid or over-12MP images, bounds output to 100 lines × 120 chars, uses locale-stable deduplication, and closes both language recognizers on success/failure; adversarial/device tests and broader OCR fallback remain pending |
 | Sensitive-field detection/redaction | `SensitiveFieldDetector.kt`, `SensitiveScreenGuard.kt` | DONE-SOURCE; adversarial/device tests pending |
 | Observe → resolve → act → verify operator | `OperatorEngine.kt`, `ScreenResultVerifier.kt` | DONE-SOURCE; end-to-end coverage pending |
 | Natural-language command parsing/planning | `OfflineUniversalCommandParser.kt`, `UniversalVisibleTaskPlanner.kt`, `UnifiedCommandIntentRouter.kt` | PARTIAL; full command coverage audit pending |
@@ -193,7 +193,7 @@ The product goal is a command-first operator: the user gives a voice or text ins
 
 ### PR #393 — Windows + Android device-control continuation
 - Branch: `feat/windows-system-controls`
-- Latest commit: `c94d157e282408bf6fa5de1219f54e891afddce6`
+- Latest commit: `ccba900af50d3d647646128eecb7fac498ef294c`
 - Status: OPEN; not merged; not deployed; not device-verified.
 - Windows: allowlisted shutdown/restart with second local confirmation; Wi-Fi/Bluetooth/network/Airplane Mode Settings handoff; approved-root folder create/open and file rename/move/delete/copy/open actions. Delete is limited to regular files and empty folders; copy is limited to regular files and uses exclusive destination creation to prevent overwrite. Path handling rejects traversal, symlink components, drive-relative paths and control characters. File/folder operations require an approved workspace and local confirmation.
 - Critical dispatcher correction: the active `execute_action` branch previously routed `folder_create`, `folder_open` and `file_manage` into the generic file-read fallback. Explicit handlers now create/open folders, open a regular file in its default app, and perform the confirmed file operation.
@@ -233,7 +233,7 @@ The product goal is a command-first operator: the user gives a voice or text ins
 
 ### Other active PR branches (2026-12-06)
 - PR #392 (docs/master-agent-capabilities-tracker) remains open; current tracker branch head. It records the current source work and remaining gaps.
-- PR #394 (feature/digital-life-core) remains a draft; latest source branch head c94d157e282408bf6fa5de1219f54e891afddce6. Do not treat its encrypted memory/release foundations as fully integrated or deployed.
+- PR #394 (feature/digital-life-core) remains a draft; latest source branch head ccba900af50d3d647646128eecb7fac498ef294c. Do not treat its encrypted memory/release foundations as fully integrated or deployed.
 - PR #393 remains open and unmerged; latest source branch head ac7458fb8d869fa8f7466faebf2ccf1952034916. New browser choice controls, privacy-preserving previous-page recovery, official library download flow, sensitive PC workspace redaction/hash verification, voice training postconditions, safe per-run variable binding, login/OTP screen detection with manual authentication pause/resume, SAF folder navigation, SHA-256-verified bounded single/multi-file copy and move, confirmed batch delete, cancellable transfer before source deletion, and Activity recreation state recovery are source changes only; final CI/device validation has intentionally not been run while the user is still asking to finish implementation first.
 
 ## 8. Update template for every completed work item
