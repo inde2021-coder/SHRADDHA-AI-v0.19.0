@@ -192,6 +192,9 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
             val match = anchor?.let { SemanticMatcher.best(before.elements, it) }
             val ok = when (step.action.uppercase()) {
                 "CLICK", "TAP" -> if (match != null && match.score >= .50f) ShraddhaAccessibilityService.clickByResourceId(match.element.id).let { clicked -> clicked || ShraddhaAccessibilityService.clickVisibleText(match.element.text.ifBlank { match.element.description }) } else false
+                "LONG_CLICK" -> if (match != null && match.score >= .50f) {
+                    ShraddhaAccessibilityService.longClickVisibleText(match.element.text.ifBlank { match.element.description })
+                } else false
                 "TYPE" -> {
                     val value = resolvedInput
                     // Never fall back to whichever field happens to have focus.
