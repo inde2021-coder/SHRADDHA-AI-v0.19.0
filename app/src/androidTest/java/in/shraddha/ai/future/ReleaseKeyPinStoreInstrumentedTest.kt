@@ -48,6 +48,7 @@ class ReleaseKeyPinStoreInstrumentedTest {
         try {
             val store = ReleaseKeyPinStore(context, "root-1", root.public.encoded)
             assertEquals(setOf("root-1", "release-2"), store.rotate(envelope(root.private, "release-2", next.public.encoded)))
+            assertEquals(setOf("release-2"), store.releaseSigningKeys().keys)
             val reloaded = ReleaseKeyPinStore(context, "root-1", root.public.encoded)
             assertEquals(setOf("root-1", "release-2"), reloaded.trustedKeys().keys)
         } finally {
@@ -99,6 +100,7 @@ class ReleaseKeyPinStoreInstrumentedTest {
             store.rotate(envelope(root.private, "release-2", release.public.encoded))
             assertEquals(setOf("root-1"), store.revoke(revocation(root.private, 1L, listOf("release-2"))))
             assertEquals(setOf("root-1"), store.trustedKeys().keys)
+            assertEquals(emptySet<String>(), store.releaseSigningKeys().keys)
             assertThrows(SecurityException::class.java) {
                 store.revoke(revocation(root.private, 1L, listOf("release-2")))
             }
