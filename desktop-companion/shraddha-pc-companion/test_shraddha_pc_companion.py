@@ -15,7 +15,7 @@ def _closed_sqlite_connection(path):
         connection.close()
 
 
-from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, validate_public_https_url, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, resolve_unique_ocr_line, list_safe_files, read_safe_text_file, write_safe_text_file, create_safe_folder, manage_safe_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal, inspect_pc_startup_health, verify_windows_command_postcondition, resolve_unique_edit_target, resolve_unique_choice_target
+from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, validate_public_https_url, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, _validated_window_rect, resolve_unique_text_target, safe_relative_path, resolve_unique_ocr_line, list_safe_files, read_safe_text_file, write_safe_text_file, create_safe_folder, manage_safe_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal, inspect_pc_startup_health, verify_windows_command_postcondition, resolve_unique_edit_target, resolve_unique_choice_target
 
 
 class PcStartupHealthTests(unittest.TestCase):
@@ -799,8 +799,7 @@ class PcCompanionPolicyTests(unittest.TestCase):
         safe = SimpleNamespace(title="Notepad", isMinimized=False, left=20, top=30, width=800, height=600)
         # This assertion covers platform-independent geometry validation. The
         # separate Win32 monitor-boundary check requires a real HWND.
-        with patch("shraddha_pc_companion._is_windows_host", return_value=False):
-            self.assertEqual(safe_active_window_region(safe), {"left": 20, "top": 30, "width": 800, "height": 600})
+        self.assertEqual(_validated_window_rect(safe), {"left": 20, "top": 30, "width": 800, "height": 600})
         sensitive = SimpleNamespace(title="Bank Login", isMinimized=False, left=20, top=30, width=800, height=600)
         self.assertIsNone(safe_active_window_region(sensitive))
         minimized = SimpleNamespace(title="Notepad", isMinimized=True, left=20, top=30, width=800, height=600)
