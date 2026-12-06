@@ -8,7 +8,7 @@ import os
 import re
 import tempfile
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import unquote, urlsplit, urlunsplit
 
 
 _SENSITIVE_PATH = re.compile(
@@ -41,7 +41,7 @@ class BrowserSessionRecovery:
                     parsed.port not in (None, 443)):
                 return None
             path = parsed.path or "/"
-            if len(path) > 512 or _SENSITIVE_PATH.search(path):
+            decoded_path = unquote(path)\n            if (len(path) > 512 or _SENSITIVE_PATH.search(path) or\n                    _SENSITIVE_PATH.search(decoded_path) or\n                    any(len(part) > 96 for part in decoded_path.split("/") if part)):
                 return None
             if any(ord(ch) < 32 for ch in path):
                 return None
