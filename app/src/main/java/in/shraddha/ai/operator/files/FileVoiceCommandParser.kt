@@ -1,32 +1,66 @@
 package `in`.shraddha.ai.operator.files
 
-/** Parses read-only voice search requests. It never opens, shares, moves or deletes a file. */
+/** Parses scoped voice requests; destructive actions are still confirmed by the file manager UI. */
 object FileVoiceCommandParser {
-    data class SearchRequest(val fileName: String, val folderHint: String = "")
+    data class SearchRequest(
+        val fileName: String,
+        val folderHint: String = "",
+        val action: String = "SEARCH",
+        val newName: String = ""
+    )
 
-    private val commandPrefix = Regex(
-        "^(?:find|search(?:\\s+for)?|locate|खोजो|ढूंढो|ढूँढो|फ़ाइल\\s+खोजो|फाइल\\s+खोजो)\\s+",
+    private val searchPrefix = Regex(
+        "^(?:find|search(?:\\\\s+for)?|locate|खोजो|ढूंढो|ढूँढो|फ़ाइल\\\\s+खोजो|फाइल\\\\s+खोजो)\\\\s+",
+        RegexOption.IGNORE_CASE
+    )
+    private val actionPrefix = Regex(
+        "^(open(?:\\\\s+file)?|delete(?:\\\\s+file)?|remove(?:\\\\s+file)?|share(?:\\\\s+file)?|copy(?:\\\\s+file)?|move(?:\\\\s+file)?|खोलो|खोलें|हटाओ|मिटाओ|डिलीट\\\\s+करो|शेयर\\\\s+करो|कॉपी(?:\\\\s+करो)?|मूव\\\\s+करो|ले\\\\s+जाओ)\\\\s+(.+)$",
+        RegexOption.IGNORE_CASE
+    )
+    private val renamePattern = Regex(
+        "^(?:rename|नाम\\\\s+बदलो|नाम\\\\s+बदलें)\\\\s+(.+?)\\\\s+(?:to|as|करके)\\\\s+(.+)$",
         RegexOption.IGNORE_CASE
     )
 
     fun parse(raw: String): SearchRequest? {
         if (raw.length !in 1..260 || raw.any { it.isISOControl() }) return null
-        val text = raw.trim().replace(Regex("\\s+"), " ")
-        val match = commandPrefix.find(text) ?: return null
-        val remainder = text.substring(match.range.last + 1).trim()
+        val text = raw.trim().replace(Regex("\\\\s+"), " ")
+        if (text.isBlank()) return null
+
+        val rename = renamePattern.matchEntire(text)
+        if (rename != null) {
+            val source = cleanName(rename.groupValues[1]) ?: return null
+            val destination = cleanName(rename.groupValues[2]) ?: return null
+            if (source.equals(destination, true)) return null
+            return SearchRequest(source, action = "RENAME", newName = destination)
+        }
+
+        val searchMatch = searchPrefix.find(text)
+        val actionMatch = actionPrefix.matchEntire(text)
+        val action: String
+        val remainder: String
+        if (searchMatch != null) {
+            action = "SEARCH"
+            remainder = text.substring(searchMatch.range.last + 1).trim()
+        } else if (actionMatch != null) {
+            action = when (actionMatch.groupValues[1].lowercase()) {
+                "open", "open file", "खोलो", "खोलें" -> "OPEN"
+                "delete", "delete file", "remove", "remove file", "हटाओ", "मिटाओ", "डिलीट करो" -> "DELETE"
+                "share", "share file", "शेयर करो" -> "SHARE"
+                "copy", "copy file", "कॉपी", "कॉपी करो" -> "COPY"
+                else -> "MOVE"
+            }
+            remainder = actionMatch.groupValues[2].trim()
+        } else {
+            return null
+        }
         if (remainder.isBlank()) return null
 
-        val split = Regex("^(.+?)\\s+(?:in|from|में|से)\\s+(.+)$", RegexOption.IGNORE_CASE)
+        val split = Regex("^(.+?)\\\\s+(?:in|from|में|से)\\\\s+(.+)$", RegexOption.IGNORE_CASE)
             .matchEntire(remainder)
-        val alternate = if (split == null) {
-            Regex("^([^\\s]+)\\s+(.+?)\\s+में$", RegexOption.IGNORE_CASE).matchEntire(remainder)
-        } else null
-        val fileName = (split?.groupValues?.get(1) ?: alternate?.groupValues?.get(1) ?: remainder).trim()
-        var folder = (split?.groupValues?.get(2) ?: alternate?.groupValues?.get(2).orEmpty()).trim()
-        folder = folder.replace(Regex("(?i)^(?:folder|फ़ोल्डर|फोल्डर)\\s+"), "").trim()
-        if (fileName.isBlank() || fileName.length > 180 ||
-            fileName in setOf(".", "..") || fileName.contains('/') || fileName.contains('\\\\') ||
-            fileName.any { it.isISOControl() }) return null
+        val fileName = cleanName(split?.groupValues?.get(1) ?: remainder) ?: return null
+        var folder = (split?.groupValues?.get(2) ?: "").trim()
+        folder = folder.replace(Regex("(?i)^(?:folder|फ़ोल्डर|फोल्डर)\\\\s+"), "").trim()
         if (folder.length > 100 || folder.contains('/') || folder.contains('\\\\') ||
             folder.any { it.isISOControl() }) return null
         val canonicalFolder = when (folder.lowercase()) {
@@ -39,6 +73,13 @@ object FileVoiceCommandParser {
             "videos", "video", "movies", "वीडियो" -> "Movies"
             else -> folder
         }
-        return SearchRequest(fileName, canonicalFolder)
+        return SearchRequest(fileName, canonicalFolder, action)
+    }
+
+    private fun cleanName(raw: String): String? {
+        val value = raw.trim().trimEnd('.', ',', ';')
+        if (value.isBlank() || value.length > 180 || value in setOf(".", "..") ||
+            value.contains('/') || value.contains('\\\\') || value.any { it.isISOControl() }) return null
+        return value
     }
 }
