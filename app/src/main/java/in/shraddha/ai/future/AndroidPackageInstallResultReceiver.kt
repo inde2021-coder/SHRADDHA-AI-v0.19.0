@@ -1,11 +1,16 @@
 package `in`.shraddha.ai.future
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.os.Build
 
-/** Persists a bounded, non-sensitive summary of the OS install result. */
+/** Persists a bounded, non-sensitive summary and notifies the user when Android needs confirmation. */
 class AndroidPackageInstallResultReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_INSTALL_STATUS) return
@@ -31,14 +36,46 @@ class AndroidPackageInstallResultReceiver : BroadcastReceiver() {
 
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             @Suppress("DEPRECATION")
-            val confirmation = intent.getParcelableExtra(Intent.EXTRA_INTENT) as? Intent
-            confirmation?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (confirmation != null) runCatching { context.startActivity(confirmation) }
+            val confirmation = if (Build.VERSION.SDK_INT >= 33) {
+                intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+            } else {
+                intent.getParcelableExtra(Intent.EXTRA_INTENT) as? Intent
+            } ?: return
+            showConfirmationNotification(context, sessionId, confirmation)
         }
+    }
+
+    private fun showConfirmationNotification(context: Context, sessionId: Int, confirmation: Intent) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "App update confirmation", NotificationManager.IMPORTANCE_HIGH)
+            )
+        }
+        val launch = Intent(context, AndroidPackageInstallConfirmationActivity::class.java)
+            .putExtra(AndroidPackageInstallConfirmationActivity.EXTRA_CONFIRMATION_INTENT, confirmation)
+        val pending = PendingIntent.getActivity(
+            context, sessionId, launch,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(context, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(context)
+        }.setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle("Shraddha AI update ready")
+            .setContentText("Android needs your confirmation to install the update.")
+            .setCategory(Notification.CATEGORY_SYSTEM)
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .build()
+        runCatching { manager.notify(sessionId.coerceAtLeast(1), notification) }
     }
 
     companion object {
         const val ACTION_INSTALL_STATUS = "in.shraddha.ai.action.PACKAGE_INSTALL_STATUS"
         private const val PREFS = "package_install_status"
+        private const val CHANNEL_ID = "shraddha_package_update_confirmation"
     }
 }
