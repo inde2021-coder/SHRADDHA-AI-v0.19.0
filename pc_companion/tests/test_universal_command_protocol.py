@@ -198,6 +198,15 @@ class UniversalCommandProtocolTests(unittest.TestCase):
         self.assertEqual(second.outcome, "REJECTED")
         self.assertEqual(second.reason, "idempotency_key_command_id_mismatch")
 
+    @unittest.skipIf(__import__("os").name == "nt", "POSIX symlink behavior is platform-specific")
+    def test_browser_journal_rejects_symlink_database(self):
+        real_path = Path(self.temp_dir.name) / "real-journal.sqlite3"
+        BrowserProtocolClient(real_path)
+        linked_path = Path(self.temp_dir.name) / "linked-journal.sqlite3"
+        linked_path.symlink_to(real_path)
+        with self.assertRaisesRegex(ValueError, "cannot be a symbolic link"):
+            BrowserProtocolClient(linked_path)
+
     def test_duplicate_verified_idempotency_key_returns_prior_result(self):
         client = self.client()
         calls = []
