@@ -139,7 +139,8 @@ class SharedTaskScheduler(
             .firstOrNull(predicate)
         if (nextReady == null) return emptyList()
         val claimed = listOf(nextReady).take(slots).map { item ->
-            item.copy(state = State.RUNNING).also { entries[item.task.id] = it }
+            item.copy(state = State.RUNNING, executionAttempts = item.executionAttempts + 1)
+                .also { entries[item.task.id] = it }
         }
         if (claimed.isNotEmpty()) notifyChanged()
         return claimed
