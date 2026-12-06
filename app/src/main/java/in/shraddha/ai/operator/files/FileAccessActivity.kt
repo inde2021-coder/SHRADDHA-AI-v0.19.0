@@ -241,11 +241,22 @@ class FileAccessActivity : Activity() {
                     status.text = "Folder का नाम मान्य नहीं है।"
                 } else {
                     val result = runCatching {
-                        val parent = androidx.documentfile.provider.DocumentFile.fromTreeUri(this, tree)
-                            ?: error("Destination folder उपलब्ध नहीं")
-                        require(parent.isDirectory && parent.canWrite()) { "Destination में write permission नहीं है" }
-                        require(parent.findFile(name) == null) { "इसी नाम का item पहले से मौजूद है" }
-                        parent.createDirectory(name) ?: error("Folder create नहीं हो सका")
+                        val activeTree = currentFolderTree ?: tree
+                        val parentUri = if (activeTree == tree && currentDocumentId.isNotBlank()) {
+                            DocumentsContract.buildDocumentUriUsingTree(activeTree, currentDocumentId)
+                        } else tree
+                        val duplicate = if (activeTree == tree && currentDocumentId.isNotBlank()) {
+                            listCurrentEntries().any { it.name.equals(name, true) }
+                        } else {
+                            val root = androidx.documentfile.provider.DocumentFile.fromTreeUri(this, tree)
+                                ?: error("Destination folder उपलब्ध नहीं")
+                            root.findFile(name) != null
+                        }
+                        require(!duplicate) { "इसी नाम का item पहले से मौजूद है" }
+                        val created = DocumentsContract.createDocument(
+                            contentResolver, parentUri, DocumentsContract.Document.MIME_TYPE_DIR, name
+                        ) ?: error("Folder create नहीं हो सका")
+                        require(queryDisplayName(created) == name) { "Folder creation का परिणाम verify नहीं हुआ" }
                     }
                     status.text = result.fold(
                         { "Folder बन गया: $name" },
