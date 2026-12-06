@@ -243,6 +243,26 @@ class MobileCommandCenterActivity : AppCompatActivity() {
         val text = raw.trim()
         if (text.isBlank()) { status.text = "पहले command बोलें या लिखें।"; return }
         val lower = text.lowercase(Locale.ROOT)
+        val navigationCommand = MobileNavigationCommandParser.parse(text)
+        if (navigationCommand != null) {
+            val completed = when (navigationCommand) {
+                MobileNavigationCommandParser.Action.BACK -> ShraddhaAccessibilityService.goBack()
+                MobileNavigationCommandParser.Action.HOME -> ShraddhaAccessibilityService.goHome()
+                MobileNavigationCommandParser.Action.SCROLL_FORWARD -> ShraddhaAccessibilityService.scrollForward()
+                MobileNavigationCommandParser.Action.SCROLL_BACKWARD -> ShraddhaAccessibilityService.scrollBackward()
+            }
+            status.text = if (completed) {
+                when (navigationCommand) {
+                    MobileNavigationCommandParser.Action.BACK -> "Android Back action भेज दिया।"
+                    MobileNavigationCommandParser.Action.HOME -> "Android Home screen खोली।"
+                    MobileNavigationCommandParser.Action.SCROLL_FORWARD -> "दिख रहे एकमात्र सुरक्षित scroll क्षेत्र में नीचे scroll किया।"
+                    MobileNavigationCommandParser.Action.SCROLL_BACKWARD -> "दिख रहे एकमात्र सुरक्षित scroll क्षेत्र में ऊपर scroll किया।"
+                }
+            } else {
+                "यह navigation action नहीं हुआ। SHRADDHA AI Accessibility Service चालू रखें और scroll के लिए स्क्रीन पर केवल एक सुरक्षित scroll क्षेत्र होना चाहिए।"
+            }
+            return
+        }
         val hardwareCommand = MobileHardwareCommandParser.parse(text)
         if (hardwareCommand != null) {
             when (hardwareCommand.kind) {
