@@ -47,7 +47,7 @@ class AndroidSignedReleaseManager(
             // Parse at construction so malformed pins fail closed before any artifact is accepted.
             KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(encoded))
         }
-        if (root.exists() && root.canonicalFile != root.absoluteFile.normalize()) {
+        if (root.exists() && root.canonicalFile.parentFile != context.applicationContext.filesDir.canonicalFile) {
             throw SecurityException("Release directory resolves outside app-private storage.")
         }
         if (!root.exists() && !root.mkdirs()) throw IllegalStateException("Cannot create private release directory.")
