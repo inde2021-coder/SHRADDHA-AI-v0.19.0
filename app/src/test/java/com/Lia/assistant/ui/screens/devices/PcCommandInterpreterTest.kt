@@ -230,9 +230,12 @@ class PcCommandInterpreterTest {
     }
 
     @Test fun onlyProducesProtocolAllowlistedActions() {
-        val kinds = listOf("home", "back", "scroll up", "open Calculator", "type hello", "volume 20")
-            .map { PcCommandInterpreter.parse(it).getOrThrow().getString("kind") }
-        assertTrue(kinds.all { it in setOf("home", "back", "scroll", "open_app", "type", "set_volume") })
+        val parsed = listOf("home", "back", "scroll up", "open Calculator", "type hello", "volume 20")
+            .map { PcCommandInterpreter.parse(it).getOrThrow() }
+        assertTrue(parsed.map { it.getString("kind") }.all {
+            it in setOf("home", "back", "scroll", "open_app", "type", "system_control")
+        })
+        assertEquals("set_volume", parsed.last().getString("command"))
     }
 
     @Test fun parsesAkkpsBrowserCommands() {
