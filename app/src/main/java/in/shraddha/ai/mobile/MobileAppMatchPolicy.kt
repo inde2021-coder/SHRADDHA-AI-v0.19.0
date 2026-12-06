@@ -28,6 +28,13 @@ internal object MobileAppMatchPolicy {
         }
     }
 
+    fun filterIndices(query: String, labels: List<String>): List<Int> {
+        if (query.length > 60 || query.any { it.isISOControl() }) return emptyList()
+        val wanted = normalize(query)
+        if (wanted.isBlank()) return labels.indices.toList()
+        return labels.indices.filter { normalize(labels[it]).contains(wanted) }
+    }
+
     private fun normalize(value: String): String =
         Normalizer.normalize(value.trim(), Normalizer.Form.NFKC)
             .lowercase(Locale.ROOT)
