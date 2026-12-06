@@ -153,6 +153,8 @@ class WorkAgentActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(0, dp(44), 1f))
         backgroundActions.addView(button("Stop Background Task") { stopBackgroundTask() },
             LinearLayout.LayoutParams(0, dp(44), 1f))
+        backgroundActions.addView(button("Task Status") { showBackgroundTaskStatus() },
+            LinearLayout.LayoutParams(0, dp(44), 1f))
         chatPanel.addView(backgroundActions)
         addMessage("assistant", "नमस्ते! मैं आपके साथ वेबसाइट और फोन ऐप पर काम करने के लिए तैयार हूँ। पहले बताइए क्या करना है।")
     }
@@ -621,6 +623,35 @@ class WorkAgentActivity : AppCompatActivity() {
         if (backgroundWorkId == id) backgroundWorkId = backgroundWorkIds.lastOrNull()
         persistTrackedBackgroundTasks()
         return true
+    }
+
+    private fun showBackgroundTaskStatus() {
+        val scheduler = runCatching {
+            `in`.shraddha.ai.future.MainBrainSchedulerRuntime.get(applicationContext)
+        }.getOrElse { error ->
+            addMessage("assistant", "Task status नहीं पढ़ा जा सका: ${error.message ?: "scheduler unavailable"}")
+            return
+        }
+        val items = scheduler.snapshot().takeLast(20).asReversed()
+        if (items.isEmpty()) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Background Task Status")
+                .setMessage("अभी कोई saved task नहीं है।")
+                .setPositiveButton("ठीक है", null)
+                .show()
+            return
+        }
+        val details = items.joinToString("\n\n") { item ->
+            val state = item.state.name.replace('_', ' ')
+            val failure = item.error?.takeIf { it.isNotBlank() }?.let { "\nकारण: ${it.take(160)}" }.orEmpty()
+            "• ${item.task.title.take(100)}\nस्थिति: $state • Attempts: ${item.executionAttempts}\nID: ${item.task.id}$failure"
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Recent Tasks • ${items.size}")
+            .setMessage(details)
+            .setPositiveButton("Refresh") { _, _ -> showBackgroundTaskStatus() }
+            .setNegativeButton("बंद करें", null)
+            .show()
     }
 
     private fun stopBackgroundTask() {
