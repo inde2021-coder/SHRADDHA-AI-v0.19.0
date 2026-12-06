@@ -93,7 +93,13 @@ class AppTrainingActivity : Activity() {
         voiceDrafts = drafts
         voiceDraftIndex = 0
         populateVoiceDraft(drafts.first())
-        report("Voice से " + drafts.size + " reviewable draft(s) बने। एक-एक करके वर्तमान स्क्रीन पर target/postcondition जाँचें और Add Step दबाएँ। हर अगला draft तभी खुलेगा; कोई action execute या workflow save नहीं हुआ।")
+        val overview = drafts.mapIndexed { index, draft ->
+            (index + 1).toString() + ". " + draft.action + " → " +
+                draft.targetLabel.ifBlank { draft.swipeDirection.takeIf { draft.action == "SWIPE" } ?: draft.action } +
+                " • अपेक्षित: " + draft.expectedText
+        }.joinToString("\n")
+        report("Voice से " + drafts.size + " reviewable draft(s) बने:\n" + overview +
+            "\n\nएक-एक करके वर्तमान स्क्रीन पर target/postcondition जाँचें और Add Step दबाएँ। हर अगला draft तभी खुलेगा; कोई action execute या workflow save नहीं हुआ।")
     }
 
     private fun populateVoiceDraft(draft: TrainingStepDraft) {
