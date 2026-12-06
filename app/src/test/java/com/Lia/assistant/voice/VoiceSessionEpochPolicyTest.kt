@@ -11,6 +11,11 @@ class VoiceSessionEpochPolicyTest {
         assertFalse(VoiceSessionEpochPolicy.isCurrentSession(12L, 12L, active = false))
     }
 
+    @Test fun matchingStopTokenRemainsValidAfterSessionBecomesInactive() {
+        assertTrue(VoiceSessionEpochPolicy.matchesSessionEpoch(12L, 12L))
+        assertFalse(VoiceSessionEpochPolicy.matchesSessionEpoch(12L, 13L))
+    }
+
     @Test fun staleSocketCallbacksAreRejectedWithinTheSameUserSession() {
         assertTrue(VoiceSessionEpochPolicy.isCurrentConnection(12L, 12L, 4L, 4L, true))
         assertFalse(VoiceSessionEpochPolicy.isCurrentConnection(12L, 12L, 4L, 5L, true))
