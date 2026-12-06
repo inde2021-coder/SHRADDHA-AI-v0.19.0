@@ -422,6 +422,24 @@ class TaskPlannerOperatorBridgeTest {
                     dependsOn = setOf("step-a"))
             ))
         }
+    @Test fun alreadyForegroundOpenAppUsesFreshSnapshotWithoutRelaunch() {
+        val runtime = FakeAppRuntime().apply { foregroundPackage = "test.settings" }
+        var launches = 0
+        val bridge = TaskPlannerOperatorBridge(
+            executeVerified = { _, _ -> launches++; true },
+            captureFreshSnapshot = runtime::capture,
+            resolveAppPackage = runtime::resolve,
+            awaitForegroundPackage = runtime::await
+        )
+        bridge.createPlan("already-open", "Use current app", listOf(
+            PlannedOperatorAction("open", "Open Settings", OperatorStep(OperatorActionType.OPEN_APP, target = "Settings"))
+        ))
+        val result = bridge.start()
+        assertEquals(0, launches)
+        assertEquals(WorkflowStatus.COMPLETED, result.workflow.status)
+        assertTrue(result.audit.any { it.outcome == "already_foreground_no_relaunch" })
+    }
+
     @Test fun multiAppWorkflowFailsClosedWithoutRuntimePackageAdapters() {
         var executions = 0
         val bridge = TaskPlannerOperatorBridge(executeVerified = { _, _ -> executions++; true })
