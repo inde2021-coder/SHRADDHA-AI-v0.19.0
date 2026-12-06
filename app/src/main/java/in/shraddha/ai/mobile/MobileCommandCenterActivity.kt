@@ -13,6 +13,7 @@ import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.session.MediaSessionManager
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.CancellationSignal
@@ -441,6 +442,7 @@ class MobileCommandCenterActivity : AppCompatActivity() {
             locationHandler.postDelayed(timeout, 20_000L)
             runCatching {
                 manager.getCurrentLocation(provider, signal, mainExecutor) { location ->
+                    if (locationCancellation !== signal) return@getCurrentLocation
                     locationTimeout?.let(locationHandler::removeCallbacks)
                     locationTimeout = null
                     if (locationCancellation === signal) locationCancellation = null
@@ -667,6 +669,7 @@ class MobileCommandCenterActivity : AppCompatActivity() {
             runCatching { (getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(listener) }
         }
         locationCancellation?.cancel()
+        locationCancellation = null
         super.onDestroy()
     }
 
