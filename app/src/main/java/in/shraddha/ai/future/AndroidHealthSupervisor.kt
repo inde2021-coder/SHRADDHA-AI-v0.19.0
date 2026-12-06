@@ -55,11 +55,18 @@ object AndroidHealthSupervisor {
             val store = EncryptedFeatureStore(app)
             val key = "health_probe_" + UUID.randomUUID().toString().replace("-", "")
             val marker = UUID.randomUUID().toString()
-            store.put(key, marker).getOrThrow()
+            var writeConfirmed = false
             try {
+                store.put(key, marker).getOrThrow()
+                writeConfirmed = true
                 check(store.get(key).getOrThrow() == marker) { "Encrypted feature-store round-trip did not match." }
             } finally {
-                check(store.remove(key)) { "Temporary encrypted health probe could not be removed." }
+                // Always attempt cleanup, including when put() reports an error after a
+                // partial write. Only require a successful delete when the write completed.
+                val removed = runCatching { store.remove(key) }.getOrDefault(false)
+                if (writeConfirmed) {
+                    check(removed) { "Temporary encrypted health probe could not be removed." }
+                }
             }
             true
         }.getOrElse { false }
