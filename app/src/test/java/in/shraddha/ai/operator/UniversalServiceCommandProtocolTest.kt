@@ -79,7 +79,7 @@ class UniversalServiceCommandProtocolTest {
         val response = UniversalCommandProtocol.Response(
             commandId = "cmd-1", outcome = UniversalCommandProtocol.Outcome.VERIFIED,
             reason = "verified", evidence = listOf(UniversalCommandProtocol.Evidence(
-                source = "fresh_accessibility_snapshot", observedAtEpochMs = 100,
+                source = "fresh_accessibility_snapshot", observedAtEpochMs = 1000L,
                 packageOrOrigin = "com.whatsapp", postcondition = "outgoing message visible",
                 matched = true
             ))
@@ -106,7 +106,7 @@ class UniversalServiceCommandProtocolTest {
         val verified = accepted.copy(
             outcome = UniversalCommandProtocol.Outcome.VERIFIED,
             evidence = listOf(UniversalCommandProtocol.Evidence(
-                source = "fresh_accessibility_snapshot", observedAtEpochMs = 100,
+                source = "fresh_accessibility_snapshot", observedAtEpochMs = 1000L,
                 packageOrOrigin = "com.whatsapp", postcondition = "outgoing message visible", matched = true
             ))
         )
