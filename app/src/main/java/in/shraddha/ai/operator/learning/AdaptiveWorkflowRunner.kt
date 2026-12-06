@@ -28,7 +28,11 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
         val pkg = activePackage
         val workflow = activeWorkflow
         if (pkg == null || workflow == null) {
-            emit(OperatorEvent(OperatorTaskState.CANCELLED, "ऑपरेटर रोक दिया गया।"))
+            when (WorkflowStopPolicy.decide(null)) {
+                WorkflowStopPolicy.Decision.NO_CHECKPOINT ->
+                    emit(OperatorEvent(OperatorTaskState.CANCELLED, "ऑपरेटर रोक दिया गया।"))
+                else -> Unit
+            }
             return
         }
         val saved = checkpoints.getResult(pkg, workflow).getOrElse {
@@ -40,8 +44,8 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
                 "Stop अनुरोध मिल गया, लेकिन resumable checkpoint उपलब्ध नहीं है। कोई नया action शुरू नहीं होगा।"))
             return
         }
-        when (saved.state) {
-            "READY" -> {
+        when (WorkflowStopPolicy.decide(saved.state)) {
+            WorkflowStopPolicy.Decision.SAVE_PAUSED -> {
                 if (!checkpoints.save(saved.copy(state = "PAUSED"))) {
                     emit(OperatorEvent(OperatorTaskState.FAILED,
                         "काम रोकने का checkpoint सुरक्षित नहीं हो सका। कोई अगला action शुरू नहीं होगा।"))
@@ -50,10 +54,12 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
                 emit(OperatorEvent(OperatorTaskState.CANCELLED,
                     "काम सुरक्षित step boundary पर pause कर दिया गया है।"))
             }
-            "EXECUTING" -> emit(OperatorEvent(OperatorTaskState.OBSERVING,
+            WorkflowStopPolicy.Decision.WAIT_FOR_VERIFICATION -> emit(OperatorEvent(OperatorTaskState.OBSERVING,
                 "वर्तमान UI action बीच में नहीं काटा जाएगा। उसका परिणाम verify करके ही task सुरक्षित pause होगा; कोई अगला action शुरू नहीं होगा।"))
-            else -> emit(OperatorEvent(OperatorTaskState.CANCELLED,
+            WorkflowStopPolicy.Decision.KEEP_EXISTING -> emit(OperatorEvent(OperatorTaskState.CANCELLED,
                 "काम रोक दिया गया। मौजूदा checkpoint state '" + saved.state + "' बदली नहीं गई है।"))
+            WorkflowStopPolicy.Decision.NO_CHECKPOINT -> emit(OperatorEvent(OperatorTaskState.FAILED,
+                "Stop के समय सुरक्षित checkpoint उपलब्ध नहीं था।"))
         }
     }
 
