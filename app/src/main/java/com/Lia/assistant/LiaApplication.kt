@@ -25,9 +25,20 @@ class LiaApplication : Application() {
         // Recover encrypted, retry-safe offline council tasks on every process start,
         // not only when the user opens the Work Agent screen.
         Thread({
-            runCatching { `in`.shraddha.ai.future.MainBrainSchedulerRuntime.get(applicationContext) }
-                .onFailure { android.util.Log.e("ShraddhaTaskRecovery", "Offline task recovery could not start; queued work remains encrypted and is not reported complete.", it) }
-        }, "shraddha-offline-task-recovery").apply { isDaemon = true }.start()
+            val checks = runCatching {
+                `in`.shraddha.ai.future.AndroidHealthSupervisor.run(applicationContext, commandJournalRecovered)
+            }.getOrElse { error ->
+                android.util.Log.e("ShraddhaHealth", "Android startup health supervision failed; no automatic repair was attempted.", error)
+                emptyList()
+            }
+            checks.forEach { check ->
+                if (check.healthy) {
+                    android.util.Log.i("ShraddhaHealth", "${check.name}: ${check.detail}")
+                } else {
+                    android.util.Log.e("ShraddhaHealth", "${check.name}: ${check.detail}")
+                }
+            }
+        }, "shraddha-android-health-supervisor").apply { isDaemon = true }.start()
     }
 
     private fun installCrashHandler() {
