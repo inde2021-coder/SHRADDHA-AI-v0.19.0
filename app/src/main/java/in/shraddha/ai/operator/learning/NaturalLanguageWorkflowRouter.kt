@@ -53,6 +53,7 @@ object NaturalLanguageWorkflowRouter {
             else -> rawFolder
         }
         val values = linkedMapOf<String, String>()
+        values.putAll(WorkflowVariableBinder.bind(command, profile.workflows[best.first].orEmpty()))
         val selectedSteps = profile.workflows[best.first].orEmpty()
         values.putAll(extractTypedValues(command, selectedSteps))
         if (!file.isNullOrBlank()) {
