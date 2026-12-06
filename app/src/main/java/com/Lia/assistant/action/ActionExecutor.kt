@@ -241,7 +241,7 @@ object ActionExecutor {
                         if (chord !in allowed) return result.put("status", "error").put("message", "Unsupported Windows key shortcut.")
                         action.put("chord", chord)
                     }
-                    "ocr", "screenshot", "hardware_status", "back", "home" -> Unit
+                    "ocr", "screenshot" -> Unit
                     "browser_open" -> {
                         val url = safePairedPcBrowserUrl(args.optString("url"))
                             ?: return result.put("status", "error").put("message", "Only public HTTPS browser URLs without credentials or local/private hosts are allowed.")
