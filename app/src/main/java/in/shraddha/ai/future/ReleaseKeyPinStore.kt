@@ -153,7 +153,7 @@ class ReleaseKeyPinStore(
         if (!verifier.verify(signatureBytes)) throw SecurityException("Release key rotation signature is invalid.")
         val updated = current + (envelope.newKeyId to newKeyBytes)
         writePins(updated)
-        return updated.keys
+        return updated.keys - revoked
     }
 
     private fun readRevocations(): Pair<Set<String>, Long> {
