@@ -33,7 +33,7 @@ from urllib.parse import quote
 
 SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure|पासवर्ड|ओटीपी|पिन|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|लॉग.?इन|साइन.?इन", re.I)
 SENSITIVE_INPUT = re.compile(r"(?i)password|passcode|one[ -]?time|\\botp\\b|\\bpin\\b|cvv|cvc|security code|verification code|secret key|recovery phrase|seed phrase|पासवर्ड|ओटीपी|पिन|कैप्चा|गुप्त कुंजी|सुरक्षा कोड|सत्यापन कोड")
-SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search"}
+SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search", "browser_open"}
 
 
 def create_e2e_identity():
@@ -259,6 +259,29 @@ def capture_active_window_title() -> str:
         return ""
 
 
+def validate_public_https_url(value: str) -> bool:
+    """Allow explicit public HTTPS navigation only; block credentials and local/private hosts."""
+    from urllib.parse import urlsplit
+    import ipaddress
+    import socket
+    if not isinstance(value, str) or not 8 <= len(value) <= 2048 or any(ord(ch) < 32 for ch in value):
+        return False
+    try:
+        parsed = urlsplit(value)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            return False
+        host = parsed.hostname.rstrip(".").casefold()
+        if host in {"localhost", "localhost.localdomain"} or host.endswith((".local", ".internal", ".test")):
+            return False
+        try:
+            addresses = {ipaddress.ip_address(host)}
+        except ValueError:
+            addresses = {ipaddress.ip_address(item[4][0]) for item in socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)}
+        return bool(addresses) and all(address.is_global for address in addresses)
+    except Exception:
+        return False
+
+
 def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = False, file_root: str = "", offline_model=None) -> bool:
     kind = action.get("kind")
     if kind not in SUPPORTED_ACTIONS:
@@ -312,6 +335,8 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
     if kind == "web_search":
         query = action.get("query")
         return isinstance(query, str) and 2 <= len(query.strip()) <= 160
+    if kind == "browser_open":
+        return validate_public_https_url(action.get("url"))
     if kind in {"file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage"} and not file_root:
         return False
     if kind in {"folder_create", "folder_open", "file_open"}:
@@ -502,6 +527,7 @@ def remote_action_approval_summary(action: dict) -> str:
         "ocr": lambda: "Read and redact text from the active non-sensitive window.",
         "clipboard_transform": lambda: "Clipboard operation: " + str(action.get("operation", ""))[:40],
         "web_search": lambda: "Search query: " + redact_ocr_text(str(action.get("query", "")))[:140],
+        "browser_open": lambda: "Open public HTTPS page in the default browser: " + str(action.get("url", ""))[:240],
     }
     try:
         detail = details[kind]() if kind in details else "Unsupported action kind."
@@ -1442,6 +1468,16 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             return json.dumps({"status": "clipboard_transformed", "operation": operation, "text": transformed[:20000]}, ensure_ascii=False)
         except Exception as exc:
             return "clipboard_transform_unavailable:" + type(exc).__name__
+    if kind == "browser_open":
+        target_url = action["url"]
+        if not await asyncio.to_thread(confirm, f"Open this public HTTPS page in the default browser? {target_url[:240]}"):
+            return "browser_open_rejected_by_pc_user"
+        try:
+            import webbrowser
+            opened = await asyncio.to_thread(webbrowser.open_new_tab, target_url)
+            return "browser_open_requested" if opened else "browser_open_failed"
+        except Exception as exc:
+            return "browser_open_failed:" + type(exc).__name__
     if kind == "web_search":
         query = action["query"].strip()
         try:
