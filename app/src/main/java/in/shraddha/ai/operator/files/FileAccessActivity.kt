@@ -325,6 +325,10 @@ class FileAccessActivity : Activity() {
     }
 
     private fun copyOrMove(deleteSource: Boolean) {
+        if (activeFileOperationThread?.isAlive == true) {
+            status.text = "एक Copy / Move प्रक्रिया पहले से चल रही है।"
+            return
+        }
         val sources = selectedUris.ifEmpty { listOfNotNull(selectedUri) }.distinct()
         if (!FileSelectionPolicy.isAllowedCount(sources.size)) {
             status.text = "Copy/Move के लिए 1 से 10 फ़ाइलें चुनें।"
@@ -354,6 +358,7 @@ class FileAccessActivity : Activity() {
                 }
                 entries.forEach { (source, name, mime) ->
                     if (Thread.currentThread().isInterrupted) throw InterruptedException("File operation cancelled.")
+                    runOnUiThread { if (!isFinishing && !isDestroyed) status.text = "फ़ाइल process हो रही है: " + name }
                     require(!folderContainsName(targetTree, targetDocumentId, name)) {
                         "Destination में " + name + " पहले से है; overwrite नहीं किया गया"
                     }
