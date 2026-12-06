@@ -71,6 +71,17 @@ class PcCommandInterpreterTest {
         assertTrue(PcCommandInterpreter.parse("right click 20 -1").isFailure)
     }
 
+    @Test fun parsesTextTargetedDoubleAndRightClickCommands() {
+        val doubleClick = PcCommandInterpreter.parse("double click text Open Settings").getOrThrow()
+        assertEquals("ocr_double_click", doubleClick.getString("kind"))
+        assertEquals("Open Settings", doubleClick.getString("label"))
+        val rightClick = PcCommandInterpreter.parse("टेक्स्ट पर राइट क्लिक करो More options").getOrThrow()
+        assertEquals("ocr_right_click", rightClick.getString("kind"))
+        assertEquals("More options", rightClick.getString("label"))
+        assertTrue(PcCommandInterpreter.parse("right click text OTP").isFailure)
+        assertTrue(PcCommandInterpreter.parse("double click text ${"x".repeat(101)}").isFailure)
+    }
+
     @Test fun parsesBrowserPageReadCommand() {
         assertEquals("ocr", PcCommandInterpreter.parse("पेज पढ़ो").getOrThrow().getString("kind"))
         assertEquals("ocr", PcCommandInterpreter.parse("read current page").getOrThrow().getString("kind"))
