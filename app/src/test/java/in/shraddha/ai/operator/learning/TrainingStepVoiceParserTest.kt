@@ -19,6 +19,18 @@ class TrainingStepVoiceParserTest {
             TrainingStepDraft("CLICK", "Save", targetRole = "button"),
             TrainingStepVoiceParser.parse("tap the Save button")
         )
+        assertEquals(
+            TrainingStepDraft("CLICK", "Search", targetRole = "button"),
+            TrainingStepVoiceParser.parse("click on Search")
+        )
+        assertEquals(
+            TrainingStepDraft("TYPE", "Full Name", "customer_name", "field"),
+            TrainingStepVoiceParser.parse("type customer_name into the Full Name field")
+        )
+        assertEquals(
+            TrainingStepDraft("TYPE", "Work email", "customer_email", "field"),
+            TrainingStepVoiceParser.parse("fill the Work email field with customer_email")
+        )
     }
 
     @Test
