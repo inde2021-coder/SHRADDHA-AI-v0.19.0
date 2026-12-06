@@ -32,6 +32,15 @@ class WorkflowPlanValidatorTest {
         assertTrue(result.valid)
     }
 
+    @Test fun acceptsLongClickOnlyAsAnExplicitTargetedStep() {
+        val result = WorkflowPlanValidator.validate(
+            "com.example.crm", "Open context menu",
+            listOf(step(action = "LONG_CLICK", role = "button", label = "More options")),
+            emptyMap()
+        )
+        assertTrue(result.valid)
+    }
+
     @Test fun rejectsUnknownActionBeforeExecution() {
         val result = WorkflowPlanValidator.validate(
             "com.example.crm", "Unknown action",
