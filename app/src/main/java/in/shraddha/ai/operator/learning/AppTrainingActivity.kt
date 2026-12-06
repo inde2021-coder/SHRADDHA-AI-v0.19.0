@@ -44,7 +44,7 @@ class AppTrainingActivity : Activity() {
         root.addView(button("इस UI लक्ष्य को सीखकर सहेजें") { saveAnchor() })
         root.addView(TextView(this).apply { text = "वर्कफ़्लो ट्रेनिंग"; setTextColor(Color.WHITE); textSize = 17f; setPadding(0, 18, 0, 6) })
         workflow = field("वर्कफ़्लो नाम (जैसे नया ग्राहक जोड़ना)"); root.addView(workflow)
-        action = spinner(listOf("CLICK", "TYPE", "SELECT_FILE", "BACK", "SCROLL")); root.addView(action)
+        action = spinner(listOf("CLICK", "LONG_CLICK", "TYPE", "SELECT_FILE", "BACK", "SCROLL")); root.addView(action)
         scrollDirection = spinner(listOf("DOWN", "UP")); root.addView(scrollDirection)
         inputKey = field("TYPE के लिए Variable key / value (जैसे customer_name)"); root.addView(inputKey)
         expected = field("अनिवार्य: चरण के बाद स्क्रीन पर दिखने वाला नया टेक्स्ट"); root.addView(expected)
@@ -85,7 +85,7 @@ class AppTrainingActivity : Activity() {
             report("Voice command समझ नहीं आया। उदाहरण: click Search, सेव बटन दबाओ, type customer_name in Name, या फील्ड पूरा नाम में customer_name भरो। कोई action execute नहीं हुआ।")
             return
         }
-        val actionIndex = listOf("CLICK", "TYPE", "SELECT_FILE", "BACK", "SCROLL").indexOf(draft.action)
+        val actionIndex = listOf("CLICK", "LONG_CLICK", "TYPE", "SELECT_FILE", "BACK", "SCROLL").indexOf(draft.action)
         if (actionIndex >= 0) action.setSelection(actionIndex)
         target.setText(draft.targetLabel)
         inputKey.setText(draft.inputKey)
@@ -125,11 +125,15 @@ class AppTrainingActivity : Activity() {
         val type = action.selectedItem.toString(); val label = target.text.toString().trim()
         val key = inputKey.text.toString().trim()
         val expectedText = expected.text.toString().trim()
-        if (type in listOf("CLICK", "TYPE") && label.isBlank()) return report("पहले target label लिखें और उसे anchor के रूप में सहेजें।")
+        if (type in listOf("CLICK", "LONG_CLICK", "TYPE") && label.isBlank()) return report("पहले target label लिखें और उसे anchor के रूप में सहेजें।")
         if (type == "CLICK" && snapshot.elements.count { element ->
                 element.clickable && !element.password &&
                     (element.text.equals(label, true) || element.description.equals(label, true))
             } != 1) return report("CLICK चरण के लिए वर्तमान स्क्रीन पर इसी नाम का एक unique clickable target होना चाहिए।")
+        if (type == "LONG_CLICK" && snapshot.elements.count { element ->
+                !element.password &&
+                    (element.text.equals(label, true) || element.description.equals(label, true))
+            } != 1) return report("LONG_CLICK चरण के लिए वर्तमान स्क्रीन पर इसी नाम का एक unique visible target होना चाहिए।")
         if (type == "TYPE" && snapshot.elements.count { element ->
                 element.editable && !element.password &&
                     listOf(element.id, element.text, element.description, element.hintText).any { it.equals(label, true) }
