@@ -151,6 +151,42 @@ class SignedReleaseTests(unittest.TestCase):
                         base64.b64encode(public).decode(), artifact,
                     )
 
+    def test_release_verifier_bounds_manifest_and_signature_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            artifact = Path(tmp) / "release.bin"
+            artifact.write_bytes(b"release")
+            private = Ed25519PrivateKey.generate()
+            public = private.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            manifest = {
+                "product": "ShraddhaAI", "version": "test-1",
+                "artifact_sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+                "min_schema": 1, "metadata": "x" * (65 * 1024),
+            }
+            signature = private.sign(json.dumps(
+                manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+            ).encode())
+            with self.assertRaises(DigitalLifeError):
+                SignedReleaseVerifier.verify(
+                    manifest, base64.b64encode(signature).decode(),
+                    base64.b64encode(public).decode(), artifact,
+                )
+            valid_manifest = {key: value for key, value in manifest.items() if key != "metadata"}
+            valid_signature = private.sign(json.dumps(
+                valid_manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+            ).encode())
+            with self.assertRaises(DigitalLifeError):
+                SignedReleaseVerifier.verify(
+                    valid_manifest, "not-base64", base64.b64encode(public).decode(), artifact,
+                )
+            with self.assertRaises(DigitalLifeError):
+                SignedReleaseVerifier.verify(
+                    valid_manifest, base64.b64encode(valid_signature).decode(),
+                    "not-base64", artifact,
+                )
+
     def test_unsigned_or_modified_manifest_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             artifact = Path(tmp) / "release.zip"
