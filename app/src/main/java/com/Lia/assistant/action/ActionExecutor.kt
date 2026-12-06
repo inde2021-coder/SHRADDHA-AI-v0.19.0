@@ -220,7 +220,7 @@ object ActionExecutor {
                         val chord = args.optString("chord").trim().lowercase()
                         val allowed = setOf("enter", "escape", "tab", "up", "down", "left", "right", "home", "end",
                             "pageup", "pagedown", "ctrl+a", "ctrl+c", "ctrl+f", "ctrl+z", "ctrl+y",
-                            "alt+tab", "alt+left", "alt+right", "alt+f4", "win+d", "ctrl+v")
+                            "alt+tab", "alt+left", "alt+right", "alt+f4", "win+d")
                         if (chord !in allowed) return result.put("status", "error").put("message", "Unsupported Windows key shortcut.")
                         action.put("chord", chord)
                     }
