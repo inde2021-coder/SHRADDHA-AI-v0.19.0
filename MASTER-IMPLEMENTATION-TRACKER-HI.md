@@ -405,3 +405,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Remaining: trusted endpoint और real production root key को release pipeline में provision करना; production manifest publishing/signing pipeline, key revocation protocol और device/network lifecycle validation अभी बाकी। No tests/build/CI/device run; no merge/deploy.
 
 - UI hardening: Install action अब corrupt/missing staged release की verification exception को catch करके safe rejection message दिखाता है; app UI crash नहीं करता। Commit: `a08f3d092d933872a1771d4e1f7560f25fe2a7ed`.
+
+- Downloader cancellation: manifest और APK stream दोनों worker interruption पर रुकते हैं; existing finally cleanup temporary artifact हटाता है और HTTP connection बंद करता है। Commit: `69f1e8f63c20e4bb2dc3d68a5515576731e98aba`.
