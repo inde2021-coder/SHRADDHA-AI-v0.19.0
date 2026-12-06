@@ -270,6 +270,10 @@ class FileAccessActivity : Activity() {
     }
 
     private fun createFolder(requestedName: String? = null) {
+        if (activeFileOperationThread?.isAlive == true) {
+            status.text = "पहले चल रही file operation पूरी होने दें।"
+            return
+        }
         val tree = destinationTree ?: run { status.text = "पहले destination folder चुनें।"; return }
         val input = EditText(this).apply { hint = "नए folder का नाम"; setSingleLine(true); requestedName?.let { setText(it); setSelection(text.length) } }
         android.app.AlertDialog.Builder(this)
@@ -278,6 +282,10 @@ class FileAccessActivity : Activity() {
             .setView(input)
             .setNegativeButton("रद्द", null)
             .setPositiveButton("बनाएँ") { _, _ ->
+                if (activeFileOperationThread?.isAlive == true) {
+                    status.text = "File operation चल रही है; नया Folder अभी नहीं बनाया गया।"
+                    return@setPositiveButton
+                }
                 val name = input.text.toString().trim()
                 if (!SafFileNamePolicy.isValid(name)) {
                     status.text = "Folder का नाम मान्य नहीं है।"
@@ -458,11 +466,19 @@ class FileAccessActivity : Activity() {
     }
 
     private fun renameSelected(requestedName: String? = null) {
+        if (activeFileOperationThread?.isAlive == true) {
+            status.text = "पहले चल रही file operation पूरी होने दें।"
+            return
+        }
         val uri = selectedUri ?: run { status.text = "पहले फ़ाइल चुनें।"; return }
         val input = EditText(this).apply { setText(requestedName ?: selectedName); setSelection(text.length) }
         android.app.AlertDialog.Builder(this).setTitle("नया फ़ाइल नाम").setView(input)
             .setNegativeButton("रद्द", null)
             .setPositiveButton("नाम बदलें") { _, _ ->
+                if (activeFileOperationThread?.isAlive == true) {
+                    status.text = "File operation चल रही है; rename नहीं किया गया।"
+                    return@setPositiveButton
+                }
                 val newName = input.text.toString().trim()
                 if (!SafFileNamePolicy.isValid(newName)) {
                     status.text = "मान्य फ़ाइल नाम दें।"
@@ -490,6 +506,10 @@ class FileAccessActivity : Activity() {
             .setMessage("यह कार्रवाई वापस नहीं हो सकती।\n\n" + names.joinToString("\n"))
             .setNegativeButton("रद्द", null)
             .setPositiveButton("Delete") { _, _ ->
+                if (activeFileOperationThread?.isAlive == true) {
+                    status.text = "File operation चल रही है; Delete नहीं किया गया।"
+                    return@setPositiveButton
+                }
                 sourceDeletionStarted = false
                 status.text = "चुनी हुई फ़ाइलें delete हो रही हैं…"
                 val worker = Thread {
