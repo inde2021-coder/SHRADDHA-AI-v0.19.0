@@ -287,10 +287,10 @@ class FileAccessActivity : Activity() {
         val source = selectedUri ?: run { status.text = "पहले source फ़ाइल चुनें।"; return }
         val tree = destinationTree ?: run { status.text = "पहले destination folder चुनें।"; return }
         val name = selectedName.ifBlank { "copied_file" }
-        val targetTree = currentFolderTree?.takeIf { it == tree } ?: tree
-        val targetDocumentId = if (targetTree == tree && currentDocumentId.isNotBlank()) {
-            currentDocumentId
-        } else runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrDefault("")
+        val targetTree = tree
+        val useCurrentFolder = currentFolderTree == tree && currentDocumentId.isNotBlank()
+        val targetDocumentId = if (useCurrentFolder) currentDocumentId
+            else runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrDefault("")
         require(targetDocumentId.isNotBlank()) { "Destination document ID उपलब्ध नहीं" }
         status.text = "फ़ाइल copy हो रही है…"
         Thread {
