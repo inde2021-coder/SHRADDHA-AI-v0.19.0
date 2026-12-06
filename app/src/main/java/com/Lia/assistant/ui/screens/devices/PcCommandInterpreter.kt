@@ -42,7 +42,7 @@ object PcCommandInterpreter {
     }
 
     private fun browserWorkspace(url: String) =
-        JSONObject().put("kind", "browser_workspace").put("url", safeBrowserUrl(url))
+        JSONObject().put("kind", "browser_open").put("url", safeBrowserUrl(url))
 
     /**
      * Parse a short Windows workflow into individually allow-listed actions.
@@ -188,19 +188,19 @@ object PcCommandInterpreter {
                 JSONObject().put("kind", "browser_workspace").put("url", url)
             }
             lower in setOf("vercel dashboard खोलो", "vercel projects खोलो", "open vercel dashboard", "open vercel projects", "vercel deployment dashboard खोलो") ->
-                JSONObject().put("kind", "browser_workspace").put("url", "https://vercel.com/dashboard")
+                JSONObject().put("kind", "browser_open").put("url", "https://vercel.com/dashboard")
             lower in setOf("github kholo", "github खोलो") ->
-                JSONObject().put("kind", "browser_workspace").put("url", "https://github.com")
+                JSONObject().put("kind", "browser_open").put("url", "https://github.com")
             lower in setOf("github repo खोलो", "github repository खोलो", "repository खोलो", "repo खोलो", "open my github repo", "open shraddha ai repository") ->
-                JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0")
+                JSONObject().put("kind", "browser_open").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0")
             lower in setOf("github issues खोलो", "issues खोलो", "open github issues") ->
-                JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0/issues")
+                JSONObject().put("kind", "browser_open").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0/issues")
             lower in setOf("github pull requests खोलो", "pull requests खोलो", "open github pull requests", "prs खोलो") ->
-                JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0/pulls")
+                JSONObject().put("kind", "browser_open").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0/pulls")
             lower in setOf("github branches खोलो", "branches खोलो", "open github branches") ->
-                JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0/branches")
+                JSONObject().put("kind", "browser_open").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0/branches")
             lower in setOf("github actions खोलो", "actions खोलो", "open github actions", "workflow runs खोलो") ->
-                JSONObject().put("kind", "browser_workspace").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0/actions")
+                JSONObject().put("kind", "browser_open").put("url", "https://github.com/inde2021-coder/SHRADDHA-AI-v0.19.0/actions")
             Regex("^(?:fill field|enter in field)\\s+(.+?)\\s+with\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val match = Regex("^(?:fill field|enter in field)\\s+(.+?)\\s+with\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!
                 val label = safeWorkflowText(match.groupValues[1])
@@ -222,7 +222,7 @@ object PcCommandInterpreter {
             lower in setOf("extract page details", "पेज से जानकारी निकालो", "इस पेज से कीमत तारीख और संपर्क निकालो") ->
                 JSONObject().put("kind", "browser_extract").put("topics", org.json.JSONArray().put("price").put("date").put("contact"))
             lower in setOf("read page", "read current page", "inspect page", "पेज पढ़ो", "इस पेज को पढ़ो", "पेज की जानकारी निकालो", "वेबसाइट पढ़ो") ->
-                JSONObject().put("kind", "browser_read")
+                JSONObject().put("kind", "ocr")
             lower in setOf("open website workspace", "open browser workspace", "website workspace खोलो", "browser workspace खोलो", "वेबसाइट वर्कस्पेस खोलो", "ब्राउज़र खोलो") ->
                 JSONObject().put("kind", "browser_workspace").put("url", "https://github.com")
             lower in akkpsModules -> JSONObject().put("kind", "akkps_module").put("module", akkpsModules.getValue(lower))
