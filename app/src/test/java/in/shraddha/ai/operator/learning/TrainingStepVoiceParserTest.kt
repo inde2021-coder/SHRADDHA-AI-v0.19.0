@@ -113,9 +113,11 @@ class TrainingStepVoiceParserTest {
 
     @Test
     fun rejectsOversizedOrTooManyVoiceSteps() {
-        assertNull(TrainingStepVoiceParser.parseSequence("x".repeat(1_201)))
-        val nineSteps = (1..9).joinToString(" then ") { "click Button$it until Result$it" }
-        assertNull(TrainingStepVoiceParser.parseSequence(nineSteps))
+        assertNull(TrainingStepVoiceParser.parseSequence("x".repeat(4_001)))
+        val thirtyThreeSteps = (1..33).joinToString(" then ") { "click Button$it until Result$it" }
+        assertNull(TrainingStepVoiceParser.parseSequence(thirtyThreeSteps))
+        val thirtyTwoSteps = (1..32).joinToString(" then ") { "click Button$it until Result$it" }
+        assertEquals(32, TrainingStepVoiceParser.parseSequence(thirtyTwoSteps)?.size)
     }
 
     @Test
