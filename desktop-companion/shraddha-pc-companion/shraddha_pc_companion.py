@@ -305,7 +305,10 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
             "pageup", "pagedown", "ctrl+a", "ctrl+c", "ctrl+f", "ctrl+z", "ctrl+y",
             "alt+tab", "alt+left", "alt+right", "alt+f4", "win+d"
         }
-        if not isinstance(chord, str) or chord not in allowed_chords:
+        if not isinstance(chord, str) or (chord not in allowed_chords and chord != "ctrl+v"):
+            return False
+        # Paste is a text-entry operation; require the same explicit opt-in as typing.
+        if chord == "ctrl+v" and not allow_typing:
             return False
     if kind in {"ocr", "ocr_click"} and not allow_ocr:
         return False
@@ -958,6 +961,12 @@ def safe_active_window_region(window) -> dict | None:
             return None
         if left < 0 or top < 0:
             return None
+        # The geometry checks above are platform-independent. On non-Windows
+        # hosts (for example Linux CI), no Win32 monitor API exists; return the
+        # validated rectangle for unit testing. Actual screen capture remains a
+        # Windows-only companion operation.
+        if os.name != "nt":
+            return {"left": left, "top": top, "width": width, "height": height}
         # Refuse minimized, cloaked/secure, or partially off-screen windows.
         # Capture only a rectangle fully contained by a single physical monitor.
         try:
