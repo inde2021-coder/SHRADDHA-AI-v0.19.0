@@ -390,6 +390,21 @@ class EncryptedMemoryArchiveTests(unittest.TestCase):
                     archive, Path(tmp) / "restore", "incorrect password here"
                 )
 
+    def test_duplicate_relative_names_across_selected_roots_are_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first = Path(tmp) / "first"
+            second = Path(tmp) / "second"
+            first.mkdir()
+            second.mkdir()
+            (first / "profile.json").write_text('{"profile":"first"}', encoding="utf-8")
+            (second / "profile.json").write_text('{"profile":"second"}', encoding="utf-8")
+            archive = Path(tmp) / "memory.shraddha"
+            with self.assertRaisesRegex(DigitalLifeError, "duplicate archive name"):
+                EncryptedMemoryArchive.create(
+                    [first, second], archive, "correct horse battery"
+                )
+            self.assertFalse(archive.exists())
+
     def test_archive_path_traversal_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "memory"
