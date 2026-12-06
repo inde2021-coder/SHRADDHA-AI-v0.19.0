@@ -723,3 +723,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 
 ### Self-repair verification hardening (2026-12-06)
 - Windows Digital Life HealthSupervisor अब किसी registered repair handler के return message को सफलता नहीं मानता। हर approved repair के बाद वही diagnostic दोबारा चलता है; केवल fresh healthy result पर repaired=true होता है। Recheck false या exception होने पर failure report होती है। Regression tests जोड़े गए। Source commit: `0cd323288e9af9fe1153af2e7ebfb6a0a852e061`; tests commit: `c440763f2202ba7893b05d116e8febd19cf11039`; architecture note: `5459a484b70891f84f89fefa12c79f947172c1dd`. User instruction के अनुसार अभी tests/build/CI नहीं चलाए गए।
+
+- Windows HealthSupervisor diagnostics में password/API key/token/authorization/Bearer जैसे सामान्य credential fragments redact किए जाते हैं और detail bounded रहती है; repair/recheck errors भी उसी sanitizer से गुजरते हैं। Regression test source जोड़ा। Commits: `7c0c4c73cb546421e439f856bbae7d4210eb89fe`, regex correction `4e034133daedb04b45b7500a7bc43aa5d5feda00`, test `0d5c08a6bc8692345214d543cd343997aaa9b781`. Tests run नहीं किए।
