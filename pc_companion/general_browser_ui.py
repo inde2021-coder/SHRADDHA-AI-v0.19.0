@@ -3,7 +3,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 import re
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 try:
     from .web_page_reader import inspect_page, validate_page_url, resolve_public_ipv4
@@ -208,6 +208,7 @@ class GeneralBrowserWindow:
             if role == "button":
                 before_pressed = matches.first.get_attribute("aria-pressed")
             link_target = matches.first.get_attribute("href") if role == "link" else None
+            expected_link_url = urljoin(before_url, link_target) if link_target else None
             command_id = "browser_" + uuid.uuid4().hex
             request = {
                 "protocolVersion": 1,
@@ -228,7 +229,8 @@ class GeneralBrowserWindow:
                 after_url = self.page.url
                 after_pressed = matches.first.get_attribute("aria-pressed") if role == "button" else None
                 condition = browser_click_postcondition(
-                    role, before_url, after_url, before_pressed, after_pressed
+                    role, before_url, after_url, before_pressed, after_pressed,
+                    expected_url=expected_link_url,
                 )
                 if condition is None:
                     return ()
