@@ -609,6 +609,9 @@ def resolve_unique_edit_target(candidates: list[dict], label: str) -> dict | Non
             item.get("name", ""), item.get("help_text", ""),
             item.get("automation_id", ""), item.get("context", "")
         ]
+        metadata_text = " ".join(str(value or "") for value in names)
+        if SENSITIVE_INPUT.search(metadata_text):
+            continue
         normalized = [" ".join(str(value or "").casefold().split()) for value in names if value]
         if wanted in normalized:
             exact.append(item)
