@@ -25,9 +25,9 @@ object OfficialLibraryDownloadPolicy {
     }.getOrDefault(false)
 
     fun safeDownloadFileName(rawName: String): String? {
-        val name = rawName.substringAfterLast('/').substringAfterLast('\\\\')
+        val name = rawName.substringAfterLast('/').substringAfterLast('\\')
             .filterNot { it.isISOControl() }
-            .replace(Regex("[^\\\\p{L}\\\\p{N}._() -]"), "_")
+            .replace(Regex("[^\\p{L}\\p{N}._() -]"), "_")
             .trim().take(120)
         if (name.isBlank() || name in setOf(".", "..")) return null
         val extension = name.substringAfterLast('.', "").lowercase()
