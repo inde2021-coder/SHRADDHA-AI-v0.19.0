@@ -688,3 +688,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Council और manual planned workflows के setup/start exceptions अब engine को release करते हैं और UI पर bounded failure दिखाते हैं; Activity अनजाने में busy नहीं रहती। Source: d6c9e3ac3e3ba2707462371d31e085bdc77e9b4a. Tests/build नहीं चलाए।
 
 - Main Brain के NoReadyWorkflow/Failed terminal outcomes पर active OperatorEngine भी clear होता है, जिससे failure के बाद अगला task block नहीं रहता। Source: e34136bb36e1aefef822eb1f89464ccd7b198b72. Tests/build नहीं चलाए।
+
+- Windows startup health अब interrupted PC actions की संख्या और manual-review warning दिखाता है; journal integrity सही रहने पर नए unrelated tasks blocked नहीं होते और पुराने actions replay नहीं होते। Source: ee40e345c55ed28f4437b630538075e47e6739ac; test: 8c01a588a2c28651f4d801badae0ce0a03fad406. Validation नहीं चलाई।
