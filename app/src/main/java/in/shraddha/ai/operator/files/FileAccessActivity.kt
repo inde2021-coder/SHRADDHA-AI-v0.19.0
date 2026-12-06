@@ -237,14 +237,15 @@ class FileAccessActivity : Activity() {
         }.start()
     }
 
-    private fun renameSelected() {
+    private fun renameSelected(requestedName: String? = null) {
         val uri = selectedUri ?: run { status.text = "पहले फ़ाइल चुनें।"; return }
-        val input = EditText(this).apply { setText(selectedName); setSelection(text.length) }
+        val input = EditText(this).apply { setText(requestedName ?: selectedName); setSelection(text.length) }
         android.app.AlertDialog.Builder(this).setTitle("नया फ़ाइल नाम").setView(input)
             .setNegativeButton("रद्द", null)
             .setPositiveButton("नाम बदलें") { _, _ ->
                 val newName = input.text.toString().trim()
-                if (newName.isBlank() || newName.contains("/") || newName.contains('\\')) {
+                if (newName.isBlank() || newName.length > 180 || newName in setOf(".", "..") ||
+                    newName.contains("/") || newName.contains('\\') || newName.any { it.code < 32 }) {
                     status.text = "मान्य फ़ाइल नाम दें।"
                 } else {
                     val renamed = runCatching { androidx.documentfile.provider.DocumentFile.fromSingleUri(this, uri)?.renameTo(newName) == true }.getOrDefault(false)
@@ -305,7 +306,12 @@ class FileAccessActivity : Activity() {
                     selectedName = item.displayName
                     selectedMime = item.mimeType.ifBlank { "*/*" }
                     status.text = "फ़ाइल चुनी गई: ${item.displayName}"
+                    val action = pendingVoiceAction
+                    pendingVoiceAction = ""
+                    if (action.isNotBlank()) runVoiceAction(action)
                 }.show()
+        } else {
+            pendingVoiceAction = ""
         }
     }
 
