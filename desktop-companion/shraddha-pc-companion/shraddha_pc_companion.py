@@ -2672,8 +2672,26 @@ def main() -> int:
     parser.add_argument("--view-phone-screen", action="store_true", help="Display targeted Android screen frames on this PC; install requirements-qr.txt")
     parser.add_argument("--screen-fps", type=float, default=1.0, help="PC screen share frame rate, clamped to 0.5–2 FPS")
     parser.add_argument("--screen-target", default="", help="Optional paired device ID; blank broadcasts to paired devices")
+    parser.add_argument("--browser-workspace", action="store_true", help="Open the general user-controlled HTTPS browser workspace instead of starting the paired relay")
+    parser.add_argument("--browser-start-url", default="https://github.com", help="Initial public HTTPS page for --browser-workspace")
     parser.add_argument("--forget-pairing", action="store_true", help="Delete saved PC pairing from Windows Credential Manager and exit")
     args = parser.parse_args()
+    if args.browser_workspace:
+        try:
+            from urllib.parse import urlsplit
+            parsed_start = urlsplit(args.browser_start_url)
+            if parsed_start.scheme != "https" or not parsed_start.hostname or parsed_start.username or parsed_start.password:
+                raise ValueError("Browser workspace start URL must be a public HTTPS URL without embedded credentials.")
+            import tkinter as tk
+            from pc_companion.general_browser_ui import GeneralBrowserWindow
+            root = tk.Tk()
+            root.withdraw()
+            GeneralBrowserWindow(root, initial_url=args.browser_start_url)
+            root.mainloop()
+            return 0
+        except Exception as exc:
+            print("Browser workspace could not start:", str(exc)[:240], file=sys.stderr)
+            return 1
     if args.forget_pairing:
         try:
             import keyring
