@@ -586,3 +586,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - VoiceSessionManager अब एक समय में केवल एक external voice-tool handoff स्वीकार करता है, Main Brain के single-flight action journal के अनुरूप। दूसरा concurrent tool call स्पष्ट `voice_tool_busy` response पाता है; वह queue में जमा होकर बाद में अनजाने में execute नहीं होता। Session stop पर active tool job cancellation पहले की तरह लागू रहती है। Source commit: 09867a9ae8e842738806d8b48359b546d92cbc14.
 
 - Microphone permission-loss और offline-model failure callbacks अब अपने originating session epoch के साथ ही foreground service stop करते हैं; late failure callback नया user-started voice session बंद नहीं कर सकता। Source commit: 6a7b49a168de093bd1db95916117d9d2a7701fbe.
+
+- Universal Operator Stop अब active engine reference तुरंत clear नहीं करता; current UI action को safe boundary तक रुकने देता है और उसी समय दूसरा engine attach नहीं होने देता। Main Brain terminal/failure result पर ही slot release होता है। इससे in-flight UI action के दौरान दो engines का एक ही app को साथ operate करना रुकता है। Source commit: 14b13390f48fd417f70aecbae771704da7b21b3f.
