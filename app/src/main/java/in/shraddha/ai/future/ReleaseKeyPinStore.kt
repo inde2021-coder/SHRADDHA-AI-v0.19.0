@@ -396,11 +396,59 @@ class ReleaseKeyPinStore(
                 "Release root key ID and public key must be provisioned together."
             }
             val publicKey = try {
+                require(encoded.length <= 8192) { "Embedded release root key exceeds the size limit." }
                 Base64.decode(encoded, Base64.DEFAULT)
             } catch (error: Exception) {
                 throw SecurityException("Embedded release root public key is not valid Base64.", error)
             }
-            return ReleaseKeyPinStore(context, keyId, publicKey)
+            val store = try {
+                ReleaseKeyPinStore(context, keyId, publicKey)
+            } finally {
+                publicKey.fill(0)
+            }
+
+            val releaseKeyId = `in`.shraddha.ai.BuildConfig.RELEASE_SIGNING_KEY_ID.trim()
+            val releasePublicKeyB64 = `in`.shraddha.ai.BuildConfig.RELEASE_SIGNING_PUBLIC_KEY_B64.trim()
+            val rotationSignatureB64 = `in`.shraddha.ai.BuildConfig.RELEASE_SIGNING_KEY_ROTATION_SIGNATURE_B64.trim()
+            val hasAnyReleasePin = releaseKeyId.isNotBlank() ||
+                releasePublicKeyB64.isNotBlank() || rotationSignatureB64.isNotBlank()
+            if (hasAnyReleasePin) {
+                require(releaseKeyId.isNotBlank() && releasePublicKeyB64.isNotBlank() &&
+                    rotationSignatureB64.isNotBlank()) {
+                    "Release signing key ID, public key, and root-signed rotation signature must be provisioned together."
+                }
+                require(releasePublicKeyB64.length <= 8192 && rotationSignatureB64.length <= 1024) {
+                    "Provisioned release key material exceeds the size limit."
+                }
+                val releasePublicKey = try {
+                    Base64.decode(releasePublicKeyB64, Base64.DEFAULT)
+                } catch (error: Exception) {
+                    throw SecurityException("Provisioned release signing public key is not valid Base64.", error)
+                }
+                val existingPins = store.trustedKeys()
+                try {
+                    KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(releasePublicKey))
+                    val alreadyPinned = existingPins[releaseKeyId]
+                    if (alreadyPinned != null) {
+                        if (!MessageDigestCompat.constantTimeEquals(alreadyPinned, releasePublicKey)) {
+                            throw SecurityException("Provisioned release key ID is already pinned to different key bytes.")
+                        }
+                    } else {
+                        store.rotate(
+                            RotationEnvelope(
+                                newKeyId = releaseKeyId,
+                                newPublicKeyBase64 = releasePublicKeyB64,
+                                signedByKeyId = keyId,
+                                signatureBase64 = rotationSignatureB64
+                            )
+                        )
+                    }
+                } finally {
+                    releasePublicKey.fill(0)
+                    existingPins.values.forEach { it.fill(0) }
+                }
+            }
+            return store
         }
 
         private const val PREFS = "release_key_pins"
