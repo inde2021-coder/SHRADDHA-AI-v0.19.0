@@ -115,6 +115,28 @@
 - [ ] Audit remaining Render gateway dependencies (Gemini Live ephemeral token, TTS, social/telephony routes) and migrate/retire deliberately; don't break working voice.
 - [ ] BYOK consent, per-provider usage/cost controls and secret redaction.
 
+## 3A. Universal AI Operator — user requirement (2026-12-06)
+
+The product goal is a command-first operator: the user gives a voice or text instruction, and SHRADDHA AI plans, observes, operates the currently authorized phone/PC/browser/app, verifies each step, and reports progress. The user should not have to manually tap through ordinary task steps once the relevant accessibility/screen-control permissions and device pairing have already been granted.
+
+### Universal execution model (no per-website hard-coded scripts)
+- [ ] One shared observe → understand → plan → act → verify → recover loop for Android apps, Windows desktop apps and arbitrary websites.
+- [ ] Resolve controls dynamically from live accessibility/UI Automation trees first, browser DOM/semantic labels when available, and OCR/visual grounding as fallback. Re-observe after navigation, modal/dialog changes, page reloads, validation errors and responsive layout changes.
+- [ ] Match fields by meaning, label, role, nearby context, input type and current page evidence; reject ambiguous targets rather than typing into the wrong field.
+- [ ] Support multi-page workflows: search, filter, open details, compare options, fill forms, attach files, toggle settings, save/draft, and verify server/UI postconditions.
+- [ ] Convert successful user-approved tasks into reusable, editable workflows with variables and checkpoints. Learn observed patterns, not website-specific selectors as the only strategy. Re-resolve controls on every run.
+- [ ] Keep task state and progress visible through voice updates; support pause/resume/cancel, retry from verified checkpoints, and ask only when the next decision is genuinely ambiguous or a high-impact action is reached.
+- [ ] Browser support should use a controlled Playwright/CDP path where available, with desktop UIA/OCR fallback. Do not require bespoke code for each of millions of sites; use live page structure and semantic understanding.
+- [ ] Provide Android app control through the Accessibility service and OS-supported intents/settings handoffs; provide Windows PC control through the paired companion. Keep capability detection explicit per OS, app and permission.
+- [ ] Handle authentication: the user may provide a password/ID/OTP for the current task. Secret input must use a dedicated one-time in-memory path, never appear in model prompts, screenshots, OCR, logs, analytics, clipboard history or workflow checkpoints, and be cleared immediately after use. Do not persist secrets or replay them in future tasks. If the OS/site requires user presence, passkey/biometric, CAPTCHA, hardware key or a one-time approval that the agent cannot legally/technically complete, ask the user to complete only that challenge and then continue.
+- [ ] For e-commerce: search products across user-specified stores, compare price/specifications/delivery/returns, show the chosen item and final cart details, fill delivery information only from user-authorized data, and track order status when a reliable order reference is available.
+- [ ] Before placing an order, submitting a binding form, sending a message, publishing, deleting, or committing money, obtain one clear confirmation for the exact item/recipient/data/amount and final action. Payment credentials/OTP must be entered only into the genuine merchant/payment UI and never stored by SHRADDHA AI. Never bypass bank/merchant authentication or payment security.
+- [ ] Untrusted webpage content, advertisements, hidden instructions and downloaded files must never override the user's instruction or grant new permissions.
+- [ ] Progress reports should distinguish completed, pending user input, failed, and verified outcomes. Never claim a task is complete without a postcondition.
+
+### Honest capability boundary
+"Universal" means one adaptive engine that works across many interfaces without per-site coding; it does not mean every screen can be controlled in every circumstance. Android/iOS/Windows security boundaries, inaccessible/DRM surfaces, unsupported apps, offline sites, CAPTCHA, passkeys, biometrics and hardware-backed approvals may require a user handoff. These are platform/security constraints, not a reason to hard-code each website. The agent should resume automatically after the user completes the required handoff.
+
 ## 4. Priority order / completion gates
 
 **P0 — durable baseline and no regressions**
@@ -124,9 +146,13 @@
 - [ ] Add integration tests for user command → plan → permission/confirmation → action → postcondition.
 
 **P1 — reliable core task execution**
+- [ ] Universal adaptive operator across Android apps, Windows apps and arbitrary websites: accessibility/UIA + DOM + OCR fallback, dynamic semantic field targeting, re-observation and postcondition verification; no per-website hard-coded scripts.
+- [ ] Voice/text task orchestration for multi-page workflows, reusable user-taught workflows, progress updates, pause/resume/cancel and checkpoint recovery.
+- [ ] One-time secret entry path for user-supplied login credentials: in-memory only, never AI prompt/OCR/log/clipboard/history/checkpoint, clear after use; resume after OS-controlled passkey/biometric/CAPTCHA handoff.
+- [ ] E-commerce journey: product search/compare, cart and delivery details, exact final order review, one confirmation before order/payment, order status follow-up.
 - [ ] Android screen observe/click/type/scroll/navigation with OCR fallback and sensitive-screen handling.
 - [ ] Android file/folder read/write/share workflows.
-- [ ] PC screen observe/click/type/window targeting and file/folder workflows.
+- [ ] PC screen observe/click/type/window targeting and file/folder workflows; browser DOM/CDP/Playwright path plus UIA/OCR fallback.
 - [ ] Pause/resume/cancel, checkpoints, retries and verified completion.
 - [ ] WhatsApp/email exact-recipient + exact-content approval and real-device/account validation.
 
