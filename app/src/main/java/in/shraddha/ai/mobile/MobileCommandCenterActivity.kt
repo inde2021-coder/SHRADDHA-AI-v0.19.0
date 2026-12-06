@@ -353,6 +353,7 @@ class MobileCommandCenterActivity : AppCompatActivity() {
                 Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:0,0?q=" + encoded))
             MapNavigationCommandParser.Mode.DIRECTIONS ->
                 Intent(Intent.ACTION_VIEW, android.net.Uri.parse("google.navigation:q=" + encoded))
+            MapNavigationCommandParser.Mode.CURRENT_LOCATION -> return
         }
         val fallback = Intent(
             Intent.ACTION_VIEW,
