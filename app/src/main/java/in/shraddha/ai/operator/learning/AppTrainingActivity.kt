@@ -90,13 +90,20 @@ class AppTrainingActivity : Activity() {
             require(steps.length() <= 100) { "Training draft contains too many steps." }
             repeat(steps.length()) { index ->
                 val item = steps.getJSONObject(index)
-                pending += LearnedStep.fromJson(item)
+                val step = LearnedStep.fromJson(item)
+                require(step.action in setOf("CLICK", "LONG_CLICK", "TYPE", "SELECT_FILE", "BACK", "SCROLL", "SWIPE"))
+                require(step.id.length in 1..80 && step.targetRole.length <= 80 &&
+                    step.targetLabel.length <= 200 && step.inputTemplate.length <= 2_000 &&
+                    step.expectedText.length <= 500)
+                require(step.scrollDirection in setOf("UP", "DOWN") &&
+                    step.swipeDirection in setOf("UP", "DOWN", "LEFT", "RIGHT"))
+                pending += step
             }
             val drafts = JSONArray(state.getString(STATE_VOICE_DRAFTS).orEmpty())
             require(drafts.length() <= 8) { "Voice draft contains too many steps." }
             voiceDrafts = (0 until drafts.length()).map { index ->
                 val item = drafts.getJSONObject(index)
-                TrainingStepDraft(
+                val draft = TrainingStepDraft(
                     action = item.optString("action"),
                     targetLabel = item.optString("targetLabel"),
                     inputKey = item.optString("inputKey"),
@@ -105,6 +112,12 @@ class AppTrainingActivity : Activity() {
                     swipeDirection = item.optString("swipeDirection", "UP"),
                     expectedText = item.optString("expectedText")
                 )
+                require(draft.action in setOf("CLICK", "LONG_CLICK", "TYPE", "SELECT_FILE", "BACK", "SCROLL", "SWIPE"))
+                require(draft.targetLabel.length <= 100 && draft.inputKey.length <= 100 &&
+                    draft.targetRole.length <= 80 && draft.expectedText.length <= 100)
+                require(draft.scrollDirection in setOf("UP", "DOWN") &&
+                    draft.swipeDirection in setOf("UP", "DOWN", "LEFT", "RIGHT"))
+                draft
             }
             voiceDraftIndex = state.getInt(STATE_VOICE_DRAFT_INDEX, 0)
                 .coerceIn(0, voiceDrafts.size)
