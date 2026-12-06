@@ -387,3 +387,9 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Multi-app usability correction: यदि user द्वारा माँगा गया पहला app पहले से foreground में है, bridge अब उसे दोबारा launch नहीं करता; existing foreground को fresh snapshot से verify करके step complete करता है और फिर अगले requested app पर जाता है। इससे `Calendar खोलो फिर Maps खोलो` जैसी command में Calendar पहले से खुला होने पर अनावश्यक relaunch नहीं होगा। Test source जोड़ा। Commits: cb28eee1d0b7e5770c49489d00741143b0f2a022, bec48e0e74fbc6cfbe18a66a82f63b47f7e16c24.
 
 - PackageInstaller permission minimization: Android का optional unknown-sources Settings flow अब APK package identity, newer version और installed signer/lineage validation के बाद ही माँगा जाता है; malformed या दूसरे app के APK के लिए sideload permission prompt नहीं दिखेगा। Commit: a1bf626fdbb0a625829587c523fe56732094c990.
+
+### Production release root-key provisioning — 2026-12-06
+- Android Gradle BuildConfig में `SHRADDHA_RELEASE_ROOT_KEY_ID` और `SHRADDHA_RELEASE_ROOT_PUBLIC_KEY_B64` के protected environment/local build-property inputs जोड़े; केवल public root key APK में embed होती है। `ReleaseKeyPinStore.fromBuildConfig(context)` दोनों values न होने पर null देता है और partial/malformed configuration पर fail-closed करता है।
+- `docs/ANDROID-RELEASE-KEY-PROVISIONING.md` में offline RSA root creation, manifest canonical bytes, release signing, signed key rotation और operational controls दर्ज किए। कोई fake/private production key generate या commit नहीं की।
+- Commits: `3de4934b9b5db35c9e54fd54dd648998fb18b5ab`, `2bfd28baf19cca915628b509c2c6db420311e5f7`, `3f36653878e1b7facecb4a2158f5cf6f07c54ceb`, `b4a06b705c1bcb345325df25e146c638c8ca45be`.
+- Remaining: trusted release pipeline में वास्तविक root public key provision करना, private key offline custody, revocation/emergency rotation protocol, और release builds पर verification अभी बाकी है।
