@@ -31,6 +31,8 @@ class LiaToolCatalogTest {
         assertTrue(pcParams?.has("record_id") == true)
         assertTrue(description.contains("akkps_open"))
         assertTrue(description.contains("akkps_runner"))
+        assertTrue(description.contains("ocr_click"))
+        assertTrue(pcParams?.has("label") == true)
         assertTrue(description.contains("akkps_inspect"))
         assertTrue(description.contains("akkps_module"))
         assertTrue(description.contains("akkps_workflow"))
