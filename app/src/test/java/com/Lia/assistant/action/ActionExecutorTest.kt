@@ -21,6 +21,18 @@ class ActionExecutorTest {
     }
 
     @Test
+    fun pairedPcBrowserUrlsRequirePublicHttpsWithoutSecrets() {
+        assertEquals("https://example.com/path", ActionExecutor.safePairedPcBrowserUrl("https://example.com/path"))
+        assertNull(ActionExecutor.safePairedPcBrowserUrl("http://example.com"))
+        assertNull(ActionExecutor.safePairedPcBrowserUrl("https://user:pass@example.com"))
+        assertNull(ActionExecutor.safePairedPcBrowserUrl("https://localhost"))
+        assertNull(ActionExecutor.safePairedPcBrowserUrl("https://device.local"))
+        assertNull(ActionExecutor.safePairedPcBrowserUrl("https://192.168.1.2"))
+        assertNull(ActionExecutor.safePairedPcBrowserUrl("https://example.com/?access_token=secret"))
+        assertNull(ActionExecutor.safePairedPcBrowserUrl("https://example.com:8443"))
+    }
+
+    @Test
     fun pairedPcAppNamesAreBoundedAndPathFree() {
         assertEquals("Notepad", ActionExecutor.safePairedPcAppName("  Notepad  "))
         assertNull(ActionExecutor.safePairedPcAppName(""))
