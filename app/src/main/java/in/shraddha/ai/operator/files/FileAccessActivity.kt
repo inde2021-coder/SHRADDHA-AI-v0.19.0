@@ -479,11 +479,12 @@ class FileAccessActivity : Activity() {
                     val deleted = mutableListOf<String>()
                     val failed = mutableListOf<String>()
                     val failedUris = mutableListOf<android.net.Uri>()
-                    uris.forEachIndexed { index, uri ->
+                    for (index in uris.indices) {
+                        val uri = uris[index]
                         if (Thread.currentThread().isInterrupted) {
                             failed.addAll(names.drop(index))
                             failedUris.addAll(uris.drop(index))
-                            return@forEachIndexed
+                            break
                         }
                         val ok = runCatching {
                             androidx.documentfile.provider.DocumentFile.fromSingleUri(this, uri)?.delete() == true
