@@ -8,6 +8,7 @@ updates. Integrators must register explicit health checks and recovery handlers.
 from __future__ import annotations
 
 import base64
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -352,8 +353,48 @@ class VerifiedReleaseActivator:
             if temporary.exists():
                 temporary.unlink()
 
+    @contextmanager
+    def _exclusive_lock(self):
+        """Serialize activation metadata and immutable-slot changes across processes."""
+        if self._lock.is_symlink():
+            raise DigitalLifeError("Release activation lock cannot be a symbolic link.")
+        with self._lock.open("a+b") as stream:
+            try:
+                os.chmod(self._lock, 0o600)
+            except OSError:
+                pass
+            if os.name == "nt":
+                import msvcrt
+                stream.seek(0, os.SEEK_END)
+                if stream.tell() == 0:
+                    stream.write(b"\\0")
+                    stream.flush()
+                stream.seek(0)
+                msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
+                try:
+                    yield
+                finally:
+                    stream.seek(0)
+                    msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+                try:
+                    yield
+                finally:
+                    fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+
     def activate(self, verified_artifact: str | Path, *, version: str,
                  expected_sha256: str, approval_confirmed: bool) -> dict:
+        with self._exclusive_lock():
+            return self._activate_locked(
+                verified_artifact, version=version,
+                expected_sha256=expected_sha256,
+                approval_confirmed=approval_confirmed,
+            )
+
+    def _activate_locked(self, verified_artifact: str | Path, *, version: str,
+                         expected_sha256: str, approval_confirmed: bool) -> dict:
         """Install a previously verified artifact into a new immutable slot."""
         version = self._version(version)
         if approval_confirmed is not True:
@@ -398,6 +439,10 @@ class VerifiedReleaseActivator:
         return {"active": version, "previous": updated["previous"], "sha256": digest}
 
     def rollback(self, *, approval_confirmed: bool) -> dict:
+        with self._exclusive_lock():
+            return self._rollback_locked(approval_confirmed=approval_confirmed)
+
+    def _rollback_locked(self, *, approval_confirmed: bool) -> dict:
         """Switch active metadata to the last known previous immutable slot."""
         if approval_confirmed is not True:
             raise DigitalLifeError("Explicit rollback approval is required.")
@@ -432,9 +477,10 @@ class VerifiedReleaseActivator:
         return {"active": previous, "previous": state["active"], "rolled_back": True}
 
     def status(self) -> dict:
-        state = self._read_state()
-        return {"active": state["active"], "previous": state["previous"],
-                "history": list(state["history"])}
+        with self._exclusive_lock():
+            state = self._read_state()
+            return {"active": state["active"], "previous": state["previous"],
+                    "history": list(state["history"])}
 
 
 class EncryptedMemoryArchive:
@@ -624,7 +670,6 @@ class EncryptedMemoryArchive:
 
 import sqlite3
 import uuid
-from contextlib import contextmanager
 
 _TASK_STATES = {
     "queued", "running", "waiting_user", "paused",
