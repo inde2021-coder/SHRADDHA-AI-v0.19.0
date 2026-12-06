@@ -827,7 +827,7 @@ def safe_relative_path(root: str, relative: str):
     if raw.is_absolute() or bool(raw.drive) or any(part == ".." for part in raw.parts) or ".shraddha-backups" in raw.parts:
         raise ValueError("Only relative paths inside the approved file root are allowed")
     if any(SENSITIVE_FILE_PATH.search(part) for part in raw.parts if part not in {"", "."}):
-        raise ValueError("Credential and Sensitive-named paths are blocked from the remote workspace")
+        raise ValueError("Sensitive-named files; sensitive-named paths are blocked from the remote workspace")
     candidate = base
     for part in raw.parts:
         if part in {"", "."}:
@@ -1194,6 +1194,10 @@ def encode_encrypted_screen_frame(jpeg: bytes, target_device_id: str, peer_keys:
     return bytes((0x80 | frame_type, len(target))) + target + sequence.to_bytes(8, "big") + nonce + ciphertext
 
 
+def _is_windows_host() -> bool:
+    return os.name == "nt"
+
+
 def safe_active_window_region(window) -> dict | None:
     """Return a bounded visible active-window rectangle; fail closed if unknown."""
     try:
@@ -1210,7 +1214,7 @@ def safe_active_window_region(window) -> dict | None:
         # hosts (for example Linux CI), no Win32 monitor API exists; return the
         # validated rectangle for unit testing. Actual screen capture remains a
         # Windows-only companion operation.
-        if os.name != "nt":
+        if not _is_windows_host():
             return {"left": left, "top": top, "width": width, "height": height}
         # Refuse minimized, cloaked/secure, or partially off-screen windows.
         # Capture only a rectangle fully contained by a single physical monitor.
