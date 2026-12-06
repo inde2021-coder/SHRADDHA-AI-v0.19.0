@@ -144,7 +144,7 @@ class FileAccessActivity : Activity() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, NovaPreferences.getString(
                 this@FileAccessActivity, NovaPreferences.Keys.LANGUAGE, "hi-IN"
             ))
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "उदाहरण: खोजो invoice.pdf Download में; खोलो invoice.pdf; delete invoice.pdf; rename invoice.pdf to old-invoice.pdf; copy invoice.pdf; मूव करो invoice.pdf; फ़ोल्डर बनाओ Invoices")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "उदाहरण: खोजो invoice.pdf Download में; खोलो invoice.pdf; open folder Reports; फ़ोल्डर खोलो Invoices; delete invoice.pdf; rename invoice.pdf to old-invoice.pdf; copy invoice.pdf; मूव करो invoice.pdf; फ़ोल्डर बनाओ Invoices")
         }
         runCatching { startActivityForResult(speech, 44) }
             .onFailure { status.text = "Voice input उपलब्ध नहीं है। फ़ाइल का नाम manually लिखें।" }
