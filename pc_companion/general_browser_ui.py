@@ -81,6 +81,7 @@ class GeneralBrowserWindow:
         ttk.Button(controls, text="Click exact button/link", command=self.click_target).pack(side="left", padx=6)
         ttk.Button(controls, text="Fill exact text field", command=self.fill_target).pack(side="left")
         ttk.Button(controls, text="Set dropdown / checkbox / radio", command=self.set_choice_target).pack(side="left", padx=6)
+        ttk.Button(controls, text="Upload user-selected file", command=self.upload_target_file).pack(side="left")
         ttk.Button(controls, text="Close browser", command=self.close_browser).pack(side="left", padx=6)
         ttk.Label(root, text="Sign in manually in the browser. Shraddha AI does not read passwords, OTPs, cookies or form values.").pack(anchor="w", pady=(0, 6))
         self.output = tk.Text(root, wrap="word", height=28)
@@ -333,6 +334,124 @@ class GeneralBrowserWindow:
             self._show(result + "\\nThe form was NOT submitted.")
         except Exception as exc:
             messagebox.showerror("Form control blocked/failed", str(exc)[:500], parent=self.window)
+
+    def upload_target_file(self):
+        """Upload one file explicitly chosen by the local user to one exact page field."""
+        try:
+            if self.page is None:
+                raise RuntimeError("Open a website first.")
+            from tkinter import filedialog, simpledialog
+            selected = filedialog.askopenfilename(parent=self.window, title="Choose one file to upload")
+            if not selected:
+                return
+            label = simpledialog.askstring(
+                "Exact upload field", "Enter the exact visible label for the website file field:",
+                parent=self.window
+            )
+            if not label:
+                return
+            result = self.upload_user_selected_file(label, selected)
+            self._show(result + "\\nThe form was NOT submitted.")
+        except Exception as exc:
+            messagebox.showerror("File upload blocked/failed", str(exc)[:500], parent=self.window)
+
+    def resolve_file_upload_control(self, label):
+        """Resolve a unique enabled file input by visible associated label metadata."""
+        if self.page is None:
+            raise RuntimeError("Open a website first.")
+        wanted = " ".join(str(label).casefold().split())
+        if not wanted or len(wanted) > 120:
+            raise ValueError("A short, exact upload field label is required.")
+        candidates = self.page.locator('input[type="file"]')
+        if candidates.count() > 50:
+            raise RuntimeError("Too many file inputs are present; narrow the target.")
+        matches = []
+        for index in range(candidates.count()):
+            candidate = candidates.nth(index)
+            if not candidate.is_enabled():
+                continue
+            metadata = candidate.evaluate("""el => {
+              const norm = value => String(value || '').replace(/\\s+/g, ' ').trim();
+              const labels = el.labels ? [...el.labels].map(item => ({
+                text: norm(item.innerText || item.textContent),
+                visible: !!(item.offsetWidth || item.offsetHeight || item.getClientRects().length)
+              })) : [];
+              const labelledBy = (el.getAttribute('aria-labelledby') || '').split(/\\s+/)
+                .filter(Boolean).map(id => document.getElementById(id))
+                .filter(Boolean).map(item => norm(item.innerText || item.textContent));
+              return {
+                labels, labelledBy, ariaLabel: norm(el.getAttribute('aria-label')),
+                name: norm(el.getAttribute('name')), id: norm(el.id),
+                context: el.parentElement ? norm(el.parentElement.innerText || el.parentElement.textContent).slice(0, 180) : '',
+                disabled: !!el.disabled
+              };
+            }""")
+            names = [
+                *[item["text"] for item in metadata["labels"]],
+                *metadata["labelledBy"], metadata["ariaLabel"], metadata["name"], metadata["id"]
+            ]
+            if metadata["disabled"] or not any(item["visible"] for item in metadata["labels"]):
+                continue
+            metadata_text = " ".join(str(item or "") for item in [*names, metadata["context"]])
+            try:
+                from .web_page_reader import _SECRET
+            except ImportError:
+                from web_page_reader import _SECRET
+            if _SECRET.search(metadata_text):
+                continue
+            normalized = [" ".join(str(item).casefold().split()) for item in names if item]
+            if wanted in normalized:
+                matches.append((2, candidate))
+            elif any(re.search(r"(?<![\\w])" + re.escape(wanted) + r"(?![\\w])", name) for name in normalized):
+                matches.append((1, candidate))
+        exact = [item for score, item in matches if score == 2]
+        if exact:
+            matches = exact
+        elif matches:
+            best = max(score for score, _item in matches)
+            matches = [item for score, item in matches if score == best]
+        if len(matches) != 1:
+            raise RuntimeError(
+                "The upload field must resolve to exactly one enabled control with a visible label; "
+                f"found {len(matches)}."
+            )
+        return matches[0]
+
+    def upload_user_selected_file(self, label, selected_path):
+        """Upload one user-picked regular file after explicit disclosure and exact verification."""
+        import os
+        import stat
+        from pathlib import Path
+        if not isinstance(label, str) or not is_safe_click_label(label):
+            raise ValueError("Sensitive or high-impact upload field labels are blocked.")
+        path = Path(selected_path)
+        if path.is_symlink():
+            raise ValueError("Symbolic-link files are not accepted for upload.")
+        resolved = path.resolve(strict=True)
+        info = resolved.stat()
+        if not stat.S_ISREG(info.st_mode) or info.st_size <= 0 or info.st_size > 20 * 1024 * 1024:
+            raise ValueError("Choose one regular file between 1 byte and 20 MB.")
+        try:
+            from .web_page_reader import _SECRET
+        except ImportError:
+            from web_page_reader import _SECRET
+        if _SECRET.search(resolved.name):
+            raise ValueError("Files with credential-like names are blocked.")
+        field = self.resolve_file_upload_control(label)
+        origin = urlsplit(self.page.url)
+        if not messagebox.askyesno(
+            "Confirm external file upload",
+            f"Upload this user-selected file to the current website?\\n\\nSite: {origin.scheme}://{origin.netloc}\\nField: {label}\\nFile: {resolved.name} ({info.st_size} bytes)\\n\\nThe file contents will be sent to this website. Review the selected file and destination. The form will NOT be submitted.",
+            parent=getattr(self, "window", None)
+        ):
+            raise RuntimeError("File upload cancelled by the PC user.")
+        field.set_input_files(str(resolved), timeout=15000)
+        observed = field.evaluate("""el => Array.from(el.files || []).map(file => ({
+          name: file.name, size: file.size
+        }))""")
+        if observed != [{"name": resolved.name, "size": info.st_size}]:
+            raise RuntimeError("Selected file was not verified in the exact upload field; the form was not submitted.")
+        return f"Verified file selected for upload: {resolved.name} ({info.st_size} bytes) to {label}. The website form was not submitted."
 
     def resolve_semantic_choice_control(self, label, kind):
         """Resolve a unique visible native choice control using non-secret labels only."""
