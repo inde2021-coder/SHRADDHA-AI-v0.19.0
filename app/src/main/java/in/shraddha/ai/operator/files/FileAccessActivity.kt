@@ -109,6 +109,7 @@ class FileAccessActivity : Activity() {
                 require(parent.findFile(name) == null) { "इसी नाम की फ़ाइल पहले से है; overwrite नहीं किया गया" }
                 val created = parent.createFile(selectedMime, name) ?: error("Destination file create नहीं हुई")
                 try {
+                    require(created.isFile && created.name == name) { "Destination file name/type could not be verified" }
                     val sourceDigest = MessageDigest.getInstance("SHA-256")
                     var copiedBytes = 0L
                     contentResolver.openInputStream(source).use { input ->
@@ -174,7 +175,7 @@ class FileAccessActivity : Activity() {
             .setPositiveButton("बनाएं") { _, _ ->
                 val name = input.text.toString().trim()
                 if (name.isBlank() || name.length > 120 || name in setOf(".", "..") ||
-                    name.any { it.isISOControl() } || name.contains("/") || name.contains('\\\\')) {
+                    name.any { it.isISOControl() } || name.contains("/") || name.contains('\\')) {
                     status.text = "मान्य folder नाम दें।"
                     return@setPositiveButton
                 }
