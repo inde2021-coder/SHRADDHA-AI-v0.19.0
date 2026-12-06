@@ -70,3 +70,30 @@ Sign those UTF-8 bytes with SHA256withRSA using a currently pinned key. Submit t
 - Keep a documented offline recovery and emergency revocation procedure. Current on-device pin storage is monotonic and bounded; emergency revocation policy and remote key-status distribution still need an explicitly designed, signed protocol.
 - Android PackageInstaller remains the final OS-controlled install gate. The app never silently installs or disables Android protections.
 - Google Play distribution eligibility for `REQUEST_INSTALL_PACKAGES` must be reviewed separately; sideload-only builds may use a different distribution channel.
+
+## 6. Approval-gated GitHub Actions release bundle
+
+The repository includes `.github/workflows/android-signed-release.yml`. It is manual-only (`workflow_dispatch`) and requires the GitHub Environment `android-production-release`. Before enabling it, configure that Environment with required reviewers and restrict deployment branches to the protected release branch.
+
+Configure these Environment variables:
+- `SHRADDHA_RELEASE_ROOT_KEY_ID`: the offline root key ID embedded in the trusted app.
+- `SHRADDHA_RELEASE_ROOT_PUBLIC_KEY_B64`: DER X.509 root public key, Base64 encoded.
+- `SHRADDHA_RELEASE_MANIFEST_URL`: final absolute HTTPS manifest URL; the APK is published beside it.
+- `SHRADDHA_RELEASE_SIGNING_KEY_ID`: a release signing key ID already provisioned in the app's trusted key set.
+
+Configure these Environment secrets:
+- `SHRADDHA_RELEASE_SIGNING_PRIVATE_KEY_B64`: Base64-encoded PEM private key for the currently pinned release signing key. This is not the offline root private key.
+- `ANDROID_KEYSTORE_BASE64`: Base64-encoded Android APK signing keystore.
+- `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`: APK signing credentials.
+
+The workflow:
+1. Requires a protected Environment approval.
+2. Checks the dispatch version against Gradle's `versionName`.
+3. Builds the signed APK with the public root key and manifest endpoint configured.
+4. Computes the APK SHA-256 and signs the exact five-line manifest payload described above.
+5. Produces `manifest.json`, the APK, and the canonical payload as a short-retention Actions artifact.
+
+**Publishing remains a deliberate human-controlled step:** download the Actions artifact and upload both `manifest.json` and the APK to the exact same HTTPS origin/path layout configured by `SHRADDHA_RELEASE_MANIFEST_URL`. The current downloader rejects redirects and cross-origin artifact URLs. The workflow does not publish to an unknown hosting provider or invent an upload API. Confirm the static host serves the manifest and APK directly with no redirect before distributing the app update.
+
+The first release cannot be enabled until the offline root public key and a matching release signing public key have been provisioned in a trusted app build. Do not place either private key in repository variables or source control. Never use the offline root private key as the routine CI signing key.
+
