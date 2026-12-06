@@ -58,6 +58,22 @@ class FileVoiceCommandParserTest {
     }
 
     @Test
+    fun parsesFolderNavigationCommandsInEnglishAndHindi() {
+        assertEquals(
+            FileVoiceCommandParser.SearchRequest("Reports", action = "OPEN_FOLDER"),
+            FileVoiceCommandParser.parse("open folder Reports")
+        )
+        assertEquals(
+            FileVoiceCommandParser.SearchRequest("Invoices", action = "OPEN_FOLDER"),
+            FileVoiceCommandParser.parse("फ़ोल्डर खोलो Invoices")
+        )
+        assertEquals(
+            FileVoiceCommandParser.SearchRequest("Invoices", action = "OPEN_FOLDER"),
+            FileVoiceCommandParser.parse("फोल्डर खोलो Invoices")
+        )
+    }
+
+    @Test
     fun parsesSearchWithoutFolderHint() {
         assertEquals(
             FileVoiceCommandParser.SearchRequest("invoice.pdf"),
