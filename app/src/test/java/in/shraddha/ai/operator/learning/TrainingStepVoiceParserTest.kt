@@ -66,6 +66,14 @@ class TrainingStepVoiceParserTest {
     }
 
     @Test
+    fun parsesAllFourSwipeDirections() {
+        assertEquals(TrainingStepDraft("SWIPE", targetRole = "label", swipeDirection = "UP"), TrainingStepVoiceParser.parse("swipe up"))
+        assertEquals(TrainingStepDraft("SWIPE", targetRole = "label", swipeDirection = "DOWN"), TrainingStepVoiceParser.parse("नीचे स्वाइप"))
+        assertEquals(TrainingStepDraft("SWIPE", targetRole = "label", swipeDirection = "LEFT"), TrainingStepVoiceParser.parse("swipe left"))
+        assertEquals(TrainingStepDraft("SWIPE", targetRole = "label", swipeDirection = "RIGHT"), TrainingStepVoiceParser.parse("दाएँ स्वाइप"))
+    }
+
+    @Test
     fun parsesFileBackAndScrollSteps() {
         assertEquals(
             TrainingStepDraft("SELECT_FILE", inputKey = "invoice_pdf", targetRole = "upload"),
