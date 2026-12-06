@@ -197,4 +197,21 @@ class ReleaseKeyPinStore(
         private val AAD = "shraddha-release-pins-v1".toByteArray(Charsets.UTF_8)
         private val KEY_ID = Regex("[A-Za-z0-9._-]{1,64}")
     }
+    companion object {
+        /** Returns null when the trusted release root has not been provisioned by the build pipeline. */
+        fun fromBuildConfig(context: Context): ReleaseKeyPinStore? {
+            val keyId = `in`.shraddha.ai.BuildConfig.RELEASE_ROOT_KEY_ID.trim()
+            val encoded = `in`.shraddha.ai.BuildConfig.RELEASE_ROOT_PUBLIC_KEY_B64.trim()
+            if (keyId.isBlank() && encoded.isBlank()) return null
+            require(keyId.isNotBlank() && encoded.isNotBlank()) {
+                "Release root key ID and public key must be provisioned together."
+            }
+            val publicKey = try {
+                Base64.decode(encoded, Base64.DEFAULT)
+            } catch (error: Exception) {
+                throw SecurityException("Embedded release root public key is not valid Base64.", error)
+            }
+            return ReleaseKeyPinStore(context, keyId, publicKey)
+        }
+    }
 }
