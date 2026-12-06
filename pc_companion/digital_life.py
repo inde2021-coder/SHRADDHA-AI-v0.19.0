@@ -156,6 +156,9 @@ class SignedReleaseVerifier:
             raise DigitalLifeError("Release manifest is missing required fields.")
         if payload["product"] != "ShraddhaAI":
             raise DigitalLifeError("Release product identity mismatch.")
+        min_schema = payload["min_schema"]
+        if type(min_schema) is not int or not 1 <= min_schema <= 1_000_000:
+            raise DigitalLifeError("Release manifest minimum schema version is invalid.")
         version = payload["version"]
         digest = payload["artifact_sha256"]
         if not isinstance(version, str) or not version or len(version) > 64:
