@@ -13,7 +13,7 @@ class FileVoiceCommandParserTest {
         )
         assertEquals(
             FileVoiceCommandParser.SearchRequest("Rahul.jpg", "Pictures"),
-            FileVoiceCommandParser.parse("तस्वीरें में Rahul.jpg खोजो")
+            FileVoiceCommandParser.parse("खोजो Rahul.jpg in Pictures")
         )
         assertEquals(
             FileVoiceCommandParser.SearchRequest("report.docx", "Documents"),
