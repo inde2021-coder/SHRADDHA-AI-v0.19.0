@@ -439,6 +439,7 @@ class OperatorActivity : Activity() {
                 } },
                 audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail) }
             )
+            activeUniversalEngine = engine
             val brain = `in`.shraddha.ai.future.MainBrain(
                 executeVerified = { step, confirmed -> engine.execute(step, confirmed) },
                 audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append("council_${event}", outcome, detail) },
@@ -1018,6 +1019,7 @@ Rules:
             } },
             audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail) }
         )
+        activeUniversalEngine = engine
         val brain = `in`.shraddha.ai.future.MainBrain(
             executeVerified = { action, confirmed -> engine.execute(action, confirmed) },
             audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append("manual_$event", outcome, detail) },
@@ -1052,7 +1054,15 @@ Rules:
                     `in`.shraddha.ai.future.LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail)
                 }
             )
+            activeUniversalEngine = engine
             work(engine)
         }.start()
+    }
+
+    override fun onDestroy() {
+        // Durable Main Brain work is not cancelled merely because this screen closes.
+        // Drop only the Activity's transient control reference; recovery remains journal-led.
+        activeUniversalEngine = null
+        super.onDestroy()
     }
 }
