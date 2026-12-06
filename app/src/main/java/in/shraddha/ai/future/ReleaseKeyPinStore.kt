@@ -109,15 +109,17 @@ class ReleaseKeyPinStore(
         } catch (error: Exception) {
             throw SecurityException("Revocation signature encoding is invalid.", error)
         }
-        val verifier = Signature.getInstance("SHA256withRSA")
-        verifier.initVerify(KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(rootKey)))
-        verifier.update(canonical)
-        canonical.fill(0)
-        if (!verifier.verify(signatureBytes)) {
+        try {
+            val verifier = Signature.getInstance("SHA256withRSA")
+            verifier.initVerify(KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(rootKey)))
+            verifier.update(canonical)
+            if (!verifier.verify(signatureBytes)) {
+                throw SecurityException("Emergency revocation signature is invalid.")
+            }
+        } finally {
+            canonical.fill(0)
             signatureBytes.fill(0)
-            throw SecurityException("Emergency revocation signature is invalid.")
         }
-        signatureBytes.fill(0)
         val updated = alreadyRevoked + canonicalIds
         writeRevocations(updated, envelope.sequence)
         return updated
