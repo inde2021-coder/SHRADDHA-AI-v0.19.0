@@ -691,7 +691,7 @@ def remote_action_approval_summary(action: dict) -> str:
         "click_text": lambda: "Visible control label: " + redact_ocr_text(str(action.get("label", action.get("text", ""))))[:120],
         "ocr_click": lambda: "Find and click one exact visible OCR text line: " + redact_ocr_text(str(action.get("label", "")))[:100],
         "ocr_double_click": lambda: "Find and double-click one exact visible OCR text line: " + redact_ocr_text(str(action.get("label", "")))[:100],
-        "ocr_right_click": lambda: "Find and right-click one exact visible OCR text line: " + redact_ocr_text(str(action.get("label", "")))[:100,
+        "ocr_right_click": lambda: "Find and right-click one exact visible OCR text line: " + redact_ocr_text(str(action.get("label", "")))[:100],
         "ocr_drag": lambda: "Drag the unique visible item " + redact_ocr_text(str(action.get("source_label", "")))[:100] + " to " + redact_ocr_text(str(action.get("target_label", "")))[:100],
         "open_app": lambda: "Application: " + str(action.get("name", ""))[:80],
         "file_list": lambda: "List folder: " + str(action.get("path", "."))[:180],
