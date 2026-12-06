@@ -14,7 +14,7 @@ class AndroidPackageInstallCoordinatorInstrumentedTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val missing = File(context.cacheDir, "not-a-real-release.apk")
         val result = AndroidPackageInstallCoordinator.requestUpdate(
-            context, missing, userConfirmed = false
+            context, missing, expectedSha256 = "0".repeat(64), userConfirmed = false
         )
         assertTrue(result is AndroidPackageInstallCoordinator.Result.Rejected)
     }
@@ -25,11 +25,11 @@ class AndroidPackageInstallCoordinatorInstrumentedTest {
         val empty = File(context.cacheDir, "empty-release-${System.nanoTime()}.apk").apply { writeBytes(byteArrayOf()) }
         try {
             assertTrue(
-                AndroidPackageInstallCoordinator.requestUpdate(context, missing, true)
+                AndroidPackageInstallCoordinator.requestUpdate(context, missing, "0".repeat(64), true)
                     is AndroidPackageInstallCoordinator.Result.Rejected
             )
             assertTrue(
-                AndroidPackageInstallCoordinator.requestUpdate(context, empty, true)
+                AndroidPackageInstallCoordinator.requestUpdate(context, empty, "0".repeat(64), true)
                     is AndroidPackageInstallCoordinator.Result.Rejected
             )
         } finally {
