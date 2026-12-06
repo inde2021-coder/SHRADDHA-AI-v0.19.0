@@ -94,7 +94,7 @@ class ReleaseKeyPinStore(
             throw SecurityException("Revocation list references a key that is not pinned.")
         }
         val canonicalIds = envelope.revokedKeyIds.sorted()
-        val canonical = "SHRADDHA-RELEASE-KEY-REVOCATION\\n${envelope.sequence}\\n${canonicalIds.joinToString(",")}"
+        val canonical = "SHRADDHA-RELEASE-KEY-REVOCATION\n${envelope.sequence}\n${canonicalIds.joinToString(",")}"
             .toByteArray(Charsets.UTF_8)
         val signatureBytes = try {
             Base64.decode(envelope.signatureBase64, Base64.DEFAULT)
