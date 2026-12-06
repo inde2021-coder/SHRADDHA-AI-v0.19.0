@@ -180,12 +180,12 @@ object PcCommandInterpreter {
                     "actions" -> "$base/actions"
                     else -> base
                 }
-                JSONObject().put("kind", "browser_workspace").put("url", url)
+                JSONObject().put("kind", "browser_open").put("url", url)
             }
             Regex("^(?:open|visit|go to|खोलो|खोल|जाओ)\\s+(?:website\\s+)?(github|github\\.com|vercel|vercel\\.com)$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val name = Regex("^(?:open|visit|go to|खोलो|खोल|जाओ)\\s+(?:website\\s+)?(github|github\\.com|vercel|vercel\\.com)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1].lowercase()
                 val url = if (name.startsWith("github")) "https://github.com" else "https://vercel.com/dashboard"
-                JSONObject().put("kind", "browser_workspace").put("url", url)
+                JSONObject().put("kind", "browser_open").put("url", url)
             }
             lower in setOf("vercel dashboard खोलो", "vercel projects खोलो", "open vercel dashboard", "open vercel projects", "vercel deployment dashboard खोलो") ->
                 JSONObject().put("kind", "browser_open").put("url", "https://vercel.com/dashboard")
@@ -224,7 +224,7 @@ object PcCommandInterpreter {
             lower in setOf("read page", "read current page", "inspect page", "पेज पढ़ो", "इस पेज को पढ़ो", "पेज की जानकारी निकालो", "वेबसाइट पढ़ो") ->
                 JSONObject().put("kind", "ocr")
             lower in setOf("open website workspace", "open browser workspace", "website workspace खोलो", "browser workspace खोलो", "वेबसाइट वर्कस्पेस खोलो", "ब्राउज़र खोलो") ->
-                JSONObject().put("kind", "browser_workspace").put("url", "https://github.com")
+                JSONObject().put("kind", "browser_open").put("url", "https://github.com")
             lower in akkpsModules -> JSONObject().put("kind", "akkps_module").put("module", akkpsModules.getValue(lower))
             lower in setOf("open akkps", "open terramark", "akkps खोलो", "टेरामार्क खोलो") ->
                 JSONObject().put("kind", "akkps_open")
