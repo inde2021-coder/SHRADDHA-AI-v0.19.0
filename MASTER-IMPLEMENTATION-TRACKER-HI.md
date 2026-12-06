@@ -46,6 +46,11 @@
 - Android app launcher: duplicate app names now display the package identifier only for collisions, in both searchable launcher and voice-command disambiguation. This lets users distinguish work/personal or vendor variants while the selected `ResolveInfo` still launches the exact package/activity; source commit `4dc90c1952aeeef11470975baa3e60599db53bdb`.
 - Tests/build/CI/device checks intentionally not run; test phase remains pending until coding is declared complete by the user.
 
+
+### Universal Operator command-scope hardening (2026-12-06)
+- `UniversalVisibleTaskPlanner` अब `OPEN_APP` के लिए केवल app-name mention को पर्याप्त अनुमति नहीं मानता; command में स्पष्ट positive launch verb/phrase (open/launch/start या Hindi खोल/चालू करो/शुरू करो/ओपन करो/लॉन्च करो) भी जरूरी है। Existing negation gate के साथ 'don't open' / 'मत खोलो' जैसे निषेध भी रोके जाते हैं।
+- नया pure policy: `UniversalOpenAppIntentPolicy.kt`; test source: `UniversalOpenAppIntentPolicyTest.kt` (tests अभी run नहीं किए)। Commits: `bb0094bc7a9a9b7a3d353f25bdd8c0326dc9038a`, `652c61a09c008a8583b4fb5afca77dc912ed962a`, `9564328dd6f07347ba9b187954faa49ba7448650`.
+- यह change केवल user-command scope validation मजबूत करता है; app switching या full multi-app workflow execution को पूर्ण घोषित नहीं करता।
 ## 3. Master feature scope requested by user
 
 ### A. Universal screen operator — Android
