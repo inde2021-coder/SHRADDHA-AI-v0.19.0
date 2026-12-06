@@ -183,7 +183,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         expectedPackage: String? = null
     ): Boolean {
         val wanted = label.trim()
-        if (wanted.isBlank()) return false
+        if (wanted.isBlank() || wanted.length > 120 || wanted.any { it.isISOControl() }) return false
         val root = rootInActiveWindow ?: return false
         if (!expectedPackage.isNullOrBlank() && root.packageName?.toString() != expectedPackage) return false
         val matches = root.findAccessibilityNodeInfosByText(wanted)
@@ -212,9 +212,11 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         return selected.performAction(action)
     }
 
-    private fun isActionableNode(node: AccessibilityNodeInfo, action: Int): Boolean =
-        if (action == AccessibilityNodeInfo.ACTION_LONG_CLICK) node.isLongClickable
+    private fun isActionableNode(node: AccessibilityNodeInfo, action: Int): Boolean {
+        if (!node.isVisibleToUser || !node.isEnabled) return false
+        return if (action == AccessibilityNodeInfo.ACTION_LONG_CLICK) node.isLongClickable
         else node.isClickable
+    }
 
     private fun clickVisibleText(
         label: String,
