@@ -7,6 +7,7 @@ import base64
 import hashlib
 import json
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 import unittest
 import zipfile
 from pathlib import Path
@@ -213,6 +214,34 @@ class VerifiedReleaseActivatorTests(unittest.TestCase):
             rolled_back = activator.rollback(approval_confirmed=True)
             self.assertEqual(rolled_back["active"], "1.0")
             self.assertEqual(activator.status()["active"], "1.0")
+
+    def test_concurrent_activation_cannot_overwrite_immutable_release_slot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "releases"
+            artifact = Path(tmp) / "release.bin"
+            artifact.write_bytes(b"same signed release")
+            digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+            first = VerifiedReleaseActivator(root)
+            second = VerifiedReleaseActivator(root)
+
+            def activate(manager):
+                return manager.activate(
+                    artifact, version="1.0", expected_sha256=digest,
+                    approval_confirmed=True,
+                )
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futures = [pool.submit(activate, manager) for manager in (first, second)]
+                outcomes = []
+                for future in futures:
+                    try:
+                        outcomes.append(future.result())
+                    except DigitalLifeError:
+                        outcomes.append("blocked")
+
+            self.assertEqual(sum(isinstance(item, dict) for item in outcomes), 1)
+            self.assertEqual(outcomes.count("blocked"), 1)
+            self.assertEqual(first.status()["active"], "1.0")
 
     def test_rollback_requires_approval_and_detects_tampered_previous_slot(self):
         with tempfile.TemporaryDirectory() as tmp:
