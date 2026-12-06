@@ -294,3 +294,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - अभी tests/build/CI/device validation नहीं चलाए गए।
 
 - Pause persistence hardening: workflow runner अब pre-action और post-verification दोनों PAUSED checkpoint writes का return value जाँचता है। Save failure पर CANCELLED/paused success message नहीं देता; FAILED event देकर आगे कोई step execute नहीं करता। Commit: 9316dfd8f654604066a06049f124f2fad5cc88d2.
+
+- App Launcher search refinement: NFKC-normalized, punctuation/space-insensitive filtering को pure MobileAppMatchPolicy में निकाला; live search अब इसी policy का उपयोग करती है और no-results empty state दिखाती है। Oversized/control-character queries reject होते हैं। Regression test source जोड़ा। Commits: 64a310bbe892650dd07d47f39e6f93dc5e383efd, 68f8d17c7bb2ed439247b979844ca6c66111f03b, 54072c381cf3b613e8c3143a6f30000edbdc5264.
