@@ -35,7 +35,8 @@ class AndroidSignedReleaseManager(
 
     data class ActivationState(val active: String?, val previous: String?, val history: List<String>)
 
-    private val root = File(context.applicationContext.filesDir, "verified-releases")
+    private val appContext = context.applicationContext
+    private val root = File(appContext.filesDir, "verified-releases")
     private val stateFile = File(root, "activation.json")
     private val maxArtifactBytes = 200L * 1024L * 1024L
 
@@ -151,6 +152,22 @@ class AndroidSignedReleaseManager(
     fun verifiedActiveArtifact(): File {
         val active = readState().active ?: throw IllegalStateException("No active verified release is selected.")
         return verifySlot(active)
+    }
+
+    /**
+     * Hands the verified active APK to Android PackageInstaller only after an explicit
+     * in-app approval. The OS still displays and controls the installation confirmation.
+     */
+    @Synchronized
+    fun requestInstallActive(approvalConfirmed: Boolean): AndroidPackageInstallCoordinator.Result {
+        if (!approvalConfirmed) {
+            return AndroidPackageInstallCoordinator.Result.Rejected("Explicit user approval is required.")
+        }
+        return AndroidPackageInstallCoordinator.requestUpdate(
+            context = appContext,
+            verifiedApk = verifiedActiveArtifact(),
+            userConfirmed = true
+        )
     }
 
     @Synchronized
