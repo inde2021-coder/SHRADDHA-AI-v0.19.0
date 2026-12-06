@@ -163,7 +163,19 @@
 - The source audit `AUDIT-v0.19.2.md` explicitly records that Android OCR fallback, voice workflow authoring, reliable WhatsApp validation, generic app workflows, PC OCR/window-aware targeting and remote file management remain incomplete.
 - Do not close any checkbox based only on a roadmap/menu item or source file existing. Update this file after each verified PR.
 
-## 7. Update template for every completed work item
+## 7. Latest active implementation (2026-12-06)
+
+### PR #393 — Windows + Android device-control continuation
+- Branch: `feat/windows-system-controls`
+- Latest commit: `4a8e8059490f968c5cdb85932fd1d5ffc215ed1d`
+- Status: OPEN; CI is still running; not merged; not device-verified.
+- Windows: allowlisted shutdown/restart with second local confirmation; Wi-Fi/Bluetooth/network/Airplane Mode Settings handoff; approved-root folder create/open actions.
+- Android: voice command aliases for Wi-Fi, Bluetooth, mobile data and Airplane Mode open the OS-owned panels/settings; app explains that standard apps cannot directly toggle protected radios on every Android/OEM version.
+- Tests added: Windows action validation, approval-summary redaction/details, safe folder create/path validation.
+- Pending: CI result, Windows physical-device validation, Android build/device validation, command routing through complete voice pipeline, folder close/rename/move/delete and full text file workflows.
+- Do not mark these features DONE until PR checks pass and target device validation is recorded.
+
+## 8. Update template for every completed work item
 
 - **Date / PR / commit:**
 - **Scope completed:**
