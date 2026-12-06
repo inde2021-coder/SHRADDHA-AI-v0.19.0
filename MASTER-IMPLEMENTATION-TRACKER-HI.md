@@ -646,3 +646,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Work Agent के Task Status dialog में अब हर saved task को चुनकर detail देख सकते हैं और किसी भी active PENDING/RUNNING background task को individually cancel कर सकते हैं; cancel action केवल valid `bg_` scheduler ID पर चलता है और completed/failed tasks के लिए cancel विकल्प नहीं दिखता। Source commit: f4fa7fe35b5342423bd94b6fb3c56368f888580d.
 
 - Task details dialog के status/error/ID text में escaped literal `\\n` की जगह वास्तविक readable line breaks ठीक किए। Source commit: fdca6862005de957797293ac01a67d4eabf80655.
+
+- App Training Lab अब Activity recreation/process recreation के saved-state restore पर reviewed pending steps, remaining Hindi/English voice drafts, current draft index और form selections वापस लाता है। Restore के समय action types, labels, variable-key lengths और scroll/swipe directions validate होते हैं; कोई workflow execute/auto-save नहीं होता। Source commits: 749c44b6a05558c248c70f2d8dfb0e8c9e5c6a1a, 857b38aad77f7ab0dd406cf0c9daf78246d617d9.
