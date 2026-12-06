@@ -81,20 +81,20 @@ object NaturalLanguageWorkflowRouter {
             val otherKeys = typed.map { it.inputTemplate.trim() }.filter { it.isNotBlank() && it != key }
                 .joinToString("|") { Regex.escape(it) }
             val stop = if (otherKeys.isBlank()) {
-                "(?:\\\\s+(?:and|then|फिर)\\\\s+|$)"
+                "(?:\\s+(?:and|then|फिर)\\s+|$)"
             } else {
-                "(?:\\\\s+(?:$otherKeys)\\\\s*(?:=|:|is|to)\\\\s*|\\\\s+(?:and|then|फिर)\\\\s+|$)"
+                "(?:\\s+(?:$otherKeys)\\s*(?:=|:|is|to)\\s*|\\s+(?:and|then|फिर)\\s+|$)"
             }
             val patterns = listOf(
-                Regex("(?i)(?:^|\\\\s)$escaped\\\\s*(?:=|:|is|to)\\\\s*(.+?)$stop"),
-                Regex("(?i)(?:^|\\\\s)$aliasPattern\\\\s+(?:is|as|=|:)\\\\s*(.+?)$stop")
+                Regex("(?i)(?:^|\\s)$escaped\\s*(?:=|:|is|to)\\s*(.+?)$stop"),
+                Regex("(?i)(?:^|\\s)$aliasPattern\\s+(?:is|as|=|:)\\s*(.+?)$stop")
             )
             var value = patterns.firstNotNullOfOrNull { pattern ->
                 pattern.find(command)?.groupValues?.getOrNull(1)?.trim()
             }
             if (value.isNullOrBlank() && typed.count { it.inputTemplate.endsWith("_name", true) } == 1 &&
                 key.endsWith("_name", true)) {
-                value = Regex("(?i)\\b(?:named|name is|नाम)\\s+(.+)$")
+                value = Regex("(?i)\\b(?:named|name is|नाम)\\s+(.+?)$stop")
                     .find(command)?.groupValues?.getOrNull(1)?.trim()
             }
             value = value?.trim()?.removeSurrounding("\"")?.removeSurrounding("'")
