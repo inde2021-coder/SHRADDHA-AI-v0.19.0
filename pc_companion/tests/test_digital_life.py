@@ -223,6 +223,21 @@ class SignedReleaseTests(unittest.TestCase):
                     source, Path(tmp) / "staging", "0" * 64
                 )
 
+    @unittest.skipIf(os.name == "nt", "POSIX symlink behavior is platform-specific")
+    def test_release_staging_rejects_symlink_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "release.apk"
+            source.write_bytes(b"release")
+            real_staging = Path(tmp) / "real-staging"
+            real_staging.mkdir()
+            linked_staging = Path(tmp) / "linked-staging"
+            linked_staging.symlink_to(real_staging, target_is_directory=True)
+            with self.assertRaisesRegex(DigitalLifeError, "cannot be a symbolic link"):
+                SignedReleaseVerifier.stage(
+                    source, linked_staging, hashlib.sha256(source.read_bytes()).hexdigest()
+                )
+            self.assertEqual(list(real_staging.iterdir()), [])
+
 
 class VerifiedReleaseActivatorTests(unittest.TestCase):
     def test_activation_requires_approval_and_verified_digest(self):
