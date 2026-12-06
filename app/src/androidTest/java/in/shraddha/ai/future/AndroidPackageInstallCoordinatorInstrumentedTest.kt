@@ -1,8 +1,11 @@
 package `in`.shraddha.ai.future
 
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,6 +38,27 @@ class AndroidPackageInstallCoordinatorInstrumentedTest {
         } finally {
             empty.delete()
         }
+    }
+
+    @Test fun missingSystemConfirmationIntentPersistsRecoverableStatus() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("package_install_status", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val callback = Intent(AndroidPackageInstallResultReceiver.ACTION_INSTALL_STATUS)
+            .putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
+            .putExtra(PackageInstaller.EXTRA_SESSION_ID, 77)
+        AndroidPackageInstallResultReceiver().onReceive(context, callback)
+        assertEquals("CONFIRMATION_UNAVAILABLE", prefs.getString("status", null))
+        assertTrue(prefs.getString("message", "").orEmpty().isNotBlank())
+        prefs.edit().clear().commit()
+    }
+
+    @Test fun ignoresUnrelatedPackageInstallerBroadcast() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("package_install_status", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        AndroidPackageInstallResultReceiver().onReceive(context, Intent("unrelated.action"))
+        assertEquals(null, prefs.getString("status", null))
     }
 
     @Test fun unknownSourcesSettingsIntentTargetsOnlyThisApp() {
