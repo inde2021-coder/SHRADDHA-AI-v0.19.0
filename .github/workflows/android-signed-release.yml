@@ -89,12 +89,13 @@ jobs:
           SIGNING_PUBLIC_KEY_B64: ${{ vars.SHRADDHA_RELEASE_SIGNING_PUBLIC_KEY_B64 }}
           ROTATION_SIGNATURE_B64: ${{ vars.SHRADDHA_RELEASE_SIGNING_KEY_ROTATION_SIGNATURE_B64 }}
           SIGNING_KEY_ID: ${{ vars.SHRADDHA_RELEASE_SIGNING_KEY_ID }}
+          ROOT_PUBLIC_KEY_B64: ${{ vars.SHRADDHA_RELEASE_ROOT_PUBLIC_KEY_B64 }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/shraddha-release"
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/shraddha-release/release.keystore"
           printf '%s' "$SIGNING_PRIVATE_KEY_B64" | base64 --decode > "$RUNNER_TEMP/shraddha-release/release-signing.pem"
-          printf '%s' "${{ vars.SHRADDHA_RELEASE_ROOT_PUBLIC_KEY_B64 }}" | base64 --decode > "$RUNNER_TEMP/shraddha-release/root-public.der"
+          printf '%s' "$ROOT_PUBLIC_KEY_B64" | base64 --decode > "$RUNNER_TEMP/shraddha-release/root-public.der"
           printf '%s' "$SIGNING_PUBLIC_KEY_B64" | base64 --decode > "$RUNNER_TEMP/shraddha-release/release-public.der"
           printf '%s' "$ROTATION_SIGNATURE_B64" | base64 --decode > "$RUNNER_TEMP/shraddha-release/release-rotation-signature.bin"
           openssl pkey -in "$RUNNER_TEMP/shraddha-release/release-signing.pem" -check -noout
