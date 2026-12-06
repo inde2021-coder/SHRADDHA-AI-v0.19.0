@@ -49,30 +49,43 @@ class ReleaseKeyPinStore(
         require(rootKey.isNotEmpty() && rootKey.size <= MAX_KEY_BYTES) { "Invalid embedded root public key." }
         KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(rootKey))
         val existing = readPins()
-        if (existing.isEmpty()) {
-            writePins(mapOf(embeddedRootKeyId to rootKey))
-        } else {
-            val storedRoot = existing[embeddedRootKeyId]
-                ?: throw SecurityException("Embedded root key is absent from the persisted trust store.")
-            if (!MessageDigestCompat.constantTimeEquals(storedRoot, rootKey)) {
-                throw SecurityException("Persisted root key does not match the trusted application root.")
+        try {
+            if (existing.isEmpty()) {
+                writePins(mapOf(embeddedRootKeyId to rootKey))
+            } else {
+                val storedRoot = existing[embeddedRootKeyId]
+                    ?: throw SecurityException("Embedded root key is absent from the persisted trust store.")
+                if (!MessageDigestCompat.constantTimeEquals(storedRoot, rootKey)) {
+                    throw SecurityException("Persisted root key does not match the trusted application root.")
+                }
             }
+        } finally {
+            existing.values.forEach { it.fill(0) }
         }
     }
 
     @Synchronized
     fun trustedKeys(): Map<String, ByteArray> {
         val revoked = readRevocations().first
-        return readPins().filterKeys { it !in revoked }
-            .mapValues { (_, bytes) -> bytes.copyOf() }
+        val pins = readPins()
+        return try {
+            pins.filterKeys { it !in revoked }.mapValues { (_, bytes) -> bytes.copyOf() }
+        } finally {
+            pins.values.forEach { it.fill(0) }
+        }
     }
 
     /** Manifest signing excludes the offline root; it is reserved for trust administration. */
     @Synchronized
     fun releaseSigningKeys(): Map<String, ByteArray> {
         val revoked = readRevocations().first
-        return readPins().filterKeys { it != embeddedRootKeyId && it !in revoked }
-            .mapValues { (_, bytes) -> bytes.copyOf() }
+        val pins = readPins()
+        return try {
+            pins.filterKeys { it != embeddedRootKeyId && it !in revoked }
+                .mapValues { (_, bytes) -> bytes.copyOf() }
+        } finally {
+            pins.values.forEach { it.fill(0) }
+        }
     }
 
     /**
