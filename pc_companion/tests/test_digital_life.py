@@ -116,7 +116,7 @@ class EncryptedMemoryArchiveTests(unittest.TestCase):
             root = Path(tmp) / "memory"
             root.mkdir()
             (root / "profile.json").write_text('{"language":"hi"}', encoding="utf-8")
-            (root / "session.env").write_text("SECRET=never-backup", encoding="utf-8")
+            (root / ".env").write_text("SECRET=never-backup", encoding="utf-8")
             archive = Path(tmp) / "memory.shraddha"
             result = EncryptedMemoryArchive.create([root], archive, "correct horse battery")
             self.assertTrue(result["encrypted"])
