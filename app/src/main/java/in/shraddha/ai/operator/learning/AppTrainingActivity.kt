@@ -176,6 +176,7 @@ class AppTrainingActivity : Activity() {
     }
 
     private fun saveWorkflow() {
+        if (voiceDraftIndex < voiceDrafts.size) return report("अभी " + (voiceDrafts.size - voiceDraftIndex) + " voice draft(s) बाकी हैं। उन्हें एक-एक करके verify करके जोड़ें या पहले बाकी Voice Drafts हटाएँ दबाएँ।")
         val snapshot = ShraddhaAccessibilityService.captureVisibleScreen() ?: return report("पहले प्रशिक्षित ऐप खोलें।")
         if (currentPackage.isNotBlank() && currentPackage != snapshot.packageName && pending.isNotEmpty()) {
             return report("प्रशिक्षण के दौरान ऐप बदल गया है। Workflow को पुराने ऐप में सहेजने के लिए उसी ऐप पर वापस जाएँ।")
