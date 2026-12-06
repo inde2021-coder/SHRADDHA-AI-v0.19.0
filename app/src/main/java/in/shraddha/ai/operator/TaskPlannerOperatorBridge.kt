@@ -76,8 +76,9 @@ class TaskPlannerOperatorBridge(
         // sequence even when the planner would otherwise alphabetically reorder equal-priority
         // independent steps; retain every explicit dependency as well.
         val session = hub.createPlan(workflowId, title, normalized.mapIndexed { index, action ->
-            val orderedDependencies = action.dependsOn + normalized.getOrNull(index - 1)?.id.orEmpty()
-                .takeIf { it.isNotBlank() }.orEmpty()
+            val orderedDependencies = action.dependsOn + listOfNotNull(
+                normalized.getOrNull(index - 1)?.id
+            )
             ShraddhaIntegrationHub.Action(action.id, action.title, orderedDependencies, action.priority,
                 action.estimatedMinutes, action.risk, action.requiresApproval)
         })
