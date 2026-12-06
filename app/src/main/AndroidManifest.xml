@@ -80,6 +80,7 @@
         <activity android:name=".operator.learning.AppTrainingActivity" android:exported="false" />
         <activity android:name=".learning.CurriculumLearningActivity" android:exported="false" />
         <activity android:name=".operator.files.FileAccessActivity" android:exported="false" />
+        <activity android:name=".brain.PortableMemoryBackupActivity" android:exported="false" />
         <activity android:name=".phone.PhoneAgentActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.DIAL" />
