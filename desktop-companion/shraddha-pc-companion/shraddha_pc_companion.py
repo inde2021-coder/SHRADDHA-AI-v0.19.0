@@ -269,7 +269,7 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
         allowed_chords = {
             "enter", "escape", "tab", "up", "down", "left", "right", "home", "end",
             "pageup", "pagedown", "ctrl+a", "ctrl+c", "ctrl+f", "ctrl+z", "ctrl+y",
-            "alt+tab", "alt+left", "alt+right", "win+d", "ctrl+v"
+            "alt+tab", "alt+left", "alt+right", "alt+f4", "win+d", "ctrl+v"
         }
         if not isinstance(chord, str) or chord not in allowed_chords:
             return False
@@ -448,6 +448,9 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
         pyautogui.scroll(int(action.get("amount", -3)))
         return "scroll_executed"
     if kind == "key_press":
+        if action["chord"] == "alt+f4":
+            if not await asyncio.to_thread(confirm, "Close the active window? Save any unsaved work first."):
+                return "window_close_rejected_by_pc_user"
         keys = action["chord"].split("+")
         if len(keys) == 1:
             pyautogui.press(keys[0])
@@ -807,7 +810,9 @@ def remote_action_approval_summary(action: dict) -> str:
         "scroll": lambda: f"Scroll amount: {action.get('amount', -3)}",
         "home": lambda: "Show the Windows desktop.",
         "back": lambda: "Send the Back shortcut to the active window.",
-        "key_press": lambda: "Keyboard shortcut: " + str(action.get("chord", ""))[:40],
+        "key_press": lambda: ("Close the active window; save unsaved work first (local confirmation required)."
+            if action.get("chord") == "alt+f4" else
+            "Keyboard shortcut: " + str(action.get("chord", ""))[:40]),
         "type": lambda: "Text to type: " + (redact_ocr_text(str(action.get("text", "")))[:180] or "[empty or sensitive text]"),
         "click_text": lambda: "Visible control label: " + redact_ocr_text(str(action.get("label", action.get("text", ""))))[:120],
         "open_app": lambda: "Application: " + str(action.get("name", ""))[:80],
