@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
+import android.content.pm.PackageManager
 
 /** Persists a bounded, non-sensitive summary and notifies the user when Android needs confirmation. */
 class AndroidPackageInstallResultReceiver : BroadcastReceiver() {
@@ -40,13 +41,29 @@ class AndroidPackageInstallResultReceiver : BroadcastReceiver() {
                 intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
             } else {
                 intent.getParcelableExtra(Intent.EXTRA_INTENT) as? Intent
-            } ?: return
+            } ?: run {
+                updateStatus(context, "CONFIRMATION_UNAVAILABLE",
+                    "Android requested confirmation but did not provide its confirmation screen.")
+                return
+            }
             showConfirmationNotification(context, sessionId, confirmation)
         }
     }
 
     private fun showConfirmationNotification(context: Context, sessionId: Int, confirmation: Intent) {
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: run {
+            updateStatus(context, "NOTIFICATION_UNAVAILABLE",
+                "Android needs your approval. Open Shraddha AI and check update status.")
+            return
+        }
+        if (!manager.areNotificationsEnabled() ||
+            (Build.VERSION.SDK_INT >= 33 &&
+                context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+        ) {
+            updateStatus(context, "NOTIFICATION_PERMISSION_REQUIRED",
+                "Android needs your approval. Enable Shraddha AI notifications, then reopen update status.")
+            return
+        }
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "App update confirmation", NotificationManager.IMPORTANCE_HIGH)
@@ -70,7 +87,18 @@ class AndroidPackageInstallResultReceiver : BroadcastReceiver() {
             .setAutoCancel(true)
             .setContentIntent(pending)
             .build()
-        runCatching { manager.notify(sessionId.coerceAtLeast(1), notification) }
+        val posted = runCatching { manager.notify(sessionId.coerceAtLeast(1), notification) }.isSuccess
+        if (!posted) {
+            updateStatus(context, "NOTIFICATION_UNAVAILABLE",
+                "Android needs your approval. Open Shraddha AI and check update status.")
+        }
+    }
+
+    private fun updateStatus(context: Context, status: String, message: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("status", status)
+            .putString("message", message.take(240))
+            .apply()
     }
 
     companion object {
