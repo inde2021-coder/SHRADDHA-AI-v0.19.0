@@ -71,6 +71,8 @@ class WindowsBrowserOpenPolicyTests(unittest.TestCase):
         self.assertTrue(validate_action({**action, "control": "dropdown", "choice": "Weekly"}, allow_typing=True))
         self.assertTrue(validate_action({**action, "control": "radio", "choice": "select"}, allow_typing=True))
         self.assertFalse(validate_action({**action, "control": "script"}, allow_typing=True))
+        self.assertFalse(validate_action({**action, "label": "Email\nupdates"}, allow_typing=True))
+        self.assertFalse(validate_action({**action, "choice": "Weekly\u200b"}, allow_typing=True))
 
     def test_browser_choice_resolver_requires_unique_visible_safe_control(self):
         candidates = [
