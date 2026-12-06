@@ -597,9 +597,12 @@ class EncryptedMemoryArchive:
         if len(plaintext) > _MAX_ARCHIVE_BYTES:
             raise DigitalLifeError("Compressed memory archive exceeds size limit.")
         encrypted = _ARCHIVE_MAGIC + salt + nonce + AESGCM(key).encrypt(nonce, plaintext, _ARCHIVE_MAGIC)
-        temporary = output.with_name(output.name + ".tmp")
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=output.name + ".", suffix=".tmp", dir=output.parent
+        )
+        temporary = Path(temporary_name)
         try:
-            with temporary.open("xb") as stream:
+            with os.fdopen(descriptor, "wb") as stream:
                 try:
                     os.chmod(temporary, 0o600)
                 except OSError:
