@@ -65,7 +65,7 @@ class FileAccessActivity : Activity() {
         // The user still chooses the exact match before any file action can run.
         intent.getStringExtra("voice_file_query")?.trim()?.takeIf {
             it.isNotBlank() && it.length <= 180 && !it.contains('/') &&
-                !it.contains('\\\\') && it.none(Char::isISOControl)
+                !it.contains(92.toChar()) && it.none(Char::isISOControl)
         }?.let { query ->
             filename.setText(query)
             filename.post { if (!isFinishing && !isDestroyed) search() }
