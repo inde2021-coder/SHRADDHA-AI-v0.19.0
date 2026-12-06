@@ -30,6 +30,27 @@ class OperatorActivity : Activity() {
     private lateinit var commandInput: EditText
     @Volatile private var activeUniversalEngine: OperatorEngine? = null
     @Volatile private var activeLearnedRunner: AdaptiveWorkflowRunner? = null
+    private val learnedRunnerLock = Any()
+    @Volatile private var activityDestroyed = false
+
+    /** A worker may create its runner after Activity teardown; never attach it then. */
+    private fun attachLearnedRunner(runner: AdaptiveWorkflowRunner) {
+        synchronized(learnedRunnerLock) {
+            if (activityDestroyed) runner.stop() else activeLearnedRunner = runner
+        }
+    }
+
+    private fun clearLearnedRunner(runner: AdaptiveWorkflowRunner) {
+        synchronized(learnedRunnerLock) {
+            if (activeLearnedRunner === runner) activeLearnedRunner = null
+        }
+    }
+
+    private fun stopActiveLearnedRunner() {
+        synchronized(learnedRunnerLock) {
+            activeLearnedRunner?.stop()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -154,7 +175,7 @@ class OperatorActivity : Activity() {
                 engine.cancel()
                 activeUniversalEngine = null
             }
-            activeLearnedRunner?.stop()
+            stopActiveLearnedRunner()
         }, LinearLayout.LayoutParams(-1, dp(46)))
         page.addView(commandCard)
 
@@ -974,10 +995,8 @@ Rules:
                             `in`.shraddha.ai.future.MainBrain.runLearnedWorkflow(
                                 this@OperatorActivity, profile, name, values,
                                 confirmed = true, resume = true,
-                                onRunnerCreated = { runner -> activeLearnedRunner = runner },
-                                onRunnerFinished = { runner ->
-                                    if (activeLearnedRunner === runner) activeLearnedRunner = null
-                                },
+                                onRunnerCreated = { runner -> attachLearnedRunner(runner) },
+                                onRunnerFinished = { runner -> clearLearnedRunner(runner) },
                                 onEvent = emit
                             )
                         }.start()
@@ -989,9 +1008,7 @@ Rules:
                 this, profile, name, values,
                 confirmed = false, resume = resume,
                 onRunnerCreated = { runner -> activeLearnedRunner = runner },
-                onRunnerFinished = { runner ->
-                    if (activeLearnedRunner === runner) activeLearnedRunner = null
-                },
+                onRunnerFinished = { runner -> clearLearnedRunner(runner) },
                 onEvent = emit
             )
         }.start()
@@ -1074,8 +1091,11 @@ Rules:
     override fun onDestroy() {
         // Durable Main Brain work is not cancelled merely because this screen closes.
         // Drop only the Activity's transient control reference; recovery remains journal-led.
-        activeLearnedRunner?.stop()
-        activeLearnedRunner = null
+        synchronized(learnedRunnerLock) {
+            activityDestroyed = true
+            activeLearnedRunner?.stop()
+            activeLearnedRunner = null
+        }
         activeUniversalEngine = null
         super.onDestroy()
     }
