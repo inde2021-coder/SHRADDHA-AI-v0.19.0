@@ -624,3 +624,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Main Brain के terminal/failed/no-ready callbacks अब केवल उसी exact brain instance को clear करते हैं जो active है। पुराने workflow का देर से आया callback नया Operator engine/brain reference नहीं मिटा सकता। Source commit: b1c1bd62e2f1afe41ebec4ee3fa13b4b4cc76046.
 
 - MainBrain के दोनों learned-workflow entry paths में runner-attach callback अब `try/finally` के भीतर है; Activity teardown या callback exception होने पर भी `onRunnerFinished` cleanup चलेगा। Source commit: c70c61a3e566087238d2745e53f598f35b7012dc.
+
+- OperatorActivity अब पहले से attached learned runner रहते दूसरे runner को attach नहीं करता; दूसरे runner को pre-start stop मिलता है। इससे अलग-अलग MainBrain caller instances भी एक ही foreground app UI पर parallel learned workflows नहीं चला सकते। Source commit: 148e83b7ebb948b60d7cb258d851f3b5bffd0182.
