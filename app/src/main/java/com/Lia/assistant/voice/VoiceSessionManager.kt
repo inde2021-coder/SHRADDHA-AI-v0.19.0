@@ -34,7 +34,9 @@ object VoiceSessionManager {
     private val clientLock = Any()
     private val toolJobsLock = Any()
     private val toolJobs = mutableSetOf<Job>()
+    // Stable user-started session identity; socket reconnects use a separate generation.
     private val sessionEpoch = AtomicLong(0)
+    private val connectionEpoch = AtomicLong(0)
     private val audioEpoch = AtomicLong(0)
 
     private val _state = MutableStateFlow(NovaOrbState.IDLE)
@@ -131,6 +133,7 @@ object VoiceSessionManager {
         _state.value = NovaOrbState.CONNECTING
         val currentAudioEpoch = audioEpoch.incrementAndGet()
         val startEpoch = sessionEpoch.incrementAndGet()
+        connectionEpoch.incrementAndGet()
 
         ConversationMemory.initialize(appContext ?: context.applicationContext)
         VoiceLatencyTracker.reset()
@@ -298,13 +301,13 @@ object VoiceSessionManager {
 
     private suspend fun connectSession(isResuming: Boolean, expectedEpoch: Long? = null) {
         val currentContext = appContext ?: return
-        val currentEpoch = expectedEpoch ?: sessionEpoch.incrementAndGet()
-        if (!_isActive.value || sessionEpoch.get() != currentEpoch) return
-        // Reconnects advance the socket epoch. Keep the visible notification's Stop action
-        // bound to the new epoch so it cannot become stale after a network retry.
-        if (expectedEpoch == null) {
-            VoiceForegroundService.refresh(currentContext, currentEpoch)
-        }
+        val currentSessionId = expectedEpoch ?: sessionEpoch.get()
+        if (!_isActive.value || sessionEpoch.get() != currentSessionId) return
+        val currentEpoch = connectionEpoch.incrementAndGet()
+        fun isCurrentConnection(): Boolean =
+            _isActive.value &&
+                sessionEpoch.get() == currentSessionId &&
+                connectionEpoch.get() == currentEpoch
         if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(currentContext)) {
             _lastError.value = "Online AI consent is off. The cloud voice session was stopped."
             _state.value = NovaOrbState.ERROR
@@ -325,7 +328,7 @@ object VoiceSessionManager {
         val ephemeralToken = try {
             `in`.shraddha.ai.future.MainBrainProviderGateway.fetchLiveVoiceToken(currentContext)
         } catch (error: Exception) {
-            if (!_isActive.value || sessionEpoch.get() != currentEpoch) return
+            if (!_isActive.value || !isCurrentConnection()) return
             val message = error.localizedMessage ?: "Secure Gemini Live connection unavailable"
             _lastError.value = message
             audioIO?.stopRecording()
@@ -342,7 +345,7 @@ object VoiceSessionManager {
                 // the user corrects Settings.
                 _state.value = NovaOrbState.ERROR
                 _statusText.value = "Voice setup failed • check Secure Backend settings"
-                VoiceForegroundService.stop(currentContext, currentEpoch)
+                VoiceForegroundService.stop(currentContext, currentSessionId)
             } else {
                 _state.value = NovaOrbState.CONNECTING
                 _statusText.value = "Voice connection unavailable; retrying automatically"
@@ -361,7 +364,7 @@ object VoiceSessionManager {
         }
         // The user may stop while the ephemeral token request is in flight. Never
         // create a WebSocket client or restart the microphone for a stale session.
-        if (!_isActive.value || sessionEpoch.get() != currentEpoch) return
+        if (!_isActive.value || !isCurrentConnection()) return
 
         val personality = PersonalityRepository.getPersonality(currentContext)
         val language = PersonalityRepository.getLanguage(currentContext)
@@ -398,17 +401,17 @@ object VoiceSessionManager {
 
         val liveListener = object : GeminiLiveClient.Listener {
             override fun onSetupComplete() {
-                if (sessionEpoch.get() != currentEpoch) return
+                if (!isCurrentConnection()) return
                 _state.value = NovaOrbState.LISTENING
                 _statusText.value = "Listening..."
                 VoiceLatencyTracker.resetReconnect()
                 synchronized(clientLock) {
-                    if (_isActive.value && sessionEpoch.get() == currentEpoch) audioIO?.startRecording()
+                    if (_isActive.value && isCurrentConnection()) audioIO?.startRecording()
                 }
             }
 
             override fun onAudioChunk(bytes: ByteArray) {
-                if (sessionEpoch.get() != currentEpoch) return
+                if (!isCurrentConnection()) return
                 VoiceLatencyTracker.markFirstAudioChunk()
 
                 if (!isTurnActive) {
@@ -435,7 +438,7 @@ object VoiceSessionManager {
                 silenceWatchdogJob?.cancel()
                 silenceWatchdogJob = scope.launch {
                     delay(300)
-                    if (sessionEpoch.get() == currentEpoch && isTurnActive) {
+                    if (isCurrentConnection() && isTurnActive) {
                         isTurnActive = false
                         EchoGuard.notifyPlaybackStopped()
                         _state.value = NovaOrbState.LISTENING
@@ -446,7 +449,7 @@ object VoiceSessionManager {
             }
 
             override fun onInputTranscript(text: String) {
-                if (sessionEpoch.get() != currentEpoch) return
+                if (!isCurrentConnection()) return
                 VoiceLatencyTracker.markUserTurnStart()
                 latestUserTranscript = text.take(3000)
                 ConversationMemory.recordTurn(MemoryRole.USER, text)
@@ -463,14 +466,14 @@ object VoiceSessionManager {
             }
 
             override fun onOutputTranscript(text: String) {
-                if (sessionEpoch.get() != currentEpoch) return
+                if (!isCurrentConnection()) return
                 synchronized(pendingTextLock) {
                     if (pendingAssistantText.length < 6000) pendingAssistantText.append(text).append(' ')
                 }
             }
 
             override fun onToolCall(id: String, name: String, args: JSONObject) {
-                if (sessionEpoch.get() != currentEpoch) return
+                if (!isCurrentConnection()) return
                 _state.value = NovaOrbState.THINKING
                 _statusText.value = "Working on it..."
 
@@ -556,7 +559,7 @@ object VoiceSessionManager {
                     } catch (error: Exception) {
                         JSONObject().put("status", "error").put("message", error.localizedMessage ?: "Tool execution failed")
                     }
-                    if (sessionEpoch.get() == currentEpoch && _isActive.value) {
+                    if (isCurrentConnection() && _isActive.value) {
                         client?.sendToolResponse(id, name, result)
                         _state.value = NovaOrbState.LISTENING
                         _statusText.value = "Listening..."
@@ -564,7 +567,7 @@ object VoiceSessionManager {
                 }
                 var queueFull = false
                 synchronized(toolJobsLock) {
-                    if (_isActive.value && sessionEpoch.get() == currentEpoch) {
+                    if (_isActive.value && isCurrentConnection()) {
                         if (toolJobs.size >= MAX_CONCURRENT_TOOL_JOBS) {
                             queueFull = true
                             toolJob.cancel()
@@ -577,7 +580,7 @@ object VoiceSessionManager {
                         toolJob.cancel()
                     }
                 }
-                if (queueFull && sessionEpoch.get() == currentEpoch && _isActive.value) {
+                if (queueFull && isCurrentConnection() && _isActive.value) {
                     client?.sendToolResponse(
                         id,
                         name,
@@ -592,7 +595,7 @@ object VoiceSessionManager {
             }
 
             override fun onTurnComplete() {
-                if (sessionEpoch.get() != currentEpoch) return
+                if (!isCurrentConnection()) return
                 silenceWatchdogJob?.cancel()
                 val response = synchronized(pendingTextLock) {
                     pendingAssistantText.toString().trim().also { pendingAssistantText.clear() }
@@ -606,7 +609,7 @@ object VoiceSessionManager {
                         }
                     }
                     VoiceLatencyTracker.markTurnComplete()
-                    speakWithShraddha(currentContext, currentEpoch, assistantName, response)
+                    speakWithShraddha(currentContext, currentSessionId, assistantName, response)
                 } else {
                     if (isTurnActive) {
                         isTurnActive = false
@@ -621,7 +624,7 @@ object VoiceSessionManager {
             }
 
             override fun onInterrupted() {
-                if (sessionEpoch.get() != currentEpoch) return
+                if (!isCurrentConnection()) return
                 silenceWatchdogJob?.cancel()
                 if (isTurnActive) {
                     isTurnActive = false
@@ -637,7 +640,7 @@ object VoiceSessionManager {
             }
 
             override fun onError(message: String) {
-                if (sessionEpoch.get() != currentEpoch) return
+                if (!isCurrentConnection()) return
                 _lastError.value = message
                 if (_isActive.value) {
                     audioIO?.stopRecording()
@@ -646,7 +649,7 @@ object VoiceSessionManager {
             }
 
             override fun onClosed() {
-                if (sessionEpoch.get() != currentEpoch) return
+                if (!isCurrentConnection()) return
                 if (_isActive.value) {
                     audioIO?.stopRecording()
                     scheduleReconnect()
@@ -657,7 +660,7 @@ object VoiceSessionManager {
         val nextClient = GeminiLiveClient(liveListener, assistantName)
         var consentRevokedBeforeConnect = false
         val connectionAborted = synchronized(clientLock) {
-            if (!_isActive.value || sessionEpoch.get() != currentEpoch ||
+            if (!_isActive.value || !isCurrentConnection() ||
                 !`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(currentContext)) {
                 nextClient.disconnect()
                 consentRevokedBeforeConnect =
@@ -817,6 +820,7 @@ object VoiceSessionManager {
         _isActive.value = false
         latestUserTranscript = null
         sessionEpoch.incrementAndGet()
+        connectionEpoch.incrementAndGet()
         audioEpoch.incrementAndGet()
         cancelToolJobs()
         reconnectJob?.cancel()
