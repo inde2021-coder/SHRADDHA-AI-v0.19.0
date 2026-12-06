@@ -1404,6 +1404,14 @@ class WindowsPointerGesturePolicyTests(unittest.TestCase):
                 self.assertFalse(validate_action({"kind": kind, "x": 0.5, "y": 1.1}))
                 self.assertFalse(validate_action({"kind": kind, "x": "0.5", "y": 0.5}))
 
+    def test_pointer_approval_summary_discloses_exact_gesture_and_position(self):
+        double = remote_action_approval_summary({"kind": "double_click", "x": 0.25, "y": 0.75})
+        right = remote_action_approval_summary({"kind": "right_click", "x": 0.5, "y": 0.5})
+        self.assertIn("Double-click position", double)
+        self.assertIn("0.25", double)
+        self.assertIn("Right-click position", right)
+        self.assertIn("0.50", right)
+
     def test_pointer_gestures_fail_closed_off_windows(self):
         for kind in ("double_click", "right_click"):
             with patch("shraddha_pc_companion.platform.system", return_value="Linux"):
