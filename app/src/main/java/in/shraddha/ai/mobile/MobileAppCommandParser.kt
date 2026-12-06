@@ -15,7 +15,7 @@ internal object MobileAppCommandParser {
         if (value in showCommands) return Action.SHOW_LAUNCHER
         val prefixes = listOf("open app " to 9, "launch app " to 11, "open " to 5, "launch " to 7, "खोलो " to 5, "ऐप खोलो " to 8, "एप खोलो " to 8)
         val prefix = prefixes.firstOrNull { value.startsWith(it.first) } ?: return null
-        val name = raw.trim().drop(prefix.second).trim()
+        val name = raw.trim().drop(prefix.first.length).trim()
         if (name.length !in 1..60 || name.any { it.isISOControl() }) return null
         if (name.lowercase(java.util.Locale.ROOT) in setOf("app", "apps", "settings", "notes", "files", "file manager", "browser")) return null
         return Action.LAUNCH_APP(name)
