@@ -273,6 +273,18 @@ class MobileCommandCenterActivity : AppCompatActivity() {
             lower in listOf("connectivity controls", "कनेक्टिविटी कंट्रोल खोलो") -> showConnectivityControls()
             lower in listOf("clipboard tools", "clipboard text tools", "क्लिपबोर्ड टूल खोलो") -> openClipboardTools()
             lower in listOf("app launcher", "फोन के ऐप दिखाओ", "apps list") -> showAppLauncher()
+            lower in listOf("wifi on", "turn wifi on", "wifi off", "turn wifi off",
+                "वाईफाई चालू करो", "वाईफाई बंद करो", "वाई-फाई चालू करो", "वाई-फाई बंद करो") ->
+                openConnectivitySetting("wifi", lower.contains("on") || lower.contains("चालू"))
+            lower in listOf("bluetooth on", "turn bluetooth on", "bluetooth off", "turn bluetooth off",
+                "ब्लूटूथ चालू करो", "ब्लूटूथ बंद करो") ->
+                openConnectivitySetting("bluetooth", lower.contains("on") || lower.contains("चालू"))
+            lower in listOf("mobile data on", "turn mobile data on", "mobile data off", "turn mobile data off",
+                "मोबाइल डेटा चालू करो", "मोबाइल डेटा बंद करो", "डेटा चालू करो", "डेटा बंद करो") ->
+                openConnectivitySetting("mobile_data", lower.contains("on") || lower.contains("चालू"))
+            lower in listOf("airplane mode on", "turn airplane mode on", "airplane mode off", "turn airplane mode off",
+                "एयरप्लेन मोड चालू करो", "एयरप्लेन मोड बंद करो", "फ्लाइट मोड चालू करो", "फ्लाइट मोड बंद करो") ->
+                openConnectivitySetting("airplane", lower.contains("on") || lower.contains("चालू"))
             lower in listOf("wifi settings", "वाईफाई सेटिंग खोलो") -> openMobileSetting("wifi")
             lower in listOf("bluetooth settings", "ब्लूटूथ सेटिंग खोलो") -> openMobileSetting("bluetooth")
             lower in listOf("internet settings", "इंटरनेट सेटिंग खोलो") -> openMobileSetting("internet")
@@ -347,6 +359,26 @@ class MobileCommandCenterActivity : AppCompatActivity() {
             val data = MobileHardwareController.status(this)
             status.text = data.entries.joinToString("\n") { "${it.key}: ${it.value}" }
         }.onFailure { status.text = "Mobile hardware status unavailable: ${it.message}" }
+    }
+
+    private fun openConnectivitySetting(name: String, enabled: Boolean) {
+        val label = when (name) {
+            "wifi" -> "Wi-Fi"
+            "bluetooth" -> "Bluetooth"
+            "mobile_data" -> "Mobile data"
+            else -> "Airplane Mode"
+        }
+        runCatching {
+            startActivity(MobileHardwareController.settingsIntent(name))
+            status.text = if (name == "wifi" || name == "bluetooth" || name == "mobile_data") {
+                "$label को ${if (enabled) "चालू" else "बंद"} करने के लिए Android का system panel खोला है। Android version/OEM policy के कारण सामान्य app सीधे toggle नहीं कर सकती; panel में switch दबाएँ।"
+            } else {
+                "Airplane Mode ${if (enabled) "चालू" else "बंद"} करने के लिए Android system settings खोली हैं। अंतिम switch आप चुनें।"
+            }
+        }.onFailure {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+            status.text = "Connectivity settings उपलब्ध नहीं; main Android Settings खोली गई।"
+        }
     }
 
     private fun openMobileSetting(name: String) {
