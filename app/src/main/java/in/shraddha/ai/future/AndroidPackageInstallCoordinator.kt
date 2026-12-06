@@ -55,7 +55,7 @@ object AndroidPackageInstallCoordinator {
 
             val installer = app.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-                setAppPackageName(app.packageName)
+                if (Build.VERSION.SDK_INT >= 29) setAppPackageName(app.packageName)
                 setSize(verifiedApk.length())
             }
             val sessionId = installer.createSession(params)
