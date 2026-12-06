@@ -780,3 +780,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - PortableMemoryArchive.encrypt में ciphertext nullable cleanup reference अलग रखते हुए encryption output के लिए non-null local `encryptedBytes` इस्तेमाल किया; इससे Kotlin nullable smart-cast ambiguity हटती है और finally में वही buffer wipe होता है। Commit: `dbf2add3e4d6166afaf4d1d1a363bf532c24ca27`. Build/test नहीं चलाए।
 
 - Android signed update UI में previous verified release चुनने का explicit approval dialog जोड़ा। यह केवल verified previous slot को active बनाता है; वास्तविक APK downgrade/update के लिए अलग `INSTALL VERIFIED UPDATE` और Android PackageInstaller confirmation अनिवार्य रखी। Commit: `a368d1080543ef16611f30bde652406cc6565975`. Tests/build नहीं चलाए।
+
+- Android PackageInstaller APK handoff में streaming SHA-256 output bytes अब hex digest बनने के बाद finally में wipe होते हैं; certificate fingerprint helper भी digest buffer साफ़ करता है और locale-dependent formatter allocation हटाता है। Commit: `a6b3a329316cb2c336b7722c03e3d3f1966a17c0`. Tests/build नहीं चलाए।
