@@ -28,7 +28,7 @@ py -m pip install -r requirements.txt
 | Clipboard transfer | `py -m pip install -r requirements-clipboard.txt` |
 | Offline voice commands | `py -m pip install -r requirements-voice.txt` |
 | QR pairing camera | `py -m pip install -r requirements-qr.txt` |
-| Local GGUF model inference (बड़ा optional runtime) | `py -m pip install -r requirements-offline.txt` |
+| Local GGUF model inference (बड़ा optional runtime) | `py -m pip install -r requirements-offline.txt` |\n| General visible HTTPS browser workspace | `py -m pip install -r requirements-browser.txt` और `py -m playwright install chromium` |
 
 सभी PC features चाहिए हों तभी `requirements-all.txt` install करें। GGUF model weights इसमें शामिल नहीं हैं; वे PC पर अलग से चुने जाते हैं। Missing optional package होने पर संबंधित feature unavailable रहेगा; core pairing को crash नहीं करना चाहिए।
 
@@ -52,6 +52,18 @@ py shraddha_pc_companion.py --scan-pairing-qr --device-name "Office PC"
 ```powershell
 py shraddha_pc_companion.py
 ```
+
+General browser workspace खोलने के लिए (relay pairing की जरूरत नहीं):
+
+```powershell
+py -m pip install -r requirements-browser.txt
+py -m playwright install chromium
+py shraddha_pc_companion.py --browser-workspace
+# Optional initial public HTTPS page:
+py shraddha_pc_companion.py --browser-workspace --browser-start-url https://github.com
+```
+
+यह visible Playwright browser exact visible links/fields के साथ काम करता है। Dropdown/checkbox/radio, local user-selected upload, no-overwrite verified download और masked local password/declared OTP entry उपलब्ध हैं। Password/OTP AI को नहीं भेजे जाते; app Submit नहीं दबाता, लेकिन कुछ websites field change पर खुद submit कर सकती हैं। Downloads 100 MB तक सीमित हैं, executable/installable file extensions block होते हैं और SHA-256 read-back verification होता है। Uploads 20 MB तक सीमित हैं और user confirmation के बाद site को भेजे जाते हैं।
 
 Pairing हटाने के लिए:
 
