@@ -1007,7 +1007,7 @@ Rules:
             `in`.shraddha.ai.future.MainBrain.runLearnedWorkflow(
                 this, profile, name, values,
                 confirmed = false, resume = resume,
-                onRunnerCreated = { runner -> activeLearnedRunner = runner },
+                onRunnerCreated = { runner -> attachLearnedRunner(runner) },
                 onRunnerFinished = { runner -> clearLearnedRunner(runner) },
                 onEvent = emit
             )
