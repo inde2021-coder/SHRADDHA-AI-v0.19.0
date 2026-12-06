@@ -14,6 +14,7 @@ import java.util.Locale
 class LiaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        installCrashHandler()
         // Repair only the app-owned private files directory before attempting journal recovery.
         // No Android permissions, OS settings, user files or third-party app data are changed.
         AndroidStartupHealthSupervisor.repairOwnedStorage(this)
@@ -21,7 +22,6 @@ class LiaApplication : Application() {
         // adapter can accept work. An uncertain journal keeps all external adapters gated.
         val commandJournalRecovered = `in`.shraddha.ai.operator.CommandExecutionJournalStartup.recover(this)
         val startupHealth = AndroidStartupHealthSupervisor.inspect(this, commandJournalRecovered)
-        installCrashHandler()
         startupHealth.forEach { check ->
             val message = "Startup health ${check.component}: ${if (check.healthy) "healthy" else "unhealthy"} — ${check.detail}"
             if (check.healthy) android.util.Log.i("ShraddhaStartupHealth", message)
