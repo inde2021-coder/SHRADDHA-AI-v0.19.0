@@ -8,6 +8,21 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
+/** Pure bounds shared by OCR processing and its regression tests. */
+internal object ScreenOcrPolicy {
+    const val MAX_BITMAP_PIXELS = 12_000_000L
+    const val MAX_LINES = 100
+    const val MAX_LINE_CHARS = 120
+
+    fun acceptsBitmap(width: Int, height: Int, recycled: Boolean): Boolean =
+        !recycled && width > 0 && height > 0 && width.toLong() * height.toLong() <= MAX_BITMAP_PIXELS
+
+    fun canAppendLine(currentCount: Int): Boolean = currentCount in 0 until MAX_LINES
+
+    fun visibleText(value: String, sensitiveDigits: Boolean): String =
+        if (sensitiveDigits) "संवेदनशील अंक छिपाए गए" else value.take(MAX_LINE_CHARS)
+}
+
 /** On-device OCR only. Text is redacted in memory and never uploaded or persisted. */
 object ScreenOcrEngine {
     data class OcrLine(
@@ -17,14 +32,8 @@ object ScreenOcrEngine {
         val sensitive: Boolean = false
     )
 
-    private const val MAX_BITMAP_PIXELS = 12_000_000L
-    private const val MAX_LINES = 100
-    private const val MAX_LINE_CHARS = 120
-
     fun recognize(bitmap: Bitmap, done: (Result<List<OcrLine>>) -> Unit) {
-        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0 ||
-            bitmap.width.toLong() * bitmap.height.toLong() > MAX_BITMAP_PIXELS
-        ) {
+        if (!ScreenOcrPolicy.acceptsBitmap(bitmap.width, bitmap.height, bitmap.isRecycled)) {
             done(Result.failure(IllegalArgumentException("OCR image invalid or too large; maximum is 12 megapixels.")))
             return
         }
@@ -54,7 +63,7 @@ object ScreenOcrEngine {
                     val safe = mutableListOf<OcrLine>()
                     var hideFollowing = 0
                     for (line in lines) {
-                        if (safe.size >= MAX_LINES) break
+                        if (!ScreenOcrPolicy.canAppendLine(safe.size)) break
                         val value = line.text.trim()
                         if (value.isBlank()) continue
                         if (SensitiveFieldDetector.isSensitive(false, listOf(value))) {
@@ -68,7 +77,7 @@ object ScreenOcrEngine {
                         val bounds = line.boundingBox ?: continue
                         val digitsSensitive = SensitiveFieldDetector.containsPrivateIdentifier(value)
                         safe += OcrLine(
-                            text = if (digitsSensitive) "संवेदनशील अंक छिपाए गए" else value.take(MAX_LINE_CHARS),
+                            text = ScreenOcrPolicy.visibleText(value, digitsSensitive),
                             centerX = (bounds.exactCenterX() / bitmap.width).coerceIn(0f, 1f),
                             centerY = (bounds.exactCenterY() / bitmap.height).coerceIn(0f, 1f),
                             sensitive = digitsSensitive
