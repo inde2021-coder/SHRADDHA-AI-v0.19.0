@@ -20,4 +20,12 @@ class BackgroundCouncilRetryPolicyTest {
         assertFalse(BackgroundCouncilRetryPolicy.mayRetry(3))
         assertFalse(BackgroundCouncilRetryPolicy.mayRetry(4))
     }
+
+    @Test fun processRecoveryNeverSchedulesAnExhaustedTask() {
+        assertTrue(BackgroundCouncilRetryPolicy.mayRecover(0))
+        assertTrue(BackgroundCouncilRetryPolicy.mayRecover(1))
+        assertTrue(BackgroundCouncilRetryPolicy.mayRecover(2))
+        assertFalse(BackgroundCouncilRetryPolicy.mayRecover(3))
+        assertFalse(BackgroundCouncilRetryPolicy.mayRecover(4))
+    }
 }
