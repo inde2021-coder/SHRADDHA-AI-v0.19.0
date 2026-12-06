@@ -49,7 +49,7 @@ object TrainingStepVoiceParser {
         )
         for ((index, pattern) in typePatterns.withIndex()) {
             pattern.matchEntire(text)?.let { match ->
-                val reversed = index == 2 || index == 3
+                val reversed = index == 1 || index == 3
                 val key = cleanVariable(if (reversed) match.groupValues[2] else match.groupValues[1]) ?: return null
                 val label = cleanLabel(if (reversed) match.groupValues[1] else match.groupValues[2]) ?: return null
                 return TrainingStepDraft("TYPE", label, key, "field")
