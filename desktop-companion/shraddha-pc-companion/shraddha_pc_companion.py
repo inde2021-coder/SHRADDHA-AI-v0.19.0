@@ -435,10 +435,10 @@ def resolve_unique_choice_target(candidates, label, control_kind):
         ) if item.get(key)]
         if wanted in names:
             matches.append((2, item))
-        elif any(re.search(r"(?<![\\w])" + re.escape(wanted) + r"(?![\\w])", name) for name in names):
+        elif any(re.search(r"(?<![\w])" + re.escape(wanted) + r"(?![\w])", name) for name in names):
             matches.append((1, item))
         elif item.get("context") and re.search(
-            r"(?<![\\w])" + re.escape(wanted) + r"(?![\\w])",
+            r"(?<![\w])" + re.escape(wanted) + r"(?![\w])",
             " ".join(str(item["context"]).casefold().split())
         ):
             matches.append((0, item))
