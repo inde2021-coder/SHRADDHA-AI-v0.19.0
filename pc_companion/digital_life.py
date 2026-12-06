@@ -183,14 +183,6 @@ class SignedReleaseVerifier:
             public_key.verify(signature_bytes, canonical)
         except (ValueError, TypeError, UnicodeError, InvalidSignature) as exc:
             raise DigitalLifeError("Release signature verification failed.") from exc
-        finally:
-            if "public_key_bytes" in locals():
-                public_key_bytes = b"\\0" * len(public_key_bytes)
-            if "signature_bytes" in locals():
-                signature_bytes = b"\\0" * len(signature_bytes)
-            if "canonical" in locals():
-                canonical = b"\\0" * len(canonical)
-
         artifact = Path(artifact_path)
         actual_digest = VerifiedReleaseActivator._sha256_file(artifact)
         if actual_digest != digest.lower():
