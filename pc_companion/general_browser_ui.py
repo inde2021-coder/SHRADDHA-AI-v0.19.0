@@ -118,6 +118,7 @@ class GeneralBrowserWindow:
         ttk.Button(controls, text="Click exact button/link", command=self.click_target).pack(side="left", padx=6)
         ttk.Button(controls, text="Fill exact text field", command=self.fill_target).pack(side="left")
         ttk.Button(controls, text="Set dropdown / checkbox / radio", command=self.set_choice_target).pack(side="left", padx=6)
+        ttk.Button(controls, text="Set custom ARIA choice", command=self.set_aria_choice_target).pack(side="left")
         ttk.Button(controls, text="Upload user-selected file", command=self.upload_target_file).pack(side="left")
         ttk.Button(controls, text="Download exact website file", command=self.download_target_file).pack(side="left", padx=6)
         ttk.Button(controls, text="Enter password locally (masked)", command=self.enter_password_locally).pack(side="left")
@@ -708,6 +709,149 @@ class GeneralBrowserWindow:
         if observed != [{"name": resolved.name, "size": info.st_size}]:
             raise RuntimeError("Selected file was not verified in the exact upload field; the app did not click Submit; check the page manually.")
         return f"Verified file selected for upload: {resolved.name} ({info.st_size} bytes) to {label}. The app did not click Submit; the website may react or auto-submit."
+
+    def set_aria_choice_target(self):
+        """Operate one custom ARIA combobox, checkbox or radio by live semantic evidence."""
+        try:
+            if self.page is None:
+                raise RuntimeError("Open a website first.")
+            from tkinter import simpledialog
+            label = simpledialog.askstring(
+                "Custom control label", "Enter the exact visible label of the custom dropdown / checkbox / radio:",
+                parent=self.window
+            )
+            if not label:
+                return
+            kind = simpledialog.askstring(
+                "Custom control type", "Enter exactly: dropdown, checkbox, or radio",
+                parent=self.window
+            )
+            if kind is None:
+                return
+            kind = kind.strip().casefold()
+            if kind not in {"dropdown", "checkbox", "radio"}:
+                raise ValueError("Only custom ARIA dropdown, checkbox and radio controls are supported.")
+            choice = simpledialog.askstring(
+                "Desired option/state",
+                "Enter the exact option label, or check / uncheck for checkbox, or select for radio:",
+                parent=self.window
+            )
+            if choice is None:
+                return
+            result = self.set_aria_choice_control(label, kind, choice)
+            self._show(result + "\\nThe app did not click Submit; the website may react or auto-submit.")
+        except Exception as exc:
+            messagebox.showerror("Custom form control blocked/failed", str(exc)[:500], parent=self.window)
+
+    def set_aria_choice_control(self, label, kind, choice):
+        """Resolve one visible custom ARIA widget, confirm locally, then verify fresh state."""
+        if self.page is None:
+            raise RuntimeError("Open a website first.")
+        import re
+        from .web_page_reader import _SECRET
+        if not isinstance(label, str) or not label.strip() or len(label) > 120 or _SECRET.search(label):
+            raise ValueError("A short non-sensitive exact control label is required.")
+        if not isinstance(choice, str) or not choice.strip() or len(choice) > 120 or _SECRET.search(choice):
+            raise ValueError("A short non-sensitive exact option/state is required.")
+        wanted = " ".join(label.casefold().split())
+        candidates = self.page.locator({
+            "dropdown": '[role="combobox"], [aria-haspopup="listbox"]',
+            "checkbox": '[role="checkbox"]',
+            "radio": '[role="radio"]'
+        }[kind])
+        if candidates.count() > 200:
+            raise RuntimeError("Too many custom controls are present; narrow the target.")
+        matches = []
+        for index in range(candidates.count()):
+            candidate = candidates.nth(index)
+            if not candidate.is_visible() or not candidate.is_enabled():
+                continue
+            meta = candidate.evaluate("""el => {
+              const norm = v => String(v || '').replace(/\\s+/g, ' ').trim();
+              const ids = (el.getAttribute('aria-labelledby') || '').split(/\\s+/).filter(Boolean);
+              const labelled = ids.map(id => document.getElementById(id)).filter(Boolean)
+                .map(node => norm(node.innerText || node.textContent));
+              const label = el.closest('label');
+              const parent = el.parentElement;
+              return {
+                name: norm(el.getAttribute('aria-label')),
+                labelled, label: label ? norm(label.innerText || label.textContent) : '',
+                text: norm(el.innerText || el.textContent).slice(0, 160),
+                context: parent ? norm(parent.innerText || parent.textContent).slice(0, 180) : '',
+                disabled: el.getAttribute('aria-disabled') === 'true' || !!el.disabled,
+                expanded: el.getAttribute('aria-expanded'),
+                checked: el.getAttribute('aria-checked')
+              };
+            }""")
+            names = [meta["name"], *meta["labelled"], meta["label"]]
+            if meta["disabled"] or _SECRET.search(" ".join([*names, meta["text"], meta["context"]])):
+                continue
+            normalized = [" ".join(str(item).casefold().split()) for item in names if item]
+            if wanted in normalized:
+                matches.append((2, candidate, meta))
+            elif any(re.search(r"(?<![\\w])" + re.escape(wanted) + r"(?![\\w])", name) for name in normalized):
+                matches.append((1, candidate, meta))
+            elif meta["context"] and re.search(r"(?<![\\w])" + re.escape(wanted) + r"(?![\\w])", meta["context"].casefold()):
+                matches.append((0, candidate, meta))
+        exact = [item for item in matches if item[0] == 2]
+        if exact:
+            matches = exact
+        elif matches:
+            best = max(item[0] for item in matches)
+            matches = [item for item in matches if item[0] == best]
+        if len(matches) != 1:
+            raise RuntimeError(f"Custom control label must resolve uniquely; found {len(matches)}.")
+        _score, field, before = matches[0]
+        if kind == "dropdown":
+            if not messagebox.askyesno(
+                "Confirm custom dropdown",
+                f"Open this exact dropdown and select one exact option?\\n\\n{label}\\n{choice}\\n\\nNo Submit button will be clicked.",
+                parent=getattr(self, "window", None)
+            ):
+                raise RuntimeError("Custom dropdown change cancelled by the PC user.")
+            field.click(timeout=8000)
+            self.page.wait_for_timeout(150)
+            options = self.page.locator('[role="option"]:visible')
+            if options.count() > 200:
+                raise RuntimeError("Too many visible custom options; selection is blocked.")
+            exact_options = []
+            for index in range(options.count()):
+                option = options.nth(index)
+                text = " ".join(str(option.inner_text(timeout=2000) or "").split())
+                if text.casefold() == choice.strip().casefold() and option.is_enabled():
+                    exact_options.append(option)
+            if len(exact_options) != 1:
+                raise RuntimeError("The requested custom dropdown option is not uniquely visible.")
+            exact_options[0].click(timeout=8000)
+            self.page.wait_for_timeout(150)
+            after = field.evaluate("""el => ({
+              value: (el.getAttribute('aria-valuetext') || el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim(),
+              expanded: el.getAttribute('aria-expanded')
+            })""")
+            if after["value"].casefold() != choice.strip().casefold():
+                raise RuntimeError("Custom dropdown selection could not be verified from the live control.")
+            return f"Verified custom dropdown: {label} = {after['value']}"
+        desired = choice.strip().casefold()
+        if (kind == "checkbox" and desired not in {"check", "uncheck"}) or (kind == "radio" and desired != "select"):
+            raise ValueError("Checkbox requires check/uncheck; radio requires select.")
+        if not messagebox.askyesno(
+            "Confirm custom control change",
+            f"{'Select' if kind == 'radio' else desired.capitalize()} this exact custom {kind}?\\n\\n{label}",
+            parent=getattr(self, "window", None)
+        ):
+            raise RuntimeError("Custom control change cancelled by the PC user.")
+        current = before["checked"] == "true"
+        if kind == "radio" and current:
+            return f"Already selected and verified: {label}"
+        if kind == "checkbox" and current == (desired == "check"):
+            return f"Already in requested state and verified: {label} = {desired}"
+        field.click(timeout=8000)
+        self.page.wait_for_timeout(100)
+        after = field.get_attribute("aria-checked")
+        expected = "true" if kind == "radio" or desired == "check" else "false"
+        if after != expected:
+            raise RuntimeError("Custom checkbox/radio state could not be verified from fresh aria-checked state.")
+        return f"Verified custom {kind}: {label} = {'selected' if kind == 'radio' else desired}"
 
     def resolve_semantic_choice_control(self, label, kind):
         """Resolve a unique visible native choice control using non-secret labels only."""
