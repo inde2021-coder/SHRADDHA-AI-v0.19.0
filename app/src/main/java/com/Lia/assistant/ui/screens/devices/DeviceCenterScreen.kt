@@ -430,6 +430,19 @@ fun DeviceCenterScreen(navController: NavController) {
                         text = if (busy) "Workflow चल रहा है…" else "Send command",
                         onClick = {
                             PcCommandInterpreter.parsePlan(commandText).onSuccess { actions ->
+                                val supportedPcActions = setOf(
+                                    "tap", "swipe", "scroll", "key_press", "back", "home", "type",
+                                    "click_text", "ocr", "ocr_click", "file_list", "file_read", "file_search",
+                                    "file_write", "file_open", "folder_create", "folder_open", "file_manage",
+                                    "offline_chat", "code_assistant", "open_app", "media_control",
+                                    "system_control", "screenshot", "clipboard_transform", "web_search", "browser_open"
+                                )
+                                val unsupported = actions.map { it.optString("kind") }
+                                    .filterNot { it in supportedPcActions }.distinct()
+                                if (unsupported.isNotEmpty()) {
+                                    status = "इस PC companion build में ये action अभी उपलब्ध नहीं हैं: ${unsupported.joinToString()}। कोई command नहीं भेजी गई।"
+                                    return@onSuccess
+                                }
                                 if (!CommandExecutionJournalStartup.isReady()) {
                                     status = "Secure command journal अभी तैयार नहीं है। कोई PC action नहीं भेजा गया।"
                                     return@onSuccess
