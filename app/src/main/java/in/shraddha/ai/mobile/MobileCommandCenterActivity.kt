@@ -310,7 +310,23 @@ class MobileCommandCenterActivity : AppCompatActivity() {
             lower in listOf("स्क्रीन पढ़ो", "read screen", "screenshot ai", "स्क्रीनशॉट ai") -> readCurrentScreen()
             lower.startsWith("वेब पर खोजो ") -> webSearch(text.substringAfter("वेब पर खोजो ").trim())
             lower.startsWith("search web ") -> webSearch(text.substringAfter("search web ").trim())
-            lower in listOf("फाइल मैनेजर खोलो", "open file manager", "फाइल खोजो") -> startActivity(Intent(this, FileAccessActivity::class.java))
+            lower in listOf(
+                "फाइल मैनेजर खोलो", "फ़ाइल मैनेजर खोलो", "open file manager",
+                "फाइल खोजो", "फ़ाइल खोजो", "files खोलो", "open files",
+                "manage files", "फ़ाइलें मैनेज करो", "फाइलें मैनेज करो"
+            ) || lower.startsWith("search file ") || lower.startsWith("find file ") ||
+                lower.startsWith("खोजो ") || lower.startsWith("ढूंढो ") || lower.startsWith("ढूँढो ") ->
+                startActivity(Intent(this, FileAccessActivity::class.java).apply {
+                    val spokenQuery = when {
+                        lower.startsWith("search file ") -> text.substringAfter("search file ").trim()
+                        lower.startsWith("find file ") -> text.substringAfter("find file ").trim()
+                        lower.startsWith("खोजो ") -> text.substringAfter("खोजो ").trim()
+                        lower.startsWith("ढूंढो ") -> text.substringAfter("ढूंढो ").trim()
+                        lower.startsWith("ढूँढो ") -> text.substringAfter("ढूँढो ").trim()
+                        else -> ""
+                    }
+                    if (spokenQuery.isNotBlank()) putExtra("voice_file_query", spokenQuery)
+                })
             lower.startsWith("नोट बनाओ ") -> startActivity(Intent(this, NoteOcrActivity::class.java).putExtra("initial_note", text.substringAfter("नोट बनाओ ").trim()))
             lower.startsWith("create note ") -> startActivity(Intent(this, NoteOcrActivity::class.java).putExtra("initial_note", text.substringAfter("create note ").trim()))
             lower in listOf("नोट खोलो", "open notes", "नोट बनाओ") -> startActivity(Intent(this, NoteOcrActivity::class.java))
