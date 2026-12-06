@@ -435,7 +435,7 @@ fun DeviceCenterScreen(navController: NavController) {
                                     "click_text", "ocr", "ocr_click", "file_list", "file_read", "file_search",
                                     "file_write", "file_open", "folder_create", "folder_open", "file_manage",
                                     "offline_chat", "code_assistant", "open_app", "media_control",
-                                    "system_control", "screenshot", "hardware_status", "clipboard_transform", "web_search", "browser_open", "browser_fill"
+                                    "system_control", "screenshot", "hardware_status", "clipboard_transform", "web_search", "browser_open", "browser_fill", "browser_choice"
                                 )
                                 val unsupported = actions.map { it.optString("kind") }
                                     .filterNot { it in supportedPcActions }.distinct()
