@@ -14,7 +14,7 @@ object FileVoiceCommandParser {
         RegexOption.IGNORE_CASE
     )
     private val actionPrefix = Regex(
-        "^(create\\s+folder|new\\s+folder|open(?:\\s+file)?|delete(?:\\s+file)?|remove(?:\\s+file)?|share(?:\\s+file)?|copy(?:\\s+file)?|move(?:\\s+file)?|फ़ोल्डर\\s+बनाओ|फोल्डर\\s+बनाओ|खोलो|खोलें|हटाओ|मिटाओ|डिलीट\\s+करो|शेयर\\s+करो|कॉपी(?:\\s+करो)?|मूव\\s+करो|ले\\s+जाओ)\\s+(.+)$",
+        "^(create\\s+folder|new\\s+folder|open\\s+folder|open(?:\\s+file)?|फ़ोल्डर\\s+खोलो|फोल्डर\\s+खोलो|delete(?:\\s+file)?|remove(?:\\s+file)?|share(?:\\s+file)?|copy(?:\\s+file)?|move(?:\\s+file)?|फ़ोल्डर\\s+बनाओ|फोल्डर\\s+बनाओ|खोलो|खोलें|हटाओ|मिटाओ|डिलीट\\s+करो|शेयर\\s+करो|कॉपी(?:\\s+करो)?|मूव\\s+करो|ले\\s+जाओ)\\s+(.+)$",
         RegexOption.IGNORE_CASE
     )
     private val renamePattern = Regex(
@@ -45,6 +45,7 @@ object FileVoiceCommandParser {
         } else if (actionMatch != null) {
             action = when (actionMatch.groupValues[1].lowercase()) {
                 "create folder", "new folder", "फ़ोल्डर बनाओ", "फोल्डर बनाओ" -> "CREATE_FOLDER"
+                "open folder", "फ़ोल्डर खोलो", "फोल्डर खोलो" -> "OPEN_FOLDER"
                 "open", "open file", "खोलो", "खोलें" -> "OPEN"
                 "delete", "delete file", "remove", "remove file", "हटाओ", "मिटाओ", "डिलीट करो" -> "DELETE"
                 "share", "share file", "शेयर करो" -> "SHARE"
