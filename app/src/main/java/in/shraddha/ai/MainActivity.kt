@@ -2344,6 +2344,68 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun addFirebaseCloudSection(root: LinearLayout) {
+        section(root, "SIGNED ANDROID APP UPDATE", "केवल signed और digest-verified release ही Android PackageInstaller को दी जाएगी।") {
+            val releaseTrustStatus = TextView(this@MainActivity).apply {
+                setTextColor(0xFFDCE5F6.toInt())
+                textSize = 13f
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = rounded(0xFF0C1525.toInt(), 14)
+            }
+            fun refreshReleaseTrustStatus() {
+                val managerResult = runCatching {
+                    `in`.shraddha.ai.future.AndroidSignedReleaseManager.fromBuildConfig(this@MainActivity)
+                }
+                val manager = managerResult.getOrNull()
+                val active = runCatching { manager?.status()?.active }.getOrNull()
+                releaseTrustStatus.text = when {
+                    managerResult.isFailure -> "Release trust configuration invalid है। Signed update disabled है।"
+                    manager == null -> "Trusted release root अभी build pipeline में provision नहीं है। Signed update disabled है।"
+                    active == null -> "Trusted root configured है; अभी कोई verified release stage नहीं हुई है।"
+                    else -> "Verified release $active तैयार है। Install के लिए Android confirmation आवश्यक होगा।"
+                }
+            }
+            refreshReleaseTrustStatus()
+            addView(releaseTrustStatus)
+            addView(actionButton("INSTALL VERIFIED UPDATE", "केवल staged verified APK • Android system confirmation अनिवार्य") {
+                val manager = runCatching {
+                    `in`.shraddha.ai.future.AndroidSignedReleaseManager.fromBuildConfig(this@MainActivity)
+                }.getOrNull()
+                if (manager == null) {
+                    Toast.makeText(this@MainActivity, "Trusted release root configured नहीं है; update install बंद है।", Toast.LENGTH_LONG).show()
+                    return@actionButton
+                }
+                val active = runCatching { manager.status().active }.getOrNull()
+                if (active == null) {
+                    Toast.makeText(this@MainActivity, "अभी कोई verified update stage नहीं हुई है।", Toast.LENGTH_LONG).show()
+                    return@actionButton
+                }
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Install verified release $active?")
+                    .setMessage("Shraddha AI verified APK को Android PackageInstaller को देगी। अंतिम installation केवल Android की अपनी confirmation के बाद होगी।")
+                    .setNegativeButton("अभी नहीं", null)
+                    .setPositiveButton("आगे बढ़ें") { _, _ ->
+                        when (val result = manager.requestInstallActive(approvalConfirmed = true)) {
+                            is `in`.shraddha.ai.future.AndroidPackageInstallCoordinator.Result.ConfirmationRequested ->
+                                Toast.makeText(this@MainActivity, "Android installation confirmation तैयार है।", Toast.LENGTH_LONG).show()
+                            is `in`.shraddha.ai.future.AndroidPackageInstallCoordinator.Result.NeedsUnknownSourcesApproval ->
+                                android.app.AlertDialog.Builder(this@MainActivity)
+                                    .setTitle("Android install permission")
+                                    .setMessage("Android को इस app से update install करने की अनुमति दें। यह system setting है; Shraddha इसे bypass नहीं करेगी।")
+                                    .setNegativeButton("रद्द", null)
+                                    .setPositiveButton("Settings खोलें") { _, _ ->
+                                        runCatching {
+                                            startActivity(`in`.shraddha.ai.future.AndroidPackageInstallCoordinator.unknownSourcesSettingsIntent(this@MainActivity))
+                                        }.onFailure {
+                                            Toast.makeText(this@MainActivity, "Android Settings नहीं खुल सके।", Toast.LENGTH_LONG).show()
+                                        }
+                                    }.show()
+                            is `in`.shraddha.ai.future.AndroidPackageInstallCoordinator.Result.Rejected ->
+                                Toast.makeText(this@MainActivity, result.reason.take(180), Toast.LENGTH_LONG).show()
+                        }
+                        refreshReleaseTrustStatus()
+                    }.show()
+            })
+        }
         section(root, "ANDROID APP UPDATE STATUS", "Verified update install की स्थिति और Android confirmation यहाँ देखें।") {
             val installStatus = TextView(this@MainActivity).apply {
                 setTextColor(0xFFDCE5F6.toInt())
