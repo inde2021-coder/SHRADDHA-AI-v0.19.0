@@ -421,8 +421,12 @@ class MobileCommandCenterActivity : AppCompatActivity() {
             lower in listOf("नोट खोलो", "open notes", "नोट बनाओ") -> startActivity(Intent(this, NoteOcrActivity::class.java))
             lower in listOf("ऑटोमेशन खोलो", "task automation", "ऐप कंट्रोल खोलो", "control apps") -> openOperator()
             lower in listOf("code assistant", "कोड असिस्टेंट खोलो") -> openAiWorkspace()
+            lower in listOf("show apps", "list apps", "open app launcher", "ऐप दिखाओ", "एप्स दिखाओ", "सभी ऐप दिखाओ", "ऐप लिस्ट खोलो") -> showAppLauncher()
             lower.startsWith("खोलो ") -> launchApp(text.substringAfter("खोलो ").trim())
+            lower.startsWith("ऐप खोलो ") || lower.startsWith("एप खोलो ") -> launchApp(text.substringAfter("खोलो ").trim())
             lower.startsWith("open app ") -> launchApp(text.substringAfter("open app ").trim())
+            lower.startsWith("launch app ") -> launchApp(text.substringAfter("launch app ").trim())
+            lower.startsWith("open ") && lower !in listOf("open settings", "open notes", "open files") -> launchApp(text.substringAfter("open ").trim())
             else -> {
                 val intent = Intent(this, OperatorActivity::class.java).putExtra("mobile_voice_command", text)
                 startActivity(intent)
