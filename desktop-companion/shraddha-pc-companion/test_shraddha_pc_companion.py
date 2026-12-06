@@ -72,6 +72,9 @@ class RemoteInputWindowSafetyTests(unittest.TestCase):
         self.assertIn("local confirmation required", shutdown)
         wifi = remote_action_approval_summary({"kind": "system_control", "command": "wifi_settings"})
         self.assertIn("Wi-Fi settings", wifi)
+        close_window = remote_action_approval_summary({"kind": "key_press", "chord": "alt+f4"})
+        self.assertIn("Close the active window", close_window)
+        self.assertIn("local confirmation required", close_window)
         folder = remote_action_approval_summary({"kind": "folder_create", "path": "Projects/Notes"})
         self.assertIn("Projects/Notes", folder)
         opened = remote_action_approval_summary({"kind": "folder_open", "path": "Projects"})
@@ -497,7 +500,7 @@ class PcCompanionPolicyTests(unittest.TestCase):
         self.assertTrue(validate_action({"kind": "type", "text": "hello"}, allow_typing=True))
 
     def test_remote_keyboard_shortcuts_are_allowlisted_and_paste_requires_typing_consent(self):
-        for chord in ("enter", "escape", "tab", "up", "ctrl+a", "ctrl+c", "ctrl+f", "alt+tab", "win+d"):
+        for chord in ("enter", "escape", "tab", "up", "ctrl+a", "ctrl+c", "ctrl+f", "alt+tab", "alt+f4", "win+d"):
             self.assertTrue(validate_action({"kind": "key_press", "chord": chord}))
         self.assertFalse(validate_action({"kind": "key_press", "chord": "ctrl+v"}))
         self.assertTrue(validate_action({"kind": "key_press", "chord": "ctrl+v"}, allow_typing=True))
