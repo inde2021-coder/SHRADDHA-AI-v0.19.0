@@ -692,3 +692,10 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Windows startup health अब interrupted PC actions की संख्या और manual-review warning दिखाता है; journal integrity सही रहने पर नए unrelated tasks blocked नहीं होते और पुराने actions replay नहीं होते। Source: ee40e345c55ed28f4437b630538075e47e6739ac; test: 8c01a588a2c28651f4d801badae0ce0a03fad406. Validation नहीं चलाई।
 
 - Interrupted workflow resume में exception आने पर recovery engine release और safe failure status दिखता है; Activity को stuck/busy नहीं छोड़ता। Source: 5ac7a93a42255c78bd15167bea17a579b1cc9911. Validation pending.
+
+### Windows pointer controls continuation (2026-12-06)
+- PC companion में bounded `double_click` और `right_click` action kinds जोड़े गए। दोनों केवल Windows पर स्वीकार होते हैं, normalized screen coordinates `0.0..1.0` अनिवार्य हैं, और active-window sensitive-screen guard के भीतर execute होते हैं।
+- Android PC command parser अब English/Hindi commands (`double click at 50,40`, `राइट क्लिक 25 75`) को normalized coordinates में बदलता है; 0–100 प्रतिशत से बाहर coordinates reject होते हैं।
+- Regression test source जोड़ा गया; user के निर्देश के अनुसार tests run नहीं किए।
+- Commits: `fbecf3466c01e9eb44e22f7df171d76b716b2a8b` (Windows executor), `fabb168579562776f4cdf74c6d7fb3bf9b4f2b85` + `904c1706bd8aae9282be1db09363255cee5ff301` (Windows tests), `e37c3d18df4061d8d6a6eb4a1ba329314f5ea5bd` (Android command mapping), `5072ae8e240280f746bde821ef35298e38f2306c` (Android parser tests).
+- यह Windows pointer-control coverage को बढ़ाता है; UIA semantic target आधारित double/right-click, drag-and-drop, full live screen verification और physical Windows validation अभी pending हैं।
