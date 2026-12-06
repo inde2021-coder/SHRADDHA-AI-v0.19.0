@@ -73,6 +73,28 @@ class UniversalVisibleTaskPlannerTest {
         val bad = """{"steps":[{"action":"DELETE","target":"file"}]}"""
         assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(bad, "delete file", snapshot).error)
     }
+    @Test fun acceptsThirtyTwoSequentialUniversalOperatorStepsAndRejectsThirtyThree() {
+        val scrollableSnapshot = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "feed", "Feed", "", "RecyclerView", Rect(0,100,300,500),
+            false, false, true, false
+        ))
+        fun plan(count: Int): String {
+            val steps = (1..count).joinToString(",") { index ->
+                """{"action":"SCROLL_FORWARD","expectedVisibleText":"page-marker-$index"}"""
+            }
+            return """{"steps":[$steps]}"""
+        }
+        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan(32), "scroll down", scrollableSnapshot
+        )
+        assertNull(accepted.error)
+        assertEquals(32, accepted.steps.size)
+        val rejected = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan(33), "scroll down", scrollableSnapshot
+        )
+        assertNotNull(rejected.error)
+    }
+
     @Test fun permitsExplicitSingleRecipientSendOnlyWithExactTypedMessage() {
         // The composer and Send control appear only after the recipient is selected.
         val messagingScreen = snapshot.copy(packageName = "com.whatsapp", elements = snapshot.elements + ScreenElement(
