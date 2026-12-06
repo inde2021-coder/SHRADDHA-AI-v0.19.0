@@ -175,13 +175,8 @@ class SignedReleaseVerifier:
             raise DigitalLifeError("Release signature verification failed.") from exc
 
         artifact = Path(artifact_path)
-        if not artifact.is_file() or artifact.is_symlink():
-            raise DigitalLifeError("Release artifact is not a regular file.")
-        hasher = hashlib.sha256()
-        with artifact.open("rb") as stream:
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                hasher.update(chunk)
-        if hasher.hexdigest() != digest.lower():
+        actual_digest = VerifiedReleaseActivator._sha256_file(artifact)
+        if actual_digest != digest.lower():
             raise DigitalLifeError("Release artifact digest mismatch.")
         return {"product": "ShraddhaAI", "version": version, "artifact_sha256": digest.lower(), "verified": True}
 
@@ -198,11 +193,15 @@ class SignedReleaseVerifier:
         staging.mkdir(parents=True, exist_ok=True)
         target_dir = Path(tempfile.mkdtemp(prefix="release-", dir=staging))
         target = target_dir / source.name
-        shutil.copyfile(source, target)
-        actual = hashlib.sha256(target.read_bytes()).hexdigest()
-        if actual != expected_sha256.lower():
+        try:
+            VerifiedReleaseActivator._sha256_file(source)
+            shutil.copyfile(source, target)
+            actual = VerifiedReleaseActivator._sha256_file(target)
+            if actual != expected_sha256.lower():
+                raise DigitalLifeError("Staged artifact failed digest verification.")
+        except Exception:
             shutil.rmtree(target_dir, ignore_errors=True)
-            raise DigitalLifeError("Staged artifact failed digest verification.")
+            raise
         return target
 
 
