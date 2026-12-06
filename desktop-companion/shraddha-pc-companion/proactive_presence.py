@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -53,7 +54,7 @@ def default_state_path() -> Path:
 def is_quiet_hours(current_time: str, quiet_start: str, quiet_end: str) -> bool:
     """Evaluate local HH:MM quiet hours; malformed settings fail closed."""
     def minutes(value: str) -> int:
-        if not isinstance(value, str) or not __import__("re").fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value):
+        if not isinstance(value, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value):
             raise ValueError("Quiet-hours values must use 24-hour HH:MM.")
         hour, minute = (int(part) for part in value.split(":"))
         return hour * 60 + minute
