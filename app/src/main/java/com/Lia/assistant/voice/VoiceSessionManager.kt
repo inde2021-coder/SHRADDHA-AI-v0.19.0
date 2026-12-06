@@ -90,6 +90,7 @@ object VoiceSessionManager {
     private const val BARGE_IN_REQUIRED_CHUNKS = 4
 
     fun isCurrentSession(epoch: Long): Boolean = sessionEpoch.get() == epoch
+    fun currentSessionEpoch(): Long = sessionEpoch.get()
     fun isActiveNow(): Boolean = _isActive.value
 
     @Synchronized
