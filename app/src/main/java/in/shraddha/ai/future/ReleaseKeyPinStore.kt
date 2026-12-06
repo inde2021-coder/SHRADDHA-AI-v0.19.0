@@ -6,6 +6,7 @@ import org.json.JSONObject
 import java.security.KeyFactory
 import java.security.KeyStore
 import java.security.Signature
+import java.security.interfaces.RSAPublicKey
 import java.security.spec.X509EncodedKeySpec
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -47,7 +48,7 @@ class ReleaseKeyPinStore(
     init {
         require(embeddedRootKeyId.matches(KEY_ID)) { "Invalid embedded root key ID." }
         require(rootKey.isNotEmpty() && rootKey.size <= MAX_KEY_BYTES) { "Invalid embedded root public key." }
-        KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(rootKey))
+        validatedRsaPublicKey(rootKey)
         val existing = readPins()
         try {
             if (existing.isEmpty()) {
@@ -171,7 +172,7 @@ class ReleaseKeyPinStore(
             require(newKeyBytes.isNotEmpty() && newKeyBytes.size <= MAX_KEY_BYTES) {
                 "Rotated public key exceeds the size limit."
             }
-            KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(newKeyBytes))
+            validatedRsaPublicKey(newKeyBytes)
             val revoked = readRevocations().first
             if (envelope.signedByKeyId in revoked) {
                 throw SecurityException("A revoked release key cannot authorize another key rotation.")
@@ -429,7 +430,7 @@ class ReleaseKeyPinStore(
                 var existingPins: Map<String, ByteArray> = emptyMap()
                 try {
                     require(releasePublicKey.size in 1..MAX_KEY_BYTES) { "Provisioned release signing public key size is invalid." }
-                    KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(releasePublicKey))
+                    validatedRsaPublicKey(releasePublicKey)
                     existingPins = store.trustedKeys()
                     val alreadyPinned = existingPins[releaseKeyId]
                     if (alreadyPinned != null) {
@@ -452,6 +453,15 @@ class ReleaseKeyPinStore(
                 }
             }
             return store
+        }
+
+        private fun validatedRsaPublicKey(encoded: ByteArray): RSAPublicKey {
+            val key = KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(encoded)) as? RSAPublicKey
+                ?: throw SecurityException("Release trust keys must be RSA public keys.")
+            if (key.modulus.bitLength() < 2048) {
+                throw SecurityException("Release trust RSA keys must be at least 2048 bits.")
+            }
+            return key
         }
 
         private const val PREFS = "release_key_pins"
