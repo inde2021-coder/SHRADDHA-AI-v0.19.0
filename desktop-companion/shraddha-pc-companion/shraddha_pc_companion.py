@@ -27,7 +27,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 from pc_companion.universal_command_endpoint import UniversalCommandEndpoint
-from pc_companion.digital_life import DurableTaskJournal
+from pc_companion.digital_life import DurableTaskJournal, HealthSupervisor
 from pc_companion.universal_command_protocol import CommandEvidence, CommandRequest, CommandResponse
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -1871,10 +1871,41 @@ async def run_once(args) -> None:
             default_pc_action_journal_path().with_name("universal_command_endpoint.sqlite3")
         )
         # Durable task/action journal: store labels and hashes only, never raw action payloads.
-        digital_task_journal = DurableTaskJournal(
-            default_pc_action_journal_path().with_name("digital_life_tasks.sqlite3")
-        )
+        task_journal_path = default_pc_action_journal_path().with_name("digital_life_tasks.sqlite3")
+        digital_task_journal = DurableTaskJournal(task_journal_path)
         await asyncio.to_thread(digital_task_journal.recover_after_restart)
+
+        # Startup self-observation uses named, bounded checks. The only registered
+        # repair recreates the owned transfer-state directory; no OS settings,
+        # user files, permissions or arbitrary commands are modified.
+        health = HealthSupervisor()
+        def check_transfer_storage():
+            healthy = transfer_state_dir.is_dir() and os.access(transfer_state_dir, os.W_OK)
+            return healthy, "owned transfer state directory writable" if healthy else "transfer state directory unavailable"
+        def repair_transfer_storage():
+            transfer_state_dir.mkdir(parents=True, exist_ok=True)
+            if not transfer_state_dir.is_dir() or not os.access(transfer_state_dir, os.W_OK):
+                raise RuntimeError("transfer state directory remains unavailable")
+            return "recreated the owned transfer state directory"
+        def check_task_journal():
+            if task_journal_path.is_symlink() or not task_journal_path.is_file():
+                return False, "durable task journal file missing or unsafe"
+            try:
+                with sqlite3.connect(str(task_journal_path), timeout=3) as db:
+                    result = db.execute("PRAGMA quick_check").fetchone()
+                return result == ("ok",), "task journal integrity OK" if result == ("ok",) else "task journal integrity check failed"
+            except Exception as exc:
+                return False, "task journal diagnostic failed: " + type(exc).__name__
+        health.register("transfer-storage", check_transfer_storage, repair_transfer_storage)
+        health.register("task-journal", check_task_journal)
+        startup_repairs = await asyncio.to_thread(health.repair_unhealthy)
+        startup_health = await asyncio.to_thread(health.inspect)
+        for item in startup_health:
+            print("Digital-life health:", item.component, "healthy" if item.healthy else "unhealthy", "-", item.detail[:160])
+        for item in startup_repairs:
+            print("Digital-life repair:", item.component, "repaired" if item.repaired else "not repaired", "-", item.detail[:160])
+        if any(item.component == "task-journal" and not item.healthy for item in startup_health):
+            raise RuntimeError("Digital-life task journal is unhealthy; remote actions remain disabled.")
         seen_visual_sequences = {}
         screen_task = asyncio.create_task(share_screen_loop(ws, args.screen_fps, args.screen_target, peer_keys, session_id, device_id)) if share_screen else None
         try:
