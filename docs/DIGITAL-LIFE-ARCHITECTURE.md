@@ -51,9 +51,9 @@ For an update: DISCOVER SIGNED RELEASE -> VERIFY SIGNATURE + HASH -> STAGE -> BA
 
 The new pc_companion/digital_life.py module is a foundation, not a finished end-to-end feature. The following integration is still required:
 
-- Wire HealthSupervisor and DurableTaskJournal into the Windows companion startup/shutdown lifecycle; map existing command/task events into the journal without persisting raw prompts, field values or credentials.
+- Windows companion startup now runs named HealthSupervisor checks for the durable task journal and owned transfer-state directory; only the transfer directory has a bounded repair handler. Remote paired actions create a DurableTaskJournal task and store only action-kind metadata plus a SHA-256 digest; only independently verified outcomes are marked completed. Remaining Windows health checks (relay, browser runtime, memory/update adapters) and shutdown finalization still need integration.
 - Register concrete, narrowly scoped diagnostics and recovery handlers for existing relay, browser, journal and local configuration components.
-- Add the Android equivalent using Room/WorkManager/foreground-service lifecycle APIs and Android platform package/update constraints; persist task checkpoints and recover interrupted actions as uncertain.
+- Android already has CommandExecutionJournal and encrypted workflow checkpoints for app tasks; complete the remaining lifecycle wiring and use Room/WorkManager/foreground-service lifecycle APIs where background execution is required. Add Android-native HealthSupervisor checks and platform package/update constraints.
 - Define the signed release manifest schema and protect the Ed25519 public key in the trusted application distribution/configuration channel.
 - Connect artifact staging to the existing Windows installer and Android update flow; preserve last-known-good releases and rollback metadata.
 - Connect memory backup to the real memory database/schema, with schema-versioned import/merge, duplicate detection and export/restore UI on both platforms.
