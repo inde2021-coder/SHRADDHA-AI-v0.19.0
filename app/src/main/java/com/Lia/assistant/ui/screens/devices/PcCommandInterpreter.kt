@@ -215,6 +215,45 @@ object PcCommandInterpreter {
                 require(label.length <= 100 && value.length <= 2000) { "Field label या value बहुत लंबा है।" }
                 JSONObject().put("kind", "browser_fill").put("label", label).put("value", value)
             }
+            Regex("^(?:select|set)\\s+(?:dropdown|combobox)\\s+(.+?)\\s+(?:to|as)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val match = Regex("^(?:select|set)\\s+(?:dropdown|combobox)\\s+(.+?)\\s+(?:to|as)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!
+                val label = safeWorkflowText(match.groupValues[1])
+                val choice = safeWorkflowText(match.groupValues[2])
+                require(label.length <= 100 && choice.length <= 120) { "Dropdown label या option बहुत लंबा है।" }
+                JSONObject().put("kind", "browser_choice").put("control", "dropdown").put("label", label).put("choice", choice)
+            }
+            Regex("^(check|uncheck)\\s+(?:checkbox\\s+)?(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val match = Regex("^(check|uncheck)\\s+(?:checkbox\\s+)?(.+)$", RegexOption.IGNORE_CASE).find(command)!!
+                val label = safeWorkflowText(match.groupValues[2])
+                require(label.length <= 100) { "Checkbox label बहुत लंबा है।" }
+                JSONObject().put("kind", "browser_choice").put("control", "checkbox").put("label", label)
+                    .put("choice", if (match.groupValues[1].equals("check", true)) "check" else "uncheck")
+            }
+            Regex("^select\\s+radio\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val label = safeWorkflowText(Regex("^select\\s+radio\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1])
+                require(label.length <= 100) { "Radio label बहुत लंबा है।" }
+                JSONObject().put("kind", "browser_choice").put("control", "radio").put("label", label).put("choice", "select")
+            }
+            Regex("^dropdown\\s+(.+?)\\s+में\\s+(.+?)\\s+चुनो$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val match = Regex("^dropdown\\s+(.+?)\\s+में\\s+(.+?)\\s+चुनो$", RegexOption.IGNORE_CASE).find(command)!!
+                val label = safeWorkflowText(match.groupValues[1])
+                val choice = safeWorkflowText(match.groupValues[2])
+                require(label.length <= 100 && choice.length <= 120) { "Dropdown label या option बहुत लंबा है।" }
+                JSONObject().put("kind", "browser_choice").put("control", "dropdown").put("label", label).put("choice", choice)
+            }
+            Regex("^checkbox\\s+(.+?)\\s+(चेक करो|चालू करो|अनचेक करो|बंद करो)$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val match = Regex("^checkbox\\s+(.+?)\\s+(चेक करो|चालू करो|अनचेक करो|बंद करो)$", RegexOption.IGNORE_CASE).find(command)!!
+                val label = safeWorkflowText(match.groupValues[1])
+                require(label.length <= 100) { "Checkbox label बहुत लंबा है।" }
+                val enabled = match.groupValues[2] in setOf("चेक करो", "चालू करो")
+                JSONObject().put("kind", "browser_choice").put("control", "checkbox").put("label", label)
+                    .put("choice", if (enabled) "check" else "uncheck")
+            }
+            Regex("^radio\\s+(.+?)\\s+चुनो$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val label = safeWorkflowText(Regex("^radio\\s+(.+?)\\s+चुनो$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1])
+                require(label.length <= 100) { "Radio label बहुत लंबा है।" }
+                JSONObject().put("kind", "browser_choice").put("control", "radio").put("label", label).put("choice", "select")
+            }
             Regex("^(?:extract|find|निकालो|खोजकर निकालो)\\s+(price|date|contact|links|headings|summary)(?:\\s+(?:from|on)\\s+(?:this\\s+)?page)?$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val topic = Regex("^(?:extract|find|निकालो|खोजकर निकालो)\\s+(price|date|contact|links|headings|summary)(?:\\s+(?:from|on)\\s+(?:this\\s+)?page)?$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1].lowercase()
                 JSONObject().put("kind", "browser_extract").put("topics", org.json.JSONArray().put(topic))
