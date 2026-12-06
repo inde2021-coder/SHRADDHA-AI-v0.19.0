@@ -75,7 +75,8 @@ class SecureFieldEntryActivity : Activity() {
         pendingSecret?.fill(0.toChar())
         pendingSecret = secret
         if (secret.isEmpty() || secret.size > 512) {
-            secret.fill('\\u0000')
+            secret.fill(0.toChar())
+            pendingSecret = null
             status.text = "Secret खाली है या निर्धारित सीमा से बड़ा है।"
             return
         }
@@ -83,7 +84,8 @@ class SecureFieldEntryActivity : Activity() {
             .setTitle("Sensitive field में भरने की अनुमति?")
             .setMessage("App: $expectedPackage\nField: $target\n\nकेवल इसी एक field में secret भरा जाएगा। इसे वापस पढ़ा या save नहीं किया जाएगा।")
             .setNegativeButton("Cancel") { _, _ ->
-                secret.fill('\\u0000')
+                secret.fill(0.toChar())
+                pendingSecret = null
                 status.text = "रद्द किया गया। Secret discard कर दिया गया।"
             }
             .setPositiveButton("Approve & fill once") { _, _ ->
@@ -96,7 +98,7 @@ class SecureFieldEntryActivity : Activity() {
                 }
             }
             .setOnCancelListener {
-                secret.fill('\\u0000')
+                secret.fill(0.toChar())
                 status.text = "रद्द किया गया। Secret discard कर दिया गया।"
             }
             .show()
