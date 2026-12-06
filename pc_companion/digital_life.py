@@ -198,8 +198,13 @@ class SignedReleaseVerifier:
             raise DigitalLifeError("Only a regular verified artifact can be staged.")
         if not isinstance(expected_sha256, str) or len(expected_sha256) != 64:
             raise DigitalLifeError("Invalid expected digest.")
-        staging = Path(staging_root).resolve()
-        staging.mkdir(parents=True, exist_ok=True)
+        requested_staging = Path(staging_root).expanduser()
+        if requested_staging.is_symlink():
+            raise DigitalLifeError("Release staging directory cannot be a symbolic link.")
+        requested_staging.mkdir(parents=True, exist_ok=True)
+        staging = requested_staging.resolve()
+        if not staging.is_dir():
+            raise DigitalLifeError("Release staging path must be a directory.")
         target_dir = Path(tempfile.mkdtemp(prefix="release-", dir=staging))
         target = target_dir / source.name
         try:
