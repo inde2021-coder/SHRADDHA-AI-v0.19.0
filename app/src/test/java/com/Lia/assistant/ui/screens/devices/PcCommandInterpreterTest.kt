@@ -105,6 +105,19 @@ class PcCommandInterpreterTest {
         assertTrue(PcCommandInterpreter.parsePlan("home; back", maxSteps = 1).isFailure)
     }
 
+    @Test fun parsesTextTargetedDragCommandsAndRejectsSensitiveOrSameTargets() {
+        val english = PcCommandInterpreter.parse("drag text File A to text Folder B").getOrThrow()
+        assertEquals("ocr_drag", english.getString("kind"))
+        assertEquals("File A", english.getString("source_label"))
+        assertEquals("Folder B", english.getString("target_label"))
+        val hindi = PcCommandInterpreter.parse("टेक्स्ट खींचो Document पर Destination").getOrThrow()
+        assertEquals("ocr_drag", hindi.getString("kind"))
+        assertEquals("Document", hindi.getString("source_label"))
+        assertEquals("Destination", hindi.getString("target_label"))
+        assertTrue(PcCommandInterpreter.parse("drag text OTP to text Folder").isFailure)
+        assertTrue(PcCommandInterpreter.parse("drag text Same to text same").isFailure)
+    }
+
     @Test fun parsesBrowserPageReadCommand() {
         assertEquals("ocr", PcCommandInterpreter.parse("पेज पढ़ो").getOrThrow().getString("kind"))
         assertEquals("ocr", PcCommandInterpreter.parse("read current page").getOrThrow().getString("kind"))
