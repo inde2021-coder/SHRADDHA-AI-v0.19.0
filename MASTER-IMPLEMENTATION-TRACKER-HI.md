@@ -652,3 +652,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Signed Android release download अब MainActivity teardown पर interrupt होता है और destroyed Activity के TextView/Toast callbacks guard किए गए हैं। नया download शुरू होने पर पिछला worker cancel request पाता है; stale worker नए worker reference को clear नहीं कर सकता। Source commit: 70e70250ecf2b4f261f639941e2e9d361371623f.
 
 - Portable Memory Backup Activity के encrypt/import/save/restore workers अब destroyed Activity पर stale UI callbacks नहीं करते। Passphrase char arrays हर worker path में finally से wipe होते हैं; archive bytes save worker के complete होने तक सुरक्षित रहते हैं और फिर wipe होते हैं; import buffer exception/cancel पर भी wipe होता है। Source commit: 5aba2e756149311c94d061c740e358b5b0cc5a89.
+
+- Learned Workflow Stop का initial-checkpoint race ठीक किया: यदि runner preflight और पहले encrypted checkpoint के बीच है तो UI अब झूठा FAILED नहीं दिखाएगा; OBSERVING status देगा, और runner किसी UI action से पहले PAUSED checkpoint लिखेगा। वास्तविक encrypted checkpoint read failure अब भी FAILED ही रहता है। Source commit: 3437ce55a8a9942b154530907931bcc3f276d138.
