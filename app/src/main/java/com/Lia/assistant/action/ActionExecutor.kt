@@ -945,8 +945,9 @@ object ActionExecutor {
                                     val ok = `in`.shraddha.ai.future.MainBrain.runLearnedWorkflow(
                                         context.applicationContext, profile, workflowName, values,
                                         confirmed, args.optBoolean("resume", false),
-                                        withinMainBrainTask = withinMainBrainTask
-                                    ) { event -> detail = "${event.state}: ${event.message}" }
+                                        withinMainBrainTask = withinMainBrainTask,
+                                        onEvent = { event -> detail = "${event.state}: ${event.message}" }
+                                    )
                                     ok to detail
                                 }
                                 val waitingForApproval = runResult.second.startsWith("WAITING_CONFIRMATION:")
