@@ -27,8 +27,9 @@ class WorkflowCheckpointStore(context: Context) {
             val fields = listOf(it.id, it.action, it.targetRole, it.targetLabel, it.inputTemplate, it.expectedText, it.destructive)
             // Legacy workflows default to DOWN. Keep their historical fingerprint
             // unchanged so an existing verified checkpoint remains resumable.
-            (if (it.scrollDirection.equals("DOWN", true)) fields else fields + it.scrollDirection.uppercase())
-                .joinToString("¦")
+            val withScroll = if (it.scrollDirection.equals("DOWN", true)) fields else fields + it.scrollDirection.uppercase()
+            val canonicalFields = if (it.action.equals("SWIPE", true)) withScroll + it.swipeDirection.uppercase() else withScroll
+            canonicalFields.joinToString("¦")
         }
         return MessageDigest.getInstance("SHA-256")
             .digest(canonical.toByteArray(Charsets.UTF_8))
