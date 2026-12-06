@@ -405,6 +405,24 @@ class EncryptedMemoryArchiveTests(unittest.TestCase):
                 )
             self.assertFalse(archive.exists())
 
+    def test_stale_temporary_file_does_not_block_new_backup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "memory"
+            root.mkdir()
+            (root / "profile.json").write_text('{"language":"hi"}', encoding="utf-8")
+            archive = Path(tmp) / "memory.shraddha"
+            stale = Path(tmp) / "memory.shraddha.tmp"
+            stale.write_text("interrupted previous write", encoding="utf-8")
+            result = EncryptedMemoryArchive.create(
+                [root], archive, "correct horse battery"
+            )
+            self.assertTrue(result["encrypted"])
+            self.assertTrue(stale.exists())
+            restored = EncryptedMemoryArchive.restore_to_staging(
+                archive, Path(tmp) / "restore", "correct horse battery"
+            )
+            self.assertTrue(restored["verified"])
+
     def test_archive_path_traversal_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "memory"
