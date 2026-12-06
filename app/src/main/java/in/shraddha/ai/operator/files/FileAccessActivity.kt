@@ -99,6 +99,7 @@ class FileAccessActivity : Activity() {
                             chooseDestination()
                         } else {
                             openChildFolder(request.fileName)
+                            pendingOpenFolderName = ""
                         }
                     } else if (request.action == "PARENT_FOLDER") {
                         goToParentFolder()
@@ -178,7 +179,10 @@ class FileAccessActivity : Activity() {
                     pendingOpenFolderName = requested
                     status.text = "पहले वह granted root folder चुनें जिसमें '$requested' मौजूद है।"
                     chooseDestination()
-                } else openChildFolder(requested)
+                } else {
+                    openChildFolder(requested)
+                    pendingOpenFolderName = ""
+                }
             }
             "DELETE" -> deleteSelected()
             "RENAME" -> {
