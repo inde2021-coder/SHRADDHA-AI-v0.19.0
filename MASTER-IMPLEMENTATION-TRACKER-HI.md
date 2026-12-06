@@ -376,3 +376,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Limitations: notification दिखाने के लिए Android 13+ notification permission आवश्यक हो सकती है; permission denied होने पर install status app-private preferences में रहता है, user notification नहीं दिखेगी। Production UI को इस status को पढ़कर स्पष्ट pending-confirmation message दिखाना अभी जोड़ना है। App host adapters का सभी real execution entry points से wiring और actual device validation बाकी है। No tests/build/CI/device run; no merge/deploy.
 
 - Cloud & Data UI integration: MainActivity के Cloud workspace में Android PackageInstaller status card जोड़ा—pending OS confirmation, success/failure और session ID दिखाता है; status refresh button और Android 13+ update-notification permission request button उपलब्ध है। Permission user action पर ही माँगी जाती है। Commit: fc5a765ceb869dc1ffe17da9cc7fcf02b3b3a82b.
+
+- PackageInstaller gate test sources: बिना explicit user approval, missing/empty APK और app-specific unknown-sources Settings intent के लिए Android instrumented tests जोड़े। Commit: 46880d1def7c168ca7a84e89121baf7e7c2018c0. Test source केवल जोड़ा गया है; execute नहीं किया।
