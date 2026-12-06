@@ -29,11 +29,18 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
         val pkg = activePackage
         val workflow = activeWorkflow
         if (pkg == null || workflow == null) {
-            when (WorkflowStopPolicy.decide(null)) {
-                WorkflowStopPolicy.Decision.NO_CHECKPOINT ->
-                    emit(OperatorEvent(OperatorTaskState.CANCELLED, "ऑपरेटर रोक दिया गया।"))
-                else -> Unit
+            val event = when {
+                completing -> OperatorEvent(
+                    OperatorTaskState.OBSERVING,
+                    "सभी चरण verify हो चुके हैं; workflow completion सुरक्षित रूप से finalize हो रहा है।"
+                )
+                running.get() -> OperatorEvent(
+                    OperatorTaskState.OBSERVING,
+                    "Stop अनुरोध मिल गया। Workflow अभी तैयारी में है; कोई UI action शुरू नहीं होगा और पहला PAUSED checkpoint सुरक्षित किया जाएगा।"
+                )
+                else -> OperatorEvent(OperatorTaskState.CANCELLED, "ऑपरेटर रोक दिया गया।")
             }
+            emit(event)
             return
         }
         val saved = checkpoints.getResult(pkg, workflow).getOrElse {
