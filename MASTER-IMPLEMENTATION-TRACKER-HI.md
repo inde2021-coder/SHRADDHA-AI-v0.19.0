@@ -167,12 +167,12 @@
 
 ### PR #393 — Windows + Android device-control continuation
 - Branch: `feat/windows-system-controls`
-- Latest commit: `4a8e8059490f968c5cdb85932fd1d5ffc215ed1d`
+- Latest commit: `a2a5dfdc6b5466d1e811911ef53210481c4d3ab7`
 - Status: OPEN; CI is still running; not merged; not device-verified.
 - Windows: allowlisted shutdown/restart with second local confirmation; Wi-Fi/Bluetooth/network/Airplane Mode Settings handoff; approved-root folder create/open actions.
 - Android: voice command aliases for Wi-Fi, Bluetooth, mobile data and Airplane Mode open the OS-owned panels/settings; app explains that standard apps cannot directly toggle protected radios on every Android/OEM version.
 - Tests added: Windows action validation, approval-summary redaction/details, safe folder create/path validation.
-- Pending: CI result, Windows physical-device validation, Android build/device validation, command routing through complete voice pipeline, folder close/rename/move/delete and full text file workflows.
+- Pending: latest CI result, Windows physical-device validation, Android build/device validation, command routing through complete voice pipeline, folder rename/move/delete and full text file workflows.
 - Do not mark these features DONE until PR checks pass and target device validation is recorded.
 
 ## 8. Update template for every completed work item
