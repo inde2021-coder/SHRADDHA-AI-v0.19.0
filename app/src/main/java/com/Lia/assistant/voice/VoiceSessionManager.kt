@@ -313,6 +313,7 @@ object VoiceSessionManager {
             _state.value = NovaOrbState.ERROR
             _statusText.value = "Online AI disabled"
             stop()
+            VoiceForegroundService.stop(currentContext, currentSessionEpoch())
             return
         }
         // Do not cancel a durable voice action just because its live socket reconnects.
@@ -360,6 +361,7 @@ object VoiceSessionManager {
             _state.value = NovaOrbState.ERROR
             _statusText.value = "Online AI disabled"
             stop()
+            VoiceForegroundService.stop(currentContext, currentSessionEpoch())
             return
         }
         // The user may stop while the ephemeral token request is in flight. Never
