@@ -117,6 +117,7 @@ class GeneralBrowserWindow:
         ttk.Button(controls, text="Upload user-selected file", command=self.upload_target_file).pack(side="left")
         ttk.Button(controls, text="Download exact website file", command=self.download_target_file).pack(side="left", padx=6)
         ttk.Button(controls, text="Enter password locally (masked)", command=self.enter_password_locally).pack(side="left")
+        ttk.Button(controls, text="Enter one-time code locally (masked)", command=self.enter_one_time_code_locally).pack(side="left", padx=6)
         ttk.Button(controls, text="Close browser", command=self.close_browser).pack(side="left", padx=6)
         ttk.Label(root, text="Sign in manually in the browser. Shraddha AI does not read passwords, OTPs, cookies or form values.").pack(anchor="w", pady=(0, 6))
         self.output = tk.Text(root, wrap="word", height=28)
@@ -443,6 +444,79 @@ class GeneralBrowserWindow:
             messagebox.showerror("Local password entry blocked/failed", str(exc)[:500], parent=self.window)
         finally:
             secret = None
+
+    def resolve_one_time_code_field(self, label):
+        """Resolve one exact visible input explicitly marked by the page as one-time-code."""
+        if self.page is None:
+            raise RuntimeError("Open a website first.")
+        wanted = " ".join(str(label).casefold().split())
+        if not wanted or len(wanted) > 120:
+            raise ValueError("A short exact one-time-code field label is required.")
+        candidates = self.page.locator('input[autocomplete="one-time-code"]')
+        if candidates.count() > 20:
+            raise RuntimeError("Too many one-time-code fields are present; narrow the target.")
+        matches = []
+        for index in range(candidates.count()):
+            field = candidates.nth(index)
+            if not field.is_visible() or not field.is_enabled():
+                continue
+            metadata = field.evaluate("""el => {
+              const norm = value => String(value || '').replace(/\\s+/g, ' ').trim();
+              const labels = el.labels ? [...el.labels].filter(item =>
+                item.offsetWidth || item.offsetHeight || item.getClientRects().length
+              ).map(item => norm(item.innerText || item.textContent)) : [];
+              const labelledBy = (el.getAttribute('aria-labelledby') || '').split(/\\s+/)
+                .filter(Boolean).map(id => document.getElementById(id))
+                .filter(Boolean).map(item => norm(item.innerText || item.textContent));
+              return {labels, labelledBy, ariaLabel: norm(el.getAttribute('aria-label'))};
+            }""")
+            names = [*metadata["labels"], *metadata["labelledBy"], metadata["ariaLabel"]]
+            if wanted in [" ".join(str(item).casefold().split()) for item in names if item]:
+                matches.append(field)
+        if len(matches) != 1:
+            raise RuntimeError("The label must match exactly one visible, enabled one-time-code input.")
+        return matches[0]
+
+    def enter_one_time_code_locally(self):
+        """Enter a one-time code only from a masked local dialog into a declared OTP field."""
+        code = None
+        try:
+            if self.page is None:
+                raise RuntimeError("Open a website first.")
+            from tkinter import simpledialog
+            label = simpledialog.askstring(
+                "Exact one-time-code field", "Enter the exact visible one-time-code field label:",
+                parent=self.window
+            )
+            if not label:
+                return
+            field = self.resolve_one_time_code_field(label)
+            origin = urlsplit(self.page.url)
+            if not messagebox.askyesno(
+                "Confirm local one-time-code entry",
+                f"Fill the declared one-time-code field '{label}' on {origin.scheme}://{origin.netloc}?\\n\\nThe code is requested in a masked local dialog, sent directly to this field, never sent to the AI, clipboard or action journal, and the form will NOT be submitted.",
+                parent=self.window
+            ):
+                raise RuntimeError("One-time-code entry cancelled by the PC user.")
+            code = simpledialog.askstring(
+                "Enter one-time code locally",
+                "Type the code here. It is not sent to SHRADDHA AI. The form will remain unsubmitted.",
+                show="*",
+                parent=self.window
+            )
+            if code is None:
+                return
+            if not code or len(code) > 32 or any(ord(char) < 32 for char in code):
+                raise ValueError("One-time code must be non-empty, at most 32 characters and contain no control characters.")
+            field.fill(code, timeout=10000)
+            verified = field.evaluate("el => el.autocomplete === 'one-time-code' && el.value.length > 0")
+            if not verified:
+                raise RuntimeError("One-time-code field state could not be verified; the form was not submitted.")
+            self._show("One-time code entered locally into the declared field. It was not read back, logged, copied, or submitted.")
+        except Exception as exc:
+            messagebox.showerror("Local one-time-code entry blocked/failed", str(exc)[:500], parent=self.window)
+        finally:
+            code = None
 
     def download_target_file(self):
         """Download one exact link/button into a user-selected folder without opening it."""
