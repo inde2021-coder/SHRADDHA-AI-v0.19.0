@@ -34,8 +34,8 @@ android {
         versionName = "0.19.2"
         buildConfigField("String", "FIREBASE_API_KEY", "\"${firebaseConfigValue("FIREBASE_API_KEY").ifBlank { "AIzaSyA84S0TYemtRmhz81XmepCCsxkALjFM-rw" }}\"")
         // Only the public release root is embedded; the private signing key stays offline.
-        buildConfigField("String", "RELEASE_ROOT_KEY_ID", "\"\u0024{firebaseConfigValue("SHRADDHA_RELEASE_ROOT_KEY_ID")}\"")
-        buildConfigField("String", "RELEASE_ROOT_PUBLIC_KEY_B64", "\"\u0024{firebaseConfigValue("SHRADDHA_RELEASE_ROOT_PUBLIC_KEY_B64")}\"")
+        buildConfigField("String", "RELEASE_ROOT_KEY_ID", "\"${firebaseConfigValue("SHRADDHA_RELEASE_ROOT_KEY_ID")}\"")
+        buildConfigField("String", "RELEASE_ROOT_PUBLIC_KEY_B64", "\"${firebaseConfigValue("SHRADDHA_RELEASE_ROOT_PUBLIC_KEY_B64")}\"")
         buildConfigField("String", "FIREBASE_APP_ID", "\"${firebaseConfigValue("FIREBASE_APP_ID").ifBlank { "1:478972450737:android:84ee734a71e245cb3ccf90" }}\"")
         buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${firebaseConfigValue("FIREBASE_PROJECT_ID").ifBlank { "shraddha-ai-1d3bf" }}\"")
         buildConfigField("String", "FIREBASE_SENDER_ID", "\"${firebaseConfigValue("FIREBASE_SENDER_ID").ifBlank { "478972450737" }}\"")
