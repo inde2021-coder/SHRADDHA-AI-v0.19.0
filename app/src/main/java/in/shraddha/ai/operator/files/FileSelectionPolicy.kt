@@ -10,7 +10,7 @@ internal object FileSelectionPolicy {
         if (!isAllowedCount(names.size)) return false
         if (names.any { name ->
                 name.isBlank() || name == "." || name == ".." ||
-                    name.contains("/") || name.indexOf(92) >= 0 || name.any(Char::isISOControl)
+                    name.any { it == '/' || it.code == 92 || it.isISOControl() }
             }) return false
         return names.map { it.lowercase(java.util.Locale.ROOT) }.distinct().size == names.size
     }
