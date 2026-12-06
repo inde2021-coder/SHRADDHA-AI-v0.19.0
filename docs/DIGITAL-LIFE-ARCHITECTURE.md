@@ -8,7 +8,7 @@ Shraddha AI is a persistent, user-directed digital assistant across Android and 
 
 1. **Persistent identity and continuity**
    - One account/device identity shared by approved Android and Windows peers.
-   - Durable task journal with checkpoints, pause/resume, cancellation and recovery.
+   - Durable SQLite task journal with checkpoints, pause/resume, cancellation and crash recovery (`DurableTaskJournal`). In-flight actions become `uncertain` after restart and are never automatically replayed.
    - Clear state: idle, working, waiting for user, paused, recovering, updating, offline.
    - No replay of uncertain external actions after a crash.
 
@@ -51,9 +51,9 @@ For an update: DISCOVER SIGNED RELEASE -> VERIFY SIGNATURE + HASH -> STAGE -> BA
 
 The new pc_companion/digital_life.py module is a foundation, not a finished end-to-end feature. The following integration is still required:
 
-- Wire HealthSupervisor into the Windows companion startup/shutdown lifecycle.
+- Wire HealthSupervisor and DurableTaskJournal into the Windows companion startup/shutdown lifecycle; map existing command/task events into the journal without persisting raw prompts, field values or credentials.
 - Register concrete, narrowly scoped diagnostics and recovery handlers for existing relay, browser, journal and local configuration components.
-- Add the Android equivalent using WorkManager/foreground-service lifecycle APIs and Android platform package/update constraints.
+- Add the Android equivalent using Room/WorkManager/foreground-service lifecycle APIs and Android platform package/update constraints; persist task checkpoints and recover interrupted actions as uncertain.
 - Define the signed release manifest schema and protect the Ed25519 public key in the trusted application distribution/configuration channel.
 - Connect artifact staging to the existing Windows installer and Android update flow; preserve last-known-good releases and rollback metadata.
 - Connect memory backup to the real memory database/schema, with schema-versioned import/merge, duplicate detection and export/restore UI on both platforms.
