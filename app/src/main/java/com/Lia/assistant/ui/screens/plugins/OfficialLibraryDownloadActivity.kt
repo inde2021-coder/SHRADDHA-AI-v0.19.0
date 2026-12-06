@@ -107,7 +107,7 @@ class OfficialLibraryDownloadActivity : Activity() {
             return
         }
         val sizeLabel = if (contentLength > 0L) formatBytes(contentLength) else "Publisher size not reported"
-        if (contentLength > MAX_DOWNLOAD_BYTES) {
+        if (!OfficialLibraryDownloadPolicy.isAllowedDownloadSize(contentLength)) {
             Toast.makeText(this, "File 100 MB की सुरक्षा सीमा से बड़ी है।", Toast.LENGTH_LONG).show()
             return
         }
@@ -184,8 +184,8 @@ class OfficialLibraryDownloadActivity : Activity() {
                     if (response in setOf(301, 302, 303, 307, 308)) {
                         val location = connection.getHeaderField("Location")
                             ?: error("Redirect में Location header नहीं है।")
-                        if (++redirects > MAX_REDIRECTS) error("बहुत अधिक redirects मिले।")
                         val next = URL(current, location)
+                        if (!OfficialLibraryDownloadPolicy.isAllowedRedirect(next.toString(), ++redirects)) error("Redirect limit या official HTTPS host policy असफल हुई।")
                         connection.disconnect()
                         activeConnection = null
                         current = next
@@ -193,7 +193,7 @@ class OfficialLibraryDownloadActivity : Activity() {
                     }
                     if (response != 200) error("Publisher server ने HTTP $response लौटाया।")
                     val declaredLength = connection.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
-                    if (declaredLength > MAX_DOWNLOAD_BYTES) error("Download 100 MB सीमा से बड़ी है।")
+                    if (!OfficialLibraryDownloadPolicy.isAllowedDownloadSize(declaredLength)) error("Download 100 MB सीमा से बड़ी है।")
                     val digest = MessageDigest.getInstance("SHA-256")
                     contentResolver.openOutputStream(destination, "w").use { output ->
                         requireNotNull(output) { "चुनी हुई destination file में लिख नहीं सके।" }
@@ -204,7 +204,7 @@ class OfficialLibraryDownloadActivity : Activity() {
                                 val count = input.read(buffer)
                                 if (count < 0) break
                                 createdBytes += count
-                                if (createdBytes > MAX_DOWNLOAD_BYTES) error("Download 100 MB सीमा पार कर गया।")
+                                if (createdBytes > OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES) error("Download 100 MB सीमा पार कर गया।")
                                 output.write(buffer, 0, count)
                                 digest.update(buffer, 0, count)
                             }
@@ -274,7 +274,5 @@ class OfficialLibraryDownloadActivity : Activity() {
         const val EXTRA_URL = "official_library_url"
         const val EXTRA_TITLE = "official_library_title"
         private const val REQUEST_CREATE_DOWNLOAD = 73
-        private const val MAX_REDIRECTS = 5
-        private const val MAX_DOWNLOAD_BYTES = 100L * 1024L * 1024L
     }
 }
