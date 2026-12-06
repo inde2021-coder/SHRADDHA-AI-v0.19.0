@@ -286,3 +286,9 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Tests/build/CI/device validation नहीं चलाए गए। PR #393 latest source commits: cff79a994f27891af12ad9f14e24599c56b8b74a, 894b7fc0dfa0416ea851a1726be3cda66d0e92af, 374dcd4e5402d7479a2a96305ffda392c0351646, 7124d3d136e7491d0c5eb6fc683ec48ccc197825, fd4257ba0b3726716fef0ccf14648065ee7e7502, b711a4b95c9282cb49b97a3891659b0717782d4c, ae6ccb41e5d587d643d611b9561ed2f12d169224, 18cdcd83813a318c10458f312f28280205010264, 2f4112c68eb972ddd708c17c92a6b3664d318bc8, 217fdba8a742763e5b12d3b54c5cc911f2d9aafb.
 
 - Stop race audit: runner publish होने के बाद और run() शुरू होने से पहले user Pause दबा सकता है। run() का पुराना `stopped = false` reset हटाया; अब शुरुआती stop request खो नहीं सकती। Resume के लिए नया runner verified checkpoint से बनाया जाता है। Commit: 63cd9e68817bafbb82821b20d2051ef0d86f2396.
+
+
+### Android App Control launcher improvement (2026-12-06)
+- Mobile Command Center का App Launcher अब ऐप्स की शुरुआती 100-item सूची तक सीमित नहीं है। सभी उपलब्ध launcher apps की sorted list दिखाई जाती है, नाम से live search/filter किया जा सकता है और चुने गए exact ResolveInfo package/activity को launch किया जाता है। Duplicate labels अलग rows के रूप में रहती हैं, इसलिए गलत package अनुमान से नहीं चुना जाता।
+- Source commit: d62f415b69b1f6de9e10ad5dccbbac77509ae588.
+- अभी tests/build/CI/device validation नहीं चलाए गए।
