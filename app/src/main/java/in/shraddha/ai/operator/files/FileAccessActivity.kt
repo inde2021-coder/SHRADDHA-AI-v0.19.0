@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.Build
 import android.graphics.Color
 import android.widget.*
+import java.security.MessageDigest
 import com.Lia.assistant.data.AssistantBrand
 import com.Lia.assistant.data.NovaPreferences
 
@@ -36,6 +37,7 @@ class FileAccessActivity : Activity() {
         root.addView(button("फ़ाइल चुनें (Open / Copy / Move)") { chooseSourceFile() })
         root.addView(button("चुनी हुई फ़ाइल खोलें") { openSelected() })
         root.addView(button("Destination folder चुनें") { chooseDestination() })
+        root.addView(button("नया Folder बनाएं") { createDestinationFolder() })
         root.addView(button("फ़ाइल Copy करें") { copyOrMove(false) })
         root.addView(button("फ़ाइल Move करें") { android.app.AlertDialog.Builder(this).setTitle("फ़ाइल Move करें?").setMessage("पहले destination में copy और size verification होगा। उसके बाद ही source delete करने की कोशिश होगी।").setNegativeButton("रद्द", null).setPositiveButton("Move") { _, _ -> copyOrMove(true) }.show() })
         root.addView(button("फ़ाइल का नाम बदलें") { renameSelected() })
@@ -107,17 +109,42 @@ class FileAccessActivity : Activity() {
                 require(parent.findFile(name) == null) { "इसी नाम की फ़ाइल पहले से है; overwrite नहीं किया गया" }
                 val created = parent.createFile(selectedMime, name) ?: error("Destination file create नहीं हुई")
                 try {
+                    val sourceDigest = MessageDigest.getInstance("SHA-256")
+                    var copiedBytes = 0L
                     contentResolver.openInputStream(source).use { input ->
                         requireNotNull(input) { "Source file पढ़ी नहीं जा सकी" }
                         contentResolver.openOutputStream(created.uri, "w").use { output ->
                             requireNotNull(output) { "Destination file में लिख नहीं सके" }
-                            input.copyTo(output, 64 * 1024)
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                copiedBytes += count
+                                require(copiedBytes <= 100L * 1024L * 1024L) { "Copy 100 MB सीमा से बड़ी है" }
+                                output.write(buffer, 0, count)
+                                sourceDigest.update(buffer, 0, count)
+                            }
                             output.flush()
                         }
                     }
                     val sourceLength = runCatching { contentResolver.openAssetFileDescriptor(source, "r")?.use { it.length } ?: -1L }.getOrDefault(-1L)
                     val destinationLength = runCatching { contentResolver.openAssetFileDescriptor(created.uri, "r")?.use { it.length } ?: -1L }.getOrDefault(-1L)
-                    if (sourceLength >= 0 && destinationLength >= 0) check(sourceLength == destinationLength) { "Copy size verification failed" }
+                    if (sourceLength >= 0) check(sourceLength == copiedBytes) { "Source size changed or copy was incomplete" }
+                    if (destinationLength >= 0) check(destinationLength == copiedBytes) { "Copy size verification failed" }
+                    val destinationDigest = MessageDigest.getInstance("SHA-256")
+                    var verifiedBytes = 0L
+                    contentResolver.openInputStream(created.uri).use { verifyInput ->
+                        requireNotNull(verifyInput) { "Destination copy could not be reopened for verification" }
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val count = verifyInput.read(buffer)
+                            if (count < 0) break
+                            verifiedBytes += count
+                            destinationDigest.update(buffer, 0, count)
+                        }
+                    }
+                    check(verifiedBytes == copiedBytes) { "Destination copy length verification failed" }
+                    check(MessageDigest.isEqual(sourceDigest.digest(), destinationDigest.digest())) { "Destination SHA-256 verification failed" }
                     if (deleteSource) {
                         val deleted = androidx.documentfile.provider.DocumentFile.fromSingleUri(this, source)?.delete() == true
                         if (deleted) "move_complete:${created.uri}" else "copy_verified_source_delete_failed:${created.uri}"
@@ -137,6 +164,31 @@ class FileAccessActivity : Activity() {
                 }, { "File operation failed: ${it.message}" })
             }
         }.start()
+    }
+
+    private fun createDestinationFolder() {
+        val tree = destinationTree ?: run { status.text = "पहले destination parent folder चुनें।"; return }
+        val input = EditText(this).apply { hint = "नए folder का नाम"; setSingleLine(true) }
+        android.app.AlertDialog.Builder(this).setTitle("नया Folder बनाएं").setView(input)
+            .setNegativeButton("रद्द", null)
+            .setPositiveButton("बनाएं") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isBlank() || name.length > 120 || name in setOf(".", "..") ||
+                    name.any { it.isISOControl() } || name.contains("/") || name.contains('\\\\')) {
+                    status.text = "मान्य folder नाम दें।"
+                    return@setPositiveButton
+                }
+                val created = runCatching {
+                    val parent = androidx.documentfile.provider.DocumentFile.fromTreeUri(this, tree)
+                        ?: error("Destination parent उपलब्ध नहीं")
+                    require(parent.isDirectory && parent.canWrite()) { "इस folder में write permission नहीं है" }
+                    require(parent.findFile(name) == null) { "इसी नाम का item पहले से मौजूद है" }
+                    val child = parent.createDirectory(name) ?: error("Folder create नहीं हुआ")
+                    require(child.isDirectory && child.name == name) { "नए folder का परिणाम verify नहीं हुआ" }
+                    child
+                }
+                status.text = created.fold({ "Folder बन गया और verify हुआ: " + it.name }, { "Folder नहीं बना: " + it.message })
+            }.show()
     }
 
     private fun renameSelected() {
