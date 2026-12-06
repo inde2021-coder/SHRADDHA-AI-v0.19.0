@@ -174,9 +174,17 @@ internal object InterruptedStepRecovery {
         val expected = expectedText.trim()
         if (expected.isBlank() || beforeScreenFingerprint.isBlank() ||
             beforeScreenFingerprint == currentScreenFingerprint || !expectedTextAbsentBefore) return Decision.AMBIGUOUS
-        val matched = visibleText.any { visible ->
-            visible.contains(expected, ignoreCase = true)
-        }
+        // Normalize whitespace and require phrase boundaries. A short expected label such
+        // as "OK" must not be accepted merely because it appears inside "TOKEN".
+        val normalizedExpected = expected.replace(Regex("\\s+"), " ")
+        val phrasePattern = Regex(
+            "(?<![\\p{L}\\p{N}])" + Regex.escape(normalizedExpected) + "(?![\\p{L}\\p{N}])",
+            RegexOption.IGNORE_CASE
+        )
+        val matched = visibleText.asSequence()
+            .filter { it.isNotBlank() && it.length <= 2_000 }
+            .map { it.replace(Regex("\\s+"), " ").trim() }
+            .any { visible -> phrasePattern.containsMatchIn(visible) }
         return if (matched) Decision.VERIFIED_COMPLETE else Decision.AMBIGUOUS
     }
 }
