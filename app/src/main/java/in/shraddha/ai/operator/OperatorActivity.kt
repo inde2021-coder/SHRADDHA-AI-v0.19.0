@@ -473,7 +473,9 @@ class OperatorActivity : Activity() {
 
     private fun runCouncilPlan(planned: List<PlannedOperatorAction>, goal: String) {
         Thread {
-            val engine = OperatorEngine(
+            var engine: OperatorEngine? = null
+            try {
+                val activeEngine = OperatorEngine(
                 emit = { event -> runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     val detail = event.snapshot?.let { "\\nApp: ${it.packageName} • UI: ${it.elements.size}" }.orEmpty()
@@ -481,9 +483,10 @@ class OperatorActivity : Activity() {
                 } },
                 audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail) }
             )
-            if (!attachUniversalEngine(engine)) return@Thread
-            val brain = `in`.shraddha.ai.future.MainBrain(
-                executeVerified = { step, confirmed -> engine.execute(step, confirmed) },
+                engine = activeEngine
+                if (!attachUniversalEngine(activeEngine)) return@Thread
+                val brain = `in`.shraddha.ai.future.MainBrain(
+                executeVerified = { step, confirmed -> activeEngine.execute(step, confirmed) },
                 audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append("council_${event}", outcome, detail) },
                 context = this@OperatorActivity
             )
@@ -495,11 +498,18 @@ class OperatorActivity : Activity() {
                     actions = planned
                 )
             )
-            val result = brain.startNextWorkflow()
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                log.text = "Main Brain queue: ${queued.state} • priority ${queued.task.priority}\\n" + log.text
-                showMainBrainResult(brain, result)
+                val result = brain.startNextWorkflow()
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    log.text = "Main Brain queue: ${queued.state} • priority ${queued.task.priority}\\n" + log.text
+                    showMainBrainResult(brain, result)
+                }
+            } catch (error: Exception) {
+                engine?.let { clearUniversalEngine(it) }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    log.text = "Council Operator plan सुरक्षित रूप से रुक गया: ${error.localizedMessage ?: "unknown error"}\\n" + log.text.take(4500)
+                }
             }
         }.start()
     }
