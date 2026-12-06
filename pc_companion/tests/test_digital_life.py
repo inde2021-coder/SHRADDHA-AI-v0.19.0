@@ -252,7 +252,10 @@ class DurableTaskJournalTests(unittest.TestCase):
             journal = DurableTaskJournal(Path(tmp) / "tasks.sqlite3")
             task = journal.create_task("Prepare monthly report")
             journal.transition(task.task_id, "running", expected_state="queued")
-            journal.add_checkpoint(task.task_id, 0, "report-page-open", "verified")
+            journal.add_checkpoint(
+                task.task_id, 0, "report-page-open", "verified",
+                hashlib.sha256(b"fresh visible report page").hexdigest(),
+            )
             journal.begin_action(
                 task.task_id, "action_1234567890", "submit_form",
                 hashlib.sha256(b"reviewed-form").hexdigest(), external=True,
@@ -291,6 +294,24 @@ class DurableTaskJournalTests(unittest.TestCase):
                 journal.list_actions(task.task_id)[0].payload_sha256,
                 hashlib.sha256(b"payload").hexdigest(),
             )
+
+    def test_verified_checkpoint_requires_evidence_and_uncertain_checkpoint_blocks_resume(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            journal = DurableTaskJournal(Path(tmp) / "tasks.sqlite3")
+            task = journal.create_task("Review document")
+            journal.transition(task.task_id, "running")
+            with self.assertRaises(DigitalLifeError):
+                journal.add_checkpoint(task.task_id, 0, "document-visible", "verified")
+            journal.add_checkpoint(task.task_id, 0, "document-visible", "verified",
+                                   hashlib.sha256(b"document visible").hexdigest())
+            journal.add_checkpoint(task.task_id, 1, "confirmation-pending", "pending")
+            journal.recover_after_restart()
+            with self.assertRaises(DigitalLifeError):
+                journal.transition(task.task_id, "running", expected_state="paused")
+            journal.add_checkpoint(task.task_id, 1, "confirmation-pending", "failed",
+                                   hashlib.sha256(b"confirmation not observed").hexdigest())
+            journal.transition(task.task_id, "running", expected_state="paused")
+            self.assertEqual(journal.get_task(task.task_id).state, "running")
 
     def test_uncertain_action_cannot_be_reconciled_without_valid_evidence(self):
         with tempfile.TemporaryDirectory() as tmp:
