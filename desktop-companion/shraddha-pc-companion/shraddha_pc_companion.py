@@ -1562,12 +1562,24 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             root = Desktop(backend="uia").get_active()
             def matching_edits():
                 matches = []
+                wanted = " ".join(label.casefold().split())
                 for control in root.descendants()[:1500]:
                     try:
                         info = control.element_info
-                        if (str(info.control_type or "") == "Edit" and
-                            " ".join(str(info.name or "").casefold().split()) ==
-                            " ".join(label.casefold().split()) and bool(info.visible and info.enabled)):
+                        if str(info.control_type or "") != "Edit" or not bool(info.visible and info.enabled):
+                            continue
+                        if bool(getattr(info, "is_password", False)):
+                            continue
+                        # UI Automation exposes different semantic names depending on
+                        # browser/website: accessible name, placeholder/help text, or
+                        # stable automation ID. Match only exact normalized labels.
+                        names = (
+                            getattr(info, "name", ""),
+                            getattr(info, "help_text", ""),
+                            getattr(info, "automation_id", ""),
+                        )
+                        normalized = {" ".join(str(item or "").casefold().split()) for item in names}
+                        if wanted in normalized:
                             matches.append(control)
                     except Exception:
                         continue
@@ -1582,8 +1594,17 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             targets = matching_edits()
             if len(targets) != 1:
                 return "browser_fill_blocked_ui_changed_or_ambiguous"
-            targets[0].set_edit_text(value)
-            return "browser_fill_executed_after_confirmation"
+            target = targets[0]
+            try:
+                target.set_edit_text(value)
+                # Verify only the exact value just entered, locally in the browser
+                # process; it is never sent to the model, relay, or task journal.
+                observed = target.get_value()
+                if observed != value:
+                    return "browser_fill_unverified_value_readback_mismatch"
+            except Exception:
+                return "browser_fill_unverified_control_rejected_value"
+            return "browser_fill_verified_exact_value"
         except Exception:
             return "browser_fill_unavailable_or_field_not_editable"
     if kind == "click_text":
