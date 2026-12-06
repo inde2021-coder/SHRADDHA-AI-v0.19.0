@@ -209,6 +209,10 @@ class GeneralBrowserWindow:
                 before_pressed = matches.first.get_attribute("aria-pressed")
             link_target = matches.first.get_attribute("href") if role == "link" else None
             expected_link_url = urljoin(before_url, link_target) if link_target else None
+            if role == "link":
+                if not expected_link_url:
+                    raise ValueError("The selected link has no verifiable destination.")
+                validate_page_url(expected_link_url)
             command_id = "browser_" + uuid.uuid4().hex
             request = {
                 "protocolVersion": 1,
