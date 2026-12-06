@@ -99,6 +99,31 @@ private val officialLibraries = listOf(
         "Browser automation and verification for Chromium, Firefox and WebKit.",
         "Install through the official Node.js package instructions and download matching browser binaries.",
         "https://playwright.dev/docs/intro")
+,
+    OfficialLibrary("Appium", "Mobile app automation", "Android / iOS / Desktop",
+        "Cross-platform app automation through WebDriver-compatible drivers; useful for device and app test automation.",
+        "Install the Appium server and only the platform driver you need; device permissions and driver setup remain user-controlled.",
+        "https://github.com/appium/appium/releases"),
+    OfficialLibrary("Android SDK Platform-Tools (ADB)", "Android device bridge", "Windows / Linux / macOS",
+        "Official adb and fastboot tools for authorized Android debugging and device communication.",
+        "Download the platform-tools archive for your computer; USB debugging and device authorization must be enabled by the device owner.",
+        "https://developer.android.com/tools/releases/platform-tools"),
+    OfficialLibrary("scrcpy", "Android screen control", "Windows / Linux / macOS",
+        "Mirror and control an Android device from a computer over an authorized USB or network connection.",
+        "Use the official release for your desktop OS; Android USB debugging and local device authorization are required.",
+        "https://github.com/Genymobile/scrcpy/releases"),
+    OfficialLibrary("AndroidX WorkManager", "Background task lifecycle", "Android",
+        "Persistent, constraint-aware background work with retries and lifecycle integration.",
+        "Add the official AndroidX dependency through Gradle; use foreground execution only when Android policy requires it.",
+        "https://developer.android.com/topic/libraries/architecture/workmanager"),
+    OfficialLibrary("AndroidX Room", "Local structured storage", "Android",
+        "Type-safe SQLite persistence for task journals, app profiles and local workflow metadata.",
+        "Add the official Room runtime/compiler dependencies through Gradle and keep sensitive data encrypted.",
+        "https://developer.android.com/training/data-storage/room"),
+    OfficialLibrary("MediaPipe Tasks", "On-device vision and perception", "Android / Desktop",
+        "On-device vision tasks such as object detection and image classification without requiring cloud processing.",
+        "Choose the task package and compatible model bundle for the device; model downloads remain separate and user-triggered.",
+        "https://ai.google.dev/edge/mediapipe/solutions/guide")
 )
 
 @Composable
