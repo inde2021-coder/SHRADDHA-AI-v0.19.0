@@ -29,6 +29,7 @@ class FileAccessActivity : Activity() {
     private var currentDocumentId = ""
     private val folderStack = mutableListOf<String>()
     @Volatile private var activeFileOperationThread: Thread? = null
+    @Volatile private var sourceDeletionStarted = false
     private var pendingOpenFolderName = ""
     private var latestMatches = emptyList<DeviceFileLocator.LocatedFile>()
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -343,6 +344,7 @@ class FileAccessActivity : Activity() {
             status.text = "Destination document ID उपलब्ध नहीं; कोई file action नहीं किया गया।"
             return
         }
+        sourceDeletionStarted = false
         status.text = if (deleteSource) "सभी फ़ाइलें पहले copy और verify होंगी; उसके बाद source हटेगा…" else "चुनी हुई फ़ाइलें copy और verify हो रही हैं…"
         val worker = Thread {
             val createdUris = mutableListOf<android.net.Uri>()
@@ -391,6 +393,10 @@ class FileAccessActivity : Activity() {
                 }
                 if (Thread.currentThread().isInterrupted) throw InterruptedException("Copy operation cancelled before source deletion.")
                 if (deleteSource) {
+                    // This is the irreversible boundary: cancellation is honored before it,
+                    // but not once source deletion begins, so a Move cannot be half-cancelled.
+                    sourceDeletionStarted = true
+                    if (Thread.currentThread().isInterrupted) throw InterruptedException("Move cancelled before source deletion.")
                     val deleted = mutableListOf<String>()
                     val retained = mutableListOf<String>()
                     entries.forEach { (uri, name, _) ->
@@ -407,6 +413,7 @@ class FileAccessActivity : Activity() {
                     runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
                 }
             }
+            sourceDeletionStarted = false
             runOnUiThread {
                 status.text = result.fold({ message ->
                     when {
@@ -432,8 +439,12 @@ class FileAccessActivity : Activity() {
             status.text = "कोई file operation नहीं चल रहा।"
             return
         }
+        if (sourceDeletionStarted) {
+            status.text = "Move में source फ़ाइलें हटाना शुरू हो चुका है; अब बीच में रोकना सुरक्षित नहीं है। प्रक्रिया पूरी होने दें।"
+            return
+        }
         worker.interrupt()
-        status.text = "File operation रोकने का अनुरोध भेजा गया। Copy अधूरी हो तो destination cleanup होगा; Move में source deletion केवल verified copy के बाद शुरू होता है।"
+        status.text = "रोकने का अनुरोध भेजा गया। Move में सभी destination copies verify होने के बाद ही source deletion शुरू होगा; उस सीमा से पहले cancellation लागू होगा।"
     }
 
     override fun onDestroy() {
@@ -474,6 +485,7 @@ class FileAccessActivity : Activity() {
             .setMessage("यह कार्रवाई वापस नहीं हो सकती।\n\n" + names.joinToString("\n"))
             .setNegativeButton("रद्द", null)
             .setPositiveButton("Delete") { _, _ ->
+                sourceDeletionStarted = false
                 status.text = "चुनी हुई फ़ाइलें delete हो रही हैं…"
                 val worker = Thread {
                     val deleted = mutableListOf<String>()
