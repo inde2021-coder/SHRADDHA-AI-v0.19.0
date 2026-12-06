@@ -1,4 +1,4 @@
-package \`in\`.shraddha.ai.operator.files
+package `in`.shraddha.ai.operator.files
 
 /** Shared bounds for user-selected multi-file operations. */
 internal object FileSelectionPolicy {
