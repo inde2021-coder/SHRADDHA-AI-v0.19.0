@@ -17,6 +17,11 @@ class LiaToolCatalogTest {
         assertTrue(runnerTool.optJSONObject("parameters")?.optJSONObject("properties")?.has("command") == true)
         assertTrue(runnerTool.optString("description").contains("map Draw/Edit"))
         assertTrue(names.contains("control_paired_pc"))
+        assertTrue(names.contains("start_app_workflow_training"))
+        val trainingTool = (0 until declarations.length()).mapNotNull { declarations.optJSONObject(it) }
+            .first { it.optString("name") == "start_app_workflow_training" }
+        assertTrue(trainingTool.optJSONObject("parameters")?.optJSONObject("properties")?.has("app_name") == true)
+        assertTrue(trainingTool.optString("description").contains("does not record or execute actions in the background"))
         val pcTool = (0 until declarations.length()).mapNotNull { declarations.optJSONObject(it) }
             .first { it.optString("name") == "control_paired_pc" }
         val description = pcTool.optString("description")
