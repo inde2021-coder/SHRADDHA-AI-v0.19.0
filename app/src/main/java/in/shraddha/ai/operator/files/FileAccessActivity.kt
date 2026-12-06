@@ -36,6 +36,7 @@ class FileAccessActivity : Activity() {
         root.addView(button("फ़ाइल चुनें (Open / Copy / Move)") { chooseSourceFile() })
         root.addView(button("चुनी हुई फ़ाइल खोलें") { openSelected() })
         root.addView(button("Destination folder चुनें") { chooseDestination() })
+        root.addView(button("Destination में नया Folder बनाएँ") { createFolder() })
         root.addView(button("फ़ाइल Copy करें") { copyOrMove(false) })
         root.addView(button("फ़ाइल Move करें") { android.app.AlertDialog.Builder(this).setTitle("फ़ाइल Move करें?").setMessage("पहले destination में copy और size verification होगा। उसके बाद ही source delete करने की कोशिश होगी।").setNegativeButton("रद्द", null).setPositiveButton("Move") { _, _ -> copyOrMove(true) }.show() })
         root.addView(button("फ़ाइल का नाम बदलें") { renameSelected() })
@@ -79,6 +80,35 @@ class FileAccessActivity : Activity() {
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
             Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
         ), 41)
+    }
+
+    private fun createFolder() {
+        val tree = destinationTree ?: run { status.text = "पहले destination folder चुनें।"; return }
+        val input = EditText(this).apply { hint = "नए folder का नाम"; setSingleLine(true) }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("नया Folder बनाएँ")
+            .setMessage("चुने हुए destination के अंदर नया subfolder बनेगा।")
+            .setView(input)
+            .setNegativeButton("रद्द", null)
+            .setPositiveButton("बनाएँ") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isBlank() || name.length > 100 || name in setOf(".", "..") ||
+                    name.contains("/") || name.contains('\\') || name.any { it.code < 32 }) {
+                    status.text = "Folder का नाम मान्य नहीं है।"
+                } else {
+                    val result = runCatching {
+                        val parent = androidx.documentfile.provider.DocumentFile.fromTreeUri(this, tree)
+                            ?: error("Destination folder उपलब्ध नहीं")
+                        require(parent.isDirectory && parent.canWrite()) { "Destination में write permission नहीं है" }
+                        require(parent.findFile(name) == null) { "इसी नाम का item पहले से मौजूद है" }
+                        parent.createDirectory(name) ?: error("Folder create नहीं हो सका")
+                    }
+                    status.text = result.fold(
+                        { "Folder बन गया: $name" },
+                        { "Folder नहीं बना: ${it.message}" }
+                    )
+                }
+            }.show()
     }
 
     private fun queryDisplayName(uri: android.net.Uri): String? = runCatching {
