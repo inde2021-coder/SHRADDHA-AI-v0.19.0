@@ -5,6 +5,13 @@ from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payl
 
 
 class WindowsHardwareAndAudioPolicyTests(unittest.TestCase):
+    def test_windows_only_controls_fail_closed_on_other_platforms(self):
+        with patch("shraddha_pc_companion.platform.system", return_value="Linux"):
+            self.assertFalse(validate_action({"kind": "system_control", "command": "set_volume", "value": 40}))
+            self.assertFalse(validate_action({"kind": "browser_choice", "control": "dropdown", "label": "Country", "choice": "India"}, allow_typing=True))
+            self.assertFalse(validate_action({"kind": "open_app", "appName": "notepad"}))
+            self.assertTrue(validate_action({"kind": "hardware_status"}))
+
     def test_hardware_status_and_percentage_volume_are_allowlisted(self):
         self.assertTrue(validate_action({"kind": "hardware_status"}))
         self.assertTrue(validate_action({"kind": "system_control", "command": "set_volume", "value": 40}))
