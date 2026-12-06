@@ -319,16 +319,38 @@ class EncryptedMemoryArchive:
                 if not manifest_path.is_file():
                     raise DigitalLifeError("Memory archive manifest is missing.")
                 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-                if manifest.get("version") != _ARCHIVE_VERSION or not isinstance(manifest.get("files"), list):
+                if (not isinstance(manifest, dict) or manifest.get("version") != _ARCHIVE_VERSION
+                        or not isinstance(manifest.get("files"), list)):
                     raise DigitalLifeError("Unsupported memory manifest.")
+                expected: set[str] = set()
                 for entry in manifest["files"]:
-                    rel = PurePosixPath(entry.get("path", ""))
-                    if rel.is_absolute() or ".." in rel.parts or not rel.parts:
-                        raise DigitalLifeError("Invalid path in memory manifest.")
+                    if not isinstance(entry, dict):
+                        raise DigitalLifeError("Invalid memory manifest entry.")
+                    relative = entry.get("path")
+                    size = entry.get("size")
+                    digest = entry.get("sha256")
+                    if (not isinstance(relative, str) or "\\" in relative
+                            or type(size) is not int or size < 0
+                            or not isinstance(digest, str) or len(digest) != 64
+                            or any(ch not in "0123456789abcdef" for ch in digest)):
+                        raise DigitalLifeError("Invalid memory manifest entry.")
+                    rel = PurePosixPath(relative)
+                    if (rel.is_absolute() or ".." in rel.parts or not rel.parts
+                            or relative == "SHRADDHA-MANIFEST.json" or relative in expected):
+                        raise DigitalLifeError("Invalid or duplicate path in memory manifest.")
+                    expected.add(relative)
                     target = destination.joinpath(*rel.parts)
+                    if not target.is_file() or target.is_symlink():
+                        raise DigitalLifeError("Memory manifest references a missing or unsafe file.")
                     data = target.read_bytes()
-                    if len(data) != entry.get("size") or hashlib.sha256(data).hexdigest() != entry.get("sha256"):
+                    if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
                         raise DigitalLifeError("Memory file integrity verification failed.")
+                extracted = {
+                    p.relative_to(destination).as_posix()
+                    for p in destination.rglob("*") if p.is_file() and p != manifest_path
+                }
+                if extracted != expected:
+                    raise DigitalLifeError("Memory archive contains unlisted or missing files.")
         except Exception:
             shutil.rmtree(destination, ignore_errors=True)
             raise
