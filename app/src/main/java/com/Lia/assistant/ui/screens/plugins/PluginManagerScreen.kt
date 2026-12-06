@@ -147,7 +147,35 @@ private val officialLibraries = listOf(
     OfficialLibrary("screen-brightness-control", "Display brightness control", "Windows / Linux",
         "Brightness control for supported physical displays; support depends on monitor and platform interfaces.",
         "Install only when the target display exposes a supported brightness interface; virtual displays may not work.",
-        "https://pypi.org/project/screen-brightness-control/")
+        "https://pypi.org/project/screen-brightness-control/"),
+    OfficialLibrary("AndroidX UI Automator", "Android app control", "Android",
+        "Official Android UI automation APIs for interacting with visible app windows and system UI in authorized test flows.",
+        "Use the AndroidX test dependency in a dedicated instrumentation-test configuration; it does not grant unrestricted production control.",
+        "https://developer.android.com/training/testing/other-components/ui-automator"),
+    OfficialLibrary("AndroidX CameraX", "Camera and live vision", "Android",
+        "Lifecycle-aware camera capture and image analysis for supported Android devices.",
+        "Add the official CameraX artifacts through Gradle and request camera permission only when the user enables a camera feature.",
+        "https://developer.android.com/training/camerax"),
+    OfficialLibrary("TensorFlow Lite", "On-device AI inference", "Android / Desktop / Edge",
+        "Run supported machine-learning models locally on devices with constrained memory and compute.",
+        "Use the current official runtime and a compatible model; check hardware delegates and model licenses separately.",
+        "https://ai.google.dev/edge/litert"),
+    OfficialLibrary("AndroidX Navigation", "App workflow navigation", "Android",
+        "Lifecycle-aware navigation components for structured multi-screen Android workflows.",
+        "Add the official Navigation Compose or Fragment artifacts through Gradle, matching the app UI architecture.",
+        "https://developer.android.com/guide/navigation"),
+    OfficialLibrary("AndroidX Biometric", "Secure user approval", "Android",
+        "System biometric prompt integration for user authentication and sensitive-action confirmation.",
+        "Add the AndroidX Biometric dependency through Gradle; actual biometric availability is device- and user-dependent.",
+        "https://developer.android.com/identity/sign-in/biometric-authentication"),
+    OfficialLibrary("Ktor Client", "Network and API integration", "Android / Desktop",
+        "Kotlin multiplatform HTTP client for controlled API requests and service integrations.",
+        "Select an engine supported by the target platform; keep API credentials in secure storage and never in source code.",
+        "https://ktor.io/docs/client-create-new-application.html"),
+    OfficialLibrary("OkHttp", "Reliable HTTPS networking", "Android / JVM",
+        "HTTP client foundation for TLS-protected service communication, connection pooling and bounded network calls.",
+        "Use the official project documentation and a compatible release; enforce certificate validation and timeouts.",
+        "https://square.github.io/okhttp/")
 )
 
 @Composable
@@ -155,6 +183,7 @@ fun PluginManagerScreen(navController: NavController) {
     val context = LocalContext.current
     val colors = LocalNovaColors.current
     val scope = rememberCoroutineScope()
+    var libraryQuery by remember { mutableStateOf("") }
     var rawManifest by remember { mutableStateOf("") }
     var manifest by remember { mutableStateOf<JSONObject?>(null) }
     var plugin by remember { mutableStateOf<JSONObject?>(null) }
@@ -212,7 +241,24 @@ fun PluginManagerScreen(navController: NavController) {
             Text("Trusted official library pages अब इसी ऐप के अंदर खुलेंगे। Download शुरू करने से पहले हर file के लिए पुष्टि माँगी जाएगी। SHRADDHA AI किसी library को अपने-आप install या execute नहीं करेगी; arbitrary APK, JAR, DEX, scripts या native binaries execute नहीं होंगे.", color = colors.textSecondary)
             Text("${officialLibraries.size} curated official sources • Android और Desktop", color = colors.textSecondary)
         }
-        officialLibraries.forEach { library ->
+        OutlinedTextField(
+            value = libraryQuery,
+            onValueChange = { libraryQuery = it.take(80) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("लाइब्रेरी खोजें — OCR, मोबाइल कंट्रोल, AI, कैमरा, आवाज़…") }
+        )
+        val visibleLibraries = officialLibraries.filter { library ->
+            val query = libraryQuery.trim()
+            query.isBlank() || listOf(
+                library.name, library.category, library.platforms, library.purpose, library.installNote
+            ).any { it.contains(query, ignoreCase = true) }
+        }
+        Text("${visibleLibraries.size} / ${officialLibraries.size} libraries दिखाई जा रही हैं", color = colors.textSecondary)
+        if (visibleLibraries.isEmpty()) {
+            NovaGlassCard { Text("इस नाम या काम की लाइब्रेरी नहीं मिली। दूसरा शब्द खोजें।", color = colors.textSecondary) }
+        }
+        visibleLibraries.forEach { library ->
             NovaGlassCard {
                 Text(library.name, color = colors.textPrimary)
                 Text("${library.category} • ${library.platforms}", color = colors.accent)
@@ -234,6 +280,19 @@ fun PluginManagerScreen(navController: NavController) {
                                     .putExtra(OfficialLibraryDownloadActivity.EXTRA_TITLE, library.name)
                             )
                         }.onFailure { status = "Official page नहीं खुला: ${it.message}" }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    type = NovaButtonType.SECONDARY
+                )
+                NovaButton(
+                    text = "COPY OFFICIAL LINK",
+                    onClick = {
+                        runCatching {
+                            val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                                ?: error("Clipboard उपलब्ध नहीं है")
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText(library.name, library.officialUrl))
+                            status = "${library.name} का official link clipboard में copy हो गया।"
+                        }.onFailure { status = "Link copy नहीं हुआ: ${it.message}" }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     type = NovaButtonType.SECONDARY
