@@ -136,6 +136,21 @@ class BrowserFieldFillTests(unittest.TestCase):
         self.assertIn("Verified field", result)
         self.assertEqual(window.page.field.value, "team@example.org")
 
+    def test_sensitive_nearby_field_context_is_never_targeted(self):
+        class SensitiveContextField(BrowserFieldFillTests.FakeField):
+            def evaluate(self, _script):
+                return {
+                    "tag": "input", "type": "text", "role": "", "ariaLabel": "",
+                    "ariaLabelledBy": [], "describedBy": [], "labels": ["Email"],
+                    "placeholder": "", "title": "", "name": "email", "id": "email",
+                    "context": "Verification code", "readOnly": False, "disabled": False,
+                    "contentEditable": False
+                }
+        window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
+        window.page = self.FakePage(SensitiveContextField())
+        with self.assertRaisesRegex(RuntimeError, "exactly one"):
+            window.resolve_semantic_text_field("email")
+
     def test_ambiguous_semantic_field_match_is_rejected_without_typing(self):
         class EmailField(BrowserFieldFillTests.FakeField):
             def evaluate(self, _script):
