@@ -176,7 +176,7 @@ object VoiceSessionManager {
                             _statusText.value = "Microphone permission was revoked. Re-enable it to continue."
                             // Also remove the foreground notification: it must not claim
                             // that a live microphone session is active after permission loss.
-                            VoiceForegroundService.stop(appContext ?: context.applicationContext)
+                            VoiceForegroundService.stop(appContext ?: context.applicationContext, startEpoch)
                         } else {
                             // AudioRecord can fail after a successful Live API connection
                             // (device contention, route changes or a transient read error).
@@ -236,7 +236,7 @@ object VoiceSessionManager {
                 _state.value = NovaOrbState.ERROR
                 _isActive.value = false
                 _muted.value = true
-                VoiceForegroundService.stop(application)
+                VoiceForegroundService.stop(application, startupEpoch)
                 return@launch
             }
             if (status.availability != IndicConformerRuntime.Availability.READY) {
@@ -245,7 +245,7 @@ object VoiceSessionManager {
                 _state.value = NovaOrbState.ERROR
                 _isActive.value = false
                 _muted.value = true
-                VoiceForegroundService.stop(application)
+                VoiceForegroundService.stop(application, startupEpoch)
                 return@launch
             }
 
@@ -278,7 +278,7 @@ object VoiceSessionManager {
                         _lastError.value = message
                         _statusText.value = message
                         _state.value = NovaOrbState.ERROR
-                        VoiceForegroundService.stop(application)
+                        VoiceForegroundService.stop(application, startupEpoch)
                     }
                 }
             )
@@ -290,7 +290,7 @@ object VoiceSessionManager {
                     _state.value = NovaOrbState.ERROR
                     _isActive.value = false
                     _muted.value = true
-                    VoiceForegroundService.stop(application)
+                    VoiceForegroundService.stop(application, startupEpoch)
                 }
             }
         }
