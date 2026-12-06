@@ -272,8 +272,10 @@ class OperatorActivity : Activity() {
             "AKKPS वेबसाइट पर Login" to { startActivity(android.content.Intent(this, `in`.shraddha.ai.operator.website.AkkpsRunnerActivity::class.java)) })
         row(toolsCard,
             "One-time Password / OTP" to { startActivity(android.content.Intent(this, SecureFieldEntryActivity::class.java)) },
-            "AI Form Autofill" to { startActivity(android.content.Intent(this, FormAutofillActivity::class.java)) },
-            "File Access" to { startActivity(android.content.Intent(this, `in`.shraddha.ai.operator.files.FileAccessActivity::class.java)) })
+            "AI Form Autofill" to { startActivity(android.content.Intent(this, FormAutofillActivity::class.java)) })
+        row(toolsCard,
+            "File Access" to { startActivity(android.content.Intent(this, `in`.shraddha.ai.operator.files.FileAccessActivity::class.java)) },
+            "Voice Message" to { startActivity(android.content.Intent(this, com.Lia.assistant.action.MessageComposeActivity::class.java)) })
         toolsCard.addView(chip("SMS / WhatsApp • Voice Message", true) {
             startActivity(android.content.Intent(this, com.Lia.assistant.action.MessageComposeActivity::class.java))
         }, LinearLayout.LayoutParams(-1, dp(48)))
