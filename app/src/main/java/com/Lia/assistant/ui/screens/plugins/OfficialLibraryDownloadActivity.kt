@@ -199,14 +199,20 @@ class OfficialLibraryDownloadActivity : Activity() {
                         requireNotNull(output) { "चुनी हुई destination file में लिख नहीं सके।" }
                         connection.inputStream.use { input ->
                             val buffer = ByteArray(64 * 1024)
-                            while (true) {
-                                if (Thread.currentThread().isInterrupted) throw InterruptedException("Download cancelled.")
-                                val count = input.read(buffer)
-                                if (count < 0) break
-                                createdBytes += count
-                                if (createdBytes > OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES) error("Download 100 MB सीमा पार कर गया।")
-                                output.write(buffer, 0, count)
-                                digest.update(buffer, 0, count)
+                            try {
+                                while (true) {
+                                    if (Thread.currentThread().isInterrupted) throw InterruptedException("Download cancelled.")
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    if (count > OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES - createdBytes) {
+                                        error("Download 100 MB सीमा पार कर गया।")
+                                    }
+                                    createdBytes += count.toLong()
+                                    output.write(buffer, 0, count)
+                                    digest.update(buffer, 0, count)
+                                }
+                            } finally {
+                                buffer.fill(0)
                             }
                         }
                         output.flush()
@@ -220,17 +226,21 @@ class OfficialLibraryDownloadActivity : Activity() {
                     activeConnection = null
                     break
                 }
-                runOnUiThread {
-                    Toast.makeText(
-                        this,
-                        "Download पूरा: $fileName\\n$createdBytes bytes\\nSHA-256: $finalDigest\\nSource: ${Uri.parse(finalUrl).host}",
-                        Toast.LENGTH_LONG
-                    ).show()
+                if (!isFinishing && !isDestroyed) runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        Toast.makeText(
+                            this,
+                            "Download पूरा: $fileName\\n$createdBytes bytes\\nSHA-256: $finalDigest\\nSource: ${Uri.parse(finalUrl).host}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                 }
             } catch (error: Exception) {
                 runCatching { contentResolver.delete(destination, null, null) }
-                runOnUiThread {
-                    Toast.makeText(this, "Download विफल: ${error.message ?: "अज्ञात त्रुटि"}; अधूरी file हटाने की कोशिश की गई।", Toast.LENGTH_LONG).show()
+                if (!isFinishing && !isDestroyed) runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        Toast.makeText(this, "Download विफल: ${error.message ?: "अज्ञात त्रुटि"}; अधूरी file हटाने की कोशिश की गई।", Toast.LENGTH_LONG).show()
+                    }
                 }
             } finally {
                 activeConnection?.disconnect()
