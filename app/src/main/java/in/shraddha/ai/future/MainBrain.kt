@@ -379,13 +379,15 @@ class MainBrain(
             confirmed: Boolean,
             resume: Boolean,
             withinMainBrainTask: Boolean = false,
+            onRunnerCreated: (`in`.shraddha.ai.operator.learning.AdaptiveWorkflowRunner) -> Unit = {},
             onEvent: (`in`.shraddha.ai.operator.OperatorEvent) -> Unit
         ): Boolean {
             val appContext = context.applicationContext
             if (withinMainBrainTask) {
                 return runCatching {
-                    `in`.shraddha.ai.operator.learning.AdaptiveWorkflowRunner(appContext, onEvent)
-                        .run(profile, workflowName, values, confirmed, resume)
+                    val runner = `in`.shraddha.ai.operator.learning.AdaptiveWorkflowRunner(appContext, onEvent)
+                    onRunnerCreated(runner)
+                    runner.run(profile, workflowName, values, confirmed, resume)
                 }.getOrDefault(false)
             }
             val scheduler = runCatching { MainBrainSchedulerRuntime.get(appContext) }.getOrElse { return false }
@@ -408,8 +410,9 @@ class MainBrain(
                 return false
             }
             return try {
-                val completed = `in`.shraddha.ai.operator.learning.AdaptiveWorkflowRunner(appContext, onEvent)
-                    .run(profile, workflowName, values, confirmed, resume)
+                val runner = `in`.shraddha.ai.operator.learning.AdaptiveWorkflowRunner(appContext, onEvent)
+                onRunnerCreated(runner)
+                val completed = runner.run(profile, workflowName, values, confirmed, resume)
                 if (completed) scheduler.complete(taskId)
                 else scheduler.fail(taskId, "Learned workflow paused or failed; resume only from its verified checkpoint.")
                 completed
