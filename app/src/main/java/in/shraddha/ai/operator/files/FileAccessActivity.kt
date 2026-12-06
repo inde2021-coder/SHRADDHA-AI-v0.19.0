@@ -291,7 +291,10 @@ class FileAccessActivity : Activity() {
         val useCurrentFolder = currentFolderTree == tree && currentDocumentId.isNotBlank()
         val targetDocumentId = if (useCurrentFolder) currentDocumentId
             else runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrDefault("")
-        require(targetDocumentId.isNotBlank()) { "Destination document ID उपलब्ध नहीं" }
+        if (targetDocumentId.isBlank()) {
+            status.text = "Destination document ID उपलब्ध नहीं; कोई file action नहीं किया गया।"
+            return
+        }
         status.text = "फ़ाइल copy हो रही है…"
         Thread {
             val result = runCatching {
