@@ -145,6 +145,12 @@ class PresenceStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cannot be a symbolic link"):
             PresenceStore(linked_database, self.clock)
 
+    @unittest.skipIf(__import__("os").name == "nt", "POSIX file permissions are platform-specific")
+    def test_presence_database_permissions_are_private(self):
+        import stat
+        mode = stat.S_IMODE((Path(self.tmp.name) / "presence.sqlite3").stat().st_mode)
+        self.assertEqual(mode & 0o077, 0)
+
 
 if __name__ == "__main__":
     unittest.main()
