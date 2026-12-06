@@ -3,6 +3,14 @@ from types import SimpleNamespace
 from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, resolve_unique_ocr_line, list_safe_files, read_safe_text_file, write_safe_text_file, create_safe_folder, manage_safe_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal, verify_windows_command_postcondition
 
 
+class WindowsTypingPolicyTests(unittest.TestCase):
+    def test_pc_typing_requires_opt_in_and_rejects_credential_terms(self):
+        self.assertTrue(validate_action({"kind": "type", "text": "Hello from Shraddha"}, allow_typing=True))
+        self.assertFalse(validate_action({"kind": "type", "text": "Hello from Shraddha"}, allow_typing=False))
+        for text in ("Enter OTP 123456", "password is secret", "मेरा पिन 1234 है", "CVV 123"):
+            self.assertFalse(validate_action({"kind": "type", "text": text}, allow_typing=True))
+
+
 class WindowsOcrTargetResolutionTests(unittest.TestCase):
     def _data(self, lines):
         data = {key: [] for key in ("text", "conf", "left", "top", "width", "height", "block_num", "par_num", "line_num")}
