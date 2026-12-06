@@ -123,6 +123,32 @@ class SignedReleaseTests(unittest.TestCase):
             )
             self.assertEqual(staged.read_bytes(), artifact.read_bytes())
 
+    def test_release_manifest_rejects_invalid_minimum_schema(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            artifact = Path(tmp) / "release.bin"
+            artifact.write_bytes(b"release")
+            private = Ed25519PrivateKey.generate()
+            public = private.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            for invalid in (0, -1, True, "1", 1_000_001):
+                manifest = {
+                    "product": "ShraddhaAI",
+                    "version": "test-1",
+                    "artifact_sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+                    "min_schema": invalid,
+                }
+                canonical = json.dumps(
+                    manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+                ).encode("utf-8")
+                signature = private.sign(canonical)
+                with self.subTest(min_schema=invalid), self.assertRaises(DigitalLifeError):
+                    SignedReleaseVerifier.verify(
+                        manifest, base64.b64encode(signature).decode(),
+                        base64.b64encode(public).decode(), artifact,
+                    )
+
     def test_unsigned_or_modified_manifest_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             artifact = Path(tmp) / "release.zip"
