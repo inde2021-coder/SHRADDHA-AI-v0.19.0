@@ -88,6 +88,9 @@ object VoiceSessionManager {
 
     private const val BARGE_IN_RMS_THRESHOLD = 0.105f
     private const val BARGE_IN_REQUIRED_CHUNKS = 4
+    // Main Brain's external-action journal is intentionally single-flight. Keep the
+    // voice tool handoff equally bounded instead of accumulating parallel tool jobs.
+    private const val MAX_CONCURRENT_TOOL_JOBS = 1
 
     fun isCurrentSession(epoch: Long): Boolean = sessionEpoch.get() == epoch
     fun currentSessionEpoch(): Long = sessionEpoch.get()
@@ -553,14 +556,32 @@ object VoiceSessionManager {
                         _statusText.value = "Listening..."
                     }
                 }
+                var queueFull = false
                 synchronized(toolJobsLock) {
                     if (_isActive.value && sessionEpoch.get() == currentEpoch) {
-                        toolJobs.add(toolJob)
-                        toolJob.invokeOnCompletion { synchronized(toolJobsLock) { toolJobs.remove(toolJob) } }
-                        toolJob.start()
+                        if (toolJobs.size >= MAX_CONCURRENT_TOOL_JOBS) {
+                            queueFull = true
+                            toolJob.cancel()
+                        } else {
+                            toolJobs.add(toolJob)
+                            toolJob.invokeOnCompletion { synchronized(toolJobsLock) { toolJobs.remove(toolJob) } }
+                            toolJob.start()
+                        }
                     } else {
                         toolJob.cancel()
                     }
+                }
+                if (queueFull && sessionEpoch.get() == currentEpoch && _isActive.value) {
+                    client?.sendToolResponse(
+                        id,
+                        name,
+                        JSONObject()
+                            .put("status", "needs_user_action")
+                            .put("action", "voice_tool_busy")
+                            .put("message", "पिछला voice action अभी पूरा या सुरक्षित रूप से reconcile नहीं हुआ है। पहले उसका result देखें; नया action अभी शुरू नहीं किया गया।")
+                    )
+                    _state.value = NovaOrbState.LISTENING
+                    _statusText.value = "Previous action is still being reconciled"
                 }
             }
 
