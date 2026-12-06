@@ -316,3 +316,10 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - ExplicitServiceWorkflowPolicy और छह regression-test cases का source जोड़ा गया; tests अभी run नहीं किए गए।
 - Source commits: 1a61605ebea9c9fd6449a538ce35fb8942904dd1, 0e55d8110e8554f21add7afe4e2eca8427311f92, cbc12e2a1311bf192c1012bc099d59fe35ce4896.
 - Tests/build/CI, device validation, merge और deployment नहीं किए गए।
+
+
+### Android File Manager — partial Move recovery safety (2026-12-06)
+- FileAccessActivity में Move के दौरान source deletion शुरू होने से पहले failure/cancel पर अधूरी destination copies rollback हो सकती हैं; लेकिन irreversible source-deletion boundary पार होने के बाद किसी failure पर verified destination copies अब delete नहीं होंगी। इससे partial source deletion की स्थिति में destination पर बची verified copies ही एकमात्र बची copy हों तो वे सुरक्षित रहेंगी।
+- FileMoveRecoveryPolicy और तीन regression-test cases जोड़े; tests अभी run नहीं किए गए।
+- Source commits: 784f6b8d64eeb734e86d3a694dca69b123f68492, c6a3eb5a26d58d0eb5279bab5dee15f1b7d9a413, 3f51a911db2392143da8d047c596b3fd8a00d082.
+- Tests/build/CI, device validation, merge और deployment नहीं किए गए।
