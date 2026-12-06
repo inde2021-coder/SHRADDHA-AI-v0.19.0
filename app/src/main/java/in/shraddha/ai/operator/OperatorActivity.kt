@@ -938,7 +938,7 @@ Rules:
             val checkpoint = AdaptiveWorkflowRunner(this) { }.resumableCheckpoint(profile, name)
             val dialog = android.app.AlertDialog.Builder(this).setTitle("Workflow: $name")
                 .setMessage("ऐप: ${profile.displayName}\nचरण: ${steps.size}\nहर चरण पर स्क्रीन दोबारा पढ़ी जाएगी। संवेदनशील/पासवर्ड फ़ील्ड ब्लॉक रहेंगे।" +
-                    if (checkpoint != null) "\n\nसुरक्षित checkpoint: चरण ${checkpoint.nextStep + 1}/${checkpoint.totalSteps} से आगे बढ़ सकते हैं।" else "")
+                    if (checkpoint?.state == "WAITING_AUTHENTICATION") "\n\nLogin/verification screen मिली थी। पहले ऐप में स्वयं sign in करें; फिर Checkpoint से Resume दबाएँ। Password/OTP Shraddha नहीं भरेगी।" else if (checkpoint != null) "\n\nसुरक्षित checkpoint: चरण ${checkpoint.nextStep + 1}/${checkpoint.totalSteps} से आगे बढ़ सकते हैं।" else "")
                 .setView(container)
                 .setNegativeButton("रद्द", null)
                 .setPositiveButton("शुरू से चलाएँ") { _, _ ->
