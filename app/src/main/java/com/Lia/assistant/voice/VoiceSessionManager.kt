@@ -96,6 +96,8 @@ object VoiceSessionManager {
 
     fun isCurrentSession(epoch: Long): Boolean =
         VoiceSessionEpochPolicy.isCurrentSession(epoch, sessionEpoch.get(), _isActive.value)
+    fun isSameSessionEpoch(epoch: Long): Boolean =
+        VoiceSessionEpochPolicy.matchesSessionEpoch(epoch, sessionEpoch.get())
     fun currentSessionEpoch(): Long = sessionEpoch.get()
     fun isActiveNow(): Boolean = _isActive.value
 
