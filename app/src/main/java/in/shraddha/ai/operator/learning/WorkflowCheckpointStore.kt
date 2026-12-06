@@ -24,7 +24,11 @@ class WorkflowCheckpointStore(context: Context) {
 
     fun fingerprint(steps: List<LearnedStep>): String {
         val canonical = steps.joinToString("|") {
-            listOf(it.id, it.action, it.targetRole, it.targetLabel, it.inputTemplate, it.expectedText, it.destructive, it.scrollDirection).joinToString("¦")
+            val fields = listOf(it.id, it.action, it.targetRole, it.targetLabel, it.inputTemplate, it.expectedText, it.destructive)
+            // Legacy workflows default to DOWN. Keep their historical fingerprint
+            // unchanged so an existing verified checkpoint remains resumable.
+            (if (it.scrollDirection.equals("DOWN", true)) fields else fields + it.scrollDirection.uppercase())
+                .joinToString("¦")
         }
         return MessageDigest.getInstance("SHA-256")
             .digest(canonical.toByteArray(Charsets.UTF_8))
