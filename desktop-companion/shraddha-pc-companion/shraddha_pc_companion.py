@@ -612,7 +612,7 @@ def resolve_unique_edit_target(candidates: list[dict], label: str) -> dict | Non
         normalized = [" ".join(str(value or "").casefold().split()) for value in names if value]
         if wanted in normalized:
             exact.append(item)
-        elif any(re.search(r"(?<![\\w])" + re.escape(wanted) + r"(?![\\w])", value) for value in normalized):
+        elif any(re.search(r"(?<![\w])" + re.escape(wanted) + r"(?![\w])", value) for value in normalized):
             descriptive.append(item)
     matches = exact if exact else descriptive
     return matches[0] if len(matches) == 1 else None
