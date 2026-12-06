@@ -1,8 +1,37 @@
 import unittest
 from unittest.mock import patch
 from types import SimpleNamespace
-from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, validate_public_https_url, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, resolve_unique_ocr_line, list_safe_files, read_safe_text_file, write_safe_text_file, create_safe_folder, manage_safe_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal, verify_windows_command_postcondition, resolve_unique_edit_target, resolve_unique_choice_target
+from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, validate_public_https_url, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, resolve_unique_ocr_line, list_safe_files, read_safe_text_file, write_safe_text_file, create_safe_folder, manage_safe_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal, inspect_pc_startup_health, verify_windows_command_postcondition, resolve_unique_edit_target, resolve_unique_choice_target
 
+
+class PcStartupHealthTests(unittest.TestCase):
+    def test_healthy_journals_and_approved_root_are_reported(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "approved"
+            root.mkdir()
+            action_journal = PcActionJournal(Path(temp) / "actions.sqlite3")
+            endpoint_path = Path(temp) / "endpoint.sqlite3"
+            with sqlite3.connect(endpoint_path) as db:
+                db.execute("CREATE TABLE browser_command_receipts (idempotency_key TEXT PRIMARY KEY)")
+            endpoint = SimpleNamespace(_client=SimpleNamespace(journal_path=str(endpoint_path)))
+            results = inspect_pc_startup_health(action_journal, endpoint, str(root))
+            self.assertTrue(next(item for item in results if item["component"] == "pc-action-journal")["healthy"])
+            self.assertTrue(next(item for item in results if item["component"] == "universal-command-journal")["healthy"])
+            self.assertTrue(next(item for item in results if item["component"] == "approved-file-root")["healthy"])
+
+    def test_corrupt_journal_is_reported_unhealthy_without_repair(self):
+        with tempfile.TemporaryDirectory() as temp:
+            broken = Path(temp) / "broken.sqlite3"
+            broken.write_text("not a sqlite database", encoding="utf-8")
+            action_journal = SimpleNamespace(path=str(broken))
+            endpoint_path = Path(temp) / "endpoint.sqlite3"
+            with sqlite3.connect(endpoint_path) as db:
+                db.execute("CREATE TABLE browser_command_receipts (idempotency_key TEXT PRIMARY KEY)")
+            endpoint = SimpleNamespace(_client=SimpleNamespace(journal_path=str(endpoint_path)))
+            results = inspect_pc_startup_health(action_journal, endpoint, "")
+            self.assertFalse(next(item for item in results if item["component"] == "pc-action-journal")["healthy"])
+            self.assertTrue(next(item for item in results if item["component"] == "approved-file-root")["healthy"])
+            self.assertEqual(broken.read_text(encoding="utf-8"), "not a sqlite database")
 
 class WindowsHardwareAndAudioPolicyTests(unittest.TestCase):
     def test_windows_only_controls_fail_closed_on_other_platforms(self):
