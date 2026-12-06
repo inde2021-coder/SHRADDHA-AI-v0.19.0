@@ -23,15 +23,14 @@ object TrainingStepVoiceParser {
 
     /** Parse a short multi-step spoken plan into reviewable drafts; never execute or auto-save. */
     fun parseSequence(raw: String): List<TrainingStepDraft>? {
-        if (raw.length > 1_200 || raw.any { it.isISOControl() && it != '\\n' && it != '\\r' && it != '\\t' }) return null
-        val actionStart = "(?:click|tap|press|long\\\\s+press|long\\\\s+click|type|enter|fill|select file|choose file|attach file|back|go back|scroll|swipe|क्लिक|टैप|देर\\\\s+तक\\\\s+दबाओ|लंबा\\\\s+दबाओ|टाइप|लिखो|भरें|भरो|फ़ाइल चुनो|फाइल चुनो|वापस|पीछे जाओ|नीचे स्क्रॉल|ऊपर स्क्रॉल|स्वाइप)"
-        val separator = Regex("\\\\s+(?:and\\\\s+then|then|फिर)\\\\s+(?=$actionStart)", RegexOption.IGNORE_CASE)
-        val clauses = raw.split(Regex("[;\\\\n\\\\r]+")).flatMap { line ->
+        if (raw.length > 1_200 || raw.any { it.isISOControl() && it != '\n' && it != '\r' && it != '\t' }) return null
+        val actionStart = "(?:click|tap|press|long\\s+press|long\\s+click|type|enter|fill|select file|choose file|attach file|back|go back|scroll|swipe|क्लिक|टैप|देर\\s+तक\\s+दबाओ|लंबा\\s+दबाओ|टाइप|लिखो|भरें|भरो|फ़ाइल चुनो|फाइल चुनो|वापस|पीछे जाओ|नीचे स्क्रॉल|ऊपर स्क्रॉल|स्वाइप)"
+        val separator = Regex("\\s+(?:and\\s+then|then|फिर)\\s+(?=$actionStart)", RegexOption.IGNORE_CASE)
+        val clauses = raw.split(Regex("[;\\n\\r]+")).flatMap { line ->
             separator.split(line).map { it.trim() }.filter { it.isNotBlank() }
         }
         if (clauses.isEmpty() || clauses.size > 8) return null
-        val drafts = clauses.map { parse(it) ?: return null }
-        return drafts
+        return clauses.map { parse(it) ?: return null }
     }
 
     fun parse(raw: String): TrainingStepDraft? {
