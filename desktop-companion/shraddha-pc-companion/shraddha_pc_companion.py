@@ -35,8 +35,8 @@ from urllib.parse import quote
 SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure|पासवर्ड|ओटीपी|पिन|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|लॉग.?इन|साइन.?इन", re.I)
 SENSITIVE_INPUT = re.compile(r"(?i)password|passcode|one[ -]?time|\botp\b|\bpin\b|cvv|cvc|security code|verification code|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|bearer|authorization|secret key|recovery phrase|seed phrase|पासवर्ड|ओटीपी|पिन|कैप्चा|गुप्त कुंजी|सुरक्षा कोड|सत्यापन कोड")
 SENSITIVE_FILE_PATH = re.compile(r"(?i)(password|passwd|secret|token|credential|api[_ -]?key|private[_ -]?key|id_rsa|keystore|\.env|bank|upi|recovery[_ -]?phrase|पासवर्ड|ओटीपी|गुप्त कुंजी|यूपीआई)")
-SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search", "browser_open", "browser_fill", "browser_choice", "hardware_status"}
-WINDOWS_ONLY_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "open_app", "media_control", "system_control", "browser_fill", "browser_choice"}
+SUPPORTED_ACTIONS = {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search", "browser_open", "browser_fill", "browser_choice", "hardware_status"}
+WINDOWS_ONLY_ACTIONS = {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "open_app", "media_control", "system_control", "browser_fill", "browser_choice"}
 
 
 def create_e2e_identity():
@@ -402,8 +402,8 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
         return (isinstance(relative, str) and 0 < len(relative) <= 500 and
                 isinstance(content, str) and len(content) <= 256_000 and
                 isinstance(overwrite, bool))
-    if kind in {"tap", "swipe"}:
-        keys = ("x", "y") if kind == "tap" else ("x1", "y1", "x2", "y2")
+    if kind in {"tap", "double_click", "right_click", "swipe"}:
+        keys = ("x", "y") if kind in {"tap", "double_click", "right_click"} else ("x1", "y1", "x2", "y2")
         try:
             return all(0.0 <= float(action[k]) <= 1.0 for k in keys)
         except (KeyError, TypeError, ValueError):
@@ -1572,7 +1572,7 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
     import pyautogui
 
     kind = action["kind"]
-    if kind in {"tap", "swipe", "scroll", "key_press", "ocr_click"}:
+    if kind in {"tap", "double_click", "right_click", "swipe", "scroll", "key_press", "ocr_click"}:
         try:
             import pygetwindow
             active = pygetwindow.getActiveWindow()
@@ -1582,8 +1582,16 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
         if not active_window_allows_remote_input(title):
             return "blocked_unknown_or_sensitive_window"
     width, height = pyautogui.size()
-    if kind == "tap":
-        pyautogui.click(round(normalize_point(action["x"]) * (width - 1)), round(normalize_point(action["y"]) * (height - 1)))
+    if kind in {"tap", "double_click", "right_click"}:
+        x = round(normalize_point(action["x"]) * (width - 1))
+        y = round(normalize_point(action["y"]) * (height - 1))
+        if kind == "double_click":
+            pyautogui.doubleClick(x, y, interval=0.12)
+            return "double_click_executed"
+        if kind == "right_click":
+            pyautogui.rightClick(x, y)
+            return "right_click_executed"
+        pyautogui.click(x, y)
         return "tap_executed"
     if kind == "swipe":
         pyautogui.moveTo(round(normalize_point(action["x1"]) * (width - 1)), round(normalize_point(action["y1"]) * (height - 1)))
