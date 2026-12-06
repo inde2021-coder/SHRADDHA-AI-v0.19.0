@@ -80,13 +80,26 @@ class AndroidSignedReleaseManager(
             ?: throw SecurityException("Release signing key is not currently trusted (possibly revoked).")
         val canonical = listOf(productId, version, manifest.artifactName, manifest.sha256.lowercase(Locale.ROOT),
             manifest.signingKeyId).joinToString("\n").toByteArray(Charsets.UTF_8)
-        val signatureBytes = try { Base64.decode(manifest.signatureBase64, Base64.DEFAULT) }
-            catch (error: Exception) { throw SecurityException("Release signature encoding is invalid.", error) }
-        val publicKey = KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(keyBytes))
-        val verifier = Signature.getInstance("SHA256withRSA")
-        verifier.initVerify(publicKey)
-        verifier.update(canonical)
-        if (!verifier.verify(signatureBytes)) throw SecurityException("Release manifest signature is invalid.")
+        val signatureBytes = try {
+            Base64.decode(manifest.signatureBase64, Base64.DEFAULT)
+        } catch (error: Exception) {
+            canonical.fill(0)
+            keyBytes.fill(0)
+            throw SecurityException("Release signature encoding is invalid.", error)
+        }
+        try {
+            val publicKey = KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(keyBytes))
+            val verifier = Signature.getInstance("SHA256withRSA")
+            verifier.initVerify(publicKey)
+            verifier.update(canonical)
+            if (!verifier.verify(signatureBytes)) {
+                throw SecurityException("Release manifest signature is invalid.")
+            }
+        } finally {
+            canonical.fill(0)
+            signatureBytes.fill(0)
+            keyBytes.fill(0)
+        }
 
         val digest = sha256(artifact)
         if (!digest.equals(manifest.sha256, ignoreCase = true)) {
