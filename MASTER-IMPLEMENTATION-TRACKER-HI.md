@@ -607,3 +607,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Android Operator में read-only `OCR से स्क्रीन पढ़ें` action जोड़ा। यह Accessibility screenshot API + local ML Kit Hindi/English OCR इस्तेमाल करता है, sensitive labels/adjacent values और private digit strings redacted रखता है, output केवल UI पर bounded रूप में दिखाता है; OCR coordinates को click/type action में नहीं बदलता और text upload/persist नहीं करता। Source commit: 2d7b7006718dbb17bfd1adbf12ecd576451b2cec.
 
 - OCR fallback request पर 15-second timeout जोड़ा ताकि blocked/slow screenshot provider Operator worker thread को अनिश्चित समय तक न रोके। Source commit: 365d2b99b3b1fbfa567dcdd799c867a59c30b627.
+
+- `read screen` / `स्क्रीन पढ़ो` जैसे स्पष्ट Hindi/English voice/text commands अब सीधे local read-only OCR चलाते हैं; command को cloud planner या action executor तक नहीं भेजा जाता। Source commit: 35495958e850b3edf306043eb92ead83ca888a5d.
