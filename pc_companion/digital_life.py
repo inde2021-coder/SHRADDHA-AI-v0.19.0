@@ -175,6 +175,80 @@ class SignedReleaseVerifier:
         return target
 
 
+class ReleaseTrustStore:
+    """Pinned Ed25519 release keys with old-key-authorized rotation.
+
+    The initial key map must come from a trusted application distribution channel
+    (for example, a pinned key shipped with the signed app). A manifest cannot
+    introduce its own trust key. Rotations are signed by an already trusted key.
+    Persistence and platform keystore protection belong to the platform adapter.
+    """
+
+    def __init__(self, trusted_keys: Mapping[str, str]):
+        if not isinstance(trusted_keys, Mapping) or not trusted_keys:
+            raise DigitalLifeError("At least one pinned release key is required.")
+        self._keys: dict[str, str] = {}
+        for key_id, encoded in trusted_keys.items():
+            self._validate_key_id(key_id)
+            self._decode_public_key(encoded)
+            self._keys[key_id] = encoded
+
+    @staticmethod
+    def _validate_key_id(key_id: str) -> None:
+        if (not isinstance(key_id, str) or not key_id or len(key_id) > 64
+                or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_." for ch in key_id)):
+            raise DigitalLifeError("Invalid release key identifier.")
+
+    @staticmethod
+    def _decode_public_key(encoded: str) -> Ed25519PublicKey:
+        try:
+            raw = base64.b64decode(encoded, validate=True)
+            if len(raw) != 32:
+                raise ValueError("Ed25519 public keys must be 32 bytes.")
+            return Ed25519PublicKey.from_public_bytes(raw)
+        except (TypeError, ValueError) as exc:
+            raise DigitalLifeError("Invalid pinned Ed25519 public key.") from exc
+
+    def verify_release(self, manifest: Mapping[str, object], signature_b64: str,
+                       key_id: str, artifact_path: str | Path) -> dict:
+        self._validate_key_id(key_id)
+        encoded = self._keys.get(key_id)
+        if encoded is None:
+            raise DigitalLifeError("Release signing key is not trusted.")
+        if not isinstance(manifest, Mapping) or manifest.get("signing_key_id") != key_id:
+            raise DigitalLifeError("Release manifest signing key identity mismatch.")
+        return SignedReleaseVerifier.verify(manifest, signature_b64, encoded, artifact_path)
+
+    def rotate_key(self, *, old_key_id: str, new_key_id: str,
+                   new_public_key_b64: str, rotation_signature_b64: str) -> None:
+        """Add a key only when the currently pinned old key signs the exact rotation."""
+        self._validate_key_id(old_key_id)
+        self._validate_key_id(new_key_id)
+        if old_key_id == new_key_id or new_key_id in self._keys:
+            raise DigitalLifeError("Release key rotation must introduce a new key identifier.")
+        old_encoded = self._keys.get(old_key_id)
+        if old_encoded is None:
+            raise DigitalLifeError("Release rotation signer is not trusted.")
+        self._decode_public_key(new_public_key_b64)
+        rotation = {
+            "product": "ShraddhaAI",
+            "purpose": "release-key-rotation",
+            "old_key_id": old_key_id,
+            "new_key_id": new_key_id,
+            "new_public_key_b64": new_public_key_b64,
+        }
+        canonical = json.dumps(rotation, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        try:
+            signature = base64.b64decode(rotation_signature_b64, validate=True)
+            self._decode_public_key(old_encoded).verify(signature, canonical)
+        except (ValueError, InvalidSignature) as exc:
+            raise DigitalLifeError("Release key rotation signature verification failed.") from exc
+        self._keys[new_key_id] = new_public_key_b64
+
+    def trusted_key_ids(self) -> tuple[str, ...]:
+        return tuple(sorted(self._keys))
+
+
 class EncryptedMemoryArchive:
     """Password-encrypted backup of explicitly selected memory files.
 
