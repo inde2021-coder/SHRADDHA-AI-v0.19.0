@@ -6,6 +6,11 @@ import re
 from urllib.parse import urlsplit
 
 try:
+    from .browser_session_recovery import BrowserSessionRecovery
+except ImportError:
+    from browser_session_recovery import BrowserSessionRecovery
+
+try:
     from .web_page_reader import inspect_page, validate_page_url, resolve_public_ipv4
 except ImportError:
     from web_page_reader import inspect_page, validate_page_url, resolve_public_ipv4
@@ -94,6 +99,13 @@ class GeneralBrowserWindow:
         self._pinned_host = None
         self._pinned_port = None
         self._pinned_ip = None
+        self._recovery_listener_page = None
+        try:
+            self.recovery = BrowserSessionRecovery()
+            self.recovery_error = ""
+        except Exception as recovery_error:
+            self.recovery = None
+            self.recovery_error = str(recovery_error)[:240]
         self.command_protocol = BrowserProtocolClient()
         self._build()
         self.window.protocol("WM_DELETE_WINDOW", self.close)
@@ -112,6 +124,7 @@ class GeneralBrowserWindow:
         self.url = tk.StringVar(value=self.initial_url)
         ttk.Entry(row, textvariable=self.url).pack(side="left", fill="x", expand=True)
         ttk.Button(row, text="Open website", command=self.open_page).pack(side="left", padx=(6, 0))
+        ttk.Button(row, text="Restore previous safe page", command=self.restore_previous_page).pack(side="left", padx=(6, 0))
         controls = ttk.Frame(root)
         controls.pack(fill="x", pady=8)
         ttk.Button(controls, text="Read current page", command=self.inspect).pack(side="left")
@@ -183,8 +196,13 @@ class GeneralBrowserWindow:
                 # Pin Chromium's DNS result and allow only this exact origin.
                 self.context.route("**/*", self._guard_request)
                 self.page = self.context.pages[0] if self.context.pages else self.context.new_page()
+            if self._recovery_listener_page is not self.page:
+                self.page.on("framenavigated", self._record_page_navigation)
+                self._recovery_listener_page = self.page
             self.page.goto(target, wait_until="domcontentloaded", timeout=45000)
             validate_page_url(self.page.url, resolve_host=False)
+            if self.recovery is not None:
+                self.recovery.record(self.page.url)
             self.last_error = ""
             self._show("Opened: " + self.page.url + "\nSign in manually if needed, then choose Read current page.")
             return True
@@ -193,6 +211,40 @@ class GeneralBrowserWindow:
             if show_errors:
                 messagebox.showerror("Website could not be opened", self.last_error, parent=self.window)
             return False
+
+    def _record_page_navigation(self, frame):
+        """Persist only safe HTTPS paths; never persist page contents or query state."""
+        try:
+            if self.page is None or frame != self.page.main_frame or self.recovery is None:
+                return
+            self.recovery.record(frame.url)
+        except Exception:
+            # Navigation continues even if optional recovery storage is unavailable.
+            return
+
+    def restore_previous_page(self):
+        """Restore a previously visited safe path after explicit local confirmation."""
+        try:
+            if self.recovery is None:
+                raise RuntimeError("Safe browser recovery is unavailable: " + (self.recovery_error or "storage unavailable"))
+            current = self.page.url if self.page is not None else self.url.get().strip()
+            target = self.recovery.previous_page(current)
+            if not target:
+                self._show("No previous safe page is available. Query strings, fragments and sensitive routes are intentionally not saved.")
+                return
+            if not messagebox.askyesno(
+                "Restore previous safe page",
+                "Reopen this previously visited HTTPS page?\n\n" + target +
+                "\n\nAuthentication, cookies and form values are not restored.",
+                parent=self.window
+            ):
+                return
+            self.url.set(target)
+            if self.open_page(show_errors=True):
+                self._show("Restored previous safe page:\n" + self.page.url +
+                           "\n\nSign in manually if needed. Cookies and form values were not restored.")
+        except Exception as exc:
+            messagebox.showerror("Browser recovery failed", str(exc)[:500], parent=self.window)
 
     def inspect(self):
         try:
