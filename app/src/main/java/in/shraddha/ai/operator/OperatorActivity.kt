@@ -31,6 +31,12 @@ class OperatorActivity : Activity() {
     @Volatile private var activeUniversalEngine: OperatorEngine? = null
     @Volatile private var activeLearnedRunner: `in`.shraddha.ai.operator.learning.AdaptiveWorkflowRunner? = null
 
+    private fun postOperatorUi(block: () -> Unit) {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) block()
+        }
+    }
+
     @Synchronized
     private fun registerActiveEngine(engine: OperatorEngine): Boolean {
         if (isFinishing || isDestroyed) {
@@ -252,7 +258,7 @@ class OperatorActivity : Activity() {
         Thread {
             val reviewBundle = runCatching {
                 val engine = OperatorEngine(
-                    emit = { event -> runOnUiThread {
+                    emit = { event -> postOperatorUi {
                         log.text = "${event.state}: ${event.message}\n" + log.text.take(4500)
                     } },
                     audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail) }
@@ -280,14 +286,14 @@ class OperatorActivity : Activity() {
                 )
                 brain to brain.reviewInterruptedWorkflows()
             }
-            runOnUiThread {
+            postOperatorUi {
                 val (brain, reviews) = reviewBundle.getOrElse { error ->
                     log.text = "Encrypted Main Brain recovery state could not be opened. No action was replayed. ${error.localizedMessage ?: "Secure storage unavailable"}\n" + log.text.take(4500)
-                    return@runOnUiThread
+                    return@postOperatorUi
                 }
                 if (reviews.isEmpty()) {
                     log.text = "कोई ऐसा interrupted Operator action नहीं मिला जिसके लिए journal उपलब्ध हो।\n" + log.text.take(4500)
-                    return@runOnUiThread
+                    return@postOperatorUi
                 }
                 val labels = reviews.map { review ->
                     val status = if (review.recovery in setOf(
@@ -350,7 +356,7 @@ class OperatorActivity : Activity() {
                                     )
                                     val alreadyCompleted = queued?.state == `in`.shraddha.ai.future.SharedTaskScheduler.State.SUCCEEDED
                                     val result = if (queued != null && !alreadyCompleted) brain.startNextWorkflow() else null
-                                    runOnUiThread {
+                                    postOperatorUi {
                                         when {
                                             alreadyCompleted -> log.text = "Journal ने workflow के सभी चरण पूरे सत्यापित किए। कोई action दोबारा नहीं चलाया गया।\\n" + log.text.take(4500)
                                             result != null -> showMainBrainResult(brain, result)
@@ -372,20 +378,20 @@ class OperatorActivity : Activity() {
             val journalResult = runCatching {
                 VoiceToolActionJournal(this@OperatorActivity).latestResult()
             }.getOrElse { Result.failure(it) }
-            runOnUiThread {
+            postOperatorUi {
                 val entry = journalResult.getOrElse { error ->
                     android.app.AlertDialog.Builder(this@OperatorActivity)
                         .setTitle("Voice Action Journal recovery error")
                         .setMessage("Encrypted journal नहीं पढ़ी जा सकी। Saved data सुरक्षित रखा गया है; कोई नया action शुरू न करें। ${error.localizedMessage ?: "Secure storage unavailable"}")
                         .setPositiveButton("ठीक है", null).show()
-                    return@runOnUiThread
+                    return@postOperatorUi
                 }
                 if (entry == null) {
                     android.app.AlertDialog.Builder(this@OperatorActivity)
                         .setTitle("Voice Action Journal")
                         .setMessage("कोई सुरक्षित Voice Action रिकॉर्ड उपलब्ध नहीं है।")
                         .setPositiveButton("ठीक है", null).show()
-                    return@runOnUiThread
+                    return@postOperatorUi
                 }
                 val interrupted = entry.state in setOf("EXECUTING", "FAILED")
                 val details = "Tool: ${entry.tool}\nस्थिति: ${entry.state}\nResult: ${entry.resultStatus.ifBlank { "अभी उपलब्ध नहीं" }}\nAction: ${entry.action.ifBlank { "अभी सत्यापित नहीं" }}\nसमय: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(entry.updatedAt))}"
@@ -466,14 +472,14 @@ class OperatorActivity : Activity() {
     private fun runCouncilPlan(planned: List<PlannedOperatorAction>, goal: String) {
         Thread {
             val engine = OperatorEngine(
-                emit = { event -> runOnUiThread {
+                emit = { event -> postOperatorUi {
                     val detail = event.snapshot?.let { "\\nApp: ${it.packageName} • UI: ${it.elements.size}" }.orEmpty()
                     log.text = "${event.state}: ${event.message}$detail\\n\\n" + log.text.take(5000)
                 } },
                 audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail) }
             )
             if (!registerActiveEngine(engine)) {
-                runOnUiThread { if (!isFinishing && !isDestroyed) log.text = "पहले चल रहा Operator task पूरा या Cancel करें।" }
+                postOperatorUi { if (!isFinishing && !isDestroyed) log.text = "पहले चल रहा Operator task पूरा या Cancel करें।" }
                 return@Thread
             }
             val brain = `in`.shraddha.ai.future.MainBrain(
@@ -490,7 +496,7 @@ class OperatorActivity : Activity() {
                 )
             )
             val result = brain.startNextWorkflow()
-            runOnUiThread {
+            postOperatorUi {
                 log.text = "Main Brain queue: ${queued.state} • priority ${queued.task.priority}\\n" + log.text
                 showMainBrainResult(brain, result)
             }
@@ -525,14 +531,14 @@ class OperatorActivity : Activity() {
         if (planned.isEmpty()) { log.text = "पहले ऐप का नाम, target text या सामान्य text भरें।"; return }
         Thread {
             val engine = OperatorEngine(
-                emit = { event -> runOnUiThread {
+                emit = { event -> postOperatorUi {
                     val detail = event.snapshot?.let { "\nApp: ${it.packageName} • UI: ${it.elements.size}" }.orEmpty()
                     log.text = "${event.state}: ${event.message}$detail\n\n" + log.text.take(5000)
                 } },
                 audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail) }
             )
             if (!registerActiveEngine(engine)) {
-                runOnUiThread { if (!isFinishing && !isDestroyed) log.text = "पहले चल रहा Operator task पूरा या Cancel करें।" }
+                postOperatorUi { if (!isFinishing && !isDestroyed) log.text = "पहले चल रहा Operator task पूरा या Cancel करें।" }
                 return@Thread
             }
             val brain = `in`.shraddha.ai.future.MainBrain(
@@ -545,7 +551,7 @@ class OperatorActivity : Activity() {
                 `in`.shraddha.ai.future.MainBrain.WorkflowRequest(id, "Manual Operator Task", planned)
             )
             val result = brain.startNextWorkflow()
-            runOnUiThread { showMainBrainResult(brain, result) }
+            postOperatorUi { showMainBrainResult(brain, result) }
         }.start()
     }
 
@@ -579,10 +585,10 @@ class OperatorActivity : Activity() {
             android.app.AlertDialog.Builder(this).setTitle("इस Planner चरण की अनुमति")
                 .setMessage("कार्य: ${step.title}\\n\\nयह अनुमति केवल इसी चरण के लिए है। मना करने पर workflow रुक जाएगा।")
                 .setNegativeButton("मना करें") { _, _ ->
-                    Thread { val result = brain.approveCurrentStep(false); runOnUiThread { showMainBrainResult(brain, result) } }.start()
+                    Thread { val result = brain.approveCurrentStep(false); postOperatorUi { showMainBrainResult(brain, result) } }.start()
                 }
                 .setPositiveButton("हाँ, यह चरण चलाएँ") { _, _ ->
-                    Thread { val result = brain.approveCurrentStep(true); runOnUiThread { showMainBrainResult(brain, result) } }.start()
+                    Thread { val result = brain.approveCurrentStep(true); postOperatorUi { showMainBrainResult(brain, result) } }.start()
                 }.show()
         }
     }
@@ -593,8 +599,8 @@ class OperatorActivity : Activity() {
         if (session.workflow.status == WorkflowStatus.WAITING_FOR_APPROVAL && step != null) {
             android.app.AlertDialog.Builder(this).setTitle("इस Planner चरण की अनुमति")
                 .setMessage("कार्य: ${step.title}\n\nयह अनुमति केवल इसी चरण के लिए है। मना करने पर अगला action नहीं चलेगा।")
-                .setNegativeButton("मना करें") { _, _ -> Thread { val result = bridge.approveCurrentStep(false); runOnUiThread { showPlannedSession(bridge, result) } }.start() }
-                .setPositiveButton("हाँ, यह चरण चलाएँ") { _, _ -> Thread { val result = bridge.approveCurrentStep(true); runOnUiThread { showPlannedSession(bridge, result) } }.start() }
+                .setNegativeButton("मना करें") { _, _ -> Thread { val result = bridge.approveCurrentStep(false); postOperatorUi { showPlannedSession(bridge, result) } }.start() }
+                .setPositiveButton("हाँ, यह चरण चलाएँ") { _, _ -> Thread { val result = bridge.approveCurrentStep(true); postOperatorUi { showPlannedSession(bridge, result) } }.start() }
                 .show()
         }
     }
@@ -896,7 +902,7 @@ Rules:
                 // screen and validates it again immediately before creating the workflow.
                 plannerJson
             }
-            runOnUiThread {
+            postOperatorUi {
                 val plannerJson = result.getOrNull()
                 if (plannerJson == null) {
                     val error = result.exceptionOrNull()?.localizedMessage ?: "अज्ञात त्रुटि"
@@ -930,7 +936,7 @@ Rules:
         Thread {
             try {
                 val engine = OperatorEngine(
-                    emit = { event -> runOnUiThread {
+                    emit = { event -> postOperatorUi {
                         val detail = event.snapshot?.let { "\\nApp: ${it.packageName} • UI: ${it.elements.size}" }.orEmpty()
                         log.text = "${event.state}: ${event.message}$detail\\n\\n" + log.text.take(5000)
                     } },
@@ -948,10 +954,10 @@ Rules:
                     isExecutionCancelled = { engine.isCancelled() }
                 )
                 val result = brain.executeUniversalVisibleCommand(command, plannerJson)
-                runOnUiThread { showMainBrainResult(brain, result) }
+                postOperatorUi { showMainBrainResult(brain, result) }
             } catch (error: Exception) {
                 activeUniversalEngine = null
-                runOnUiThread {
+                postOperatorUi {
                     log.text = "Universal command failed safely: ${error.localizedMessage ?: "Action could not be queued"}\\n" +
                         log.text.take(4500)
                 }
@@ -1006,7 +1012,7 @@ Rules:
 
     private fun runLearned(profile: AppTrainingProfile, name: String, values: Map<String, String>, resume: Boolean = false) {
         lateinit var emit: (`in`.shraddha.ai.operator.OperatorEvent) -> Unit
-        emit = { event -> runOnUiThread {
+        emit = { event -> postOperatorUi {
             val snapshot = event.snapshot?.let { "\nऐप: ${it.packageName} • UI: ${it.elements.size} तत्व" }.orEmpty()
             log.text = "${event.state}: ${event.message}$snapshot\n\n" + log.text.take(4000)
             if (event.state in setOf(
@@ -1069,7 +1075,7 @@ Rules:
         }
         val risk = if (step.action in setOf(OperatorActionType.CLICK_TEXT, OperatorActionType.LONG_CLICK, OperatorActionType.TYPE_TEXT, OperatorActionType.SELECT_FILE)) Risk.SENSITIVE else Risk.READ_ONLY
         val engine = OperatorEngine(
-            emit = { event -> runOnUiThread {
+            emit = { event -> postOperatorUi {
                 val detail = event.snapshot?.let { "\nApp: ${it.packageName} • UI: ${it.elements.size}" }.orEmpty()
                 log.text = "${event.state}: ${event.message}$detail\n\n" + log.text.take(5000)
             } },
@@ -1083,7 +1089,7 @@ Rules:
         Thread {
             try {
                 if (!registerActiveEngine(engine)) {
-                    runOnUiThread { if (!isFinishing && !isDestroyed) log.text = "पहले चल रहा Operator task पूरा या Cancel करें।" }
+                    postOperatorUi { if (!isFinishing && !isDestroyed) log.text = "पहले चल रहा Operator task पूरा या Cancel करें।" }
                     return@Thread
                 }
                 val id = "manual-" + java.util.UUID.randomUUID().toString().replace("-", "").take(20)
@@ -1096,9 +1102,9 @@ Rules:
                     ))
                 ))
                 val result = brain.startNextWorkflow()
-                runOnUiThread { showMainBrainResult(brain, result) }
+                postOperatorUi { showMainBrainResult(brain, result) }
             } catch (error: Exception) {
-                runOnUiThread { log.text = "Main Brain FAILED: ${error.localizedMessage ?: "Action could not be queued"}\n" + log.text.take(4500) }
+                postOperatorUi { log.text = "Main Brain FAILED: ${error.localizedMessage ?: "Action could not be queued"}\n" + log.text.take(4500) }
             }
         }.start()
     }
@@ -1115,7 +1121,7 @@ Rules:
     private fun runOperator(work: (OperatorEngine) -> Unit) {
         Thread {
             val engine = OperatorEngine(
-                emit = { event -> runOnUiThread {
+                emit = { event -> postOperatorUi {
                 val detail = event.snapshot?.let { "\nApp: ${it.packageName}\nElements: ${it.elements.size}\n" + it.elements.take(35).joinToString("\n") { e -> "• ${(e.text.ifBlank { e.description }).take(90)} ${if (e.clickable) "[click]" else ""}${if (e.editable && !e.password) "[input]" else ""}" } }.orEmpty()
                 log.text = "${event.state}: ${event.message}$detail\n\n" + log.text.take(5000)
             } },
