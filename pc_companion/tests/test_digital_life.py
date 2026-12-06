@@ -216,6 +216,16 @@ class VerifiedReleaseActivatorTests(unittest.TestCase):
             self.assertEqual(rolled_back["active"], "1.0")
             self.assertEqual(activator.status()["active"], "1.0")
 
+    def test_release_digest_rejects_oversized_artifact_without_reading_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "releases"
+            manager = VerifiedReleaseActivator(root)
+            oversized = Path(tmp) / "oversized.apk"
+            with oversized.open("wb") as stream:
+                stream.truncate(200 * 1024 * 1024 + 1)
+            with self.assertRaises(DigitalLifeError):
+                manager._sha256_file(oversized)
+
     @unittest.skipIf(os.name == "nt", "POSIX symlink permissions are platform-specific")
     def test_release_activation_lock_rejects_symlink(self):
         with tempfile.TemporaryDirectory() as tmp:
