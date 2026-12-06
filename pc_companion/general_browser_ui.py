@@ -307,7 +307,7 @@ class GeneralBrowserWindow:
                 matches = self.page.get_by_role("link", name=label, exact=True)
                 count = matches.count()
                 if count != 1:
-                raise RuntimeError("The exact label must match exactly one visible button or link.")
+                    raise RuntimeError("The exact label must match exactly one visible button or link.")
             if not matches.first.is_visible() or not matches.first.is_enabled():
                 raise RuntimeError("The exact control is hidden or disabled.")
             if not messagebox.askyesno("Confirm website action", f'Click this exact {role}?\n\n{label}\n\nReview the page before confirming.', parent=self.window):
