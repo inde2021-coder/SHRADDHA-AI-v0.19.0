@@ -67,7 +67,7 @@ class OperatorActivity : Activity() {
 
     private fun attachMainBrain(brain: `in`.shraddha.ai.future.MainBrain) {
         synchronized(learnedRunnerLock) {
-            if (activityDestroyed || activeUniversalEngine == null) {
+            if (activityDestroyed || activeUniversalEngine == null || activeUniversalEngine?.isCancelled() == true) {
                 brain.requestCancellation()
             } else {
                 activeMainBrain = brain
@@ -1173,8 +1173,8 @@ Rules:
     }
 
     override fun onDestroy() {
-        // Durable Main Brain work is not cancelled merely because this screen closes.
-        // Drop only the Activity's transient control reference; recovery remains journal-led.
+        // This screen's interactive Main Brain workflow is coupled to a transient OperatorEngine,
+        // so teardown records a cooperative cancellation. Independent durable background tasks remain journal-led.
         synchronized(learnedRunnerLock) {
             activityDestroyed = true
             activeLearnedRunner?.stop()
