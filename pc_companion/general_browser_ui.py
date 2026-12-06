@@ -402,7 +402,7 @@ class GeneralBrowserWindow:
             normalized = [" ".join(str(item).casefold().split()) for item in names if item]
             if wanted in normalized:
                 matches.append((2, candidate))
-            elif any(re.search(r"(?<![\\w])" + re.escape(wanted) + r"(?![\\w])", name) for name in normalized):
+            elif any(re.search(r"(?<![\w])" + re.escape(wanted) + r"(?![\w])", name) for name in normalized):
                 matches.append((1, candidate))
         exact = [item for score, item in matches if score == 2]
         if exact:
@@ -503,9 +503,9 @@ class GeneralBrowserWindow:
             context = " ".join(str(metadata["context"]).casefold().split())
             if wanted in normalized:
                 matches.append((2, candidate))
-            elif any(re.search(r"(?<![\\w])" + re.escape(wanted) + r"(?![\\w])", name) for name in normalized):
+            elif any(re.search(r"(?<![\w])" + re.escape(wanted) + r"(?![\w])", name) for name in normalized):
                 matches.append((1, candidate))
-            elif context and re.search(r"(?<![\\w])" + re.escape(wanted) + r"(?![\\w])", context):
+            elif context and re.search(r"(?<![\w])" + re.escape(wanted) + r"(?![\w])", context):
                 matches.append((0, candidate))
         exact = [item for score, item in matches if score == 2]
         if exact:
