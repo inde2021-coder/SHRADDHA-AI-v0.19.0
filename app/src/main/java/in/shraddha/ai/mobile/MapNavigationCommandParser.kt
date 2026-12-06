@@ -13,7 +13,7 @@ internal object MapNavigationCommandParser {
     )
 
     fun parse(command: String): Request? {
-        if (command.length > 500 || command.any { it.isISOControl() && it != '\\n' && it != '\\t' }) return null
+        if (command.length > 500 || command.any { it.isISOControl() }) return null
         val match = patterns.firstNotNullOfOrNull { (pattern, mode) ->
             pattern.matchEntire(command)?.groupValues?.getOrNull(1)?.let { mode to it.trim() }
         } ?: return null
