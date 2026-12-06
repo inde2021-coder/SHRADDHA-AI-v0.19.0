@@ -34,7 +34,6 @@ class VoiceForegroundService : Service() {
         const val ACTION_START = "com.Lia.assistant.action.START_VOICE"
         const val ACTION_START_OFFLINE = "com.Lia.assistant.action.START_OFFLINE_VOICE"
         const val ACTION_STOP = "com.Lia.assistant.action.STOP_VOICE"
-        private const val ACTION_REFRESH_NOTIFICATION = "com.Lia.assistant.action.REFRESH_VOICE_NOTIFICATION"
         private const val EXTRA_OFFLINE_LANGUAGE = "offline_language"
         private const val CHANNEL_ID = "lia_voice_channel"
         private const val NOTIFICATION_ID = 1001
@@ -63,29 +62,12 @@ class VoiceForegroundService : Service() {
             context.startService(intent)
         }
 
-        /** Refreshes the Stop action after a socket reconnect advances the session epoch. */
-        fun refresh(context: Context, expectedSessionEpoch: Long) {
-            val intent = Intent(context, VoiceForegroundService::class.java).apply {
-                action = ACTION_REFRESH_NOTIFICATION
-                putExtra(EXTRA_EXPECTED_SESSION_EPOCH, expectedSessionEpoch)
-            }
-            runCatching { context.startService(intent) }
-        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         return when (intent?.action) {
-            ACTION_REFRESH_NOTIFICATION -> {
-                val expectedEpoch = intent.getLongExtra(EXTRA_EXPECTED_SESSION_EPOCH, -1L)
-                if (expectedEpoch >= 0L &&
-                    VoiceSessionManager.isCurrentSession(expectedEpoch) &&
-                    VoiceSessionManager.isActiveNow()) {
-                    refreshSessionNotification(startId)
-                }
-                START_NOT_STICKY
-            }
             ACTION_STOP -> {
                 val expectedEpoch = intent.getLongExtra(EXTRA_EXPECTED_SESSION_EPOCH, -1L)
                 if (expectedEpoch >= 0L && !VoiceSessionManager.isCurrentSession(expectedEpoch)) {
