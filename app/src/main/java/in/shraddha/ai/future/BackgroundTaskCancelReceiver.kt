@@ -3,6 +3,7 @@ package `in`.shraddha.ai.future
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 
 /** Notification action that cancels only the exact persisted background task it belongs to. */
 class BackgroundTaskCancelReceiver : BroadcastReceiver() {
@@ -18,7 +19,11 @@ class BackgroundTaskCancelReceiver : BroadcastReceiver() {
         val pending = goAsync()
         Thread({
             try {
-                BackgroundTaskQueue.cancel(context.applicationContext, workId)
+                runCatching {
+                    BackgroundTaskQueue.cancel(context.applicationContext, workId)
+                }.onFailure {
+                    Log.e("BackgroundTaskCancel", "Task cancellation could not be fully persisted.", it)
+                }
             } finally {
                 pending.finish()
             }
