@@ -39,6 +39,16 @@ class BrowserSessionRecoveryTests(unittest.TestCase):
                 self.assertFalse(self.store.record(url))
         self.assertEqual(self.store.recent_pages(), ())
 
+    def test_encoded_sensitive_routes_and_identifier_paths_are_not_saved(self):
+        for url in (
+            "https://example.com/%70assword/reset",
+            "https://example.com/users/123456",
+            "https://example.com/items/0123456789abcdef0123456789abcdef",
+        ):
+            with self.subTest(url=url):
+                self.assertFalse(self.store.record(url))
+        self.assertEqual(self.store.recent_pages(), ())
+
     def test_corrupt_or_unsafe_persisted_data_is_rejected(self):
         self.store.path.write_text(
             json.dumps({"version": 1, "pages": ["https://example.com/otp?code=123456"]}),
