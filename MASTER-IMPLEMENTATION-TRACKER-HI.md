@@ -768,3 +768,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Signed-release CI में root public key को inline shell interpolation के बजाय validated environment variable से pass किया, ताकि protected config value shell source में embed न हो। Commit: `e82b5e1460abda861bdf21c80d34d65b83ad57ed`.
 
 - Release-key bootstrap में decrypted existing pins पढ़ते समय failure आने पर decoded provisioned public-key buffer भी finally में wipe होता है। Commit: `6ba95d9a9f01ad5d96cc8ed73bc8071ff0eaf548`.
+
+- Official Library Center download worker में 64 KiB streaming buffer अब हर success/failure/cancel path पर wipe होता है; cumulative size check overflow-safe subtraction से पहले होता है; Activity destroy/finish के बाद stale UI Toast callbacks suppress होते हैं। URL host spoofing, Unicode lookalike, non-standard port, path-like filename, control character और filename-length boundary के regression test source जोड़े। Commits: `8901711a0c74be622ec77a0b3b856c16f374f322`, `26c78a4f2556d9e8d2ea66953a79b8f4f766f56d`. Tests/build नहीं चलाए।
