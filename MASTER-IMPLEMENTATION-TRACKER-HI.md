@@ -686,3 +686,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Manual single-step Main Brain enqueue/execute failure पर भी registered OperatorEngine release होता है; Activity को blocked state में नहीं छोड़ता। Source: dde383a8db6a40cce4be7948f6b8e60cc4bf2060. Tests/build अभी नहीं चलाए।
 
 - Council और manual planned workflows के setup/start exceptions अब engine को release करते हैं और UI पर bounded failure दिखाते हैं; Activity अनजाने में busy नहीं रहती। Source: d6c9e3ac3e3ba2707462371d31e085bdc77e9b4a. Tests/build नहीं चलाए।
+
+- Main Brain के NoReadyWorkflow/Failed terminal outcomes पर active OperatorEngine भी clear होता है, जिससे failure के बाद अगला task block नहीं रहता। Source: e34136bb36e1aefef822eb1f89464ccd7b198b72. Tests/build नहीं चलाए।
