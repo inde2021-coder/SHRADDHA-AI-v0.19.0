@@ -564,3 +564,9 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Durable retry accounting के लिए unit-test source भी Android core branch में port किया: 3-claim policy boundaries, restart के बाद attempt counter preservation, invalid negative/oversized counters और सभी scheduler claim paths पर increment। ये केवल test files हैं; निर्देशानुसार execute नहीं किए गए। Source commits: 426d44deccb29c73712e5b00439fa44585a41ee3, b0ce2f841861a554212f82c9819f9bcce4cb1358.
 
 - Encrypted scheduler rollback snapshot में भी attempt count persist/restore रखा और instrumentation test source में PENDING/RUNNING task attempts का encrypted store recreation round-trip assertion जोड़ा। Source commits: c04bc7887543de2a9627788250c5d64c110a057e, 866ea190750dbd4a2ae807dee9638c7c9472bd6e. Tests execute नहीं किए गए।
+
+## 2026-12-06 — Android voice notification session binding
+
+- Foreground voice notification का Stop action अब exact session epoch carry करता है; पुरानी notification/action नए user-started microphone session को बंद नहीं कर सकती। Session start के बाद notification को current epoch के साथ refresh किया जाता है।
+- यदि runtime checks के बाद voice session वास्तव में active न हो तो foreground notification हटाकर service stop होती है; UI पर झूठा live-microphone status नहीं रहता।
+- Source commits: 1f7bd2b4eef3eb554011801aa5b7ba25c98872f2, 32fdfa7988c990145292ffd5c8015eec79923b97. Tests/build/CI execute नहीं किए गए।
