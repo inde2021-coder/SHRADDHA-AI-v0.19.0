@@ -1198,8 +1198,8 @@ def _is_windows_host() -> bool:
     return os.name == "nt"
 
 
-def safe_active_window_region(window) -> dict | None:
-    """Return a bounded visible active-window rectangle; fail closed if unknown."""
+def _validated_window_rect(window) -> dict | None:
+    """Validate platform-independent active-window title and geometry."""
     try:
         title = str(window.title or "").strip()
         if not title or is_sensitive_window(title) or bool(window.isMinimized):
@@ -1210,47 +1210,51 @@ def safe_active_window_region(window) -> dict | None:
             return None
         if left < 0 or top < 0:
             return None
-        # The geometry checks above are platform-independent. On non-Windows
-        # hosts (for example Linux CI), no Win32 monitor API exists; return the
-        # validated rectangle for unit testing. Actual screen capture remains a
-        # Windows-only companion operation.
-        if not _is_windows_host():
-            return {"left": left, "top": top, "width": width, "height": height}
-        # Refuse minimized, cloaked/secure, or partially off-screen windows.
-        # Capture only a rectangle fully contained by a single physical monitor.
-        try:
-            import ctypes
-            from ctypes import wintypes
-            class RECT(ctypes.Structure):
-                _fields_ = [("left", wintypes.LONG), ("top", wintypes.LONG),
-                            ("right", wintypes.LONG), ("bottom", wintypes.LONG)]
-            class MONITORINFO(ctypes.Structure):
-                _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", RECT),
-                            ("rcWork", RECT), ("dwFlags", wintypes.DWORD)]
-            user32 = ctypes.WinDLL("user32", use_last_error=True)
-            user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
-            user32.MonitorFromWindow.restype = wintypes.HANDLE
-            user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(MONITORINFO)]
-            user32.GetMonitorInfoW.restype = wintypes.BOOL
-            hwnd = wintypes.HWND(int(window._hWnd))
-            monitor = user32.MonitorFromWindow(hwnd, 2)  # MONITOR_DEFAULTTONEAREST
-            info = MONITORINFO()
-            info.cbSize = ctypes.sizeof(info)
-            if not monitor or not user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
-                return None
-            bounds = info.rcMonitor
-            if left < bounds.left or top < bounds.top or left + width > bounds.right or top + height > bounds.bottom:
-                return None
-            cloaked = wintypes.DWORD()
-            dwm = ctypes.WinDLL("dwmapi")
-            if dwm.DwmGetWindowAttribute(wintypes.HWND(int(window._hWnd)), 14,
-                                         ctypes.byref(cloaked), ctypes.sizeof(cloaked)) == 0 and cloaked.value:
-                return None
-        except Exception:
-            return None
         return {"left": left, "top": top, "width": width, "height": height}
     except Exception:
         return None
+
+
+def safe_active_window_region(window) -> dict | None:
+    """Return a bounded visible active-window rectangle; fail closed if unknown."""
+    region = _validated_window_rect(window)
+    if region is None:
+        return None
+    if not _is_windows_host():
+        # Geometry is testable cross-platform; actual screen capture remains Windows-only.
+        return region
+    left, top, width, height = (region[key] for key in ("left", "top", "width", "height"))
+    try:
+        import ctypes
+        from ctypes import wintypes
+        class RECT(ctypes.Structure):
+            _fields_ = [("left", wintypes.LONG), ("top", wintypes.LONG),
+                        ("right", wintypes.LONG), ("bottom", wintypes.LONG)]
+        class MONITORINFO(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", RECT),
+                        ("rcWork", RECT), ("dwFlags", wintypes.DWORD)]
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+        user32.MonitorFromWindow.restype = wintypes.HANDLE
+        user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(MONITORINFO)]
+        user32.GetMonitorInfoW.restype = wintypes.BOOL
+        hwnd = wintypes.HWND(int(window._hWnd))
+        monitor = user32.MonitorFromWindow(hwnd, 2)
+        info = MONITORINFO()
+        info.cbSize = ctypes.sizeof(info)
+        if not monitor or not user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
+            return None
+        bounds = info.rcMonitor
+        if left < bounds.left or top < bounds.top or left + width > bounds.right or top + height > bounds.bottom:
+            return None
+        cloaked = wintypes.DWORD()
+        dwm = ctypes.WinDLL("dwmapi")
+        if dwm.DwmGetWindowAttribute(wintypes.HWND(int(window._hWnd)), 14,
+                                     ctypes.byref(cloaked), ctypes.sizeof(cloaked)) == 0 and cloaked.value:
+            return None
+    except Exception:
+        return None
+    return region
 
 
 def capture_screen_jpeg(max_width: int = 960, quality: int = 48) -> bytes | None:
