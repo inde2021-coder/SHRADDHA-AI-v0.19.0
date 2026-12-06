@@ -72,7 +72,7 @@ class SafeBrowserDownloadNameTests(unittest.TestCase):
         self.assertEqual("रसीदें.docx", safe_download_filename("रसीदें.docx"))
 
     def test_rejects_paths_control_characters_and_executable_types(self):
-        for name in ("../invoice.pdf", "C:\\secret.pdf", "evil.exe", "installer.msi", "script.ps1", "bad\\nname.pdf"):
+        for name in ("../invoice.pdf", "C:\\secret.pdf", "evil.exe", "installer.msi", "script.ps1", "package.msix", "trailing.pdf.", "bad\\nname.pdf"):
             with self.subTest(name=name):
                 with self.assertRaises(ValueError):
                     safe_download_filename(name)
