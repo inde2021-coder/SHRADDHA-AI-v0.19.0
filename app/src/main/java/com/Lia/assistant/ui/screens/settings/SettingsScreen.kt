@@ -831,12 +831,20 @@ private fun SettingsScreenContent(
         )
         if (expandedSettingsGroup == "AI Automation") {
             NovaGlassCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                NovaSettingsRow(
-                    title = "Offline Task Handoff",
-                    subtitle = "Queue, track and cancel background AI work",
-                    icon = Icons.Default.Build,
-                    onClick = { navController.navigate("offline_task_handoff") }
-                )
+                Column {
+                    NovaSettingsRow(
+                        title = "Offline Task Handoff",
+                        subtitle = "Queue, track and cancel background AI work",
+                        icon = Icons.Default.Build,
+                        onClick = { navController.navigate("offline_task_handoff") }
+                    )
+                    NovaSettingsRow(
+                        title = "Library & Plugin Center",
+                        subtitle = "Official downloads for OCR, voice, local AI and PC automation libraries",
+                        icon = Icons.Default.Build,
+                        onClick = { navController.navigate("plugins") }
+                    )
+                }
             }
         }
 
