@@ -18,6 +18,7 @@ class FileAccessActivity : Activity() {
     private lateinit var folder: EditText
     private lateinit var status: TextView
     private var selectedUri: android.net.Uri? = null
+    private var selectedUris: List<android.net.Uri> = emptyList()
     private var selectedName = ""
     private var selectedMime = "*/*"
     private var pendingVoiceAction = ""
@@ -46,7 +47,7 @@ class FileAccessActivity : Activity() {
         folder = field("वैकल्पिक फ़ोल्डर संकेत: Download"); root.addView(folder)
         root.addView(button("फ़ाइल खोजें") { search() })
         root.addView(button("🎙 आवाज़ से फ़ाइल खोजें") { startVoiceSearch() })
-        root.addView(button("फ़ाइल चुनें (Open / Copy / Move)") { chooseSourceFile() })
+        root.addView(button("एक या कई फ़ाइलें चुनें (Open / Copy / Move / Share)") { chooseSourceFile() })
         root.addView(button("चुनी हुई फ़ाइल खोलें") { openSelected() })
         root.addView(button("Destination folder चुनें") { chooseDestination() })
         root.addView(button("खोला गया Folder / उसकी फ़ाइलें देखें") { listCurrentFolder() })
@@ -147,14 +148,32 @@ class FileAccessActivity : Activity() {
                     }
                 }
             }
-            43 -> data.data?.let { uri ->
+            43 -> {
+                val picked = mutableListOf<android.net.Uri>()
+                data.clipData?.let { clip ->
+                    for (index in 0 until clip.itemCount) clip.getItemAt(index).uri?.let(picked::add)
+                }
+                data.data?.let { if (picked.isEmpty()) picked.add(it) }
+                val unique = picked.distinct()
+                if (unique.isEmpty()) {
+                    status.text = "कोई file URI नहीं मिली।"
+                    return
+                }
+                if (unique.size > 10) {
+                    status.text = "एक बार में अधिकतम 10 फ़ाइलें चुनें। कोई action नहीं किया गया।"
+                    return
+                }
                 val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
-                selectedUri = uri
-                selectedName = queryDisplayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/') ?: "selected_file"
-                selectedMime = contentResolver.getType(uri) ?: "*/*"
+                unique.forEach { uri -> runCatching { contentResolver.takePersistableUriPermission(uri, flags) } }
+                selectedUris = unique
+                selectedUri = unique.singleOrNull()
+                selectedName = if (unique.size == 1) {
+                    queryDisplayName(unique.single()) ?: unique.single().lastPathSegment?.substringAfterLast('/') ?: "selected_file"
+                } else unique.size.toString() + " files selected"
+                selectedMime = if (unique.size == 1) contentResolver.getType(unique.single()) ?: "*/*" else "*/*"
                 filename.setText(selectedName)
-                status.text = "फ़ाइल चुनी गई: $selectedName"
+                status.text = if (unique.size == 1) "फ़ाइल चुनी गई: " + selectedName
+                    else unique.size.toString() + " फ़ाइलें चुनी गईं। Open/Copy/Move/Delete single-file actions के लिए एक फ़ाइल चुनें; Share Multiple उपलब्ध है।"
             }
         }
     }
@@ -228,6 +247,7 @@ class FileAccessActivity : Activity() {
     private fun chooseSourceFile() {
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }, 43)
     }
@@ -383,22 +403,29 @@ class FileAccessActivity : Activity() {
             .setPositiveButton("Delete") { _, _ ->
                 val deleted = runCatching { androidx.documentfile.provider.DocumentFile.fromSingleUri(this, uri)?.delete() == true }.getOrDefault(false)
                 status.text = if (deleted) "फ़ाइल delete हो गई: $selectedName" else "फ़ाइल delete नहीं हुई। Provider ने अनुमति नहीं दी।"
-                if (deleted) { selectedUri = null; selectedName = "" }
+                if (deleted) { selectedUri = null; selectedUris = emptyList(); selectedName = "" }
             }.show()
     }
 
     private fun shareSelected() {
-        val uri = selectedUri ?: run { status.text = "पहले फ़ाइल चुनें।"; return }
+        val uris = selectedUris.ifEmpty { listOfNotNull(selectedUri) }
+        if (uris.isEmpty()) { status.text = "पहले एक या कई फ़ाइलें चुनें।"; return }
+        if (uris.size > 10) { status.text = "एक बार में अधिकतम 10 फ़ाइलें share की जा सकती हैं।"; return }
         runCatching {
-            val send = Intent(Intent.ACTION_SEND).apply {
-                type = selectedMime.ifBlank { "*/*" }
-                putExtra(Intent.EXTRA_STREAM, uri)
-                clipData = android.content.ClipData.newUri(contentResolver, selectedName, uri)
+            val multiple = uris.size > 1
+            val send = Intent(if (multiple) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND).apply {
+                type = if (multiple) "*/*" else selectedMime.ifBlank { "*/*" }
+                if (multiple) putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                else putExtra(Intent.EXTRA_STREAM, uris.single())
+                val clip = android.content.ClipData.newUri(contentResolver, selectedName, uris.first())
+                uris.drop(1).forEach { clip.addItem(android.content.ClipData.Item(it)) }
+                clipData = clip
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(send, "फ़ाइल किस ऐप में भेजें / Upload करें?"))
-            status.text = "Android Sharesheet खुल गया। भेजने के लिए destination app चुनें।"
-        }.onFailure { status.text = "Share नहीं खुला: ${it.message}" }
+            startActivity(Intent.createChooser(send, if (multiple) "चुनी हुई फ़ाइलें किस ऐप में भेजें?" else "फ़ाइल किस ऐप में भेजें / Upload करें?"))
+            status.text = if (multiple) "Android Sharesheet खुल गया। चुनी हुई " + uris.size + " फ़ाइलें destination app को दी जाएँगी; भेजना destination app में होगा।"
+                else "Android Sharesheet खुल गया। भेजने के लिए destination app चुनें।"
+        }.onFailure { status.text = "Share नहीं खुला: " + (it.message ?: "unknown error") }
     }
 
     private data class FolderEntry(
@@ -480,6 +507,7 @@ class FileAccessActivity : Activity() {
                     listCurrentFolder()
                 } else {
                     selectedUri = item.uri
+                    selectedUris = listOf(item.uri)
                     selectedName = item.name
                     selectedMime = item.mimeType.ifBlank { "*/*" }
                     filename.setText(selectedName)
@@ -558,6 +586,7 @@ class FileAccessActivity : Activity() {
                 .setItems(latestMatches.map { "${it.displayName} • ${it.source} • ${it.relativePath}" }.toTypedArray()) { _, which ->
                     val item = latestMatches[which]
                     selectedUri = item.uri
+                    selectedUris = listOf(item.uri)
                     selectedName = item.displayName
                     selectedMime = item.mimeType.ifBlank { "*/*" }
                     status.text = "फ़ाइल चुनी गई: ${item.displayName}"
