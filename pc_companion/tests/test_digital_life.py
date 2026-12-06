@@ -16,6 +16,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from pc_companion.digital_life import (
     DigitalLifeError,
+    DurableTaskJournal,
     EncryptedMemoryArchive,
     HealthSupervisor,
     SignedReleaseVerifier,
@@ -160,6 +161,45 @@ class EncryptedMemoryArchiveTests(unittest.TestCase):
                 EncryptedMemoryArchive.restore_to_staging(
                     archive, Path(tmp) / "restore", "correct horse battery"
                 )
+
+
+class DurableTaskJournalTests(unittest.TestCase):
+    def test_restart_pauses_task_and_marks_inflight_action_uncertain(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            journal = DurableTaskJournal(Path(tmp) / "tasks.sqlite3")
+            task = journal.create_task("Prepare monthly report")
+            journal.transition(task.task_id, "running", expected_state="queued")
+            journal.add_checkpoint(task.task_id, 0, "report-page-open", "verified")
+            journal.begin_action(
+                task.task_id, "action_1234567890", "submit_form",
+                hashlib.sha256(b"reviewed-form").hexdigest(), external=True,
+            )
+
+            recovery = journal.recover_after_restart()
+
+            self.assertEqual(recovery["paused_tasks"], [task.task_id])
+            self.assertFalse(recovery["replay_performed"])
+            self.assertEqual(journal.get_task(task.task_id).state, "paused")
+            actions = journal.list_actions(task.task_id)
+            self.assertEqual(len(actions), 1)
+            self.assertEqual(actions[0].state, "uncertain")
+            self.assertEqual(journal.list_checkpoints(task.task_id)[0]["state"], "verified")
+
+    def test_duplicate_action_id_is_blocked_and_never_replayed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            journal = DurableTaskJournal(Path(tmp) / "tasks.sqlite3")
+            task = journal.create_task("Open a document")
+            journal.transition(task.task_id, "running")
+            digest = hashlib.sha256(b"open-document").hexdigest()
+            journal.begin_action(task.task_id, "action_1234567890", "open_file", digest, external=False)
+            with self.assertRaises(DigitalLifeError):
+                journal.begin_action(task.task_id, "action_1234567890", "open_file", digest, external=False)
+
+    def test_secret_bearing_task_labels_are_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            journal = DurableTaskJournal(Path(tmp) / "tasks.sqlite3")
+            with self.assertRaises(DigitalLifeError):
+                journal.create_task("Enter bank password")
 
 
 if __name__ == "__main__":
