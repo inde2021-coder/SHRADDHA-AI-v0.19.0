@@ -61,6 +61,15 @@ class FileAccessActivity : Activity() {
         root.addView(status)
         root.addView(button("बंद करें") { finish() })
         val outer = ScrollView(this); outer.addView(root); setContentView(outer)
+        // A voice-routed query is only prefilled and searched inside this user-granted file manager.
+        // The user still chooses the exact match before any file action can run.
+        intent.getStringExtra("voice_file_query")?.trim()?.takeIf {
+            it.isNotBlank() && it.length <= 180 && !it.contains('/') &&
+                !it.contains('\\\\') && it.none(Char::isISOControl)
+        }?.let { query ->
+            filename.setText(query)
+            filename.post { if (!isFinishing && !isDestroyed) search() }
+        }
     }
     @android.annotation.SuppressLint("WrongConstant")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
