@@ -32,7 +32,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 
 SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure|पासवर्ड|ओटीपी|पिन|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|लॉग.?इन|साइन.?इन", re.I)
-SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "file_list", "file_read", "file_search", "file_write", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search"}
+SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "file_list", "file_read", "file_search", "file_write", "folder_create", "folder_open", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search"}
 
 
 def create_e2e_identity():
@@ -310,8 +310,11 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
     if kind == "web_search":
         query = action.get("query")
         return isinstance(query, str) and 2 <= len(query.strip()) <= 160
-    if kind in {"file_list", "file_read", "file_search", "file_write"} and not file_root:
+    if kind in {"file_list", "file_read", "file_search", "file_write", "folder_create", "folder_open"} and not file_root:
         return False
+    if kind in {"folder_create", "folder_open"}:
+        relative = action.get("path")
+        return isinstance(relative, str) and 0 < len(relative) <= 500 and relative.strip() == relative
     if kind == "file_list":
         return isinstance(action.get("path", ""), str) and len(action.get("path", "")) <= 500
     if kind == "file_read":
@@ -681,7 +684,7 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             return json.dumps({"status": status, "answer": answer[:10000]}, ensure_ascii=False)
         except Exception as exc:
             return "offline_inference_failed: " + str(exc)[:180]
-    if kind in {"ocr", "file_list", "file_read", "file_search", "file_write"}:
+    if kind in {"ocr", "file_list", "file_read", "file_search", "file_write", "folder_create", "folder_open"}:
         if kind == "ocr":
             try:
                 import pygetwindow
@@ -724,6 +727,20 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
         if not await asyncio.to_thread(confirm, f"Allow {kind} within approved folder {file_root!r}?"):
             return "file_access_rejected_by_pc_user"
         try:
+            if kind == "folder_create":
+                if not await asyncio.to_thread(confirm, f"Create folder {action['path']!r} inside approved root?"):
+                    return "folder_create_rejected_by_pc_user"
+                return json.dumps(create_safe_folder(file_root, action["path"]), ensure_ascii=False)
+            if kind == "folder_open":
+                _, folder = safe_relative_path(file_root, action["path"])
+                if not folder.exists() or not folder.is_dir():
+                    return "folder_open_failed:not_a_folder"
+                if not await asyncio.to_thread(confirm, f"Open folder {action['path']!r} in Windows File Explorer?"):
+                    return "folder_open_rejected_by_pc_user"
+                if not sys.platform.startswith("win"):
+                    return "folder_open_unavailable_on_this_platform"
+                os.startfile(str(folder))
+                return "folder_opened:" + action["path"][:180]
             if kind == "file_list":
                 return json.dumps({"status": "file_list", "items": list_safe_files(file_root, action.get("path", ""))}, ensure_ascii=False)
             if kind == "file_search":
@@ -800,6 +817,8 @@ def remote_action_approval_summary(action: dict) -> str:
         "file_write": lambda: "Write file: " + str(action.get("path", ""))[:160] +
             f" | {len(str(action.get('content', '')))} characters | overwrite={bool(action.get('overwrite', False))} | preview: " +
             redact_ocr_text(str(action.get("content", "")))[:120],
+        "folder_create": lambda: "Create folder inside approved root: " + str(action.get("path", ""))[:180],
+        "folder_open": lambda: "Open folder in File Explorer: " + str(action.get("path", ""))[:180],
         "offline_chat": lambda: "Offline AI prompt: " + redact_ocr_text(str(action.get("prompt", "")))[:160],
         "code_assistant": lambda: "Code assistant prompt: " + redact_ocr_text(str(action.get("prompt", "")))[:160],
         "media_control": lambda: "Media command: " + str(action.get("command", ""))[:40],
@@ -855,6 +874,19 @@ def safe_relative_path(root: str, relative: str):
     if resolved != base and base not in resolved.parents:
         raise ValueError("Path escapes the approved file root")
     return base, resolved
+
+
+def create_safe_folder(root: str, relative: str) -> dict:
+    """Create one new folder strictly below the user's approved root."""
+    base, candidate = safe_relative_path(root, relative)
+    if candidate == base:
+        raise ValueError("A named child folder is required")
+    if not candidate.parent.exists() or not candidate.parent.is_dir():
+        raise ValueError("Parent folder must already exist inside the approved root")
+    if candidate.exists():
+        raise FileExistsError("Folder already exists")
+    candidate.mkdir()
+    return {"status": "folder_created", "path": candidate.relative_to(base).as_posix()}
 
 
 def list_safe_files(root: str, relative: str = "") -> list[dict]:
