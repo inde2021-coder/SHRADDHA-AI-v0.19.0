@@ -423,7 +423,7 @@ class GeneralBrowserWindow:
             origin = urlsplit(self.page.url)
             if not messagebox.askyesno(
                 "Confirm local password entry",
-                f"Fill the password field '{label}' on {origin.scheme}://{origin.netloc}?\\n\\nThe secret will be requested in a masked local dialog, sent directly to this page field, and never sent to the AI, copied to the clipboard, or written to the action journal. The app will not click Submit; a website may still auto-submit on field change.",
+                f"Fill the password field '{label}' on {origin.scheme}://{origin.netloc}?\n\nThe secret will be requested in a masked local dialog, sent directly to this page field, and never sent to the AI, copied to the clipboard, or written to the action journal. The app will not click Submit; a website may still auto-submit on field change.",
                 parent=self.window
             ):
                 raise RuntimeError("Password entry cancelled by the PC user.")
@@ -496,7 +496,7 @@ class GeneralBrowserWindow:
             origin = urlsplit(self.page.url)
             if not messagebox.askyesno(
                 "Confirm local one-time-code entry",
-                f"Fill the declared one-time-code field '{label}' on {origin.scheme}://{origin.netloc}?\\n\\nThe code is requested in a masked local dialog, sent directly to this field, never sent to the AI, clipboard or action journal, and the app will not click Submit; the website may react or auto-submit.",
+                f"Fill the declared one-time-code field '{label}' on {origin.scheme}://{origin.netloc}?\n\nThe code is requested in a masked local dialog, sent directly to this field, never sent to the AI, clipboard or action journal, and the app will not click Submit; the website may react or auto-submit.",
                 parent=self.window
             ):
                 raise RuntimeError("One-time-code entry cancelled by the PC user.")
@@ -553,7 +553,7 @@ class GeneralBrowserWindow:
             origin = urlsplit(self.page.url)
             if not messagebox.askyesno(
                 "Confirm website download",
-                f"Download from {origin.scheme}://{origin.netloc}?\\n\\nControl: {label}\\nDestination: {destination}\\n\\nThe publisher-supplied filename will be checked. Executable/installable files are blocked. Nothing will be opened or executed.",
+                f"Download from {origin.scheme}://{origin.netloc}?\n\nControl: {label}\nDestination: {destination}\n\nThe publisher-supplied filename will be checked. Executable/installable files are blocked. Nothing will be opened or executed.",
                 parent=self.window
             ):
                 raise RuntimeError("Download cancelled by the PC user.")
@@ -585,7 +585,7 @@ class GeneralBrowserWindow:
                     target.unlink(missing_ok=True)
                 raise
             self._show(
-                f"Verified download: {filename}\\nSize: {size} bytes\\nSHA-256: {digest}\\nSaved to: {target}\\nThe file was not opened or executed."
+                f"Verified download: {filename}\nSize: {size} bytes\nSHA-256: {digest}\nSaved to: {target}\nThe file was not opened or executed."
             )
         except Exception as exc:
             messagebox.showerror("Website download blocked/failed", str(exc)[:500], parent=self.window)
