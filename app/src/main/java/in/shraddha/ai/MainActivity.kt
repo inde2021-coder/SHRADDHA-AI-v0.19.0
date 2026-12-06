@@ -256,7 +256,7 @@ class MainActivity : AppCompatActivity() {
                 contentDescription = "Shraddha device pairing QR code; reusable until expiry or device limit"
             })
             addView(TextView(this@MainActivity).apply {
-                text = "Pairing code  $code\\nValid for 5 minutes • Add multiple devices (up to the session limit)\\nScan with another $assistantDisplayName app."
+                text = "Pairing code  $code\nValid for 5 minutes • Add multiple devices (up to the session limit)\nScan with another $assistantDisplayName app."
                 gravity = android.view.Gravity.CENTER; textSize = 14f; setTextColor(0xFFE7EAF5.toInt()); setPadding(0, dp(10), 0, 0)
             })
         }
@@ -382,9 +382,9 @@ class MainActivity : AppCompatActivity() {
             val checks = `in`.shraddha.ai.future.AndroidHealthSupervisor.snapshot()
             addView(TextView(this@MainActivity).apply {
                 text = if (checks.isEmpty()) {
-                    "HEALTH CHECKS  •  STARTING\\nApp startup health snapshot अभी तैयार नहीं है।"
+                    "HEALTH CHECKS  •  STARTING\nApp startup health snapshot अभी तैयार नहीं है।"
                 } else {
-                    checks.joinToString("\\n") { item ->
+                    checks.joinToString("\n") { item ->
                         (if (item.healthy) "● " else "⚠ ") + item.name.replace('_', ' ').uppercase() +
                             "  •  " + item.detail
                     }
@@ -1755,7 +1755,7 @@ class MainActivity : AppCompatActivity() {
         val encryptedStore = EncryptedFeatureStore(this@MainActivity)
 
         section(root, "25 ADVANCED SYSTEMS • LIVE WORKSPACE", "नए engines को सुरक्षित local storage और वास्तविक UI controls से जोड़ना। जिन systems को external model, sensor या companion चाहिए, उनकी सीमा साफ दिखाई जाएगी।") {
-            val meetingText = edit("Meeting transcript / notes", "DECISION: launch after QA\\nACTION: @team: test Android release\\nQUESTION: who owns deployment?").apply { isSingleLine = false; minLines = 4 }
+            val meetingText = edit("Meeting transcript / notes", "DECISION: launch after QA\nACTION: @team: test Android release\nQUESTION: who owns deployment?").apply { isSingleLine = false; minLines = 4 }
             val meetingOutput = TextView(this@MainActivity).apply { setTextColor(0xFFE4E9F5.toInt()); textSize = 12f; setPadding(dp(12), dp(12), dp(12), dp(12)); background = rounded(0xFF0C1525.toInt(), 14) }
             addView(TextView(this@MainActivity).apply { text = "09 • MEETING INTELLIGENCE"; setTextColor(0xFF8CE8E7.toInt()); textSize = 14f })
             addView(meetingText); addView(meetingOutput)
@@ -1763,10 +1763,10 @@ class MainActivity : AppCompatActivity() {
                 runCatching { `in`.shraddha.ai.future.MeetingIntelligence.parse(meetingText.text.toString()) }
                     .onSuccess { notes ->
                         val display = buildString {
-                            append("SUMMARY\\n").append(notes.summary.ifBlank { "No unmarked summary text." })
-                            append("\\n\\nDECISIONS\\n").append(notes.decisions.joinToString("\\n") { "• $it" }.ifBlank { "None" })
-                            append("\\n\\nACTION ITEMS\\n").append(notes.actions.joinToString("\\n") { "• ${it.owner?.let { owner -> "@$owner: " }.orEmpty()}${it.task}" }.ifBlank { "None" })
-                            append("\\n\\nOPEN QUESTIONS\\n").append(notes.openQuestions.joinToString("\\n") { "• $it" }.ifBlank { "None" })
+                            append("SUMMARY\n").append(notes.summary.ifBlank { "No unmarked summary text." })
+                            append("\n\nDECISIONS\n").append(notes.decisions.joinToString("\n") { "• $it" }.ifBlank { "None" })
+                            append("\n\nACTION ITEMS\n").append(notes.actions.joinToString("\n") { "• ${it.owner?.let { owner -> "@$owner: " }.orEmpty()}${it.task}" }.ifBlank { "None" })
+                            append("\n\nOPEN QUESTIONS\n").append(notes.openQuestions.joinToString("\n") { "• $it" }.ifBlank { "None" })
                         }
                         meetingOutput.text = display
                         val saved = encryptedStore.put("advanced25_meeting_latest", display)
@@ -1774,7 +1774,7 @@ class MainActivity : AppCompatActivity() {
                     }.onFailure { meetingOutput.text = it.message ?: "Transcript could not be parsed." }
             })
 
-            val taskLines = edit("Task plan • one per line: id|title|dependency IDs|priority 1-5|minutes", "research|Research requirements||2|30\\nbuild|Build feature|research|1|90\\ntest|Test feature|build|1|45").apply { isSingleLine = false; minLines = 4 }
+            val taskLines = edit("Task plan • one per line: id|title|dependency IDs|priority 1-5|minutes", "research|Research requirements||2|30\nbuild|Build feature|research|1|90\ntest|Test feature|build|1|45").apply { isSingleLine = false; minLines = 4 }
             val taskOutput = TextView(this@MainActivity).apply { setTextColor(0xFFE4E9F5.toInt()); textSize = 12f; setPadding(dp(12), dp(12), dp(12), dp(12)); background = rounded(0xFF0C1525.toInt(), 14) }
             addView(TextView(this@MainActivity).apply { text = "02 • AUTONOMOUS TASK PLANNER + SELF-REVIEW"; setTextColor(0xFF8CE8E7.toInt()); textSize = 14f; setPadding(0, dp(12), 0, dp(4)) })
             addView(taskLines); addView(taskOutput)
@@ -1791,7 +1791,7 @@ class MainActivity : AppCompatActivity() {
                     }.toList()
                     `in`.shraddha.ai.future.AutonomousTaskPlanner.plan(tasks)
                 }.onSuccess { plan ->
-                    val display = "EXECUTION ORDER (PROPOSAL)\\n" + plan.ordered.mapIndexed { index, task -> "${index + 1}. ${task.title} [${task.id}] • ${task.estimatedMinutes} min" }.joinToString("\\n") + "\\n\\nTotal estimate: ${plan.totalEstimatedMinutes} minutes\\nNo task has been executed."
+                    val display = "EXECUTION ORDER (PROPOSAL)\n" + plan.ordered.mapIndexed { index, task -> "${index + 1}. ${task.title} [${task.id}] • ${task.estimatedMinutes} min" }.joinToString("\n") + "\n\nTotal estimate: ${plan.totalEstimatedMinutes} minutes\nNo task has been executed."
                     taskOutput.text = display
                     val saved = encryptedStore.put("advanced25_task_plan", display)
                     status.text = if (saved.isSuccess) "Task plan encrypted and saved." else "Plan ready, but encrypted save failed."
@@ -1801,10 +1801,10 @@ class MainActivity : AppCompatActivity() {
                 val checks = planReviewChecks(taskOutput.text.toString())
                 if (checks.isEmpty()) { taskOutput.text = "पहले task plan बनाएं।"; return@actionButton }
                 val review = `in`.shraddha.ai.future.SelfReviewEngine.review(checks)
-                taskOutput.text = taskOutput.text.toString() + "\\n\\nSELF REVIEW: ${review.scorePercent}%\\n${review.summary}\\n" + review.failedChecks.joinToString("\\n") { "• ${it.description}" }
+                taskOutput.text = taskOutput.text.toString() + "\n\nSELF REVIEW: ${review.scorePercent}%\n${review.summary}\n" + review.failedChecks.joinToString("\n") { "• ${it.description}" }
             })
 
-            val briefingLines = edit("Daily briefing items • priority|kind|time|title", "1|task|09:00|Review release build\\n2|event|11:30|Project meeting\\n3|reminder|17:00|Call supplier").apply { isSingleLine = false; minLines = 3 }
+            val briefingLines = edit("Daily briefing items • priority|kind|time|title", "1|task|09:00|Review release build\n2|event|11:30|Project meeting\n3|reminder|17:00|Call supplier").apply { isSingleLine = false; minLines = 3 }
             val briefingOutput = TextView(this@MainActivity).apply { setTextColor(0xFFE4E9F5.toInt()); textSize = 12f; setPadding(dp(12), dp(12), dp(12), dp(12)); background = rounded(0xFF0C1525.toInt(), 14) }
             addView(TextView(this@MainActivity).apply { text = "10 • SMART DAILY BRIEFING"; setTextColor(0xFF8CE8E7.toInt()); textSize = 14f; setPadding(0, dp(12), 0, dp(4)) })
             addView(briefingLines); addView(briefingOutput)
@@ -1816,7 +1816,7 @@ class MainActivity : AppCompatActivity() {
                     }.toList()
                     `in`.shraddha.ai.future.DailyBriefingEngine.compose(items)
                 }.onSuccess { b ->
-                    val display = "${b.headline}\\n\\nURGENT\\n" + b.urgent.joinToString("\\n") { "• ${it.title}" }.ifBlank { "None" } + "\\n\\nSCHEDULE\\n" + b.schedule.joinToString("\\n") { "• ${it.timeLabel} — ${it.title}" }.ifBlank { "None" } + "\\n\\nREMINDERS\\n" + b.reminders.joinToString("\\n") { "• ${it.timeLabel} — ${it.title}" }.ifBlank { "None" }
+                    val display = "${b.headline}\n\nURGENT\n" + b.urgent.joinToString("\n") { "• ${it.title}" }.ifBlank { "None" } + "\n\nSCHEDULE\n" + b.schedule.joinToString("\n") { "• ${it.timeLabel} — ${it.title}" }.ifBlank { "None" } + "\n\nREMINDERS\n" + b.reminders.joinToString("\n") { "• ${it.timeLabel} — ${it.title}" }.ifBlank { "None" }
                     briefingOutput.text = display
                     encryptedStore.put("advanced25_briefing_latest", display)
                 }.onFailure { briefingOutput.text = "Briefing input invalid: ${it.message}" }
@@ -1846,7 +1846,7 @@ class MainActivity : AppCompatActivity() {
                 runCatching { timeline.search(timelineQuery.text.toString().trim()) }
                     .onSuccess { hits ->
                         timelineOutput.text = if (hits.isEmpty()) "No matching saved events." else
-                            hits.joinToString("\n\n") { "${it.title} • ${it.category}\\n${it.note}" }
+                            hits.joinToString("\n\n") { "${it.title} • ${it.category}\n${it.note}" }
                     }.onFailure { timelineOutput.text = "Search failed: ${it.message}" }
             })
             addView(actionButton("DELETE ALL TIMELINE EVENTS", "Permanent local deletion • requires confirmation") {
@@ -2085,7 +2085,7 @@ class MainActivity : AppCompatActivity() {
                         if (!validRelay(url)) { translationOutput.text = "पहले Settings में secure AI backend configure करें।"; return@onSuccess }
                         translationOutput.text = "Translating…"
                         securityAudit.append("translation", "requested", "source=${request.sourceLanguage}; target=${request.targetLanguage}; text_not_logged")
-                        DeviceLinkManager.askChat(url, token, "auto", "Translate the following text from ${request.sourceLanguage} to ${request.targetLanguage}. Preserve meaning and formatting. Return only the translation:\\n\\n${request.text}") { result ->
+                        DeviceLinkManager.askChat(url, token, "auto", "Translate the following text from ${request.sourceLanguage} to ${request.targetLanguage}. Preserve meaning and formatting. Return only the translation:\n\n${request.text}") { result ->
                             runOnUiThread {
                                 translationOutput.text = result.getOrElse { "Translation failed: ${it.message}" }
                                 securityAudit.append("translation", if (result.isSuccess) "completed" else "failed", "source=${request.sourceLanguage}; target=${request.targetLanguage}; content_not_logged")
@@ -2126,7 +2126,7 @@ class MainActivity : AppCompatActivity() {
             addView(troubleCategory); addView(troubleOutput)
             addView(actionButton("SHOW SAFE TROUBLESHOOTING STEPS", "Safety-first guide; not a diagnosis or automatic device repair") {
                 val steps = `in`.shraddha.ai.future.VisualTroubleshootingEngine.playbook(troubleCategory.selectedItem.toString())
-                troubleOutput.text = steps.mapIndexed { index, step -> "${index + 1}. ${step.instruction}\\n   Expected: ${step.expectedObservation}" }.joinToString("\n\n")
+                troubleOutput.text = steps.mapIndexed { index, step -> "${index + 1}. ${step.instruction}\n   Expected: ${step.expectedObservation}" }.joinToString("\n\n")
             })
 
             val notificationPrefs = getSharedPreferences(`in`.shraddha.ai.future.ShraddhaNotificationListener.PREFS, MODE_PRIVATE)
@@ -2336,8 +2336,8 @@ class MainActivity : AppCompatActivity() {
         section(root, "ANDROID ON-DEVICE LLM", "LiteRT-LM CPU inference उपलब्ध है। compatible .litertlm model को AI Assistant workspace से import करें; model APK में bundled नहीं है।") {
             val model = java.io.File(filesDir, "offline-models/shraddha.litertlm")
             addView(TextView(this@MainActivity).apply {
-                text = if (model.isFile) "Imported local model: ${model.length() / 1_000_000} MB\\nInference: on-device CPU\\nCloud fallback: disabled"
-                    else "Model status: not installed\\nChoose a compatible .litertlm file in AI Assistant workspace."
+                text = if (model.isFile) "Imported local model: ${model.length() / 1_000_000} MB\nInference: on-device CPU\nCloud fallback: disabled"
+                    else "Model status: not installed\nChoose a compatible .litertlm file in AI Assistant workspace."
                 setTextColor(0xFFDCE5F6.toInt()); textSize=12f; setPadding(dp(12),dp(12),dp(12),dp(12)); background=rounded(0xFF0C1525.toInt(),14)
             })
         }
