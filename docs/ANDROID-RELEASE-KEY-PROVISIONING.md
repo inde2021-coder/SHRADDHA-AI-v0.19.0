@@ -97,3 +97,19 @@ The workflow:
 
 The first release cannot be enabled until the offline root public key and a matching release signing public key have been provisioned in a trusted app build. Do not place either private key in repository variables or source control. Never use the offline root private key as the routine CI signing key.
 
+## 7. Emergency release-key revocation
+
+The Android trust store now supports a root-signed, monotonic revocation envelope. Canonical UTF-8 payload bytes are exactly:
+
+```text
+SHRADDHA-RELEASE-KEY-REVOCATION
+SEQUENCE_NUMBER
+KEY_ID_1,KEY_ID_2,...
+```
+
+The key IDs must be unique, sorted lexicographically for signing, already pinned, and must not include the embedded root. Sign the exact bytes with `SHA256withRSA` using the offline root private key. Deliver the envelope fields (`sequence`, `revokedKeyIds`, `signatureBase64`) through a trusted application update or authenticated operator workflow; the app does not trust an unsigned remote revocation response.
+
+The sequence must strictly increase. Revoked keys remain recorded as historical pins so their IDs cannot be reused; they are excluded from `trustedKeys()` and cannot authorize future rotations. Revocation state is separately AES-GCM encrypted in Android Keystore-backed storage. A compromised release signing key cannot revoke another key because revocation signatures are verified only against the embedded root.
+
+The embedded root itself cannot be remotely revoked or replaced. If the offline root is compromised, recovery requires a separately distributed trusted application update/new trust anchor. Test source covers forged signatures, replay, root protection and active-key filtering; these tests have not been run.
+
