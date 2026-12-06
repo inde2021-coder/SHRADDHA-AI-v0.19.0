@@ -50,8 +50,12 @@ class PortableMemoryBackupActivity : AppCompatActivity() {
     }
 
     private fun createBackup() {
-        val secret = passphrase.text?.toString()?.toCharArray() ?: charArrayOf()
-        passphrase.text?.clear()
+        val editable = passphrase.text
+        val secret = CharArray(editable?.length ?: 0)
+        if (editable != null) {
+            editable.getChars(0, editable.length, secret, 0)
+            editable.clear()
+        }
         if (secret.size < 12) {
             secret.fill('\u0000')
             status.text = "कम-से-कम 12 अक्षर का backup passphrase दें।"
@@ -92,8 +96,12 @@ class PortableMemoryBackupActivity : AppCompatActivity() {
     }
 
     private fun chooseArchive() {
-        val secret = passphrase.text?.toString()?.toCharArray() ?: charArrayOf()
-        passphrase.text?.clear()
+        val editable = passphrase.text
+        val secret = CharArray(editable?.length ?: 0)
+        if (editable != null) {
+            editable.getChars(0, editable.length, secret, 0)
+            editable.clear()
+        }
         if (secret.size < 12) {
             secret.fill('\u0000')
             status.text = "Restore passphrase कम-से-कम 12 अक्षर का होना चाहिए।"
@@ -146,21 +154,22 @@ class PortableMemoryBackupActivity : AppCompatActivity() {
                 val result = try {
                     runCatching {
                         val bytes = contentResolver.openInputStream(uri)?.use { input ->
-                            val output = java.io.ByteArrayOutputStream()
-                            val buffer = ByteArray(8192)
+                            val buffer = ByteArray(8 * 1024)
+                            val boundedArchive = ByteArray(MAX_ARCHIVE_BYTES)
                             var total = 0
                             try {
                                 while (true) {
                                     if (Thread.currentThread().isInterrupted) throw InterruptedException("Backup import cancelled.")
                                     val count = input.read(buffer)
                                     if (count < 0) break
+                                    require(count <= MAX_ARCHIVE_BYTES - total) { "Backup file 4 MB से बड़ी है।" }
+                                    System.arraycopy(buffer, 0, boundedArchive, total, count)
                                     total += count
-                                    require(total <= 4 * 1024 * 1024) { "Backup file 4 MB से बड़ी है।" }
-                                    output.write(buffer, 0, count)
                                 }
-                                output.toByteArray()
+                                boundedArchive.copyOf(total)
                             } finally {
                                 buffer.fill(0)
+                                boundedArchive.fill(0)
                             }
                         } ?: error("Backup file पढ़ नहीं सके।")
                         try { PortableMemoryArchive.decrypt(bytes, secret) } finally { bytes.fill(0) }
@@ -208,6 +217,7 @@ class PortableMemoryBackupActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val MAX_ARCHIVE_BYTES = 4 * 1024 * 1024
         private const val REQUEST_SAVE = 8101
         private const val REQUEST_OPEN = 8102
     }
