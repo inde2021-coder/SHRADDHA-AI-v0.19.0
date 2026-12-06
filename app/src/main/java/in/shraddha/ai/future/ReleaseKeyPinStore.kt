@@ -217,16 +217,20 @@ class ReleaseKeyPinStore(
             .put("sequence", sequence)
             .put("revoked", org.json.JSONArray().apply { revoked.sorted().forEach { put(it) } })
             .toString().toByteArray(Charsets.UTF_8)
-        val iv = ByteArray(GCM_IV_BYTES).also(java.security.SecureRandom()::nextBytes)
-        val ciphertext = try { encrypt(key(), iv, plain, REVOCATION_AAD) } finally { plain.fill(0) }
+        var iv: ByteArray? = null
+        var ciphertext: ByteArray? = null
         try {
+            val generatedIv = ByteArray(GCM_IV_BYTES).also(java.security.SecureRandom()::nextBytes)
+            iv = generatedIv
+            ciphertext = encrypt(key(), generatedIv, plain, REVOCATION_AAD)
             check(prefs.edit()
-                .putString(REVOCATION_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
+                .putString(REVOCATION_IV, Base64.encodeToString(generatedIv, Base64.NO_WRAP))
                 .putString(REVOCATION_DATA, Base64.encodeToString(ciphertext, Base64.NO_WRAP))
                 .commit()) { "Could not persist emergency release revocations." }
         } finally {
-            iv.fill(0)
-            ciphertext.fill(0)
+            plain.fill(0)
+            iv?.fill(0)
+            ciphertext?.fill(0)
         }
     }
 
