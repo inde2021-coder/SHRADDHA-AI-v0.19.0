@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from proactive_presence import PresenceStore, windows_idle_seconds
@@ -52,6 +53,18 @@ class PresenceStoreTests(unittest.TestCase):
             self.store.evaluate(idle_seconds=0, cooldown_seconds=3600).reason,
             "cooldown_or_clock_rollback",
         )
+
+    def test_concurrent_evaluation_emits_only_one_return_notification(self):
+        self.store.configure(True)
+        self.store.evaluate(idle_seconds=130)
+        self.clock.value += 180
+        second_store = PresenceStore(Path(self.tmp.name) / "presence.sqlite3", self.clock)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            decisions = list(pool.map(
+                lambda store: store.evaluate(idle_seconds=0),
+                (self.store, second_store),
+            ))
+        self.assertEqual(sum(decision.should_notify for decision in decisions), 1)
 
     def test_unknown_idle_signal_fails_closed(self):
         self.store.configure(True)
