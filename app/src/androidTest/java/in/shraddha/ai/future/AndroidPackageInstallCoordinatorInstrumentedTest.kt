@@ -10,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.nio.file.Files
 
 @RunWith(AndroidJUnit4::class)
 class AndroidPackageInstallCoordinatorInstrumentedTest {
@@ -37,6 +38,22 @@ class AndroidPackageInstallCoordinatorInstrumentedTest {
             )
         } finally {
             empty.delete()
+        }
+    }
+
+    @Test fun rejectsSymbolicLinkApkBeforePackageMetadataInspection() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val target = File(context.cacheDir, "symlink-target-" + System.nanoTime()).apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val linked = File(context.filesDir, "linked-release-" + System.nanoTime() + ".apk")
+        try {
+            Files.createSymbolicLink(linked.toPath(), target.toPath())
+            val result = AndroidPackageInstallCoordinator.requestUpdate(
+                context, linked, expectedSha256 = "0".repeat(64), userConfirmed = true
+            )
+            assertTrue(result is AndroidPackageInstallCoordinator.Result.Rejected)
+        } finally {
+            linked.delete()
+            target.delete()
         }
     }
 
