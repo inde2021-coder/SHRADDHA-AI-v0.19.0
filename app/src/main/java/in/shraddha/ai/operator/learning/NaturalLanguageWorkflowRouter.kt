@@ -52,6 +52,7 @@ object NaturalLanguageWorkflowRouter {
             else -> rawFolder
         }
         val values = linkedMapOf<String, String>()
+        values.putAll(WorkflowVariableBinder.bind(command, profile.workflows[best.first].orEmpty()))
         if (!file.isNullOrBlank()) {
             profile.workflows[best.first].orEmpty().filter { it.action.equals("SELECT_FILE", true) }.forEach { values[it.inputTemplate] = file }
             if (folder.isNotBlank()) values["__file_folder"] = folder
