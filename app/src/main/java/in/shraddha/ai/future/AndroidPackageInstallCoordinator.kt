@@ -169,7 +169,7 @@ object AndroidPackageInstallCoordinator {
         // Android signing lineage to include the currently installed signer.
         val candidateHistory = candidateInfo.signingCertificateHistory
             ?.map { sha256(it.toByteArray()) }?.toSet().orEmpty()
-        candidateSigners.size == 1 && installedSigners.size == 1 &&
+        return candidateSigners.size == 1 && installedSigners.size == 1 &&
             installedSigners.single() in candidateHistory &&
             candidateSigners.single() in candidateHistory
     }
