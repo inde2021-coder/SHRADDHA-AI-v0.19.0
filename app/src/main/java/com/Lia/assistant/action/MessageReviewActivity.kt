@@ -174,7 +174,7 @@ class MessageReviewActivity : Activity() {
                 val url = "https://wa.me/$digits?text=" + Uri.encode(body)
                 Intent(Intent.ACTION_VIEW, Uri.parse(url))
             }
-            "email" -> Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")).apply {
+            "email" -> Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + Uri.encode(recipient))).apply {
                 putExtra(Intent.EXTRA_EMAIL, arrayOf(recipient))
                 putExtra(Intent.EXTRA_SUBJECT, subject)
                 putExtra(Intent.EXTRA_TEXT, body)
