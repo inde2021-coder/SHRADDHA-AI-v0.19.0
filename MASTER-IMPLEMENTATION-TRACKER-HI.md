@@ -452,3 +452,9 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Instrumented test source जोड़ा: valid revocation, replay, forged signature, root protection और reload persistence। कोई test run नहीं किया।
 - Offline root key compromise का समाधान अभी भी separately trusted app update है; root key और hosting endpoint को वास्तविक रूप से provision करना शेष external setup है।
 - Release workflow में root और routine CI signing key अलग होना अनिवार्य किया; समान key ID reject होती है, root public DER और CI private RSA key format verify होते हैं।
+
+## 2026-12-06 — Live emergency revocation enforcement
+
+- `AndroidSignedReleaseManager` अब प्रत्येक manifest verification पर encrypted `ReleaseKeyPinStore` से current active keys दोबारा पढ़ता है। पहले से बना manager भी बाद में revoked signing key स्वीकार नहीं करेगा।
+- Instrumented test source जोड़ा जो manager बनाने के बाद key rotate/revoke करके पुराने manager से signed artifact staging अस्वीकार होने की पुष्टि करेगा।
+- Test source जोड़ा गया है; इसे execute नहीं किया गया।
