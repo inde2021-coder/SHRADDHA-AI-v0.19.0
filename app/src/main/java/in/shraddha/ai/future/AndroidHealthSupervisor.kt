@@ -14,6 +14,7 @@ object AndroidHealthSupervisor {
 
     fun snapshot(): List<Check> = latest.get().toList()
 
+    @Synchronized
     fun run(context: Context, commandJournalRecovered: Boolean): List<Check> {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
