@@ -82,7 +82,7 @@ object TrainingStepVoiceParser {
             Regex("^(?:फील्ड|क्षेत्र)\\s+(.+?)\\s+में\\s+([A-Za-z][A-Za-z0-9_.-]{0,99})\\s+(?:भरो|भरें|लिखो)$", RegexOption.IGNORE_CASE)
         )
         for ((index, pattern) in typePatterns.withIndex()) {
-            pattern.matchEntire(text)?.let { match ->
+            pattern.matchEntire(commandText)?.let { match ->
                 val reversed = index == 1 || index == 3
                 val key = cleanVariable(if (reversed) match.groupValues[2] else match.groupValues[1]) ?: return null
                 val label = cleanLabel(if (reversed) match.groupValues[1] else match.groupValues[2]) ?: return null
@@ -91,13 +91,13 @@ object TrainingStepVoiceParser {
         }
 
         Regex("^(?:select file|choose file|attach file|फ़ाइल चुनो|फाइल चुनो|फ़ाइल लगाओ|फाइल लगाओ)\\s+([A-Za-z][A-Za-z0-9_.-]{0,99})$", RegexOption.IGNORE_CASE)
-            .matchEntire(text)?.let { match ->
+            .matchEntire(commandText)?.let { match ->
                 val key = cleanVariable(match.groupValues[1]) ?: return null
                 return TrainingStepDraft("SELECT_FILE", inputKey = key, targetRole = "upload", expectedText = expectedText)
             }
 
         if (normalized in setOf("back", "go back", "वापस", "पीछे जाओ", "एक कदम पीछे")) {
-            return TrainingStepDraft("BACK", targetRole = "menu")
+            return TrainingStepDraft("BACK", targetRole = "menu", expectedText = expectedText)
         }
         if (normalized in setOf("scroll", "scroll down", "नीचे स्क्रॉल", "नीचे जाओ", "स्क्रॉल नीचे")) {
             return TrainingStepDraft("SCROLL", targetRole = "label", scrollDirection = "DOWN", expectedText = expectedText)
