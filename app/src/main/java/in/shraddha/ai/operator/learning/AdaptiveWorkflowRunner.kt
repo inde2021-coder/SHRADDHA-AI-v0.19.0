@@ -180,7 +180,9 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
             return fail("Old workflow checkpoint could not be cleared safely. No workflow action was started.")
         }
         if (startIndex >= steps.size) {
-            checkpoints.clear(profile.packageName, workflowName)
+            if (!checkpoints.clear(profile.packageName, workflowName)) {
+                return fail("सभी चरण पहले ही सत्यापित हैं, लेकिन completion checkpoint साफ़ नहीं हुआ। कोई action दोबारा execute नहीं होगा; सुरक्षित cleanup के लिए फिर प्रयास करें।")
+            }
             emit(OperatorEvent(OperatorTaskState.COMPLETED, "इस वर्कफ़्लो के सभी चरण पहले ही सत्यापित हो चुके हैं।"))
             return true
         }
@@ -370,7 +372,9 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
             emit(OperatorEvent(OperatorTaskState.VERIFYING, "चरण ${index + 1} पूरा; स्क्रीन दोबारा पढ़ी गई।", after))
         }
         completing = true
-        checkpoints.clear(profile.packageName, workflowName)
+        if (!checkpoints.clear(profile.packageName, workflowName)) {
+            return fail("सभी चरण verify हो चुके हैं, लेकिन encrypted completion checkpoint साफ़ नहीं हुआ। कोई चरण दोबारा execute नहीं होगा; cleanup पूरा होने तक workflow को complete नहीं दिखाया जाएगा।")
+        }
         activePackage = null
         activeWorkflow = null
         audit.append("operator_workflow", "completed", "${profile.packageName}:$workflowName")
