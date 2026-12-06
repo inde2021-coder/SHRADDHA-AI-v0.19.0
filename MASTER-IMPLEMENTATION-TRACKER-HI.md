@@ -766,3 +766,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Release provisioning guide में offline root private key से exact newline-canonical rotation payload की RSA/SHA-256 signature बनाने के commands जोड़े; private key केवल offline workstation पर रहती है, GitHub Environment में public key और signature ही जाते हैं। Commit: `e624a58c776faee7774d5414b346f2008f685066`.
 
 - Signed-release CI में root public key को inline shell interpolation के बजाय validated environment variable से pass किया, ताकि protected config value shell source में embed न हो। Commit: `e82b5e1460abda861bdf21c80d34d65b83ad57ed`.
+
+- Release-key bootstrap में decrypted existing pins पढ़ते समय failure आने पर decoded provisioned public-key buffer भी finally में wipe होता है। Commit: `6ba95d9a9f01ad5d96cc8ed73bc8071ff0eaf548`.
