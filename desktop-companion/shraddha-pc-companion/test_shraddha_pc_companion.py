@@ -81,6 +81,9 @@ class RemoteInputWindowSafetyTests(unittest.TestCase):
         self.assertIn("Archive/a.txt", managed)
         opened = remote_action_approval_summary({"kind": "folder_open", "path": "Projects"})
         self.assertIn("File Explorer", opened)
+        copied = remote_action_approval_summary({"kind": "file_manage", "operation": "copy", "path": "a.txt", "destination": "Backup/a.txt"})
+        self.assertIn("copy", copied.lower())
+        self.assertIn("Backup/a.txt", copied)
 
     def test_remote_action_result_payload_matches_android_authenticated_contract(self):
         success = build_remote_action_result_payload("tap", "Mouse click completed.")
@@ -386,6 +389,16 @@ class PcCompanionPolicyTests(unittest.TestCase):
             moved = manage_safe_file(root, "move", "a/two.txt", "b/two.txt")
             self.assertEqual(moved["status"], "moved")
             self.assertTrue((Path(root) / "b" / "two.txt").is_file())
+            copied = manage_safe_file(root, "copy", "b/two.txt", "a/copy.txt")
+            self.assertEqual(copied["status"], "copied")
+            self.assertEqual((Path(root) / "a" / "copy.txt").read_text(encoding="utf-8"), "hello")
+            self.assertTrue((Path(root) / "b" / "two.txt").is_file())
+            with self.assertRaises(FileExistsError):
+                manage_safe_file(root, "copy", "b/two.txt", "a/copy.txt")
+            with self.assertRaises(ValueError):
+                manage_safe_file(root, "copy", "b", "a/b-copy")
+            deleted_copy = manage_safe_file(root, "delete", "a/copy.txt")
+            self.assertEqual(deleted_copy["status"], "deleted")
             deleted = manage_safe_file(root, "delete", "b/two.txt")
             self.assertEqual(deleted["status"], "deleted")
             (Path(root) / "b" / "not-empty.txt").write_text("keep", encoding="utf-8")
@@ -402,6 +415,10 @@ class PcCompanionPolicyTests(unittest.TestCase):
         self.assertFalse(validate_action({**action, "operation": "execute"}, file_root="C:/Approved"))
         self.assertFalse(validate_action({**action, "destination": "../outside"}, file_root="C:/Approved"))
         self.assertTrue(validate_action({"kind": "file_manage", "operation": "delete", "path": "old.txt"}, file_root="C:/Approved"))
+        copy_action = {"kind": "file_manage", "operation": "copy", "path": "old.txt", "destination": "Backup/old.txt"}
+        self.assertFalse(validate_action(copy_action))
+        self.assertTrue(validate_action(copy_action, file_root="C:/Approved"))
+        self.assertFalse(validate_action({**copy_action, "destination": "../outside/old.txt"}, file_root="C:/Approved"))
 
     def test_folder_actions_require_approved_root_and_bounded_relative_path(self):
         self.assertFalse(validate_action({"kind": "folder_create", "path": "Docs"}))
