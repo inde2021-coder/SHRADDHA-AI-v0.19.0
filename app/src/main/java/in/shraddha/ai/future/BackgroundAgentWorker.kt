@@ -412,7 +412,7 @@ class BackgroundAgentWorker(
             onFailure = { error ->
                 val message = (error.message ?: "Multi-agent execution failed").take(1000)
                 val retryable = isRetryableProviderFailure(error)
-                if (retryable && runAttemptCount < 2) {
+                if (retryable && BackgroundCouncilRetryPolicy.mayRetry(claimed.executionAttempts)) {
                     evidence.saveStatus(
                         schedulerTaskId,
                         "RETRY_PENDING",
