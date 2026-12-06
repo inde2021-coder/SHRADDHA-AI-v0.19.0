@@ -494,23 +494,28 @@ class OperatorActivity : Activity() {
                 postOperatorUi { if (!isFinishing && !isDestroyed) log.text = "पहले चल रहा Operator task पूरा या Cancel करें।" }
                 return@Thread
             }
-            val brain = `in`.shraddha.ai.future.MainBrain(
-                executeVerified = { step, confirmed -> engine.execute(step, confirmed) },
-                audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append("council_${event}", outcome, detail) },
-                context = this@OperatorActivity
-            )
-            val workflowId = "council-" + java.util.UUID.randomUUID().toString().take(8)
-            val queued = brain.enqueueOperatorWorkflow(
-                `in`.shraddha.ai.future.MainBrain.WorkflowRequest(
-                    id = workflowId,
-                    title = goal.take(120).ifBlank { "AI Council Operator plan" },
-                    actions = planned
+            try {
+                val brain = `in`.shraddha.ai.future.MainBrain(
+                    executeVerified = { step, confirmed -> engine.execute(step, confirmed) },
+                    audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append("council_${event}", outcome, detail) },
+                    context = this@OperatorActivity
                 )
-            )
-            val result = brain.startNextWorkflow()
-            postOperatorUi {
-                log.text = "Main Brain queue: ${queued.state} • priority ${queued.task.priority}\\n" + log.text
-                showMainBrainResult(brain, result)
+                val workflowId = "council-" + java.util.UUID.randomUUID().toString().take(8)
+                val queued = brain.enqueueOperatorWorkflow(
+                    `in`.shraddha.ai.future.MainBrain.WorkflowRequest(
+                        id = workflowId,
+                        title = goal.take(120).ifBlank { "AI Council Operator plan" },
+                        actions = planned
+                    )
+                )
+                val result = brain.startNextWorkflow()
+                postOperatorUi {
+                    log.text = "Main Brain queue: ${queued.state} • priority ${queued.task.priority}\\n" + log.text
+                    showMainBrainResult(brain, result)
+                }
+            } catch (error: Exception) {
+                clearActiveEngine(engine)
+                postOperatorUi { log.text = "Council Operator task failed safely: ${error.localizedMessage ?: "Task could not start"}\\n" + log.text.take(4500) }
             }
         }.start()
     }
@@ -553,17 +558,22 @@ class OperatorActivity : Activity() {
                 postOperatorUi { if (!isFinishing && !isDestroyed) log.text = "पहले चल रहा Operator task पूरा या Cancel करें।" }
                 return@Thread
             }
-            val brain = `in`.shraddha.ai.future.MainBrain(
-                executeVerified = { step, confirmed -> engine.execute(step, confirmed) },
-                audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail) },
-                context = this@OperatorActivity
-            )
-            val id = "operator-" + java.util.UUID.randomUUID().toString().take(8)
-            brain.enqueueOperatorWorkflow(
-                `in`.shraddha.ai.future.MainBrain.WorkflowRequest(id, "Manual Operator Task", planned)
-            )
-            val result = brain.startNextWorkflow()
-            postOperatorUi { showMainBrainResult(brain, result) }
+            try {
+                val brain = `in`.shraddha.ai.future.MainBrain(
+                    executeVerified = { step, confirmed -> engine.execute(step, confirmed) },
+                    audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail) },
+                    context = this@OperatorActivity
+                )
+                val id = "operator-" + java.util.UUID.randomUUID().toString().take(8)
+                brain.enqueueOperatorWorkflow(
+                    `in`.shraddha.ai.future.MainBrain.WorkflowRequest(id, "Manual Operator Task", planned)
+                )
+                val result = brain.startNextWorkflow()
+                postOperatorUi { showMainBrainResult(brain, result) }
+            } catch (error: Exception) {
+                clearActiveEngine(engine)
+                postOperatorUi { log.text = "Manual Operator task failed safely: ${error.localizedMessage ?: "Task could not start"}\\n" + log.text.take(4500) }
+            }
         }.start()
     }
 
