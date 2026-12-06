@@ -36,7 +36,7 @@ _BLOCKED_GENERIC_CLICK = re.compile(
     r"cancel|subscribe|unsubscribe|place order|sign in|log in|login|authenticate|"
     r"confirm purchase|confirm payment)\b|पासवर्ड|ओटीपी|कैप्चा|भुगतान|हटाएं|हटाओ|डिलीट|"
     r"प्रकाशित|डिप्लॉय|मर्ज|भेजो|भेजें|सबमिट|खरीद|भुगतान करें|शेयर|साझा|फॉलो|"
-    r"अनफॉलो|कमेंट|टिप्पणी|लाइक|निमंत्रण|रद्द|रिफंड|ऑर्डर करें|लॉग.?इन|साइन.?इन"
+    r"अनफॉलो|कमेंट|टिप्पणी|लाइक|निमंत्रण|रद्द|रिफंड|ऑर्डर करें|जारी रखें|लॉग.?इन|साइन.?इन"
 )
 
 
@@ -53,7 +53,7 @@ def safe_download_filename(name):
     """Accept a single non-executable filename; never honor a website-supplied path."""
     if not isinstance(name, str) or not 1 <= len(name) <= 180:
         raise ValueError("The website supplied an invalid or overly long download filename.")
-    if name in {".", ".."} or name != name.rstrip(" .") or any(char in name for char in ("/", "\\\\", ":")):
+    if name in {".", ".."} or name != name.rstrip(" .") or any(char in name for char in ("/", chr(92), ":")):
         raise ValueError("Path components and trailing dot/space tricks are not accepted in a website download filename.")
     if any(
         ord(char) < 32 or ord(char) == 127 or ord(char) in set(range(0x202A, 0x202F)) | set(range(0x2066, 0x206A))
