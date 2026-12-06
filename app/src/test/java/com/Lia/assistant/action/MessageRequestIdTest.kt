@@ -21,6 +21,13 @@ class MessageRequestIdTest {
         assertNotEquals(baseline, MessageRequestId.forExactMessage("sms", "+919876543210", "Hello!"))
     }
 
+    @Test fun emailHandoffIntentHasStableRecipientBoundId() {
+        val first = MessageRequestId.forExactMessage("email", "user@example.com", "Subject\\nBody")
+        val reopened = MessageRequestId.forExactMessage("email", "user@example.com", "Subject\\nBody")
+        assertEquals(first, reopened)
+        assertNotEquals(first, MessageRequestId.forExactMessage("email", "other@example.com", "Subject\\nBody"))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsInvalidChannel() {
         MessageRequestId.forExactMessage("telegram", "+919876543210", "Hello")
