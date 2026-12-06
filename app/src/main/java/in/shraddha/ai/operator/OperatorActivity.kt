@@ -408,6 +408,11 @@ class OperatorActivity : Activity() {
             if (action in setOf(OperatorActionType.CLICK_TEXT, OperatorActionType.LONG_CLICK) && target.isBlank()) continue
             if (action == OperatorActionType.SELECT_FILE && (target.isBlank() || value.isNotBlank())) continue
             if (action == OperatorActionType.TYPE_TEXT && (value.isBlank() || target.isBlank())) continue
+            if (action in setOf(
+                    OperatorActionType.LONG_CLICK, OperatorActionType.SWIPE_UP,
+                    OperatorActionType.SWIPE_DOWN, OperatorActionType.SWIPE_LEFT,
+                    OperatorActionType.SWIPE_RIGHT
+                ) && expected.isBlank()) continue
             if (action !in setOf(OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT, OperatorActionType.LONG_CLICK, OperatorActionType.TYPE_TEXT, OperatorActionType.SELECT_FILE) && (target.isNotBlank() || value.isNotBlank())) continue
             val risk = if (action in setOf(OperatorActionType.OPEN_APP, OperatorActionType.BACK, OperatorActionType.HOME, OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD)) Risk.READ_ONLY else Risk.SENSITIVE
             planned += PlannedOperatorAction(
