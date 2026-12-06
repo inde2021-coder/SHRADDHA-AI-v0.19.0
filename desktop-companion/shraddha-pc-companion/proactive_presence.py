@@ -5,6 +5,7 @@ read keystrokes, window titles, screen contents, camera, or microphone.
 """
 from __future__ import annotations
 
+import math
 import os
 import sqlite3
 import time
@@ -54,9 +55,15 @@ class PresenceStore:
     """Small SQLite store containing opt-in, timestamps, cooldown and counters only."""
 
     def __init__(self, path: str | Path, clock: Callable[[], float] = time.time):
-        self.path = str(path)
+        self.path = str(Path(path).expanduser())
         self.clock = clock
-        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        database = Path(self.path)
+        if database.is_symlink():
+            raise ValueError("Presence database cannot be a symbolic link.")
+        database.parent.mkdir(parents=True, exist_ok=True)
+        initial_time = float(self.clock())
+        if not math.isfinite(initial_time):
+            raise ValueError("Presence clock must return a finite timestamp.")
         with self._connect() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS presence (
                 id INTEGER PRIMARY KEY CHECK(id=1),
@@ -69,7 +76,7 @@ class PresenceStore:
             )""")
             db.execute(
                 "INSERT OR IGNORE INTO presence(id, enabled, last_activity) VALUES(1, 0, ?)",
-                (self.clock(),),
+                (initial_time,),
             )
 
     @contextmanager
@@ -86,12 +93,23 @@ class PresenceStore:
             db.close()
 
     def configure(self, enabled: bool) -> None:
+        if type(enabled) is not bool:
+            raise TypeError("Presence opt-in must be an explicit boolean.")
+        now = float(self.clock())
+        if not math.isfinite(now):
+            raise ValueError("Presence clock must return a finite timestamp.")
         with self._connect() as db:
-            db.execute("UPDATE presence SET enabled=?, last_activity=CASE WHEN enabled=0 AND ?=1 THEN ? ELSE last_activity END WHERE id=1", (int(enabled), int(enabled), self.clock()))
+            db.execute("UPDATE presence SET enabled=?, last_activity=CASE WHEN enabled=0 AND ?=1 THEN ? ELSE last_activity END WHERE id=1", (int(enabled), int(enabled), now))
 
     def record_activity(self, at: Optional[float] = None) -> None:
-        now = self.clock() if at is None else float(at)
-        if now > self.clock() + 60 or now < self.clock() - 120:
+        try:
+            now = float(self.clock() if at is None else at)
+            reference_now = float(self.clock())
+        except (TypeError, ValueError, OverflowError):
+            return
+        if not math.isfinite(now) or not math.isfinite(reference_now):
+            return
+        if now > reference_now + 60 or now < reference_now - 120:
             return
         with self._connect() as db:
             db.execute("UPDATE presence SET last_activity=MAX(last_activity, ?), away_since=0 WHERE id=1", (now,))
@@ -115,7 +133,22 @@ class PresenceStore:
         quiet_hours: bool = False,
         focus_suppressed: bool = False,
     ) -> PresenceDecision:
-        now = self.clock()
+        if idle_seconds is not None and (
+            isinstance(idle_seconds, bool) or not isinstance(idle_seconds, (int, float))
+            or not math.isfinite(float(idle_seconds)) or idle_seconds < 0
+        ):
+            return PresenceDecision("unknown", False, "invalid_idle_signal")
+        if (type(away_after_seconds) is not int or not 1 <= away_after_seconds <= 86400
+                or type(long_absence_seconds) is not int
+                or long_absence_seconds < away_after_seconds or long_absence_seconds > 31_536_000
+                or type(cooldown_seconds) is not int or not 0 <= cooldown_seconds <= 604800
+                or type(daily_limit) is not int or not 1 <= daily_limit <= 100):
+            raise ValueError("Presence thresholds are outside their supported bounds.")
+        if type(quiet_hours) is not bool or type(focus_suppressed) is not bool:
+            raise TypeError("Quiet-hours and focus-suppression flags must be booleans.")
+        now = float(self.clock())
+        if not math.isfinite(now):
+            return PresenceDecision("unknown", False, "invalid_clock")
         with self._connect() as db:
             row = db.execute(
                 "SELECT enabled,last_activity,last_notification,last_local_date,"
