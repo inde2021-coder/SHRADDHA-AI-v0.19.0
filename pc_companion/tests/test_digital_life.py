@@ -448,6 +448,24 @@ class EncryptedMemoryArchiveTests(unittest.TestCase):
                     archive, Path(tmp) / "restore", "correct horse battery"
                 )
 
+    @unittest.skipIf(os.name == "nt", "POSIX symlink behavior is platform-specific")
+    def test_restore_rejects_symlink_staging_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "memory"
+            root.mkdir()
+            (root / "profile.json").write_text("ok", encoding="utf-8")
+            archive = Path(tmp) / "memory.shraddha"
+            EncryptedMemoryArchive.create([root], archive, "correct horse battery")
+            real_staging = Path(tmp) / "real-staging"
+            real_staging.mkdir()
+            linked_staging = Path(tmp) / "linked-staging"
+            linked_staging.symlink_to(real_staging, target_is_directory=True)
+            with self.assertRaisesRegex(DigitalLifeError, "cannot be a symbolic link"):
+                EncryptedMemoryArchive.restore_to_staging(
+                    archive, linked_staging, "correct horse battery"
+                )
+            self.assertEqual(list(real_staging.iterdir()), [])
+
 
 class DurableTaskJournalTests(unittest.TestCase):
     def test_restart_pauses_task_and_marks_inflight_action_uncertain(self):
