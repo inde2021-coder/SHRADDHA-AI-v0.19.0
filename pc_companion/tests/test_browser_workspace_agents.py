@@ -292,6 +292,56 @@ class BrowserFieldFillTests(unittest.TestCase):
         self.assertFalse(field.checked)
 
 
+    class FakeUploadField:
+        def __init__(self, visible_label=True):
+            self.visible_label = visible_label
+            self.files = []
+        def is_enabled(self): return True
+        def evaluate(self, script):
+            if "Array.from(el.files" in script:
+                return self.files
+            return {
+                "labels": [{"text": "Attach document", "visible": self.visible_label}],
+                "labelledBy": [], "ariaLabel": "", "name": "attachment",
+                "id": "attachment", "context": "Supporting documents", "disabled": False
+            }
+        def set_input_files(self, path, timeout=0):
+            from pathlib import Path
+            item = Path(path)
+            self.files = [{"name": item.name, "size": item.stat().st_size}]
+
+    def test_user_selected_upload_requires_confirmation_and_exact_file_readback(self):
+        class FakePage:
+            url = "https://example.test/upload"
+            def __init__(self, field): self.field = field
+            def locator(self, _selector): return BrowserFieldFillTests.FakeCandidates([self.field])
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            selected = Path(folder) / "resume.pdf"
+            selected.write_bytes(b"example document")
+            field = self.FakeUploadField()
+            window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
+            window.page = FakePage(field)
+            with patch("pc_companion.general_browser_ui.messagebox.askyesno", return_value=True):
+                result = window.upload_user_selected_file("Attach document", str(selected))
+            self.assertIn("Verified file selected", result)
+            self.assertEqual(field.files, [{"name": "resume.pdf", "size": len(b"example document")}])
+
+    def test_upload_rejects_unlabeled_or_ambiguous_file_inputs(self):
+        class FakePage:
+            url = "https://example.test/upload"
+            def __init__(self, fields): self.fields = fields
+            def locator(self, _selector): return BrowserFieldFillTests.FakeCandidates(self.fields)
+        window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
+        window.page = FakePage([self.FakeUploadField(visible_label=False)])
+        with self.assertRaisesRegex(RuntimeError, "visible label"):
+            window.resolve_file_upload_control("Attach document")
+        window.page = FakePage([self.FakeUploadField(), self.FakeUploadField()])
+        with self.assertRaisesRegex(RuntimeError, "exactly one"):
+            window.resolve_file_upload_control("Attach document")
+
+
 class WebPageReaderTests(unittest.TestCase):
     def test_only_https(self):
         validate_page_url("https://github.com")
