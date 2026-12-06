@@ -159,7 +159,7 @@ The product goal is a command-first operator: the user gives a voice or text ins
 **P2 — OS controls and maps**
 - [ ] Android Wi-Fi/Bluetooth/torch/brightness/location settings and capability-aware network/data/Airplane Mode handling.
 - [ ] PC network/device controls and shutdown/restart confirmation.
-- [ ] Maps and location command flows.
+- [ ] Maps and location command flows. PARTIAL: explicit Hindi/English map search and directions commands now hand off to a compatible Android Maps app; current-location permission/data minimization, in-app place search and route recovery remain pending.
 
 **P3 — libraries, integrations and release**
 - [ ] Library & Feature Center catalogue/download/install lifecycle.
