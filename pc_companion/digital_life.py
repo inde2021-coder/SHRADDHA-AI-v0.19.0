@@ -700,6 +700,7 @@ class DurableTaskJournal:
                     external INTEGER NOT NULL,
                     state TEXT NOT NULL,
                     payload_sha256 TEXT NOT NULL,
+                    evidence_sha256 TEXT NOT NULL DEFAULT '',
                     started_at REAL NOT NULL,
                     finished_at REAL,
                     PRIMARY KEY(task_id, action_id)
@@ -707,6 +708,9 @@ class DurableTaskJournal:
                 CREATE INDEX IF NOT EXISTS idx_tasks_state_updated ON tasks(state, updated_at);
                 CREATE INDEX IF NOT EXISTS idx_actions_state ON actions(state);
             """)
+            action_columns = {row["name"] for row in db.execute("PRAGMA table_info(actions)").fetchall()}
+            if "evidence_sha256" not in action_columns:
+                db.execute("ALTER TABLE actions ADD COLUMN evidence_sha256 TEXT NOT NULL DEFAULT ''")
         try:
             os.chmod(self.path, 0o600)
         except OSError:
@@ -861,7 +865,7 @@ class DurableTaskJournal:
         with self._session() as db:
             db.execute("BEGIN IMMEDIATE")
             cursor = db.execute(
-                """UPDATE actions SET state=?,payload_sha256=?,finished_at=?
+                """UPDATE actions SET state=?,evidence_sha256=?,finished_at=?
                    WHERE task_id=? AND action_id=? AND state='uncertain'""",
                 (outcome, digest, now, task_id, action_id),
             )
