@@ -116,6 +116,7 @@ class GeneralBrowserWindow:
         ttk.Button(controls, text="Set dropdown / checkbox / radio", command=self.set_choice_target).pack(side="left", padx=6)
         ttk.Button(controls, text="Upload user-selected file", command=self.upload_target_file).pack(side="left")
         ttk.Button(controls, text="Download exact website file", command=self.download_target_file).pack(side="left", padx=6)
+        ttk.Button(controls, text="Enter password locally (masked)", command=self.enter_password_locally).pack(side="left")
         ttk.Button(controls, text="Close browser", command=self.close_browser).pack(side="left", padx=6)
         ttk.Label(root, text="Sign in manually in the browser. Shraddha AI does not read passwords, OTPs, cookies or form values.").pack(anchor="w", pady=(0, 6))
         self.output = tk.Text(root, wrap="word", height=28)
@@ -367,6 +368,81 @@ class GeneralBrowserWindow:
             self._show(result + "\nThe form was NOT submitted.")
         except Exception as exc:
             messagebox.showerror("Form control blocked/failed", str(exc)[:500], parent=self.window)
+
+    def resolve_password_field(self, label):
+        """Resolve one exact, visible native password input; never fall back to text fields."""
+        if self.page is None:
+            raise RuntimeError("Open a website first.")
+        wanted = " ".join(str(label).casefold().split())
+        if not wanted or len(wanted) > 120:
+            raise ValueError("A short exact password-field label is required.")
+        candidates = self.page.locator('input[type="password"]')
+        if candidates.count() > 50:
+            raise RuntimeError("Too many password fields are present; narrow the target.")
+        matches = []
+        for index in range(candidates.count()):
+            field = candidates.nth(index)
+            if not field.is_visible() or not field.is_enabled():
+                continue
+            metadata = field.evaluate("""el => {
+              const norm = value => String(value || '').replace(/\\s+/g, ' ').trim();
+              const labels = el.labels ? [...el.labels].filter(item =>
+                item.offsetWidth || item.offsetHeight || item.getClientRects().length
+              ).map(item => norm(item.innerText || item.textContent)) : [];
+              const labelledBy = (el.getAttribute('aria-labelledby') || '').split(/\\s+/)
+                .filter(Boolean).map(id => document.getElementById(id))
+                .filter(Boolean).map(item => norm(item.innerText || item.textContent));
+              return {labels, labelledBy, ariaLabel: norm(el.getAttribute('aria-label'))};
+            }""")
+            names = [
+                *metadata["labels"], *metadata["labelledBy"], metadata["ariaLabel"]
+            ]
+            if wanted in [" ".join(str(item).casefold().split()) for item in names if item]:
+                matches.append(field)
+        if len(matches) != 1:
+            raise RuntimeError("The password label must match exactly one visible, enabled password input.")
+        return matches[0]
+
+    def enter_password_locally(self):
+        """Get a masked secret from the local PC user and fill only a password input."""
+        secret = None
+        try:
+            if self.page is None:
+                raise RuntimeError("Open a website first.")
+            from tkinter import simpledialog
+            label = simpledialog.askstring(
+                "Exact password field", "Enter the exact visible password-field label:",
+                parent=self.window
+            )
+            if not label:
+                return
+            field = self.resolve_password_field(label)
+            origin = urlsplit(self.page.url)
+            if not messagebox.askyesno(
+                "Confirm local password entry",
+                f"Fill the password field '{label}' on {origin.scheme}://{origin.netloc}?\\n\\nThe secret will be requested in a masked local dialog, sent directly to this page field, and never sent to the AI, copied to the clipboard, or written to the action journal. The website form will NOT be submitted.",
+                parent=self.window
+            ):
+                raise RuntimeError("Password entry cancelled by the PC user.")
+            secret = simpledialog.askstring(
+                "Enter password locally",
+                "Type the secret here. It is not sent to SHRADDHA AI. The form will remain unsubmitted.",
+                show="*",
+                parent=self.window
+            )
+            if secret is None:
+                return
+            if not secret or len(secret) > 512 or any(ord(char) < 32 for char in secret):
+                raise ValueError("Password must be non-empty, at most 512 characters and contain no control characters.")
+            field.fill(secret, timeout=10000)
+            verified = field.evaluate("el => el.type === 'password' && el.value.length > 0")
+            if not verified:
+                raise RuntimeError("Password-field state could not be verified; the form was not submitted.")
+            self._show("Password entered locally into the exact password field. It was not read back, logged, copied, or submitted.")
+        except Exception as exc:
+            messagebox.showerror("Local password entry blocked/failed", str(exc)[:500], parent=self.window)
+        finally:
+            secret = None
 
     def download_target_file(self):
         """Download one exact link/button into a user-selected folder without opening it."""
