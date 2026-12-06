@@ -53,11 +53,11 @@ class FileAccessActivity : Activity() {
         root.addView(button("खोला गया Folder / उसकी फ़ाइलें देखें") { listCurrentFolder() })
         root.addView(button("Parent Folder में जाएँ") { goToParentFolder() })
         root.addView(button("Destination में नया Folder बनाएँ") { createFolder() })
-        root.addView(button("फ़ाइल Copy करें") { copyOrMove(false) })
-        root.addView(button("फ़ाइल Move करें") { confirmMoveSelected() })
+        root.addView(button("चुनी हुई फ़ाइलें Copy करें") { copyOrMove(false) })
+        root.addView(button("चुनी हुई फ़ाइलें Move करें") { confirmMoveSelected() })
         root.addView(button("फ़ाइल का नाम बदलें") { renameSelected() })
-        root.addView(button("फ़ाइल Delete करें") { deleteSelected() })
-        root.addView(button("फ़ाइल Share / Upload करें") { shareSelected() })
+        root.addView(button("चुनी हुई फ़ाइलें Delete करें") { deleteSelected() })
+        root.addView(button("चुनी हुई फ़ाइलें Share / Upload करें") { shareSelected() })
         status = TextView(this).apply { setTextColor(0xFFE6F5F7.toInt()); text = "फ़ाइल का पूरा नाम दें। समान नाम की कई फ़ाइलें हों तो सही फ़ाइल चुननी होगी।"; setPadding(0,16,0,16) }
         root.addView(status)
         root.addView(button("बंद करें") { finish() })
@@ -437,11 +437,15 @@ class FileAccessActivity : Activity() {
             .setPositiveButton("Delete") { _, _ ->
                 val deleted = mutableListOf<String>()
                 val failed = mutableListOf<String>()
+                val failedUris = mutableListOf<android.net.Uri>()
                 uris.forEachIndexed { index, uri ->
                     val ok = runCatching {
                         androidx.documentfile.provider.DocumentFile.fromSingleUri(this, uri)?.delete() == true
                     }.getOrDefault(false)
-                    if (ok) deleted.add(names[index]) else failed.add(names[index])
+                    if (ok) deleted.add(names[index]) else {
+                        failed.add(names[index])
+                        failedUris.add(uri)
+                    }
                 }
                 status.text = when {
                     failed.isEmpty() -> deleted.size.toString() + " फ़ाइलें delete हुईं।"
@@ -454,7 +458,7 @@ class FileAccessActivity : Activity() {
                     selectedName = ""
                     filename.setText("")
                 } else {
-                    selectedUris = uris.filterIndexed { index, _ -> names[index] in failed }
+                    selectedUris = failedUris.toList()
                     selectedUri = selectedUris.singleOrNull()
                     selectedName = if (selectedUris.size == 1) failed.first() else selectedUris.size.toString() + " files selected"
                     filename.setText(selectedName)
