@@ -303,9 +303,12 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
         if not allow_typing:
             return False
         if (not isinstance(label, str) or not 1 <= len(label.strip()) <= 100 or label.strip() != label or
+                any(ord(char) < 32 or ord(char) == 127 or ord(char) in {0x200B, 0x200C, 0x200D, 0xFEFF} for char in label) or
                 SENSITIVE_INPUT.search(label) or control not in {"dropdown", "checkbox", "radio"} or
                 not isinstance(choice, str) or not 1 <= len(choice.strip()) <= 120 or
-                choice.strip() != choice or SENSITIVE_INPUT.search(choice)):
+                choice.strip() != choice or
+                any(ord(char) < 32 or ord(char) == 127 or ord(char) in {0x200B, 0x200C, 0x200D, 0xFEFF} for char in choice) or
+                SENSITIVE_INPUT.search(choice)):
             return False
         return (control == "checkbox" and choice in {"check", "uncheck"} or
                 control == "radio" and choice == "select" or
