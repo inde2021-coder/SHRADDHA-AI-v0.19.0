@@ -421,13 +421,17 @@ class GeneralBrowserWindow:
                 download.cancel()
                 raise ValueError("Downloads must be between 1 byte and 100 MB.")
             digest = sha256_file(temporary)
-            download.save_as(str(target))
-            if not target.is_file() or target.is_symlink() or target.stat().st_size != size:
-                raise RuntimeError("Download destination size verification failed.")
-            final_digest = sha256_file(target)
-            if final_digest != digest:
-                target.unlink(missing_ok=True)
-                raise RuntimeError("Download SHA-256 read-back verification failed; partial file removed.")
+            try:
+                download.save_as(str(target))
+                if not target.is_file() or target.is_symlink() or target.stat().st_size != size:
+                    raise RuntimeError("Download destination size verification failed.")
+                final_digest = sha256_file(target)
+                if final_digest != digest:
+                    raise RuntimeError("Download SHA-256 read-back verification failed.")
+            except Exception:
+                if target.exists() and not target.is_symlink():
+                    target.unlink(missing_ok=True)
+                raise
             self._show(
                 f"Verified download: {filename}\\nSize: {size} bytes\\nSHA-256: {digest}\\nSaved to: {target}\\nThe file was not opened or executed."
             )
