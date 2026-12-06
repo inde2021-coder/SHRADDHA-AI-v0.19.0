@@ -47,7 +47,15 @@ class PcStartupHealthTests(unittest.TestCase):
             self.assertTrue(next(item for item in results if item["component"] == "approved-file-root")["healthy"])
             self.assertEqual(broken.read_text(encoding="utf-8"), "not a sqlite database")
 
-class WindowsHardwareAndAudioPolicyTests(unittest.TestCase):
+class WindowsHostValidationTestCase(unittest.TestCase):
+    """Exercise Windows-only validation rules deterministically on any CI host."""
+    def setUp(self):
+        host = patch("shraddha_pc_companion.platform.system", return_value="Windows")
+        host.start()
+        self.addCleanup(host.stop)
+
+
+class WindowsHardwareAndAudioPolicyTests(WindowsHostValidationTestCase):
     def test_windows_only_controls_fail_closed_on_other_platforms(self):
         with patch("shraddha_pc_companion.platform.system", return_value="Linux"):
             self.assertFalse(validate_action({"kind": "system_control", "command": "set_volume", "value": 40}))
@@ -95,7 +103,7 @@ class WindowsSemanticBrowserFieldResolutionTests(unittest.TestCase):
         self.assertIsNone(resolve_unique_edit_target(blocked, "email"))
 
 
-class WindowsBrowserOpenPolicyTests(unittest.TestCase):
+class WindowsBrowserOpenPolicyTests(WindowsHostValidationTestCase):
     def test_browser_open_requires_public_https_and_local_confirmation_summary(self):
         from unittest.mock import patch
         public_dns = [(2, 1, 6, "", ("93.184.216.34", 443))]
@@ -149,7 +157,7 @@ class WindowsBrowserOpenPolicyTests(unittest.TestCase):
         self.assertIn("Deployment notes", summary)
 
 
-class WindowsTypingPolicyTests(unittest.TestCase):
+class WindowsTypingPolicyTests(WindowsHostValidationTestCase):
     def test_pc_typing_requires_opt_in_and_rejects_credential_terms(self):
         self.assertTrue(validate_action({"kind": "type", "text": "Hello from Shraddha"}, allow_typing=True))
         self.assertFalse(validate_action({"kind": "type", "text": "Hello from Shraddha"}, allow_typing=False))
@@ -212,7 +220,7 @@ class WindowsOcrTargetResolutionTests(unittest.TestCase):
         self.assertFalse(validate_action({**action, "label": "x" * 101}, allow_ocr=True))
 
 
-class WindowsSystemControlValidationTests(unittest.TestCase):
+class WindowsSystemControlValidationTests(WindowsHostValidationTestCase):
     def test_shutdown_restart_and_settings_handoffs_are_allowlisted(self):
         for command in ("shutdown", "restart", "wifi_settings", "bluetooth_settings", "network_settings", "airplane_mode_settings"):
             self.assertTrue(validate_action({"kind": "system_control", "command": command}), command)
@@ -250,7 +258,7 @@ class WindowsPostconditionVerificationTests(unittest.TestCase):
         self.assertEqual(verify_windows_command_postcondition(request, "Notepad"), ())
 
 
-class RemoteInputWindowSafetyTests(unittest.TestCase):
+class RemoteInputWindowSafetyTests(WindowsHostValidationTestCase):
     def test_remote_pointer_and_keyboard_input_fails_closed_for_unknown_or_sensitive_windows(self):
         self.assertFalse(active_window_allows_remote_input(""))
         self.assertFalse(active_window_allows_remote_input("Bank - secure payment"))
@@ -559,7 +567,7 @@ class DeviceE2ECryptoTests(unittest.TestCase):
             DeviceE2ECrypto.encrypt(b"x" * 31, b"hello", b"aad")
 
 
-class PcCompanionPolicyTests(unittest.TestCase):
+class PcCompanionPolicyTests(WindowsHostValidationTestCase):
     def test_clipboard_payload_roundtrip_and_integrity(self):
         payload = build_clipboard_payload('Namaste Shraddha')
         message = dict(payload, sizeBytes=payload['sizeBytes'], sha256=payload['sha256'])
