@@ -57,6 +57,7 @@ class OfflineUniversalCommandParserTest {
         assertEquals("more options", hindiLongPress?.target)
         assertEquals("context menu", hindiLongPress?.expectedVisibleText)
         assertTrue(hindiLongPress?.requiresConfirmation == true)
+        assertEquals(OperatorActionType.LONG_CLICK, OfflineUniversalCommandParser.parse("More options को दबाकर रखें जब तक Context menu").step?.action)
         assertNull(OfflineUniversalCommandParser.parse("long press More options").step)
     }
 
