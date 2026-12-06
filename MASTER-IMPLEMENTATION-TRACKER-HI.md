@@ -36,7 +36,7 @@
 | Declarative plugin trust/sandbox | `DeclarativePluginRuntime.kt`, `PluginGatewayClient.kt`, `docs/PLUGIN-SECURITY.md`, `docs/PLUGIN-TRUST-AND-SANDBOX.md` | DONE-SOURCE; catalog/download UI not complete |
 | PC companion pairing, bounded screen sharing, limited mouse/keyboard control | `desktop-companion/shraddha-pc-companion/*` | PARTIAL; PC OCR, window-aware targeting, file management/workflows need completion |
 | Desktop dependency groups | `requirements*.txt` in PC companion | DONE-SOURCE; in-app optional library catalogue not complete |
-| Voice-first minimal Android UI | PR #391, branch `feat/voice-first-minimal-mobile-home` | OPEN PR; do not duplicate; verify latest CI and merge state |
+| Voice-first minimal Android UI | PR #391, branch `feat/voice-first-minimal-mobile-home` | MERGED into `main`; release/device validation remains pending |
 | Android app release/build | GitHub Actions workflows | CI exists; latest run status must be rechecked before claims |
 
 ## 3. Master feature scope requested by user
@@ -140,7 +140,7 @@ The product goal is a command-first operator: the user gives a voice or text ins
 ## 4. Priority order / completion gates
 
 **P0 — durable baseline and no regressions**
-- [ ] Verify PR #391 and all current open PRs; do not assume they are merged.
+- [ ] PR #391 is merged; review the remaining open PRs #392/#393/#394 for overlap, source completeness and merge readiness.
 - [ ] Complete source inventory of Android operator, file access, mobile hardware, permissions, desktop companion, messaging and API routes.
 - [ ] Establish one shared command/action protocol and map existing implementations before adding adapters.
 - [ ] Add integration tests for user command → plan → permission/confirmation → action → postcondition.
@@ -184,7 +184,7 @@ The product goal is a command-first operator: the user gives a voice or text ins
 ## 6. Current open work / handoff
 
 - Baseline `main` SHA at tracker creation: `8656d0cab1920cdc7532f6725b4a130fb9b66b07`.
-- PR #391 (`feat/voice-first-minimal-mobile-home`) is a separate open UI change. Latest known checks at audit time: Android CI, APK size audit, security audit and both matrix shards succeeded; integration consolidation and Android build/test runs were still pending. Recheck live status before merging.
+- PR #391 (`feat/voice-first-minimal-mobile-home`) was merged into `main` after its required checks succeeded. The voice-first UI source is in main; installed-release and physical-device validation are still separate gates.
 - PR #390 and #385, #381 were also open at audit time. Review for overlap/conflict before starting related work.
 - The source audit `AUDIT-v0.19.2.md` explicitly records that Android OCR fallback, voice workflow authoring, reliable WhatsApp validation, generic app workflows, PC OCR/window-aware targeting and remote file management remain incomplete.
 - Do not close any checkbox based only on a roadmap/menu item or source file existing. Update this file after each verified PR.
