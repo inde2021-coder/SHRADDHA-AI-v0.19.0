@@ -9,6 +9,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.InterruptedIOException
 import java.security.KeyPairGenerator
 import java.security.Signature
 import java.security.MessageDigest
@@ -114,6 +115,27 @@ class AndroidSignedReleaseManagerInstrumentedTest {
             }
             assertEquals("1.0", manager.rollback(approvalConfirmed = true).active)
         } finally {
+            directory.deleteRecursively()
+            File(context.filesDir, "verified-releases").deleteRecursively()
+        }
+    }
+
+    @Test fun interruptedReleaseStagingDoesNotCommitPartialVersionSlot() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val pair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val manager = AndroidSignedReleaseManager(context, mapOf("test-root" to pair.public.encoded))
+        val directory = File(context.cacheDir, "release-cancel-" + System.nanoTime()).apply { mkdirs() }
+        val bytes = ByteArray(256 * 1024) { (it % 251).toByte() }
+        val artifact = File(directory, "release.apk").apply { writeBytes(bytes) }
+        try {
+            val manifest = signedManifest("6.0", bytes, pair.private)
+            Thread.currentThread().interrupt()
+            assertThrows(InterruptedIOException::class.java) {
+                manager.verifyAndStage(manifest, artifact)
+            }
+            assertEquals(false, File(context.filesDir, "verified-releases/6.0").exists())
+        } finally {
+            Thread.interrupted()
             directory.deleteRecursively()
             File(context.filesDir, "verified-releases").deleteRecursively()
         }
