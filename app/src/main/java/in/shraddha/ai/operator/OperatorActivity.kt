@@ -481,28 +481,37 @@ class OperatorActivity : Activity() {
             var engine: OperatorEngine? = null
             try {
                 val activeEngine = OperatorEngine(
-                emit = { event -> runOnUiThread {
-                    if (isFinishing || isDestroyed) return@runOnUiThread
-                    val detail = event.snapshot?.let { "\\nApp: ${it.packageName} • UI: ${it.elements.size}" }.orEmpty()
-                    log.text = "${event.state}: ${event.message}$detail\\n\\n" + log.text.take(5000)
-                } },
-                audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail) }
-            )
+                    emit = { event ->
+                        runOnUiThread {
+                            if (isFinishing || isDestroyed) return@runOnUiThread
+                            val detail = event.snapshot?.let {
+                                "\\nApp: ${it.packageName} • UI: ${it.elements.size}"
+                            }.orEmpty()
+                            log.text = "${event.state}: ${event.message}$detail\\n\\n" + log.text.take(5000)
+                        }
+                    },
+                    audit = { event, outcome, detail ->
+                        LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail)
+                    }
+                )
                 engine = activeEngine
                 if (!attachUniversalEngine(activeEngine)) return@Thread
+
                 val brain = `in`.shraddha.ai.future.MainBrain(
-                executeVerified = { step, confirmed -> activeEngine.execute(step, confirmed) },
-                audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append("council_${event}", outcome, detail) },
-                context = this@OperatorActivity
-            )
-            val workflowId = "council-" + java.util.UUID.randomUUID().toString().take(8)
-            val queued = brain.enqueueOperatorWorkflow(
-                `in`.shraddha.ai.future.MainBrain.WorkflowRequest(
-                    id = workflowId,
-                    title = goal.take(120).ifBlank { "AI Council Operator plan" },
-                    actions = planned
+                    executeVerified = { step, confirmed -> activeEngine.execute(step, confirmed) },
+                    audit = { event, outcome, detail ->
+                        LocalAuditTrail(this@OperatorActivity).append("council_${event}", outcome, detail)
+                    },
+                    context = this@OperatorActivity
                 )
-            )
+                val workflowId = "council-" + java.util.UUID.randomUUID().toString().take(8)
+                val queued = brain.enqueueOperatorWorkflow(
+                    `in`.shraddha.ai.future.MainBrain.WorkflowRequest(
+                        id = workflowId,
+                        title = goal.take(120).ifBlank { "AI Council Operator plan" },
+                        actions = planned
+                    )
+                )
                 val result = brain.startNextWorkflow()
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
@@ -513,7 +522,8 @@ class OperatorActivity : Activity() {
                 engine?.let { clearUniversalEngine(it) }
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
-                    log.text = "Council Operator plan सुरक्षित रूप से रुक गया: ${error.localizedMessage ?: "unknown error"}\\n" + log.text.take(4500)
+                    log.text = "Council Operator plan सुरक्षित रूप से रुक गया: ${error.localizedMessage ?: "unknown error"}\\n" +
+                        log.text.take(4500)
                 }
             }
         }.start()
