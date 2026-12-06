@@ -212,9 +212,17 @@ class ReleaseKeyPinStore(
         val ciphertext = try { Base64.decode(encoded, Base64.NO_WRAP) }
             catch (error: Exception) { iv.fill(0); throw SecurityException("Release revocation data is corrupt.", error) }
         if (iv.size != GCM_IV_BYTES || ciphertext.size !in 1..MAX_CIPHERTEXT_BYTES) {
+            iv.fill(0)
+            ciphertext.fill(0)
             throw SecurityException("Release revocation state size is invalid.")
         }
-        val plain = decrypt(key(), iv, ciphertext, REVOCATION_AAD)
+        val plain = try {
+            decrypt(key(), iv, ciphertext, REVOCATION_AAD)
+        } catch (error: Exception) {
+            iv.fill(0)
+            ciphertext.fill(0)
+            throw SecurityException("Release revocation state authentication failed.", error)
+        }
         return try {
             val json = JSONObject(String(plain, Charsets.UTF_8))
             val sequence = json.getLong("sequence")
@@ -267,9 +275,17 @@ class ReleaseKeyPinStore(
         val ciphertext = try { Base64.decode(encoded, Base64.NO_WRAP) }
             catch (error: Exception) { iv.fill(0); throw SecurityException("Release trust store data is corrupt.", error) }
         if (iv.size != GCM_IV_BYTES || ciphertext.size !in 1..MAX_CIPHERTEXT_BYTES) {
+            iv.fill(0)
+            ciphertext.fill(0)
             throw SecurityException("Release trust store size is invalid.")
         }
-        val plain = decrypt(key(), iv, ciphertext)
+        val plain = try {
+            decrypt(key(), iv, ciphertext)
+        } catch (error: Exception) {
+            iv.fill(0)
+            ciphertext.fill(0)
+            throw SecurityException("Release trust store authentication failed.", error)
+        }
         val decodedKeys = mutableListOf<ByteArray>()
         return try {
             val json = JSONObject(String(plain, Charsets.UTF_8))
