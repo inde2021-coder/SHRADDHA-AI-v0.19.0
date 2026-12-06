@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, list_safe_files, read_safe_text_file, write_safe_text_file, create_safe_folder, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal, verify_windows_command_postcondition
+from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, list_safe_files, read_safe_text_file, write_safe_text_file, create_safe_folder, manage_safe_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal, verify_windows_command_postcondition
 
 
 class WindowsPostconditionVerificationTests(unittest.TestCase):
@@ -77,6 +77,8 @@ class RemoteInputWindowSafetyTests(unittest.TestCase):
         self.assertIn("local confirmation required", close_window)
         folder = remote_action_approval_summary({"kind": "folder_create", "path": "Projects/Notes"})
         self.assertIn("Projects/Notes", folder)
+        managed = remote_action_approval_summary({"kind": "file_manage", "operation": "move", "path": "a.txt", "destination": "Archive/a.txt"})
+        self.assertIn("Archive/a.txt", managed)
         opened = remote_action_approval_summary({"kind": "folder_open", "path": "Projects"})
         self.assertIn("File Explorer", opened)
 
@@ -370,6 +372,36 @@ class PcCompanionPolicyTests(unittest.TestCase):
                 create_safe_folder(root, "Projects")
             with self.assertRaises(ValueError):
                 create_safe_folder(root, "../outside")
+
+    def test_file_manage_rename_move_and_delete_are_confined_and_non_recursive(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / "a").mkdir()
+            (Path(root) / "b").mkdir()
+            (Path(root) / "a" / "one.txt").write_text("hello", encoding="utf-8")
+            renamed = manage_safe_file(root, "rename", "a/one.txt", "a/two.txt")
+            self.assertEqual(renamed["status"], "renamed")
+            self.assertTrue((Path(root) / "a" / "two.txt").is_file())
+            moved = manage_safe_file(root, "move", "a/two.txt", "b/two.txt")
+            self.assertEqual(moved["status"], "moved")
+            self.assertTrue((Path(root) / "b" / "two.txt").is_file())
+            deleted = manage_safe_file(root, "delete", "b/two.txt")
+            self.assertEqual(deleted["status"], "deleted")
+            (Path(root) / "b" / "not-empty.txt").write_text("keep", encoding="utf-8")
+            with self.assertRaises(OSError):
+                manage_safe_file(root, "delete", "b")
+            self.assertTrue((Path(root) / "b" / "not-empty.txt").exists())
+            with self.assertRaises(ValueError):
+                manage_safe_file(root, "delete", "../outside.txt")
+
+    def test_file_manage_action_requires_safe_parameters_and_approved_root(self):
+        action = {"kind": "file_manage", "operation": "rename", "path": "old.txt", "destination": "new.txt"}
+        self.assertFalse(validate_action(action))
+        self.assertTrue(validate_action(action, file_root="C:/Approved"))
+        self.assertFalse(validate_action({**action, "operation": "execute"}, file_root="C:/Approved"))
+        self.assertFalse(validate_action({**action, "destination": "../outside"}, file_root="C:/Approved"))
+        self.assertTrue(validate_action({"kind": "file_manage", "operation": "delete", "path": "old.txt"}, file_root="C:/Approved"))
 
     def test_folder_actions_require_approved_root_and_bounded_relative_path(self):
         self.assertFalse(validate_action({"kind": "folder_create", "path": "Docs"}))
