@@ -712,6 +712,7 @@ object VoiceSessionManager {
         }
     }
 
+    @Synchronized
     private fun scheduleReconnect() {
         if (!_isActive.value || reconnectJob?.isActive == true) return
 
