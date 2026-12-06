@@ -28,7 +28,7 @@ object TrainingStepVoiceParser {
         // A spoken postcondition completes the reviewable step draft. It is still
         // only a label to verify on the next screen; parsing never executes the step.
         val postcondition = Regex(
-            "^(.*?)(?:\\\\s+(?:until|and wait for|then wait for|जब तक|और फिर|फिर दिखे|दिखने तक))\\\\s+(.+)$",
+            "^(.*?)(?:\\s+(?:until|and wait for|then wait for|जब तक|और फिर|फिर दिखे|दिखने तक))\\s+(.+)$",
             RegexOption.IGNORE_CASE
         ).matchEntire(text)
         val commandText = postcondition?.groupValues?.get(1)?.trim().orEmpty().ifBlank { text }
