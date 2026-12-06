@@ -159,7 +159,7 @@ class FileAccessActivity : Activity() {
                     status.text = "कोई file URI नहीं मिली।"
                     return
                 }
-                if (unique.size > 10) {
+                if (!FileSelectionPolicy.isAllowedCount(unique.size)) {
                     status.text = "एक बार में अधिकतम 10 फ़ाइलें चुनें। कोई action नहीं किया गया।"
                     return
                 }
@@ -410,10 +410,11 @@ class FileAccessActivity : Activity() {
     private fun shareSelected() {
         val uris = selectedUris.ifEmpty { listOfNotNull(selectedUri) }
         if (uris.isEmpty()) { status.text = "पहले एक या कई फ़ाइलें चुनें।"; return }
-        if (uris.size > 10) { status.text = "एक बार में अधिकतम 10 फ़ाइलें share की जा सकती हैं।"; return }
+        val shareAction = FileSelectionPolicy.shareAction(uris.size)
+        if (shareAction == null) { status.text = "एक बार में 1 से 10 फ़ाइलें share की जा सकती हैं।"; return }
         runCatching {
-            val multiple = uris.size > 1
-            val send = Intent(if (multiple) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND).apply {
+            val multiple = shareAction == Intent.ACTION_SEND_MULTIPLE
+            val send = Intent(shareAction).apply {
                 type = if (multiple) "*/*" else selectedMime.ifBlank { "*/*" }
                 if (multiple) putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
                 else putExtra(Intent.EXTRA_STREAM, uris.single())
