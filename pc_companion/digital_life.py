@@ -656,8 +656,13 @@ class EncryptedMemoryArchive:
             plaintext = AESGCM(key).decrypt(nonce, blob[header_len + 28:], _ARCHIVE_MAGIC)
         except Exception as exc:
             raise DigitalLifeError("Memory archive password or authentication is invalid.") from exc
-        staging = Path(staging_root).resolve()
-        staging.mkdir(parents=True, exist_ok=True)
+        requested_staging = Path(staging_root).expanduser()
+        if requested_staging.is_symlink():
+            raise DigitalLifeError("Memory restore staging directory cannot be a symbolic link.")
+        requested_staging.mkdir(parents=True, exist_ok=True)
+        staging = requested_staging.resolve()
+        if not staging.is_dir():
+            raise DigitalLifeError("Memory restore staging path must be a directory.")
         destination = Path(tempfile.mkdtemp(prefix="memory-restore-", dir=staging))
         total = 0
         count = 0
