@@ -295,9 +295,6 @@ class AndroidSignedReleaseManager(
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun Files.isSymbolicLink(File.toPath()): Boolean =
-        runCatching { java.nio.file.Files.isSymbolicLink(toPath()) }.getOrDefault(false)
-
     companion object {
         /** Builds the release manager only when a trusted public root was provisioned. */
         fun fromBuildConfig(context: Context): AndroidSignedReleaseManager? {
