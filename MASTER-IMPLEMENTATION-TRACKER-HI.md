@@ -682,3 +682,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Android OperatorActivity में Council, manual, Universal, single-step और learned-recovery के foreground OperatorEngine अब Activity lifecycle से register होते हैं; एक समय में दूसरा live operator task शुरू नहीं होगा और Activity बंद होने पर सक्रिय engine cancel होगा। Source commit: 5e8972e4388c2267cacc65bb09614061b3b03f67. Build/tests नहीं चलाए गए।
 
 - OperatorActivity के asynchronous UI callbacks अब Activity finishing/destroyed होने पर discard होते हैं; interrupted-workflow review का temporary engine dialog dismiss/empty/error पर release होता है। Recovery result branches भी engine ownership सुरक्षित रखती हैं। Source commits: 4202a16534e425283fb5cbd30a7b811beb3ffc27, 9fe6d183f3edfcbe34a161709b4cd148e1714bf8, 23798102e85b316b4a16e3e19fd23de55f7b9305. Tests/build नहीं चलाए गए।
+
+- Manual single-step Main Brain enqueue/execute failure पर भी registered OperatorEngine release होता है; Activity को blocked state में नहीं छोड़ता। Source: dde383a8db6a40cce4be7948f6b8e60cc4bf2060. Tests/build अभी नहीं चलाए।
