@@ -315,9 +315,12 @@ class FileAccessActivity : Activity() {
     }
 
     private fun copyOrMove(deleteSource: Boolean) {
-        val source = selectedUri ?: run { status.text = "पहले source फ़ाइल चुनें।"; return }
+        val sources = selectedUris.ifEmpty { listOfNotNull(selectedUri) }.distinct()
+        if (!FileSelectionPolicy.isAllowedCount(sources.size)) {
+            status.text = "Copy/Move के लिए 1 से 10 फ़ाइलें चुनें।"
+            return
+        }
         val tree = destinationTree ?: run { status.text = "पहले destination folder चुनें।"; return }
-        val name = selectedName.ifBlank { "copied_file" }
         val targetTree = tree
         val useCurrentFolder = currentFolderTree == tree && currentDocumentId.isNotBlank()
         val targetDocumentId = if (useCurrentFolder) currentDocumentId
@@ -326,54 +329,79 @@ class FileAccessActivity : Activity() {
             status.text = "Destination document ID उपलब्ध नहीं; कोई file action नहीं किया गया।"
             return
         }
-        status.text = "फ़ाइल copy हो रही है…"
+        status.text = if (deleteSource) "सभी फ़ाइलें पहले copy और verify होंगी; उसके बाद source हटेगा…" else "चुनी हुई फ़ाइलें copy और verify हो रही हैं…"
         Thread {
+            val createdUris = mutableListOf<android.net.Uri>()
             val result = runCatching {
                 val parentUri = DocumentsContract.buildDocumentUriUsingTree(targetTree, targetDocumentId)
-                val duplicate = folderContainsName(targetTree, targetDocumentId, name)
-                require(!duplicate) { "इसी नाम की फ़ाइल पहले से है; overwrite नहीं किया गया" }
-                val createdUri = DocumentsContract.createDocument(
-                    contentResolver, parentUri,
-                    selectedMime.takeIf { it.isNotBlank() && it != "*/*" } ?: "application/octet-stream",
-                    name
-                ) ?: error("Destination file create नहीं हुई")
-                try {
-                    check(queryDisplayName(createdUri) == name) { "Copy filename verification failed" }
+                val entries = sources.map { uri ->
+                    val name = queryDisplayName(uri)?.takeIf { it.isNotBlank() } ?: error("Source filename नहीं मिला")
+                    require(!name.contains("/") && name.indexOf(92) < 0) { "Invalid source filename" }
+                    Triple(uri, name, contentResolver.getType(uri)?.takeIf { it.isNotBlank() } ?: "application/octet-stream")
+                }
+                require(entries.map { it.second.lowercase(java.util.Locale.ROOT) }.distinct().size == entries.size) {
+                    "चुनी हुई फ़ाइलों में duplicate नाम हैं; overwrite नहीं किया गया"
+                }
+                entries.forEach { (source, name, mime) ->
+                    require(!folderContainsName(targetTree, targetDocumentId, name)) {
+                        "Destination में " + name + " पहले से है; overwrite नहीं किया गया"
+                    }
+                    val target = DocumentsContract.createDocument(contentResolver, parentUri, mime, name)
+                        ?: error("Destination file create नहीं हुई: " + name)
+                    createdUris.add(target)
+                    check(queryDisplayName(target) == name) { "Filename verification failed: " + name }
                     val sourceFingerprint = contentResolver.openInputStream(source).use { input ->
-                        requireNotNull(input) { "Source file पढ़ी नहीं जा सकी" }
-                        contentResolver.openOutputStream(createdUri, "w").use { output ->
-                            requireNotNull(output) { "Destination file में लिख नहीं सके" }
+                        requireNotNull(input) { "Source read failed: " + name }
+                        contentResolver.openOutputStream(target, "w").use { output ->
+                            requireNotNull(output) { "Destination write failed: " + name }
                             SafFileCopyVerifier.copy(input, output)
                         }
                     }
-                    val sourceLength = runCatching { contentResolver.openAssetFileDescriptor(source, "r")?.use { it.length } ?: -1L }.getOrDefault(-1L)
-                    val destinationLength = runCatching { contentResolver.openAssetFileDescriptor(createdUri, "r")?.use { it.length } ?: -1L }.getOrDefault(-1L)
-                    if (sourceLength >= 0) check(sourceLength == sourceFingerprint.bytes) { "Source size changed or copy was incomplete" }
-                    if (destinationLength >= 0) check(destinationLength == sourceFingerprint.bytes) { "Copy size verification failed" }
-                    val destinationFingerprint = contentResolver.openInputStream(createdUri).use { verifyInput ->
-                        requireNotNull(verifyInput) { "Destination copy could not be reopened for verification" }
-                        SafFileCopyVerifier.fingerprint(verifyInput)
+                    val sourceLength = runCatching {
+                        contentResolver.openAssetFileDescriptor(source, "r")?.use { it.length } ?: -1L
+                    }.getOrDefault(-1L)
+                    val targetLength = runCatching {
+                        contentResolver.openAssetFileDescriptor(target, "r")?.use { it.length } ?: -1L
+                    }.getOrDefault(-1L)
+                    if (sourceLength >= 0) check(sourceLength == sourceFingerprint.bytes) { "Source size changed: " + name }
+                    if (targetLength >= 0) check(targetLength == sourceFingerprint.bytes) { "Destination size mismatch: " + name }
+                    val targetFingerprint = contentResolver.openInputStream(target).use { input ->
+                        requireNotNull(input) { "Destination reopen failed: " + name }
+                        SafFileCopyVerifier.fingerprint(input)
                     }
-                    check(SafFileCopyVerifier.matches(sourceFingerprint, destinationFingerprint)) {
-                        "Destination SHA-256 verification failed"
+                    check(SafFileCopyVerifier.matches(sourceFingerprint, targetFingerprint)) {
+                        "SHA-256 verification failed: " + name
                     }
-                    if (deleteSource) {
-                        val deleted = androidx.documentfile.provider.DocumentFile.fromSingleUri(this, source)?.delete() == true
-                        if (deleted) "move_complete:$createdUri" else "copy_verified_source_delete_failed:$createdUri"
-                    } else "copy_complete:$createdUri"
-                } catch (error: Exception) {
-                    runCatching { DocumentsContract.deleteDocument(contentResolver, createdUri) }
-                    throw error
+                }
+                if (deleteSource) {
+                    val deleted = mutableListOf<String>()
+                    val retained = mutableListOf<String>()
+                    entries.forEach { (uri, name, _) ->
+                        val ok = runCatching {
+                            androidx.documentfile.provider.DocumentFile.fromSingleUri(this, uri)?.delete() == true
+                        }.getOrDefault(false)
+                        if (ok) deleted.add(name) else retained.add(name)
+                    }
+                    if (retained.isEmpty()) "MOVE_OK:" + entries.size
+                    else "MOVE_PARTIAL:" + deleted.joinToString(",") + "|" + retained.joinToString(",")
+                } else "COPY_OK:" + entries.size
+            }.onFailure {
+                createdUris.asReversed().forEach { uri ->
+                    runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
                 }
             }
             runOnUiThread {
                 status.text = result.fold({ message ->
                     when {
-                        message.startsWith("move_complete:") -> "Move पूरा। नई फ़ाइल: " + message.substringAfter(':')
-                        message.startsWith("copy_verified_source_delete_failed:") -> "Copy सफल, पर source delete नहीं हुआ। दोनों फ़ाइलें सुरक्षित हैं। नई फ़ाइल: " + message.substringAfter(':')
-                        else -> "Copy पूरा। नई फ़ाइल: " + message.substringAfter(':')
+                        message.startsWith("MOVE_OK:") ->
+                            "Move पूरा: " + message.substringAfter(":") + " फ़ाइलें verify हुईं और source हटाया गया।"
+                        message.startsWith("MOVE_PARTIAL:") ->
+                            "कुछ source हटे, कुछ नहीं। सभी verified copies destination में सुरक्षित हैं। विवरण: " + message.substringAfter(":")
+                        message.startsWith("COPY_OK:") ->
+                            "Copy पूरा: " + message.substringAfter(":") + " फ़ाइलें SHA-256 से verify हुईं।"
+                        else -> "File operation पूरा।"
                     }
-                }, { "File operation failed: ${it.message}" })
+                }, { "File operation असफल; अधूरी destination copies हटाने की कोशिश की गई: " + (it.message ?: "unknown error") })
             }
         }.start()
     }
