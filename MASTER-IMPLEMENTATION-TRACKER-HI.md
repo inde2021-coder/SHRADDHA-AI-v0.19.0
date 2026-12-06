@@ -545,3 +545,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Notification में task goal, prompt, provider response या credentials नहीं दिखते। Foreground promotion fail हो तो provider call शुरू करने से पहले scheduler task fail-closed होता है और status evidence save करने की कोशिश होती है।
 - Android 10+ पर `dataSync` foreground service type और Android 14+ के लिए उसकी permission manifest में जोड़ी। WorkManager `SystemForegroundService` manifest merge configured है।
 - Source commits: aee9c3b405c9836392ff376d5d503736acf5e5e4, 40cfb1872170645ca202a6c98d8655e1cd47e692. Tests/build/CI execute नहीं किए गए।
+
+- Background-task foreground notification में exact task-bound `Cancel task` action जोड़ा। Non-exported receiver केवल validated `bg_<32-hex>` scheduler ID स्वीकार करता है और उसी UUID का WorkManager job तथा scheduler record cancel करता है; notification में user prompt या task payload expose नहीं होता। Source commits: 9ea34f805ca1577e4b9ade7242ecc3bbacb7200c, 2631e752ecf83435b4cebda03e89d15b2fc85df5, 90eaf0bf82e95c75c7723ac490c49a9fa629f54c.
