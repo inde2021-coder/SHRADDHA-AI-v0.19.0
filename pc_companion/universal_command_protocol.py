@@ -156,9 +156,14 @@ class BrowserProtocolClient:
             folder = base / "ShraddhaAI"
             folder.mkdir(parents=True, exist_ok=True)
             journal_path = folder / "browser_command_journal.sqlite3"
-        self.journal_path = str(journal_path)
-        Path(self.journal_path).parent.mkdir(parents=True, exist_ok=True)
+        database = Path(journal_path).expanduser()
+        if database.is_symlink():
+            raise ValueError("Browser command journal cannot be a symbolic link.")
+        database.parent.mkdir(parents=True, exist_ok=True)
+        self.journal_path = str(database)
         with closing(self._connect()) as db, db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA synchronous=FULL")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS browser_command_receipts (
                     idempotency_key TEXT PRIMARY KEY,
@@ -168,10 +173,15 @@ class BrowserProtocolClient:
                     evidence_json TEXT NOT NULL DEFAULT '[]'
                 )
             """)
+        try:
+            os.chmod(self.journal_path, 0o600)
+        except OSError:
+            pass
 
     def _connect(self):
         db = sqlite3.connect(self.journal_path, timeout=5)
         db.execute("PRAGMA busy_timeout=5000")
+        db.execute("PRAGMA synchronous=FULL")
         return db
 
     @staticmethod
