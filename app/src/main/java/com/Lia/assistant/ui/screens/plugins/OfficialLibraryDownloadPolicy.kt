@@ -26,6 +26,15 @@ object OfficialLibraryDownloadPolicy {
             (uri.port == -1 || uri.port == 443)
     }.getOrDefault(false)
 
+    const val MAX_DOWNLOAD_BYTES = 100L * 1024L * 1024L
+    const val MAX_REDIRECTS = 5
+
+    fun isAllowedRedirect(rawUrl: String, redirectCount: Int): Boolean =
+        redirectCount in 1..MAX_REDIRECTS && isAllowedHttpsUrl(rawUrl)
+
+    fun isAllowedDownloadSize(bytes: Long): Boolean =
+        bytes == -1L || bytes in 0L..MAX_DOWNLOAD_BYTES
+
     fun safeDownloadFileName(rawName: String): String? {
         val name = rawName.substringAfterLast('/').substringAfterLast('\\')
             .filterNot { it.isISOControl() }
