@@ -429,11 +429,11 @@ class FileAccessActivity : Activity() {
     private fun cancelFileOperation() {
         val worker = activeFileOperationThread
         if (worker == null || !worker.isAlive) {
-            status.text = "कोई Copy / Move प्रक्रिया नहीं चल रही।"
+            status.text = "कोई file operation नहीं चल रहा।"
             return
         }
         worker.interrupt()
-        status.text = "Copy / Move रोकने का अनुरोध भेजा गया। अधूरी destination copies हटाई जाएँगी; Move में source हटाना केवल verified copy के बाद होता है।"
+        status.text = "File operation रोकने का अनुरोध भेजा गया। Copy अधूरी हो तो destination cleanup होगा; Move में source deletion केवल verified copy के बाद शुरू होता है।"
     }
 
     override fun onDestroy() {
@@ -459,6 +459,10 @@ class FileAccessActivity : Activity() {
     }
 
     private fun deleteSelected() {
+        if (activeFileOperationThread?.isAlive == true) {
+            status.text = "एक file operation पहले से चल रहा है।"
+            return
+        }
         val uris = selectedUris.ifEmpty { listOfNotNull(selectedUri) }.distinct()
         if (!FileSelectionPolicy.isAllowedCount(uris.size)) {
             status.text = "Delete के लिए 1 से 10 फ़ाइलें चुनें।"
@@ -470,34 +474,44 @@ class FileAccessActivity : Activity() {
             .setMessage("यह कार्रवाई वापस नहीं हो सकती।\n\n" + names.joinToString("\n"))
             .setNegativeButton("रद्द", null)
             .setPositiveButton("Delete") { _, _ ->
-                val deleted = mutableListOf<String>()
-                val failed = mutableListOf<String>()
-                val failedUris = mutableListOf<android.net.Uri>()
-                uris.forEachIndexed { index, uri ->
-                    val ok = runCatching {
-                        androidx.documentfile.provider.DocumentFile.fromSingleUri(this, uri)?.delete() == true
-                    }.getOrDefault(false)
-                    if (ok) deleted.add(names[index]) else {
-                        failed.add(names[index])
-                        failedUris.add(uri)
+                status.text = "चुनी हुई फ़ाइलें delete हो रही हैं…"
+                val worker = Thread {
+                    val deleted = mutableListOf<String>()
+                    val failed = mutableListOf<String>()
+                    val failedUris = mutableListOf<android.net.Uri>()
+                    uris.forEachIndexed { index, uri ->
+                        if (Thread.currentThread().isInterrupted) {
+                            failed.addAll(names.drop(index))
+                            failedUris.addAll(uris.drop(index))
+                            return@forEachIndexed
+                        }
+                        val ok = runCatching {
+                            androidx.documentfile.provider.DocumentFile.fromSingleUri(this, uri)?.delete() == true
+                        }.getOrDefault(false)
+                        if (ok) deleted.add(names[index]) else {
+                            failed.add(names[index])
+                            failedUris.add(uri)
+                        }
+                    }
+                    runOnUiThread {
+                        status.text = when {
+                            failed.isEmpty() -> deleted.size.toString() + " फ़ाइलें delete हुईं।"
+                            deleted.isEmpty() -> "कोई फ़ाइल delete नहीं हुई। प्रक्रिया रद्द हुई या provider ने अनुमति नहीं दी।"
+                            else -> deleted.size.toString() + " फ़ाइलें delete हुईं; " + failed.size.toString() + " नहीं हुईं: " + failed.joinToString(", ")
+                        }
+                        selectedUris = failedUris.toList()
+                        selectedUri = selectedUris.singleOrNull()
+                        selectedName = when {
+                            selectedUris.isEmpty() -> ""
+                            selectedUris.size == 1 -> failed.first()
+                            else -> selectedUris.size.toString() + " files selected"
+                        }
+                        filename.setText(selectedName)
+                        activeFileOperationThread = null
                     }
                 }
-                status.text = when {
-                    failed.isEmpty() -> deleted.size.toString() + " फ़ाइलें delete हुईं।"
-                    deleted.isEmpty() -> "कोई फ़ाइल delete नहीं हुई। Provider ने अनुमति नहीं दी।"
-                    else -> deleted.size.toString() + " फ़ाइलें delete हुईं; " + failed.size.toString() + " नहीं हुईं: " + failed.joinToString(", ")
-                }
-                if (failed.isEmpty()) {
-                    selectedUri = null
-                    selectedUris = emptyList()
-                    selectedName = ""
-                    filename.setText("")
-                } else {
-                    selectedUris = failedUris.toList()
-                    selectedUri = selectedUris.singleOrNull()
-                    selectedName = if (selectedUris.size == 1) failed.first() else selectedUris.size.toString() + " files selected"
-                    filename.setText(selectedName)
-                }
+                activeFileOperationThread = worker
+                worker.start()
             }.show()
     }
 
