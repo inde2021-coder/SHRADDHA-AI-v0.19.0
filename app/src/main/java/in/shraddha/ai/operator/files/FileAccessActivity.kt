@@ -92,6 +92,7 @@ class FileAccessActivity : Activity() {
                         status.text = "आवाज़ से नया Folder: ${request.fileName}"
                         runVoiceAction(request.action)
                     } else if (request.action == "OPEN_FOLDER") {
+                        pendingVoiceAction = ""
                         pendingOpenFolderName = request.fileName
                         if (currentFolderTree == null) {
                             pendingVoiceAction = "OPEN_FOLDER_ROOT"
@@ -102,6 +103,7 @@ class FileAccessActivity : Activity() {
                             pendingOpenFolderName = ""
                         }
                     } else if (request.action == "PARENT_FOLDER") {
+                        pendingVoiceAction = ""
                         goToParentFolder()
                     } else {
                         status.text = "आवाज़ से ${request.action}: ${request.fileName}" +
