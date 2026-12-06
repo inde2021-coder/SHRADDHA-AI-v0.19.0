@@ -256,6 +256,7 @@ class OperatorActivity : Activity() {
     /** Shows restart-recovery evidence and asks before scheduling any remaining steps. */
     private fun reviewInterruptedOperatorActions() {
         Thread {
+            var reviewEngine: OperatorEngine? = null
             val reviewBundle = runCatching {
                 val engine = OperatorEngine(
                     emit = { event -> postOperatorUi {
@@ -266,6 +267,7 @@ class OperatorActivity : Activity() {
                 if (!registerActiveEngine(engine)) {
                     throw IllegalStateException("दूसरा Operator task चल रहा है या Activity बंद हो रही है।")
                 }
+                reviewEngine = engine
                 val serviceAdapters = UniversalServiceAdapterSet(
                     foregroundPackage = {
                         `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
@@ -284,14 +286,16 @@ class OperatorActivity : Activity() {
                     audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail) },
                     context = this@OperatorActivity
                 )
-                brain to brain.reviewInterruptedWorkflows()
+                Triple(engine, brain, brain.reviewInterruptedWorkflows())
             }
             postOperatorUi {
-                val (brain, reviews) = reviewBundle.getOrElse { error ->
+                val (engine, brain, reviews) = reviewBundle.getOrElse { error ->
+                    reviewEngine?.let(::clearActiveEngine)
                     log.text = "Encrypted Main Brain recovery state could not be opened. No action was replayed. ${error.localizedMessage ?: "Secure storage unavailable"}\n" + log.text.take(4500)
                     return@postOperatorUi
                 }
                 if (reviews.isEmpty()) {
+                    clearActiveEngine(engine)
                     log.text = "कोई ऐसा interrupted Operator action नहीं मिला जिसके लिए journal उपलब्ध हो।\n" + log.text.take(4500)
                     return@postOperatorUi
                 }
@@ -322,8 +326,9 @@ class OperatorActivity : Activity() {
                                     else -> "Shraddha AI इस action का परिणाम अपने आप प्रमाणित नहीं कर सकी। पहले ${selected.packageName} ऐप खोलकर जाँचें कि पिछला action पूरा हुआ या नहीं। यदि पूरा हुआ है तभी यहाँ लौटकर पुष्टि करें। अनिश्चित होने पर Cancel चुनें।"
                                 }
                             )
-                            .setNegativeButton("रद्द करें", null)
+                            .setNegativeButton("रद्द करें") { _, _ -> clearActiveEngine(engine) }
                             .setNeutralButton(if (machineVerified || journalUnreadable) null else "ऐप खोलकर स्क्रीन verify करें") { _, _ ->
+                                clearActiveEngine(engine)
                                 if (!machineVerified && !journalUnreadable) {
                                     val launchIntent = packageManager.getLaunchIntentForPackage(selected.packageName)
                                     if (launchIntent == null) {
@@ -348,6 +353,7 @@ class OperatorActivity : Activity() {
                             }
                             .setPositiveButton(if (journalUnreadable) "ठीक है" else if (machineVerified) "जारी करें" else "मैंने जाँच लिया; जारी करें") { _, _ ->
                                 if (journalUnreadable) {
+                                    clearActiveEngine(engine)
                                     log.text = "Secure journal unreadable है। कोई action execute या resume नहीं किया गया।\n" + log.text.take(4500)
                                 } else Thread {
                                     val queued = brain.resumeInterruptedWorkflow(
@@ -358,7 +364,9 @@ class OperatorActivity : Activity() {
                                     val result = if (queued != null && !alreadyCompleted) brain.startNextWorkflow() else null
                                     postOperatorUi {
                                         when {
-                                            alreadyCompleted -> log.text = "Journal ने workflow के सभी चरण पूरे सत्यापित किए। कोई action दोबारा नहीं चलाया गया।\\n" + log.text.take(4500)
+                                            alreadyCompleted -> {
+                                                clearActiveEngine(engine)
+                                                log.text = "Journal ने workflow के सभी चरण पूरे सत्यापित किए। कोई action दोबारा नहीं चलाया गया।\\n" + log.text.take(4500)
                                             result != null -> showMainBrainResult(brain, result)
                                             else -> log.text = "Recovery resume नहीं हुआ। कोई नया action execute नहीं किया गया।\\n" + log.text.take(4500)
                                         }
@@ -366,7 +374,7 @@ class OperatorActivity : Activity() {
                                 }.start()
                             }.show()
                     }
-                    .setNegativeButton("बंद करें", null)
+                    .setNegativeButton("बंद करें") { _, _ -> clearActiveEngine(engine) }
                     .show()
             }
         }.start()
