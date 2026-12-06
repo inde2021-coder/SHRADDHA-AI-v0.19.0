@@ -291,7 +291,7 @@ object PcCommandInterpreter {
             Regex("^(brightness|चमक)\\s*(?:to|पर)?\\s*(\\d{1,3})$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val value = Regex("^(brightness|चमक)\\s*(?:to|पर)?\\s*(\\d{1,3})$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[2].toInt()
                 require(value in 0..100) { "Brightness 0 से 100 के बीच रखें।" }
-                JSONObject().put("kind", "set_brightness").put("percent", value)
+                JSONObject().put("kind", "system_control").put("command", "set_brightness").put("value", value)
             }
             lower in setOf("read screen", "screen ocr", "ocr", "स्क्रीन पढ़ो", "स्क्रीन का टेक्स्ट पढ़ो", "स्क्रीन से टेक्स्ट निकालो") ->
                 JSONObject().put("kind", "ocr")
