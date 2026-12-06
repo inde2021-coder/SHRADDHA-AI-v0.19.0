@@ -590,3 +590,9 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Universal Operator Stop अब active engine reference तुरंत clear नहीं करता; current UI action को safe boundary तक रुकने देता है और उसी समय दूसरा engine attach नहीं होने देता। Main Brain terminal/failure result पर ही slot release होता है। इससे in-flight UI action के दौरान दो engines का एक ही app को साथ operate करना रुकता है। Source commit: 14b13390f48fd417f70aecbae771704da7b21b3f.
 
 - Council Operator execution method को lifecycle guard के अनुरूप साफ़ संरचना में रखा; attach reject होने पर कोई planner action नहीं चलता और exception पर केवल उसी engine का reference release होता है। Source commit: 56dcbc53406d851a0db617da63459643fafc1023.
+
+## 2026-12-06 — Android Operator Stop reaches Main Brain
+
+- Universal/Manual/Council Operator के active MainBrain reference को उसी lifecycle lock से जोड़ा। Stop अब `MainBrain.requestCancellation()` और `OperatorEngine.cancel()` दोनों करता है; scheduler/journal cancellation durable रूप से दर्ज होती है, न कि केवल UI engine flag बदलता है।
+- Stop और MainBrain attach के बीच की race भी बंद की: यदि engine attach के बाद brain attach होने से पहले Stop हो गया हो तो attach callback उसी समय MainBrain cancellation mark करता है।
+- Activity teardown interactive UI workflow को cooperative cancel करता है; अलग WorkManager durable background tasks स्वतंत्र रहते हैं। Source commits: f3c1553e5c343e09fb93c74827fb07f0a4c39797, b7ccab64504ad59eff60381a72cdf87f7e16874c, d0014ad4b233427723902a6f6db30c19382cbac4.
