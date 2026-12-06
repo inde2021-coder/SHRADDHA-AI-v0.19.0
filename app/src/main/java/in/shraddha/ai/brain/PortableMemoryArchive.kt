@@ -36,7 +36,7 @@ object PortableMemoryArchive {
         var iv: ByteArray? = null
         var key: ByteArray? = null
         var encrypted: ByteArray? = null
-        try {
+        return try {
             require(json.size <= MAX_ARCHIVE_BYTES - 128) { "Memory backup is too large." }
             val generatedSalt = ByteArray(SALT_BYTES).apply { SecureRandom().nextBytes(this) }
             salt = generatedSalt
