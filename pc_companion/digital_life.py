@@ -83,10 +83,10 @@ class HealthSupervisor:
         """Bound diagnostics and redact common credential-bearing fragments."""
         detail = str(value)
         detail = re.sub(
-            r"(?i)\\b(password|passcode|otp|pin|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|secret|authorization)\\b(\\s*[:=]\\s*)([^\\s,;]+)",
-            r"\\1\\2[REDACTED]", detail,
+            r"(?i)\b(password|passcode|otp|pin|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|secret|authorization)\b(\s*[:=]\s*)([^\s,;]+)",
+            r"\1\2[REDACTED]", detail,
         )
-        detail = re.sub(r"(?i)\\bBearer\\s+[^\\s,;]+", "Bearer [REDACTED]", detail)
+        detail = re.sub(r"(?i)\bBearer\s+[^\s,;]+", "Bearer [REDACTED]", detail)
         return detail[:max(0, min(limit, 500))]
 
     @staticmethod
