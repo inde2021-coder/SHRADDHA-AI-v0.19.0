@@ -135,10 +135,12 @@ class CommandResponse:
         }
 
 
-def browser_click_postcondition(role, before_url, after_url, before_pressed=None, after_pressed=None):
-    """Return evidence only for a semantic browser state transition."""
-    if role == "link" and after_url != before_url:
-        return "browser navigated after exact link activation"
+def browser_click_postcondition(
+    role, before_url, after_url, before_pressed=None, after_pressed=None, expected_url=None
+):
+    """Return evidence only for the exact link destination or a new pressed state."""
+    if role == "link" and expected_url and after_url != before_url and after_url == expected_url:
+        return "browser reached the exact selected link destination"
     if role == "button" and after_pressed == "true" and before_pressed != "true":
         return "button aria-pressed changed to true after activation"
     return None
