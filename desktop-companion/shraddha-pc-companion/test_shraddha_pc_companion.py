@@ -1388,3 +1388,17 @@ class PcCompanionPolicyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WindowsPointerGesturePolicyTests(unittest.TestCase):
+    def test_double_and_right_click_require_bounded_normalized_coordinates(self):
+        for kind in ("double_click", "right_click"):
+            self.assertTrue(validate_action({"kind": kind, "x": 0.5, "y": 0.5}))
+            self.assertFalse(validate_action({"kind": kind, "x": -0.1, "y": 0.5}))
+            self.assertFalse(validate_action({"kind": kind, "x": 0.5, "y": 1.1}))
+            self.assertFalse(validate_action({"kind": kind, "x": "0.5", "y": 0.5}))
+
+    def test_pointer_gestures_fail_closed_off_windows(self):
+        for kind in ("double_click", "right_click"):
+            with patch("shraddha_pc_companion.platform.system", return_value="Linux"):
+                self.assertFalse(validate_action({"kind": kind, "x": 0.5, "y": 0.5}))
