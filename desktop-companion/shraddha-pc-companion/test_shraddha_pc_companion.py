@@ -176,6 +176,8 @@ class WindowsOcrTargetResolutionTests(unittest.TestCase):
         self.assertTrue(validate_action(action, allow_ocr=True))
         self.assertFalse(validate_action({**action, "target_label": "File A"}, allow_ocr=True))
         self.assertFalse(validate_action({**action, "source_label": "x" * 101}, allow_ocr=True))
+        self.assertFalse(validate_action({**action, "source_label": "password"}, allow_ocr=True))
+        self.assertFalse(validate_action({**action, "target_label": "OTP"}, allow_ocr=True))
 
     def test_ocr_double_and_right_click_require_opt_in_and_exact_safe_labels(self):
         for kind in ("ocr_double_click", "ocr_right_click"):
@@ -184,6 +186,7 @@ class WindowsOcrTargetResolutionTests(unittest.TestCase):
             self.assertTrue(validate_action(action, allow_ocr=True))
             self.assertFalse(validate_action({**action, "label": " "}, allow_ocr=True))
             self.assertFalse(validate_action({**action, "label": "x" * 101}, allow_ocr=True))
+            self.assertFalse(validate_action({**action, "label": "OTP"}, allow_ocr=True))
 
     def test_low_confidence_ocr_words_are_not_click_targets(self):
         data = self._data([["Delete"]])
