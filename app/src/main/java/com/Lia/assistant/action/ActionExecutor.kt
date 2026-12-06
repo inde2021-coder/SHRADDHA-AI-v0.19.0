@@ -207,11 +207,11 @@ object ActionExecutor {
                             }
                         }
                     }
-                    "tap" -> {
+                    "tap", "double_click", "right_click" -> {
                         val x = args.optDouble("x", Double.NaN)
                         val y = args.optDouble("y", Double.NaN)
                         if (!x.isFinite() || !y.isFinite() || x !in 0.0..1.0 || y !in 0.0..1.0) {
-                            return result.put("status", "error").put("message", "PC tap coordinates must be normalized between 0 and 1.")
+                            return result.put("status", "error").put("message", "PC pointer coordinates must be normalized between 0 and 1.")
                         }
                         action.put("x", x).put("y", y)
                     }
