@@ -276,12 +276,18 @@ class AndroidSignedReleaseManager(
         val digest = MessageDigest.getInstance("SHA-256")
         FileInputStream(file).use { input ->
             val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
+            try {
+                while (true) {
+                    if (Thread.currentThread().isInterrupted) {
+                        throw java.io.InterruptedIOException("Release digest verification was cancelled.")
+                    }
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            } finally {
+                buffer.fill(0)
             }
-            buffer.fill(0)
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
