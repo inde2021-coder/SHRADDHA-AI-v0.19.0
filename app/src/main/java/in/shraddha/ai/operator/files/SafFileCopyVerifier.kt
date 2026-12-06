@@ -57,7 +57,7 @@ internal object SafFileCopyVerifier {
         joinToString("") { "%02x".format(it) }
 
     private fun String.hexToBytes(): ByteArray {
-        require(length == 64 && matches(Regex("[a-f0-9]{64}"))) { "Invalid SHA-256 fingerprint." }
+        require(length == 64 && this.matches(Regex("[a-f0-9]{64}")) ) { "Invalid SHA-256 fingerprint." }
         return chunked(2).map { it.toInt(16).toByte() }.toByteArray()
     }
 }
