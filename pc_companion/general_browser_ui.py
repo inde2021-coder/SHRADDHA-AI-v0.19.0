@@ -35,6 +35,24 @@ _BLOCKED_GENERIC_CLICK = re.compile(
 )
 
 
+def safe_download_filename(name):
+    """Accept a single non-executable filename; never honor a website-supplied path."""
+    if not isinstance(name, str) or not 1 <= len(name) <= 180:
+        raise ValueError("The website supplied an invalid or overly long download filename.")
+    if name in {".", ".."} or any(char in name for char in ("/", "\\\\", ":")):
+        raise ValueError("Path components are not accepted in a website download filename.")
+    if any(ord(char) < 32 or ord(char) == 127 for char in name):
+        raise ValueError("Control characters are not accepted in a download filename.")
+    blocked = {
+        ".exe", ".msi", ".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".js",
+        ".jse", ".scr", ".com", ".dll", ".sys", ".jar", ".apk", ".dmg",
+        ".pkg", ".sh", ".app", ".reg", ".hta"
+    }
+    if Path(name).suffix.casefold() in blocked:
+        raise ValueError("Executable or installable downloads are blocked in the browser workspace.")
+    return name
+
+
 def is_safe_click_label(label):
     """Allow routine navigation/settings only; high-impact actions use a dedicated flow."""
     return (
@@ -82,6 +100,7 @@ class GeneralBrowserWindow:
         ttk.Button(controls, text="Fill exact text field", command=self.fill_target).pack(side="left")
         ttk.Button(controls, text="Set dropdown / checkbox / radio", command=self.set_choice_target).pack(side="left", padx=6)
         ttk.Button(controls, text="Upload user-selected file", command=self.upload_target_file).pack(side="left")
+        ttk.Button(controls, text="Download exact website file", command=self.download_target_file).pack(side="left", padx=6)
         ttk.Button(controls, text="Close browser", command=self.close_browser).pack(side="left", padx=6)
         ttk.Label(root, text="Sign in manually in the browser. Shraddha AI does not read passwords, OTPs, cookies or form values.").pack(anchor="w", pady=(0, 6))
         self.output = tk.Text(root, wrap="word", height=28)
@@ -334,6 +353,71 @@ class GeneralBrowserWindow:
             self._show(result + "\nThe form was NOT submitted.")
         except Exception as exc:
             messagebox.showerror("Form control blocked/failed", str(exc)[:500], parent=self.window)
+
+    def download_target_file(self):
+        """Download one exact link/button into a user-selected folder without opening it."""
+        try:
+            if self.page is None:
+                raise RuntimeError("Open a website first.")
+            from tkinter import filedialog, simpledialog
+            label = simpledialog.askstring(
+                "Exact download control", "Enter the exact visible download link or button label:",
+                parent=self.window
+            )
+            if not label:
+                return
+            if not is_safe_click_label(label):
+                raise ValueError("Sensitive or high-impact controls are blocked from generic download.")
+            folder = filedialog.askdirectory(parent=self.window, title="Choose a download destination folder")
+            if not folder:
+                return
+            from pathlib import Path
+            destination = Path(folder).resolve(strict=True)
+            if not destination.is_dir() or destination.is_symlink():
+                raise ValueError("Choose an existing local folder, not a symbolic link.")
+            matches = self.page.get_by_role("link", name=label, exact=True)
+            role = "link"
+            if matches.count() == 0:
+                matches = self.page.get_by_role("button", name=label, exact=True)
+                role = "button"
+            if matches.count() != 1 or not matches.first.is_visible() or not matches.first.is_enabled():
+                raise RuntimeError("The exact visible download control must resolve to one enabled link or button.")
+            origin = urlsplit(self.page.url)
+            if not messagebox.askyesno(
+                "Confirm website download",
+                f"Download from {origin.scheme}://{origin.netloc}?\\n\\nControl: {label}\\nDestination: {destination}\\n\\nThe publisher-supplied filename will be checked. Executable/installable files are blocked. Nothing will be opened or executed.",
+                parent=self.window
+            ):
+                raise RuntimeError("Download cancelled by the PC user.")
+            with self.page.expect_download(timeout=45000) as pending:
+                matches.first.click(timeout=10000)
+            download = pending.value
+            filename = safe_download_filename(download.suggested_filename)
+            target = destination / filename
+            if target.exists() or target.is_symlink():
+                download.cancel()
+                raise FileExistsError("A file with this name already exists; it will not be overwritten.")
+            temporary = download.path()
+            if temporary is None:
+                raise RuntimeError("The browser did not provide a completed download file.")
+            size = Path(temporary).stat().st_size
+            if size <= 0 or size > 100 * 1024 * 1024:
+                download.cancel()
+                raise ValueError("Downloads must be between 1 byte and 100 MB.")
+            import hashlib
+            digest = hashlib.sha256(Path(temporary).read_bytes()).hexdigest()
+            download.save_as(str(target))
+            if not target.is_file() or target.is_symlink() or target.stat().st_size != size:
+                raise RuntimeError("Download destination size verification failed.")
+            final_digest = hashlib.sha256(target.read_bytes()).hexdigest()
+            if final_digest != digest:
+                target.unlink(missing_ok=True)
+                raise RuntimeError("Download SHA-256 read-back verification failed; partial file removed.")
+            self._show(
+                f"Verified download: {filename}\\nSize: {size} bytes\\nSHA-256: {digest}\\nSaved to: {target}\\nThe file was not opened or executed."
+            )
+        except Exception as exc:
+            messagebox.showerror("Website download blocked/failed", str(exc)[:500], parent=self.window)
 
     def upload_target_file(self):
         """Upload one file explicitly chosen by the local user to one exact page field."""
