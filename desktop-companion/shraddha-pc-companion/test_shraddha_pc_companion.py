@@ -1,6 +1,43 @@
 import unittest
 from types import SimpleNamespace
-from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, list_safe_files, read_safe_text_file, write_safe_text_file, create_safe_folder, manage_safe_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal, verify_windows_command_postcondition
+from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, resolve_unique_ocr_line, list_safe_files, read_safe_text_file, write_safe_text_file, create_safe_folder, manage_safe_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal, verify_windows_command_postcondition
+
+
+class WindowsOcrTargetResolutionTests(unittest.TestCase):
+    def _data(self, lines):
+        data = {key: [] for key in ("text", "conf", "left", "top", "width", "height", "block_num", "par_num", "line_num")}
+        for line_number, words in enumerate(lines, start=1):
+            for word_index, word in enumerate(words):
+                data["text"].append(word)
+                data["conf"].append("92")
+                data["left"].append(20 + word_index * 60)
+                data["top"].append(line_number * 40)
+                data["width"].append(50)
+                data["height"].append(20)
+                data["block_num"].append(1)
+                data["par_num"].append(1)
+                data["line_num"].append(line_number)
+        return data
+
+    def test_exact_unique_ocr_line_returns_combined_bounds(self):
+        bounds = resolve_unique_ocr_line(self._data([["Open", "Settings"], ["Cancel"]]), "Open Settings")
+        self.assertEqual(bounds, (20, 40, 130, 60))
+
+    def test_missing_or_duplicate_ocr_lines_fail_closed(self):
+        self.assertIsNone(resolve_unique_ocr_line(self._data([["Open"], ["Cancel"]]), "Settings"))
+        self.assertIsNone(resolve_unique_ocr_line(self._data([["Open"], ["Open"]]), "Open"))
+
+    def test_low_confidence_ocr_words_are_not_click_targets(self):
+        data = self._data([["Delete"]])
+        data["conf"][0] = "20"
+        self.assertIsNone(resolve_unique_ocr_line(data, "Delete"))
+
+    def test_ocr_click_requires_opt_in_and_a_bounded_exact_label(self):
+        action = {"kind": "ocr_click", "label": "Open Settings"}
+        self.assertFalse(validate_action(action, allow_ocr=False))
+        self.assertTrue(validate_action(action, allow_ocr=True))
+        self.assertFalse(validate_action({**action, "label": " "}, allow_ocr=True))
+        self.assertFalse(validate_action({**action, "label": "x" * 101}, allow_ocr=True))
 
 
 class WindowsPostconditionVerificationTests(unittest.TestCase):
@@ -79,6 +116,8 @@ class RemoteInputWindowSafetyTests(unittest.TestCase):
         self.assertIn("Projects/Notes", folder)
         managed = remote_action_approval_summary({"kind": "file_manage", "operation": "move", "path": "a.txt", "destination": "Archive/a.txt"})
         self.assertIn("Archive/a.txt", managed)
+        ocr_click = remote_action_approval_summary({"kind": "ocr_click", "label": "Open Settings"})
+        self.assertIn("Open Settings", ocr_click)
         opened = remote_action_approval_summary({"kind": "folder_open", "path": "Projects"})
         self.assertIn("File Explorer", opened)
         copied = remote_action_approval_summary({"kind": "file_manage", "operation": "copy", "path": "a.txt", "destination": "Backup/a.txt"})
