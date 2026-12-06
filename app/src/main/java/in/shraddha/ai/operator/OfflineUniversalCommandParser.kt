@@ -28,7 +28,7 @@ internal object OfflineUniversalCommandParser {
         if (raw.isBlank() || raw.length > 240) return Result(message = "कमांड खाली या बहुत लंबी है।")
         val normalizedCommand = raw.lowercase(Locale.ROOT).replace(Regex("[\\p{Punct}\\s\\u0964\\u0965\\u200B-\\u200F\\uFEFF]+"), " ").trim()
         val swipe = Regex(
-            "^(?:please\\\\s+)?swipe\\\\s+(up|down|left|right)\\\\s+(?:until|to reveal|until you see)\\\\s+(.+)$",
+            "^(?:please\\s+)?swipe\\s+(up|down|left|right)\\s+(?:until|to reveal|until you see)\\s+(.+)$",
             RegexOption.IGNORE_CASE
         ).matchEntire(normalizedCommand)
         if (swipe != null) {
@@ -45,7 +45,7 @@ internal object OfflineUniversalCommandParser {
             )
         }
         val hindiSwipe = Regex(
-            "^(?:कृपया\\\\s+)?(ऊपर|नीचे|बाएँ|बाएं|दाएँ|दाएं)\\\\s+स्वाइप\\\\s+(?:करो|करें)?\\\\s*(?:जब\\\\s+तक|जब\\\\s+तक\\\\s+कि)\\\\s+(.+)$",
+            "^(?:कृपया\\s+)?(ऊपर|नीचे|बाएँ|बाएं|दाएँ|दाएं)\\s+स्वाइप\\s+(?:करो|करें)?\\s*(?:जब\\s+तक|जब\\s+तक\\s+कि)\\s+(.+)$",
             RegexOption.IGNORE_CASE
         ).matchEntire(normalizedCommand)
         if (hindiSwipe != null) {
@@ -62,7 +62,7 @@ internal object OfflineUniversalCommandParser {
             )
         }
         val longPress = Regex(
-            "^(?:please\\\\s+)?(?:long\\\\s+press|long\\\\s+click)\\\\s+(?:on\\\\s+)?(.+?)\\\\s+(?:until|and\\\\s+wait\\\\s+for)\\\\s+(.+)$",
+            "^(?:please\\s+)?(?:long\\s+press|long\\s+click)\\s+(?:on\\s+)?(.+?)\\s+(?:until|and\\s+wait\\s+for)\\s+(.+)$",
             RegexOption.IGNORE_CASE
         ).matchEntire(normalizedCommand)
         if (longPress != null) {
