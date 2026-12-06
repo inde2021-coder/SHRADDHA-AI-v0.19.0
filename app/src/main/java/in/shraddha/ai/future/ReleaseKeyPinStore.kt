@@ -104,12 +104,13 @@ class ReleaseKeyPinStore(
         val canonicalIds = envelope.revokedKeyIds.sorted()
         val canonical = "SHRADDHA-RELEASE-KEY-REVOCATION\n${envelope.sequence}\n${canonicalIds.joinToString(",")}"
             .toByteArray(Charsets.UTF_8)
-        val signatureBytes = try {
-            Base64.decode(envelope.signatureBase64, Base64.DEFAULT)
-        } catch (error: Exception) {
-            throw SecurityException("Revocation signature encoding is invalid.", error)
-        }
+        var signatureBytes: ByteArray? = null
         try {
+            signatureBytes = try {
+                Base64.decode(envelope.signatureBase64, Base64.DEFAULT)
+            } catch (error: Exception) {
+                throw SecurityException("Revocation signature encoding is invalid.", error)
+            }
             val verifier = Signature.getInstance("SHA256withRSA")
             verifier.initVerify(KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(rootKey)))
             verifier.update(canonical)
@@ -118,7 +119,7 @@ class ReleaseKeyPinStore(
             }
         } finally {
             canonical.fill(0)
-            signatureBytes.fill(0)
+            signatureBytes?.fill(0)
         }
         val updated = alreadyRevoked + canonicalIds
         writeRevocations(updated, envelope.sequence)
