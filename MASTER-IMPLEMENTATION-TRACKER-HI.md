@@ -393,3 +393,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - `docs/ANDROID-RELEASE-KEY-PROVISIONING.md` में offline RSA root creation, manifest canonical bytes, release signing, signed key rotation और operational controls दर्ज किए। कोई fake/private production key generate या commit नहीं की।
 - Commits: `3de4934b9b5db35c9e54fd54dd648998fb18b5ab`, `2bfd28baf19cca915628b509c2c6db420311e5f7`, `3f36653878e1b7facecb4a2158f5cf6f07c54ceb`, `b4a06b705c1bcb345325df25e146c638c8ca45be`.
 - Remaining: trusted release pipeline में वास्तविक root public key provision करना, private key offline custody, revocation/emergency rotation protocol, और release builds पर verification अभी बाकी है।
+
+- BuildConfig trust factory correction: `ReleaseKeyPinStore.fromBuildConfig()` को existing companion object में समाहित किया; duplicate companion declaration हटाई। Commit: ae3c0e14ee525d14408bf52084e97bd605dfb13a.
