@@ -44,6 +44,14 @@ class FileVoiceCommandParserTest {
             FileVoiceCommandParser.parse("copy invoice.pdf")
         )
         assertEquals(
+            FileVoiceCommandParser.SearchRequest("Invoices", action = "CREATE_FOLDER"),
+            FileVoiceCommandParser.parse("create folder Invoices")
+        )
+        assertEquals(
+            FileVoiceCommandParser.SearchRequest("रसीदें", action = "CREATE_FOLDER"),
+            FileVoiceCommandParser.parse("फ़ोल्डर बनाओ रसीदें")
+        )
+        assertEquals(
             FileVoiceCommandParser.SearchRequest("invoice.pdf", action = "MOVE"),
             FileVoiceCommandParser.parse("मूव करो invoice.pdf")
         )
