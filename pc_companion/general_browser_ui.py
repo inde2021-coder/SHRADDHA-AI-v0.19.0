@@ -377,7 +377,7 @@ class GeneralBrowserWindow:
         if self.page is None:
             raise RuntimeError("Open a website first.")
         wanted = " ".join(str(label).casefold().split())
-        if not wanted or len(wanted) > 120:
+        if not wanted or len(wanted) > 120 or any(ord(char) < 32 or ord(char) == 127 or ord(char) in {0x200B, 0x200C, 0x200D, 0xFEFF} for char in str(label)):
             raise ValueError("A short exact password-field label is required.")
         candidates = self.page.locator('input[type="password"]')
         if candidates.count() > 50:
@@ -452,7 +452,7 @@ class GeneralBrowserWindow:
         if self.page is None:
             raise RuntimeError("Open a website first.")
         wanted = " ".join(str(label).casefold().split())
-        if not wanted or len(wanted) > 120:
+        if not wanted or len(wanted) > 120 or any(ord(char) < 32 or ord(char) == 127 or ord(char) in {0x200B, 0x200C, 0x200D, 0xFEFF} for char in str(label)):
             raise ValueError("A short exact one-time-code field label is required.")
         candidates = self.page.locator('input[autocomplete="one-time-code"]')
         if candidates.count() > 20:
