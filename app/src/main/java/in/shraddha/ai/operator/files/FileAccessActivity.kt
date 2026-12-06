@@ -512,7 +512,7 @@ class FileAccessActivity : Activity() {
 
     private fun openChildFolder(requestedName: String) {
         val name = requestedName.trim()
-        if (name.isBlank() || name.contains('/') || name.contains(92.toChar()) || name.any { it.isISOControl() }) {
+        if (!SafFileNamePolicy.isValid(name)) {
             status.text = "Folder का सटीक नाम दें; path traversal स्वीकार नहीं है।"
             return
         }
