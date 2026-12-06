@@ -184,10 +184,10 @@ class MobileCommandCenterActivity : AppCompatActivity() {
             "Phone calls: ${if (granted(android.Manifest.permission.CALL_PHONE)) "Allowed" else "Not allowed"}",
             "SMS: ${if (granted(android.Manifest.permission.SEND_SMS)) "Allowed" else "Not allowed"}",
             "Accessibility service: ${if (accessibilityEnabled) "Enabled" else "Disabled"}",
-            "Display over other apps: ${if (Settings.canDrawOverlays(this)) "Allowed" else "Not allowed"}",
-            "Modify system brightness/settings: ${if (Settings.System.canWrite(this)) "Allowed" else "Not allowed"}",
+            "Display over other apps: ${if (android.os.Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)) "Allowed / not required" else "Not allowed"}",
+            "Modify system brightness/settings: ${if (android.os.Build.VERSION.SDK_INT < 23 || Settings.System.canWrite(this)) "Allowed / not required" else "Not allowed"}",
             "Do Not Disturb policy access: ${if (android.os.Build.VERSION.SDK_INT < 23 || (getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).isNotificationPolicyAccessGranted) "Allowed / not required" else "Not allowed"}",
-            "Ignore battery optimization: ${if (power.isIgnoringBatteryOptimizations(packageName)) "Allowed" else "Restricted"}"
+            "Ignore battery optimization: ${if (android.os.Build.VERSION.SDK_INT < 23 || power.isIgnoringBatteryOptimizations(packageName)) "Allowed / not required" else "Restricted"}"
         )
         android.app.AlertDialog.Builder(this)
             .setTitle("Android Permission Dashboard")
