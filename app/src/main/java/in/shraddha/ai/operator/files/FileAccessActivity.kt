@@ -28,6 +28,7 @@ class FileAccessActivity : Activity() {
     private var currentFolderTree: android.net.Uri? = null
     private var currentDocumentId = ""
     private val folderStack = mutableListOf<String>()
+    @Volatile private var activeFileOperationThread: Thread? = null
     private var pendingOpenFolderName = ""
     private var latestMatches = emptyList<DeviceFileLocator.LocatedFile>()
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,6 +62,7 @@ class FileAccessActivity : Activity() {
         root.addView(button("Destination में नया Folder बनाएँ") { createFolder() })
         root.addView(button("चुनी हुई फ़ाइलें Copy करें") { copyOrMove(false) })
         root.addView(button("चुनी हुई फ़ाइलें Move करें") { confirmMoveSelected() })
+        root.addView(button("चल रही Copy / Move रोकें") { cancelFileOperation() })
         root.addView(button("फ़ाइल का नाम बदलें") { renameSelected() })
         root.addView(button("चुनी हुई फ़ाइलें Delete करें") { deleteSelected() })
         root.addView(button("चुनी हुई फ़ाइलें Share / Upload करें") { shareSelected() })
@@ -338,7 +340,7 @@ class FileAccessActivity : Activity() {
             return
         }
         status.text = if (deleteSource) "सभी फ़ाइलें पहले copy और verify होंगी; उसके बाद source हटेगा…" else "चुनी हुई फ़ाइलें copy और verify हो रही हैं…"
-        Thread {
+        val worker = Thread {
             val createdUris = mutableListOf<android.net.Uri>()
             val result = runCatching {
                 val parentUri = DocumentsContract.buildDocumentUriUsingTree(targetTree, targetDocumentId)
@@ -351,6 +353,7 @@ class FileAccessActivity : Activity() {
                     "फ़ाइल नाम असुरक्षित हैं या duplicate हैं; कोई overwrite नहीं किया गया"
                 }
                 entries.forEach { (source, name, mime) ->
+                    if (Thread.currentThread().isInterrupted) throw InterruptedException("File operation cancelled.")
                     require(!folderContainsName(targetTree, targetDocumentId, name)) {
                         "Destination में " + name + " पहले से है; overwrite नहीं किया गया"
                     }
@@ -385,6 +388,7 @@ class FileAccessActivity : Activity() {
                     val deleted = mutableListOf<String>()
                     val retained = mutableListOf<String>()
                     entries.forEach { (uri, name, _) ->
+                        if (Thread.currentThread().isInterrupted) throw InterruptedException("Move cancelled before source deletion completed.")
                         val ok = runCatching {
                             androidx.documentfile.provider.DocumentFile.fromSingleUri(this, uri)?.delete() == true
                         }.getOrDefault(false)
@@ -411,7 +415,25 @@ class FileAccessActivity : Activity() {
                     }
                 }, { "File operation असफल; अधूरी destination copies हटाने की कोशिश की गई: " + (it.message ?: "unknown error") })
             }
-        }.start()
+            activeFileOperationThread = null
+        }
+        activeFileOperationThread = worker
+        worker.start()
+    }
+
+    private fun cancelFileOperation() {
+        val worker = activeFileOperationThread
+        if (worker == null || !worker.isAlive) {
+            status.text = "कोई Copy / Move प्रक्रिया नहीं चल रही।"
+            return
+        }
+        worker.interrupt()
+        status.text = "Copy / Move रोकने का अनुरोध भेजा गया। अधूरी destination copies हटाई जाएँगी; Move में source हटाना केवल verified copy के बाद होता है।"
+    }
+
+    override fun onDestroy() {
+        activeFileOperationThread?.interrupt()
+        super.onDestroy()
     }
 
     private fun renameSelected(requestedName: String? = null) {
