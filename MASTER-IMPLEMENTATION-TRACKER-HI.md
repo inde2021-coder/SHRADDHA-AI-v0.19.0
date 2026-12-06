@@ -536,3 +536,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - OperatorActivity और background worker के बीच lifecycle race ठीक की: Activity बंद होने के बाद यदि worker नया learned runner बनाता है तो वह runner अब attach नहीं होगा, बल्कि तुरंत safe-stop request पाएगा।
 - Attach/clear/stop और `onDestroy()` एक ही lock से serialize होते हैं; पुराने runner का completion किसी नए runner reference को clear नहीं करता। दोनों workflow launch paths इसी guard का उपयोग करते हैं।
 - Source commits: 21f7cbbfc858d15b07587eedf1ba9cc096eea129, a6b8853745cf99445aab556c4215b5a18235ac0c. Tests/build/CI execute नहीं किए गए।
+
+- Voice session lock-order audit में consent-revocation branch का lock inversion ठीक किया: अब `clientLock` के भीतर `VoiceSessionManager.stop()` नहीं बुलाया जाता। इससे concurrent stop और connection setup के बीच deadlock का जोखिम हटता है; consent revoke होने पर cleanup lock से बाहर पूरा होता है। Source commit: dd2285acc86357ad87e66b51a8214c2e4b340057.
