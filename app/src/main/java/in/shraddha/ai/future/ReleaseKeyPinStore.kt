@@ -97,6 +97,7 @@ class ReleaseKeyPinStore(
     @Synchronized
     fun revoke(envelope: RevocationEnvelope): Set<String> {
         require(envelope.sequence > 0L) { "Revocation sequence must be positive." }
+        require(envelope.signatureBase64.length in 1..1024) { "Revocation signature encoding exceeds the size limit." }
         require(envelope.revokedKeyIds.isNotEmpty() && envelope.revokedKeyIds.size <= MAX_KEYS) {
             "Revocation list size is invalid."
         }
@@ -144,6 +145,10 @@ class ReleaseKeyPinStore(
         require(envelope.newKeyId.matches(KEY_ID)) { "Invalid rotated key ID." }
         require(envelope.signedByKeyId.matches(KEY_ID)) { "Invalid signing key ID." }
         require(envelope.newKeyId != embeddedRootKeyId) { "The root key cannot be replaced by a rotation envelope." }
+        require(envelope.newPublicKeyBase64.length in 1..8192 &&
+            envelope.signatureBase64.length in 1..1024) {
+            "Release key rotation payload exceeds the size limit."
+        }
         val current = readPins()
         if (current.containsKey(envelope.newKeyId)) {
             throw SecurityException("Release key IDs are immutable and cannot be reused.")
@@ -198,10 +203,14 @@ class ReleaseKeyPinStore(
 
     private fun readRevocations(): Pair<Set<String>, Long> {
         val encoded = prefs.getString(REVOCATION_DATA, null) ?: return emptySet<String>() to 0L
-        val iv = try { Base64.decode(prefs.getString(REVOCATION_IV, null) ?: "", Base64.NO_WRAP) }
+        val encodedIv = prefs.getString(REVOCATION_IV, null) ?: ""
+        if (encodedIv.length > 64 || encoded.length > MAX_BASE64_CIPHERTEXT_CHARS) {
+            throw SecurityException("Release revocation state exceeds its encoded size limit.")
+        }
+        val iv = try { Base64.decode(encodedIv, Base64.NO_WRAP) }
             catch (error: Exception) { throw SecurityException("Release revocation IV is corrupt.", error) }
         val ciphertext = try { Base64.decode(encoded, Base64.NO_WRAP) }
-            catch (error: Exception) { throw SecurityException("Release revocation data is corrupt.", error) }
+            catch (error: Exception) { iv.fill(0); throw SecurityException("Release revocation data is corrupt.", error) }
         if (iv.size != GCM_IV_BYTES || ciphertext.size !in 1..MAX_CIPHERTEXT_BYTES) {
             throw SecurityException("Release revocation state size is invalid.")
         }
@@ -249,10 +258,14 @@ class ReleaseKeyPinStore(
 
     private fun readPins(): Map<String, ByteArray> {
         val encoded = prefs.getString(PIN_DATA, null) ?: return emptyMap()
-        val iv = try { Base64.decode(prefs.getString(PIN_IV, null) ?: "", Base64.NO_WRAP) }
+        val encodedIv = prefs.getString(PIN_IV, null) ?: ""
+        if (encodedIv.length > 64 || encoded.length > MAX_BASE64_CIPHERTEXT_CHARS) {
+            throw SecurityException("Release trust store exceeds its encoded size limit.")
+        }
+        val iv = try { Base64.decode(encodedIv, Base64.NO_WRAP) }
             catch (error: Exception) { throw SecurityException("Release trust store IV is corrupt.", error) }
         val ciphertext = try { Base64.decode(encoded, Base64.NO_WRAP) }
-            catch (error: Exception) { throw SecurityException("Release trust store data is corrupt.", error) }
+            catch (error: Exception) { iv.fill(0); throw SecurityException("Release trust store data is corrupt.", error) }
         if (iv.size != GCM_IV_BYTES || ciphertext.size !in 1..MAX_CIPHERTEXT_BYTES) {
             throw SecurityException("Release trust store size is invalid.")
         }
@@ -380,6 +393,7 @@ class ReleaseKeyPinStore(
         private const val MAX_KEY_BYTES = 4096
         private const val MAX_KEYS = 8
         private const val MAX_CIPHERTEXT_BYTES = 48 * 1024
+        private const val MAX_BASE64_CIPHERTEXT_CHARS = ((MAX_CIPHERTEXT_BYTES + 2) / 3) * 4
         private val AAD = "shraddha-release-pins-v1".toByteArray(Charsets.UTF_8)
         private val REVOCATION_AAD = "shraddha-release-revocations-v1".toByteArray(Charsets.UTF_8)
         private val KEY_ID = Regex("[A-Za-z0-9._-]{1,64}")
