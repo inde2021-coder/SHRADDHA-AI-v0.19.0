@@ -33,7 +33,13 @@ class FileAccessActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         currentFolderTree = savedInstanceState?.getString("current_folder_tree")?.let(android.net.Uri::parse)
+        destinationTree = savedInstanceState?.getString("destination_tree")?.let(android.net.Uri::parse)
         currentDocumentId = savedInstanceState?.getString("current_document_id").orEmpty()
+        selectedUris = savedInstanceState?.getStringArrayList("selected_uris")
+            ?.mapNotNull { raw -> runCatching { android.net.Uri.parse(raw) }.getOrNull() }.orEmpty()
+        selectedUri = selectedUris.singleOrNull()
+        selectedName = savedInstanceState?.getString("selected_name").orEmpty()
+        selectedMime = savedInstanceState?.getString("selected_mime").orEmpty()
         folderStack.addAll(savedInstanceState?.getStringArrayList("folder_stack").orEmpty())
         val assistantName = NovaPreferences.getString(
             this, NovaPreferences.Keys.ASSISTANT_NAME, AssistantBrand.NAME
@@ -619,7 +625,11 @@ class FileAccessActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         currentFolderTree?.let { outState.putString("current_folder_tree", it.toString()) }
+        destinationTree?.let { outState.putString("destination_tree", it.toString()) }
         outState.putString("current_document_id", currentDocumentId)
+        outState.putStringArrayList("selected_uris", ArrayList(selectedUris.map { it.toString() }))
+        outState.putString("selected_name", selectedName)
+        outState.putString("selected_mime", selectedMime)
         outState.putStringArrayList("folder_stack", ArrayList(folderStack))
         super.onSaveInstanceState(outState)
     }
