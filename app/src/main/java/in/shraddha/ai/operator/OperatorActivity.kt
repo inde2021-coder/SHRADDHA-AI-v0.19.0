@@ -29,6 +29,7 @@ class OperatorActivity : Activity() {
     private lateinit var typedTarget: EditText
     private lateinit var commandInput: EditText
     @Volatile private var activeUniversalEngine: OperatorEngine? = null
+    @Volatile private var activeLearnedRunner: `in`.shraddha.ai.operator.learning.AdaptiveWorkflowRunner? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -153,6 +154,11 @@ class OperatorActivity : Activity() {
                 engine.cancel()
                 activeUniversalEngine = null
             }
+        }, LinearLayout.LayoutParams(-1, dp(46)))
+        commandCard.addView(chip("⏸ सीखा Workflow सुरक्षित Pause", false) {
+            val runner = activeLearnedRunner
+            if (runner == null) log.text = "अभी कोई सीखा हुआ Workflow चल नहीं रहा है।"
+            else runner.stop()
         }, LinearLayout.LayoutParams(-1, dp(46)))
         page.addView(commandCard)
 
@@ -972,6 +978,13 @@ Rules:
         emit = { event -> runOnUiThread {
             val snapshot = event.snapshot?.let { "\nऐप: ${it.packageName} • UI: ${it.elements.size} तत्व" }.orEmpty()
             log.text = "${event.state}: ${event.message}$snapshot\n\n" + log.text.take(4000)
+            if (event.state in setOf(
+                    OperatorTaskState.WAITING_CONFIRMATION,
+                    OperatorTaskState.WAITING_AUTHENTICATION,
+                    OperatorTaskState.COMPLETED,
+                    OperatorTaskState.CANCELLED,
+                    OperatorTaskState.FAILED
+                )) activeLearnedRunner = null
             if (event.state == OperatorTaskState.WAITING_CONFIRMATION) {
                 android.app.AlertDialog.Builder(this)
                     .setTitle("इस चरण की अनुमति")
@@ -981,7 +994,8 @@ Rules:
                         Thread {
                             `in`.shraddha.ai.future.MainBrain.runLearnedWorkflow(
                                 this@OperatorActivity, profile, name, values,
-                                confirmed = true, resume = true, onEvent = emit
+                                confirmed = true, resume = true, onEvent = emit,
+                                onRunnerReady = { activeLearnedRunner = it }
                             )
                         }.start()
                     }.show()
@@ -990,7 +1004,8 @@ Rules:
         Thread {
             `in`.shraddha.ai.future.MainBrain.runLearnedWorkflow(
                 this, profile, name, values,
-                confirmed = false, resume = resume, onEvent = emit
+                confirmed = false, resume = resume, onEvent = emit,
+                onRunnerReady = { activeLearnedRunner = it }
             )
         }.start()
     }
