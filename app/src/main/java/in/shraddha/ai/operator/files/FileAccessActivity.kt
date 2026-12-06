@@ -347,8 +347,8 @@ class FileAccessActivity : Activity() {
                     require(!name.contains("/") && name.indexOf(92) < 0) { "Invalid source filename" }
                     Triple(uri, name, contentResolver.getType(uri)?.takeIf { it.isNotBlank() } ?: "application/octet-stream")
                 }
-                require(entries.map { it.second.lowercase(java.util.Locale.ROOT) }.distinct().size == entries.size) {
-                    "चुनी हुई फ़ाइलों में duplicate नाम हैं; overwrite नहीं किया गया"
+                require(FileSelectionPolicy.hasUniqueSafeNames(entries.map { it.second })) {
+                    "फ़ाइल नाम असुरक्षित हैं या duplicate हैं; कोई overwrite नहीं किया गया"
                 }
                 entries.forEach { (source, name, mime) ->
                     require(!folderContainsName(targetTree, targetDocumentId, name)) {
