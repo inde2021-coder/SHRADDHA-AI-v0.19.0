@@ -23,6 +23,7 @@ import kotlin.coroutines.resume
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
+import java.net.URLDecoder
 
 object ActionExecutor {
 
@@ -43,7 +44,10 @@ object ActionExecutor {
             "apikey", "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
             "authorization", "session", "sessionid", "signature", "sig")
         val keys = (uri.rawQuery.orEmpty() + "&" + uri.rawFragment.orEmpty()).split("&")
-            .filter { it.isNotBlank() }.map { it.substringBefore("=").lowercase() }
+            .filter { it.isNotBlank() }.map {
+                runCatching { URLDecoder.decode(it.substringBefore("="), Charsets.UTF_8.name()).lowercase() }
+                    .getOrDefault(it.substringBefore("=").lowercase())
+            }
         if (keys.any { it in sensitiveKeys }) return null
         return uri.toASCIIString()
     }
