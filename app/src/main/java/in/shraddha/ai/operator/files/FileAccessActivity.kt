@@ -55,7 +55,16 @@ class FileAccessActivity : Activity() {
     @android.annotation.SuppressLint("WrongConstant")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
-        if (resultCode != RESULT_OK || data == null) return
+        if (resultCode != RESULT_OK || data == null) {
+            if (requestCode == 41 && pendingVoiceAction in setOf(
+                    "COPY_DESTINATION", "MOVE_DESTINATION", "CREATE_FOLDER_DESTINATION"
+                )) {
+                pendingVoiceAction = ""
+                pendingCreateFolderName = ""
+                status.text = "Destination selection रद्द हुआ। कोई file/folder action नहीं किया गया।"
+            }
+            return
+        }
         when (requestCode) {
             44 -> {
                 val spoken = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
