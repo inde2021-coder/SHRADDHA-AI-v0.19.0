@@ -1,0 +1,50 @@
+package `in`.shraddha.ai.operator.learning
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class TrainingStepVoiceParserTest {
+    @Test
+    fun parsesEnglishClickAndTypeWithoutCapturingLiveValues() {
+        assertEquals(
+            TrainingStepDraft("CLICK", "Search", targetRole = "button"),
+            TrainingStepVoiceParser.parse("click Search")
+        )
+        assertEquals(
+            TrainingStepDraft("TYPE", "Full Name", "customer_name", "field"),
+            TrainingStepVoiceParser.parse("type customer_name in Full Name")
+        )
+    }
+
+    @Test
+    fun parsesHindiClickAndTypeCommands() {
+        assertEquals(
+            TrainingStepDraft("CLICK", "खोजें", targetRole = "button"),
+            TrainingStepVoiceParser.parse("क्लिक खोजें")
+        )
+        assertEquals(
+            TrainingStepDraft("TYPE", "पूरा नाम", "customer_name", "field"),
+            TrainingStepVoiceParser.parse("टाइप customer_name फील्ड पूरा नाम में")
+        )
+    }
+
+    @Test
+    fun parsesFileBackAndScrollSteps() {
+        assertEquals(
+            TrainingStepDraft("SELECT_FILE", inputKey = "invoice_pdf", targetRole = "upload"),
+            TrainingStepVoiceParser.parse("select file invoice_pdf")
+        )
+        assertEquals(TrainingStepDraft("BACK", targetRole = "menu"), TrainingStepVoiceParser.parse("वापस"))
+        assertEquals(TrainingStepDraft("SCROLL", targetRole = "label"), TrainingStepVoiceParser.parse("scroll down"))
+    }
+
+    @Test
+    fun rejectsAmbiguousOrUnsafeVoiceText() {
+        assertNull(TrainingStepVoiceParser.parse(""))
+        assertNull(TrainingStepVoiceParser.parse("type my actual password in Password"))
+        assertNull(TrainingStepVoiceParser.parse("click " + "x".repeat(120)))
+        assertNull(TrainingStepVoiceParser.parse("delete everything"))
+        assertNull(TrainingStepVoiceParser.parse("click Name\nButton"))
+    }
+}
