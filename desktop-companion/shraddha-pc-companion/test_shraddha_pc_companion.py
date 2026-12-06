@@ -1,10 +1,20 @@
 import unittest
-from contextlib import closing
+from contextlib import closing, contextmanager
 import sqlite3
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
 from types import SimpleNamespace
+@contextmanager
+def _closed_sqlite_connection(path):
+    connection = sqlite3.connect(path)
+    try:
+        with connection:
+            yield connection
+    finally:
+        connection.close()
+
+
 from shraddha_pc_companion import build_clipboard_payload, decode_clipboard_payload, clear_peer_key, file_transfer_manifest, read_file_chunk, validate_transfer_chunk, sanitize_clipboard_text, parse_voice_device_command, reconnect_delay, normalize_point, is_sensitive_window, active_window_allows_remote_input, validate_action, validate_public_https_url, encode_screen_frame, encode_encrypted_screen_frame, decode_encrypted_screen_frame, safe_active_window_region, resolve_unique_text_target, safe_relative_path, resolve_unique_ocr_line, list_safe_files, read_safe_text_file, write_safe_text_file, create_safe_folder, manage_safe_file, redact_ocr_text, search_safe_text_files, validate_missing_transfer_indexes, control_grant_allows, claim_remote_action_id, parse_pairing_qr, build_phone_action, decode_screen_frame, remote_action_approval_summary, build_remote_action_result_payload, PcActionJournal, inspect_pc_startup_health, verify_windows_command_postcondition, resolve_unique_edit_target, resolve_unique_choice_target
 
 
@@ -15,7 +25,7 @@ class PcStartupHealthTests(unittest.TestCase):
             root.mkdir()
             action_journal = PcActionJournal(Path(temp) / "actions.sqlite3")
             endpoint_path = Path(temp) / "endpoint.sqlite3"
-            with closing(sqlite3.connect(endpoint_path)) as db:
+            with _closed_sqlite_connection(endpoint_path) as db:
                 db.execute("CREATE TABLE browser_command_receipts (idempotency_key TEXT PRIMARY KEY)")
             endpoint = SimpleNamespace(_client=SimpleNamespace(journal_path=str(endpoint_path)))
             results = inspect_pc_startup_health(action_journal, endpoint, str(root))
@@ -29,7 +39,7 @@ class PcStartupHealthTests(unittest.TestCase):
             broken.write_text("not a sqlite database", encoding="utf-8")
             action_journal = SimpleNamespace(path=str(broken))
             endpoint_path = Path(temp) / "endpoint.sqlite3"
-            with closing(sqlite3.connect(endpoint_path)) as db:
+            with _closed_sqlite_connection(endpoint_path) as db:
                 db.execute("CREATE TABLE browser_command_receipts (idempotency_key TEXT PRIMARY KEY)")
             endpoint = SimpleNamespace(_client=SimpleNamespace(journal_path=str(endpoint_path)))
             results = inspect_pc_startup_health(action_journal, endpoint, "")
@@ -789,7 +799,7 @@ class PcCompanionPolicyTests(unittest.TestCase):
         safe = SimpleNamespace(title="Notepad", isMinimized=False, left=20, top=30, width=800, height=600)
         # This assertion covers platform-independent geometry validation. The
         # separate Win32 monitor-boundary check requires a real HWND.
-        with patch("shraddha_pc_companion.os.name", "posix"):
+        with patch("shraddha_pc_companion._is_windows_host", return_value=False):
             self.assertEqual(safe_active_window_region(safe), {"left": 20, "top": 30, "width": 800, "height": 600})
         sensitive = SimpleNamespace(title="Bank Login", isMinimized=False, left=20, top=30, width=800, height=600)
         self.assertIsNone(safe_active_window_region(sensitive))
@@ -1028,7 +1038,7 @@ class PcActionJournalTests(unittest.TestCase):
     def test_legacy_action_journal_is_migrated_and_running_action_becomes_uncertain(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "legacy-actions.sqlite3"
-            with sqlite3.connect(path) as db:
+            with _closed_sqlite_connection(path) as db:
                 db.execute("""
                     CREATE TABLE pc_actions (
                         sender_id TEXT NOT NULL, action_id TEXT NOT NULL,
@@ -1048,7 +1058,7 @@ class PcActionJournalTests(unittest.TestCase):
                 journal.get("android-device-1", "action_1234567890")["state"],
                 "uncertain"
             )
-            with sqlite3.connect(path) as db:
+            with _closed_sqlite_connection(path) as db:
                 columns = {row[1] for row in db.execute("PRAGMA table_info(pc_actions)")}
             self.assertIn("evidence_sha256", columns)
 
@@ -1059,7 +1069,7 @@ class PcActionJournalTests(unittest.TestCase):
             self.assertTrue(first.claim("android-device-1", "action_1234567890", "click_text"))
             restarted = PcActionJournal(path)
             endpoint_path = Path(folder) / "endpoint.sqlite3"
-            with closing(sqlite3.connect(endpoint_path)) as db:
+            with _closed_sqlite_connection(endpoint_path) as db:
                 db.execute("CREATE TABLE browser_command_receipts (idempotency_key TEXT PRIMARY KEY)")
             endpoint = SimpleNamespace(_client=SimpleNamespace(journal_path=str(endpoint_path)))
             results = inspect_pc_startup_health(restarted, endpoint, "")
