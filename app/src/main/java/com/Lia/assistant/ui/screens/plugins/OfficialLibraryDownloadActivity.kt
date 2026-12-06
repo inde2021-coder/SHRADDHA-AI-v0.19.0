@@ -2,14 +2,14 @@ package com.Lia.assistant.ui.screens.plugins
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.DownloadManager
-import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
-import android.os.StatFs
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
 import android.view.ViewGroup
 import android.webkit.DownloadListener
 import android.webkit.SslErrorHandler
@@ -26,6 +26,10 @@ import android.widget.Toast
 /** In-app browser for official library pages with user-confirmed, allowlisted downloads only. */
 class OfficialLibraryDownloadActivity : Activity() {
     private lateinit var browser: WebView
+    @Volatile private var pendingDownloadUrl = ""
+    @Volatile private var pendingDownloadName = ""
+    @Volatile private var activeConnection: HttpURLConnection? = null
+    @Volatile private var activeDownloadThread: Thread? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -104,24 +108,140 @@ class OfficialLibraryDownloadActivity : Activity() {
             Toast.makeText(this, "यह file type download allowlist में नहीं है।", Toast.LENGTH_LONG).show()
             return
         }
-        val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        if (File(downloads, fileName).exists()) {
-            Toast.makeText(this, "इसी नाम की file पहले से मौजूद है। उसे हटाएँ/rename करें; पुरानी file overwrite नहीं होगी।", Toast.LENGTH_LONG).show()
-            return
-        }
-        val available = runCatching { StatFs(downloads.absolutePath).availableBytes }.getOrDefault(0L)
-        if (contentLength > 0L && available > 0L && contentLength > available) {
-            Toast.makeText(this, "इस download के लिए पर्याप्त free storage नहीं है।", Toast.LENGTH_LONG).show()
-            return
-        }
         val sizeLabel = if (contentLength > 0L) formatBytes(contentLength) else "Publisher size not reported"
+        if (contentLength > MAX_DOWNLOAD_BYTES) {
+            Toast.makeText(this, "File 100 MB की सुरक्षा सीमा से बड़ी है।", Toast.LENGTH_LONG).show()
+            return
+        }
         val host = Uri.parse(url).host.orEmpty()
         AlertDialog.Builder(this)
             .setTitle("Download this library file?")
-            .setMessage("$fileName\\nSize: $sizeLabel\\nOfficial host: $host\\n\\nFile Downloads folder में सेव होगी। पुरानी file overwrite नहीं होगी। SHRADDHA AI इसे install या execute नहीं करेगी।")
+            .setMessage("$fileName\\nSize: $sizeLabel\\nOfficial host: $host\\n\\nपहले Android file picker में save location चुनें। Redirect भी allowlisted HTTPS host पर ही स्वीकार होगा। File install या execute नहीं होगी।")
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Download") { _, _ -> enqueueDownload(url, fileName) }
+            .setPositiveButton("Continue") { _, _ -> chooseDownloadDestination(url, fileName) }
             .show()
+    }
+
+    private fun chooseDownloadDestination(url: String, fileName: String) {
+        pendingDownloadUrl = url
+        pendingDownloadName = fileName
+        val mime = when (fileName.substringAfterLast('.', "").lowercase()) {
+            "zip", "7z" -> "application/zip"
+            "gz", "tgz", "tar", "xz" -> "application/gzip"
+            "whl" -> "application/octet-stream"
+            "aar", "jar" -> "application/java-archive"
+            "json" -> "application/json"
+            "txt" -> "text/plain"
+            else -> "application/octet-stream"
+        }
+        val picker = android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            type = mime
+            putExtra(android.content.Intent.EXTRA_TITLE, fileName)
+            addFlags(android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching { startActivityForResult(picker, REQUEST_CREATE_DOWNLOAD) }
+            .onFailure { Toast.makeText(this, "Save location picker नहीं खुला: ${it.message}", Toast.LENGTH_LONG).show() }
+    }
+
+    @Deprecated("Deprecated in Android 13; retained for broad device compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_CREATE_DOWNLOAD) return
+        val uri = if (resultCode == RESULT_OK) data?.data else null
+        val url = pendingDownloadUrl
+        val name = pendingDownloadName
+        pendingDownloadUrl = ""
+        pendingDownloadName = ""
+        if (uri == null || url.isBlank() || name.isBlank()) return
+        downloadToUserUri(url, name, uri)
+    }
+
+    private fun downloadToUserUri(initialUrl: String, fileName: String, destination: Uri) {
+        if (activeDownloadThread?.isAlive == true) {
+            Toast.makeText(this, "एक download पहले से चल रहा है।", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val worker = Thread {
+            var createdBytes = 0L
+            var finalDigest = ""
+            var finalUrl = initialUrl
+            try {
+                var current = URL(initialUrl)
+                var redirects = 0
+                while (true) {
+                    if (!OfficialLibraryDownloadPolicy.isAllowedHttpsUrl(current.toString())) {
+                        throw SecurityException("Redirect target official HTTPS allowlist में नहीं है।")
+                    }
+                    val connection = (current.openConnection() as? HttpURLConnection)
+                        ?: error("Unsupported download connection.")
+                    activeConnection = connection
+                    connection.instanceFollowRedirects = false
+                    connection.connectTimeout = 15_000
+                    connection.readTimeout = 20_000
+                    connection.requestMethod = "GET"
+                    connection.setRequestProperty("Accept", "application/octet-stream,*/*;q=0.8")
+                    connection.setRequestProperty("User-Agent", "ShraddhaAI-Library-Center")
+                    val response = connection.responseCode
+                    if (response in setOf(301, 302, 303, 307, 308)) {
+                        val location = connection.getHeaderField("Location")
+                            ?: error("Redirect में Location header नहीं है।")
+                        if (++redirects > MAX_REDIRECTS) error("बहुत अधिक redirects मिले।")
+                        val next = URL(current, location)
+                        connection.disconnect()
+                        activeConnection = null
+                        current = next
+                        continue
+                    }
+                    if (response !in 200..299) error("Publisher server ने HTTP $response लौटाया।")
+                    val declaredLength = connection.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
+                    if (declaredLength > MAX_DOWNLOAD_BYTES) error("Download 100 MB सीमा से बड़ी है।")
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    contentResolver.openOutputStream(destination, "w").use { output ->
+                        requireNotNull(output) { "चुनी हुई destination file में लिख नहीं सके।" }
+                        connection.inputStream.use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                if (Thread.currentThread().isInterrupted) throw InterruptedException("Download cancelled.")
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                createdBytes += count
+                                if (createdBytes > MAX_DOWNLOAD_BYTES) error("Download 100 MB सीमा पार कर गया।")
+                                output.write(buffer, 0, count)
+                                digest.update(buffer, 0, count)
+                            }
+                        }
+                        output.flush()
+                    }
+                    if (declaredLength >= 0L && createdBytes != declaredLength) {
+                        error("Download size mismatch; partial file हटाई जाएगी।")
+                    }
+                    finalDigest = digest.digest().joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+                    finalUrl = current.toString()
+                    connection.disconnect()
+                    activeConnection = null
+                    break
+                }
+                runOnUiThread {
+                    Toast.makeText(
+                        this,
+                        "Download पूरा: $fileName\\n$createdBytes bytes\\nSHA-256: $finalDigest\\nSource: ${Uri.parse(finalUrl).host}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } catch (error: Exception) {
+                runCatching { contentResolver.delete(destination, null, null) }
+                runOnUiThread {
+                    Toast.makeText(this, "Download विफल: ${error.message ?: "अज्ञात त्रुटि"}; अधूरी file हटाने की कोशिश की गई।", Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                activeConnection?.disconnect()
+                activeConnection = null
+                activeDownloadThread = null
+            }
+        }
+        activeDownloadThread = worker
+        worker.start()
     }
 
     private fun formatBytes(bytes: Long): String {
@@ -160,6 +280,8 @@ class OfficialLibraryDownloadActivity : Activity() {
     }
 
     override fun onDestroy() {
+        activeDownloadThread?.interrupt()
+        activeConnection?.disconnect()
         if (::browser.isInitialized) {
             browser.stopLoading()
             browser.loadUrl("about:blank")
@@ -171,5 +293,8 @@ class OfficialLibraryDownloadActivity : Activity() {
     companion object {
         const val EXTRA_URL = "official_library_url"
         const val EXTRA_TITLE = "official_library_title"
+        private const val REQUEST_CREATE_DOWNLOAD = 73
+        private const val MAX_REDIRECTS = 5
+        private const val MAX_DOWNLOAD_BYTES = 100L * 1024L * 1024L
     }
 }
