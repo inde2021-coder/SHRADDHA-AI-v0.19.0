@@ -170,6 +170,13 @@ class WindowsOcrTargetResolutionTests(unittest.TestCase):
         self.assertIsNone(resolve_unique_ocr_line(self._data([["Open"], ["Cancel"]]), "Settings"))
         self.assertIsNone(resolve_unique_ocr_line(self._data([["Open"], ["Open"]]), "Open"))
 
+    def test_ocr_drag_requires_opt_in_distinct_bounded_labels(self):
+        action = {"kind": "ocr_drag", "source_label": "File A", "target_label": "Folder B"}
+        self.assertFalse(validate_action(action, allow_ocr=False))
+        self.assertTrue(validate_action(action, allow_ocr=True))
+        self.assertFalse(validate_action({**action, "target_label": "File A"}, allow_ocr=True))
+        self.assertFalse(validate_action({**action, "source_label": "x" * 101}, allow_ocr=True))
+
     def test_ocr_double_and_right_click_require_opt_in_and_exact_safe_labels(self):
         for kind in ("ocr_double_click", "ocr_right_click"):
             action = {"kind": kind, "label": "Open Settings"}
