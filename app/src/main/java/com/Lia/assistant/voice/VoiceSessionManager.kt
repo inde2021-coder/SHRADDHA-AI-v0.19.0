@@ -300,6 +300,11 @@ object VoiceSessionManager {
         val currentContext = appContext ?: return
         val currentEpoch = expectedEpoch ?: sessionEpoch.incrementAndGet()
         if (!_isActive.value || sessionEpoch.get() != currentEpoch) return
+        // Reconnects advance the socket epoch. Keep the visible notification's Stop action
+        // bound to the new epoch so it cannot become stale after a network retry.
+        if (expectedEpoch == null) {
+            VoiceForegroundService.refresh(currentContext, currentEpoch)
+        }
         if (!`in`.shraddha.ai.future.OnlineAiConsent.isAllowed(currentContext)) {
             _lastError.value = "Online AI consent is off. The cloud voice session was stopped."
             _state.value = NovaOrbState.ERROR
@@ -307,7 +312,8 @@ object VoiceSessionManager {
             stop()
             return
         }
-        cancelToolJobs()
+        // Do not cancel a durable voice action just because its live socket reconnects.
+        // The result remains journaled; an old tool response is withheld by the epoch guard.
 
         synchronized(clientLock) {
             client?.disconnect()
@@ -745,6 +751,7 @@ object VoiceSessionManager {
     @Synchronized
     private fun scheduleReconnect() {
         if (!_isActive.value || reconnectJob?.isActive == true) return
+        val reconnectSessionEpoch = sessionEpoch.get()
 
         val count = VoiceLatencyTracker.reconnectCount.value
         val backoffMs = (1_200L * (1L shl count.coerceAtMost(5))).coerceAtMost(30_000L)
@@ -762,7 +769,9 @@ object VoiceSessionManager {
         reconnectJob = scope.launch {
             delay(backoffMs)
             sessionMutex.withLock {
-                if (_isActive.value) connectSession(isResuming = true)
+                if (_isActive.value && sessionEpoch.get() == reconnectSessionEpoch) {
+                    connectSession(isResuming = true)
+                }
             }
         }
     }
@@ -770,9 +779,10 @@ object VoiceSessionManager {
     fun refreshInstructions(context: Context) {
         if (!_isActive.value) return
         appContext = context.applicationContext
+        val expectedSessionEpoch = sessionEpoch.get()
         scope.launch {
             sessionMutex.withLock {
-                if (_isActive.value) {
+                if (_isActive.value && sessionEpoch.get() == expectedSessionEpoch) {
                     connectSession(isResuming = true)
                 }
             }
