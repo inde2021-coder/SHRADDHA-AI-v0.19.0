@@ -292,3 +292,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Mobile Command Center का App Launcher अब ऐप्स की शुरुआती 100-item सूची तक सीमित नहीं है। सभी उपलब्ध launcher apps की sorted list दिखाई जाती है, नाम से live search/filter किया जा सकता है और चुने गए exact ResolveInfo package/activity को launch किया जाता है। Duplicate labels अलग rows के रूप में रहती हैं, इसलिए गलत package अनुमान से नहीं चुना जाता।
 - Source commit: d62f415b69b1f6de9e10ad5dccbbac77509ae588.
 - अभी tests/build/CI/device validation नहीं चलाए गए।
+
+- Pause persistence hardening: workflow runner अब pre-action और post-verification दोनों PAUSED checkpoint writes का return value जाँचता है। Save failure पर CANCELLED/paused success message नहीं देता; FAILED event देकर आगे कोई step execute नहीं करता। Commit: 9316dfd8f654604066a06049f124f2fad5cc88d2.
