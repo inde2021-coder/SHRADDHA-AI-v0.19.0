@@ -423,6 +423,21 @@ class WebPageReaderTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_page_url("http://example.com")
 
+    def test_rejects_nonstandard_ports_malformed_authorities_and_control_characters(self):
+        for url in (
+            "https://example.com:8443/private",
+            "https://example.com:80/",
+            "https://example.com:notaport/",
+            "https://example.com\\n.evil/",
+            "https://example.com/" + ("a" * 4100),
+        ):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                validate_page_url(url)
+
+        # The default HTTPS port and its explicit equivalent remain valid.
+        validate_page_url("https://example.com")
+        validate_page_url("https://example.com:443/path")
+
     def test_credentials_blocked(self):
         with self.assertRaises(ValueError):
             validate_page_url("https://user:pass@example.com")
