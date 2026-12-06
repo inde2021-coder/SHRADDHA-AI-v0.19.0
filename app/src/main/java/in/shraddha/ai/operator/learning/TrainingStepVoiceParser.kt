@@ -7,7 +7,8 @@ data class TrainingStepDraft(
     val targetLabel: String = "",
     val inputKey: String = "",
     val targetRole: String = "button",
-    val scrollDirection: String = "DOWN"
+    val scrollDirection: String = "DOWN",
+    val swipeDirection: String = "UP"
 )
 
 /**
@@ -50,6 +51,17 @@ object TrainingStepVoiceParser {
                 val label = cleanLabel(match.groupValues[1]) ?: return null
                 return TrainingStepDraft("CLICK", label, targetRole = "button")
             }
+        }
+
+        val swipeDirection = when (normalized) {
+            "swipe up", "ऊपर स्वाइप", "स्वाइप ऊपर" -> "UP"
+            "swipe down", "नीचे स्वाइप", "स्वाइप नीचे" -> "DOWN"
+            "swipe left", "बाएँ स्वाइप", "बाएं स्वाइप", "स्वाइप बाएँ", "स्वाइप बाएं" -> "LEFT"
+            "swipe right", "दाएँ स्वाइप", "दाएं स्वाइप", "स्वाइप दाएँ", "स्वाइप दाएं" -> "RIGHT"
+            else -> null
+        }
+        if (swipeDirection != null) {
+            return TrainingStepDraft("SWIPE", targetRole = "label", swipeDirection = swipeDirection)
         }
 
         // Variable keys represent values supplied at run time; actual spoken values are rejected.
