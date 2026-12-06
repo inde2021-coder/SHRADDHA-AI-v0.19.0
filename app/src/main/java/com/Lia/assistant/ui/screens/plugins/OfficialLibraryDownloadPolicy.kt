@@ -7,13 +7,13 @@ object OfficialLibraryDownloadPolicy {
     private val allowedHosts = setOf(
         "developers.google.com", "developer.android.com", "ai.google.dev", "dl.google.com",
         "storage.googleapis.com", "opencv.org", "alphacephei.com", "github.com",
-        "release-assets.githubusercontent.com", "objects.githubusercontent.com",
-        "onnxruntime.ai", "pypi.org", "files.pythonhosted.org", "playwright.dev"
+        "release-assets.githubusercontent.com", "objects.githubusercontent.com", "raw.githubusercontent.com",
+        "onnxruntime.ai", "pypi.org", "files.pythonhosted.org", "playwright.dev",\n        "nodejs.org", "cdn.playwright.dev", "playwright.download.prss.microsoft.com"
     )
 
     private val allowedExtensions = setOf(
         "zip", "7z", "gz", "tgz", "xz", "whl", "aar", "jar",
-        "msi", "exe", "dmg", "pkg", "tar"
+        "msi", "exe", "dmg", "pkg", "tar", "gguf", "onnx", "tflite", "task",\n        "model", "bin", "pb", "pt", "safetensors", "data", "json", "txt"
     )
 
     fun isAllowedHttpsUrl(raw: String): Boolean = runCatching {
