@@ -76,6 +76,21 @@ internal object OfflineUniversalCommandParser {
                 )
             }
         }
+        val hindiLongPress = Regex(
+            "^(?:कृपया\\s+)?(.+?)\\s+(?:पर|को)\\s+(?:देर\\s+तक\\s+दबाओ|देर\\s+तक\\s+दबाएँ|देर\\s+तक\\s+दबाएं|लंबे\\s+समय\\s+तक\\s+दबाओ|लंबे\\s+समय\\s+तक\\s+दबाएँ|लंबे\\s+समय\\s+तक\\s+दबाएं|लॉन्ग\\s+प्रेस\\s+करो|लॉन्ग\\s+प्रेस\\s+करें)\\s+(?:जब\\s+तक|और\\s+फिर)\\s+(.+)$",
+            RegexOption.IGNORE_CASE
+        ).matchEntire(normalizedCommand)
+        if (hindiLongPress != null) {
+            val target = hindiLongPress.groupValues[1].trim()
+            val expected = hindiLongPress.groupValues[2].trim()
+            if (target.isNotBlank() && target.length <= 120 && expected.isNotBlank() && expected.length <= 120) {
+                return Result(
+                    step = OperatorStep(OperatorActionType.LONG_CLICK, target = target,
+                        expectedVisibleText = expected, requiresConfirmation = true),
+                    message = "Hindi long-press कमांड पहचानी गई। Target की uniqueness और आपकी पुष्टि आवश्यक है।"
+                )
+            }
+        }
         val navigation = when (normalizedCommand) {
             "go home", "home", "go to home screen", "home screen par jao", "होम", "होम स्क्रीन", "होम स्क्रीन पर जाओ", "घर चलो", "गृहपृष्ठं गच्छ", "गृहं गच्छ" ->
                 OperatorStep(OperatorActionType.HOME)
