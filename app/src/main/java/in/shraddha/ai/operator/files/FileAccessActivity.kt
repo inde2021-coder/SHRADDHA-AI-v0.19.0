@@ -350,7 +350,7 @@ class FileAccessActivity : Activity() {
                 val parentUri = DocumentsContract.buildDocumentUriUsingTree(targetTree, targetDocumentId)
                 val entries = sources.map { uri ->
                     val name = queryDisplayName(uri)?.takeIf { it.isNotBlank() } ?: error("Source filename नहीं मिला")
-                    require(!name.contains("/") && name.indexOf(92) < 0) { "Invalid source filename" }
+                    require(name.none { it == '/' || it.code == 92 || it.isISOControl() }) { "Invalid source filename" }
                     Triple(uri, name, contentResolver.getType(uri)?.takeIf { it.isNotBlank() } ?: "application/octet-stream")
                 }
                 require(FileSelectionPolicy.hasUniqueSafeNames(entries.map { it.second })) {
