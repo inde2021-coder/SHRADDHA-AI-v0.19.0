@@ -32,32 +32,36 @@ object PortableMemoryArchive {
                 put(JSONObject().put("key", record.key).put("value", record.value))
             }
         }).toString().toByteArray(Charsets.UTF_8)
-        require(json.size <= MAX_ARCHIVE_BYTES - 128) { "Memory backup is too large." }
-        val salt = ByteArray(SALT_BYTES).apply { SecureRandom().nextBytes(this) }
-        val iv = ByteArray(IV_BYTES).apply { SecureRandom().nextBytes(this) }
+        var salt: ByteArray? = null
+        var iv: ByteArray? = null
         var key: ByteArray? = null
         var encrypted: ByteArray? = null
         try {
-            val derivedKey = derive(passphrase, salt)
+            require(json.size <= MAX_ARCHIVE_BYTES - 128) { "Memory backup is too large." }
+            val generatedSalt = ByteArray(SALT_BYTES).apply { SecureRandom().nextBytes(this) }
+            salt = generatedSalt
+            val generatedIv = ByteArray(IV_BYTES).apply { SecureRandom().nextBytes(this) }
+            iv = generatedIv
+            val derivedKey = derive(passphrase, generatedSalt)
             key = derivedKey
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(derivedKey, "AES"), GCMParameterSpec(128, iv))
+            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(derivedKey, "AES"), GCMParameterSpec(128, generatedIv))
             cipher.updateAAD(MAGIC)
             encrypted = cipher.doFinal(json)
-            val archiveSize = MAGIC.size + salt.size + iv.size + encrypted.size
+            val archiveSize = MAGIC.size + generatedSalt.size + generatedIv.size + encrypted.size
             require(archiveSize <= MAX_ARCHIVE_BYTES) { "Memory backup is too large." }
             ByteArray(archiveSize).also { archive ->
                 var offset = 0
                 MAGIC.copyInto(archive, offset); offset += MAGIC.size
-                salt.copyInto(archive, offset); offset += salt.size
-                iv.copyInto(archive, offset); offset += iv.size
+                generatedSalt.copyInto(archive, offset); offset += generatedSalt.size
+                generatedIv.copyInto(archive, offset); offset += generatedIv.size
                 encrypted.copyInto(archive, offset)
             }
         } finally {
             encrypted?.fill(0)
             key?.fill(0)
-            salt.fill(0)
-            iv.fill(0)
+            salt?.fill(0)
+            iv?.fill(0)
             json.fill(0)
         }
     }
