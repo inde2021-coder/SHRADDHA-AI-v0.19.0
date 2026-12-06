@@ -445,6 +445,8 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         fun openApp(name: String): Boolean = active?.openInstalledApp(name) ?: false
         fun isRequestedAppForeground(name: String): Boolean = active?.isRequestedAppForeground(name) ?: false
         fun goHome(): Boolean = active?.performGlobalAction(GLOBAL_ACTION_HOME) ?: false
+        /** Opens Android's system-owned power menu; the user chooses Power off or Restart. */
+        fun showPowerDialog(): Boolean = active?.performGlobalAction(GLOBAL_ACTION_POWER_DIALOG) ?: false
         fun captureVisibleScreen(): ScreenSnapshot? {
             val service = active ?: return null
             val root = service.rootInActiveWindow ?: return null
