@@ -198,6 +198,13 @@ object ActionExecutor {
                         if (amount !in -10..10 || amount == 0) return result.put("status", "error").put("message", "Scroll amount -10 से 10 के बीच non-zero होना चाहिए।")
                         action.put("amount", amount)
                     }
+                    "ocr_click" -> {
+                        val label = args.optString("label").trim()
+                        if (label.isBlank() || label.length > 100 || label.any { it.isISOControl() }) {
+                            return result.put("status", "error").put("message", "OCR target label 1-100 safe characters का होना चाहिए।")
+                        }
+                        action.put("label", label)
+                    }
                     "web_search" -> {
                         val query = args.optString("query").trim()
                         if (query.length !in 2..160) return result.put("status", "error").put("message", "PC web search query 2-160 characters की होनी चाहिए।")
