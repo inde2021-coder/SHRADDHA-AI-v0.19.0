@@ -14,7 +14,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from digital_life import (
+from pc_companion.digital_life import (
     DigitalLifeError,
     EncryptedMemoryArchive,
     HealthSupervisor,
