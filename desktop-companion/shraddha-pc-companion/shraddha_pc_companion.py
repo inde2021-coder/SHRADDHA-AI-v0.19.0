@@ -334,11 +334,11 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
         return False
     if kind in {"ocr_click", "ocr_double_click", "ocr_right_click"}:
         label = action.get("label")
-        return isinstance(label, str) and 1 <= len(label.strip()) <= 100 and label.strip() == label
+        return isinstance(label, str) and 1 <= len(label.strip()) <= 100 and label.strip() == label and not SENSITIVE_INPUT.search(label)
     if kind == "ocr_drag":
         source = action.get("source_label")
         target = action.get("target_label")
-        return all(isinstance(value, str) and 1 <= len(value.strip()) <= 100 and value.strip() == value for value in (source, target)) and source.casefold() != target.casefold()
+        return all(isinstance(value, str) and 1 <= len(value.strip()) <= 100 and value.strip() == value and not SENSITIVE_INPUT.search(value) for value in (source, target)) and source.casefold() != target.casefold()
     if kind == "offline_chat" and offline_model is None:
         return False
     if kind in {"offline_chat", "code_assistant"}:
