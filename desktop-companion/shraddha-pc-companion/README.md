@@ -98,7 +98,7 @@ Example:
 python shraddha_pc_companion.py --allow-ocr --file-root "$HOME\\Documents"
 ```
 
-Remote OCR and file-preview results are relayed only to the paired requester while its temporary PC-control grant remains active.
+Remote OCR output and file-operation results are relayed only to the paired requester while its temporary PC-control grant remains active.
 
 
 ## Local offline AI inference (GGUF)
