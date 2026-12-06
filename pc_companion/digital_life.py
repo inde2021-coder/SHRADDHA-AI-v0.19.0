@@ -166,13 +166,30 @@ class SignedReleaseVerifier:
             raise DigitalLifeError("Invalid release version.")
         if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest.lower()):
             raise DigitalLifeError("Invalid artifact SHA-256.")
+        if (not isinstance(public_key_b64, str) or len(public_key_b64) > 64 or
+                not isinstance(signature_b64, str) or len(signature_b64) > 128):
+            raise DigitalLifeError("Release public key or signature encoding is invalid.")
         try:
-            public_key = Ed25519PublicKey.from_public_bytes(base64.b64decode(public_key_b64, validate=True))
-            signature = base64.b64decode(signature_b64, validate=True)
-            canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-            public_key.verify(signature, canonical)
-        except (ValueError, InvalidSignature) as exc:
+            public_key_bytes = base64.b64decode(public_key_b64, validate=True)
+            signature_bytes = base64.b64decode(signature_b64, validate=True)
+            if len(public_key_bytes) != 32 or len(signature_bytes) != 64:
+                raise ValueError("Unexpected Ed25519 key or signature length.")
+            canonical = json.dumps(
+                payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+            ).encode("utf-8")
+            if len(canonical) > 64 * 1024:
+                raise ValueError("Release manifest exceeds the 64 KiB limit.")
+            public_key = Ed25519PublicKey.from_public_bytes(public_key_bytes)
+            public_key.verify(signature_bytes, canonical)
+        except (ValueError, TypeError, UnicodeError, InvalidSignature) as exc:
             raise DigitalLifeError("Release signature verification failed.") from exc
+        finally:
+            if "public_key_bytes" in locals():
+                public_key_bytes = b"\\0" * len(public_key_bytes)
+            if "signature_bytes" in locals():
+                signature_bytes = b"\\0" * len(signature_bytes)
+            if "canonical" in locals():
+                canonical = b"\\0" * len(canonical)
 
         artifact = Path(artifact_path)
         actual_digest = VerifiedReleaseActivator._sha256_file(artifact)
