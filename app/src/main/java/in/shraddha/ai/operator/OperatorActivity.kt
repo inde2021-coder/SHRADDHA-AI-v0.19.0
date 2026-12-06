@@ -1043,6 +1043,7 @@ Rules:
         val risk = if (step.action in setOf(OperatorActionType.CLICK_TEXT, OperatorActionType.TYPE_TEXT, OperatorActionType.SELECT_FILE)) Risk.SENSITIVE else Risk.READ_ONLY
         val engine = OperatorEngine(
             emit = { event -> runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 val detail = event.snapshot?.let { "\nApp: ${it.packageName} • UI: ${it.elements.size}" }.orEmpty()
                 log.text = "${event.state}: ${event.message}$detail\n\n" + log.text.take(5000)
             } },
@@ -1096,6 +1097,9 @@ Rules:
             activeLearnedRunner?.stop()
             activeLearnedRunner = null
         }
+        // OperatorEngine work is transient and has no durable resume record;
+        // cancel it on teardown. Main Brain scheduler tasks remain journal-led.
+        activeUniversalEngine?.cancel()
         activeUniversalEngine = null
         super.onDestroy()
     }
