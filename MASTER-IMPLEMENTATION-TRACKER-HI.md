@@ -39,6 +39,13 @@
 | Voice-first minimal Android UI | PR #391, branch `feat/voice-first-minimal-mobile-home` | MERGED into `main`; release/device validation remains pending |
 | Android app release/build | GitHub Actions workflows | CI exists; latest run status must be rechecked before claims |
 
+
+
+### PR #393 incremental work (2026-12-06)
+- Android Permission Dashboard: corrected the status-list separator so each permission appears on its own readable line (`MobileCommandCenterActivity.kt`); source commit `31c9948e11d48f1c61746df013c75694854fe2d5`.
+- Android app launcher: duplicate app names now display the package identifier only for collisions, in both searchable launcher and voice-command disambiguation. This lets users distinguish work/personal or vendor variants while the selected `ResolveInfo` still launches the exact package/activity; source commit `4dc90c1952aeeef11470975baa3e60599db53bdb`.
+- Tests/build/CI/device checks intentionally not run; test phase remains pending until coding is declared complete by the user.
+
 ## 3. Master feature scope requested by user
 
 ### A. Universal screen operator — Android
