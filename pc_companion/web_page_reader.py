@@ -42,11 +42,20 @@ def resolve_public_ipv4(host, port=443):
 
 
 def validate_page_url(url, resolve_host=True):
-    parsed = urlsplit(str(url or ""))
-    if (parsed.scheme not in _ALLOWED_SCHEMES or not parsed.hostname
-            or parsed.username or parsed.password):
-        raise ValueError("Page reading is limited to public HTTPS pages.")
-    host = parsed.hostname.casefold()
+    raw_url = str(url or "")
+    if not raw_url or len(raw_url) > 4096 or any(ord(char) < 32 or ord(char) == 127 for char in raw_url):
+        raise ValueError("Page URL is empty, too long, or contains control characters.")
+    try:
+        parsed = urlsplit(raw_url)
+        port = parsed.port
+        host_value = parsed.hostname
+    except ValueError as error:
+        raise ValueError("Page URL authority or port is malformed.") from error
+    if (parsed.scheme.lower() not in _ALLOWED_SCHEMES or not host_value
+            or parsed.username is not None or parsed.password is not None
+            or port not in (None, 443)):
+        raise ValueError("Page reading is limited to public HTTPS pages on the standard port.")
+    host = host_value.casefold()
     if host in {"localhost"} or host.endswith((".local", ".internal")):
         raise ValueError("Private/local website pages cannot be inspected.")
     sensitive_query_keys = {
