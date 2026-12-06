@@ -31,6 +31,15 @@ object ActionExecutor {
         return name
     }
 
+    internal fun safePairedPcRelativePath(raw: String, allowRoot: Boolean = false): String? {
+        val path = raw.trim()
+        if (path.isBlank()) return if (allowRoot) "." else null
+        if (path.length > 500 || path.any { it.isISOControl() } ||
+            path.startsWith('/') || path.startsWith('\\') ||
+            path.contains(':') || path.split('/', '\\').any { it == ".." }) return null
+        return path
+    }
+
     suspend fun execute(context: Context, toolName: String, args: JSONObject, withinMainBrainTask: Boolean = false): JSONObject {
         val result = JSONObject()
 
@@ -178,60 +187,48 @@ object ActionExecutor {
                         }
                     }
                     "file_list" -> {
-                        val path = args.optString("path", ".").trim()
-                        if (path.length > 500 || path.startsWith("/") || path.split("/", "\\").any { it == ".." }) {
-                            return result.put("status", "error").put("message", "PC folder path must be relative and stay inside the approved workspace.")
-                        }
-                        action.put("path", path.ifBlank { "." })
+                        val path = safePairedPcRelativePath(args.optString("path", "."), allowRoot = true)
+                            ?: return result.put("status", "error").put("message", "PC folder path must be relative and stay inside the approved workspace.")
+                        action.put("path", path)
                     }
                     "file_read" -> {
-                        val path = args.optString("path").trim()
-                        if (path.isBlank() || path.length > 500 || path.startsWith("/") || path.split("/", "\\").any { it == ".." }) {
-                            return result.put("status", "error").put("message", "PC file path must be a safe relative path inside the approved workspace.")
-                        }
+                        val path = safePairedPcRelativePath(args.optString("path"))
+                            ?: return result.put("status", "error").put("message", "PC file path must be a safe relative path inside the approved workspace.")
                         action.put("path", path)
                     }
                     "file_search" -> {
                         val query = args.optString("query").trim()
-                        val path = args.optString("path", ".").trim()
+                        val path = safePairedPcRelativePath(args.optString("path", "."), allowRoot = true)
                         val limit = args.optInt("limit", 20)
-                        if (query.isBlank() || query.length > 120 || path.length > 500 || path.startsWith("/") ||
-                            path.split("/", "\\").any { it == ".." } || limit !in 1..50) {
+                        if (query.isBlank() || query.length > 120 || path == null || limit !in 1..50) {
                             return result.put("status", "error").put("message", "PC file search query/path/limit is invalid.")
                         }
-                        action.put("query", query).put("path", path.ifBlank { "." }).put("limit", limit)
+                        action.put("query", query).put("path", path).put("limit", limit)
                     }
                     "file_write" -> {
-                        val path = args.optString("path").trim()
+                        val path = safePairedPcRelativePath(args.optString("path"))
                         val content = args.optString("content")
                         val overwrite = args.optBoolean("overwrite", false)
-                        if (path.isBlank() || path.length > 500 || path.startsWith("/") ||
-                            path.split("/", "\\").any { it == ".." } || content.length > 256_000) {
+                        if (path == null || content.length > 256_000) {
                             return result.put("status", "error").put("message", "PC file write path/content is invalid or too large.")
                         }
                         action.put("path", path).put("content", content).put("overwrite", overwrite)
                     }
                     "folder_create", "folder_open" -> {
-                        val path = args.optString("path").trim()
-                        if (path.isBlank() || path.length > 500 || path.startsWith("/") ||
-                            path.split("/", "\\").any { it == ".." }) {
-                            return result.put("status", "error").put("message", "PC folder path must be a safe relative path.")
-                        }
+                        val path = safePairedPcRelativePath(args.optString("path"))
+                            ?: return result.put("status", "error").put("message", "PC folder path must be a safe relative path.")
                         action.put("path", path)
                     }
                     "file_manage" -> {
                         val operation = args.optString("operation").trim().lowercase()
-                        val path = args.optString("path").trim()
-                        val destination = args.optString("destination").trim()
-                        if (operation !in setOf("rename", "move", "copy", "delete") ||
-                            path.isBlank() || path.length > 500 || path.startsWith("/") ||
-                            path.split("/", "\\").any { it == ".." } ||
-                            (operation != "delete" && (destination.isBlank() || destination.length > 500 ||
-                                destination.startsWith("/") || destination.split("/", "\\\\").any { it == ".." }))) {
+                        val path = safePairedPcRelativePath(args.optString("path"))
+                        val destination = if (operation == "delete") null else safePairedPcRelativePath(args.optString("destination"))
+                        if (operation !in setOf("rename", "move", "copy", "delete") || path == null ||
+                            (operation != "delete" && destination == null)) {
                             return result.put("status", "error").put("message", "PC file operation/path is invalid.")
                         }
                         action.put("operation", operation).put("path", path)
-                        if (operation != "delete") action.put("destination", destination)
+                        if (destination != null) action.put("destination", destination)
                     }
                     "system_control" -> {
                         val command = args.optString("command").trim().lowercase()
