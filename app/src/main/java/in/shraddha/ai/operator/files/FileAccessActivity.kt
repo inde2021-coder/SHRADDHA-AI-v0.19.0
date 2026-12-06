@@ -19,6 +19,8 @@ class FileAccessActivity : Activity() {
     private var selectedUri: android.net.Uri? = null
     private var selectedName = ""
     private var selectedMime = "*/*"
+    private var pendingVoiceAction = ""
+    private var pendingRenameName = ""
     private var destinationTree: android.net.Uri? = null
     private var latestMatches = emptyList<DeviceFileLocator.LocatedFile>()
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,7 +42,7 @@ class FileAccessActivity : Activity() {
         root.addView(button("Destination folder चुनें") { chooseDestination() })
         root.addView(button("Destination में नया Folder बनाएँ") { createFolder() })
         root.addView(button("फ़ाइल Copy करें") { copyOrMove(false) })
-        root.addView(button("फ़ाइल Move करें") { android.app.AlertDialog.Builder(this).setTitle("फ़ाइल Move करें?").setMessage("पहले destination में copy और size verification होगा। उसके बाद ही source delete करने की कोशिश होगी।").setNegativeButton("रद्द", null).setPositiveButton("Move") { _, _ -> copyOrMove(true) }.show() })
+        root.addView(button("फ़ाइल Move करें") { confirmMoveSelected() })
         root.addView(button("फ़ाइल का नाम बदलें") { renameSelected() })
         root.addView(button("फ़ाइल Delete करें") { deleteSelected() })
         root.addView(button("फ़ाइल Share / Upload करें") { shareSelected() })
@@ -62,7 +64,11 @@ class FileAccessActivity : Activity() {
                 } else {
                     filename.setText(request.fileName)
                     folder.setText(request.folderHint)
-                    status.text = "आवाज़ से खोज: ${request.fileName}" +
+                    pendingVoiceAction = request.action
+                    if (request.action == "RENAME") {
+                        pendingRenameName = request.newName
+                    }
+                    status.text = "आवाज़ से ${request.action}: ${request.fileName}" +
                         if (request.folderHint.isBlank()) "" else " • ${request.folderHint}"
                     search()
                 }
@@ -71,6 +77,10 @@ class FileAccessActivity : Activity() {
                 locator.rememberGrantedTree(uri, data.flags)
                 destinationTree = uri
                 status.text = "Folder permission मिली और destination चुना गया।"
+                when (pendingVoiceAction) {
+                    "COPY_DESTINATION" -> { pendingVoiceAction = ""; copyOrMove(false) }
+                    "MOVE_DESTINATION" -> { pendingVoiceAction = ""; confirmMoveSelected() }
+                }
             }
             43 -> data.data?.let { uri ->
                 val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
@@ -94,6 +104,37 @@ class FileAccessActivity : Activity() {
         }
         runCatching { startActivityForResult(speech, 44) }
             .onFailure { status.text = "Voice input उपलब्ध नहीं है। फ़ाइल का नाम manually लिखें।" }
+    }
+
+    private fun runVoiceAction(action: String) {
+        when (action) {
+            "SEARCH" -> status.text = "फ़ाइल मिली और चुनी गई: $selectedName"
+            "OPEN" -> openSelected()
+            "DELETE" -> deleteSelected()
+            "RENAME" -> {
+                val requested = pendingRenameName
+                pendingRenameName = ""
+                if (requested.isBlank()) renameSelected() else renameSelected(requested)
+            }
+            "SHARE" -> shareSelected()
+            "COPY" -> {
+                pendingVoiceAction = "COPY_DESTINATION"
+                status.text = "अब Copy के लिए destination folder चुनें।"
+                chooseDestination()
+            }
+            "MOVE" -> {
+                pendingVoiceAction = "MOVE_DESTINATION"
+                status.text = "अब Move के लिए destination folder चुनें।"
+                chooseDestination()
+            }
+        }
+    }
+
+    private fun confirmMoveSelected() {
+        android.app.AlertDialog.Builder(this).setTitle("फ़ाइल Move करें?")
+            .setMessage("पहले destination में copy और size verification होगा। उसके बाद ही source delete करने की कोशिश होगी।")
+            .setNegativeButton("रद्द", null)
+            .setPositiveButton("Move") { _, _ -> copyOrMove(true) }.show()
     }
 
     private fun chooseSourceFile() {
