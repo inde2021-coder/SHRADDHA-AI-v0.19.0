@@ -1,6 +1,6 @@
 package com.Lia.assistant.ui.screens.plugins
 
-import android.net.Uri
+import java.net.URI
 
 /** Allowlist for official library pages and their known release/CDN hosts. */
 object OfficialLibraryDownloadPolicy {
@@ -19,10 +19,10 @@ object OfficialLibraryDownloadPolicy {
     )
 
     fun isAllowedHttpsUrl(raw: String): Boolean = runCatching {
-        val uri = Uri.parse(raw)
+        val uri = URI(raw)
         uri.scheme.equals("https", true) &&
             uri.host?.lowercase() in allowedHosts &&
-            uri.userInfo == null &&
+            uri.rawUserInfo == null &&
             (uri.port == -1 || uri.port == 443)
     }.getOrDefault(false)
 
