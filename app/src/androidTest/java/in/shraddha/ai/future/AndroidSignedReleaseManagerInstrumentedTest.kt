@@ -72,12 +72,16 @@ class AndroidSignedReleaseManagerInstrumentedTest {
         val root = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
         val release = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
         val store = ReleaseKeyPinStore(context, "root-1", root.public.encoded)
-        val manager = AndroidSignedReleaseManager(context, store)
         val directory = File(context.cacheDir, "release-revoked-" + System.currentTimeMillis()).apply { mkdirs() }
         try {
             store.rotate(signedRotation(root.private, "release-2", release.public.encoded))
+            val manager = AndroidSignedReleaseManager(context, store)
             val artifactBytes = "release-before-revocation".toByteArray()
             val artifact = File(directory, "release.apk").apply { writeBytes(artifactBytes) }
+            val rootSignedManifest = signedManifest("7.9", artifactBytes, root.private, "root-1")
+            assertThrows(SecurityException::class.java) {
+                manager.verifyAndStage(rootSignedManifest, artifact)
+            }
             val manifest = signedManifest("8.0", artifactBytes, release.private, "release-2")
             store.revoke(signedRevocation(root.private, 1L, "release-2"))
             assertThrows(SecurityException::class.java) {
