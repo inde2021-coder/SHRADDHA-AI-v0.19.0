@@ -644,3 +644,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Android SAF File Manager में multi-file permanent Delete confirmation के बाद deletion phase को अब irreversible boundary माना जाता है: Activity teardown या Stop बीच में batch interrupt नहीं करेगा; प्रत्येक selected URI का outcome collect होगा। Activity destroy होने के बाद UI callback guarded है, इसलिए stale TextView update नहीं होगी। Source commits: 01ac2e2ac750be4482db9b98d193a6271033497c, cdf1ae3a55b14ba28287b662d7ad80ff157acab7.
 
 - Work Agent के Task Status dialog में अब हर saved task को चुनकर detail देख सकते हैं और किसी भी active PENDING/RUNNING background task को individually cancel कर सकते हैं; cancel action केवल valid `bg_` scheduler ID पर चलता है और completed/failed tasks के लिए cancel विकल्प नहीं दिखता। Source commit: f4fa7fe35b5342423bd94b6fb3c56368f888580d.
+
+- Task details dialog के status/error/ID text में escaped literal `\\n` की जगह वास्तविक readable line breaks ठीक किए। Source commit: fdca6862005de957797293ac01a67d4eabf80655.
