@@ -185,19 +185,6 @@ class ReleaseKeyPinStore(
     }
 
     companion object {
-        private const val PREFS = "release_key_pins"
-        private const val PIN_DATA = "encrypted_pins"
-        private const val PIN_IV = "encrypted_pins_iv"
-        private const val KEY_ALIAS = "shraddha_release_pin_store_aes_v1"
-        private const val GCM_IV_BYTES = 12
-        private const val GCM_TAG_BITS = 128
-        private const val MAX_KEY_BYTES = 4096
-        private const val MAX_KEYS = 8
-        private const val MAX_CIPHERTEXT_BYTES = 48 * 1024
-        private val AAD = "shraddha-release-pins-v1".toByteArray(Charsets.UTF_8)
-        private val KEY_ID = Regex("[A-Za-z0-9._-]{1,64}")
-    }
-    companion object {
         /** Returns null when the trusted release root has not been provisioned by the build pipeline. */
         fun fromBuildConfig(context: Context): ReleaseKeyPinStore? {
             val keyId = `in`.shraddha.ai.BuildConfig.RELEASE_ROOT_KEY_ID.trim()
@@ -213,5 +200,17 @@ class ReleaseKeyPinStore(
             }
             return ReleaseKeyPinStore(context, keyId, publicKey)
         }
+
+        private const val PREFS = "release_key_pins"
+        private const val PIN_DATA = "encrypted_pins"
+        private const val PIN_IV = "encrypted_pins_iv"
+        private const val KEY_ALIAS = "shraddha_release_pin_store_aes_v1"
+        private const val GCM_IV_BYTES = 12
+        private const val GCM_TAG_BITS = 128
+        private const val MAX_KEY_BYTES = 4096
+        private const val MAX_KEYS = 8
+        private const val MAX_CIPHERTEXT_BYTES = 48 * 1024
+        private val AAD = "shraddha-release-pins-v1".toByteArray(Charsets.UTF_8)
+        private val KEY_ID = Regex("[A-Za-z0-9._-]{1,64}")
     }
 }
