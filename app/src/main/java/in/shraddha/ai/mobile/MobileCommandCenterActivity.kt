@@ -2,12 +2,20 @@ package `in`.shraddha.ai.mobile
 
 import androidx.appcompat.app.AppCompatActivity
 import android.content.Context
+import android.Manifest
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.content.Intent
 import android.media.AudioManager
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.session.MediaSessionManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.CancellationSignal
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.view.KeyEvent
@@ -29,10 +37,15 @@ import com.Lia.assistant.data.NovaPreferences
  * Uses Android-supported intents, Accessibility and user-approved APIs; no root or hidden settings writes.
  */
 class MobileCommandCenterActivity : AppCompatActivity() {
+    companion object { private const val REQUEST_CURRENT_LOCATION = 82 }
     private lateinit var status: TextView
     private lateinit var command: EditText
     private lateinit var assistantName: String
     private var speechLanguage = "hi-IN"
+    private val locationHandler = Handler(Looper.getMainLooper())
+    private var legacyLocationListener: LocationListener? = null
+    private var locationTimeout: Runnable? = null
+    private var locationCancellation: CancellationSignal? = null
     private var torchEnabled = false
     private val cameraPermissionLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
@@ -329,6 +342,10 @@ class MobileCommandCenterActivity : AppCompatActivity() {
     }
 
     private fun openMapRequest(request: MapNavigationCommandParser.Request) {
+        if (request.mode == MapNavigationCommandParser.Mode.CURRENT_LOCATION) {
+            requestCurrentLocation()
+            return
+        }
         val encoded = android.net.Uri.encode(request.destination)
         val primary = when (request.mode) {
             MapNavigationCommandParser.Mode.SEARCH ->
@@ -361,6 +378,122 @@ class MobileCommandCenterActivity : AppCompatActivity() {
                 "Map search खुल रही है: " + request.destination
             }
         }.onFailure { status.text = "Maps नहीं खुला: " + (it.message ?: "अज्ञात त्रुटि") }
+    }
+
+    private fun requestCurrentLocation() {
+        val fineGranted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fineGranted && !coarseGranted) {
+            status.text = "आपने current location माँगी है। केवल इसी काम के लिए location permission माँगी जा रही है।"
+            requestPermissions(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                REQUEST_CURRENT_LOCATION
+            )
+            return
+        }
+        acquireCurrentLocation(fineGranted)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_CURRENT_LOCATION) return
+        val fineGranted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (fineGranted || coarseGranted) acquireCurrentLocation(fineGranted)
+        else status.text = "Location permission नहीं मिली। आपकी location पढ़ी या सेव नहीं की गई।"
+    }
+
+    @Suppress("MissingPermission")
+    private fun acquireCurrentLocation(fineGranted: Boolean) {
+        val manager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val preferred = if (fineGranted) {
+            listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+        } else {
+            listOf(LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+        }
+        val provider = preferred.firstOrNull { name ->
+            runCatching { manager.isProviderEnabled(name) }.getOrDefault(false)
+        }
+        if (provider == null) {
+            status.text = "फोन की Location service बंद है। Settings खोलें और फिर 'where am I' कमांड दें।"
+            openMobileSetting("location")
+            return
+        }
+        locationTimeout?.let(locationHandler::removeCallbacks)
+        legacyLocationListener?.let { runCatching { manager.removeUpdates(it) } }
+        locationCancellation?.cancel()
+        status.text = "आपकी अनुमति से वर्तमान location प्राप्त की जा रही है…"
+        if (Build.VERSION.SDK_INT >= 30) {
+            val signal = CancellationSignal()
+            locationCancellation = signal
+            val timeout = Runnable {
+                signal.cancel()
+                if (locationCancellation === signal) {
+                    locationCancellation = null
+                    status.text = "20 सेकंड में current location नहीं मिली। GPS/network चालू करके दोबारा प्रयास करें।"
+                }
+            }
+            locationTimeout = timeout
+            locationHandler.postDelayed(timeout, 20_000L)
+            runCatching {
+                manager.getCurrentLocation(provider, signal, mainExecutor) { location ->
+                    locationTimeout?.let(locationHandler::removeCallbacks)
+                    locationTimeout = null
+                    if (locationCancellation === signal) locationCancellation = null
+                    showCurrentLocation(location)
+                }
+            }.onFailure {
+                locationHandler.removeCallbacks(timeout)
+                locationTimeout = null
+                locationCancellation = null
+                status.text = "Current location नहीं मिली: " + (it.message ?: "provider error")
+            }
+        } else {
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    locationTimeout?.let(locationHandler::removeCallbacks)
+                    locationTimeout = null
+                    legacyLocationListener = null
+                    runCatching { manager.removeUpdates(this) }
+                    showCurrentLocation(location)
+                }
+                @Deprecated("Deprecated by Android")
+                override fun onStatusChanged(provider: String?, statusValue: Int, extras: Bundle?) = Unit
+                override fun onProviderEnabled(provider: String) = Unit
+                override fun onProviderDisabled(provider: String) = Unit
+            }
+            legacyLocationListener = listener
+            val timeout = Runnable {
+                runCatching { manager.removeUpdates(listener) }
+                if (legacyLocationListener === listener) legacyLocationListener = null
+                status.text = "20 सेकंड में current location नहीं मिली। दोबारा प्रयास करें।"
+            }
+            locationTimeout = timeout
+            locationHandler.postDelayed(timeout, 20_000L)
+            runCatching { manager.requestSingleUpdate(provider, listener, Looper.getMainLooper()) }
+                .onFailure {
+                    locationHandler.removeCallbacks(timeout)
+                    locationTimeout = null
+                    legacyLocationListener = null
+                    status.text = "Location request असफल: " + (it.message ?: "provider error")
+                }
+        }
+    }
+
+    private fun showCurrentLocation(location: Location?) {
+        if (location == null) {
+            status.text = "Android ने current location नहीं दी। GPS/network और permission जाँचें।"
+            return
+        }
+        val accuracy = if (location.hasAccuracy()) " • accuracy लगभग ${location.accuracy.toInt()} m" else ""
+        status.text = "Current location (केवल इस request के लिए):\n" +
+            "Latitude: ${"%.6f".format(Locale.ROOT, location.latitude)}\n" +
+            "Longitude: ${"%.6f".format(Locale.ROOT, location.longitude)}" + accuracy +
+            "\nयह location Shraddha के server या memory में सेव नहीं की गई।"
     }
 
     private fun askMobilePercent(kind: String) {
@@ -526,6 +659,15 @@ class MobileCommandCenterActivity : AppCompatActivity() {
         runCatching { audio.dispatchMediaKeyEvent(down); audio.dispatchMediaKeyEvent(up) }
             .onSuccess { status.text = "Media command भेजा गया। Active media session उपलब्ध होना चाहिए।" }
             .onFailure { status.text = "Media control उपलब्ध नहीं: ${it.message}" }
+    }
+
+    override fun onDestroy() {
+        locationTimeout?.let(locationHandler::removeCallbacks)
+        legacyLocationListener?.let { listener ->
+            runCatching { (getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(listener) }
+        }
+        locationCancellation?.cancel()
+        super.onDestroy()
     }
 
     private fun webSearch(query: String) {
