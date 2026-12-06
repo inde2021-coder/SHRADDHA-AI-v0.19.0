@@ -10,6 +10,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.InterruptedIOException
+import java.nio.file.Files
 import java.security.KeyPairGenerator
 import java.security.Signature
 import java.security.MessageDigest
@@ -118,6 +119,25 @@ class AndroidSignedReleaseManagerInstrumentedTest {
                 manager.rollback(approvalConfirmed = false)
             }
             assertEquals("1.0", manager.rollback(approvalConfirmed = true).active)
+        } finally {
+            directory.deleteRecursively()
+            File(context.filesDir, "verified-releases").deleteRecursively()
+        }
+    }
+
+    @Test fun rejectsSymbolicLinkReleaseArtifactBeforeVerification() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val pair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val manager = AndroidSignedReleaseManager(context, mapOf("test-root" to pair.public.encoded))
+        val directory = File(context.cacheDir, "release-symlink-" + System.nanoTime()).apply { mkdirs() }
+        try {
+            val realArtifact = File(directory, "real.apk").apply { writeBytes("release".toByteArray()) }
+            val linkedArtifact = File(directory, "linked.apk")
+            Files.createSymbolicLink(linkedArtifact.toPath(), realArtifact.toPath())
+            val manifest = signedManifest("5.5", realArtifact.readBytes(), pair.private)
+            assertThrows(SecurityException::class.java) {
+                manager.verifyAndStage(manifest.copy(artifactName = "linked.apk"), linkedArtifact)
+            }
         } finally {
             directory.deleteRecursively()
             File(context.filesDir, "verified-releases").deleteRecursively()
