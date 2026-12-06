@@ -49,7 +49,8 @@ class TrainingStepVoiceParserTest {
         )
         assertEquals(TrainingStepDraft("BACK", targetRole = "menu"), TrainingStepVoiceParser.parse("वापस"))
         assertEquals(TrainingStepDraft("SCROLL", targetRole = "label"), TrainingStepVoiceParser.parse("scroll down"))
-        assertEquals(TrainingStepDraft("SCROLL", targetRole = "label"), TrainingStepVoiceParser.parse("ऊपर स्क्रॉल"))
+        assertEquals(TrainingStepDraft("SCROLL", targetRole = "label", scrollDirection = "UP"), TrainingStepVoiceParser.parse("ऊपर स्क्रॉल"))
+        assertEquals(TrainingStepDraft("SCROLL", targetRole = "label", scrollDirection = "UP"), TrainingStepVoiceParser.parse("scroll up"))
     }
 
     @Test
