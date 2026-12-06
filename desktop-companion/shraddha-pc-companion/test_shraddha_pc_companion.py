@@ -375,6 +375,8 @@ class PcCompanionPolicyTests(unittest.TestCase):
                 create_safe_folder(root, "Projects")
             with self.assertRaises(ValueError):
                 create_safe_folder(root, "../outside")
+            with self.assertRaises(ValueError):
+                create_safe_folder(root, "bad\nfolder")
 
     def test_file_manage_rename_move_and_delete_are_confined_and_non_recursive(self):
         import tempfile
@@ -395,6 +397,7 @@ class PcCompanionPolicyTests(unittest.TestCase):
             self.assertTrue((Path(root) / "b" / "two.txt").is_file())
             with self.assertRaises(FileExistsError):
                 manage_safe_file(root, "copy", "b/two.txt", "a/copy.txt")
+            self.assertEqual((Path(root) / "a" / "copy.txt").read_text(encoding="utf-8"), "hello")
             with self.assertRaises(ValueError):
                 manage_safe_file(root, "copy", "b", "a/b-copy")
             deleted_copy = manage_safe_file(root, "delete", "a/copy.txt")
