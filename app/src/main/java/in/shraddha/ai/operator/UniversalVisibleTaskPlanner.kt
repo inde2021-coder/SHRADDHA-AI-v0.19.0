@@ -31,6 +31,29 @@ object UniversalVisibleTaskPlanner {
         val array = root.optJSONArray("steps") ?: return Result(error = "Plan में steps नहीं मिले।")
         if (array.length() !in 1..16) return Result(error = "एक plan में 1 से 16 steps ही स्वीकार हैं।")
 
+        val plannedAppLaunches = (0 until array.length()).mapNotNull { index ->
+            array.optJSONObject(index)?.takeIf { it.optString("action") == "OPEN_APP" }
+                ?.optString("target")?.trim()
+        }
+        if (plannedAppLaunches.size > 3) {
+            return Result(error = "एक workflow में अधिकतम तीन app transitions स्वीकार हैं।")
+        }
+        if (plannedAppLaunches.distinctBy { it.lowercase(Locale.ROOT) }.size != plannedAppLaunches.size) {
+            return Result(error = "एक ही app को बार-बार खोलने वाला multi-app plan रोका गया।")
+        }
+        if (plannedAppLaunches.size > 1) {
+            val command = userCommand.lowercase(Locale.ROOT)
+            val explicitTransition = listOf(
+                "then open", "then switch", "switch to", "open next", "after that open",
+                "फिर खोल", "इसके बाद खोल", "बदलकर खोल", "दूसरे ऐप में"
+            ).any(command::contains)
+            if (!explicitTransition || plannedAppLaunches.any { app ->
+                    app.isBlank() || !containsMention(userCommand, app)
+                }) {
+                return Result(error = "हर अतिरिक्त app के लिए उसका नाम और स्पष्ट transition command आवश्यक है।")
+            }
+        }
+
         val serviceRequirement = explicitServiceRequirement(userCommand)
         if (serviceRequirement != null) {
             val plannedAppLaunches = (0 until array.length()).mapNotNull { index ->
