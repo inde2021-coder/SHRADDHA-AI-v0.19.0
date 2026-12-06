@@ -33,7 +33,7 @@ from urllib.parse import quote
 
 SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure|पासवर्ड|ओटीपी|पिन|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|लॉग.?इन|साइन.?इन", re.I)
 SENSITIVE_INPUT = re.compile(r"(?i)password|passcode|one[ -]?time|\\botp\\b|\\bpin\\b|cvv|cvc|security code|verification code|secret key|recovery phrase|seed phrase|पासवर्ड|ओटीपी|पिन|कैप्चा|गुप्त कुंजी|सुरक्षा कोड|सत्यापन कोड")
-SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search", "browser_open", "browser_fill"}
+SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search", "browser_open", "browser_fill", "hardware_status"}
 
 
 def create_e2e_identity():
@@ -332,8 +332,8 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
             "network_settings", "airplane_mode_settings"
         }:
             return True
-        return command == "set_brightness" and isinstance(action.get("value"), int) and not isinstance(action.get("value"), bool) and 0 <= action["value"] <= 100
-    if kind == "screenshot":
+        return command in {"set_brightness", "set_volume"} and isinstance(action.get("value"), int) and not isinstance(action.get("value"), bool) and 0 <= action["value"] <= 100
+    if kind in {"screenshot", "hardware_status"}:
         return True
     if kind == "clipboard_transform":
         return action.get("operation") in {"trim", "uppercase", "lowercase", "collapse_whitespace", "remove_blank_lines"}
@@ -534,6 +534,7 @@ def remote_action_approval_summary(action: dict) -> str:
         "web_search": lambda: "Search query: " + redact_ocr_text(str(action.get("query", "")))[:140],
         "browser_open": lambda: "Open public HTTPS page in the default browser: " + str(action.get("url", ""))[:240],
         "browser_fill": lambda: "Fill the unique browser field " + str(action.get("label", ""))[:100] + " with: " + redact_ocr_text(str(action.get("value", "")))[:120],
+        "hardware_status": lambda: "Read basic PC hardware status (OS, CPU count, memory and disk capacity).",
     }
     try:
         detail = details[kind]() if kind in details else "Unsupported action kind."
@@ -1381,6 +1382,25 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             return "app_launch_requested:" + name
         except Exception as exc:
             return "app_launch_failed:" + type(exc).__name__
+    if kind == "hardware_status":
+        try:
+            import platform
+            import psutil
+            memory = psutil.virtual_memory()
+            disk = psutil.disk_usage(str(Path.home().anchor or Path.home()))
+            return json.dumps({
+                "status": "hardware_status",
+                "os": platform.system(),
+                "osVersion": platform.version()[:100],
+                "architecture": platform.machine()[:40],
+                "logicalCpuCount": os.cpu_count() or 0,
+                "memoryTotalBytes": int(memory.total),
+                "memoryAvailableBytes": int(memory.available),
+                "diskTotalBytes": int(disk.total),
+                "diskFreeBytes": int(disk.free)
+            }, ensure_ascii=False)
+        except Exception as exc:
+            return "hardware_status_unavailable:" + type(exc).__name__
     if kind == "media_control":
         keys = {"play_pause": "playpause", "next": "nexttrack", "previous": "prevtrack",
                 "volume_up": "volumeup", "volume_down": "volumedown", "mute": "volumemute"}
@@ -1399,6 +1419,18 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             key = {"volume_up": "volumeup", "volume_down": "volumedown", "mute": "volumemute"}[command]
             pyautogui.press(key)
             return "system_volume_control_sent:" + command
+        if command == "set_volume":
+            try:
+                from ctypes import POINTER, cast
+                from comtypes import CLSCTX_ALL
+                from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
+                device = AudioUtilities.GetSpeakers()
+                interface = device.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
+                endpoint = cast(interface, POINTER(IAudioEndpointVolume))
+                endpoint.SetMasterVolumeLevelScalar(action["value"] / 100.0, None)
+                return "system_volume_set:" + str(action["value"])
+            except Exception as exc:
+                return "system_volume_unavailable:" + type(exc).__name__
         if command in {"shutdown", "restart"}:
             verb = "shut down" if command == "shutdown" else "restart"
             if not await asyncio.to_thread(confirm, f"Confirm local Windows PC {verb}? Save all open work first."):
