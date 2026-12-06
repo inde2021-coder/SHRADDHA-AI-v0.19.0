@@ -76,7 +76,7 @@ class TaskPlannerOperatorBridgeTest {
         val waiting = bridge.start()
         assertEquals(WorkflowStatus.WAITING_FOR_APPROVAL, waiting.workflow.status)
         val afterLongPress = bridge.approveCurrentStep(true)
-        assertEquals(listOf(OperatorActionType.LONG_CLICK), executed)
+        assertEquals(listOf(OperatorActionType.LONG_CLICK, OperatorActionType.SWIPE_LEFT), executed)
         assertEquals(WorkflowStatus.COMPLETED, afterLongPress.workflow.status)
     }
 
