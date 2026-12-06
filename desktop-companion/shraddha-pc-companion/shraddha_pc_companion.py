@@ -594,6 +594,30 @@ def resolve_unique_ocr_line(data: dict, label: str) -> tuple[int, int, int, int]
         return None
 
 
+def resolve_unique_edit_target(candidates: list[dict], label: str) -> dict | None:
+    """Resolve one editable UIA field by exact or unique whole-word semantic label."""
+    wanted = " ".join(str(label).casefold().split())
+    if not wanted or not isinstance(candidates, list):
+        return None
+    exact, descriptive = [], []
+    for item in candidates:
+        if not isinstance(item, dict) or item.get("visible") is not True or item.get("enabled") is not True:
+            continue
+        if item.get("is_password") is True:
+            continue
+        names = [
+            item.get("name", ""), item.get("help_text", ""),
+            item.get("automation_id", ""), item.get("context", "")
+        ]
+        normalized = [" ".join(str(value or "").casefold().split()) for value in names if value]
+        if wanted in normalized:
+            exact.append(item)
+        elif any(re.search(r"(?<![\\w])" + re.escape(wanted) + r"(?![\\w])", value) for value in normalized):
+            descriptive.append(item)
+    matches = exact if exact else descriptive
+    return matches[0] if len(matches) == 1 else None
+
+
 def resolve_unique_text_target(candidates: list[dict], label: str) -> dict | None:
     """Resolve one exact, visible UIA label; ambiguity always fails closed."""
     wanted = " ".join(label.casefold().split())
@@ -1561,29 +1585,31 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             from pywinauto import Desktop
             root = Desktop(backend="uia").get_active()
             def matching_edits():
-                matches = []
-                wanted = " ".join(label.casefold().split())
+                candidates = []
                 for control in root.descendants()[:1500]:
                     try:
                         info = control.element_info
-                        if str(info.control_type or "") != "Edit" or not bool(info.visible and info.enabled):
+                        if str(info.control_type or "") != "Edit":
                             continue
-                        if bool(getattr(info, "is_password", False)):
-                            continue
-                        # UI Automation exposes different semantic names depending on
-                        # browser/website: accessible name, placeholder/help text, or
-                        # stable automation ID. Match only exact normalized labels.
-                        names = (
-                            getattr(info, "name", ""),
-                            getattr(info, "help_text", ""),
-                            getattr(info, "automation_id", ""),
-                        )
-                        normalized = {" ".join(str(item or "").casefold().split()) for item in names}
-                        if wanted in normalized:
-                            matches.append(control)
+                        parent_name = ""
+                        try:
+                            parent_name = str(control.parent().element_info.name or "")
+                        except Exception:
+                            pass
+                        candidates.append({
+                            "control": control,
+                            "name": getattr(info, "name", ""),
+                            "help_text": getattr(info, "help_text", ""),
+                            "automation_id": getattr(info, "automation_id", ""),
+                            "context": parent_name,
+                            "visible": bool(info.visible),
+                            "enabled": bool(info.enabled),
+                            "is_password": bool(getattr(info, "is_password", False)),
+                        })
                     except Exception:
                         continue
-                return matches
+                match = resolve_unique_edit_target(candidates, label)
+                return [match["control"]] if match is not None else []
             targets = matching_edits()
             if len(targets) != 1:
                 return "browser_fill_blocked_missing_or_ambiguous_field"
