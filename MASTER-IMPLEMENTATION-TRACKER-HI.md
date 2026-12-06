@@ -323,3 +323,11 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - FileMoveRecoveryPolicy और तीन regression-test cases जोड़े; tests अभी run नहीं किए गए।
 - Source commits: 784f6b8d64eeb734e86d3a694dca69b123f68492, c6a3eb5a26d58d0eb5279bab5dee15f1b7d9a413, 3f51a911db2392143da8d047c596b3fd8a00d082.
 - Tests/build/CI, device validation, merge और deployment नहीं किए गए।
+
+
+### Digital-life release trust hardening (2026-12-06)
+- PR #394 के Windows/Python digital-life core में ReleaseTrustStore जोड़ा: release verification अब pinned Ed25519 key ID से होती है; manifest का signing_key_id trusted key से match होना जरूरी है। Manifest खुद अपना public key देकर trust स्थापित नहीं कर सकता।
+- Key rotation केवल पहले से trusted old key के signature से नए key ID/public key को जोड़ सकती है; duplicate IDs, unknown signer और tampered rotation reject होते हैं।
+- चार regression-test cases जोड़े गए। Tests अभी run नहीं किए गए।
+- Commits: 1050106f06e8c12c54515f744cffcf7a6ca73c7b, de0fab3ac43efa5b4801262379fb1c55cfb66752.
+- सीमाएँ: initial root key को signed app/release channel में pin करना और platform keystore/secure persistence adapter integrate करना बाकी है; signed update activation/rollback अभी पूर्ण नहीं है।
