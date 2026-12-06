@@ -84,6 +84,16 @@ class OperatorActivity : Activity() {
         }
     }
 
+    private fun clearMainBrain(brain: `in`.shraddha.ai.future.MainBrain) {
+        synchronized(learnedRunnerLock) {
+            // A late result from an older workflow must not detach a newer active engine.
+            if (activeMainBrain === brain) {
+                activeMainBrain = null
+                activeUniversalEngine = null
+            }
+        }
+    }
+
     private fun stopActiveUniversalEngine() {
         synchronized(learnedRunnerLock) {
             // Keep the reference until the current action reaches its safe stop boundary.
@@ -607,11 +617,11 @@ class OperatorActivity : Activity() {
             is `in`.shraddha.ai.future.MainBrainExecutionResult.ApprovalUpdated ->
                 showMainBrainSession(brain, result.workflowId, result.session)
             is `in`.shraddha.ai.future.MainBrainExecutionResult.NoReadyWorkflow -> {
-                synchronized(learnedRunnerLock) { activeUniversalEngine = null; activeMainBrain = null }
+                clearMainBrain(brain)
                 log.text = "Main Brain: अभी कोई dependency-ready workflow नहीं है।\\n" + log.text.take(4500)
             }
             is `in`.shraddha.ai.future.MainBrainExecutionResult.Failed -> {
-                synchronized(learnedRunnerLock) { activeUniversalEngine = null }
+                clearMainBrain(brain)
                 log.text = "Main Brain FAILED: ${result.reason}\\n" + log.text.take(4500)
             }
         }
@@ -626,7 +636,7 @@ class OperatorActivity : Activity() {
         val step = session.workflow.steps.getOrNull(session.workflow.currentStep)
         log.text = "Main Brain • ${session.workflow.status}\\n${session.workflow.message}\\n" + log.text.take(4500)
         if (session.workflow.status.name in setOf("COMPLETED", "FAILED", "CANCELLED")) {
-            synchronized(learnedRunnerLock) { activeUniversalEngine = null }
+            clearMainBrain(brain)
         }
         if (session.workflow.status == WorkflowStatus.WAITING_FOR_APPROVAL && step != null) {
             android.app.AlertDialog.Builder(this).setTitle("इस Planner चरण की अनुमति")
