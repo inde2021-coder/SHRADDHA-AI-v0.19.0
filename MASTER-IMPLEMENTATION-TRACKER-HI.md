@@ -786,3 +786,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Release trust में embedded root और rotated/bootstrap release keys के लिए RSA public key modulus कम-से-कम 2048-bit अनिवार्य किया; Android trust store और signed-release GitHub Actions दोनों अब weak RSA key reject करते हैं। Workflow bit-length extraction regex भी सुधारा। Commits: `f1ffc05ea445445bb6e3cd27c52d95410e0f0c48`, `d1b22ffbb0bf972facf733f99ba8628eec0ed42a`, `8c149a9655b4ec83114d142337b93dec8063c12f`. Tests/build/CI नहीं चलाए।
 
 - Portable encrypted memory backup को SAF destination पर save करते समय write/flush/close failure होने पर अधूरी document file delete करने का best-effort cleanup जोड़ा; ताकि truncated archive को सफल backup न समझा जाए। Commit: `fcf4b994b0e3aa91cb6685877b32e8cf6427988b`. Tests/build नहीं चलाए।
+
+- ReleaseKeyPinStore के instrumented regression test source में 1024-bit RSA root और 1024-bit rotated release key reject होने का case जोड़ा। Commit: `a46a174cf65060df65a1e8331108963f0aa318e0`. Test/build नहीं चलाए।
