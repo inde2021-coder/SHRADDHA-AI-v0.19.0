@@ -356,3 +356,276 @@ class EncryptedMemoryArchive:
             raise
         return {"staging_path": str(destination), "files": max(0, count - 1),
                 "bytes": total, "verified": True, "activated": False}
+
+
+# Durable task journal -------------------------------------------------------
+
+import sqlite3
+import uuid
+
+_TASK_STATES = {
+    "queued", "running", "waiting_user", "paused",
+    "completed", "cancelled", "failed", "uncertain",
+}
+_TASK_TRANSITIONS = {
+    "queued": {"running", "cancelled"},
+    "running": {"waiting_user", "paused", "completed", "cancelled", "failed", "uncertain"},
+    "waiting_user": {"running", "paused", "cancelled", "failed"},
+    "paused": {"running", "cancelled"},
+    "uncertain": {"running", "paused", "cancelled", "failed"},
+    "completed": set(),
+    "cancelled": set(),
+    "failed": {"queued"},
+}
+_SECRET_TEXT = __import__("re").compile(
+    r"(?i)(password|passcode|otp|one.time.code|pin|cvv|cvc|api.?key|access.?token|refresh.?token|secret|"
+    r"पासवर्ड|ओटीपी|पिन|गुप्त कुंजी|सुरक्षा कोड)"
+)
+
+
+@dataclass(frozen=True)
+class TaskJournalRecord:
+    task_id: str
+    title: str
+    state: str
+    created_at: float
+    updated_at: float
+    current_step: int
+    detail: str
+
+
+@dataclass(frozen=True)
+class TaskActionRecord:
+    task_id: str
+    action_id: str
+    action_kind: str
+    external: bool
+    state: str
+    payload_sha256: str
+    started_at: float
+    finished_at: float | None
+
+
+class DurableTaskJournal:
+    """SQLite-backed task/checkpoint journal with crash-safe action uncertainty.
+
+    The journal stores task labels and hashes, never action payloads or credentials.
+    A started action is never replayed automatically after a process restart: its
+    outcome is marked uncertain until the operator re-observes the target system.
+    """
+
+    def __init__(self, database_path: str | Path):
+        self.path = Path(database_path).expanduser()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        if self.path.is_symlink():
+            raise DigitalLifeError("Task journal database cannot be a symlink.")
+        self._initialize()
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(str(self.path), timeout=10, isolation_level=None)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys=ON")
+        connection.execute("PRAGMA busy_timeout=10000")
+        return connection
+
+    def _initialize(self) -> None:
+        with self._connect() as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA synchronous=FULL")
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS tasks (
+                    task_id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    created_at REAL NOT NULL,
+                    updated_at REAL NOT NULL,
+                    current_step INTEGER NOT NULL DEFAULT 0,
+                    detail TEXT NOT NULL DEFAULT ''
+                );
+                CREATE TABLE IF NOT EXISTS checkpoints (
+                    task_id TEXT NOT NULL REFERENCES tasks(task_id) ON DELETE CASCADE,
+                    step_index INTEGER NOT NULL,
+                    checkpoint_key TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    evidence_sha256 TEXT NOT NULL DEFAULT '',
+                    created_at REAL NOT NULL,
+                    PRIMARY KEY(task_id, step_index, checkpoint_key)
+                );
+                CREATE TABLE IF NOT EXISTS actions (
+                    task_id TEXT NOT NULL REFERENCES tasks(task_id) ON DELETE CASCADE,
+                    action_id TEXT NOT NULL,
+                    action_kind TEXT NOT NULL,
+                    external INTEGER NOT NULL,
+                    state TEXT NOT NULL,
+                    payload_sha256 TEXT NOT NULL,
+                    started_at REAL NOT NULL,
+                    finished_at REAL,
+                    PRIMARY KEY(task_id, action_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_tasks_state_updated ON tasks(state, updated_at);
+                CREATE INDEX IF NOT EXISTS idx_actions_state ON actions(state);
+            """)
+        try:
+            os.chmod(self.path, 0o600)
+        except OSError:
+            pass
+
+    @staticmethod
+    def _safe_label(value: str, maximum: int, field: str) -> str:
+        if not isinstance(value, str):
+            raise DigitalLifeError(f"{field} must be text.")
+        cleaned = " ".join(value.split())
+        if not cleaned or len(cleaned) > maximum or _SECRET_TEXT.search(cleaned):
+            raise DigitalLifeError(f"{field} is empty, too long, or appears to contain secret data.")
+        if any(ord(char) < 32 for char in cleaned):
+            raise DigitalLifeError(f"{field} contains control characters.")
+        return cleaned
+
+    @staticmethod
+    def _digest(value: str) -> str:
+        if not isinstance(value, str) or len(value) != 64 or any(ch not in "0123456789abcdef" for ch in value.lower()):
+            raise DigitalLifeError("Expected a lowercase or uppercase SHA-256 digest.")
+        return value.lower()
+
+    def create_task(self, title: str) -> TaskJournalRecord:
+        safe_title = self._safe_label(title, 120, "Task title")
+        now = time.time()
+        task_id = uuid.uuid4().hex
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO tasks(task_id,title,state,created_at,updated_at) VALUES(?,?,?,?,?)",
+                (task_id, safe_title, "queued", now, now),
+            )
+        return self.get_task(task_id)
+
+    def get_task(self, task_id: str) -> TaskJournalRecord:
+        with self._connect() as db:
+            row = db.execute("SELECT * FROM tasks WHERE task_id=?", (task_id,)).fetchone()
+        if row is None:
+            raise DigitalLifeError("Task was not found.")
+        return TaskJournalRecord(
+            row["task_id"], row["title"], row["state"], row["created_at"],
+            row["updated_at"], row["current_step"], row["detail"],
+        )
+
+    def transition(self, task_id: str, new_state: str, *, expected_state: str | None = None,
+                   detail: str = "") -> TaskJournalRecord:
+        if new_state not in _TASK_STATES:
+            raise DigitalLifeError("Unknown task state.")
+        safe_detail = "" if not detail else self._safe_label(detail, 500, "Task detail")
+        now = time.time()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT state FROM tasks WHERE task_id=?", (task_id,)).fetchone()
+            if row is None:
+                raise DigitalLifeError("Task was not found.")
+            current = row["state"]
+            if expected_state is not None and current != expected_state:
+                raise DigitalLifeError("Task state changed; refresh before transitioning.")
+            if new_state != current and new_state not in _TASK_TRANSITIONS.get(current, set()):
+                raise DigitalLifeError(f"Invalid task transition: {current} -> {new_state}.")
+            db.execute(
+                "UPDATE tasks SET state=?,updated_at=?,detail=? WHERE task_id=?",
+                (new_state, now, safe_detail, task_id),
+            )
+        return self.get_task(task_id)
+
+    def add_checkpoint(self, task_id: str, step_index: int, checkpoint_key: str,
+                       state: str, evidence_sha256: str = "") -> None:
+        if type(step_index) is not int or not 0 <= step_index <= 10000:
+            raise DigitalLifeError("Checkpoint step index is invalid.")
+        key = self._safe_label(checkpoint_key, 100, "Checkpoint key")
+        if state not in {"pending", "verified", "failed", "uncertain"}:
+            raise DigitalLifeError("Unknown checkpoint state.")
+        digest = self._digest(evidence_sha256) if evidence_sha256 else ""
+        now = time.time()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM tasks WHERE task_id=?", (task_id,)).fetchone() is None:
+                raise DigitalLifeError("Task was not found.")
+            db.execute(
+                """INSERT INTO checkpoints(task_id,step_index,checkpoint_key,state,evidence_sha256,created_at)
+                   VALUES(?,?,?,?,?,?)
+                   ON CONFLICT(task_id,step_index,checkpoint_key) DO UPDATE SET
+                   state=excluded.state,evidence_sha256=excluded.evidence_sha256,created_at=excluded.created_at""",
+                (task_id, step_index, key, state, digest, now),
+            )
+            db.execute(
+                "UPDATE tasks SET current_step=?,updated_at=? WHERE task_id=?",
+                (step_index, now, task_id),
+            )
+
+    def begin_action(self, task_id: str, action_id: str, action_kind: str,
+                     payload_sha256: str, *, external: bool) -> TaskActionRecord:
+        if not isinstance(action_id, str) or not __import__("re").fullmatch(r"[A-Za-z0-9_-]{12,64}", action_id):
+            raise DigitalLifeError("Action ID is invalid.")
+        kind = self._safe_label(action_kind, 80, "Action kind")
+        digest = self._digest(payload_sha256)
+        if type(external) is not bool:
+            raise DigitalLifeError("External-action flag must be boolean.")
+        now = time.time()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            task = db.execute("SELECT state FROM tasks WHERE task_id=?", (task_id,)).fetchone()
+            if task is None or task["state"] != "running":
+                raise DigitalLifeError("Only a running task can begin an action.")
+            try:
+                db.execute(
+                    """INSERT INTO actions(task_id,action_id,action_kind,external,state,payload_sha256,started_at)
+                       VALUES(?,?,?,?,?,?,?)""",
+                    (task_id, action_id, kind, int(external), "started", digest, now),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise DigitalLifeError("Duplicate action ID blocked; action will not be replayed.") from exc
+        return TaskActionRecord(task_id, action_id, kind, external, "started", digest, now, None)
+
+    def finish_action(self, task_id: str, action_id: str, state: str) -> None:
+        if state not in {"completed", "failed", "uncertain"}:
+            raise DigitalLifeError("Action result state must be completed, failed, or uncertain.")
+        now = time.time()
+        with self._connect() as db:
+            cursor = db.execute(
+                "UPDATE actions SET state=?,finished_at=? WHERE task_id=? AND action_id=? AND state='started'",
+                (state, now, task_id, action_id),
+            )
+            if cursor.rowcount != 1:
+                raise DigitalLifeError("Action is missing or has already been finalized.")
+
+    def recover_after_restart(self) -> dict:
+        """Pause interrupted tasks and mark all in-flight actions uncertain; never replay."""
+        now = time.time()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute("SELECT task_id FROM tasks WHERE state='running'").fetchall()
+            task_ids = [row["task_id"] for row in rows]
+            db.execute(
+                "UPDATE actions SET state='uncertain',finished_at=? WHERE state='started'",
+                (now,),
+            )
+            db.execute(
+                "UPDATE checkpoints SET state='uncertain' WHERE state='pending' AND task_id IN "
+                "(SELECT task_id FROM tasks WHERE state='running')"
+            )
+            db.execute(
+                "UPDATE tasks SET state='paused',updated_at=?,detail=? WHERE state='running'",
+                (now, "Interrupted by process restart; re-observe before resuming."),
+            )
+        return {"paused_tasks": task_ids, "uncertain_actions": True, "replay_performed": False}
+
+    def list_checkpoints(self, task_id: str) -> list[dict]:
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT step_index,checkpoint_key,state,evidence_sha256,created_at FROM checkpoints "
+                "WHERE task_id=? ORDER BY step_index,checkpoint_key", (task_id,)
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def list_actions(self, task_id: str) -> list[TaskActionRecord]:
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT * FROM actions WHERE task_id=? ORDER BY started_at,action_id", (task_id,)
+            ).fetchall()
+        return [TaskActionRecord(
+            row["task_id"], row["action_id"], row["action_kind"], bool(row["external"]),
+            row["state"], row["payload_sha256"], row["started_at"], row["finished_at"],
+        ) for row in rows]
