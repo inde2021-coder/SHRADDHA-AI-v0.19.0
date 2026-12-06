@@ -22,6 +22,7 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
     @Volatile private var activePackage: String? = null
     @Volatile private var activeWorkflow: String? = null
     @Volatile private var activeIndex: Int = 0
+    @Volatile private var completing: Boolean = false
 
     fun stop() {
         stopped = true
@@ -41,11 +42,15 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
             return
         } ?: run {
             if (running.get()) {
-                // The runner may be between preflight and its first durable checkpoint.
-                // Do not report a false failure here: run() checks the stop flag before
-                // every side effect and persists PAUSED at the first safe boundary.
-                emit(OperatorEvent(OperatorTaskState.OBSERVING,
-                    "Stop अनुरोध मिल गया। पहला सुरक्षित checkpoint अभी बन रहा है; कोई UI action शुरू नहीं होगा और runner PAUSED checkpoint save करेगा।"))
+                // A missing checkpoint is expected both before the first checkpoint and
+                // during final cleanup after every step was verified. Distinguish those
+                // phases so Stop never reports a false failure at either safe boundary.
+                val message = if (completing) {
+                    "सभी चरण verify हो चुके हैं; workflow का completion record सुरक्षित किया जा रहा है।"
+                } else {
+                    "Stop अनुरोध मिल गया। पहला सुरक्षित checkpoint अभी बन रहा है; कोई UI action शुरू नहीं होगा और runner PAUSED checkpoint save करेगा।"
+                }
+                emit(OperatorEvent(OperatorTaskState.OBSERVING, message))
             } else {
                 emit(OperatorEvent(OperatorTaskState.FAILED,
                     "Stop अनुरोध मिल गया, लेकिन resumable checkpoint उपलब्ध नहीं है। कोई नया action शुरू नहीं होगा।"))
@@ -100,6 +105,7 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
         if (!running.compareAndSet(false, true)) {
             return fail("यह Workflow पहले से चल रहा है। Duplicate execution रोक दी गई है।")
         }
+        completing = false
         try {
         // A stop may arrive immediately after MainBrain publishes this runner to the UI.
         // Do not reset the stop flag here: doing so could lose that early user request.
@@ -363,6 +369,7 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
             audit.append("operator_step", "verified", "${profile.packageName}:${step.action}")
             emit(OperatorEvent(OperatorTaskState.VERIFYING, "चरण ${index + 1} पूरा; स्क्रीन दोबारा पढ़ी गई।", after))
         }
+        completing = true
         checkpoints.clear(profile.packageName, workflowName)
         activePackage = null
         activeWorkflow = null
@@ -372,6 +379,7 @@ class AdaptiveWorkflowRunner(private val context: android.content.Context, priva
         } finally {
             activePackage = null
             activeWorkflow = null
+            completing = false
             running.set(false)
         }
     }
