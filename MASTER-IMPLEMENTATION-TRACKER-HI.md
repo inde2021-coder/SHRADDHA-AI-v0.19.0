@@ -626,3 +626,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - MainBrain के दोनों learned-workflow entry paths में runner-attach callback अब `try/finally` के भीतर है; Activity teardown या callback exception होने पर भी `onRunnerFinished` cleanup चलेगा। Source commit: c70c61a3e566087238d2745e53f598f35b7012dc.
 
 - OperatorActivity अब पहले से attached learned runner रहते दूसरे runner को attach नहीं करता; दूसरे runner को pre-start stop मिलता है। इससे अलग-अलग MainBrain caller instances भी एक ही foreground app UI पर parallel learned workflows नहीं चला सकते। Source commit: 148e83b7ebb948b60d7cb258d851f3b5bffd0182.
+
+- Process recovery अब retry budget समाप्त हो चुके background council task को WorkManager में दोबारा enqueue नहीं करता। यदि exhausted task अभी PENDING हो तो fail-closed terminal state में रखता है; FAILED evidence review के लिए सुरक्षित रहती है। इससे process restart पर बेकार चौथा worker claim नहीं बनता। Source commits: e6c097c311eb0de5b510087b5b9237d8ecd4b70a, aee98560e4c6ce30e511f6db51d59f6ebdd852a8, b887071e1c99d8c7856f30cfe455c704f432cc09. Tests execute नहीं किए गए।
