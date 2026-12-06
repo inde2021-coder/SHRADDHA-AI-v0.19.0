@@ -20,6 +20,7 @@ class SecureFieldEntryActivity : Activity() {
     private lateinit var secretInput: EditText
     private lateinit var status: TextView
     private var expectedPackage: String = ""
+    private var pendingSecret: CharArray? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,6 +72,8 @@ class SecureFieldEntryActivity : Activity() {
         expectedPackage = snapshot.packageName
         val secret = secretInput.text?.toString()?.toCharArray() ?: charArrayOf()
         secretInput.text?.clear()
+        pendingSecret?.fill(0.toChar())
+        pendingSecret = secret
         if (secret.isEmpty() || secret.size > 512) {
             secret.fill('\\u0000')
             status.text = "Secret खाली है या निर्धारित सीमा से बड़ा है।"
@@ -85,6 +88,7 @@ class SecureFieldEntryActivity : Activity() {
             }
             .setPositiveButton("Approve & fill once") { _, _ ->
                 val ok = ShraddhaAccessibilityService.fillSensitiveFieldOnce(target, secret, expectedPackage)
+                pendingSecret = null
                 status.text = if (ok) {
                     "Field action भेजी गई। Secret read-back नहीं किया गया; वेबसाइट/app में स्वयं स्थिति जाँचें।"
                 } else {
@@ -111,6 +115,8 @@ class SecureFieldEntryActivity : Activity() {
     }
 
     override fun onDestroy() {
+        pendingSecret?.fill(0.toChar())
+        pendingSecret = null
         clearInputs()
         super.onDestroy()
     }
