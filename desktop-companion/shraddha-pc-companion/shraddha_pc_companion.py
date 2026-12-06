@@ -1891,7 +1891,7 @@ async def run_once(args) -> None:
             if task_journal_path.is_symlink() or not task_journal_path.is_file():
                 return False, "durable task journal file missing or unsafe"
             try:
-                with sqlite3.connect(str(task_journal_path), timeout=3) as db:
+                with closing(sqlite3.connect(str(task_journal_path), timeout=3)) as db:
                     result = db.execute("PRAGMA quick_check").fetchone()
                 return result == ("ok",), "task journal integrity OK" if result == ("ok",) else "task journal integrity check failed"
             except Exception as exc:
