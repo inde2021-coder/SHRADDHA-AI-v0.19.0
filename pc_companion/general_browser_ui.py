@@ -25,11 +25,11 @@ _SENSITIVE = re.compile(
 
 
 _BLOCKED_GENERIC_CLICK = re.compile(
-    r"(?i)\\b(password|passcode|otp|captcha|payment|pay now|checkout|delete|remove|"
+    r"(?i)\b(password|passcode|otp|captcha|payment|pay now|checkout|delete|remove|"
     r"publish|post|deploy|merge|transfer|send|submit|purchase|buy|approve|reject|"
     r"share|forward|follow|unfollow|comment|like|invite|revoke|archive|refund|"
     r"cancel|subscribe|unsubscribe|place order|sign in|log in|login|authenticate|"
-    r"confirm purchase|confirm payment)\\b|पासवर्ड|ओटीपी|कैप्चा|भुगतान|हटाएं|हटाओ|डिलीट|"
+    r"confirm purchase|confirm payment)\b|पासवर्ड|ओटीपी|कैप्चा|भुगतान|हटाएं|हटाओ|डिलीट|"
     r"प्रकाशित|डिप्लॉय|मर्ज|भेजो|भेजें|सबमिट|खरीद|भुगतान करें|शेयर|साझा|फॉलो|"
     r"अनफॉलो|कमेंट|टिप्पणी|लाइक|निमंत्रण|रद्द|रिफंड|ऑर्डर करें|लॉग.?इन|साइन.?इन"
 )
