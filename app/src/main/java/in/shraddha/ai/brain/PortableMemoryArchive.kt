@@ -38,9 +38,10 @@ object PortableMemoryArchive {
         var key: ByteArray? = null
         var encrypted: ByteArray? = null
         try {
-            key = derive(passphrase, salt)
+            val derivedKey = derive(passphrase, salt)
+            key = derivedKey
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
+            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(derivedKey, "AES"), GCMParameterSpec(128, iv))
             cipher.updateAAD(MAGIC)
             encrypted = cipher.doFinal(json)
             val archiveSize = MAGIC.size + salt.size + iv.size + encrypted.size
@@ -76,9 +77,10 @@ object PortableMemoryArchive {
         val encrypted = archive.copyOfRange(payloadStart, archive.size)
         var key: ByteArray? = null
         val clear = try {
-            key = derive(passphrase, salt)
+            val derivedKey = derive(passphrase, salt)
+            key = derivedKey
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(derivedKey, "AES"), GCMParameterSpec(128, iv))
             cipher.updateAAD(MAGIC)
             cipher.doFinal(encrypted)
         } catch (error: Exception) {
