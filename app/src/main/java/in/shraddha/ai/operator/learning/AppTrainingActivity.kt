@@ -68,7 +68,7 @@ class AppTrainingActivity : Activity() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, NovaPreferences.getString(
                 this@AppTrainingActivity, NovaPreferences.Keys.LANGUAGE, "hi-IN"
             ))
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "उदाहरण: click on Search, long press on More options, type customer_name into the Name field, swipe left, scroll up, या वापस")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "उदाहरण: click Search until Results, long press More options until Context menu, type customer_name into Name until Welcome, swipe left until Messages, या scroll up until Settings")
         }
         runCatching { startActivityForResult(speech, REQUEST_TRAINING_STEP_VOICE) }
             .onFailure { report("Voice input उपलब्ध नहीं है। आप fields manually भर सकते हैं।") }
@@ -95,7 +95,8 @@ class AppTrainingActivity : Activity() {
         if (roleIndex >= 0) role.setSelection(roleIndex)
         scrollDirection.setSelection(if (draft.scrollDirection == "UP") 1 else 0)
         swipeDirection.setSelection(listOf("UP", "DOWN", "LEFT", "RIGHT").indexOf(draft.swipeDirection).coerceAtLeast(0))
-        report("Voice से ${draft.action} step का draft भरा गया। अब expected post-step text स्वयं भरें और वर्तमान screen पर target verify करके Add Step दबाएँ। कोई action execute या workflow save नहीं हुआ।")
+        expected.setText(draft.expectedText)
+        report(if (draft.expectedText.isNotBlank()) "Voice से ${draft.action} और उसका expected post-step text draft में भर दिया गया। वर्तमान screen पर target और अगले screen का text verify करके Add Step दबाएँ। कोई action execute या workflow save नहीं हुआ." else "Voice से ${draft.action} step का draft भरा गया। Expected post-step text भी बोलें, जैसे click Search until Results; या field में स्वयं भरें। कोई action execute या workflow save नहीं हुआ.")
     }
 
     private fun captureApp() {
