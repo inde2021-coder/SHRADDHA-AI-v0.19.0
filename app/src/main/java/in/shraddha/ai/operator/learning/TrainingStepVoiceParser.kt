@@ -27,8 +27,8 @@ object TrainingStepVoiceParser {
 
         // Long press is separate because it can expose context menus and always requires approval.
         val longPressPatterns = listOf(
-            Regex("^(?:long\\\\s+press|long\\\\s+click|press\\\\s+and\\\\s+hold)\\\\s+(?:on\\\\s+)?(.+)$", RegexOption.IGNORE_CASE),
-            Regex("^(?:देर\\\\s+तक\\\\s+दबाओ|लंबा\\\\s+दबाओ|लंबे\\\\s+समय\\\\s+तक\\\\s+दबाओ)\\\\s+(.+)$", RegexOption.IGNORE_CASE)
+            Regex("^(?:long\\s+press|long\\s+click|press\\s+and\\s+hold)\\s+(?:on\\s+)?(.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(?:देर\\s+तक\\s+दबाओ|लंबा\\s+दबाओ|लंबे\\s+समय\\s+तक\\s+दबाओ)\\s+(.+)$", RegexOption.IGNORE_CASE)
         )
         for (pattern in longPressPatterns) {
             pattern.matchEntire(text)?.let { match ->
