@@ -35,9 +35,10 @@ object PortableMemoryArchive {
         require(json.size <= MAX_ARCHIVE_BYTES - 128) { "Memory backup is too large." }
         val salt = ByteArray(SALT_BYTES).apply { SecureRandom().nextBytes(this) }
         val iv = ByteArray(IV_BYTES).apply { SecureRandom().nextBytes(this) }
-        val key = derive(passphrase, salt)
+        var key: ByteArray? = null
         var encrypted: ByteArray? = null
         try {
+            key = derive(passphrase, salt)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
             cipher.updateAAD(MAGIC)
@@ -53,7 +54,7 @@ object PortableMemoryArchive {
             }
         } finally {
             encrypted?.fill(0)
-            key.fill(0)
+            key?.fill(0)
             salt.fill(0)
             iv.fill(0)
             json.fill(0)
@@ -73,8 +74,9 @@ object PortableMemoryArchive {
         val salt = archive.copyOfRange(saltStart, ivStart)
         val iv = archive.copyOfRange(ivStart, payloadStart)
         val encrypted = archive.copyOfRange(payloadStart, archive.size)
-        val key = derive(passphrase, salt)
+        var key: ByteArray? = null
         val clear = try {
+            key = derive(passphrase, salt)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
             cipher.updateAAD(MAGIC)
@@ -82,7 +84,7 @@ object PortableMemoryArchive {
         } catch (error: Exception) {
             throw IllegalArgumentException("Memory archive authentication failed; passphrase or archive is incorrect.", error)
         } finally {
-            key.fill(0)
+            key?.fill(0)
             salt.fill(0)
             iv.fill(0)
             encrypted.fill(0)
