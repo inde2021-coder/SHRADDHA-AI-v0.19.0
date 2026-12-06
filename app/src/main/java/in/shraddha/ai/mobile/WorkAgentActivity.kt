@@ -642,16 +642,37 @@ class WorkAgentActivity : AppCompatActivity() {
                 .show()
             return
         }
-        val details = items.joinToString("\n\n") { item ->
+        val labels = items.map { item ->
             val state = item.state.name.replace('_', ' ')
-            val failure = item.error?.takeIf { it.isNotBlank() }?.let { "\nकारण: ${it.take(160)}" }.orEmpty()
-            "• ${item.task.title.take(100)}\nस्थिति: $state • Attempts: ${item.executionAttempts}\nID: ${item.task.id}$failure"
-        }
+            "${state} • ${item.task.title.take(70)} • Attempts ${item.executionAttempts}"
+        }.toTypedArray()
         android.app.AlertDialog.Builder(this)
             .setTitle("Recent Tasks • ${items.size}")
-            .setMessage(details)
-            .setPositiveButton("Refresh") { _, _ -> showBackgroundTaskStatus() }
-            .setNegativeButton("बंद करें", null)
+            .setItems(labels) { _, index ->
+                val item = items[index]
+                val failure = item.error?.takeIf { it.isNotBlank() }
+                    ?.let { "\\nकारण: ${it.take(220)}" }.orEmpty()
+                val details = "काम: ${item.task.title.take(160)}\\nस्थिति: ${item.state}\\nAttempts: ${item.executionAttempts}\\nID: ${item.task.id}$failure"
+                val builder = android.app.AlertDialog.Builder(this)
+                    .setTitle("Task Details")
+                    .setMessage(details)
+                    .setPositiveButton("बंद करें", null)
+                val workId = `in`.shraddha.ai.future.BackgroundTaskQueue
+                    .workIdFromSchedulerTaskId(item.task.id)
+                if (workId != null && item.state in setOf(
+                        `in`.shraddha.ai.future.SharedTaskScheduler.State.PENDING,
+                        `in`.shraddha.ai.future.SharedTaskScheduler.State.RUNNING
+                    )) {
+                    builder.setNegativeButton("यह Task रोकें") { _, _ ->
+                        `in`.shraddha.ai.future.BackgroundTaskQueue.cancel(this, workId)
+                        status.text = "Task cancellation requested • ${item.task.id}"
+                        addMessage("assistant", "चुने हुए background task को रोकने का अनुरोध भेजा गया: ${item.task.title.take(100)}")
+                    }
+                }
+                builder.show()
+            }
+            .setNegativeButton("Refresh") { _, _ -> showBackgroundTaskStatus() }
+            .setPositiveButton("बंद करें", null)
             .show()
     }
 
