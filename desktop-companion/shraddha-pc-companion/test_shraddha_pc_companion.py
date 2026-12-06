@@ -12,6 +12,31 @@ class WindowsHardwareAndAudioPolicyTests(unittest.TestCase):
         self.assertFalse(validate_action({"kind": "system_control", "command": "set_volume", "value": True}))
 
 
+class WindowsSemanticBrowserFieldResolutionTests(unittest.TestCase):
+    def test_unique_descriptive_field_label_resolves(self):
+        target = {"name": "Enter your work email", "help_text": "", "automation_id": "work_email",
+                  "context": "Contact details", "visible": True, "enabled": True, "is_password": False}
+        self.assertIs(resolve_unique_edit_target([target], "email"), target)
+
+    def test_ambiguous_descriptive_labels_are_rejected(self):
+        first = {"name": "Work email", "visible": True, "enabled": True}
+        second = {"name": "Confirm email", "visible": True, "enabled": True}
+        self.assertIsNone(resolve_unique_edit_target([first, second], "email"))
+
+    def test_exact_label_has_priority_over_descriptive_match(self):
+        exact = {"name": "Email", "visible": True, "enabled": True}
+        descriptive = {"name": "Enter your email address", "visible": True, "enabled": True}
+        self.assertIs(resolve_unique_edit_target([descriptive, exact], "email"), exact)
+
+    def test_hidden_disabled_and_password_controls_are_never_resolved(self):
+        blocked = [
+            {"name": "Email", "visible": False, "enabled": True},
+            {"name": "Email", "visible": True, "enabled": False},
+            {"name": "Email", "visible": True, "enabled": True, "is_password": True},
+        ]
+        self.assertIsNone(resolve_unique_edit_target(blocked, "email"))
+
+
 class WindowsBrowserOpenPolicyTests(unittest.TestCase):
     def test_browser_open_requires_public_https_and_local_confirmation_summary(self):
         from unittest.mock import patch
