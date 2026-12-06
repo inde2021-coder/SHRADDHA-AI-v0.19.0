@@ -549,3 +549,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Background-task foreground notification में exact task-bound `Cancel task` action जोड़ा। Non-exported receiver केवल validated `bg_<32-hex>` scheduler ID स्वीकार करता है और उसी UUID का WorkManager job तथा scheduler record cancel करता है; notification में user prompt या task payload expose नहीं होता। Source commits: 9ea34f805ca1577e4b9ade7242ecc3bbacb7200c, 2631e752ecf83435b4cebda03e89d15b2fc85df5, 90eaf0bf82e95c75c7723ac490c49a9fa629f54c.
 
 - Notification cancellation receiver अब `goAsync()` + dedicated worker thread से scheduler/WorkManager cancellation करता है, ताकि encrypted persistence के synchronous काम BroadcastReceiver के main thread पर न चलें और UI/receiver ANR का जोखिम कम हो। Source commit: 324d2eadb3a54512ae0f20a7e71b5538bb083bdf.
+
+- Foreground promotion के दौरान WorkManager cancellation अब failure नहीं मानी जाती: scheduler task को `CANCELLED` दर्ज कर partial evidence सुरक्षित रखने की कोशिश होती है और `CancellationException` फिर throw होती है, जिससे WorkManager cancellation semantics बनी रहती हैं। Source commit: aa2b1b9e15d1e6a3df45c899f357e239a6c685ba.
