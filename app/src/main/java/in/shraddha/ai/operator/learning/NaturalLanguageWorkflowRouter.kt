@@ -100,7 +100,7 @@ object NaturalLanguageWorkflowRouter {
                 val labelPatterns = listOf(
                     Regex("(?i)\\b(?:fill|enter|type|put|set)\\s+(?:the\\s+)?$label(?:\\s+field)?\\s+(?:with|as|to)\\s+(.+?)$stop"),
                     Regex("(?i)\\b(?:enter|type|put)\\s+(.+?)\\s+(?:in|into)\\s+(?:the\\s+)?$label(?:\\s+field)?\\b"),
-                    Regex("(?i)\\b$label(?:\\s+field)?\\s+(?:में|मे|पर)\\s*(.+?)\\s*(?:भरो|भरें|लिखो|लिखें|डालो|डालें)$")
+                    Regex("(?i)(?:^|[^\\p{L}\\p{M}\\p{N}])$label(?:\\s+field)?\\s+(?:में|मे|पर)\\s*(.+?)\\s*(?:भरो|भरें|लिखो|लिखें|डालो|डालें)$")
                 )
                 value = labelPatterns.firstNotNullOfOrNull { pattern ->
                     pattern.find(command)?.groupValues?.getOrNull(1)?.trim()
