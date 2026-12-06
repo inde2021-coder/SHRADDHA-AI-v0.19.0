@@ -423,6 +423,14 @@ class EncryptedMemoryArchiveTests(unittest.TestCase):
             )
             self.assertTrue(restored["verified"])
 
+    def test_selected_file_reader_rejects_oversized_file_before_loading(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            oversized = Path(tmp) / "oversized-memory.bin"
+            with oversized.open("wb") as stream:
+                stream.truncate(32 * 1024 * 1024 + 1)
+            with self.assertRaisesRegex(DigitalLifeError, "32 MiB limit"):
+                EncryptedMemoryArchive._read_selected_file(oversized)
+
     def test_archive_path_traversal_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "memory"
