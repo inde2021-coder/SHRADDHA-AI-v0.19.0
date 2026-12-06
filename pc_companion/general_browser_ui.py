@@ -24,9 +24,24 @@ _SENSITIVE = re.compile(
 )
 
 
+_BLOCKED_GENERIC_CLICK = re.compile(
+    r"(?i)\\b(password|passcode|otp|captcha|payment|pay now|checkout|delete|remove|"
+    r"publish|post|deploy|merge|transfer|send|submit|purchase|buy|approve|reject|"
+    r"share|forward|follow|unfollow|comment|like|invite|revoke|archive|refund|"
+    r"cancel|subscribe|unsubscribe|place order|sign in|log in|login|authenticate|"
+    r"confirm purchase|confirm payment)\\b|पासवर्ड|ओटीपी|कैप्चा|भुगतान|हटाएं|हटाओ|डिलीट|"
+    r"प्रकाशित|डिप्लॉय|मर्ज|भेजो|भेजें|सबमिट|खरीद|भुगतान करें|शेयर|साझा|फॉलो|"
+    r"अनफॉलो|कमेंट|टिप्पणी|लाइक|निमंत्रण|रद्द|रिफंड|ऑर्डर करें|लॉग.?इन|साइन.?इन"
+)
+
+
 def is_safe_click_label(label):
-    """Generic browser clicks are navigation-only; mutations/auth actions are blocked."""
-    return isinstance(label, str) and 0 < len(label.strip()) <= 120 and not _SENSITIVE.search(label)
+    """Allow routine navigation/settings only; high-impact actions use a dedicated flow."""
+    return (
+        isinstance(label, str)
+        and 0 < len(label.strip()) <= 120
+        and not _BLOCKED_GENERIC_CLICK.search(label)
+    )
 
 
 class GeneralBrowserWindow:
@@ -205,6 +220,12 @@ class GeneralBrowserWindow:
 
             before_url = self.page.url
             before_pressed = None
+            # Keep only a local digest of visible text; page content itself is
+            # never added to the command, journal or diagnostic output.
+            import hashlib
+            before_visible_digest = hashlib.sha256(
+                self.page.locator("body").inner_text(timeout=10000).encode("utf-8", errors="replace")
+            ).hexdigest()
             if role == "button":
                 before_pressed = matches.first.get_attribute("aria-pressed")
             link_target = matches.first.get_attribute("href") if role == "link" else None
@@ -230,6 +251,12 @@ class GeneralBrowserWindow:
                 condition = browser_click_postcondition(
                     role, before_url, after_url, before_pressed, after_pressed
                 )
+                if condition is None and after_url == before_url:
+                    after_visible_digest = hashlib.sha256(
+                        self.page.locator("body").inner_text(timeout=10000).encode("utf-8", errors="replace")
+                    ).hexdigest()
+                    if after_visible_digest != before_visible_digest:
+                        condition = "visible page text changed after exact confirmed control activation"
                 if condition is None:
                     return ()
                 parsed = urlsplit(after_url)
