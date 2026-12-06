@@ -391,4 +391,56 @@ class TaskPlannerOperatorBridgeTest {
                     dependsOn = setOf("step-a"))
             ))
         }
+    @Test fun multiAppWorkflowFailsClosedWithoutRuntimePackageAdapters() {
+        var executions = 0
+        val bridge = TaskPlannerOperatorBridge(executeVerified = { _, _ -> executions++; true })
+        bridge.createPlan("multi-app-no-adapters", "Two app transition", listOf(
+            PlannedOperatorAction("open-a", "Open Calendar", OperatorStep(OperatorActionType.OPEN_APP, target = "Calendar")),
+            PlannedOperatorAction("open-b", "Open Maps", OperatorStep(OperatorActionType.OPEN_APP, target = "Maps"))
+        ))
+        val failed = bridge.start()
+        assertEquals(0, executions)
+        assertEquals(WorkflowStatus.FAILED, failed.workflow.status)
+        assertTrue(failed.workflow.message.contains("fresh screen", ignoreCase = true))
+    }
+
+    @Test fun multiAppWorkflowRechecksFreshForegroundPackageAfterEveryLaunch() {
+        var foreground = "com.android.launcher"
+        var snapshotNumber = 0L
+        val executed = mutableListOf<String>()
+        val bridge = TaskPlannerOperatorBridge(
+            executeVerified = { step, _ -> executed += step.target.ifBlank { step.action.name }; true },
+            captureFreshSnapshot = {
+                snapshotNumber += 1
+                ScreenSnapshot(
+                    id = "fresh-$snapshotNumber",
+                    packageName = foreground,
+                    activityName = "ObservedActivity",
+                    capturedAt = snapshotNumber,
+                    elements = emptyList()
+                )
+            },
+            resolveAppPackage = { label ->
+                when (label) {
+                    "Calendar" -> "com.google.android.calendar"
+                    "Maps" -> "com.google.android.apps.maps"
+                    else -> null
+                }
+            },
+            awaitForegroundPackage = { requested ->
+                foreground = requested
+                true
+            }
+        )
+        bridge.createPlan("multi-app-runtime-guard", "Calendar then Maps", listOf(
+            PlannedOperatorAction("calendar", "Open Calendar", OperatorStep(OperatorActionType.OPEN_APP, target = "Calendar")),
+            PlannedOperatorAction("maps", "Open Maps", OperatorStep(OperatorActionType.OPEN_APP, target = "Maps")),
+            PlannedOperatorAction("back", "Go back in Maps", OperatorStep(OperatorActionType.BACK))
+        ))
+        val completed = bridge.start()
+        assertEquals(listOf("Calendar", "Maps", "BACK"), executed)
+        assertEquals("com.google.android.apps.maps", foreground)
+        assertEquals(WorkflowStatus.COMPLETED, completed.workflow.status)
+    }
+
 }
