@@ -416,7 +416,7 @@ fun DeviceCenterScreen(navController: NavController) {
                     value = commandText,
                     onValueChange = { commandText = it.take(8500) },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = "जैसे: Open Notepad; select dropdown Country to India; check checkbox Email updates; swipe up; read screen"
+                    placeholder = "जैसे: Open Notepad; double click at 50,40; drag text File A to Folder B; select dropdown Country to India; swipe up; read screen"
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     NovaButton(
