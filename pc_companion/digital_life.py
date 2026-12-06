@@ -570,7 +570,9 @@ class EncryptedMemoryArchive:
                 if safe.is_absolute() or ".." in safe.parts or not safe.parts:
                     raise DigitalLifeError("Unsafe archive path.")
                 if relative in seen:
-                    continue
+                    raise DigitalLifeError(
+                        f"Selected memory paths contain a duplicate archive name: {relative}"
+                    )
                 size = resolved.stat().st_size
                 if size > _MAX_FILE_BYTES:
                     raise DigitalLifeError(f"Memory file exceeds size limit: {relative}")
