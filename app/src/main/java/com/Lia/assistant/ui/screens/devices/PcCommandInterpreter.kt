@@ -152,14 +152,14 @@ object PcCommandInterpreter {
             kmlReopen != null -> JSONObject().put("kind", "akkps_workflow").put("operation", "reopen_plot_after_boundary_upload").put("record_id", kmlReopen.groupValues[1])
             Regex("^(?:list files|show files|फ़ाइलें दिखाओ|फाइलें दिखाओ)(?: in)?\\s+(Documents|Downloads|Desktop)$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val folder = Regex("^(?:list files|show files|फ़ाइलें दिखाओ|फाइलें दिखाओ)(?: in)?\\s+(Documents|Downloads|Desktop)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1]
-                JSONObject().put("kind", "workspace_list").put("path", folder)
+                JSONObject().put("kind", "file_list").put("path", folder)
             }
             Regex("^(?:read document|read file|दस्तावेज़ पढ़ो|दस्तावेज पढ़ो|फ़ाइल पढ़ो|फाइल पढ़ो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val path = Regex("^(?:read document|read file|दस्तावेज़ पढ़ो|दस्तावेज पढ़ो|फ़ाइल पढ़ो|फाइल पढ़ो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1].trim()
                 require(path.length <= 260 && path.matches(Regex("(?:Documents|Downloads|Desktop)/[A-Za-z0-9 _.-]+(?:/[A-Za-z0-9 _.-]+)*")) && path.split("/").none { it == "." || it == ".." }) {
                     "Documents, Downloads या Desktop के अंदर relative text document path दें।"
                 }
-                JSONObject().put("kind", "workspace_read").put("path", path)
+                JSONObject().put("kind", "file_read").put("path", path)
             }
             Regex("^(?:create document|new document|दस्तावेज़ बनाओ|दस्तावेज बनाओ)\\s+(.+?)\\s+content\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val match = Regex("^(?:create document|new document|दस्तावेज़ बनाओ|दस्तावेज बनाओ)\\s+(.+?)\\s+content\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!
@@ -168,7 +168,7 @@ object PcCommandInterpreter {
                 require(path.length <= 260 && path.matches(Regex("(?:Documents|Downloads|Desktop)/[A-Za-z0-9 _.-]+(?:/[A-Za-z0-9 _.-]+)*")) && path.split("/").none { it == "." || it == ".." }) {
                     "नई file के लिए Documents, Downloads या Desktop का relative path दें।"
                 }
-                JSONObject().put("kind", "workspace_create").put("path", path).put("content", content)
+                JSONObject().put("kind", "file_write").put("path", path).put("content", content).put("overwrite", false)
             }
             Regex("^(?:open|visit|go to|खोलो|खोल|जाओ)\\s+(?:github\\s+)?(repository|repo|issues|pull requests|pulls|branches|actions)(?:\\s+(?:on|in|for)\\s+github)?$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val target = Regex("^(?:open|visit|go to|खोलो|खोल|जाओ)\\s+(?:github\\s+)?(repository|repo|issues|pull requests|pulls|branches|actions)(?:\\s+(?:on|in|for)\\s+github)?$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[1].lowercase()
@@ -256,22 +256,22 @@ object PcCommandInterpreter {
                     destination.split("/").none { it == "." || it == ".." }) {
                     "Copy/move के लिए Documents, Downloads या Desktop के अंदर exact relative file paths दें।"
                 }
-                JSONObject().put("kind", if (operation == "move") "move_file" else "copy_file")
-                    .put("source", source).put("destination", destination)
+                JSONObject().put("kind", "file_manage").put("operation", operation)
+                    .put("path", source).put("destination", destination)
             }
             Regex("^(open file|file open|फ़ाइल खोलो|फाइल खोलो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val path = Regex("^(open file|file open|फ़ाइल खोलो|फाइल खोलो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[2].trim()
                 require(path.length <= 260 && path.matches(Regex("[A-Za-z0-9 _.-]+(?:/[A-Za-z0-9 _.-]+)*")) && path.split("/").none { it == "." || it == ".." }) {
                     "Documents, Downloads या Desktop के अंदर relative file path दें।"
                 }
-                JSONObject().put("kind", "open_file").put("path", path)
+                JSONObject().put("kind", "file_open").put("path", path)
             }
             Regex("^(open folder|open directory|फ़ोल्डर खोलो|फोल्डर खोलो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val path = Regex("^(open folder|open directory|फ़ोल्डर खोलो|फोल्डर खोलो)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[2].trim()
                 require(path.length <= 260 && path.matches(Regex("[A-Za-z0-9 _.-]+(?:/[A-Za-z0-9 _.-]+)*")) && path.split("/").none { it == "." || it == ".." }) {
                     "Documents, Downloads या Desktop के अंदर relative folder path दें।"
                 }
-                JSONObject().put("kind", "open_folder").put("path", path)
+                JSONObject().put("kind", "folder_open").put("path", path)
             }
             Regex("^(open|launch|खोलो|खोल)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val app = Regex("^(open|launch|खोलो|खोल)\\s+(.+)$", RegexOption.IGNORE_CASE).find(command)!!.groupValues[2].trim()
