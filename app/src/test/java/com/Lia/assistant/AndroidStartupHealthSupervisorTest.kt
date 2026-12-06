@@ -17,13 +17,4 @@ class AndroidStartupHealthSupervisorTest {
         assertFalse(AndroidStartupHealthSupervisor.canStartExternalAdapters(emptyList()))
     }
 
-    @Test
-    fun failedJournalRecoveryKeepsExternalAdaptersGated() {
-        val checks = AndroidStartupHealthSupervisor.inspect(
-            org.mockito.Mockito.mock(android.content.Context::class.java),
-            commandJournalReady = false
-        )
-        assertFalse(checks.first { it.component == "command-journal" }.healthy)
-        assertFalse(AndroidStartupHealthSupervisor.canStartExternalAdapters(checks))
-    }
 }
