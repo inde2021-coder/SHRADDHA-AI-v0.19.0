@@ -244,12 +244,12 @@ class FileAccessActivity : Activity() {
                     status.text = "Folder का नाम मान्य नहीं है।"
                 } else {
                     val result = runCatching {
-                        val activeTree = currentFolderTree ?: tree
-                        val parentUri = if (activeTree == tree && currentDocumentId.isNotBlank()) {
-                            DocumentsContract.buildDocumentUriUsingTree(activeTree, currentDocumentId)
+                        val useCurrentFolder = currentFolderTree == tree && currentDocumentId.isNotBlank()
+                        val parentUri = if (useCurrentFolder) {
+                            DocumentsContract.buildDocumentUriUsingTree(tree, currentDocumentId)
                         } else tree
-                        val duplicate = if (activeTree == tree && currentDocumentId.isNotBlank()) {
-                            listCurrentEntries().any { it.name.equals(name, true) }
+                        val duplicate = if (useCurrentFolder) {
+                            folderContainsName(tree, currentDocumentId, name)
                         } else {
                             val root = androidx.documentfile.provider.DocumentFile.fromTreeUri(this, tree)
                                 ?: error("Destination folder उपलब्ध नहीं")
