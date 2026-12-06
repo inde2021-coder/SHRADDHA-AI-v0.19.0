@@ -259,7 +259,10 @@ class FileAccessActivity : Activity() {
                         val created = DocumentsContract.createDocument(
                             contentResolver, parentUri, DocumentsContract.Document.MIME_TYPE_DIR, name
                         ) ?: error("Folder create नहीं हो सका")
-                        require(queryDisplayName(created) == name) { "Folder creation का परिणाम verify नहीं हुआ" }
+                        if (queryDisplayName(created) != name) {
+                            runCatching { DocumentsContract.deleteDocument(contentResolver, created) }
+                            error("Folder creation का परिणाम verify नहीं हुआ; partial folder हटाने की कोशिश की गई")
+                        }
                     }
                     status.text = result.fold(
                         { "Folder बन गया: $name" },
