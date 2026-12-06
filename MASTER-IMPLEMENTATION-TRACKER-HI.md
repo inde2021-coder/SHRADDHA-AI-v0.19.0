@@ -442,3 +442,12 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Offline root private key routine CI में इस्तेमाल नहीं होती; CI signing key अलग और पहले से trusted app में provisioned होना जरूरी है।
 - अभी वास्तविक secrets, Android keystore, root public key, pinned release signing key और HTTPS hosting endpoint repository owner को सुरक्षित रूप से configure करने होंगे। इसलिए production release अभी activate नहीं है।
 - इस coding चरण में कोई workflow, test, build या CI run नहीं किया गया; कोई merge/deploy नहीं हुआ।
+
+## 2026-12-06 — Emergency release-key revocation
+
+- Release trust store में offline embedded root से signed revocation envelope जोड़ा। Canonical payload में monotonic sequence और sorted key IDs शामिल हैं।
+- Stale/replayed sequence, duplicate/unknown IDs, forged signature और embedded root revocation reject होते हैं।
+- Revoked signing keys `trustedKeys()` से बाहर हैं और आगे rotation authorize नहीं कर सकते; ऐतिहासिक pins रखे जाते हैं ताकि key ID reuse न हो।
+- Revocation state Android Keystore AES-GCM encryption के साथ अलग AAD में सुरक्षित है।
+- Instrumented test source जोड़ा: valid revocation, replay, forged signature, root protection और reload persistence। कोई test run नहीं किया।
+- Offline root key compromise का समाधान अभी भी separately trusted app update है; root key और hosting endpoint को वास्तविक रूप से provision करना शेष external setup है।
