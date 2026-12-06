@@ -1,7 +1,6 @@
 package com.Lia.assistant
 
 import android.content.Context
-import java.io.File
 
 data class StartupHealthResult(
     val component: String,
