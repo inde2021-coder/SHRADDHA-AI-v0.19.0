@@ -29,6 +29,7 @@ class OperatorActivity : Activity() {
     private lateinit var typedTarget: EditText
     private lateinit var commandInput: EditText
     @Volatile private var activeUniversalEngine: OperatorEngine? = null
+    @Volatile private var activeMainBrain: `in`.shraddha.ai.future.MainBrain? = null
     @Volatile private var activeLearnedRunner: AdaptiveWorkflowRunner? = null
     private val learnedRunnerLock = Any()
     @Volatile private var activityDestroyed = false
@@ -64,9 +65,22 @@ class OperatorActivity : Activity() {
             }
         }
 
+    private fun attachMainBrain(brain: `in`.shraddha.ai.future.MainBrain) {
+        synchronized(learnedRunnerLock) {
+            if (activityDestroyed || activeUniversalEngine == null) {
+                brain.requestCancellation()
+            } else {
+                activeMainBrain = brain
+            }
+        }
+    }
+
     private fun clearUniversalEngine(engine: OperatorEngine) {
         synchronized(learnedRunnerLock) {
-            if (activeUniversalEngine === engine) activeUniversalEngine = null
+            if (activeUniversalEngine === engine) {
+                activeUniversalEngine = null
+                activeMainBrain = null
+            }
         }
     }
 
@@ -74,6 +88,7 @@ class OperatorActivity : Activity() {
         synchronized(learnedRunnerLock) {
             // Keep the reference until the current action reaches its safe stop boundary.
             // This prevents a second engine from touching the same foreground app meanwhile.
+            activeMainBrain?.requestCancellation()
             activeUniversalEngine?.cancel()
         }
     }
@@ -296,6 +311,7 @@ class OperatorActivity : Activity() {
                     audit = { event, outcome, detail -> LocalAuditTrail(this@OperatorActivity).append(event, outcome, detail) },
                     context = this@OperatorActivity
                 )
+                attachMainBrain(brain)
                 brain to brain.reviewInterruptedWorkflows()
             }
             runOnUiThread {
@@ -504,6 +520,7 @@ class OperatorActivity : Activity() {
                     },
                     context = this@OperatorActivity
                 )
+                attachMainBrain(brain)
                 val workflowId = "council-" + java.util.UUID.randomUUID().toString().take(8)
                 val queued = brain.enqueueOperatorWorkflow(
                     `in`.shraddha.ai.future.MainBrain.WorkflowRequest(
@@ -588,7 +605,7 @@ class OperatorActivity : Activity() {
             is `in`.shraddha.ai.future.MainBrainExecutionResult.ApprovalUpdated ->
                 showMainBrainSession(brain, result.workflowId, result.session)
             is `in`.shraddha.ai.future.MainBrainExecutionResult.NoReadyWorkflow -> {
-                synchronized(learnedRunnerLock) { activeUniversalEngine = null }
+                synchronized(learnedRunnerLock) { activeUniversalEngine = null; activeMainBrain = null }
                 log.text = "Main Brain: अभी कोई dependency-ready workflow नहीं है।\\n" + log.text.take(4500)
             }
             is `in`.shraddha.ai.future.MainBrainExecutionResult.Failed -> {
@@ -984,6 +1001,7 @@ Rules:
                     context = this@OperatorActivity,
                     isExecutionCancelled = { activeEngine.isCancelled() }
                 )
+                attachMainBrain(brain)
                 val result = brain.executeUniversalVisibleCommand(command, plannerJson)
                 runOnUiThread { if (!isFinishing && !isDestroyed) showMainBrainResult(brain, result) }
             } catch (error: Exception) {
@@ -1163,8 +1181,10 @@ Rules:
             activeLearnedRunner = null
             // OperatorEngine work is transient and has no durable resume record;
             // cancel it while holding the same lock used by late worker attachment.
+            activeMainBrain?.requestCancellation()
             activeUniversalEngine?.cancel()
             activeUniversalEngine = null
+            activeMainBrain = null
         }
         super.onDestroy()
     }
