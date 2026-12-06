@@ -356,24 +356,29 @@ class OperatorActivity : Activity() {
                                     clearActiveEngine(engine)
                                     log.text = "Secure journal unreadable है। कोई action execute या resume नहीं किया गया।\n" + log.text.take(4500)
                                 } else Thread {
-                                    val queued = brain.resumeInterruptedWorkflow(
-                                        selected.workflowId,
-                                        manuallyVerified = !machineVerified
-                                    )
-                                    val alreadyCompleted = queued?.state == `in`.shraddha.ai.future.SharedTaskScheduler.State.SUCCEEDED
-                                    val result = if (queued != null && !alreadyCompleted) brain.startNextWorkflow() else null
-                                    postOperatorUi {
-                                        when {
-                                            alreadyCompleted -> {
-                                                clearActiveEngine(engine)
-                                                log.text = "Journal ने workflow के सभी चरण पूरे सत्यापित किए। कोई action दोबारा नहीं चलाया गया।\\n" + log.text.take(4500)
-                                            }
-                                            result != null -> showMainBrainResult(brain, result)
-                                            else -> {
-                                                clearActiveEngine(engine)
-                                                log.text = "Recovery resume नहीं हुआ। कोई नया action execute नहीं किया गया।\\n" + log.text.take(4500)
+                                    try {
+                                        val queued = brain.resumeInterruptedWorkflow(
+                                            selected.workflowId,
+                                            manuallyVerified = !machineVerified
+                                        )
+                                        val alreadyCompleted = queued?.state == `in`.shraddha.ai.future.SharedTaskScheduler.State.SUCCEEDED
+                                        val result = if (queued != null && !alreadyCompleted) brain.startNextWorkflow() else null
+                                        postOperatorUi {
+                                            when {
+                                                alreadyCompleted -> {
+                                                    clearActiveEngine(engine)
+                                                    log.text = "Journal ने workflow के सभी चरण पूरे सत्यापित किए। कोई action दोबारा नहीं चलाया गया।\\n" + log.text.take(4500)
+                                                }
+                                                result != null -> showMainBrainResult(brain, result)
+                                                else -> {
+                                                    clearActiveEngine(engine)
+                                                    log.text = "Recovery resume नहीं हुआ। कोई नया action execute नहीं किया गया।\\n" + log.text.take(4500)
+                                                }
                                             }
                                         }
+                                    } catch (error: Exception) {
+                                        clearActiveEngine(engine)
+                                        postOperatorUi { log.text = "Recovery सुरक्षित रूप से resume नहीं हुआ: ${error.localizedMessage ?: "Journal error"}\\n" + log.text.take(4500) }
                                     }
                                 }.start()
                             }.show()
