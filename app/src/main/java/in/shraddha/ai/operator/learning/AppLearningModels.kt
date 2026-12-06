@@ -31,10 +31,11 @@ data class LearnedStep(
     val targetLabel: String = "",
     val inputTemplate: String = "",
     val expectedText: String = "",
-    val destructive: Boolean = false
+    val destructive: Boolean = false,
+    val scrollDirection: String = "DOWN"
 ) {
-    fun toJson() = JSONObject().apply { put("id", id); put("action", action); put("targetRole", targetRole); put("targetLabel", targetLabel); put("inputTemplate", inputTemplate); put("expectedText", expectedText); put("destructive", destructive) }
-    companion object { fun fromJson(o: JSONObject) = LearnedStep(o.optString("id"), o.optString("action"), o.optString("targetRole"), o.optString("targetLabel"), o.optString("inputTemplate"), o.optString("expectedText"), o.optBoolean("destructive")) }
+    fun toJson() = JSONObject().apply { put("id", id); put("action", action); put("targetRole", targetRole); put("targetLabel", targetLabel); put("inputTemplate", inputTemplate); put("expectedText", expectedText); put("destructive", destructive); put("scrollDirection", scrollDirection) }
+    companion object { fun fromJson(o: JSONObject) = LearnedStep(o.optString("id"), o.optString("action"), o.optString("targetRole"), o.optString("targetLabel"), o.optString("inputTemplate"), o.optString("expectedText"), o.optBoolean("destructive"), o.optString("scrollDirection", "DOWN")) }
 }
 
 data class AppTrainingProfile(
