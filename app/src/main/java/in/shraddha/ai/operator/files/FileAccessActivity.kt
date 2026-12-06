@@ -58,7 +58,7 @@ class FileAccessActivity : Activity() {
                 val spoken = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
                 val request = FileVoiceCommandParser.parse(spoken)
                 if (request == null) {
-                    status.text = "आवाज़ समझ नहीं आई। उदाहरण: Download में invoice.pdf खोजो। कोई file action नहीं हुआ।"
+                    status.text = "आवाज़ समझ नहीं आई। उदाहरण: खोजो invoice.pdf Download में। कोई file action नहीं हुआ।"
                 } else {
                     filename.setText(request.fileName)
                     folder.setText(request.folderHint)
@@ -90,7 +90,7 @@ class FileAccessActivity : Activity() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, NovaPreferences.getString(
                 this@FileAccessActivity, NovaPreferences.Keys.LANGUAGE, "hi-IN"
             ))
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "उदाहरण: Download में invoice.pdf खोजो या find invoice.pdf in Downloads")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "उदाहरण: खोजो invoice.pdf Download में या find invoice.pdf in Downloads")
         }
         runCatching { startActivityForResult(speech, 44) }
             .onFailure { status.text = "Voice input उपलब्ध नहीं है। फ़ाइल का नाम manually लिखें।" }
