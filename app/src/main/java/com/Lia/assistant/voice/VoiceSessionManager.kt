@@ -92,6 +92,7 @@ object VoiceSessionManager {
     fun isCurrentSession(epoch: Long): Boolean = sessionEpoch.get() == epoch
     fun isActiveNow(): Boolean = _isActive.value
 
+    @Synchronized
     fun start(context: Context) {
         if (_isActive.value) return
         latestUserTranscript = null
@@ -767,6 +768,7 @@ object VoiceSessionManager {
         }
     }
 
+    @Synchronized
     fun stop() {
         val preserveError = _state.value == NovaOrbState.ERROR
         val previousError = _lastError.value
