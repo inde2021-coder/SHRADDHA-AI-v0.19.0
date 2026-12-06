@@ -185,7 +185,7 @@ class MessageReviewActivity : Activity() {
             }
         }
         runCatching {
-            startActivity(Intent.createChooser(intent, if (channel == "sms") "SMS ऐप चुनें" else "WhatsApp में खोलें"))
+            startActivity(Intent.createChooser(intent, when (channel) { "sms" -> "SMS ऐप चुनें"; "email" -> "Email ऐप चुनें"; else -> "WhatsApp में खोलें" }))
             status.text = if (channel == "email") {
                 "Email app खुला है। To, subject और पूरा message जाँचकर स्वयं Send दबाएँ। SHRADDHA AI ने email अपने-आप नहीं भेजा।"
             } else {
