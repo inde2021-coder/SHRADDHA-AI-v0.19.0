@@ -515,3 +515,10 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - पहले इस timing में stop flag लग जाता था, लेकिन runner शुरुआती loop guard पर बिना PAUSED checkpoint के लौट सकता था; अब first safe step boundary पर encrypted PAUSED checkpoint save होता है और Resume उपलब्ध रहता है।
 - कोई UI action शुरू नहीं होता जब तक यह checkpoint सफलतापूर्वक save न हो।
 - Source commit: b927b14f2ea1b09559a21fa576242a2123594a62. Tests/build/CI execute नहीं किए गए।
+
+## 2026-12-06 — Android learned-workflow lifecycle completion
+
+- Main Brain के `runLearnedWorkflow` में `onRunnerFinished` callback जोड़ा; success, pause, failure और exception paths में runner का lifecycle callback `finally` से आता है।
+- OperatorActivity अब केवल उसी runner की transient control reference clear करता है जो अभी पूरा हुआ है; पुराने runner का completion किसी नए active runner की reference नहीं हटाता।
+- इससे Stop/Cancel UI में stale runner reference रहने और बाद के Stop को पुराने runner पर भेजने की समस्या घटती है।
+- Source commits: e940e2f4f3d2554f739394f6a36ebea379f7b09c, 68244e6769c469bdf8d2f5ad9a9a6e42e0f65e6b. Tests/build/CI execute नहीं किए गए।
