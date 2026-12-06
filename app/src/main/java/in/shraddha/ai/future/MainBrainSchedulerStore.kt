@@ -124,6 +124,7 @@ class MainBrainSchedulerStore(context: Context) {
                     .put("payload", item.task.payload)
                     .put("state", item.state.name)
                     .put("submittedOrder", item.submittedOrder)
+                    .put("executionAttempts", item.executionAttempts)
                     .put("error", item.error ?: JSONObject.NULL))
             }
         }
