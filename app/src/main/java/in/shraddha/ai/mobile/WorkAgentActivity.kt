@@ -114,6 +114,11 @@ class WorkAgentActivity : AppCompatActivity() {
         root.addView(button("← वापस") { finish() })
         setContentView(root)
         restoreBackgroundTask()
+        if (intent.getBooleanExtra("show_background_task_status", false)) {
+            root.post {
+                if (!isFinishing && !isDestroyed) showBackgroundTaskStatus()
+            }
+        }
         intent.getStringExtra("work_prompt")?.takeIf { it.isNotBlank() }?.let {
             input.setText(it)
             sendMessage()
