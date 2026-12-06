@@ -536,6 +536,7 @@ class FileAccessActivity : Activity() {
                         }
                     }
                     runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
                         status.text = when {
                             failed.isEmpty() -> deleted.size.toString() + " फ़ाइलें delete हुईं।"
                             deleted.isEmpty() -> "कोई फ़ाइल delete नहीं हुई। प्रक्रिया रद्द हुई या provider ने अनुमति नहीं दी।"
