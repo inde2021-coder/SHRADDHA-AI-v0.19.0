@@ -1,6 +1,8 @@
 package `in`.shraddha.ai.operator.learning
 
 import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
 import android.os.Bundle
 import android.graphics.Color
 import android.view.Gravity
@@ -44,6 +46,7 @@ class AppTrainingActivity : Activity() {
         action = spinner(listOf("CLICK", "TYPE", "SELECT_FILE", "BACK", "SCROLL")); root.addView(action)
         inputKey = field("TYPE के लिए Variable key / value (जैसे customer_name)"); root.addView(inputKey)
         expected = field("अनिवार्य: चरण के बाद स्क्रीन पर दिखने वाला नया टेक्स्ट"); root.addView(expected)
+        root.addView(button("🎙 आवाज़ से Workflow Step भरें") { startVoiceStepInput() })
         root.addView(button("वर्तमान लक्ष्य के लिए Workflow Step जोड़ें") { addStep() })
         root.addView(button("पूरा Workflow इस ऐप में सहेजें") { saveWorkflow() })
         root.addView(button("सहेजे गए ऐप प्रोफ़ाइल देखें") { showProfiles() })
@@ -53,6 +56,40 @@ class AppTrainingActivity : Activity() {
         intent.getStringExtra("training_app_name")?.trim()?.takeIf { it.isNotBlank() }?.let { appLabel.setText(it) }
         intent.getStringExtra("training_workflow_name")?.trim()?.takeIf { it.isNotBlank() }?.let { workflow.setText(it) }
         val outer = ScrollView(this); outer.addView(root); setContentView(outer)
+    }
+
+    private fun startVoiceStepInput() {
+        val speech = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, NovaPreferences.getString(
+                this@AppTrainingActivity, NovaPreferences.Keys.LANGUAGE, "hi-IN"
+            ))
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "उदाहरण: click Search, type customer_name in Name, या वापस")
+        }
+        runCatching { startActivityForResult(speech, REQUEST_TRAINING_STEP_VOICE) }
+            .onFailure { report("Voice input उपलब्ध नहीं है। आप fields manually भर सकते हैं।") }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_TRAINING_STEP_VOICE) return
+        if (resultCode != RESULT_OK) {
+            report("Voice step input रद्द हुआ। कोई step नहीं जोड़ा गया।")
+            return
+        }
+        val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+        val draft = TrainingStepVoiceParser.parse(spoken)
+        if (draft == null) {
+            report("Voice command समझ नहीं आया। उदाहरण: click Search या type customer_name in Name. कोई action execute नहीं हुआ।")
+            return
+        }
+        val actionIndex = listOf("CLICK", "TYPE", "SELECT_FILE", "BACK", "SCROLL").indexOf(draft.action)
+        if (actionIndex >= 0) action.setSelection(actionIndex)
+        target.setText(draft.targetLabel)
+        inputKey.setText(draft.inputKey)
+        val roleIndex = listOf("button", "field", "label", "menu", "tab", "upload").indexOf(draft.targetRole)
+        if (roleIndex >= 0) role.setSelection(roleIndex)
+        report("Voice से ${draft.action} step का draft भरा गया। अब expected post-step text स्वयं भरें और वर्तमान screen पर target verify करके Add Step दबाएँ। कोई action execute या workflow save नहीं हुआ।")
     }
 
     private fun captureApp() {
@@ -143,5 +180,9 @@ class AppTrainingActivity : Activity() {
         elevation = 7f; setPadding(18, 12, 18, 12)
         setOnClickListener { click() }
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 }
+    }
+
+    companion object {
+        private const val REQUEST_TRAINING_STEP_VOICE = 7421
     }
 }
