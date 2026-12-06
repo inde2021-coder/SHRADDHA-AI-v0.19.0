@@ -11,6 +11,7 @@ import android.os.Build
 import android.provider.Settings
 import java.io.File
 import java.io.FileInputStream
+import java.nio.file.Files
 import java.security.MessageDigest
 
 /**
@@ -35,7 +36,7 @@ object AndroidPackageInstallCoordinator {
         if (!expectedSha256.matches(Regex("[a-fA-F0-9]{64}"))) {
             return Result.Rejected("A trusted SHA-256 digest is required for installation.")
         }
-        if (!verifiedApk.isFile || verifiedApk.isSymbolicLink() ||
+        if (!verifiedApk.isFile || Files.isSymbolicLink(verifiedApk.toPath()) ||
             !verifiedApk.canonicalPath.startsWith(app.filesDir.canonicalPath + File.separator) ||
             verifiedApk.length() !in 1..(200L * 1024L * 1024L)) {
             return Result.Rejected("Verified APK is missing, unsafe, or outside the size limit.")
