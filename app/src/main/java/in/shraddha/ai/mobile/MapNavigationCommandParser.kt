@@ -2,8 +2,8 @@ package `in`.shraddha.ai.mobile
 
 /** Parses only explicit map search/directions commands; never infers or reads device GPS. */
 internal object MapNavigationCommandParser {
-    enum class Mode { SEARCH, DIRECTIONS }
-    data class Request(val mode: Mode, val destination: String)
+    enum class Mode { SEARCH, DIRECTIONS, CURRENT_LOCATION }
+    data class Request(val mode: Mode, val destination: String = "")
 
     private val patterns = listOf(
         Regex("(?i)^\\s*(?:search maps for|search map for|find on maps|show on map)\\s+(.+?)\\s*$") to Mode.SEARCH,
@@ -14,6 +14,14 @@ internal object MapNavigationCommandParser {
 
     fun parse(command: String): Request? {
         if (command.length > 500 || command.any { it.isISOControl() }) return null
+        val currentLocation = setOf(
+            "where am i", "show my location", "my current location", "locate me",
+            "मैं कहाँ हूँ", "मैं कहां हूं", "मेरी लोकेशन बताओ", "मेरा लोकेशन बताओ",
+            "मेरा स्थान बताओ", "मेरी वर्तमान लोकेशन दिखाओ"
+        )
+        if (command.trim().lowercase() in currentLocation.map { it.lowercase() }) {
+            return Request(Mode.CURRENT_LOCATION)
+        }
         val match = patterns.firstNotNullOfOrNull { (pattern, mode) ->
             pattern.matchEntire(command)?.groupValues?.getOrNull(1)?.let { mode to it.trim() }
         } ?: return null
