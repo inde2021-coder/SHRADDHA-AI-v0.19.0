@@ -1,7 +1,5 @@
 package `in`.shraddha.ai.operator.learning
 
-import java.util.Locale
-
 /**
  * Binds only explicitly labelled, non-sensitive values from the current user command.
  * No guessing, model extraction, secret capture, or persistence is performed here.
@@ -32,8 +30,7 @@ internal object WorkflowVariableBinder {
                 if (value.isBlank() || value.length > 160 ||
                     value.any { it.isISOControl() } ||
                     forbiddenValue.containsMatchIn(value) ||
-                    value.contains("://") ||
-                    value.contains("@") && value.substringAfter("@").contains(".")) return@forEach
+                    value.contains("://")) return@forEach
                 result[key] = value
             }
         return result
