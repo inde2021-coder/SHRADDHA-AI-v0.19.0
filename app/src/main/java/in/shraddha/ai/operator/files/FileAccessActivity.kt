@@ -409,8 +409,13 @@ class FileAccessActivity : Activity() {
                     else "MOVE_PARTIAL:" + deleted.joinToString(",") + "|" + retained.joinToString(",")
                 } else "COPY_OK:" + entries.size
             }.onFailure {
-                createdUris.asReversed().forEach { uri ->
-                    runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
+                // Before source deletion starts, incomplete destination copies can be rolled back.
+                // After that irreversible boundary, keep every verified destination copy: some
+                // source files may already be gone, so cleanup could otherwise destroy the only copy.
+                if (FileMoveRecoveryPolicy.shouldRollbackDestinationCopies(deleteSource, sourceDeletionStarted)) {
+                    createdUris.asReversed().forEach { uri ->
+                        runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
+                    }
                 }
             }
             sourceDeletionStarted = false
