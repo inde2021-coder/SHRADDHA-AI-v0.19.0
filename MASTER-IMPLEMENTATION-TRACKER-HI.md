@@ -664,3 +664,11 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - OfflineUniversalCommandParser अब Hindi/Hinglish शैली के स्पष्ट long-press निर्देश पहचानता है, जैसे “More options पर देर तक दबाओ जब तक Context menu”। Target और अपेक्षित postcondition दोनों bounded रहते हैं; action पर मौजूदा confirmation, live unique-target और sensitive-screen guards लागू रहते हैं।
 - Regression test source जोड़ा गया; tests/build/CI/device validation नहीं चलाए गए। Source commit: fe3f6b702fccda0f7072022b91cdb47c9b86ea15; test commit: 8baea8e305308d97a5ec277b3a295a6fa8f9d6cb.
 - Hindi long-press parser में “दबाकर रखें/दबाकर रखो/दबाकर रखिए” जैसे सामान्य बोलचाल के रूप भी जोड़े; regression test source विस्तारित। Source commit: 8878178562bd12bea9f18ce082eb2c62c65c1a23; test commit: 9bc4938b93fa82c696ff94b16552d46f955f627e. Tests अभी नहीं चलाए गए।
+
+
+### PR #394 — Background task recovery reconciliation hardening (2026-12-06)
+- Windows/Digital Life DurableTaskJournal अब restart के बाद paused task को सीधे resume नहीं करने देता, यदि किसी external action या checkpoint का outcome uncertain है।
+- Operator fresh observation/evidence का SHA-256 reference देकर uncertain action को completed/failed reconcile कर सकता है; original action payload hash अलग सुरक्षित रहता है। Raw screenshots/content journal में नहीं रखे जाते।
+- Existing SQLite databases के लिए evidence_sha256 column का additive migration जोड़ा गया।
+- Regression tests source जोड़ा/विस्तारित; tests/build/CI/device validation नहीं चलाए गए।
+- Source: 8b1fde6d3d5caaad98120d4f569d50547b248c6f; schema/hash preservation: 8b90a98834e82d957b230635c6a8dcc3b67ef0dc; tests: 2494a5baec5ad1c6f75356b889a898184ded5e33, 487289befb036767191608f3745f4511d7e3610a.
