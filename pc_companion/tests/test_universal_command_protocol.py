@@ -100,6 +100,13 @@ class UniversalCommandProtocolTests(unittest.TestCase):
         self.assertFalse(CommandResponse(
             "browser_cmd_0001", "VERIFIED", "ok", ()
         ).may_report_success())
+        self.assertFalse(CommandResponse(
+            "browser_cmd_0001", "VERIFIED", "", (self.evidence(),)
+        ).may_report_success())
+        self.assertFalse(CommandResponse(
+            "browser_cmd_0001", "VERIFIED", "ok", (self.evidence(),),
+            protocolVersion=True
+        ).may_report_success())
 
     def test_mutation_requires_per_action_confirmation(self):
         client = self.client()
