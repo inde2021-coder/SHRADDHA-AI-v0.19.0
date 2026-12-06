@@ -69,7 +69,7 @@ fun NovaApp(appState: NovaAppState) {
     val hasOnboarded = NovaPreferences.getBoolean(context, NovaPreferences.Keys.HAS_ONBOARDED, false)
     val startDestination = if (hasOnboarded) "home" else "onboarding"
 
-    val bottomBarRoutes = setOf("home", "chat", "device_center", "project_lab", "history", "settings")
+    val bottomBarRoutes = setOf("home", "settings")
     val showBottomBar = currentRoute in bottomBarRoutes
 
     // Android share-sheet media is imported privately before this route opens.
