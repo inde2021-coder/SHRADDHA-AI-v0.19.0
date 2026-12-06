@@ -104,7 +104,7 @@ object MobileHardwareController {
             "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
             "internet", "mobile_data" -> if (Build.VERSION.SDK_INT >= 29) "android.settings.panel.action.INTERNET_CONNECTIVITY" else Settings.ACTION_WIRELESS_SETTINGS
             "airplane", "airplane_mode" -> Settings.ACTION_AIRPLANE_MODE_SETTINGS
-            "hotspot", "tethering" -> Settings.ACTION_TETHER_SETTINGS
+            "hotspot", "tethering" -> Settings.ACTION_WIRELESS_SETTINGS
             "display" -> Settings.ACTION_DISPLAY_SETTINGS
             "sound" -> Settings.ACTION_SOUND_SETTINGS
             "battery" -> Settings.ACTION_BATTERY_SAVER_SETTINGS
