@@ -586,10 +586,14 @@ class OperatorActivity : Activity() {
                 showMainBrainSession(brain, result.workflowId, result.session)
             is `in`.shraddha.ai.future.MainBrainExecutionResult.ApprovalUpdated ->
                 showMainBrainSession(brain, result.workflowId, result.session)
-            is `in`.shraddha.ai.future.MainBrainExecutionResult.NoReadyWorkflow ->
+            is `in`.shraddha.ai.future.MainBrainExecutionResult.NoReadyWorkflow -> {
+                activeUniversalEngine = null
                 log.text = "Main Brain: अभी कोई dependency-ready workflow नहीं है।\\n" + log.text.take(4500)
-            is `in`.shraddha.ai.future.MainBrainExecutionResult.Failed ->
+            }
+            is `in`.shraddha.ai.future.MainBrainExecutionResult.Failed -> {
+                activeUniversalEngine = null
                 log.text = "Main Brain FAILED: ${result.reason}\\n" + log.text.take(4500)
+            }
         }
     }
 
