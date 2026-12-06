@@ -255,4 +255,17 @@ class SharedTaskSchedulerTest {
         assertTrue(runCatching { SharedTaskScheduler().restore(listOf(negative)) }.isFailure)
         assertTrue(runCatching { SharedTaskScheduler().restore(listOf(excessive)) }.isFailure)
     }
+
+    @Test fun everySchedulerClaimPathIncrementsTheDurableAttemptCounter() {
+        val direct = SharedTaskScheduler()
+        direct.submitAll(listOf(SharedTaskScheduler.Task("direct", "Direct claim")))
+        assertEquals(1, direct.claimReady().single().executionAttempts)
+
+        val adapter = SharedTaskScheduler()
+        adapter.submitAll(listOf(SharedTaskScheduler.Task("adapter", "Adapter claim")))
+        assertEquals(
+            1,
+            adapter.claimReadyMatching { it.task.id == "adapter" }.single().executionAttempts
+        )
+    }
 }
