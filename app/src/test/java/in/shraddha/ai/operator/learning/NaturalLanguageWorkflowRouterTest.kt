@@ -154,6 +154,23 @@ class NaturalLanguageWorkflowRouterTest {
         assertEquals(null, result.route?.values?.get("customer_name"))
     }
 
+    @Test fun oneFileNameIsNotReusedAcrossMultipleUploadVariables() {
+        val profileWithTwoUploads = AppTrainingProfile(
+            packageName = "com.example.crm",
+            displayName = "Example CRM",
+            workflows = mapOf(
+                "Upload documents" to listOf(
+                    LearnedStep(action = "SELECT_FILE", inputTemplate = "identity_file", expectedText = "Identity attached"),
+                    LearnedStep(action = "SELECT_FILE", inputTemplate = "address_file", expectedText = "Address attached")
+                )
+            )
+        )
+        val result = NaturalLanguageWorkflowRouter.route("Upload Rahul.pdf", profileWithTwoUploads)
+        assertNotNull(result.route)
+        assertEquals(null, result.route?.values?.get("identity_file"))
+        assertEquals(null, result.route?.values?.get("address_file"))
+    }
+
     @Test fun equallyMatchingLearnedWorkflowsAskForClarification() {
         val ambiguous = AppTrainingProfile(
             packageName = "com.example.crm",
