@@ -424,8 +424,8 @@ class GeneralBrowserWindow:
         if not isinstance(label, str) or not is_safe_click_label(label):
             raise ValueError("Sensitive or high-impact upload field labels are blocked.")
         path = Path(selected_path)
-        if path.is_symlink():
-            raise ValueError("Symbolic-link files are not accepted for upload.")
+        if any(part.is_symlink() for part in (path, *path.parents)):
+            raise ValueError("Symbolic-link paths are not accepted for upload.")
         resolved = path.resolve(strict=True)
         info = resolved.stat()
         if not stat.S_ISREG(info.st_mode) or info.st_size <= 0 or info.st_size > 20 * 1024 * 1024:
