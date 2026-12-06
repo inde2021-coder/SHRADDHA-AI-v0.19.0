@@ -42,13 +42,27 @@ class UniversalCommandProtocolTests(unittest.TestCase):
             matched=matched,
         )
 
-    def test_browser_link_requires_navigation_not_arbitrary_page_text_change(self):
+    def test_browser_link_requires_navigation_to_the_exact_selected_destination(self):
+        before = "https://example.com/a"
+        expected = "https://example.com/b"
         self.assertEqual(
-            browser_click_postcondition("link", "https://example.com/a", "https://example.com/b"),
-            "browser navigated after exact link activation",
+            browser_click_postcondition(
+                "link", before, expected, expected_url=expected
+            ),
+            "browser reached the exact selected link destination",
         )
         self.assertIsNone(
-            browser_click_postcondition("link", "https://example.com/a", "https://example.com/a")
+            browser_click_postcondition(
+                "link", before, "https://example.com/unrelated", expected_url=expected
+            )
+        )
+        self.assertIsNone(
+            browser_click_postcondition(
+                "link", before, before, expected_url=expected
+            )
+        )
+        self.assertIsNone(
+            browser_click_postcondition("link", before, expected)
         )
 
     def test_browser_button_requires_new_pressed_state(self):
