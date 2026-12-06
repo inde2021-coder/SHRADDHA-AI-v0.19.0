@@ -276,3 +276,11 @@ The product goal is a command-first operator: the user gives a voice or text ins
 
 - Retry limit को testable pure policy में निकाला गया: `BackgroundCouncilRetryPolicy` केवल durable claim 1-3 को start करने देता है और retry सिर्फ claim 1-2 के बाद। Policy regression-test source और scheduler के तीनों claim paths के counter tests जोड़े गए; tests अभी run नहीं हुए।
 - Latest follow-up PR #393 commits: e32b781fd11655b87fd26fc92ca3ebae9b30097e, 793af6287c531eb1ec67c617235bc89cbe9e6e8a, fa97127c334c725063fe2c40cdf3b728b4ca95a2. Latest worker content hash: 609dd224c7b62ff6be4a479eec4a505123eb4b44; retry policy tests: 7f37d0e8c757931cf9c84e55b20cb607ccf7b493; scheduler tests: 64f8a5fb2fe4cc579bf392e241688c5bf3a0ed5c.
+
+
+### Android learned-workflow pause and checkpoint recovery (2026-12-06)
+- AdaptiveWorkflowRunner.stop() अब encrypted checkpoint read/save failures को स्पष्ट FAILED event देता है; READY checkpoint को PAUSED में बदलने का save सफल होने पर ही सुरक्षित pause बताता है। EXECUTING action को बीच में नहीं काटता: पहले उसका postcondition verify होगा, फिर verified boundary पर PAUSED checkpoint बनेगा। अन्य waiting/failed states को overwrite नहीं करता।
+- WorkflowStopPolicy को pure deterministic policy के रूप में निकाला और test source जोड़ा; READY, EXECUTING, waiting, FAILED और missing checkpoint cases cover किए गए।
+- resumableCheckpointResult() अब missing checkpoint और unreadable/corrupt encrypted checkpoint में अंतर रखता है। Operator UI unreadable checkpoint पर fresh start और resume दोनों disable करता है; data overwrite नहीं होता।
+- MainBrain learned workflow runner callback expose करता है; Operator UI में सीखे हुए workflow के लिए सुरक्षित Pause control जोड़ा गया। Resume existing verified checkpoint से manually फिर शुरू होता है। Scheduler claim error अब FAILED task record में दर्ज होता है, pending task चुपचाप नहीं छूटता।
+- Tests/build/CI/device validation नहीं चलाए गए। PR #393 latest source commits: cff79a994f27891af12ad9f14e24599c56b8b74a, 894b7fc0dfa0416ea851a1726be3cda66d0e92af, 374dcd4e5402d7479a2a96305ffda392c0351646, 7124d3d136e7491d0c5eb6fc683ec48ccc197825, fd4257ba0b3726716fef0ccf14648065ee7e7502, b711a4b95c9282cb49b97a3891659b0717782d4c, ae6ccb41e5d587d643d611b9561ed2f12d169224, 18cdcd83813a318c10458f312f28280205010264, 2f4112c68eb972ddd708c17c92a6b3664d318bc8, 217fdba8a742763e5b12d3b54c5cc911f2d9aafb.
