@@ -17,7 +17,7 @@ object MobileHardwareCommandParser {
         val text = raw.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
         if (text.isEmpty() || text.length > 160 || text.any { it.isISOControl() }) return null
         val namedVolumePatterns = listOf(
-            Regex("^(?:set )?(?:phone )?(ring|alarm|notification|call) volume (100|[0-9]{1,2})%?$"),
+            Regex("^(?:set )?(?:phone )?(ringtone|ring|alarm|notification|call) volume (100|[0-9]{1,2})%?$"),
             Regex("^(रिंगटोन|रिंग|अलार्म|नोटिफिकेशन|सूचना|कॉल)(?: का)? वॉल्यूम (100|[0-9]{1,2})(?: प्रतिशत|%)?$")
         )
         namedVolumePatterns.forEach { pattern ->
@@ -25,7 +25,7 @@ object MobileHardwareCommandParser {
             val label = match.groupValues[1]
             val percent = match.groupValues[2].toIntOrNull()?.takeIf { it in 0..100 } ?: return null
             val stream = when (label) {
-                "ring", "रिंगटोन", "रिंग" -> VolumeStream.RING
+                "ringtone", "ring", "रिंगटोन", "रिंग" -> VolumeStream.RING
                 "alarm", "अलार्म" -> VolumeStream.ALARM
                 "notification", "नोटिफिकेशन", "सूचना" -> VolumeStream.NOTIFICATION
                 "call", "कॉल" -> VolumeStream.CALL
