@@ -378,9 +378,17 @@ class MainActivity : AppCompatActivity() {
             addView(workspaceTile("⚙  CONTROL & PRIVACY", "Permissions • Security • Device access") { showPage("permissions") })
             addView(workspaceTile("✧  FUTURE INTELLIGENCE", "Advanced systems • workflow safety • capability status") { showPage("future") })
         }
-        section(pageRoot, "SYSTEM STATUS", "यहाँ केवल app द्वारा ज्ञात वास्तविक स्थिति दिखाई जाएगी") {
+        section(pageRoot, "SYSTEM HEALTH", "Android startup checks • वास्तविक उपलब्धता और recovery स्थिति") {
+            val checks = `in`.shraddha.ai.future.AndroidHealthSupervisor.snapshot()
             addView(TextView(this@MainActivity).apply {
-                text = "ON-DEVICE CORE  •  READY\nCLOUD SYNC  •  CONFIGURATION REQUIRED\nPC COMPANION  •  PAIRING REQUIRED"
+                text = if (checks.isEmpty()) {
+                    "HEALTH CHECKS  •  STARTING\\nApp startup health snapshot अभी तैयार नहीं है।"
+                } else {
+                    checks.joinToString("\\n") { item ->
+                        (if (item.healthy) "● " else "⚠ ") + item.name.replace('_', ' ').uppercase() +
+                            "  •  " + item.detail
+                    }
+                }
                 textSize = 11f; setLineSpacing(dp(5).toFloat(), 1f); setTextColor(0xFFB8C6DF.toInt())
                 background = rounded(0xFF0B1422.toInt(), 16); setPadding(dp(14), dp(14), dp(14), dp(14))
             })
