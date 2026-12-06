@@ -220,4 +220,39 @@ class SharedTaskSchedulerTest {
         assertEquals(SharedTaskScheduler.State.CANCELLED, scheduler.cancel("a").state)
         assertTrue(scheduler.claimReady().isEmpty())
     }
+
+    @Test fun executionAttemptsSurviveRestoreAndIncreaseOnEveryClaim() {
+        val original = SharedTaskScheduler()
+        original.submitAll(listOf(SharedTaskScheduler.Task("bg_attempts", "Background council")))
+        val first = original.claimSpecific("bg_attempts")!!
+        assertEquals(1, first.executionAttempts)
+        original.fail(
+            "bg_attempts",
+            "Process stopped during execution; action was not replayed. Provider-only council retry"
+        )
+
+        val restored = SharedTaskScheduler()
+        restored.restore(original.snapshot())
+        assertEquals(1, restored.get("bg_attempts")?.executionAttempts)
+        assertEquals(SharedTaskScheduler.State.PENDING,
+            restored.requeueInterrupted("bg_attempts") { true }?.state)
+        val second = restored.claimSpecific("bg_attempts")!!
+        assertEquals(2, second.executionAttempts)
+
+        val afterSecondRestart = SharedTaskScheduler()
+        afterSecondRestart.restore(restored.snapshot())
+        assertEquals(2, afterSecondRestart.get("bg_attempts")?.executionAttempts)
+    }
+
+    @Test fun restoreRejectsNegativeOrExcessiveExecutionAttempts() {
+        val task = SharedTaskScheduler.Task("attempts", "Attempt counter")
+        val negative = SharedTaskScheduler.Snapshot(
+            task, SharedTaskScheduler.State.PENDING, 1L, executionAttempts = -1
+        )
+        val excessive = SharedTaskScheduler.Snapshot(
+            task, SharedTaskScheduler.State.PENDING, 1L, executionAttempts = 1_001
+        )
+        assertTrue(runCatching { SharedTaskScheduler().restore(listOf(negative)) }.isFailure)
+        assertTrue(runCatching { SharedTaskScheduler().restore(listOf(excessive)) }.isFailure)
+    }
 }
