@@ -296,7 +296,11 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
         return action.get("command") in {"play_pause", "next", "previous", "volume_up", "volume_down", "mute"}
     if kind == "system_control":
         command = action.get("command")
-        if command in {"lock", "volume_up", "volume_down", "mute", "brightness_up", "brightness_down"}:
+        if command in {
+            "lock", "volume_up", "volume_down", "mute", "brightness_up", "brightness_down",
+            "shutdown", "restart", "wifi_settings", "bluetooth_settings",
+            "network_settings", "airplane_mode_settings"
+        }:
             return True
         return command == "set_brightness" and isinstance(action.get("value"), int) and not isinstance(action.get("value"), bool) and 0 <= action["value"] <= 100
     if kind == "screenshot":
@@ -490,6 +494,32 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
                 return "workstation_lock_requested"
             except Exception as exc:
                 return "lock_failed:" + type(exc).__name__
+        if command in {"shutdown", "restart"}:
+            verb = "shut down" if command == "shutdown" else "restart"
+            # A second, local confirmation is required even after the paired phone
+            # approved the exact action. Never invoke a shell or accept free-form args.
+            if not await asyncio.to_thread(confirm, f"Confirm Windows {verb} now? Save your work first."):
+                return "system_power_action_rejected_by_pc_user"
+            try:
+                args = ["shutdown", "/s" if command == "shutdown" else "/r", "/t", "0"]
+                subprocess.run(args, check=True, capture_output=True, text=True, timeout=10)
+                return "windows_" + command + "_requested"
+            except Exception as exc:
+                return command + "_failed:" + type(exc).__name__
+        settings_uris = {
+            "wifi_settings": "ms-settings:network-wifi",
+            "bluetooth_settings": "ms-settings:bluetooth",
+            "network_settings": "ms-settings:network-status",
+            "airplane_mode_settings": "ms-settings:network-airplanemode",
+        }
+        if command in settings_uris:
+            try:
+                if not sys.platform.startswith("win"):
+                    return "settings_handoff_unavailable_on_this_platform"
+                os.startfile(settings_uris[command])
+                return "windows_settings_opened:" + command
+            except Exception as exc:
+                return "settings_open_failed:" + type(exc).__name__
         if command in {"volume_up", "volume_down", "mute"}:
             key = {"volume_up": "volumeup", "volume_down": "volumedown", "mute": "volumemute"}[command]
             pyautogui.press(key)
@@ -773,7 +803,14 @@ def remote_action_approval_summary(action: dict) -> str:
         "offline_chat": lambda: "Offline AI prompt: " + redact_ocr_text(str(action.get("prompt", "")))[:160],
         "code_assistant": lambda: "Code assistant prompt: " + redact_ocr_text(str(action.get("prompt", "")))[:160],
         "media_control": lambda: "Media command: " + str(action.get("command", ""))[:40],
-        "system_control": lambda: "System command: " + str(action.get("command", ""))[:40],
+        "system_control": lambda: {
+            "shutdown": "Shut down this Windows PC (local confirmation required).",
+            "restart": "Restart this Windows PC (local confirmation required).",
+            "wifi_settings": "Open Windows Wi-Fi settings; the user changes the switch.",
+            "bluetooth_settings": "Open Windows Bluetooth settings; the user changes the switch.",
+            "network_settings": "Open Windows network settings.",
+            "airplane_mode_settings": "Open Windows Airplane Mode settings; availability depends on hardware/Windows."
+        }.get(str(action.get("command", "")), "System command: " + str(action.get("command", ""))[:40]),
         "screenshot": lambda: "Capture active non-sensitive window and save screenshot locally.",
         "ocr": lambda: "Read and redact text from the active non-sensitive window.",
         "clipboard_transform": lambda: "Clipboard operation: " + str(action.get("operation", ""))[:40],
