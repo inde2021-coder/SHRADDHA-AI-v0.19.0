@@ -34,6 +34,7 @@ class MainBrainSchedulerStore(context: Context) {
                 .put("payload", item.task.payload)
                 .put("state", item.state.name)
                 .put("submittedOrder", item.submittedOrder)
+                .put("executionAttempts", item.executionAttempts)
                 .put("error", item.error ?: JSONObject.NULL))
         }
         val clear = array.toString().toByteArray(StandardCharsets.UTF_8)
@@ -77,7 +78,8 @@ class MainBrainSchedulerStore(context: Context) {
                         submittedOrder = item.getLong("submittedOrder"),
                         error = if (savedState == SharedTaskScheduler.State.RUNNING)
                             "Process stopped during execution; action was not replayed. Review and enqueue again."
-                        else item.optString("error").takeIf { it.isNotBlank() && it != "null" }
+                        else item.optString("error").takeIf { it.isNotBlank() && it != "null" },
+                        executionAttempts = item.optInt("executionAttempts", 0)
                     )
                 }
             } finally {
@@ -101,6 +103,7 @@ class MainBrainSchedulerStore(context: Context) {
                     .put("payload", item.task.payload)
                     .put("state", item.state.name)
                     .put("submittedOrder", item.submittedOrder)
+                    .put("executionAttempts", item.executionAttempts)
                     .put("error", item.error ?: JSONObject.NULL))
             }
         }
@@ -165,7 +168,8 @@ class MainBrainSchedulerStore(context: Context) {
                 submittedOrder = item.getLong("submittedOrder"),
                 error = if (mustNotResume) {
                     "Restored from backup; task was not resumed or replayed. Review and enqueue again if still needed."
-                } else item.optString("error").takeIf { it.isNotBlank() && it != "null" }
+                } else item.optString("error").takeIf { it.isNotBlank() && it != "null" },
+                executionAttempts = item.optInt("executionAttempts", 0)
             )
         }
         val validator = SharedTaskScheduler()
