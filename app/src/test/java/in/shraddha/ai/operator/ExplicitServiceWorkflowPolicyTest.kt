@@ -48,4 +48,30 @@ class ExplicitServiceWorkflowPolicyTest {
         )
         assertEquals(true, error?.contains("दूसरे app पर switch"))
     }
+
+    @Test fun allowsExplicitBoundedCrossAppTransitionNamedByUser() {
+        assertNull(ExplicitServiceWorkflowPolicy.validate(
+            "com.android.launcher", allowed, "WhatsApp", "OPEN_APP", "WhatsApp",
+            listOf("WhatsApp", "Instagram"),
+            "Open WhatsApp, then switch to Instagram"
+        ))
+    }
+
+    @Test fun rejectsCrossAppTransitionWithoutExplicitTransitionPhrase() {
+        val error = ExplicitServiceWorkflowPolicy.validate(
+            "com.android.launcher", allowed, "WhatsApp", "OPEN_APP", "WhatsApp",
+            listOf("WhatsApp", "Instagram"), "Open WhatsApp and Instagram"
+        )
+        assertEquals(true, error?.contains("स्पष्ट transition command"))
+    }
+
+    @Test fun rejectsTooManyAppTransitions() {
+        val error = ExplicitServiceWorkflowPolicy.validate(
+            "com.android.launcher", allowed, "WhatsApp", "OPEN_APP", "WhatsApp",
+            listOf("WhatsApp", "Instagram", "Gmail", "Facebook"),
+            "Open WhatsApp then switch to Instagram then open Gmail then open Facebook"
+        )
+        assertEquals(true, error?.contains("अधिकतम तीन"))
+    }
+
 }
