@@ -436,7 +436,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         val wanted = target.trim()
         if (wanted.isBlank() || wanted.length > 128 || secret.isEmpty() || secret.size > 512 ||
             expectedPackage.isBlank()) {
-            secret.fill('\\u0000')
+            secret.fill(0.toChar())
             return false
         }
         return try {
@@ -488,7 +488,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
                 args.clear()
             }
         } finally {
-            secret.fill('\\u0000')
+            secret.fill(0.toChar())
         }
     }
 
@@ -509,7 +509,7 @@ class ShraddhaAccessibilityService : AccessibilityService() {
                 fun fillFocusedField(text: String): Boolean = active?.setFocusedText(text) ?: false
         fun fillSensitiveFieldOnce(target: String, secret: CharArray, expectedPackage: String): Boolean =
             active?.fillSensitiveFieldOnce(target, secret, expectedPackage) ?: run {
-                secret.fill('\\u0000')
+                secret.fill(0.toChar())
                 false
             }
         fun openApp(name: String): Boolean = active?.openInstalledApp(name) ?: false
