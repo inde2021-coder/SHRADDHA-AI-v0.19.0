@@ -268,6 +268,41 @@ class DurableTaskJournalTests(unittest.TestCase):
             self.assertEqual(actions[0].state, "uncertain")
             self.assertEqual(journal.list_checkpoints(task.task_id)[0]["state"], "verified")
 
+    def test_resume_is_blocked_until_uncertain_external_action_is_reconciled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            journal = DurableTaskJournal(Path(tmp) / "tasks.sqlite3")
+            task = journal.create_task("Send reviewed report")
+            journal.transition(task.task_id, "running")
+            journal.begin_action(
+                task.task_id, "action_1234567890", "send_report",
+                hashlib.sha256(b"payload").hexdigest(), external=True,
+            )
+            journal.recover_after_restart()
+            with self.assertRaises(DigitalLifeError):
+                journal.transition(task.task_id, "running", expected_state="paused")
+            evidence = hashlib.sha256(b"operator re-observed sent report").hexdigest()
+            journal.resolve_uncertain_action(
+                task.task_id, "action_1234567890", "completed", evidence
+            )
+            journal.transition(task.task_id, "running", expected_state="paused")
+            self.assertEqual(journal.get_task(task.task_id).state, "running")
+            self.assertEqual(journal.list_actions(task.task_id)[0].state, "completed")
+
+    def test_uncertain_action_cannot_be_reconciled_without_valid_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            journal = DurableTaskJournal(Path(tmp) / "tasks.sqlite3")
+            task = journal.create_task("Update a record")
+            journal.transition(task.task_id, "running")
+            journal.begin_action(
+                task.task_id, "action_1234567890", "update_record",
+                hashlib.sha256(b"payload").hexdigest(), external=True,
+            )
+            journal.recover_after_restart()
+            with self.assertRaises(DigitalLifeError):
+                journal.resolve_uncertain_action(task.task_id, "action_1234567890", "completed", "")
+            with self.assertRaises(DigitalLifeError):
+                journal.resolve_uncertain_action(task.task_id, "action_1234567890", "replay", "0" * 64)
+
     def test_duplicate_action_id_is_blocked_and_never_replayed(self):
         with tempfile.TemporaryDirectory() as tmp:
             journal = DurableTaskJournal(Path(tmp) / "tasks.sqlite3")
