@@ -279,6 +279,14 @@ object PcCommandInterpreter {
                 JSONObject().put("kind", "scroll").put("amount", 5)
             lower in setOf("scroll down", "नीचे स्क्रॉल", "नीचे scroll करो", "नीचे स्क्रोल करो") ->
                 JSONObject().put("kind", "scroll").put("amount", -5)
+            Regex("^(?:drag|खींचो|ड्रैग करो)\\s+(?:from\\s+)?(\\d{1,3})[,\\s]+(\\d{1,3})\\s+(?:to|तक|से)\\s+(\\d{1,3})[,\\s]+(\\d{1,3})$", RegexOption.IGNORE_CASE).find(command) != null -> {
+                val match = Regex("^(?:drag|खींचो|ड्रैग करो)\\s+(?:from\\s+)?(\\d{1,3})[,\\s]+(\\d{1,3})\\s+(?:to|तक|से)\\s+(\\d{1,3})[,\\s]+(\\d{1,3})$", RegexOption.IGNORE_CASE).find(command)!!
+                val points = (1..4).map { match.groupValues[it].toInt() }
+                require(points.all { it in 0..100 }) { "Drag coordinates प्रतिशत में 0 से 100 के बीच दें।" }
+                JSONObject().put("kind", "swipe")
+                    .put("x1", points[0] / 100.0).put("y1", points[1] / 100.0)
+                    .put("x2", points[2] / 100.0).put("y2", points[3] / 100.0)
+            }
             Regex("^(double click|right click|डबल क्लिक|राइट क्लिक)\\s+(?:at\\s+)?(\\d{1,3})[,\\s]+(\\d{1,3})$", RegexOption.IGNORE_CASE).find(command) != null -> {
                 val match = Regex("^(double click|right click|डबल क्लिक|राइट क्लिक)\\s+(?:at\\s+)?(\\d{1,3})[,\\s]+(\\d{1,3})$", RegexOption.IGNORE_CASE).find(command)!!
                 val x = match.groupValues[2].toInt()
