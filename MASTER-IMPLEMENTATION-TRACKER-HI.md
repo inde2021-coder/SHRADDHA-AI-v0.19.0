@@ -530,3 +530,9 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Source commit: 1f147d9f38f0abefb242d5f6375a909d6f4e30e9. Tests/build/CI execute नहीं किए गए।
 
 - Voice reconnect scheduling को भी synchronized किया; कई simultaneous socket/audio failure callbacks अब parallel reconnect jobs और competing microphone restarts queue नहीं कर सकते। Source commit: f25a173aac7a29f2de6619dc4709293dbfbe2ba3.
+
+## 2026-12-06 — Android Operator Activity teardown race
+
+- OperatorActivity और background worker के बीच lifecycle race ठीक की: Activity बंद होने के बाद यदि worker नया learned runner बनाता है तो वह runner अब attach नहीं होगा, बल्कि तुरंत safe-stop request पाएगा।
+- Attach/clear/stop और `onDestroy()` एक ही lock से serialize होते हैं; पुराने runner का completion किसी नए runner reference को clear नहीं करता। दोनों workflow launch paths इसी guard का उपयोग करते हैं।
+- Source commits: 21f7cbbfc858d15b07587eedf1ba9cc096eea129, a6b8853745cf99445aab556c4215b5a18235ac0c. Tests/build/CI execute नहीं किए गए।
