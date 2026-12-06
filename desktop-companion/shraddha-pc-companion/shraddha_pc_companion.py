@@ -32,6 +32,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 
 SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure|पासवर्ड|ओटीपी|पिन|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|लॉग.?इन|साइन.?इन", re.I)
+SENSITIVE_INPUT = re.compile(r"(?i)password|passcode|one[ -]?time|\\botp\\b|\\bpin\\b|cvv|cvc|security code|verification code|secret key|recovery phrase|seed phrase|पासवर्ड|ओटीपी|पिन|कैप्चा|गुप्त कुंजी|सुरक्षा कोड|सत्यापन कोड")
 SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "file_list", "file_read", "file_search", "file_write", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search"}
 
 
@@ -352,7 +353,8 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
         except (KeyError, TypeError, ValueError):
             return False
     if kind == "type":
-        return isinstance(action.get("text"), str) and 0 < len(action["text"]) <= 500
+        text = action.get("text")
+        return isinstance(text, str) and 0 < len(text) <= 500 and not SENSITIVE_INPUT.search(text)
     if kind == "click_text":
         label = action.get("label", action.get("text"))
         return isinstance(label, str) and 0 < len(label.strip()) <= 120 and label.strip() == label
