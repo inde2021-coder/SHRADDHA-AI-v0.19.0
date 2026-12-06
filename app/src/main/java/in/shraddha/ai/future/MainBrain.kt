@@ -660,6 +660,19 @@ class MainBrain(
                     )
                 }
                 actionSaved && commandSaved
+            },
+            // Real Android adapters: the bridge will fail closed if Accessibility cannot
+            // capture a fresh screen or resolve a unique launcher-visible package.
+            captureFreshSnapshot = {
+                `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.captureVisibleScreen()
+            },
+            resolveAppPackage = { label ->
+                `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.resolveLauncherAppPackage(label)
+            },
+            awaitForegroundPackage = { packageName, timeoutMillis ->
+                `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.awaitPackageForeground(
+                    packageName, timeoutMillis
+                )
             }
         )
         bridges[request.id] = bridge
