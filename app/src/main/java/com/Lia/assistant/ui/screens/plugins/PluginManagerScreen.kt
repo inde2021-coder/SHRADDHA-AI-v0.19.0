@@ -23,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.Lia.assistant.ui.components.NovaButton
@@ -42,6 +43,21 @@ import org.json.JSONObject
 @Composable
 fun PluginManagerScreen(navController: NavController) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val libraryCatalog = listOf(
+        Triple("Android Platform Tools (ADB)", "Android debugging bridge and device automation tools. Official Google download page.", "https://developer.android.com/tools/releases/platform-tools"),
+        Triple("Appium", "Cross-platform mobile app automation framework. Official documentation and setup.", "https://appium.io/docs/en/latest/"),
+        Triple("ML Kit", "On-device text recognition and vision APIs for Android. Official Google documentation.", "https://developers.google.com/ml-kit"),
+        Triple("OpenCV", "Computer vision and image processing library. Official releases and installation.", "https://github.com/opencv/opencv/releases"),
+        Triple("Tesseract OCR", "Open-source OCR engine for extracting text from images. Official releases.", "https://github.com/tesseract-ocr/tesseract/releases"),
+        Triple("scrcpy", "Display and control Android devices from Windows, macOS or Linux. Official releases.", "https://github.com/Genymobile/scrcpy/releases"),
+        Triple("Playwright", "Browser automation for Chromium, Firefox and WebKit. Official installation guide.", "https://playwright.dev/docs/intro"),
+        Triple("Appium Python Client", "Python client for Appium-based Android and iOS automation. Official package page.", "https://pypi.org/project/Appium-Python-Client/"),
+        Triple("pywinauto", "Windows desktop UI automation using accessibility/UI Automation APIs. Official package page.", "https://pypi.org/project/pywinauto/"),
+        Triple("Whisper.cpp", "Local speech-to-text inference on CPU and GPU. Official releases.", "https://github.com/ggml-org/whisper.cpp/releases"),
+        Triple("llama.cpp", "Local LLM inference runtime for supported quantized models. Official releases.", "https://github.com/ggml-org/llama.cpp/releases"),
+        Triple("ONNX Runtime", "Cross-platform machine-learning inference runtime. Official installation guide.", "https://onnxruntime.ai/docs/install/")
+    )
     val colors = LocalNovaColors.current
     val scope = rememberCoroutineScope()
     var rawManifest by remember { mutableStateOf("") }
@@ -91,7 +107,7 @@ fun PluginManagerScreen(navController: NavController) {
         Modifier.fillMaxSize().nightSky().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        NovaTopBar(title = "PLUGIN VAULT", navigationIcon = {
+        NovaTopBar(title = "PLUGIN & LIBRARY CENTER", navigationIcon = {
             IconButton(onClick = { navController.popBackStack() }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
             }
@@ -130,6 +146,27 @@ fun PluginManagerScreen(navController: NavController) {
             }
         }
         NovaGlassCard { Text(status, color = colors.textSecondary) }
+
+        NovaGlassCard {
+            Text("OPTIONAL LIBRARY CENTER", color = colors.accent)
+            Text(
+                "यहाँ से Shraddha AI के optional automation, mobile-control, OCR, browser और local-AI tools के official download/setup pages खोलें। कोई library अपने-आप install नहीं होगी। Install करने से पहले अपने device, OS version, storage और permissions की compatibility जाँचें।",
+                color = colors.textSecondary
+            )
+        }
+        libraryCatalog.forEach { (name, description, url) ->
+            NovaGlassCard {
+                Text(name, color = colors.textPrimary)
+                Text(description, color = colors.textSecondary)
+                Text(url, color = colors.accent)
+                NovaButton(
+                    text = "OPEN OFFICIAL DOWNLOAD / SETUP",
+                    onClick = { runCatching { uriHandler.openUri(url) }.onFailure { status = "Link नहीं खुला: ${it.message}" } },
+                    modifier = Modifier.fillMaxWidth(),
+                    type = NovaButtonType.SECONDARY
+                )
+            }
+        }
     }
 
     val index = pendingIndex
