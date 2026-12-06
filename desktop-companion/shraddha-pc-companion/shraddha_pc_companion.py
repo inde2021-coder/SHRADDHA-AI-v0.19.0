@@ -32,7 +32,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 
 SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure|पासवर्ड|ओटीपी|पिन|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|लॉग.?इन|साइन.?इन", re.I)
-SENSITIVE_INPUT = re.compile(r"(?i)password|passcode|one[ -]?time|\\botp\\b|\\bpin\\b|cvv|cvc|security code|verification code|secret key|recovery phrase|seed phrase|पासवर्ड|ओटीपी|पिन|कैप्चा|गुप्त कुंजी|सुरक्षा कोड|सत्यापन कोड")
+SENSITIVE_INPUT = re.compile(r"(?i)password|passcode|one[ -]?time|\botp\b|\bpin\b|cvv|cvc|security code|verification code|secret key|recovery phrase|seed phrase|पासवर्ड|ओटीपी|पिन|कैप्चा|गुप्त कुंजी|सुरक्षा कोड|सत्यापन कोड")
 SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search", "browser_open", "browser_fill", "hardware_status"}
 
 
@@ -261,7 +261,7 @@ def capture_active_window_title() -> str:
 
 def validate_public_https_url(value: str) -> bool:
     """Allow explicit public HTTPS navigation only; block credentials and local/private hosts."""
-    from urllib.parse import urlsplit
+    from urllib.parse import urlsplit, unquote_plus
     import ipaddress
     import socket
     if not isinstance(value, str) or not 8 <= len(value) <= 2048 or any(ord(ch) < 32 for ch in value):
@@ -277,6 +277,11 @@ def validate_public_https_url(value: str) -> bool:
             addresses = {ipaddress.ip_address(host)}
         except ValueError:
             addresses = {ipaddress.ip_address(item[4][0]) for item in socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)}
+        query_keys = [unquote_plus(item.split("=", 1)[0]).casefold() for item in parsed.query.split("&") if item]
+        if any(key in {"token", "access_token", "refresh_token", "id_token", "api_key", "apikey",
+                       "client_secret", "secret", "password", "passcode", "otp", "code", "auth",
+                       "authorization", "session", "sessionid", "signature", "sig"} for key in query_keys):
+            return False
         return bool(addresses) and all(address.is_global for address in addresses)
     except Exception:
         return False
