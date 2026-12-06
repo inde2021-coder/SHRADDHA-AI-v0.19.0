@@ -69,6 +69,7 @@ class FileAccessActivity : Activity() {
                 )) {
                 pendingVoiceAction = ""
                 pendingCreateFolderName = ""
+                pendingOpenFolderName = ""
                 status.text = "Destination selection रद्द हुआ। कोई file/folder action नहीं किया गया।"
             }
             return
