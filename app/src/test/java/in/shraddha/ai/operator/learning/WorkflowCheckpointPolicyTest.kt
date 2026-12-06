@@ -46,6 +46,10 @@ class WorkflowCheckpointPolicyTest {
         assertFalse(WorkflowCheckpointPolicy.isValid(checkpoint(beforeScreenFingerprint = "x".repeat(129))))
     }
 
+    @Test fun acceptsManualAuthenticationWaitCheckpoint() {
+        assertTrue(WorkflowCheckpointPolicy.isValid(checkpoint(state = "WAITING_AUTHENTICATION")))
+    }
+
     @Test fun rejectsInvalidTimestamp() {
         assertFalse(WorkflowCheckpointPolicy.isValid(checkpoint(updatedAt = 0L)))
     }
