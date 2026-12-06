@@ -796,12 +796,17 @@ class DurableTaskJournal:
         key = self._safe_label(checkpoint_key, 100, "Checkpoint key")
         if state not in {"pending", "verified", "failed", "uncertain"}:
             raise DigitalLifeError("Unknown checkpoint state.")
+        if state == "verified" and not evidence_sha256:
+            raise DigitalLifeError("A verified checkpoint requires a fresh evidence SHA-256.")
         digest = self._digest(evidence_sha256) if evidence_sha256 else ""
         now = time.time()
         with self._session() as db:
             db.execute("BEGIN IMMEDIATE")
-            if db.execute("SELECT 1 FROM tasks WHERE task_id=?", (task_id,)).fetchone() is None:
+            task = db.execute("SELECT state FROM tasks WHERE task_id=?", (task_id,)).fetchone()
+            if task is None:
                 raise DigitalLifeError("Task was not found.")
+            if task["state"] not in {"running", "paused", "uncertain"}:
+                raise DigitalLifeError("Checkpoints can only be recorded for active or paused tasks.")
             db.execute(
                 """INSERT INTO checkpoints(task_id,step_index,checkpoint_key,state,evidence_sha256,created_at)
                    VALUES(?,?,?,?,?,?)
@@ -864,6 +869,9 @@ class DurableTaskJournal:
         now = time.time()
         with self._session() as db:
             db.execute("BEGIN IMMEDIATE")
+            task = db.execute("SELECT state FROM tasks WHERE task_id=?", (task_id,)).fetchone()
+            if task is None or task["state"] not in {"paused", "uncertain"}:
+                raise DigitalLifeError("Uncertain actions can only be reconciled while the task is paused.")
             cursor = db.execute(
                 """UPDATE actions SET state=?,evidence_sha256=?,finished_at=?
                    WHERE task_id=? AND action_id=? AND state='uncertain'""",
