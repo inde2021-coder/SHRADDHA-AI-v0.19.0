@@ -603,3 +603,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 
 - Digital Life Android branch में OCR screenshot processing को 12 MP bitmap cap, recycled/invalid bitmap rejection, 100-line/120-char output bounds, Locale.ROOT deduplication और हर success/failure path पर ML Kit recognizer cleanup के साथ align किया। OCR text on-device redacted रहता है; यह change OCR-only coordinates को executable click targets नहीं बनाता।
 - Regression test source for bitmap limits, line count and sensitive digit redaction port किया; execute नहीं किया। Source commits: 2b9ffff26eb49faaaf58fde6d4a7e3a952efd6a5, 90bfa579efbd2d2b58d26daaafa37305c727e28a.
+
+- Android Operator में read-only `OCR से स्क्रीन पढ़ें` action जोड़ा। यह Accessibility screenshot API + local ML Kit Hindi/English OCR इस्तेमाल करता है, sensitive labels/adjacent values और private digit strings redacted रखता है, output केवल UI पर bounded रूप में दिखाता है; OCR coordinates को click/type action में नहीं बदलता और text upload/persist नहीं करता। Source commit: 2d7b7006718dbb17bfd1adbf12ecd576451b2cec.
