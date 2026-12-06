@@ -90,7 +90,7 @@ jobs:
           printf '%s' "$SIGNING_PRIVATE_KEY_B64" | base64 --decode > "$RUNNER_TEMP/shraddha-release/release-signing.pem"
           printf '%s' "${{ vars.SHRADDHA_RELEASE_ROOT_PUBLIC_KEY_B64 }}" | base64 --decode > "$RUNNER_TEMP/shraddha-release/root-public.der"
           openssl pkey -in "$RUNNER_TEMP/shraddha-release/release-signing.pem" -check -noout
-          openssl pkey -pubin -inform DER -in "$RUNNER_TEMP/shraddha-release/root-public.der" -noout
+          openssl rsa -pubin -inform DER -in "$RUNNER_TEMP/shraddha-release/root-public.der" -noout
           chmod 600 "$RUNNER_TEMP/shraddha-release/"*
 
       - name: Build signed Android release
