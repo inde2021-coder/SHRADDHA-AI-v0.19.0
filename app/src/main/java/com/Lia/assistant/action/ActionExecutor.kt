@@ -355,7 +355,7 @@ object ActionExecutor {
                     }
                     "open_settings" -> {
                         val setting = args.optString("setting").trim().lowercase()
-                        val allowed = setOf("wifi", "bluetooth", "internet", "display", "sound", "battery", "location", "nfc", "accessibility", "notifications", "apps", "date", "language", "security", "dnd", "rotation", "storage")
+                        val allowed = setOf("wifi", "bluetooth", "internet", "mobile_data", "airplane", "display", "sound", "battery", "location", "nfc", "accessibility", "notifications", "apps", "date", "language", "security", "dnd", "rotation", "storage")
                         if (setting !in allowed) return result.put("status", "error").put("message", "Unsupported Android settings key.")
                         context.startActivity(hardware.settingsIntent(setting).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
                         result.put("status", "needs_user_action").put("action", "android_settings_opened")
