@@ -24,7 +24,7 @@ internal object ExplicitServiceWorkflowPolicy {
         }
         val uniqueLaunches = plannedAppLaunches.distinctBy { it.trim().lowercase(java.util.Locale.ROOT) }
         if (uniqueLaunches.size != plannedAppLaunches.size) {
-            return "एक ही app को बार-बार launch करने वाला plan रोका गया।"
+            return "दूसरे app पर switch या एक ही app को बार-बार launch करने वाला plan रोका गया।"
         }
         val crossAppLaunches = plannedAppLaunches.filterNot {
             it.trim().equals(requiredAppName, ignoreCase = true)
@@ -39,7 +39,7 @@ internal object ExplicitServiceWorkflowPolicy {
                 target.isNotBlank() && command.contains(target.lowercase(java.util.Locale.ROOT))
             }
             if (!transitionIntent || !allNamed) {
-                return "दूसरे app पर जाने के लिए हर app का नाम और स्पष्ट transition command आवश्यक है।"
+                return "दूसरे app पर switch करने के लिए हर app का नाम और स्पष्ट transition command आवश्यक है।"
             }
         }
         if (alreadyInRequestedApp && plannedAppLaunches.any {
