@@ -684,3 +684,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - OperatorActivity के asynchronous UI callbacks अब Activity finishing/destroyed होने पर discard होते हैं; interrupted-workflow review का temporary engine dialog dismiss/empty/error पर release होता है। Recovery result branches भी engine ownership सुरक्षित रखती हैं। Source commits: 4202a16534e425283fb5cbd30a7b811beb3ffc27, 9fe6d183f3edfcbe34a161709b4cd148e1714bf8, 23798102e85b316b4a16e3e19fd23de55f7b9305. Tests/build नहीं चलाए गए।
 
 - Manual single-step Main Brain enqueue/execute failure पर भी registered OperatorEngine release होता है; Activity को blocked state में नहीं छोड़ता। Source: dde383a8db6a40cce4be7948f6b8e60cc4bf2060. Tests/build अभी नहीं चलाए।
+
+- Council और manual planned workflows के setup/start exceptions अब engine को release करते हैं और UI पर bounded failure दिखाते हैं; Activity अनजाने में busy नहीं रहती। Source: d6c9e3ac3e3ba2707462371d31e085bdc77e9b4a. Tests/build नहीं चलाए।
