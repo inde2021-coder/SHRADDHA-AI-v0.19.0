@@ -14,6 +14,7 @@ import sqlite3
 from contextlib import closing
 import io
 import os
+import platform
 import sys
 import time
 import subprocess
@@ -524,6 +525,70 @@ class PcActionJournal:
                 (sender_id, action_id)
             ).fetchone()
         return None if row is None else {"action_kind": row[0], "state": row[1], "outcome_code": row[2]}
+
+
+def inspect_pc_startup_health(action_journal, command_endpoint, file_root=""):
+    """Inspect app-owned journals and the optional user-approved file root before remote actions."""
+    results = []
+
+    def check_sqlite(name, path, required_table):
+        try:
+            with closing(sqlite3.connect(str(path), timeout=5)) as db:
+                integrity = db.execute("PRAGMA integrity_check").fetchone()
+                table = db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                    (required_table,)
+                ).fetchone()
+            healthy = bool(integrity and integrity[0] == "ok" and table)
+            results.append({
+                "component": name, "healthy": healthy,
+                "detail": "integrity and required table verified" if healthy else "database integrity/schema check failed"
+            })
+        except Exception:
+            results.append({
+                "component": name, "healthy": False,
+                "detail": "database unavailable; no automatic repair or replay attempted"
+            })
+
+    check_sqlite("pc-action-journal", action_journal.path, "pc_actions")
+    endpoint_path = getattr(getattr(command_endpoint, "_client", None), "journal_path", "")
+    if endpoint_path:
+        check_sqlite("universal-command-journal", endpoint_path, "browser_command_receipts")
+    else:
+        results.append({
+            "component": "universal-command-journal", "healthy": False,
+            "detail": "endpoint journal path unavailable"
+        })
+
+    if file_root:
+        try:
+            raw_root = Path(file_root).expanduser()
+            if any(part.is_symlink() for part in (raw_root, *raw_root.parents)):
+                raise ValueError("symbolic-link path")
+            root = raw_root.resolve(strict=True)
+            healthy = root.is_dir() and os.access(root, os.R_OK | os.W_OK)
+            results.append({
+                "component": "approved-file-root", "healthy": healthy,
+                "detail": "approved root is readable/writable" if healthy else "approved root is unavailable or not writable"
+            })
+        except Exception:
+            results.append({
+                "component": "approved-file-root", "healthy": False,
+                "detail": "approved root unavailable; file operations will be disabled"
+            })
+    else:
+        results.append({
+            "component": "approved-file-root", "healthy": True,
+            "detail": "not configured; file operations remain disabled"
+        })
+
+    is_windows = platform.system() == "Windows"
+    results.append({
+        "component": "windows-ui-automation",
+        "healthy": is_windows,
+        "detail": "Windows UI Automation platform available" if is_windows else "Windows-only UI Automation actions are unavailable on this OS"
+    })
+    return results
 
 
 def build_remote_action_result_payload(action_kind: str, result: str) -> dict:
@@ -2137,6 +2202,20 @@ async def run_once(args) -> None:
         command_endpoint = UniversalCommandEndpoint(
             default_pc_action_journal_path().with_name("universal_command_endpoint.sqlite3")
         )
+        startup_health = inspect_pc_startup_health(action_journal, command_endpoint, args.file_root)
+        for item in startup_health:
+            level = "OK" if item["healthy"] else "BLOCKED"
+            print(f"Startup health [{level}] {item['component']}: {item['detail']}")
+        critical_health = [
+            item for item in startup_health
+            if item["component"] in {"pc-action-journal", "universal-command-journal"} and not item["healthy"]
+        ]
+        if critical_health:
+            raise RuntimeError("PC startup health failed; remote actions are withheld. Preserve the journals for recovery.")
+        file_root_health = next(item for item in startup_health if item["component"] == "approved-file-root")
+        if not file_root_health["healthy"]:
+            args.file_root = ""
+            print("Approved-root file actions are disabled until the user selects a valid folder.")
         seen_visual_sequences = {}
         screen_task = asyncio.create_task(share_screen_loop(ws, args.screen_fps, args.screen_target, peer_keys, session_id, device_id)) if share_screen else None
         try:
