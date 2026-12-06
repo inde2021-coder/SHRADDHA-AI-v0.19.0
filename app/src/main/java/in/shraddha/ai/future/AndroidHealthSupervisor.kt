@@ -45,7 +45,7 @@ object AndroidHealthSupervisor {
             }
         }.getOrDefault(false)
         results += Check(
-            "accessibility_service", true,
+            "accessibility_service", accessibilityEnabled,
             if (accessibilityEnabled) "Shraddha Accessibility service is enabled."
             else "Accessibility service is disabled; screen-control features will request it when needed.", now
         )
