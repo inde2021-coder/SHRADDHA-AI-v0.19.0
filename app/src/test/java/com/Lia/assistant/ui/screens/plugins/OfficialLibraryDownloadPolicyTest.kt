@@ -38,6 +38,20 @@ class OfficialLibraryDownloadPolicyTest {
         assertFalse(OfficialLibraryDownloadPolicy.isAllowedDownloadSize(OfficialLibraryDownloadPolicy.MAX_DOWNLOAD_BYTES + 1L))
     }
 
+    @Test fun rejectsHostSuffixSpoofingUnicodeAndNonStandardPorts() {
+        assertFalse(OfficialLibraryDownloadPolicy.isAllowedHttpsUrl("https://github.com@evil.example/file.zip"))
+        assertFalse(OfficialLibraryDownloadPolicy.isAllowedHttpsUrl("https://github.com.evil.example/file.zip"))
+        assertFalse(OfficialLibraryDownloadPolicy.isAllowedHttpsUrl("https://gіthub.com/file.zip"))
+        assertFalse(OfficialLibraryDownloadPolicy.isAllowedHttpsUrl("https://github.com:444/file.zip"))
+        assertFalse(OfficialLibraryDownloadPolicy.isAllowedHttpsUrl("file:///sdcard/model.zip"))
+    }
+
+    @Test fun filenamePolicyBoundsLengthAndStripsControlCharacters() {
+        assertEquals("MODEL.GGUF", OfficialLibraryDownloadPolicy.safeDownloadFileName("MODEL.GGUF"))
+        assertNull(OfficialLibraryDownloadPolicy.safeDownloadFileName("x".repeat(121) + ".zip"))
+        assertEquals("model.zip", OfficialLibraryDownloadPolicy.safeDownloadFileName("model\u0000.zip"))
+    }
+
     @Test fun filenamePolicyRejectsUnapprovedAndPathLikeNames() {
         assertEquals("model.gguf", OfficialLibraryDownloadPolicy.safeDownloadFileName("model.gguf"))
         assertNull(OfficialLibraryDownloadPolicy.safeDownloadFileName("../model.sh"))
