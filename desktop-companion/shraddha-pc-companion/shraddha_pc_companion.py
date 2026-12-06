@@ -33,7 +33,7 @@ from urllib.parse import quote
 
 SENSITIVE_WINDOW = re.compile(r"password|passcode|sign.?in|log.?in|bank|otp|pin|payment|checkout|credential|secure|पासवर्ड|ओटीपी|पिन|बैंक|बँक|भुगतान|पेमेंट|यूपीआई|खाता|खाते|कार्ड|वॉलेट|सुरक्षित|लॉग.?इन|साइन.?इन", re.I)
 SENSITIVE_INPUT = re.compile(r"(?i)password|passcode|one[ -]?time|\\botp\\b|\\bpin\\b|cvv|cvc|security code|verification code|secret key|recovery phrase|seed phrase|पासवर्ड|ओटीपी|पिन|कैप्चा|गुप्त कुंजी|सुरक्षा कोड|सत्यापन कोड")
-SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "file_list", "file_read", "file_search", "file_write", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search"}
+SUPPORTED_ACTIONS = {"tap", "swipe", "scroll", "key_press", "back", "home", "type", "click_text", "ocr", "ocr_click", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage", "offline_chat", "code_assistant", "open_app", "media_control", "system_control", "screenshot", "clipboard_transform", "web_search"}
 
 
 def create_e2e_identity():
@@ -314,7 +314,7 @@ def validate_action(action: dict, allow_typing: bool = False, allow_ocr: bool = 
         return isinstance(query, str) and 2 <= len(query.strip()) <= 160
     if kind in {"file_list", "file_read", "file_search", "file_write", "folder_create", "folder_open", "file_manage"} and not file_root:
         return False
-    if kind in {"folder_create", "folder_open"}:
+    if kind in {"folder_create", "folder_open", "file_open"}:
         relative = action.get("path")
         return isinstance(relative, str) and 0 < len(relative) <= 500 and relative.strip() == relative
     if kind == "file_manage":
@@ -479,6 +479,7 @@ def remote_action_approval_summary(action: dict) -> str:
         "open_app": lambda: "Application: " + str(action.get("name", ""))[:80],
         "file_list": lambda: "List folder: " + str(action.get("path", "."))[:180],
         "file_read": lambda: "Read text file: " + str(action.get("path", ""))[:180],
+        "file_open": lambda: "Open file with its default Windows application: " + str(action.get("path", ""))[:180],
         "file_search": lambda: "Search " + str(action.get("path", "."))[:120] + " for " + redact_ocr_text(str(action.get("query", "")))[:100],
         "file_write": lambda: "Write file: " + str(action.get("path", ""))[:160] +
             f" | {len(str(action.get('content', '')))} characters | overwrite={bool(action.get('overwrite', False))} | preview: " +
@@ -1547,7 +1548,7 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             return json.dumps({"status": status, "answer": answer[:10000]}, ensure_ascii=False)
         except Exception as exc:
             return "offline_inference_failed: " + str(exc)[:180]
-    if kind in {"ocr", "ocr_click", "file_list", "file_read", "file_search", "file_write", "folder_create", "folder_open", "file_manage"}:
+    if kind in {"ocr", "ocr_click", "file_list", "file_read", "file_search", "file_write", "file_open", "folder_create", "folder_open", "file_manage"}:
         if kind == "ocr_click":
             try:
                 import pygetwindow
@@ -1637,6 +1638,15 @@ async def execute_action(action: dict, allow_typing: bool, allow_ocr: bool = Fal
             except Exception as exc:
                 return "ocr_unavailable_install_tesseract_and_pytesseract: " + str(exc)[:180]
         try:
+            if kind == "file_open":
+                relative = action["path"]
+                _, target = safe_relative_path(file_root, relative)
+                if target.is_symlink() or not target.exists() or not target.is_file():
+                    return "file_open_blocked: regular file does not exist"
+                if not await asyncio.to_thread(confirm, f"Open file {relative!r} with its default Windows application?"):
+                    return "file_open_rejected_by_pc_user"
+                os.startfile(str(target))
+                return json.dumps({"status": "file_open_requested", "path": target.relative_to(Path(file_root).expanduser().resolve()).as_posix()}, ensure_ascii=False)
             if kind == "folder_create":
                 folder_path = action["path"]
                 if not await asyncio.to_thread(confirm, f"Create folder {folder_path!r} inside approved root {file_root!r}?"):
