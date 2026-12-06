@@ -120,6 +120,7 @@ class GeneralBrowserWindow:
         ttk.Button(controls, text="Set dropdown / checkbox / radio", command=self.set_choice_target).pack(side="left", padx=6)
         ttk.Button(controls, text="Set custom ARIA choice", command=self.set_aria_choice_target).pack(side="left")
         ttk.Button(controls, text="Upload user-selected file", command=self.upload_target_file).pack(side="left")
+        ttk.Button(controls, text="Upload multiple files", command=self.upload_multiple_target_files).pack(side="left", padx=6)
         ttk.Button(controls, text="Download exact website file", command=self.download_target_file).pack(side="left", padx=6)
         ttk.Button(controls, text="Enter password locally (masked)", command=self.enter_password_locally).pack(side="left")
         ttk.Button(controls, text="Enter one-time code locally (masked)", command=self.enter_one_time_code_locally).pack(side="left", padx=6)
@@ -612,6 +613,78 @@ class GeneralBrowserWindow:
             self._show(result + "\nThe app did not click Submit; the website may react or auto-submit.")
         except Exception as exc:
             messagebox.showerror("File upload blocked/failed", str(exc)[:500], parent=self.window)
+
+    def upload_multiple_target_files(self):
+        """Upload a bounded set of explicitly selected files to one exact field."""
+        try:
+            if self.page is None:
+                raise RuntimeError("Open a website first.")
+            from tkinter import filedialog, simpledialog
+            selected = filedialog.askopenfilenames(parent=self.window, title="Choose files to upload (max 10)")
+            if not selected:
+                return
+            if len(selected) > 10:
+                raise ValueError("Select no more than 10 files at once.")
+            label = simpledialog.askstring(
+                "Exact upload field", "Enter the exact visible label for the website file field:",
+                parent=self.window
+            )
+            if not label:
+                return
+            result = self.upload_user_selected_files(label, list(selected))
+            self._show(result + "\\nThe app did not click Submit; the website may react or auto-submit.")
+        except Exception as exc:
+            messagebox.showerror("Multiple file upload blocked/failed", str(exc)[:500], parent=self.window)
+
+    def upload_user_selected_files(self, label, selected_paths):
+        """Validate and disclose every file, then verify the complete file-input selection."""
+        import stat
+        from pathlib import Path
+        if self.page is None:
+            raise RuntimeError("Open a website first.")
+        if not isinstance(label, str) or not is_safe_click_label(label):
+            raise ValueError("Sensitive or high-impact upload field labels are blocked.")
+        if not isinstance(selected_paths, (list, tuple)) or not 1 <= len(selected_paths) <= 10:
+            raise ValueError("Choose between 1 and 10 files.")
+        try:
+            from .web_page_reader import _SECRET
+        except ImportError:
+            from web_page_reader import _SECRET
+        resolved_files = []
+        total_size = 0
+        for raw_path in selected_paths:
+            path = Path(raw_path)
+            if any(part.is_symlink() for part in (path, *path.parents)):
+                raise ValueError("Symbolic-link paths are not accepted for upload.")
+            resolved = path.resolve(strict=True)
+            info = resolved.stat()
+            if not stat.S_ISREG(info.st_mode) or info.st_size <= 0 or info.st_size > 20 * 1024 * 1024:
+                raise ValueError("Each selected file must be a regular file between 1 byte and 20 MB.")
+            if _SECRET.search(resolved.name):
+                raise ValueError("Files with credential-like names are blocked.")
+            total_size += info.st_size
+            if total_size > 50 * 1024 * 1024:
+                raise ValueError("Combined upload size is limited to 50 MB.")
+            resolved_files.append((resolved, info.st_size))
+        if len({item[0].name.casefold() for item in resolved_files}) != len(resolved_files):
+            raise ValueError("Selected files contain duplicate filenames; rename them before upload.")
+        field = self.resolve_file_upload_control(label)
+        origin = urlsplit(self.page.url)
+        manifest = "\\n".join(f"• {path.name} ({size} bytes)" for path, size in resolved_files)
+        if not messagebox.askyesno(
+            "Confirm multiple external uploads",
+            f"Upload these {len(resolved_files)} files to the current website?\\n\\nSite: {origin.scheme}://{origin.netloc}\\nField: {label}\\n{manifest}\\n\\nCombined size: {total_size} bytes. The file contents will be sent to this website. The app will not click Submit; the website may react or auto-submit.",
+            parent=getattr(self, "window", None)
+        ):
+            raise RuntimeError("Multiple file upload cancelled by the PC user.")
+        field.set_input_files([str(path) for path, _size in resolved_files], timeout=20000)
+        observed = field.evaluate("""el => Array.from(el.files || []).map(file => ({
+          name: file.name, size: file.size
+        }))""")
+        expected = [{"name": path.name, "size": size} for path, size in resolved_files]
+        if observed != expected:
+            raise RuntimeError("The selected file set could not be verified exactly; the app did not click Submit; inspect the website manually.")
+        return f"Verified {len(expected)} selected files in {label} ({total_size} bytes total). The app did not click Submit."
 
     def resolve_file_upload_control(self, label):
         """Resolve a unique enabled file input by visible associated label metadata."""
