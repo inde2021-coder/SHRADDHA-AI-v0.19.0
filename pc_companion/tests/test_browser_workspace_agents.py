@@ -5,7 +5,7 @@ from pathlib import Path
 
 from pc_companion.workspace_files import create_text_document, read_text_document, list_workspace
 from pc_companion.web_page_reader import validate_page_url, _clean_text, inspect_page
-from pc_companion.general_browser_ui import is_safe_click_label, GeneralBrowserWindow
+from pc_companion.general_browser_ui import is_safe_click_label, GeneralBrowserWindow, safe_download_filename
 
 
 class WorkspaceFilesTests(unittest.TestCase):
@@ -64,6 +64,18 @@ class WorkspaceFilesTests(unittest.TestCase):
     def test_list_folder(self):
         (self.home / "Downloads" / "x.txt").write_text("x")
         self.assertEqual(list_workspace("Downloads", home=self.home)[0]["name"], "x.txt")
+
+
+class SafeBrowserDownloadNameTests(unittest.TestCase):
+    def test_accepts_safe_document_names(self):
+        self.assertEqual("invoice.pdf", safe_download_filename("invoice.pdf"))
+        self.assertEqual("रसीदें.docx", safe_download_filename("रसीदें.docx"))
+
+    def test_rejects_paths_control_characters_and_executable_types(self):
+        for name in ("../invoice.pdf", "C:\\secret.pdf", "evil.exe", "installer.msi", "script.ps1", "bad\\nname.pdf"):
+            with self.subTest(name=name):
+                with self.assertRaises(ValueError):
+                    safe_download_filename(name)
 
 
 class BrowserFieldFillTests(unittest.TestCase):
