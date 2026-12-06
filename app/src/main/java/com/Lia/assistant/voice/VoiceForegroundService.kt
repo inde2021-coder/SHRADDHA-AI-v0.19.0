@@ -98,7 +98,7 @@ class VoiceForegroundService : Service() {
                     return START_NOT_STICKY
                 }
                 createNotificationChannel()
-                val notification = buildNotification()
+                val notification = buildNotification(null)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
                 } else {
@@ -106,6 +106,7 @@ class VoiceForegroundService : Service() {
                 }
                 OverlayEdgeGlowController.start(this)
                 VoiceSessionManager.startOffline(this, language)
+                refreshSessionNotification(startId)
                 START_NOT_STICKY
             }
             ACTION_START -> {
@@ -132,6 +133,7 @@ class VoiceForegroundService : Service() {
                 }
                 OverlayEdgeGlowController.start(this)
                 VoiceSessionManager.start(this)
+                refreshSessionNotification(startId)
                 // A killed service must not silently restart microphone capture.
                 START_NOT_STICKY
             }
@@ -156,13 +158,31 @@ class VoiceForegroundService : Service() {
         }
     }
 
-    private fun buildNotification(): Notification {
+    private fun refreshSessionNotification(startId: Int) {
+        if (!VoiceSessionManager.isActiveNow()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE)
+            else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+            stopSelf(startId)
+            return
+        }
+        val epoch = VoiceSessionManager.currentSessionEpoch()
+        getSystemService(NotificationManager::class.java)
+            ?.notify(NOTIFICATION_ID, buildNotification(epoch))
+    }
+
+    private fun buildNotification(expectedSessionEpoch: Long?): Notification {
         val assistantName = NovaPreferences.getString(this, NovaPreferences.Keys.ASSISTANT_NAME, AssistantBrand.NAME)
         val openAppIntent = Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP }
         val openAppPendingIntent = PendingIntent.getActivity(
             this, 0, openAppIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val stopIntent = Intent(this, VoiceForegroundService::class.java).apply { action = ACTION_STOP }
+        val stopIntent = Intent(this, VoiceForegroundService::class.java).apply {
+            action = ACTION_STOP
+            expectedSessionEpoch?.let { putExtra(EXTRA_EXPECTED_SESSION_EPOCH, it) }
+        }
         val stopPendingIntent = PendingIntent.getService(
             this, 1, stopIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
