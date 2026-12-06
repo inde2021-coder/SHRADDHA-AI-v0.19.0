@@ -6,7 +6,6 @@ import android.os.Bundle
 import android.os.Build
 import android.graphics.Color
 import android.widget.*
-import java.security.MessageDigest
 import com.Lia.assistant.data.AssistantBrand
 import com.Lia.assistant.data.NovaPreferences
 
@@ -110,42 +109,24 @@ class FileAccessActivity : Activity() {
                 val created = parent.createFile(selectedMime, name) ?: error("Destination file create नहीं हुई")
                 try {
                     require(created.isFile && created.name == name) { "Destination file name/type could not be verified" }
-                    val sourceDigest = MessageDigest.getInstance("SHA-256")
-                    var copiedBytes = 0L
-                    contentResolver.openInputStream(source).use { input ->
+                    val sourceFingerprint = contentResolver.openInputStream(source).use { input ->
                         requireNotNull(input) { "Source file पढ़ी नहीं जा सकी" }
                         contentResolver.openOutputStream(created.uri, "w").use { output ->
                             requireNotNull(output) { "Destination file में लिख नहीं सके" }
-                            val buffer = ByteArray(64 * 1024)
-                            while (true) {
-                                val count = input.read(buffer)
-                                if (count < 0) break
-                                copiedBytes += count
-                                require(copiedBytes <= 100L * 1024L * 1024L) { "Copy 100 MB सीमा से बड़ी है" }
-                                output.write(buffer, 0, count)
-                                sourceDigest.update(buffer, 0, count)
-                            }
-                            output.flush()
+                            SafFileCopyVerifier.copy(input, output)
                         }
                     }
                     val sourceLength = runCatching { contentResolver.openAssetFileDescriptor(source, "r")?.use { it.length } ?: -1L }.getOrDefault(-1L)
                     val destinationLength = runCatching { contentResolver.openAssetFileDescriptor(created.uri, "r")?.use { it.length } ?: -1L }.getOrDefault(-1L)
-                    if (sourceLength >= 0) check(sourceLength == copiedBytes) { "Source size changed or copy was incomplete" }
-                    if (destinationLength >= 0) check(destinationLength == copiedBytes) { "Copy size verification failed" }
-                    val destinationDigest = MessageDigest.getInstance("SHA-256")
-                    var verifiedBytes = 0L
-                    contentResolver.openInputStream(created.uri).use { verifyInput ->
+                    if (sourceLength >= 0) check(sourceLength == sourceFingerprint.bytes) { "Source size changed or copy was incomplete" }
+                    if (destinationLength >= 0) check(destinationLength == sourceFingerprint.bytes) { "Copy size verification failed" }
+                    val destinationFingerprint = contentResolver.openInputStream(created.uri).use { verifyInput ->
                         requireNotNull(verifyInput) { "Destination copy could not be reopened for verification" }
-                        val buffer = ByteArray(64 * 1024)
-                        while (true) {
-                            val count = verifyInput.read(buffer)
-                            if (count < 0) break
-                            verifiedBytes += count
-                            destinationDigest.update(buffer, 0, count)
-                        }
+                        SafFileCopyVerifier.fingerprint(verifyInput)
                     }
-                    check(verifiedBytes == copiedBytes) { "Destination copy length verification failed" }
-                    check(MessageDigest.isEqual(sourceDigest.digest(), destinationDigest.digest())) { "Destination SHA-256 verification failed" }
+                    check(SafFileCopyVerifier.matches(sourceFingerprint, destinationFingerprint)) {
+                        "Destination SHA-256 verification failed"
+                    }
                     if (deleteSource) {
                         val deleted = androidx.documentfile.provider.DocumentFile.fromSingleUri(this, source)?.delete() == true
                         if (deleted) "move_complete:${created.uri}" else "copy_verified_source_delete_failed:${created.uri}"
