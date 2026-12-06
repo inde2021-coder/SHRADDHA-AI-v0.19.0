@@ -240,6 +240,7 @@ class ReleaseKeyPinStore(
             throw SecurityException("Release trust store size is invalid.")
         }
         val plain = decrypt(key(), iv, ciphertext)
+        val decodedKeys = mutableListOf<ByteArray>()
         return try {
             val json = JSONObject(String(plain, Charsets.UTF_8))
             require(json.length() in 1..MAX_KEYS) { "Release trust store key count is invalid." }
@@ -249,12 +250,14 @@ class ReleaseKeyPinStore(
                     val id = iterator.next()
                     require(id.matches(KEY_ID)) { "Release trust store contains an invalid key ID." }
                     val bytes = Base64.decode(json.getString(id), Base64.NO_WRAP)
+                    decodedKeys += bytes
                     require(bytes.isNotEmpty() && bytes.size <= MAX_KEY_BYTES) { "Stored public key size is invalid." }
                     KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(bytes))
                     put(id, bytes)
                 }
             }
         } catch (error: Exception) {
+            decodedKeys.forEach { it.fill(0) }
             throw SecurityException("Release trust store could not be validated.", error)
         } finally {
             plain.fill(0)
@@ -271,16 +274,20 @@ class ReleaseKeyPinStore(
             json.put(id, Base64.encodeToString(bytes, Base64.NO_WRAP))
         }
         val plain = json.toString().toByteArray(Charsets.UTF_8)
-        val iv = ByteArray(GCM_IV_BYTES).also(java.security.SecureRandom()::nextBytes)
-        val ciphertext = try { encrypt(key(), iv, plain) } finally { plain.fill(0) }
+        var iv: ByteArray? = null
+        var ciphertext: ByteArray? = null
         try {
+            val generatedIv = ByteArray(GCM_IV_BYTES).also(java.security.SecureRandom()::nextBytes)
+            iv = generatedIv
+            ciphertext = encrypt(key(), generatedIv, plain)
             check(prefs.edit()
-                .putString(PIN_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
+                .putString(PIN_IV, Base64.encodeToString(generatedIv, Base64.NO_WRAP))
                 .putString(PIN_DATA, Base64.encodeToString(ciphertext, Base64.NO_WRAP))
                 .commit()) { "Could not persist release trust anchors." }
         } finally {
-            iv.fill(0)
-            ciphertext.fill(0)
+            plain.fill(0)
+            iv?.fill(0)
+            ciphertext?.fill(0)
         }
     }
 
