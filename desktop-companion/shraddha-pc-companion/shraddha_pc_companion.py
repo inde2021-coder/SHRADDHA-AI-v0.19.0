@@ -674,6 +674,8 @@ def remote_action_approval_summary(action: dict) -> str:
     kind = str(action.get("kind", "unknown"))[:32]
     details = {
         "tap": lambda: f"Position: ({normalize_point(action.get('x')):.2f}, {normalize_point(action.get('y')):.2f})",
+        "double_click": lambda: f"Double-click position: ({normalize_point(action.get('x')):.2f}, {normalize_point(action.get('y')):.2f})",
+        "right_click": lambda: f"Right-click position: ({normalize_point(action.get('x')):.2f}, {normalize_point(action.get('y')):.2f})",
         "swipe": lambda: f"From ({normalize_point(action.get('x1')):.2f}, {normalize_point(action.get('y1')):.2f}) to ({normalize_point(action.get('x2')):.2f}, {normalize_point(action.get('y2')):.2f})",
         "scroll": lambda: f"Scroll amount: {action.get('amount', -3)}",
         "home": lambda: "Show the Windows desktop.",
