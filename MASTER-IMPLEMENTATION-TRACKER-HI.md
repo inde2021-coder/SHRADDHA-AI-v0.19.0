@@ -572,3 +572,5 @@ The product goal is a command-first operator: the user gives a voice or text ins
 - Source commits: 1f7bd2b4eef3eb554011801aa5b7ba25c98872f2, 32fdfa7988c990145292ffd5c8015eec79923b97. Tests/build/CI execute नहीं किए गए।
 
 - Voice service के दोनों start paths को नई epoch-aware notification builder signature से align किया। Source commit: 09bb8ecd1a95216bb14fc0517ec2bafa980b9052.
+
+- OperatorActivity teardown पर transient `OperatorEngine` अब cancel होता है (इसका durable resume journal नहीं है), जबकि Main Brain के journal-led tasks को Activity बंद होने मात्र से cancel नहीं किया जाता। Engine event callback destroyed/finishing Activity की UI update नहीं करता। Source commit: 2cb1cd31f00661f8072ea147f755af8aa4bc8d3c.
