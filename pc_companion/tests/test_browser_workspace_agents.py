@@ -197,6 +197,101 @@ class BrowserFieldFillTests(unittest.TestCase):
                 window.fill_exact_text_field("Title", "Release notes")
 
 
+    class FakeChoiceField:
+        def __init__(self, kind="checkbox", label="Email updates", context="Preferences"):
+            self.kind = kind
+            self.label = label
+            self.context = context
+            self.checked = False
+            self.selected = ""
+            self.options = ["Daily", "Weekly", "Never"]
+        def is_visible(self): return True
+        def is_enabled(self): return True
+        def evaluate(self, _script):
+            return {
+                "labels": [self.label], "labelledBy": [], "ariaLabel": "",
+                "name": self.label.lower().replace(" ", "_"), "id": "control",
+                "context": self.context, "disabled": False, "type": self.kind
+            }
+        def locator(self, selector):
+            if selector == "option":
+                return BrowserFieldFillTests.FakeOptions(self.options)
+            if selector == "option:checked":
+                return BrowserFieldFillTests.FakeSelectedOption(self.selected)
+            raise AssertionError(selector)
+        def select_option(self, label, timeout=0): self.selected = label
+        def check(self, timeout=0): self.checked = True
+        def uncheck(self, timeout=0): self.checked = False
+        def is_checked(self): return self.checked
+
+    class FakeOptions:
+        def __init__(self, values): self.values = values
+        def count(self): return len(self.values)
+        def nth(self, index): return BrowserFieldFillTests.FakeOption(self.values[index])
+
+    class FakeOption:
+        def __init__(self, value): self.value = value
+        def inner_text(self, timeout=0): return self.value
+        def is_enabled(self): return True
+
+    class FakeSelectedOption:
+        def __init__(self, value): self.value = value
+        def inner_text(self, timeout=0): return self.value
+
+    def test_dropdown_selection_requires_confirmation_and_exact_readback(self):
+        class FakePage:
+            def __init__(self, field): self.field = field
+            def locator(self, _selector): return BrowserFieldFillTests.FakeCandidates([self.field])
+        field = self.FakeChoiceField(kind="select")
+        window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
+        window.page = FakePage(field)
+        with patch("pc_companion.general_browser_ui.messagebox.askyesno", return_value=True):
+            result = window.set_native_choice_control("Email updates", "dropdown", "Weekly")
+        self.assertIn("Verified dropdown", result)
+        self.assertEqual(field.selected, "Weekly")
+
+    def test_checkbox_change_is_confirmed_and_verified(self):
+        class FakePage:
+            def __init__(self, field): self.field = field
+            def locator(self, _selector): return BrowserFieldFillTests.FakeCandidates([self.field])
+        field = self.FakeChoiceField()
+        window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
+        window.page = FakePage(field)
+        with patch("pc_companion.general_browser_ui.messagebox.askyesno", return_value=True):
+            result = window.set_native_choice_control("Email updates", "checkbox", "check")
+        self.assertIn("Verified checkbox", result)
+        self.assertTrue(field.checked)
+
+    def test_sensitive_context_and_ambiguous_choice_controls_are_rejected(self):
+        class FakePage:
+            def __init__(self, fields): self.fields = fields
+            def locator(self, _selector): return BrowserFieldFillTests.FakeCandidates(self.fields)
+        secret = self.FakeChoiceField(label="Email", context="One-time verification code")
+        window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
+        window.page = FakePage([secret])
+        with self.assertRaisesRegex(RuntimeError, "exactly one"):
+            window.resolve_semantic_choice_control("Email", "checkbox")
+        first = self.FakeChoiceField()
+        second = self.FakeChoiceField()
+        window.page = FakePage([first, second])
+        with self.assertRaisesRegex(RuntimeError, "exactly one"):
+            window.resolve_semantic_choice_control("Email updates", "checkbox")
+        self.assertFalse(first.checked)
+        self.assertFalse(second.checked)
+
+    def test_cancelled_choice_change_does_not_mutate_control(self):
+        class FakePage:
+            def __init__(self, field): self.field = field
+            def locator(self, _selector): return BrowserFieldFillTests.FakeCandidates([self.field])
+        field = self.FakeChoiceField()
+        window = GeneralBrowserWindow.__new__(GeneralBrowserWindow)
+        window.page = FakePage(field)
+        with patch("pc_companion.general_browser_ui.messagebox.askyesno", return_value=False):
+            with self.assertRaisesRegex(RuntimeError, "cancelled"):
+                window.set_native_choice_control("Email updates", "checkbox", "check")
+        self.assertFalse(field.checked)
+
+
 class WebPageReaderTests(unittest.TestCase):
     def test_only_https(self):
         validate_page_url("https://github.com")
