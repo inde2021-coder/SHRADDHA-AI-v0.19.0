@@ -41,7 +41,7 @@ class AndroidSignedReleaseManager(
         context: Context,
         trustStore: ReleaseKeyPinStore,
         productId: String = "in.shraddha.ai"
-    ) : this(context, trustStore.trustedKeys(), productId, trustStore)
+    ) : this(context, trustStore.releaseSigningKeys(), productId, trustStore)
 
     private val appContext = context.applicationContext
     private val root = File(appContext.filesDir, "verified-releases")
@@ -299,7 +299,9 @@ class AndroidSignedReleaseManager(
         /** Builds the release manager only when a trusted public root was provisioned. */
         fun fromBuildConfig(context: Context): AndroidSignedReleaseManager? {
             val trustStore = ReleaseKeyPinStore.fromBuildConfig(context) ?: return null
-            return AndroidSignedReleaseManager(context, trustStore)
+            val releaseKeys = trustStore.releaseSigningKeys()
+            if (releaseKeys.isEmpty()) return null
+            return AndroidSignedReleaseManager(context, releaseKeys, "in.shraddha.ai", trustStore)
         }
     }
 }
