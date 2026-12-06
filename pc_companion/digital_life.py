@@ -108,10 +108,25 @@ class HealthSupervisor:
                 results.append(RepairResult(health.component, False, "No approved repair handler; manual recovery required."))
                 continue
             try:
-                detail = repair()
-                results.append(RepairResult(health.component, True, str(detail)[:500]))
+                repair_detail = str(repair())[:350]
+                # A repair handler's return value is not proof of recovery. Re-run
+                # the registered diagnostic and report success only when it passes.
+                check = self._checks[health.component]
+                healthy, check_detail = check()
+                if type(healthy) is not bool:
+                    raise TypeError("Health check must return (bool, detail).")
+                if healthy:
+                    results.append(RepairResult(
+                        health.component, True,
+                        f"{repair_detail}; verified healthy: {str(check_detail)[:120]}"[:500],
+                    ))
+                else:
+                    results.append(RepairResult(
+                        health.component, False,
+                        f"repair did not restore health: {str(check_detail)[:300]}"[:500],
+                    ))
             except Exception as exc:
-                results.append(RepairResult(health.component, False, f"repair failed: {exc}"[:500]))
+                results.append(RepairResult(health.component, False, f"repair/recheck failed: {exc}"[:500]))
         return results
 
 
