@@ -2336,6 +2336,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun addFirebaseCloudSection(root: LinearLayout) {
+        section(root, "PORTABLE MEMORY BACKUP", "दूसरे Android device पर local memory को encrypted file के रूप में ले जाएँ।") {
+            addView(actionButton("OPEN ENCRYPTED BACKUP / RESTORE", "AES-GCM encrypted • passphrase protected • user-selected file location") {
+                startActivity(Intent(this@MainActivity, `in`.shraddha.ai.brain.PortableMemoryBackupActivity::class.java))
+            })
+        }
         section(root, "FIREBASE ACCOUNT & ENCRYPTED CLOUD VAULT", "पहले Firebase Console में Android app register करें और local.properties में config भरें। Cloud backup केवल आपकी सहमति से होगा।") {
             val email = edit("Email", "name@example.com")
             val password = edit("Password (कम-से-कम 8 अक्षर)", "Firebase account password").apply { inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
