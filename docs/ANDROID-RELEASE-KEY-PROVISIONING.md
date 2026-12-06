@@ -24,6 +24,19 @@ Gradle emits only those public values into `BuildConfig.RELEASE_ROOT_KEY_ID` and
 
 The public key is not a secret, but the build pipeline must protect its integrity: only a trusted, signed application release may establish the initial root. Do not accept a root key downloaded at runtime.
 
+
+## 2A. Configure the HTTPS manifest endpoint
+
+Set `SHRADDHA_RELEASE_MANIFEST_URL` in the trusted release build environment. It must be an absolute HTTPS URL to the JSON manifest, for example a controlled static release origin ending in `manifest.json`. The APK is requested as a sibling path using the signed `artifactName`.
+
+The downloader:
+- rejects non-HTTPS URLs, user-info/fragments, cross-origin artifact URLs and all HTTP redirects;
+- applies 10-second connect / 20-second read timeouts and 64 KiB manifest / 200 MiB APK limits;
+- downloads only to app-private cache, then passes the APK to the pinned-key signature and SHA-256 verifier before staging;
+- never installs automatically; the user must separately approve the in-app install action and Android PackageInstaller confirmation.
+
+Use an origin that serves the manifest and APK directly without redirects. The endpoint is configuration, not an authenticity anchor: the manifest signature and APK digest remain mandatory.
+
 ## 3. Sign a release manifest
 
 The signed UTF-8 manifest payload is exactly these five fields joined with newline characters, with no trailing newline:
