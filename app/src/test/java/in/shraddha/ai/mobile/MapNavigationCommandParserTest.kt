@@ -28,6 +28,18 @@ class MapNavigationCommandParserTest {
         )
     }
 
+    @Test fun currentLocationIsRecognizedOnlyForExplicitCommands() {
+        assertEquals(
+            MapNavigationCommandParser.Mode.CURRENT_LOCATION,
+            MapNavigationCommandParser.parse("where am I")?.mode
+        )
+        assertEquals(
+            MapNavigationCommandParser.Mode.CURRENT_LOCATION,
+            MapNavigationCommandParser.parse("मेरी लोकेशन बताओ")?.mode
+        )
+        assertNull(MapNavigationCommandParser.parse("location settings"))
+    }
+
     @Test fun rejectsUnclearUnsafeOrOversizedRequests() {
         assertNull(MapNavigationCommandParser.parse("open maps"))
         assertNull(MapNavigationCommandParser.parse("navigate to https://example.com"))
