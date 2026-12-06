@@ -548,6 +548,11 @@ class PcActionJournal:
             db.commit()
             return cursor.rowcount == 1
 
+    def uncertain_count(self) -> int:
+        with closing(sqlite3.connect(self.path, timeout=5)) as db:
+            row = db.execute("SELECT COUNT(*) FROM pc_actions WHERE state='uncertain'").fetchone()
+        return int(row[0])
+
     def get(self, sender_id: str, action_id: str):
         with closing(sqlite3.connect(self.path, timeout=5)) as db:
             row = db.execute(
@@ -581,6 +586,22 @@ def inspect_pc_startup_health(action_journal, command_endpoint, file_root=""):
             })
 
     check_sqlite("pc-action-journal", action_journal.path, "pc_actions")
+    try:
+        uncertain = action_journal.uncertain_count()
+        results.append({
+            "component": "pc-action-recovery",
+            "healthy": uncertain == 0,
+            "detail": (
+                "No interrupted PC actions require review."
+                if uncertain == 0 else
+                f"{uncertain} interrupted action(s) have uncertain outcomes; inspect target apps manually. No action was replayed."
+            )
+        })
+    except Exception:
+        results.append({
+            "component": "pc-action-recovery", "healthy": False,
+            "detail": "Uncertain PC action count unavailable; preserve the journal and do not retry prior actions."
+        })
     endpoint_path = getattr(getattr(command_endpoint, "_client", None), "journal_path", "")
     if endpoint_path:
         check_sqlite("universal-command-journal", endpoint_path, "browser_command_receipts")
