@@ -72,9 +72,14 @@ class TaskPlannerOperatorBridge(
                 requiresApproval = needsApproval
             )
         }
-        val session = hub.createPlan(workflowId, title, normalized.map {
-            ShraddhaIntegrationHub.Action(it.id, it.title, it.dependsOn, it.priority,
-                it.estimatedMinutes, it.risk, it.requiresApproval)
+        // UI actions mutate one shared foreground screen. Preserve the user's declared
+        // sequence even when the planner would otherwise alphabetically reorder equal-priority
+        // independent steps; retain every explicit dependency as well.
+        val session = hub.createPlan(workflowId, title, normalized.mapIndexed { index, action ->
+            val orderedDependencies = action.dependsOn + normalized.getOrNull(index - 1)?.id.orEmpty()
+                .takeIf { it.isNotBlank() }.orEmpty()
+            ShraddhaIntegrationHub.Action(action.id, action.title, orderedDependencies, action.priority,
+                action.estimatedMinutes, action.risk, action.requiresApproval)
         })
         // Publish adapters only after the hub accepts the complete replacement plan.
         // Rejected plans must leave the active workflow and its adapters untouched.
