@@ -14,20 +14,28 @@ class WindowsCompanionCommandAdapterTest {
         }
         assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, adapter.platform)
         assertEquals(setOf(
-            OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT, OperatorActionType.TYPE_TEXT
+            OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT, OperatorActionType.TYPE_TEXT,
+            OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD
         ), adapter.supportedActions)
         assertTrue(adapter.execute(OperatorStep(OperatorActionType.OPEN_APP, target = "Notepad"), false))
         assertEquals(1, calls)
         assertEquals("Notepad", received)
         assertFalse(adapter.execute(OperatorStep(OperatorActionType.OPEN_APP, target = "Unknown App"), false))
-        // UIA click and exact focused-field text entry are supported through
-        // the companion verifier; navigation gestures remain unavailable here.
+        // UIA click, exact focused-field text entry, and bounded scroll with a
+        // fresh visible-text postcondition are verified by the companion.
         assertTrue(adapter.execute(
             OperatorStep(OperatorActionType.CLICK_TEXT, target = "Search", expectedVisibleText = "Search results"), false
         ))
         assertTrue(adapter.execute(
             OperatorStep(OperatorActionType.TYPE_TEXT, target = "Search", value = "weather"), false
         ))
+        assertTrue(adapter.execute(
+            OperatorStep(OperatorActionType.SCROLL_FORWARD, expectedVisibleText = "Next results"), false
+        ))
+        assertTrue(adapter.execute(
+            OperatorStep(OperatorActionType.SCROLL_BACKWARD, expectedVisibleText = "Previous results"), false
+        ))
+        assertFalse(adapter.execute(OperatorStep(OperatorActionType.SCROLL_FORWARD), false))
         listOf(
             OperatorStep(OperatorActionType.BACK),
             OperatorStep(OperatorActionType.HOME),
@@ -38,7 +46,7 @@ class WindowsCompanionCommandAdapterTest {
         ).forEach { unsupported ->
             assertFalse("Must not dispatch ${unsupported.action}", adapter.execute(unsupported, true))
         }
-        assertEquals(3, calls)
+        assertEquals(5, calls)
     }
 
     @Test fun forwardsWhetherTheUniversalPlannerRequiredConfirmation() {
