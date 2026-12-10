@@ -306,6 +306,10 @@ class UniversalServiceCommandProtocolTest {
         assertEquals(response, decoded)
         assertTrue(decoded!!.mayReportSuccess())
         assertNull(UniversalCommandProtocol.Response.fromWire(wire + ("unexpected" to true)))
+        val evidence = (wire["evidence"] as List<Map<String, Any?>>).single()
+        assertNull(UniversalCommandProtocol.Response.fromWire(
+            wire + ("evidence" to listOf(evidence + ("trusted" to true)))
+        ))
     }
 
     @Test fun androidWireDecoderRejectsMalformedRequestAndUnverifiedResponseCannotClaimSuccess() {
