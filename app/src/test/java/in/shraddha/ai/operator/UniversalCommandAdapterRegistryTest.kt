@@ -86,6 +86,23 @@ class UniversalCommandAdapterRegistryTest {
         assertEquals(1, windows.calls)
     }
 
+    @Test fun windowsAdapterRoutesBackOnlyWithARequiredPostcondition() {
+        val observed = mutableListOf<OperatorStep>()
+        val adapter = WindowsCompanionCommandAdapter { step, confirmed ->
+            observed += step
+            confirmed
+        }
+        val step = OperatorStep(
+            action = OperatorActionType.BACK,
+            expectedVisibleText = "Previous page",
+            preferredPlatform = UniversalCommandPlatform.WINDOWS_COMPANION
+        )
+        assertTrue(adapter.execute(step, true))
+        assertEquals(OperatorActionType.BACK, observed.single().action)
+        assertFalse(adapter.execute(step.copy(expectedVisibleText = ""), true))
+        assertEquals(1, observed.size)
+    }
+
     @Test fun adapterFailureIsNotReportedAsSuccessOrSafeToRetry() {
         val registry = UniversalCommandAdapterRegistry()
         registry.register(FakeAdapter("android_test", setOf(OperatorActionType.CLICK_TEXT), false))
