@@ -1,7 +1,7 @@
 # Proactive Desktop Companion — implementation specification
 
 ## Status
-Implementation in progress. Local Windows idle/return detection, persistent timestamp-only policy state, explicit CLI opt-in, configurable quiet hours/cooldown/daily limits, and disable/clear controls are integrated into the desktop companion runtime. Notifications currently appear in the companion console; a Windows toast, Android chat handoff, settings UI, context-card generation, meeting/focus integration, pause/snooze controls and physical-device validation are not yet complete.
+Implementation in progress. Local Windows idle/return detection, persistent timestamp-only policy state, explicit CLI opt-in, configurable quiet hours/cooldown/daily limits, and disable/clear controls are integrated into the desktop companion runtime. Notifications currently appear in the companion console; a Windows toast, Android chat handoff, settings UI, context-card generation, meeting detection, dynamic focus integration, pause/snooze controls and physical-device validation are not yet complete.
 
 ## Goal
 Make the Windows Shraddha companion notice a user's return after a meaningful absence and optionally start a short, context-aware conversation without requiring the user to initiate it.
@@ -42,7 +42,7 @@ Make the Windows Shraddha companion notice a user's return after a meaningful ab
 ## Implemented in the current feature branch
 - Windows `GetLastInputInfo` adapter and SQLite state for explicit opt-in, away/return transitions, cooldowns and daily notification caps.
 - CLI opt-in via `--proactive-presence`; disabled unless this flag is supplied and the user confirms the privacy prompt.
-- Configurable away/long-absence thresholds, polling interval, cooldown, daily cap and local quiet-hours command-line values.
+- Configurable away/long-absence thresholds, polling interval, cooldown, daily cap and local quiet-hours command-line values; full-screen foreground windows suppress reminders using window bounds only, and a manual focus-suppression flag is available.
 - The local monitor runs alongside the authenticated relay loop and survives relay reconnects; it does not require or upload presence data to the relay.
 - `--disable-proactive-presence` pauses and disables the stored opt-in; `--clear-presence-data` erases local presence state and opts out.
 - Neutral return reminders are printed in the companion console. No Windows toast or Android chat handoff is claimed yet.
@@ -53,7 +53,8 @@ Make the Windows Shraddha companion notice a user's return after a meaningful ab
 ## Remaining acceptance work
 - Verify the encrypted desktop-to-Android chat handoff on a real paired Windows PC and Android phone. The user taps the Android notification; ChatScreen then submits the prompt through the normal selected AI provider/local-model pipeline. This is a chat handoff, not an unattended voice conversation.
 - Add Windows settings UI for opt-in, thresholds, quiet hours, pause/snooze and clearing local history; currently the Windows opt-in is a CLI flag and console reminder.
-- Integrate meeting/focus/full-screen suppression and a global pause state.
+- Integrate meeting detection and dynamic focus-mode suppression; full-screen bounds suppression and a per-run manual focus-suppression flag are now implemented.
+- Add a persistent settings UI, global pause/snooze controls and a non-blocking Windows toast.
 - Add a non-blocking Windows toast and approved encrypted Android chat handoff, then validate delivery on physical devices.
 - Android devices exchange encrypted activity timestamps with mutually verified peers. Encrypted settings proposals and explicit local approval are implemented, but automatic primary/backup caller election and cross-device duplicate-call prevention are not implemented. Do not enable unattended failover until a server-backed atomic lease/claim protocol and background liveness semantics are designed and tested. Each phone still opens its own system dialer and requires the user to choose the SIM and confirm the call.
 - Run the full Windows + Android CI matrix and validate on the target PC and Android 15 phone.
