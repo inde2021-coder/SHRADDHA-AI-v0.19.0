@@ -111,6 +111,7 @@ object DeviceLinkManager {
     @Volatile var onCameraFrame: ((String, ByteArray) -> Unit)? = null
     @Volatile var onPeerMessage: ((JSONObject) -> Unit)? = null
     @Volatile var onFileTransferMessage: ((JSONObject) -> Unit)? = null
+    @Volatile var onVoiceCallSignal: ((String, String, JSONObject) -> Unit)? = null
     @Volatile var onRemoteActionResult: ((String, String, String) -> Unit)? = null
     @Volatile var onRemoteActionEvidenceResultWithId: ((String, String, String, Boolean, String, RemoteActionEvidenceContract.Evidence?) -> Unit)? = null
     @Volatile var onRemoteActionResultWithId: ((String, String, String, Boolean, String) -> Unit)? = null
@@ -258,6 +259,7 @@ object DeviceLinkManager {
                                 "clipboard_payload" -> msg.optString("requestId")
                                 "data_share_payload" -> msg.optString("requestId") + "|" + msg.optString("category")
                                 "task_handoff", "task_handoff_response", "translation_request", "translation_response" -> msg.optString("requestId")
+                                "voice_call_signal" -> msg.optString("requestId")
                                 else -> ""
                             }
                             val aad = "$sessionId|$peerId|$deviceId|$kind|$correlation".toByteArray(Charsets.UTF_8)
@@ -272,6 +274,36 @@ object DeviceLinkManager {
                                 plain.fill(0)
                             }
                             when (kind) {
+                                "voice_call_signal" -> {
+                                    val callId = payload.optString("callId")
+                                    val signalType = payload.optString("signalType")
+                                    val createdAt = payload.optLong("createdAt", 0L)
+                                    val allowedSignals = setOf(
+                                        "voice_call_invite", "voice_call_accept", "voice_call_reject",
+                                        "voice_call_busy", "voice_call_offer", "voice_call_answer",
+                                        "voice_call_ice", "voice_call_end"
+                                    )
+                                    if (!callId.matches(Regex("[A-Za-z0-9_-]{16,64}")) ||
+                                        callId != msg.optString("requestId") ||
+                                        signalType !in allowedSignals ||
+                                        createdAt <= 0L ||
+                                        System.currentTimeMillis() - createdAt !in -60_000L..45_000L) {
+                                        onStatus?.invoke("Malformed or expired encrypted voice-call signal blocked.")
+                                        return
+                                    }
+                                    val data = payload.optJSONObject("data") ?: JSONObject()
+                                    if (data.toString().length > 90_000 ||
+                                        (signalType in setOf("voice_call_offer", "voice_call_answer") &&
+                                            data.optString("sdp").let { it.isBlank() || it.length > 80_000 }) ||
+                                        (signalType == "voice_call_ice" &&
+                                            (data.optString("candidate").length > 4096 ||
+                                                data.optString("sdpMLineIndex").toIntOrNull() !in 0..65535))) {
+                                        onStatus?.invoke("Oversized or malformed encrypted voice-call payload blocked.")
+                                        return
+                                    }
+                                    data.put("_callId", callId).put("callId", callId).put("createdAt", createdAt)
+                                    onVoiceCallSignal?.invoke(peerId, signalType, data)
+                                }
                                 "remote_action" -> {
                                     if (!payload.has("protocolVersion")) {
                                         onStatus?.invoke("Legacy remote action blocked: shared protocol v1 is required.")
@@ -952,6 +984,35 @@ object DeviceLinkManager {
         peerKeys[peerId]?.let { it.localConfirmed && it.remoteConfirmed } == true
 
     fun sendSignal(targetDeviceId: String, signal: JSONObject): Boolean = socket?.send(JSONObject().put("type", "signal").put("targetDeviceId", targetDeviceId).put("signal", signal).toString()) == true
+    /** Sends a bounded voice-call control message only over the mutually verified E2E peer channel. */
+    fun sendVoiceCallSignal(
+        targetDeviceId: String,
+        signalType: String,
+        callId: String,
+        data: JSONObject = JSONObject()
+    ): Boolean {
+        val allowedSignals = setOf(
+            "voice_call_invite", "voice_call_accept", "voice_call_reject",
+            "voice_call_busy", "voice_call_offer", "voice_call_answer",
+            "voice_call_ice", "voice_call_end"
+        )
+        if (targetDeviceId.isBlank() || !isE2ETrusted(targetDeviceId) ||
+            signalType !in allowedSignals ||
+            !callId.matches(Regex("[A-Za-z0-9_-]{16,64}")) ||
+            data.toString().length > 90_000) return false
+        if (signalType in setOf("voice_call_offer", "voice_call_answer") &&
+            data.optString("sdp").let { it.isBlank() || it.length > 80_000 }) return false
+        if (signalType == "voice_call_ice" &&
+            (data.optString("candidate").isBlank() || data.optString("candidate").length > 4096 ||
+                data.optString("sdpMLineIndex").toIntOrNull() !in 0..65535)) return false
+        val envelope = JSONObject()
+            .put("callId", callId)
+            .put("signalType", signalType)
+            .put("createdAt", System.currentTimeMillis())
+            .put("data", JSONObject(data.toString()))
+        return sendEncryptedPeerMessage(targetDeviceId, "voice_call_signal", envelope, callId)
+    }
+
     fun requestRemoteControl(targetDeviceId: String, minutes: Int = 5): Boolean = socket?.send(JSONObject().put("type", "control_request").put("targetDeviceId", targetDeviceId).put("minutes", minutes.coerceIn(1, 5)).toString()) == true
     fun respondRemoteControl(requesterDeviceId: String, approved: Boolean, minutes: Int = 5): Boolean = socket?.send(JSONObject().put("type", "control_response").put("requesterDeviceId", requesterDeviceId).put("approved", approved).put("minutes", minutes.coerceIn(1, 5)).toString()) == true
     private fun policyValue(value: Any?): Any? = when (value) {
