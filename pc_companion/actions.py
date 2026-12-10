@@ -208,6 +208,53 @@ def paste_text_preserving_clipboard(text, pyautogui, clipboard, delay_seconds=0.
     return "Text pasted; previous clipboard restored."
 
 
+def capture_active_window_state():
+    """Capture a bounded, non-sensitive foreground-window identity for postcondition checks."""
+    import time
+    try:
+        import pygetwindow
+        active = pygetwindow.getActiveWindow()
+        if not active:
+            return None
+        title = str(active.title or "").strip()
+        if not title or _SENSITIVE_WINDOW.search(title):
+            return None
+        return {"title": title[:240], "observed_at_epoch_ms": int(time.time() * 1000)}
+    except Exception:
+        return None
+
+
+def windows_open_app_postcondition(app_name, before, after):
+    """Require a fresh foreground window whose title identifies the requested app."""
+    if not isinstance(app_name, str) or not app_name.strip():
+        return False
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return False
+    before_time = before.get("observed_at_epoch_ms")
+    after_time = after.get("observed_at_epoch_ms")
+    title = after.get("title")
+    if (not isinstance(before_time, int) or isinstance(before_time, bool) or
+            not isinstance(after_time, int) or isinstance(after_time, bool) or
+            after_time <= before_time or not isinstance(title, str) or not title.strip() or
+            _SENSITIVE_WINDOW.search(title)):
+        return False
+    aliases = {
+        "edge": ("edge", "microsoft edge"),
+        "chrome": ("chrome", "google chrome"),
+        "powershell": ("powershell", "windows powershell"),
+        "terminal": ("terminal", "windows terminal"),
+        "task manager": ("task manager",),
+        "notepad": ("notepad",),
+        "calculator": ("calculator",),
+        "paint": ("paint",),
+        "settings": ("settings",),
+    }
+    wanted = " ".join(app_name.casefold().split())
+    candidates = aliases.get(wanted, (wanted,))
+    actual = " ".join(title.casefold().split())
+    return any(candidate in actual for candidate in candidates)
+
+
 def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=None,
                    text_clicker=None, ocr_reader=None, akkps_handler=None, focus_guard=None, browser_handler=None, workspace_handler=None):
     kind = action["kind"]

@@ -27,7 +27,7 @@ import pyperclip
 import websocket
 from PIL import Image, ImageTk
 
-from actions import execute_action
+from actions import execute_action, capture_active_window_state, windows_open_app_postcondition
 from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_workflow_result_matches, remote_action_approval_summary, remote_action_requires_local_approval, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
@@ -1897,7 +1897,8 @@ class PcCompanionApp:
                 "result": str(execution.get("message") or response.reason)[:12000],
                 "action_kind": str(action.get("kind", ""))[:32],
             })
-            if isinstance(execution.get("evidence"), dict):
+            if (isinstance(execution.get("evidence"), dict) and
+                    execution["evidence"].get("contract_version") == 1):
                 # Keep the shared v1 evidence array intact; AKKPS-specific evidence
                 # has its own separately validated envelope.
                 result_payload["targetEvidence"] = execution["evidence"]
@@ -2022,7 +2023,26 @@ class PcCompanionApp:
                         evidence = candidate_evidence
                 message = json.dumps(result, ensure_ascii=False)[:12000]
             else:
+                before_window = capture_active_window_state() if action.get("kind") == "open_app" else None
                 ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds(), akkps_handler=self._run_akkps_action, browser_handler=self._handle_browser_action, workspace_handler=self._run_workspace_action)
+                if ok and action.get("kind") == "open_app" and before_window is not None:
+                    import time
+                    deadline = time.monotonic() + 5.0
+                    after_window = None
+                    while time.monotonic() < deadline:
+                        candidate = capture_active_window_state()
+                        if windows_open_app_postcondition(action.get("appName", ""), before_window, candidate):
+                            after_window = candidate
+                            break
+                        time.sleep(0.15)
+                    if after_window is not None:
+                        evidence = {
+                            "source": "windows_accessibility",
+                            "observed_at_epoch_ms": after_window["observed_at_epoch_ms"],
+                            "target_application": "windows.desktop",
+                            "target_window": after_window["title"],
+                            "kind": "APP_LAUNCH_CONFIRMED",
+                        }
             self.status_var.set(message)
             if peer_id and action_id:
                 result_payload = {"ok": bool(ok), "result": str(message)[:12000]}

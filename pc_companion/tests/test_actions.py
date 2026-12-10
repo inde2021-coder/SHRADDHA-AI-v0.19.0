@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from pc_companion.actions import execute_action, focused_control_is_sensitive, redact_ocr_text, _SENSITIVE_WINDOW, paste_text_preserving_clipboard
+from pc_companion.actions import capture_active_window_state, windows_open_app_postcondition, execute_action, focused_control_is_sensitive, redact_ocr_text, _SENSITIVE_WINDOW, paste_text_preserving_clipboard
 
 
 class FakeGui:
@@ -25,6 +25,21 @@ class FakeClipboard:
 
 
 class ActionTests(unittest.TestCase):
+    def test_open_app_verifier_requires_fresh_matching_foreground_window(self):
+        before = {"title": "Desktop", "observed_at_epoch_ms": 1000}
+        after = {"title": "Untitled - Notepad", "observed_at_epoch_ms": 1100}
+        self.assertTrue(windows_open_app_postcondition("Notepad", before, after))
+        self.assertFalse(windows_open_app_postcondition(
+            "Chrome", before, after
+        ))
+        self.assertFalse(windows_open_app_postcondition(
+            "Notepad", before, {"title": "Untitled - Notepad", "observed_at_epoch_ms": 900}
+        ))
+        self.assertFalse(windows_open_app_postcondition(
+            "Notepad", before, {"title": "Password Manager", "observed_at_epoch_ms": 1100}
+        ))
+
+
     def setUp(self):
         self.gui = FakeGui()
         self.clipboard = FakeClipboard()
