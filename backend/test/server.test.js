@@ -286,7 +286,7 @@ test('paired device ICE endpoint authenticates devices and returns short-lived T
   assert.equal(body.iceServers.length, 2);
   assert.deepEqual(body.iceServers[0].urls, ['stun:stun.l.google.com:19302']);
   assert.deepEqual(body.iceServers[1].urls, ['turn:turn.example.com:3478?transport=udp']);
-  assert.match(body.iceServers[1].username, /^\\d{10}:[a-f0-9]{24}$/);
+  assert.match(body.iceServers[1].username, /^\d{10}:[a-f0-9]{24}$/);
   assert.ok(body.expiresAt > Math.floor(Date.now() / 1000));
   assert.equal(JSON.stringify(body).includes('t'.repeat(40)), false);
 
