@@ -12,7 +12,8 @@ class UniversalVisibleTaskPlannerLikeCountTest {
         capturedAt = 1L,
         elements = listOf(
             ScreenElement("like", "Like", "", "Button", Rect(0, 100, 100, 140), true, false, false, false),
-            ScreenElement("feed", "Reels feed", "", "RecyclerView", Rect(0, 150, 300, 600), false, false, true, false)
+            ScreenElement("feed", "Reels feed", "", "RecyclerView", Rect(0, 150, 300, 600), false, false, true, false),
+            ScreenElement("reel1", "Reel 1", "", "TextView", Rect(0, 160, 180, 190), false, false, false, false)
         )
     )
 
@@ -20,7 +21,7 @@ class UniversalVisibleTaskPlannerLikeCountTest {
         val steps = (1..count).flatMap { index ->
             buildList {
                 if (index > 1) add("""{"action":"SCROLL_FORWARD","expectedVisibleText":"Next reel"}""")
-                add("""{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}""")
+                add("""{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike","requiredContextText":"Reel $index"}""")
             }
         }.joinToString(",")
         return """{"steps":[$steps]}"""
