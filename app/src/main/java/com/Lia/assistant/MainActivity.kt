@@ -22,6 +22,7 @@ import com.Lia.assistant.ui.screens.splash.LiaSplash3D
 import com.Lia.assistant.ui.screens.splash.SplashSession
 import com.Lia.assistant.ui.theme.NovaTheme
 import com.Lia.assistant.voice.VoiceForegroundService
+import `in`.shraddha.ai.future.WellbeingCheckInStore
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -68,13 +69,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun recordWellbeingActivity() {
+        runCatching { WellbeingCheckInStore(applicationContext).recordActivity() }
+    }
+
     override fun onResume() {
         super.onResume()
+        recordWellbeingActivity()
         lifecycleScope.launch {
             val isAllowed = AccessKeyManager.liveCheck(this@MainActivity)
             if (!isAllowed) {
                 VoiceForegroundService.stop(this@MainActivity)
             }
         }
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        recordWellbeingActivity()
     }
 }
