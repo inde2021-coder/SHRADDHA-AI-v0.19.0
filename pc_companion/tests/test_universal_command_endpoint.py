@@ -105,6 +105,29 @@ class UniversalCommandEndpointTests(unittest.TestCase):
         )
         self.assertEqual(wrong_kind["outcome"], "EXECUTED_UNVERIFIED")
 
+    def test_home_action_requires_fresh_desktop_postcondition(self):
+        dispatched = time.time_ns() // 1_000_000
+        fresh = {
+            "source": "windows_accessibility",
+            "action_id": "windows_home_0001",
+            "action_kind": "home",
+            "target_application": "windows.desktop",
+            "observed_at_epoch_ms": dispatched + 2,
+            "target_window": "Program Manager",
+            "kind": "WINDOWS_DESKTOP_SHOWN_WITH_EXPECTED_TEXT",
+        }
+        verified = windows_accessibility_command_response(
+            "windows_home_0001", True, fresh, dispatched, dispatched + 3, "home"
+        )
+        self.assertEqual(verified["outcome"], "VERIFIED")
+
+        wrong_kind = windows_accessibility_command_response(
+            "windows_home_0001", True,
+            fresh | {"kind": "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_BACK"},
+            dispatched, dispatched + 3, "home"
+        )
+        self.assertEqual(wrong_kind["outcome"], "EXECUTED_UNVERIFIED")
+
     def test_swipe_action_requires_fresh_action_bound_postcondition(self):
         dispatched = time.time_ns() // 1_000_000
         fresh = {
