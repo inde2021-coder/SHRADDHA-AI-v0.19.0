@@ -417,6 +417,8 @@ class OperatorActivity : Activity() {
                         val machineVerified = selected.recovery == `in`.shraddha.ai.operator.OperatorActionJournal.Recovery.VERIFIED_COMPLETE ||
                             selected.recovery == `in`.shraddha.ai.operator.OperatorActionJournal.Recovery.MANUALLY_VERIFIED
                         val journalUnreadable = selected.action == "journal_unreadable"
+                        val windowsAction = selected.packageName == "windows.desktop" ||
+                            selected.action.startsWith("WINDOWS_")
                         android.app.AlertDialog.Builder(this@OperatorActivity)
                             .setTitle(when {
                                 journalUnreadable -> "Secure journal unavailable"
@@ -427,13 +429,14 @@ class OperatorActivity : Activity() {
                                 when {
                                     journalUnreadable -> "Encrypted action journal नहीं पढ़ी जा सकी। पुराना action सुरक्षित रूप से verify नहीं हो सकता। कोई workflow resume या action replay नहीं होगा। App data reset करने से पहले recovery पर सहायता लें।"
                                     machineVerified -> "पिछला action स्क्रीन के प्रमाण से पूरा मिला। केवल उसके बाद के बाकी steps चलेंगे; पूरा workflow दोबारा नहीं चलेगा। संवेदनशील steps पर फिर अनुमति माँगी जाएगी।"
+                                    windowsAction -> "Windows PC पर पिछली कार्रवाई स्वयं जाँचें। PC की स्क्रीन पर देखें कि अपेक्षित बदलाव हुआ है या नहीं। यदि हुआ है तभी 'PC जाँच लिया; जारी करें' दबाएँ। Shraddha AI action को दोबारा नहीं चलाएगी। अनिश्चित होने पर Cancel चुनें।"
                                     else -> "Shraddha AI इस action का परिणाम अपने आप प्रमाणित नहीं कर सकी। पहले ${selected.packageName} ऐप खोलकर जाँचें कि पिछला action पूरा हुआ या नहीं। यदि पूरा हुआ है तभी यहाँ लौटकर पुष्टि करें। अनिश्चित होने पर Cancel चुनें।"
                                 }
                             )
                             .setNegativeButton("रद्द करें") { _, _ -> clearActiveEngine(engine) }
-                            .setNeutralButton(if (machineVerified || journalUnreadable) null else "ऐप खोलकर स्क्रीन verify करें") { _, _ ->
+                            .setNeutralButton(if (machineVerified || journalUnreadable || windowsAction) null else "ऐप खोलकर स्क्रीन verify करें") { _, _ ->
                                 clearActiveEngine(engine)
-                                if (!machineVerified && !journalUnreadable) {
+                                if (!machineVerified && !journalUnreadable && !windowsAction) {
                                     val launchIntent = packageManager.getLaunchIntentForPackage(selected.packageName)
                                     if (launchIntent == null) {
                                         Toast.makeText(this@OperatorActivity, "Target app नहीं खुल सका। आप उसे manually खोलकर जाँच सकते हैं।", Toast.LENGTH_LONG).show()
@@ -455,7 +458,7 @@ class OperatorActivity : Activity() {
                                     }
                                 }
                             }
-                            .setPositiveButton(if (journalUnreadable) "ठीक है" else if (machineVerified) "जारी करें" else "मैंने जाँच लिया; जारी करें") { _, _ ->
+                            .setPositiveButton(if (journalUnreadable) "ठीक है" else if (machineVerified) "जारी करें" else if (windowsAction) "PC जाँच लिया; जारी करें" else "मैंने जाँच लिया; जारी करें") { _, _ ->
                                 if (journalUnreadable) {
                                     clearActiveEngine(engine)
                                     log.text = "Secure journal unreadable है। कोई action execute या resume नहीं किया गया।\n" + log.text.take(4500)
