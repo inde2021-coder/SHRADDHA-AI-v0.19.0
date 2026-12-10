@@ -135,12 +135,14 @@ object UniversalVisibleTaskPlanner {
                         !isSafeNavigationTarget(target) && !explicitlyActionTarget) {
                         return Result(error = "Step $index का target user command के scope में नहीं है; अतिरिक्त कार्रवाई रोकी गई।")
                     }
-                    if (matches.size != 1 && !screenMayHaveChanged) {
+                    if (preferredPlatform != UniversalCommandPlatform.WINDOWS_COMPANION &&
+                        matches.size != 1 && !screenMayHaveChanged) {
                         return Result(error = "Step $index का clickable target स्क्रीन पर exact और unique नहीं है।")
                     }
-                    // After any prior action that can change the screen, even a target that
-                    // existed in the old snapshot must be re-resolved from the live UI.
-                    deferredTarget = screenMayHaveChanged || matches.size != 1
+                    // Windows targets are resolved again by the companion's live UIA tree;
+                    // the phone has no authority to supply or guess desktop coordinates.
+                    deferredTarget = preferredPlatform == UniversalCommandPlatform.WINDOWS_COMPANION ||
+                        screenMayHaveChanged || matches.size != 1
                     if (value.isNotEmpty()) return Result(error = "Click step में अतिरिक्त value स्वीकार नहीं है।")
                     if (isLikeTarget(target)) {
                         val explicitLike = listOf("like", "लाइक", "पसंद").any {
@@ -199,11 +201,13 @@ object UniversalVisibleTaskPlanner {
                             .any { it.isNotBlank() && it.trim().equals(target, true) }
                     }
                     if (target.isBlank()) return Result(error = "Step $index का editable field target खाली है।")
-                    if (matches.size != 1 && !screenMayHaveChanged) {
+                    if (preferredPlatform != UniversalCommandPlatform.WINDOWS_COMPANION &&
+                        matches.size != 1 && !screenMayHaveChanged) {
                         return Result(error = "Step $index का editable field exact और unique नहीं है।")
                     }
-                    // Never reuse a stale editable target after a screen transition.
-                    deferredTarget = screenMayHaveChanged || matches.size != 1
+                    // Windows resolves the exact focused Edit control on the PC itself.
+                    deferredTarget = preferredPlatform == UniversalCommandPlatform.WINDOWS_COMPANION ||
+                        screenMayHaveChanged || matches.size != 1
                     if (value.isBlank() || !userCommand.contains(value, ignoreCase = true)) {
                         return Result(error = "Step $index का typed value user command में नहीं मिला; अनुमानित data रोका गया।")
                     }
