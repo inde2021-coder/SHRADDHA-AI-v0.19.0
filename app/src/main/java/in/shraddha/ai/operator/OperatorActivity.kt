@@ -313,7 +313,7 @@ class OperatorActivity : Activity() {
         controls.addView(chip("♿ Accessibility अनुमति सेट करें / जाँचें", true) {
             if (`in`.shraddha.ai.accessibility.CompanionPermissionGuide.isAccessibilityEnabled(this)) {
                 Toast.makeText(this, "Accessibility पहले से चालू है।", Toast.LENGTH_SHORT).show()
-                log.text = `in`.shraddha.ai.accessibility.CompanionPermissionGuide.statusMessage(this) + "\\n" + log.text.take(4500)
+                log.text = `in`.shraddha.ai.accessibility.CompanionPermissionGuide.statusMessage(this) + "\n" + log.text.take(4500)
             } else {
                 startActivity(`in`.shraddha.ai.accessibility.CompanionPermissionGuide.accessibilitySettingsIntent())
             }
@@ -1298,7 +1298,7 @@ Rules:
         recordWellbeingActivity()
         if (::log.isInitialized) {
             val permissionStatus = `in`.shraddha.ai.accessibility.CompanionPermissionGuide.statusMessage(this)
-            log.text = permissionStatus + "\\n" + log.text.take(4500)
+            log.text = permissionStatus + "\n" + log.text.take(4500)
         }
     }
 
