@@ -310,6 +310,17 @@ class UniversalCommandEndpointTests(unittest.TestCase):
         self.assertEqual(parsed_action, action)
         self.assertFalse(parsed_request.requiresUserConfirmation)
 
+    def test_shared_swipe_envelope_preserves_the_exact_postcondition(self):
+        action_id = "0123456789abcdef01234567"
+        action = {
+            "kind": "swipe", "x1": 0.78, "y1": 0.5, "x2": 0.22, "y2": 0.5,
+            "expectedVisibleText": "Next page",
+        }
+        request = legacy_pc_action_to_request(action_id, action)
+        parsed_request, parsed_action = parse_shared_pc_action(request, action_id, "swipe")
+        self.assertEqual(parsed_request.action, "SWIPE")
+        self.assertEqual(parsed_action, action)
+
     def test_shared_v1_envelope_rejects_wrong_correlation_target_and_semantic_action(self):
         action_id = "0123456789abcdef01234567"
         request = legacy_pc_action_to_request(
