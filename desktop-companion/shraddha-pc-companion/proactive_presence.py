@@ -122,7 +122,7 @@ def show_presence_notification(message: str) -> str:
         if stream is None:
             return "unavailable"
         try:
-            print(f"\\n[SHRADDHA • PRESENCE] {safe_message}", file=stream, flush=True)
+            print(f"\n[SHRADDHA • PRESENCE] {safe_message}", file=stream, flush=True)
             return "console"
         except Exception:
             return "unavailable"
