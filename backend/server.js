@@ -1346,7 +1346,7 @@ wss.on('connection', (ws, ctx) => {
       const messageKind = String(msg.messageKind || '');
       const nonce = String(msg.nonce || '');
       const ciphertext = String(msg.ciphertext || '');
-      if (!target || targetId === deviceId || !['remote_action','remote_action_result','file_transfer_chunk','clipboard_payload','data_share_payload','task_handoff','task_handoff_response','translation_request','translation_response','presence_activity'].includes(messageKind) ||
+      if (!target || targetId === deviceId || !['remote_action','remote_action_result','file_transfer_chunk','clipboard_payload','data_share_payload','task_handoff','task_handoff_response','translation_request','translation_response','presence_activity','wellbeing_settings_proposal'].includes(messageKind) ||
           !/^[A-Za-z0-9+/]{16,24}={0,2}$/.test(nonce) || ciphertext.length < 22 || ciphertext.length > 3_400_000 ||
           !/^[A-Za-z0-9+/]+=*$/.test(ciphertext)) return;
       if (messageKind === 'presence_activity') {
@@ -1354,6 +1354,13 @@ wss.on('connection', (ws, ctx) => {
         const lastSentAt = device.presenceActivitySentAt.get(targetId) || 0;
         if (Date.now() - lastSentAt < 5000) return;
         device.presenceActivitySentAt.set(targetId, Date.now());
+      } else if (messageKind === 'wellbeing_settings_proposal') {
+        const requestId = String(msg.requestId || '');
+        if (!/^[A-Za-z0-9_-]{12,64}$/.test(requestId)) return;
+        device.wellbeingProposalSentAt ||= new Map();
+        const lastSentAt = device.wellbeingProposalSentAt.get(targetId) || 0;
+        if (Date.now() - lastSentAt < 30_000) return;
+        device.wellbeingProposalSentAt.set(targetId, Date.now());
       } else if (messageKind === 'remote_action') {
         const actionId = String(msg.actionId || '');
         const actionKind = String(msg.actionKind || '');
