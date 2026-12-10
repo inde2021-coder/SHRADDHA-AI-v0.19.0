@@ -60,10 +60,16 @@ def send_is_explicitly_authorized(request):
 
 
 def request_confirmation_is_satisfied(request, user_confirmed):
-    if request.requiresUserConfirmation is True:
-        return user_confirmed is True
+    # A SEND may bypass a redundant prompt only when its payload proves a
+    # user-dictated, uniquely resolved one-to-one message. Every other mutation
+    # needs an affirmative local approval, even if a remote caller clears the
+    # wire confirmation flag.
     if request.action == "SEND":
+        if request.requiresUserConfirmation is True:
+            return user_confirmed is True
         return send_is_explicitly_authorized(request)
+    if request.requiresUserConfirmation is True or request.action in _MUTATIONS:
+        return user_confirmed is True
     return True
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
