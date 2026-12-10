@@ -43,6 +43,27 @@ def windows_idle_seconds() -> Optional[float]:
         return None
 
 
+
+def is_quiet_hours(
+    *, start: str = "22:00", end: str = "08:00", now: Optional[time.struct_time] = None
+) -> bool:
+    """Check local quiet hours, including windows that cross midnight."""
+    def minutes(value: str) -> int:
+        if not isinstance(value, str) or not __import__("re").fullmatch(r"(?:[01]\\d|2[0-3]):[0-5]\\d", value):
+            raise ValueError("Quiet-hour values must use 24-hour HH:MM format.")
+        hour, minute = (int(part) for part in value.split(":"))
+        return hour * 60 + minute
+
+    start_minute, end_minute = minutes(start), minutes(end)
+    current = time.localtime() if now is None else now
+    current_minute = int(current.tm_hour) * 60 + int(current.tm_min)
+    if start_minute == end_minute:
+        return True
+    if start_minute < end_minute:
+        return start_minute <= current_minute < end_minute
+    return current_minute >= start_minute or current_minute < end_minute
+
+
 def default_state_path() -> Path:
     root = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / ".local" / "share"))
     folder = root / "ShraddhaAI"
