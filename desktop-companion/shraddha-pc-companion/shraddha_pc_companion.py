@@ -2792,7 +2792,7 @@ async def run(args) -> None:
 
 async def proactive_presence_monitor(args) -> None:
     """Run local, opt-in presence checks without inspecting private user content."""
-    from proactive_presence import (PresenceStore, default_state_path, is_quiet_hours,
+    from proactive_presence import (PresenceStore, default_state_path, is_quiet_hours, show_presence_notification,
                                     windows_fullscreen_focus, windows_idle_seconds)
 
     store = PresenceStore(default_state_path())
@@ -2824,7 +2824,7 @@ async def proactive_presence_monitor(args) -> None:
                 message = "Welcome back. It has been a while—take a moment to settle in."
             else:
                 message = "Welcome back. Your PC is active again."
-            print(f"\n[SHRADDHA • PRESENCE] {message}", flush=True)
+            await asyncio.to_thread(show_presence_notification, message)
         await asyncio.sleep(args.presence_poll_seconds)
 
 
