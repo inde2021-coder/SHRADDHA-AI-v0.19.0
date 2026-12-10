@@ -171,7 +171,13 @@ class CommandEvidence:
 
 
 def has_fresh_matched_evidence(evidence, dispatched_at_ms, now_ms=None):
-    """Accept verification only when every matched observation is at/after dispatch."""
+    """Accept only bounded, correctly ordered timestamps for matched observations."""
+    if (not isinstance(dispatched_at_ms, int) or isinstance(dispatched_at_ms, bool)
+            or dispatched_at_ms <= 0):
+        return False
+    if now_ms is not None and (
+            not isinstance(now_ms, int) or isinstance(now_ms, bool) or now_ms <= 0):
+        return False
     if isinstance(evidence, CommandEvidence):
         items = (evidence,)
     elif isinstance(evidence, (list, tuple)):
@@ -181,6 +187,10 @@ def has_fresh_matched_evidence(evidence, dispatched_at_ms, now_ms=None):
     if not 0 < len(items) <= MAX_EVIDENCE_ITEMS:
         return False
     now = time.time_ns() // 1_000_000 if now_ms is None else now_ms
+    # Reject an impossible dispatch clock and observations outside the bounded
+    # post-dispatch window. A small future allowance accommodates clock skew.
+    if dispatched_at_ms > now + 5_000:
+        return False
     return all(
         isinstance(item, CommandEvidence)
         and item.valid()
