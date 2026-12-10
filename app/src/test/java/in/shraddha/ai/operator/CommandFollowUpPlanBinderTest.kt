@@ -51,6 +51,28 @@ class CommandFollowUpPlanBinderTest {
         assertNotNull(result.error)
     }
 
+    @Test fun sameContactFollowUpBindsOnlyToAnExplicitSendStep() {
+        val context = CommandFollowUpContext(nowMillis = { 10_000L })
+        context.rememberExplicitSelection(CommandReferenceType.CONTACT, "com.whatsapp:Rahul", "Rahul")
+        val result = CommandFollowUpPlanBinder.bind(
+            "उसे यह संदेश भेजो: मैं पहुँच रहा हूँ",
+            """{"steps":[{"action":"TYPE_TEXT","target":"Message","value":"मैं पहुँच रहा हूँ","expectedVisibleText":"मैं पहुँच रहा हूँ"},{"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"मैं पहुँच रहा हूँ"}]}"""
+        ) { command, type -> context.resolve(command, type) }
+        assertNull(result.error)
+        assertTrue(result.validationCommand.contains("Rahul"))
+        assertEquals("Send", org.json.JSONObject(result.plannerJson)
+            .getJSONArray("steps").getJSONObject(1).getString("target"))
+    }
+
+    @Test fun contactReferenceCannotBeUsedForNonSendActions() {
+        val context = CommandFollowUpContext(nowMillis = { 10_000L })
+        context.rememberExplicitSelection(CommandReferenceType.CONTACT, "mail:Rahul", "Rahul")
+        val result = CommandFollowUpPlanBinder.bind("उसे खोलो", plan("CLICK_TEXT", "Open")) { command, type ->
+            context.resolve(command, type)
+        }
+        assertNotNull(result.error)
+    }
+
     @Test fun unrelatedCommandsDoNotConsumePriorReferences() {
         val context = CommandFollowUpContext(nowMillis = { 10_000L })
         context.rememberExplicitSelection(CommandReferenceType.FILE, "content://provider/42", "invoice.pdf")

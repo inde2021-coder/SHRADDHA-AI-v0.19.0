@@ -17,7 +17,8 @@ object CommandFollowUpPlanBinder {
         }
         val references = listOf(
             CommandReferenceType.FILE to resolveReference(command, CommandReferenceType.FILE),
-            CommandReferenceType.APP to resolveReference(command, CommandReferenceType.APP)
+            CommandReferenceType.APP to resolveReference(command, CommandReferenceType.APP),
+            CommandReferenceType.CONTACT to resolveReference(command, CommandReferenceType.CONTACT)
         )
         val resolved = mutableListOf<ExplicitCommandReference>()
         for ((type, resolution) in references) {
@@ -28,12 +29,13 @@ object CommandFollowUpPlanBinder {
                     val phraseRequested = when (type) {
                         CommandReferenceType.FILE -> FILE_FOLLOW_UP.containsMatchIn(command)
                         CommandReferenceType.APP -> APP_FOLLOW_UP.containsMatchIn(command)
+                        CommandReferenceType.CONTACT -> CONTACT_FOLLOW_UP.containsMatchIn(command)
                         else -> false
                     }
                     if (phraseRequested) return Result(
                         command, plannerJson,
                         if (type == CommandReferenceType.FILE) "पिछली चुनी हुई file का reference उपलब्ध या valid नहीं है। File फिर से चुनें।"
-                        else "पिछली verified app का reference उपलब्ध या valid नहीं है। App का नाम बताएं।"
+                        else -> "पिछली verified app का reference उपलब्ध या valid नहीं है। App का नाम बताएं।"
                     )
                 }
                 CommandReferenceResolution.TypeMismatch ->
@@ -49,6 +51,7 @@ object CommandFollowUpPlanBinder {
             val actionName = when (reference.type) {
                 CommandReferenceType.FILE -> "SELECT_FILE"
                 CommandReferenceType.APP -> "OPEN_APP"
+                CommandReferenceType.CONTACT -> "CLICK_TEXT"
                 else -> return Result(command, plannerJson, "इस follow-up reference type का समर्थन नहीं है।")
             }
             val matches = (0 until steps.length()).mapNotNull { index ->
@@ -61,8 +64,15 @@ object CommandFollowUpPlanBinder {
                 "Follow-up में ${reference.type.name.lowercase()} के लिए ठीक एक $actionName step आवश्यक है।"
             )
             val step = matches.single()
-            step.put("target", reference.displayLabel)
-            if (reference.type == CommandReferenceType.FILE) step.put("expectedVisibleText", reference.displayLabel)
+            if (reference.type == CommandReferenceType.CONTACT) {
+                val target = step.optString("target")
+                if (!SEND_TARGET.containsMatchIn(target)) return Result(
+                    command, plannerJson, "पिछला contact केवल स्पष्ट one-to-one Send action के लिए इस्तेमाल हो सकता है।"
+                )
+            } else {
+                step.put("target", reference.displayLabel)
+                if (reference.type == CommandReferenceType.FILE) step.put("expectedVisibleText", reference.displayLabel)
+            }
         }
         val validationCommand = buildString {
             append(command)

@@ -76,6 +76,13 @@ class CommandFollowUpContextTest {
         )
     }
 
+    @Test fun explicitContactFollowUpsAreRecognizedForOneToOneReferenceResolution() {
+        val context = CommandFollowUpContext(nowMillis = { 50_000L })
+        context.rememberExplicitSelection(CommandReferenceType.CONTACT, "wa:rahul", "Rahul")
+        assertTrue(context.resolve("उसे यह संदेश भेजो", CommandReferenceType.CONTACT) is CommandReferenceResolution.Resolved)
+        assertTrue(context.resolve("send to the same contact", CommandReferenceType.CONTACT) is CommandReferenceResolution.Resolved)
+    }
+
     @Test fun fileAndApplicationFollowUpsWithAlternateHindiSpellingsAreRecognized() {
         val context = CommandFollowUpContext(nowMillis = { 50_000L })
         context.rememberExplicitSelection(CommandReferenceType.FILE, "f-1", "invoice.pdf")

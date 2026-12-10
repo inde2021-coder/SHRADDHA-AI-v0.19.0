@@ -696,6 +696,24 @@ class MainBrain(
                                 }
                             }
                         }
+                        OperatorActionType.CLICK_TEXT -> {
+                            val target = action.step.target.lowercase(java.util.Locale.ROOT)
+                            val isSend = listOf("send", "send message", "भेजें", "भेजो", "सेंड").any {
+                                target == it || target.contains(it)
+                            }
+                            val recipient = action.step.requiredContextText.trim()
+                            if (isSend && recipient.isNotBlank()) {
+                                val packageName = `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
+                                    .captureVisibleScreen()?.packageName.orEmpty()
+                                if (packageName.isNotBlank()) {
+                                    `in`.shraddha.ai.operator.CommandFollowUpContextRuntime.remember(
+                                        `in`.shraddha.ai.operator.CommandReferenceType.CONTACT,
+                                        "$packageName:$recipient",
+                                        recipient
+                                    )
+                                }
+                            }
+                        }
                         else -> Unit
                     }
                 }
