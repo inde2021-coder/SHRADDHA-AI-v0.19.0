@@ -843,6 +843,12 @@ class MainBrain(
                         OperatorActionJournal.Recovery.REVIEW_REQUIRED
                     )
                 } ?: return@mapNotNull null
+                if (entry.state == "MANUALLY_NOT_EXECUTED") {
+                    return@mapNotNull InterruptedWorkflowReview(
+                        snapshot.task.id, snapshot.task.title, entry.stepId,
+                        entry.action, entry.packageName, OperatorActionJournal.Recovery.REVIEW_REQUIRED
+                    )
+                }
                 if (entry.state !in setOf("EXECUTING", "FAILED")) return@mapNotNull null
                 val recovery = journal.reconcileInterrupted(snapshot.task.id)
                 audit("operator_recovery", recovery.name.lowercase(),
@@ -1002,7 +1008,7 @@ class MainBrain(
         } else {
             val journal = actionJournal ?: return null
             val entry = journal.getResult(workflowId).getOrNull() ?: return null
-            if (entry.state !in setOf("EXECUTING", "FAILED")) return null
+            if (entry.state !in setOf("EXECUTING", "FAILED", "MANUALLY_NOT_EXECUTED")) return null
             val action = request.actions.firstOrNull { it.id == entry.stepId } ?: return null
             if (action.step.preferredPlatform ==
                 `in`.shraddha.ai.operator.UniversalCommandPlatform.WINDOWS_COMPANION) return null
