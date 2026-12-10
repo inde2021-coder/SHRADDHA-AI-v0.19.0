@@ -154,7 +154,7 @@ class UniversalCommandEndpointTests(unittest.TestCase):
         self.assertEqual(response["outcome"], "REJECTED")
         self.assertEqual(calls, [])
 
-    def test_explicitly_authorized_one_to_one_send_can_run_without_redundant_prompt(self):
+    def test_generic_windows_send_requires_local_approval_without_pre_dispatch_verifier(self):
         calls = []
         request = self.request() | {
             "action": "SEND",
@@ -169,8 +169,8 @@ class UniversalCommandEndpointTests(unittest.TestCase):
             ),
             user_confirmed=False,
         )
-        self.assertEqual(response["outcome"], "VERIFIED")
-        self.assertEqual(calls, ["SEND"])
+        self.assertEqual(response["outcome"], "REJECTED")
+        self.assertEqual(calls, [])
 
     def test_legacy_windows_action_normalizes_to_shared_android_wire_shape(self):
         request = legacy_pc_action_to_request(
