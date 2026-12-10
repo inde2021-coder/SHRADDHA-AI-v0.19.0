@@ -318,6 +318,16 @@ class OperatorActivity : Activity() {
                 startActivity(`in`.shraddha.ai.accessibility.CompanionPermissionGuide.accessibilitySettingsIntent())
             }
         }, LinearLayout.LayoutParams(-1, dp(46)))
+        controls.addView(chip("🎙 Voice / Notification permissions माँगें", true) {
+            val missing = `in`.shraddha.ai.accessibility.CompanionPermissionGuide
+                .requestVoiceAndNotificationPermissions(this)
+            Toast.makeText(
+                this,
+                if (missing.isEmpty()) "Voice और Notification permissions पहले से उपलब्ध हैं।"
+                else "Android permission prompt में आवश्यक अनुमति चुनें।",
+                Toast.LENGTH_LONG
+            ).show()
+        }, LinearLayout.LayoutParams(-1, dp(46)))
         row(controls,
             "PC Workflow Pause" to { sendWindowsWorkflowControl("pause") },
             "PC Workflow Resume" to { sendWindowsWorkflowControl("resume") })
