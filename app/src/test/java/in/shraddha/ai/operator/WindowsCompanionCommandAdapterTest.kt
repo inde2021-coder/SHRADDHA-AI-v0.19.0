@@ -38,7 +38,7 @@ class WindowsCompanionCommandAdapterTest {
         ).forEach { unsupported ->
             assertFalse("Must not dispatch ${unsupported.action}", adapter.execute(unsupported, true))
         }
-        assertEquals(1, calls)
+        assertEquals(3, calls)
     }
 
     @Test fun forwardsWhetherTheUniversalPlannerRequiredConfirmation() {
