@@ -101,7 +101,6 @@ object UniversalVisibleTaskPlanner {
                 action !in setOf(
                     OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT,
                     OperatorActionType.TYPE_TEXT, OperatorActionType.SCROLL_FORWARD,
-                    OperatorActionType.SCROLL_BACKWARD, OperatorActionType.SCROLL_FORWARD,
                     OperatorActionType.SCROLL_BACKWARD
                 )) {
                 return Result(error = "Windows PC पर इस action के लिए अभी independently verified adapter उपलब्ध नहीं है; इसे Android या supported browser route पर चलाएँ।")
