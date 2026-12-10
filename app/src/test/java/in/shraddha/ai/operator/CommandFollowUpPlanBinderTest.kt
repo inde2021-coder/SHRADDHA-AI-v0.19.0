@@ -56,12 +56,13 @@ class CommandFollowUpPlanBinderTest {
         context.rememberExplicitSelection(CommandReferenceType.CONTACT, "com.whatsapp:Rahul", "Rahul")
         val result = CommandFollowUpPlanBinder.bind(
             "उसे यह संदेश भेजो: मैं पहुँच रहा हूँ",
-            """{"steps":[{"action":"TYPE_TEXT","target":"Message","value":"मैं पहुँच रहा हूँ","expectedVisibleText":"मैं पहुँच रहा हूँ"},{"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"मैं पहुँच रहा हूँ"}]}"""
+            """{"steps":[{"action":"CLICK_TEXT","target":"Ravi old","expectedVisibleText":"Chat with Ravi"},{"action":"TYPE_TEXT","target":"Message","value":"मैं पहुँच रहा हूँ","expectedVisibleText":"मैं पहुँच रहा हूँ"},{"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"मैं पहुँच रहा हूँ"}]}"""
         ) { command, type -> context.resolve(command, type) }
         assertNull(result.error)
         assertTrue(result.validationCommand.contains("Rahul"))
-        assertEquals("Send", org.json.JSONObject(result.plannerJson)
-            .getJSONArray("steps").getJSONObject(1).getString("target"))
+        val steps = org.json.JSONObject(result.plannerJson).getJSONArray("steps")
+        assertEquals("Rahul", steps.getJSONObject(0).getString("target"))
+        assertEquals("Send", steps.getJSONObject(2).getString("target"))
     }
 
     @Test fun contactReferenceCannotBeUsedForNonSendActions() {

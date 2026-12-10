@@ -63,17 +63,20 @@ object CommandFollowUpPlanBinder {
                     it.optString("action").equals(actionName, ignoreCase = true)
                 }
             }
-            if (matches.size != 1) return Result(
-                command, plannerJson,
-                "Follow-up में ${reference.type.name.lowercase()} के लिए ठीक एक $actionName step आवश्यक है।"
-            )
-            val step = matches.single()
             if (reference.type == CommandReferenceType.CONTACT) {
-                val target = step.optString("target")
-                if (!SEND_TARGET.containsMatchIn(target)) return Result(
-                    command, plannerJson, "पिछला contact केवल स्पष्ट one-to-one Send action के लिए इस्तेमाल हो सकता है।"
+                val sendSteps = matches.filter { SEND_TARGET.containsMatchIn(it.optString("target")) }
+                val recipientSteps = matches.filterNot { SEND_TARGET.containsMatchIn(it.optString("target")) }
+                if (sendSteps.size != 1 || recipientSteps.size != 1) return Result(
+                    command, plannerJson,
+                    "Same-contact follow-up के लिए एक unique recipient-selection step और एक Send step आवश्यक है।"
                 )
+                recipientSteps.single().put("target", reference.displayLabel)
             } else {
+                if (matches.size != 1) return Result(
+                    command, plannerJson,
+                    "Follow-up में एक unique $actionName step आवश्यक है।"
+                )
+                val step = matches.single()
                 step.put("target", reference.displayLabel)
                 if (reference.type == CommandReferenceType.FILE) step.put("expectedVisibleText", reference.displayLabel)
             }
