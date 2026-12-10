@@ -119,13 +119,41 @@ class UniversalCommandProtocolTests(unittest.TestCase):
         self.assertEqual(response.outcome, "REJECTED")
         self.assertEqual(calls, [])
 
+    def test_send_without_unique_recipient_proof_is_rejected_even_if_flag_is_false(self):
+        client = self.client()
+        calls = []
+        request = self.request(
+            action="SEND", requiresUserConfirmation=False,
+            payload='{"recipient":"Rahul","message":"Namaste","explicitlyAuthorizedByUser":true}',
+        )
+        response = client.execute(
+            request, lambda req: calls.append("dispatch") or True,
+            lambda req: self.evidence(), user_confirmed=False,
+        )
+        self.assertEqual(response.outcome, "REJECTED")
+        self.assertEqual(calls, [])
+
+    def test_send_broadcast_is_rejected_without_confirmation(self):
+        client = self.client()
+        calls = []
+        request = self.request(
+            action="SEND", requiresUserConfirmation=False,
+            payload='{"recipient":"Everyone","message":"Namaste","explicitlyAuthorizedByUser":true,"recipientUnique":true,"broadcast":true}',
+        )
+        response = client.execute(
+            request, lambda req: calls.append("dispatch") or True,
+            lambda req: self.evidence(), user_confirmed=False,
+        )
+        self.assertEqual(response.outcome, "REJECTED")
+        self.assertEqual(calls, [])
+
     def test_explicitly_authorized_one_to_one_send_does_not_need_redundant_confirmation(self):
         client = self.client()
         calls = []
         request = self.request(
             action="SEND",
             requiresUserConfirmation=False,
-            payload='{"recipient":"Rahul","message":"मैं 10 मिनट में पहुँच रहा हूँ","explicitlyAuthorizedByUser":true}',
+            payload='{"recipient":"Rahul","message":"मैं 10 मिनट में पहुँच रहा हूँ","explicitlyAuthorizedByUser":true,"recipientUnique":true}',
         )
         response = client.execute(
             request, lambda req: calls.append(req.action) or True,
