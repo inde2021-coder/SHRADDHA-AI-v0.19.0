@@ -993,7 +993,7 @@ class OperatorActivity : Activity() {
                         .put("scrollable", element.scrollable))
                 }
         }
-        val system = """You are Shraddha AI's Universal Command Planner. Convert one new Hindi/English/Hinglish user command into a short, ordered plan for the CURRENT visible Android UI.
+        val system = """You are Shraddha AI's Universal Command Planner. Convert one new Hindi/English/Hinglish user command into a short, ordered plan for the CURRENT target UI. Android commands use the observed Android screen; explicitly named Windows commands are limited to independently verified app launch only.
 Return JSON only: {"steps":[{"action":"OPEN_APP|CLICK_TEXT|LONG_CLICK|TYPE_TEXT|SELECT_FILE|BACK|HOME|SCROLL_FORWARD|SCROLL_BACKWARD|SWIPE_UP|SWIPE_DOWN|SWIPE_LEFT|SWIPE_RIGHT","target":"exact visible label, app name, or editable field label","value":"literal user-provided text only","expectedVisibleText":"observable postcondition text"}]}.
 Rules:
 - Use only the listed actions. Never invent an API, hidden endpoint, coordinate, shell command, password, OTP, PIN, or field value.
