@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from proactive_presence import PresenceStore, is_quiet_hours, windows_idle_seconds
+from proactive_presence import PresenceStore, is_quiet_hours, windows_fullscreen_focus, windows_idle_seconds
 
 
 class FakeClock:
@@ -114,6 +114,10 @@ class PresenceStoreTests(unittest.TestCase):
             with self.subTest(value=value):
                 with self.assertRaises(ValueError):
                     is_quiet_hours(start=value, now=now)
+
+    def test_fullscreen_adapter_is_safe_off_windows(self):
+        if __import__("os").name != "nt":
+            self.assertFalse(windows_fullscreen_focus())
 
     def test_windows_idle_adapter_is_safe_off_windows(self):
         result = windows_idle_seconds()
