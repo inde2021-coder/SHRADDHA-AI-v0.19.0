@@ -27,6 +27,7 @@ import { hasExplicitTranscriptConsent } from './telephony-consent.js';
 import { appendCallTranscript } from './call-transcript.js';
 import { decodeCallHistoryKey, persistEncryptedCallRecord, listEncryptedCallRecords } from './call-history-store.js';
 import { readJsonBody } from './request-body.js';
+import { buildIceServerResponse } from './turn-credentials.js';
 
 const PORT = Number(process.env.PORT || 8787);
 const MAX_BODY = 64 * 1024;
@@ -381,6 +382,32 @@ const server = http.createServer(async (req, res) => {
       session.devices.set(deviceId, { name, token: deviceToken, role: 'member', socket: null, sharePermissions: {}, grants: new Map(), controlGrants: new Map(), pendingControlRequests: new Map(), pendingRemoteActions: new Map(), pendingDataShares: new Map(), pendingTaskHandoffs: new Map(), incomingTransfers: new Map() });
       // The invitation remains valid until expiry so the owner can pair several phones.
       return json(res, 200, { sessionId: session.id, deviceId, deviceToken, devices: [...session.devices.entries()].map(([id, d]) => ({ id, name: d.name, role: d.role })) });
+    }
+    if (req.method === 'GET' && requestPath === '/api/device/ice-servers') {
+      const sessionId = String(requestUrl.searchParams.get('sessionId') || '');
+      const deviceId = String(requestUrl.searchParams.get('deviceId') || '');
+      if (!/^[A-Za-z0-9_-]{20,64}$/.test(sessionId) || !/^[a-f0-9]{24}$/i.test(deviceId)) {
+        return json(res, 400, { error: 'sessionId and deviceId must be valid identifiers' });
+      }
+      const session = sessions.get(sessionId);
+      const device = session?.devices.get(deviceId);
+      const bearer = extractBearerToken(req.headers.authorization);
+      if (!session || !device || !bearer || !safeEqual(device.token, bearer)) {
+        return json(res, 401, { error: 'Device authentication is invalid or the device was already revoked' });
+      }
+      try {
+        const turnUrls = String(process.env.TURN_URLS || '').split(',').map(value => value.trim()).filter(Boolean);
+        const ttlSeconds = Number(process.env.TURN_CREDENTIAL_TTL_SECONDS || 600);
+        const ice = buildIceServerResponse({
+          turnSecret: process.env.TURN_SHARED_SECRET || '',
+          turnUrls,
+          subject: deviceId,
+          ttlSeconds
+        });
+        return json(res, 200, ice);
+      } catch {
+        return json(res, 503, { error: 'TURN credential configuration is invalid; voice calling can use direct STUN only.' });
+      }
     }
     if (req.method === 'POST' && req.url === '/api/device/revoke') {
       const body = await readBody(req);
