@@ -150,6 +150,40 @@ class UniversalVisibleTaskPlannerTest {
         assertEquals("Rahul", result.steps.last().requiredContextText)
     }
 
+    @Test fun rejectsMultipleRecipientsInTheCommandEvenWhenThePlanSelectsOnlyOne() {
+        val messagingScreen = snapshot.copy(packageName = "com.whatsapp", elements = snapshot.elements + ScreenElement(
+            "rahul", "Rahul", "", "TextView", Rect(0,100,100,140), true, false, false, false
+        ))
+        val plan = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Rahul","expectedVisibleText":"Message"},
+            {"action":"TYPE_TEXT","target":"Message","value":"I will reach in 10 minutes"},
+            {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"I will reach in 10 minutes"}
+        ]}"""
+        listOf(
+            "WhatsApp पर Rahul और Sita को I will reach in 10 minutes भेजो",
+            "WhatsApp पर Rahul and Sita को I will reach in 10 minutes भेजो",
+            "WhatsApp पर Rahul / Sita को I will reach in 10 minutes भेजो"
+        ).forEach { command ->
+            assertNotNull(command, UniversalVisibleTaskPlanner.parseAndValidate(plan, command, messagingScreen).error)
+        }
+    }
+
+    @Test fun messageBodyConjunctionDoesNotLookLikeMultipleRecipients() {
+        val messagingScreen = snapshot.copy(packageName = "com.whatsapp", elements = snapshot.elements + ScreenElement(
+            "rahul", "Rahul", "", "TextView", Rect(0,100,100,140), true, false, false, false
+        ))
+        val plan = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Rahul","expectedVisibleText":"Message"},
+            {"action":"TYPE_TEXT","target":"Message","value":"Hello and welcome"},
+            {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"Hello and welcome"}
+        ]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "WhatsApp पर Rahul को Hello and welcome भेजो", messagingScreen
+        )
+        assertNull(result.error)
+        assertTrue(result.steps.last().explicitlyAuthorizedByUser)
+    }
+
     @Test fun emailSendRequiresTheExactNamedRecipientAndBody() {
         val emailScreen = snapshot.copy(elements = snapshot.elements + ScreenElement(
             "recipient", "alex@example.com", "", "TextView", Rect(0,100,100,140), true, false, false, false
