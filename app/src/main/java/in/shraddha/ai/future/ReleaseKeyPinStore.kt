@@ -105,8 +105,8 @@ class ReleaseKeyPinStore(
         require(envelope.revokedKeyIds.distinct().size == envelope.revokedKeyIds.size) {
             "Revocation list contains duplicate key IDs."
         }
-        require(envelope.revokedKeyIds.all { it.matches(KEY_ID) && it != embeddedRootKeyId }) {
-            "Invalid key ID in revocation list; the embedded root cannot be revoked remotely."
+        require(envelope.revokedKeyIds.all { it.matches(KEY_ID) }) {
+            "Invalid key ID in revocation list."
         }
         val (alreadyRevoked, currentSequence) = readRevocations()
         if (envelope.sequence <= currentSequence) {
@@ -140,6 +140,12 @@ class ReleaseKeyPinStore(
         } finally {
             canonical.fill(0)
             signatureBytes?.fill(0)
+        }
+        // Verify the root signature before rejecting an attempt to revoke the embedded
+        // root. This keeps forged envelopes classified as authentication failures while a
+        // correctly root-signed but forbidden root revocation remains a policy rejection.
+        if (embeddedRootKeyId in canonicalIds) {
+            throw IllegalArgumentException("The embedded root cannot be revoked remotely.")
         }
         val updated = alreadyRevoked + canonicalIds
         writeRevocations(updated, envelope.sequence)
