@@ -89,7 +89,7 @@ class UniversalCommandEndpointTests(unittest.TestCase):
 
     def test_unsupported_legacy_action_fails_closed(self):
         with self.assertRaises(ValueError):
-            legacy_pc_action_to_request("remote_action_0002", {"kind": "file_write"})
+            legacy_pc_action_to_request("remote_action_0002", {"kind": "not_a_real_action"})
 
     def test_unknown_legacy_action_fails_closed_without_semantic_aliasing(self):
         with self.assertRaises(ValueError):
