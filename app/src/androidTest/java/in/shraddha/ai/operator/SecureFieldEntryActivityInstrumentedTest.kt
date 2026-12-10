@@ -10,6 +10,7 @@ import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import android.content.Context
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -59,4 +60,30 @@ class SecureFieldEntryActivityInstrumentedTest {
         assertNotNull("Secure field entry activity must be registered", entry)
         assertFalse("Secret entry activity must remain private to the app", entry!!.exported)
     }
+    @Test
+    fun operatorToolsLauncherOpensPrivateSecureEntryScreen() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val monitor = instrumentation.addMonitor(SecureFieldEntryActivity::class.java.name, null, false)
+        ActivityScenario.launch(OperatorActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val buttons = mutableListOf<Button>()
+                fun visit(view: View) {
+                    if (view is Button) buttons += view
+                    if (view is ViewGroup) {
+                        for (index in 0 until view.childCount) visit(view.getChildAt(index))
+                    }
+                }
+                visit(activity.window.decorView.rootView)
+                val launcher = buttons.firstOrNull {
+                    it.text.toString().contains("Password / OTP")
+                }
+                assertNotNull("Operator Tools must expose the one-time secure entry launcher", launcher)
+                launcher!!.performClick()
+            }
+            val opened = instrumentation.waitForMonitorWithTimeout(monitor, 5000)
+            assertNotNull("Launcher must open SecureFieldEntryActivity", opened)
+            instrumentation.removeMonitor(monitor)
+        }
+    }
+
 }
