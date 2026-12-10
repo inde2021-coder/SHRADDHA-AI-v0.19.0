@@ -82,7 +82,16 @@ object CommandFollowUpPlanBinder {
                     command, plannerJson,
                     "Same-contact follow-up के लिए एक unique recipient-selection step और एक Send step आवश्यक है।"
                 )
-                recipientSteps.single().put("target", reference.displayLabel)
+                val recipientStep = recipientSteps.single()
+                val previousTarget = recipientStep.optString("target")
+                recipientStep.put("target", reference.displayLabel)
+                val expectedAfterSelection = recipientStep.optString("expectedVisibleText")
+                if (previousTarget.isNotBlank() && expectedAfterSelection.contains(previousTarget, ignoreCase = true)) {
+                    recipientStep.put(
+                        "expectedVisibleText",
+                        expectedAfterSelection.replace(previousTarget, reference.displayLabel, ignoreCase = true)
+                    )
+                }
             } else {
                 if (matches.size != 1) return Result(
                     command, plannerJson,

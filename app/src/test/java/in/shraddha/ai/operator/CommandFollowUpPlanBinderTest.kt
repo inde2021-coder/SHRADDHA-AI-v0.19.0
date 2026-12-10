@@ -63,6 +63,7 @@ class CommandFollowUpPlanBinderTest {
         assertTrue(result.validationCommand.contains("Rahul"))
         val steps = org.json.JSONObject(result.plannerJson).getJSONArray("steps")
         assertEquals("Rahul", steps.getJSONObject(0).getString("target"))
+        assertEquals("Chat with Rahul", steps.getJSONObject(0).getString("expectedVisibleText"))
         assertEquals("Send", steps.getJSONObject(2).getString("target"))
 
         val liveScreen = ScreenSnapshot(
