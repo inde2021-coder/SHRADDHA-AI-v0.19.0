@@ -1241,7 +1241,11 @@ Rules:
         }.start()
     }
     private fun recordWellbeingActivity() {
-        runCatching { WellbeingCheckInStore(applicationContext).recordActivity() }
+        runCatching {
+            val now = System.currentTimeMillis()
+            WellbeingCheckInStore(applicationContext).recordActivity(now)
+            DeviceLinkManager.broadcastPresenceActivity(now)
+        }
     }
 
     override fun onResume() {
