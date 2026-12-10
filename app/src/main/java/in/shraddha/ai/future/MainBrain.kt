@@ -946,6 +946,63 @@ class MainBrain(
         return enqueueOperatorWorkflow(resumed)
     }
 
+    /**
+     * Retry an interrupted Windows step only after the user inspected the PC and
+     * explicitly attested that the previous attempt did not take effect.
+     */
+    @Synchronized
+    fun retryInterruptedWorkflow(
+        workflowId: String,
+        manuallyConfirmedNotExecuted: Boolean = false
+    ): SharedTaskScheduler.Snapshot? {
+        if (!manuallyConfirmedNotExecuted ||
+            !`in`.shraddha.ai.operator.CommandExecutionJournalStartup.isReady()) return null
+        val original = scheduler.get(workflowId) ?: return null
+        if (original.state != SharedTaskScheduler.State.FAILED) return null
+        val request = decodeRequest(original.task.payload) ?: return null
+        val commandJournal = appContext?.let { context ->
+            runCatching { `in`.shraddha.ai.operator.CommandExecutionJournal(context) }.getOrNull()
+        } ?: return null
+        val capability = "u_" + workflowId
+        val planId = commandJournal.findPlanIdByCapability(capability) ?: return null
+        val plan = commandJournal.get(planId) ?: return null
+        val uncertain = plan.steps.firstOrNull {
+            it.state in setOf(
+                `in`.shraddha.ai.operator.CommandStepState.RUNNING,
+                `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN
+            )
+        } ?: return null
+        val action = request.actions.firstOrNull { it.id == uncertain.id } ?: return null
+        if (action.step.preferredPlatform !=
+            `in`.shraddha.ai.operator.UniversalCommandPlatform.WINDOWS_COMPANION) return null
+
+        val reconciled = commandJournal.reconcileForCapability(
+            capability,
+            uncertain.id,
+            `in`.shraddha.ai.operator.CommandStepState.FAILED,
+            "user_verified_not_executed_on_pc"
+        ) ?: return null
+        if (reconciled.state != `in`.shraddha.ai.operator.CommandStepState.FAILED) return null
+
+        val retryIndex = request.actions.indexOfFirst { it.id == uncertain.id }
+        if (retryIndex < 0) return null
+        val retrySteps = request.actions.drop(retryIndex)
+        val retryIds = retrySteps.map { it.id }.toSet()
+        val safeRetrySteps = retrySteps.map { step ->
+            step.copy(dependsOn = step.dependsOn.intersect(retryIds))
+        }
+        val resumed = WorkflowRequest(
+            id = "retry_" + UUID.randomUUID().toString().replace("-", ""),
+            title = request.title.take(110) + " (verified retry)",
+            actions = safeRetrySteps,
+            priority = request.priority
+        )
+        universalCommandJournals[resumed.id] = commandJournal to planId
+        audit("operator_recovery", "windows_retry_authorized",
+            "original=" + workflowId + "; step=" + uncertain.id + "; remaining=" + safeRetrySteps.size)
+        return enqueueOperatorWorkflow(resumed)
+    }
+
     @Synchronized
     fun queueSnapshot(): List<SharedTaskScheduler.Snapshot> = scheduler.snapshot()
 
