@@ -224,3 +224,33 @@ When the paired PC has explicitly enabled remote control, the Android Device Uni
 - **Code assistant:** uses only the configured local GGUF model (--offline-model); it does not silently switch to a cloud provider.
 
 These are bounded desktop actions, not unrestricted remote administration. App launch success is reported as a launch request, not proof that the app finished loading. Screenshot capture and OCR operate on the active window only. Display brightness depends on compatible hardware and the optional screen_brightness_control package. Web search depends on the external search service being reachable. The Android UI exposes the supported actions, but a real paired Windows PC test is still required before describing end-to-end operation as production verified.
+
+## Optional local proactive presence reminders (experimental)
+
+Presence reminders are **OFF by default**. To enable them, start the companion with the flag below; it asks for a separate local confirmation before monitoring:
+
+```powershell
+py shraddha_pc_companion.py --proactive-presence
+```
+
+The monitor reads only Windows' coarse last-input idle duration. It does not collect keystrokes, typed text, window titles, screen contents, browsing history, camera or microphone data, and it does not upload presence history. The reminder is currently printed in the companion console; Windows toast and Android chat handoff are not yet implemented.
+
+Defaults: mark away after 2 minutes, classify a return as a long absence after 48 hours, poll every 30 seconds, quiet hours 22:00–08:00 local time, one reminder per hour at most, and no more than three reminders per local day. Override them with:
+
+```powershell
+py shraddha_pc_companion.py --proactive-presence --presence-away-after-seconds 120 --presence-long-absence-hours 48 --presence-poll-seconds 30 --presence-cooldown-seconds 3600 --presence-daily-limit 3 --presence-quiet-start 22:00 --presence-quiet-end 08:00
+```
+
+To disable the saved opt-in, run:
+
+```powershell
+py shraddha_pc_companion.py --disable-proactive-presence
+```
+
+To erase all local presence timestamps and opt out:
+
+```powershell
+py shraddha_pc_companion.py --clear-presence-data
+```
+
+State is stored locally under the current user's application-data folder in SQLite. Unsupported idle-time APIs fail closed (no reminder). Meeting/focus/full-screen suppression, snooze, Windows settings UI, toast delivery and Android handoff remain pending; do not treat this experimental console reminder as a completed context-aware assistant conversation.
