@@ -1,8 +1,12 @@
 package `in`.shraddha.ai.accessibility
 
+import android.Manifest
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.Settings
 
 /**
@@ -29,6 +33,19 @@ object CompanionPermissionGuide {
 
     fun accessibilitySettingsIntent(): Intent =
         Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /** Request only voice/notification runtime permissions from an explicit user action. */
+    fun requestVoiceAndNotificationPermissions(activity: Activity, requestCode: Int = 7312): List<String> {
+        val required = buildList {
+            add(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val missing = required.filter {
+            activity.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) activity.requestPermissions(missing.toTypedArray(), requestCode)
+        return missing
+    }
 
     fun statusMessage(context: Context): String =
         if (isAccessibilityEnabled(context)) {
