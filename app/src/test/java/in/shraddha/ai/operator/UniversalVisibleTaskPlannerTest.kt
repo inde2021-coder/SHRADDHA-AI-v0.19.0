@@ -106,6 +106,28 @@ class UniversalVisibleTaskPlannerTest {
         assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, typed.steps.single().preferredPlatform)
     }
 
+    @Test fun windowsBackNavigationRequiresAnExplicitCommandAndFreshPcPostcondition() {
+        val windowsScreen = ScreenSnapshot(
+            packageName = "windows.desktop",
+            activityName = "WindowsCompanion",
+            capturedAt = 2L,
+            elements = emptyList()
+        )
+        val plan = """{"steps":[{"action":"BACK","expectedVisibleText":"Previous page"}]}"""
+        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "Go back on my Windows PC", windowsScreen
+        )
+        assertNull(accepted.error)
+        assertEquals(OperatorActionType.BACK, accepted.steps.single().action)
+        assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, accepted.steps.single().preferredPlatform)
+        assertTrue(accepted.steps.single().requiresRuntimeTargetResolution)
+
+        val missingProof = """{"steps":[{"action":"BACK"}]}"""
+        assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(
+            missingProof, "Go back on my Windows PC", windowsScreen
+        ).error)
+    }
+
     @Test fun windowsPostconditionsAreCheckedOnPcNotTheUnrelatedPhoneSnapshot() {
         // The Android phone screen is not the Windows desktop's before-state.
         // A coincidentally visible "Saved" label on the phone must not block a
