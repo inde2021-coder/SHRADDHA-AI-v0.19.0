@@ -145,6 +145,7 @@ object DeviceLinkManager {
 
     data class PairedDeviceSnapshot(val id: String, val name: String, val online: Boolean, val platform: String)
     private val pairedDeviceSnapshots = ConcurrentHashMap<String, PairedDeviceSnapshot>()
+    private val lastPresenceBroadcastAt = ConcurrentHashMap<String, AtomicLong>()
     fun pairedDevices(): List<PairedDeviceSnapshot> = pairedDeviceSnapshots.values.sortedBy { it.name.lowercase() }
 
     private val nextVisualFrameSequence = ConcurrentHashMap<String, AtomicLong>()
@@ -561,6 +562,7 @@ object DeviceLinkManager {
                             val revokedId = msg.optString("deviceId")
                             peerKeys.remove(revokedId)?.key?.fill(0)
                             pairedDeviceSnapshots.remove(revokedId)
+                            lastPresenceBroadcastAt.remove(revokedId)
                             appContext?.let { runCatching { WellbeingCheckInStore(it).removePeerActivity(revokedId) } }
                             clearVisualFrameState(revokedId)
                             if (revokedId.isNotBlank() && revokedId == deviceId) {
@@ -1247,7 +1249,13 @@ object DeviceLinkManager {
         if (observedAt <= 0L || observedAt > now + 60_000L || observedAt < now - 120_000L) return 0
         val payload = JSONObject().put("observedAt", observedAt)
         return pairedDeviceSnapshots.values.count { peer ->
-            peer.online && sendEncryptedPeerMessage(peer.id, "presence_activity", payload, "")
+            if (!peer.online) return@count false
+            val clock = lastPresenceBroadcastAt.computeIfAbsent(peer.id) { AtomicLong(0L) }
+            val previous = clock.get()
+            if (now - previous < 30_000L || !clock.compareAndSet(previous, now)) return@count false
+            val sent = sendEncryptedPeerMessage(peer.id, "presence_activity", payload, "")
+            if (!sent) clock.compareAndSet(now, previous)
+            sent
         }
     }
 
