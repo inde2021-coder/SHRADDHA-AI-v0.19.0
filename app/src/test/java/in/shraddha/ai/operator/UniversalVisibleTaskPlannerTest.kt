@@ -78,10 +78,9 @@ class UniversalVisibleTaskPlannerTest {
             packageName = "windows.desktop",
             activityName = "WindowsCompanion",
             capturedAt = 2L,
-            elements = listOf(
-                ScreenElement("save", "Save", "", "Button", Rect(0, 0, 100, 40), true, false, false, false, packageName = "windows.desktop"),
-                ScreenElement("search", "Search", "", "Edit", Rect(0, 50, 100, 90), false, true, false, false, packageName = "windows.desktop")
-            )
+            // The phone has no desktop accessibility tree; exact target resolution
+            // is intentionally deferred to the paired Windows UIA verifier.
+            elements = emptyList()
         )
         val open = """{"steps":[{"action":"OPEN_APP","target":"Notepad"}]}"""
         val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
