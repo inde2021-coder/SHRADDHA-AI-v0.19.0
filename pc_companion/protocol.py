@@ -466,6 +466,49 @@ def valid_remote_action_evidence(evidence, action_id, action_kind):
     return True
 
 
+def remote_action_requires_local_approval(action, requested_confirmation=False):
+    """Enforce PC-local approval for high-impact actions even if a client omits the flag.
+
+    A dictated one-to-one Send can avoid a second prompt only when the authenticated
+    Android planner supplies an exact recipient, exact message, and explicit intent.
+    The Windows UIA verifier still rechecks the unique recipient before dispatch.
+    """
+    if requested_confirmation is True:
+        return True
+    if not isinstance(action, dict):
+        return True
+    kind = action.get("kind")
+    if kind in {
+        "power", "copy_file", "move_file", "workspace_create",
+        "akkps_workflow", "set_brightness",
+    }:
+        return True
+    if kind != "click_text":
+        return False
+    label = str(action.get("text", "")).strip().casefold()
+    high_impact = {
+        "delete", "remove", "pay", "pay now", "transfer", "purchase", "buy",
+        "publish", "post", "share", "forward", "follow", "unfollow",
+        "comment", "like", "submit", "confirm", "भुगतान", "हटाएं",
+        "हटाओ", "लाइक", "शेयर", "फॉलो", "कमेंट", "टिप्पणी",
+    }
+    if label in {"send", "send message", "send now", "send message now", "भेजें", "भेजो", "सेंड"}:
+        recipient = str(action.get("requiredContextText", "")).strip()
+        message = str(action.get("expectedMessageText", "")).strip()
+        expected = str(action.get("expectedVisibleText", "")).strip()
+        explicitly_authorized = action.get("explicitlyAuthorizedByUser") is True
+        multi_recipient = bool(re.search(
+            r"(?i)(?:\\b(?:all|everyone|group|broadcast|team)\\b|सभी|सबको|ग्रुप|समूह|सर्व|,| और )",
+            recipient,
+        ))
+        return not (
+            explicitly_authorized and recipient and len(recipient) <= 160
+            and message and expected == message and len(message) <= 2000
+            and not multi_recipient
+        )
+    return label in high_impact
+
+
 def remote_action_requires_uncertain_recovery(action_kind, operation):
     """Operations whose outcome may be ambiguous after dispatch and must never auto-retry."""
     return (

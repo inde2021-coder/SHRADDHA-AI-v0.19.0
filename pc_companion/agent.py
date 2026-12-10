@@ -28,16 +28,16 @@ import websocket
 from PIL import Image, ImageTk
 
 from actions import execute_action
-from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_workflow_result_matches, remote_action_approval_summary, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
+from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_workflow_result_matches, remote_action_approval_summary, remote_action_requires_local_approval, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
 from reconnect import reconnect_delay_ms
 try:
     from .universal_command_endpoint import UniversalCommandEndpoint, legacy_pc_action_to_request
-    from .universal_command_protocol import CommandEvidence, CommandResponse
+    from .universal_command_protocol import CommandEvidence, CommandResponse, CommandRequest
 except ImportError:  # Running agent.py directly from the companion folder.
     from universal_command_endpoint import UniversalCommandEndpoint, legacy_pc_action_to_request
-    from universal_command_protocol import CommandEvidence, CommandResponse
+    from universal_command_protocol import CommandEvidence, CommandResponse, CommandRequest
 try:
     from .control_session import control_grant_is_valid
 except ImportError:  # Running agent.py directly from the companion folder.
@@ -985,9 +985,21 @@ class PcCompanionApp:
                 aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|remote_action|{action_id}".encode("utf-8")
                 plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
                 payload = json.loads(plain.decode("utf-8"))
-                action = validate_remote_action_envelope(payload, action_kind)
+                wire_request = CommandRequest.from_wire(payload)
+                if (wire_request.commandId != action_id or
+                        wire_request.idempotencyKey != action_id or
+                        wire_request.target != "windows.desktop"):
+                    raise ValueError("Shared command ID, idempotency key or target binding is invalid.")
+                action_payload = json.loads(wire_request.payload)
+                action = validate_remote_action_envelope(action_payload, action_kind)
                 if not action or action.get("kind") != action_kind:
                     raise ValueError("Action payload or action-kind binding is invalid.")
+                normalized_request = legacy_pc_action_to_request(
+                    action_id, action,
+                    requires_user_confirmation=wire_request.requiresUserConfirmation
+                )
+                if wire_request.action != normalized_request["action"]:
+                    raise ValueError("Shared protocol action does not match the validated desktop action.")
             except Exception as exc:
                 self.status_var.set(f"Encrypted action rejected: {str(exc)[:140]}")
                 return
@@ -1019,17 +1031,26 @@ class PcCompanionApp:
                     self._send_e2e_message(peer_id, "remote_action_result",
                                            {"ok": False, "result": message[:240]}, action_id, action_kind)
                 return
-            approved = messagebox.askyesno(
-                "Shraddha AI • Approve this exact PC action",
-                approval_summary + "\\n\\nApprove only this single action? A separate approval is required for every command."
+            local_approval_required = remote_action_requires_local_approval(
+                action, wire_request.requiresUserConfirmation
             )
+            approved = True
+            if local_approval_required:
+                approved = messagebox.askyesno(
+                    "Shraddha AI • Approve this exact PC action",
+                    approval_summary + "\\n\\nApprove only this single action?"
+                )
             if not approved:
                 self.status_var.set("Remote action rejected by the local Windows user.")
                 self._send_e2e_message(peer_id, "remote_action_result",
                                        {"ok": False, "result": "Rejected by local Windows user."},
                                        action_id, action_kind)
                 return
-            self._execute(action, peer_id, action_id)
+            self._execute(
+                action, peer_id, action_id,
+                requires_confirmation=local_approval_required,
+                user_confirmed=local_approval_required
+            )
         elif kind == "remote_action":
             self.status_var.set("Blocked plaintext remote action. E2E encryption is mandatory.")
         elif kind == "control_result":
@@ -1826,16 +1847,18 @@ class PcCompanionApp:
                                    {"ok": False, "result": "Rejected by local Windows user."},
                                    action_id, action_kind)
             return
-        self._execute(action, peer_id, action_id)
+        self._execute(action, peer_id, action_id, requires_confirmation=True, user_confirmed=True)
 
-    def _execute(self, action, peer_id=None, action_id=None):
+    def _execute(self, action, peer_id=None, action_id=None, requires_confirmation=True, user_confirmed=False):
         # All authenticated remote actions pass through the shared v1 protocol,
         # durable idempotency journal and evidence gate. Local-only calls retain
         # the existing direct executor.
         if not peer_id or not action_id:
             return self._execute_core(action, peer_id, action_id)
         try:
-            request = legacy_pc_action_to_request(action_id, action)
+            request = legacy_pc_action_to_request(
+                action_id, action, requires_user_confirmation=requires_confirmation
+            )
             execution = {}
 
             def dispatch(_request):
@@ -1865,7 +1888,7 @@ class PcCompanionApp:
                 )
 
             wire_response = self.universal_command_endpoint.handle(
-                request, dispatch, verify, user_confirmed=True
+                request, dispatch, verify, user_confirmed=user_confirmed
             )
             response = CommandResponse.from_wire(wire_response)
             result_payload = response.to_wire()
