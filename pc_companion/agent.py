@@ -27,7 +27,7 @@ import pyperclip
 import websocket
 from PIL import Image, ImageTk
 
-from actions import execute_action, capture_active_window_state, capture_active_window_accessibility_state, windows_open_app_postcondition, focused_control_matches_target, focused_control_value_matches, focused_control_value_snapshot_matches, focused_control_value_transition_verified
+from actions import execute_action, capture_active_window_state, capture_active_window_accessibility_state, windows_open_app_postcondition, focused_control_matches_target, focused_control_value_matches, focused_control_value_snapshot_matches, focused_control_value_transition_verified, windows_send_context_preflight
 from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_workflow_result_matches, remote_action_approval_summary, remote_action_requires_local_approval, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
@@ -2027,6 +2027,19 @@ class PcCompanionApp:
                     before_ui is None or before_ui.get("scrollable_count") != 1
                 ):
                     ok, message = False, "Scroll blocked: exactly one visible vertical UIA scroll area is required."
+                elif action_kind == "click_text" and str(action.get("text", "")).strip().casefold() in {
+                    "send", "send message", "send now", "भेजें", "भेजो", "सेंड", "सेंड मैसेज"
+                }:
+                    recipient = action.get("requiredContextText", "")
+                    expected_message = action.get("expectedMessageText", "")
+                    explicitly_authorized = action.get("explicitlyAuthorizedByUser") is True
+                    if (not explicitly_authorized or not recipient or not expected_message or
+                            expected_message != action.get("expectedVisibleText", "") or
+                            len(expected_message) > 120 or
+                            not windows_send_context_preflight(recipient, expected_message)):
+                        ok, message = False, "Send blocked: the exact one-to-one recipient and exact composed message were not uniquely verified in Windows UI Automation."
+                    else:
+                        ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds(), akkps_handler=self._run_akkps_action, browser_handler=self._handle_browser_action, workspace_handler=self._run_workspace_action)
                 else:
                     ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds(), akkps_handler=self._run_akkps_action, browser_handler=self._handle_browser_action, workspace_handler=self._run_workspace_action)
                 if ok and action_kind in {"click_text", "scroll", "back", "swipe", "home"} and before_ui is not None:
