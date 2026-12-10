@@ -81,8 +81,20 @@ object OperatorSafetyPolicy {
             !broadcastOrGroupContext &&
             !secretPattern.containsMatchIn(normalizedRecipient) &&
             !genericCodePattern.containsMatchIn(normalizedRecipient)
+        val exactLikeControl = normalizedTarget in setOf("like", "like button", "लाइक", "पसंद")
+        val verifiedLikeIntent = normalizedAction in setOf("click_text", "click", "tap") &&
+            exactLikeControl &&
+            explicitlyAuthorizedByUser &&
+            normalize(expectedVisibleText).trim() in setOf("unlike", "liked", "पसंद किया", "पसंद किया गया") &&
+            normalizedRecipient.isNotBlank() &&
+            requiredContextText.length <= 160 &&
+            !broadcastOrGroupContext &&
+            !secretPattern.containsMatchIn(normalizedRecipient) &&
+            !genericCodePattern.containsMatchIn(normalizedRecipient)
         val hasUngatedDestructiveAction = destructiveWords.any { word ->
-            intent.contains(word) && !(word == "send" && verifiedSendIntent)
+            intent.contains(word) &&
+                !(word == "send" && verifiedSendIntent) &&
+                !(word in setOf("like", "लाइक") && verifiedLikeIntent)
         }
         if (hasUngatedDestructiveAction) return Decision(Risk.CONFIRM, "इस कार्रवाई से संदेश, भुगतान, खरीद, प्रकाशन या डेटा हट सकता है; स्पष्ट पुष्टि आवश्यक है।")
         if (intent.contains("accessibility settings") || intent.contains("unknown sources") || intent.contains("install apk")) return Decision(Risk.BLOCK, "सुरक्षा सेटिंग/अनजान APK की अनुमति AI स्वयं नहीं बदलेगा।")
