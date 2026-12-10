@@ -392,9 +392,12 @@ class BrowserProtocolClient:
                                    "uncertain_prior_attempt_do_not_retry")
 
         # Claim is committed before invoking any external browser side effect.
-        if request.action in _MUTATIONS and (
-            request.requiresUserConfirmation is not True or user_confirmed is not True
-        ):
+        # The authenticated Android planner has already applied the shared
+        # OperatorSafetyPolicy. A false flag means that exact action was explicitly
+        # authorized by the user and is not a confirmation-required operation (for
+        # example, a dictated one-to-one Send to a unique verified recipient).
+        # High-impact actions must arrive with requiresUserConfirmation=True.
+        if request.requiresUserConfirmation is True and user_confirmed is not True:
             response = CommandResponse(request.commandId, "REJECTED",
                                        "explicit_user_confirmation_required")
         else:

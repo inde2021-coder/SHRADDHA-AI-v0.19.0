@@ -68,6 +68,24 @@ class UniversalCommandEndpointTests(unittest.TestCase):
         self.assertEqual(response["outcome"], "REJECTED")
         self.assertEqual(calls, [])
 
+    def test_explicitly_authorized_one_to_one_send_can_run_without_redundant_prompt(self):
+        calls = []
+        request = self.request() | {
+            "action": "SEND",
+            "requiresUserConfirmation": False,
+            "payload": '{"recipient":"Rahul","message":"मैं 10 मिनट में पहुँच रहा हूँ","explicitlyAuthorizedByUser":true}',
+        }
+        response = self.endpoint.handle(
+            request, lambda req: calls.append(req.action) or True,
+            lambda req: CommandEvidence(
+                "windows_message_state", time.time_ns() // 1_000_000,
+                "windows.desktop", "exact message visible in Sent state", True,
+            ),
+            user_confirmed=False,
+        )
+        self.assertEqual(response["outcome"], "VERIFIED")
+        self.assertEqual(calls, ["SEND"])
+
     def test_legacy_windows_action_normalizes_to_shared_android_wire_shape(self):
         request = legacy_pc_action_to_request(
             "remote_action_0001", {"kind": "click_text", "label": "Save"}

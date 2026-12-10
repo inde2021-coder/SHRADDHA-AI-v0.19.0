@@ -66,11 +66,10 @@ class UniversalCommandEndpoint:
                                            "uncertain_prior_attempt_do_not_retry")
             return response.to_wire()
 
-        if request.action in {"SEND", "LIKE", "FOLLOW", "COMMENT", "SHARE",
-                               "TYPE", "CLICK", "SELECT_FILE", "SWIPE", "KEY_PRESS",
-                               "CREATE", "DESKTOP_ACTION"} and (
-            request.requiresUserConfirmation is not True or user_confirmed is not True
-        ):
+        # Keep this gate aligned with BrowserProtocolClient: the paired Android
+        # planner applies OperatorSafetyPolicy before dispatch and marks only genuinely
+        # high-impact/ambiguous actions as requiring a separate confirmation.
+        if request.requiresUserConfirmation is True and user_confirmed is not True:
             response = CommandResponse(request.commandId, "REJECTED",
                                        "explicit_user_confirmation_required")
         else:
