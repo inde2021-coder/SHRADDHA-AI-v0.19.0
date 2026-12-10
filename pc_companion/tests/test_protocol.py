@@ -251,6 +251,15 @@ class ProtocolTests(unittest.TestCase):
                              {"kind": "power", "operation": operation})
         self.assertIsNone(validate_remote_action({"kind": "power", "operation": "format_disk"}))
 
+    def test_hindi_send_button_variants_require_local_approval(self):
+        for label in ("भेजिए", "भेज दो", "भेज दीजिए", "भेज देना", "सेंड मैसेज"):
+            with self.subTest(label=label):
+                self.assertTrue(remote_action_requires_local_approval(
+                    {"kind":"click_text","text":label,"explicitlyAuthorizedByUser":True,
+                     "requiredContextText":"Rahul","expectedMessageText":"Namaste",
+                     "expectedVisibleText":"Namaste"}, False
+                ))
+
     def test_remote_action_approval_summary_shows_exact_validated_operation(self):
         summary = remote_action_approval_summary(
             "0123456789abcdef01234567",
