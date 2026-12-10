@@ -21,6 +21,9 @@ object WellbeingCheckInPolicy {
         return Decision.READY
     }
 
+    fun latestActivityAt(localActivityAt: Long, peerActivityAt: Collection<Long>): Long =
+        peerActivityAt.fold(localActivityAt) { latest, candidate -> maxOf(latest, candidate) }
+
     fun isValidDeviceId(value: String): Boolean =
         value.matches(Regex("[A-Za-z0-9_-]{8,100}"))
 
