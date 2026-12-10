@@ -117,6 +117,23 @@ object CommandFollowUpPlanBinder {
                             ?.takeIf(::isContactNavigationTarget)
                     }.distinct()
                     navigationLabels.forEach { append(" ").append(it) }
+
+                    // The recipient-selection step may describe its verified result as
+                    // "Chat with <contact>" rather than using the contact name alone.
+                    // Bind only that exact postcondition when it contains this selected
+                    // contact; never import arbitrary AI-generated expected text.
+                    val selectedRecipientPostcondition = (0 until steps.length()).mapNotNull { index ->
+                        steps.optJSONObject(index)?.takeIf { step ->
+                            !SEND_TARGET.containsMatchIn(step.optString("target")) &&
+                                !isContactNavigationTarget(step.optString("target")) &&
+                                step.optString("target").equals(reference.displayLabel, ignoreCase = true)
+                        }?.optString("expectedVisibleText")
+                    }.singleOrNull()?.takeIf {
+                        it.contains(reference.displayLabel, ignoreCase = true)
+                    }
+                    if (!selectedRecipientPostcondition.isNullOrBlank()) {
+                        append(" ").append(selectedRecipientPostcondition)
+                    }
                 }
             }
         }
