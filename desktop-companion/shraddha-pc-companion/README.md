@@ -233,7 +233,7 @@ Presence reminders are **OFF by default**. To enable them, start the companion w
 py shraddha_pc_companion.py --proactive-presence
 ```
 
-The monitor reads only Windows' coarse last-input idle duration. It does not collect keystrokes, typed text, window titles, screen contents, browsing history, camera or microphone data, and it does not upload presence history. The reminder is currently printed in the companion console; Windows toast and Android chat handoff are not yet implemented.
+The monitor reads only Windows' coarse last-input idle duration. It does not collect keystrokes, typed text, window titles, screen contents, browsing history, camera or microphone data, and it does not upload presence history. The reminder uses a native Windows toast when the optional `winotify` dependency is installed, with a safe console fallback; Android chat handoff is not yet implemented. Install toast support with `py -m pip install -r requirements-presence.txt`.
 
 Defaults: mark away after 2 minutes, classify a return as a long absence after 48 hours, poll every 30 seconds, quiet hours 22:00–08:00 local time, one reminder per hour at most, and no more than three reminders per local day. Fullscreen foreground windows are detected using window bounds only (no title/content reads) and suppress reminders; `--presence-focus-suppressed` manually suppresses all reminders for that run. Override them with:
 
