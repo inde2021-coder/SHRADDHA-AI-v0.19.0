@@ -99,6 +99,35 @@ def is_quiet_hours(
     return current_minute >= start_minute or current_minute < end_minute
 
 
+
+def show_presence_notification(message: str) -> str:
+    """Show a Windows toast when available; safely fall back to an attached console."""
+    safe_message = str(message).strip()[:240]
+    if not safe_message:
+        return "unavailable"
+    try:
+        from winotify import Notification
+
+        Notification(
+            app_id="Shraddha AI",
+            title="Shraddha AI — Welcome back",
+            msg=safe_message,
+            duration="short",
+        ).show()
+        return "toast"
+    except Exception:
+        import sys
+
+        stream = getattr(sys, "stdout", None)
+        if stream is None:
+            return "unavailable"
+        try:
+            print(f"\\n[SHRADDHA • PRESENCE] {safe_message}", file=stream, flush=True)
+            return "console"
+        except Exception:
+            return "unavailable"
+
+
 def default_state_path() -> Path:
     root = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / ".local" / "share"))
     folder = root / "ShraddhaAI"
