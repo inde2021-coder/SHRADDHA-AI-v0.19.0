@@ -26,13 +26,19 @@ class WellbeingSettingsUiInstrumentedTest {
                 assertTrue("Operator UI must expose wellbeing settings", matches.isNotEmpty())
                 matches.first().performClick()
             }
-            instrumentation.waitForIdleSync()
-            val root = instrumentation.uiAutomation.rootInActiveWindow
-            assertTrue(
-                "Consent settings dialog must be visible",
-                root?.findAccessibilityNodeInfosByText("श्रद्धा AI • Wellbeing Check-in")?.isNotEmpty() == true
-            )
-            root?.recycle()
+            assertTrue("Consent settings action must be clickable", matches.first().performClick())
+            val deadline = android.os.SystemClock.uptimeMillis() + 4_000L
+            var titleVisible = false
+            while (!titleVisible && android.os.SystemClock.uptimeMillis() < deadline) {
+                instrumentation.waitForIdleSync()
+                val root = instrumentation.uiAutomation.rootInActiveWindow
+                titleVisible = root?.findAccessibilityNodeInfosByText(
+                    "श्रद्धा AI • Wellbeing Check-in"
+                )?.isNotEmpty() == true
+                root?.recycle()
+                if (!titleVisible) android.os.SystemClock.sleep(50L)
+            }
+            assertTrue("Consent settings dialog must be visible", titleVisible)
         }
     }
 }
