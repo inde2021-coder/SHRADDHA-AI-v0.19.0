@@ -13,10 +13,16 @@ import os
 import inspect
 import time
 
-from pc_companion.universal_command_protocol import (
-    BrowserProtocolClient, CommandEvidence, CommandRequest, CommandResponse,
-    has_fresh_matched_evidence,
-)
+try:
+    from .universal_command_protocol import (
+        BrowserProtocolClient, CommandEvidence, CommandRequest, CommandResponse,
+        has_fresh_matched_evidence,
+    )
+except ImportError:  # Running agent.py directly from the companion folder.
+    from universal_command_protocol import (
+        BrowserProtocolClient, CommandEvidence, CommandRequest, CommandResponse,
+        has_fresh_matched_evidence,
+    )
 
 class UniversalCommandEndpoint:
     """Durable endpoint boundary; callers provide platform dispatch and verifier."""

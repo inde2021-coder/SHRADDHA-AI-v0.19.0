@@ -1839,7 +1839,7 @@ class PcCompanionApp:
             execution = {}
 
             def dispatch(_request):
-                ok, message, evidence = self._execute_core(action)
+                ok, message, evidence = self._execute_core(action, None, action_id)
                 execution.update(ok=ok, message=message, evidence=evidence)
                 return ok is True
 
@@ -1876,6 +1876,8 @@ class PcCompanionApp:
             })
             if isinstance(execution.get("evidence"), dict):
                 result_payload["evidence"] = execution["evidence"]
+            if action.get("kind") == "akkps_workflow":
+                result_payload["operation"] = str(action.get("operation", ""))[:64]
             sent = self._send_e2e_message(
                 peer_id, "remote_action_result", result_payload,
                 action_id, str(action.get("kind", ""))[:32]
