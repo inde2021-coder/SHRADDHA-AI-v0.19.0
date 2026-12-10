@@ -439,8 +439,25 @@ object UniversalVisibleTaskPlanner {
             it.action == OperatorActionType.TYPE_TEXT && it.value.isNotBlank() &&
                 it.value == expected && command.contains(it.value, ignoreCase = true)
         }
-        val explicitRecipientWasSelected = explicitSendRecipient(command, previous, expected) != null
+        val recipient = explicitSendRecipient(command, previous, expected)
+        val explicitRecipientWasSelected = recipient != null &&
+            isOneToOneRecipientIntent(command, recipient, expected)
         return messageWasTyped && explicitRecipientWasSelected
+    }
+
+    /** Reject recipient conjunctions/separators in the command, but ignore the dictated message body. */
+    private fun isOneToOneRecipientIntent(command: String, recipient: String, expectedMessage: String): Boolean {
+        if (recipient.isBlank() || expectedMessage.isBlank()) return false
+        val withoutMessage = command.replace(expectedMessage, " ", ignoreCase = true)
+        val index = withoutMessage.indexOf(recipient, ignoreCase = true)
+        if (index < 0) return false
+        val start = maxOf(0, index - 48)
+        val end = minOf(withoutMessage.length, index + recipient.length + 64)
+        val recipientContext = withoutMessage.substring(start, end)
+        val multipleRecipientCue = Regex(
+            """(?iu)(?:\b(?:and|or|all|everyone|everybody|group|broadcast|team)\b|[,/&;+]|और|आणि|सर्वांना|सबको|सभी|ग्रुप|समूह)"""
+        )
+        return !multipleRecipientCue.containsMatchIn(recipientContext)
     }
 
     private fun hasNegatedIntent(command: String, verbs: List<String>): Boolean {
