@@ -185,7 +185,8 @@ def validate_remote_action(action):
             clean["requiredContextText"] = recipient.strip()
         if message:
             clean["expectedMessageText"] = message
-        clean["explicitlyAuthorizedByUser"] = explicitly_authorized
+        if "explicitlyAuthorizedByUser" in action:
+            clean["explicitlyAuthorizedByUser"] = explicitly_authorized
     elif kind == "open_app":
         name = action.get("appName")
         if not isinstance(name, str) or not name.strip() or len(name) > 80:
