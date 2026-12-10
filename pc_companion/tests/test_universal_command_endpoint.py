@@ -176,7 +176,7 @@ class UniversalCommandEndpointTests(unittest.TestCase):
     def test_async_endpoint_rejects_evidence_captured_before_dispatch(self):
         async def scenario():
             stale = CommandEvidence(
-                "windows_ui_snapshot", time.time_ns() // 1_000_000,
+                "windows_ui_snapshot", 1,
                 "windows.desktop", "target state changed", True,
             )
             async def dispatch(request):
