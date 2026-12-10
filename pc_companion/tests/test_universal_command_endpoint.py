@@ -107,9 +107,9 @@ class UniversalCommandEndpointTests(unittest.TestCase):
             self.assertEqual(order, ["dispatch", "verify"])
         asyncio.run(scenario())
 
-    def test_async_endpoint_requires_local_confirmation_even_for_open_actions(self):
+    def test_async_endpoint_requires_confirmation_for_mutating_actions(self):
         async def scenario():
-            request = self.request() | {"action": "OPEN"}
+            request = self.request() | {"action": "CLICK"}
             calls = []
             response = await self.endpoint.handle_async(
                 request, lambda req: calls.append("dispatch") or True,
@@ -117,6 +117,24 @@ class UniversalCommandEndpointTests(unittest.TestCase):
             )
             self.assertEqual(response["outcome"], "REJECTED")
             self.assertEqual(calls, [])
+        asyncio.run(scenario())
+
+    def test_async_endpoint_allows_read_only_open_without_extra_confirmation(self):
+        async def scenario():
+            request = self.request() | {
+                "action": "OPEN", "requiresUserConfirmation": False,
+            }
+            calls = []
+            evidence = CommandEvidence(
+                "windows_ui_snapshot", 1764650000000,
+                "windows.desktop", "requested application became active", True,
+            )
+            response = await self.endpoint.handle_async(
+                request, lambda req: calls.append("dispatch") or True,
+                lambda req: evidence, user_confirmed=False
+            )
+            self.assertEqual(response["outcome"], "VERIFIED")
+            self.assertEqual(calls, ["dispatch"])
         asyncio.run(scenario())
 
     def test_async_endpoint_does_not_report_success_on_transport_ack(self):
