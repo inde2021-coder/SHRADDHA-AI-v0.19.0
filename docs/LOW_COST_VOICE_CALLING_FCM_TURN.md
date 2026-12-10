@@ -2,7 +2,7 @@
 
 ## Current behavior and limits
 
-The existing paired-device call signaling is encrypted end-to-end and media uses direct WebRTC with Google STUN. The relay keeps pairing sessions in process memory. Therefore a callee whose WebSocket is disconnected cannot currently receive a durable offline call invitation. A process restart also loses active pairing sessions. Do not describe the current implementation as background/offline-call capable.
+The paired-device call signaling is encrypted end-to-end. WebRTC now fetches a per-device ICE configuration from the authenticated relay endpoint when the secure WebSocket connects. Google STUN remains the fallback; short-lived Coturn credentials are used only when TURN is configured on the server. The relay keeps pairing sessions in process memory. Therefore a callee whose WebSocket is disconnected cannot currently receive a durable offline call invitation. A process restart also loses active pairing sessions. Do not describe the current implementation as background/offline-call capable.
 
 Android FCM can deliver a notification while the app is backgrounded or ordinarily swiped away, subject to Android/OEM battery policies and notification permission. Android force-stop is a platform boundary: delivery is not guaranteed until the user manually launches the app again.
 
@@ -20,7 +20,7 @@ Environment variables:
 - `TURN_SHARED_SECRET`: random server-only secret of at least 32 characters; configure the same value as Coturn's `static-auth-secret`.
 - `TURN_CREDENTIAL_TTL_SECONDS`: 60–900 seconds; default 600.
 
-The endpoint currently authenticates against the relay's in-memory session map. It is therefore available only while the session exists on that backend process. Android must fetch this endpoint and use the returned `iceServers` in its PeerConnection configuration before TURN fallback is considered integrated end-to-end.
+The endpoint authenticates against the relay's in-memory session map, so it is available only while the session exists on that backend process. Android now fetches it when the secure WebSocket opens and passes validated `iceServers` into the WebRTC PeerConnection. If TURN variables are absent, the endpoint returns STUN-only fallback. This client/server integration is covered by backend CI, but real TURN media traversal still requires a provisioned Coturn server and two external networks.
 
 ## Coturn deployment
 
