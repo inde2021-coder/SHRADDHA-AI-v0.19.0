@@ -120,6 +120,28 @@ class UniversalCommandAdapterRegistryTest {
         assertEquals(1, observed.size)
     }
 
+    @Test fun windowsAdapterRoutesFourSwipeDirectionsOnlyWithPostconditions() {
+        val observed = mutableListOf<OperatorActionType>()
+        val adapter = WindowsCompanionCommandAdapter { step, confirmed ->
+            observed += step.action
+            confirmed
+        }
+        val directions = listOf(
+            OperatorActionType.SWIPE_UP, OperatorActionType.SWIPE_DOWN,
+            OperatorActionType.SWIPE_LEFT, OperatorActionType.SWIPE_RIGHT
+        )
+        directions.forEach { action ->
+            assertTrue(adapter.execute(
+                OperatorStep(action, expectedVisibleText = "New content"), true
+            ))
+        }
+        assertEquals(directions, observed)
+        assertFalse(adapter.execute(
+            OperatorStep(OperatorActionType.SWIPE_LEFT), true
+        ))
+        assertEquals(4, observed.size)
+    }
+
     @Test fun adapterFailureIsNotReportedAsSuccessOrSafeToRetry() {
         val registry = UniversalCommandAdapterRegistry()
         registry.register(FakeAdapter("android_test", setOf(OperatorActionType.CLICK_TEXT), false))
