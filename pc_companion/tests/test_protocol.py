@@ -110,7 +110,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsNone(validate_remote_action({"kind": "click_text", "text": "x" * 121}))
         self.assertEqual(
             validate_remote_action({"kind": "click_text", "text": "Search", "expectedVisibleText": "Search results"}),
-            {"kind": "click_text", "text": "Search", "expectedVisibleText": "Search results", "explicitlyAuthorizedByUser": False},
+            {"kind": "click_text", "text": "Search", "expectedVisibleText": "Search results"},
         )
         self.assertIsNone(validate_remote_action({"kind": "type", "text": "hello"}))
         self.assertIsNone(validate_remote_action({"kind": "type", "target": "Password", "text": "hello"}))
