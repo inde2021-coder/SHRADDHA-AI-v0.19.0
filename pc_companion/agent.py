@@ -123,7 +123,7 @@ class PcCompanionApp:
         self.seen_remote_actions = {}
         self.pending_remote_plans = {}
         self.active_remote_plan_peers = {}
-        self.seen_remote_workflow_controls = set()
+        self.seen_remote_workflow_controls = {}
         self.remote_workflow_journal = RemoteWorkflowJournal(CONFIG_PATH.parent / "remote-workflows.json")
         # The same durable v1 endpoint is used by the live paired-PC action path.
         self.universal_command_endpoint = UniversalCommandEndpoint(
@@ -1155,10 +1155,10 @@ class PcCompanionApp:
         with self.e2e_lock:
             if replay_key in self.seen_remote_workflow_controls:
                 return
-            self.seen_remote_workflow_controls.add(replay_key)
+            self.seen_remote_workflow_controls[replay_key] = time.time()
             if len(self.seen_remote_workflow_controls) > 4096:
-                self.seen_remote_workflow_controls.clear()
-                self.seen_remote_workflow_controls.add(replay_key)
+                oldest = next(iter(self.seen_remote_workflow_controls))
+                self.seen_remote_workflow_controls.pop(oldest, None)
         self._invoke_on_ui_thread(
             lambda: self._apply_remote_workflow_control(peer_id, request_id, command, workflow_id)
         )
