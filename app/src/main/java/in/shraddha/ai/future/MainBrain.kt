@@ -1047,7 +1047,7 @@ class MainBrain(
         if (windowsAction == null) actionJournal?.clear(workflowId)
         audit("operator_recovery", "manual_retry_authorized",
             "original=" + workflowId + "; step=" + retryStepId +
-                "; platform=" + if (windowsAction != null) "windows" else "android" +
+                "; platform=" + (if (windowsAction != null) "windows" else "android") +
                 "; remaining=" + safeRetrySteps.size)
         return queued
     }
