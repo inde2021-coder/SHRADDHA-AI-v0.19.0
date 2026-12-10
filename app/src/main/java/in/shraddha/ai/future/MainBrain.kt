@@ -848,7 +848,17 @@ class MainBrain(
         val dependencies = JSONArray().apply { request.dependsOn.sorted().forEach { put(it) } }
         val actions = JSONArray().apply {
             request.actions.forEach { action ->
-                put(JSONObject()
+                val stepJson = JSONObject()
+                    .put("action", action.step.action.name)
+                    .put("target", action.step.target)
+                    .put("value", action.step.value)
+                    .put("expectedVisibleText", action.step.expectedVisibleText)
+                    .put("requiresConfirmation", action.step.requiresConfirmation)
+                    .put("explicitlyAuthorizedByUser", action.step.explicitlyAuthorizedByUser)
+                    .put("requiredContextText", action.step.requiredContextText.take(160))
+                    .put("expectedMessageText", action.step.expectedMessageText.take(2000))
+                    .put("preferredPlatform", action.step.preferredPlatform?.name.orEmpty())
+                val actionJson = JSONObject()
                     .put("id", action.id)
                     .put("title", action.title)
                     .put("priority", action.priority)
@@ -856,16 +866,8 @@ class MainBrain(
                     .put("risk", action.risk.name)
                     .put("requiresApproval", action.requiresApproval)
                     .put("dependsOn", JSONArray().apply { action.dependsOn.sorted().forEach { put(it) } })
-                    .put("step", JSONObject()
-                        .put("action", action.step.action.name)
-                        .put("target", action.step.target)
-                        .put("value", action.step.value)
-                        .put("expectedVisibleText", action.step.expectedVisibleText)
-                        .put("requiresConfirmation", action.step.requiresConfirmation)
-                        .put("explicitlyAuthorizedByUser", action.step.explicitlyAuthorizedByUser)
-                        .put("requiredContextText", action.step.requiredContextText.take(160))
-                        .put("expectedMessageText", action.step.expectedMessageText.take(2000))
-                        .put("preferredPlatform", action.step.preferredPlatform?.name.orEmpty()))
+                    .put("step", stepJson)
+                put(actionJson)
             }
         }
         return JSONObject().put("id", request.id).put("title", request.title)

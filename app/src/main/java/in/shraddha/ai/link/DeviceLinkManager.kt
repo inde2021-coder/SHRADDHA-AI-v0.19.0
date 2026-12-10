@@ -1,6 +1,7 @@
 package `in`.shraddha.ai.link
 
 import `in`.shraddha.ai.operator.UniversalCommandProtocol
+import `in`.shraddha.ai.operator.UniversalCommandActionMapping
 import `in`.shraddha.ai.future.WellbeingCheckInPolicy
 import `in`.shraddha.ai.future.WellbeingCheckInStore
 import `in`.shraddha.ai.future.WellbeingSettingsProposalHandoff
