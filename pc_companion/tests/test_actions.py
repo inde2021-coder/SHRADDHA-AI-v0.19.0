@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from pc_companion.actions import execute_action, focused_control_is_sensitive, redact_ocr_text, _SENSITIVE_WINDOW, paste_text_preserving_clipboard
+from pc_companion.actions import capture_active_window_state, windows_open_app_postcondition, execute_action, focused_control_is_sensitive, redact_ocr_text, _SENSITIVE_WINDOW, paste_text_preserving_clipboard, windows_send_context_preflight
 
 
 class FakeGui:
@@ -25,6 +25,24 @@ class FakeClipboard:
 
 
 class ActionTests(unittest.TestCase):
+    def test_open_app_verifier_requires_fresh_matching_foreground_window(self):
+        before = {"title": "Desktop", "observed_at_epoch_ms": 1000}
+        after = {"title": "Untitled - Notepad", "observed_at_epoch_ms": 1100}
+        self.assertTrue(windows_open_app_postcondition("Notepad", before, after))
+        self.assertFalse(windows_open_app_postcondition(
+            "Chrome", before, after
+        ))
+        self.assertFalse(windows_open_app_postcondition(
+            "Notepad", before, {"title": "Untitled - Notepad", "observed_at_epoch_ms": 900}
+        ))
+        self.assertFalse(windows_open_app_postcondition(
+            "Notepad", before, {"title": "Password Manager", "observed_at_epoch_ms": 1100}
+        ))
+        self.assertFalse(windows_open_app_postcondition(
+            "Edge", before, {"title": "Knowledge Base", "observed_at_epoch_ms": 1100}
+        ))
+
+
     def setUp(self):
         self.gui = FakeGui()
         self.clipboard = FakeClipboard()
@@ -34,6 +52,49 @@ class ActionTests(unittest.TestCase):
         self.active_window.start()
         self.addCleanup(self.active_window.stop)
 
+
+    def test_windows_send_preflight_requires_one_exact_recipient_and_composed_message(self):
+        from types import SimpleNamespace
+
+        class FakeControl:
+            def __init__(self, name, control_type, value="", is_password=False):
+                self._value = value
+                self.element_info = SimpleNamespace(
+                    name=name, control_type=control_type,
+                    element=SimpleNamespace(CurrentIsPassword=is_password)
+                )
+            def is_visible(self):
+                return True
+            def get_value(self):
+                return self._value
+            def window_text(self):
+                return self._value
+
+        def factory(controls):
+            class FakeRoot:
+                def descendants(self):
+                    return controls
+            class FakeDesktop:
+                def __init__(self, **_kwargs):
+                    pass
+                def get_active(self):
+                    return FakeRoot()
+            return FakeDesktop
+
+        recipient = FakeControl("Rahul", "Text")
+        composer = FakeControl("Message", "Edit", "Namaste")
+        self.assertTrue(windows_send_context_preflight(
+            "Rahul", "Namaste", factory([recipient, composer])
+        ))
+        self.assertFalse(windows_send_context_preflight(
+            "Rahul", "Different message", factory([recipient, composer])
+        ))
+        self.assertFalse(windows_send_context_preflight(
+            "Rahul", "Namaste", factory([recipient, composer, FakeControl("Rahul", "Text")])
+        ))
+        self.assertFalse(windows_send_context_preflight(
+            "Rahul", "Namaste", factory([recipient, FakeControl("Message", "Edit", "Namaste", True)])
+        ))
 
     def test_approved_typing_restores_previous_clipboard(self):
         self.clipboard.value = "user's previous clipboard"
@@ -126,6 +187,66 @@ class ActionTests(unittest.TestCase):
         self.assertFalse(focused_control_is_sensitive(factory_for(FakeControl(True, name="Message"))))
         self.assertTrue(focused_control_is_sensitive(factory_for(FakeControl(False, name="Message"))))
 
+    def test_windows_type_target_requires_exact_focused_edit_and_value_match(self):
+        from types import SimpleNamespace
+        from pc_companion.actions import focused_control_matches_target, focused_control_value_matches
+
+        class FakeControl:
+            def __init__(self, name, focused=True, value="weather"):
+                self._focused = focused
+                self._value = value
+                self.element_info = SimpleNamespace(
+                    name=name, automation_id="", class_name="Edit", control_type="Edit",
+                    element=SimpleNamespace(CurrentIsPassword=False)
+                )
+            def has_keyboard_focus(self):
+                return self._focused
+            def parent(self):
+                return None
+            def children(self):
+                return []
+            def get_value(self):
+                return self._value
+
+        class FakeRoot(FakeControl):
+            def __init__(self, child):
+                super().__init__("", False)
+                self.child = child
+            def descendants(self):
+                return [self.child]
+
+        def factory(child):
+            class FakeDesktop:
+                def __init__(self, **_kwargs):
+                    pass
+                def get_active(self):
+                    return FakeRoot(child)
+            return FakeDesktop
+
+        control = FakeControl("Search")
+        desktop = factory(control)
+        self.assertTrue(focused_control_matches_target("Search", desktop))
+        self.assertTrue(focused_control_value_matches("Search", "weather", desktop))
+        self.assertFalse(focused_control_matches_target("Message", desktop))
+        self.assertFalse(focused_control_value_matches("Search", "different", desktop))
+        self.assertFalse(focused_control_matches_target("Password", factory(FakeControl("Password"))))
+
+    def test_windows_type_verification_requires_a_new_value_transition(self):
+        from pc_companion.actions import focused_control_value_transition_verified
+
+        with patch("pc_companion.actions.focused_control_value_matches", return_value=True):
+            self.assertFalse(focused_control_value_transition_verified("Search", "weather", True))
+            self.assertFalse(focused_control_value_transition_verified("Search", "weather", None))
+            self.assertTrue(focused_control_value_transition_verified("Search", "weather", False))
+        with patch("pc_companion.actions.focused_control_value_matches", return_value=False):
+            self.assertFalse(focused_control_value_transition_verified("Search", "weather", False))
+
+    def test_windows_type_pre_dispatch_snapshot_is_unknown_when_unreadable(self):
+        from pc_companion.actions import focused_control_value_snapshot_matches
+
+        with patch("pc_companion.actions.focused_control_matches_target", return_value=False):
+            self.assertIsNone(focused_control_value_snapshot_matches("Search", "weather"))
+
     def test_type_is_blocked_when_focused_control_is_sensitive_or_unverified(self):
         with patch("pc_companion.actions._active_window", return_value=(None, "Notepad", (0, 0, 1000, 500))):
             ok, message = execute_action(
@@ -156,6 +277,74 @@ class ActionTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "credential, payment or verification"):
                 from pc_companion.actions import click_unique_text
                 click_unique_text("Show password")
+
+    def test_windows_scroll_requires_one_visible_vertical_uia_area(self):
+        from pc_companion.actions import scroll_unique_accessibility_area
+
+        class Pattern:
+            def __init__(self, scrollable=True):
+                self.CurrentVerticallyScrollable = scrollable
+                self.calls = []
+            def Scroll(self, horizontal, vertical):
+                self.calls.append((horizontal, vertical))
+
+        class Control:
+            def __init__(self, pattern, visible=True):
+                self.iface_scroll = pattern
+                self.visible = visible
+            def is_visible(self):
+                return self.visible
+
+        class Root:
+            def __init__(self, children):
+                self.children = children
+            def descendants(self):
+                return self.children
+
+        class Desktop:
+            def __init__(self, root):
+                self.root = root
+            def get_active(self):
+                return self.root
+
+        pattern = Pattern()
+        root = Root([Control(pattern)])
+        factory = lambda **_kwargs: Desktop(root)
+        with patch("pc_companion.actions._active_window",
+                   return_value=(None, "Test Window", (0, 0, 1000, 500))):
+            result = scroll_unique_accessibility_area(-3, desktop_factory=factory)
+        self.assertIn("unique visible Windows UIA area", result)
+        self.assertEqual(pattern.calls, [(0, 4), (0, 4), (0, 4)])
+
+        hidden = Root([Control(Pattern(), visible=False)])
+        with patch("pc_companion.actions._active_window",
+                   return_value=(None, "Test Window", (0, 0, 1000, 500))):
+            with self.assertRaisesRegex(RuntimeError, "exactly one visible vertical UIA"):
+                scroll_unique_accessibility_area(2, desktop_factory=lambda **_kwargs: Desktop(hidden))
+
+        ambiguous = Root([Control(Pattern()), Control(Pattern())])
+        with patch("pc_companion.actions._active_window",
+                   return_value=(None, "Test Window", (0, 0, 1000, 500))):
+            with self.assertRaisesRegex(RuntimeError, "exactly one visible vertical UIA"):
+                scroll_unique_accessibility_area(2, desktop_factory=lambda **_kwargs: Desktop(ambiguous))
+
+    def test_windows_scroll_rejects_invalid_or_unbounded_amounts(self):
+        from pc_companion.actions import scroll_unique_accessibility_area
+        for amount in (0, 21, -21, True, 1.5):
+            with self.subTest(amount=amount):
+                with self.assertRaisesRegex(ValueError, "outside the approved range"):
+                    scroll_unique_accessibility_area(amount, desktop_factory=lambda **_kwargs: None)
+
+    def test_scroll_is_executed_as_a_bounded_gesture(self):
+        with patch("pc_companion.actions.scroll_unique_accessibility_area",
+                   return_value="Scroll completed in the unique visible area.") as scroll:
+            ok, message = execute_action(
+                {"kind": "scroll", "amount": -3}, self.gui, self.clipboard,
+                lambda _name: False
+            )
+        self.assertTrue(ok)
+        self.assertIn("Scroll completed", message)
+        scroll.assert_called_once_with(-3)
 
     def test_text_click_uses_the_exact_text_targeter(self):
         calls = []

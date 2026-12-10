@@ -128,6 +128,206 @@ def focused_control_is_sensitive(desktop_factory=None):
         return True
 
 
+
+def focused_control_matches_target(target, desktop_factory=None):
+    """Require one safe focused Edit control whose UIA name/automation id matches the planned field."""
+    if not isinstance(target, str) or not target.strip() or _has_sensitive_ocr_label(target):
+        return False
+    try:
+        if focused_control_is_sensitive(desktop_factory):
+            return False
+        if desktop_factory is None:
+            from pywinauto import Desktop
+            desktop_factory = Desktop
+        root = desktop_factory(backend="uia").get_active()
+        controls = [root] + root.descendants()[:1500]
+        focused = [control for control in controls if control.has_keyboard_focus()]
+        if len(focused) != 1:
+            return False
+        info = focused[0].element_info
+        if str(getattr(info, "control_type", "")).casefold() != "edit":
+            return False
+        wanted = " ".join(target.casefold().split())
+        labels = {
+            " ".join(str(getattr(info, key, "") or "").casefold().split())
+            for key in ("name", "automation_id")
+        }
+        return wanted in labels
+    except Exception:
+        return False
+
+
+def focused_control_value_matches(target, expected, desktop_factory=None):
+    """Compare the live focused Edit value in memory; never return or persist the value."""
+    if not isinstance(expected, str) or not expected or not focused_control_matches_target(target, desktop_factory):
+        return False
+    try:
+        if desktop_factory is None:
+            from pywinauto import Desktop
+            desktop_factory = Desktop
+        root = desktop_factory(backend="uia").get_active()
+        controls = [root] + root.descendants()[:1500]
+        focused = [control for control in controls if control.has_keyboard_focus()]
+        if len(focused) != 1:
+            return False
+        control = focused[0]
+        try:
+            actual = control.get_value()
+        except Exception:
+            actual = control.window_text()
+        return isinstance(actual, str) and actual == expected
+    except Exception:
+        return False
+
+
+
+def focused_control_value_snapshot_matches(target, expected, desktop_factory=None):
+    """Return True/False for a readable safe field, or None when its state is unknown."""
+    if not isinstance(expected, str) or not expected or not focused_control_matches_target(target, desktop_factory):
+        return None
+    try:
+        if desktop_factory is None:
+            from pywinauto import Desktop
+            desktop_factory = Desktop
+        root = desktop_factory(backend="uia").get_active()
+        controls = [root] + root.descendants()[:1500]
+        focused = [control for control in controls if control.has_keyboard_focus()]
+        if len(focused) != 1:
+            return None
+        control = focused[0]
+        try:
+            actual = control.get_value()
+        except Exception:
+            actual = control.window_text()
+        return actual == expected if isinstance(actual, str) else None
+    except Exception:
+        return None
+
+
+def focused_control_value_transition_verified(target, expected, value_matched_before, desktop_factory=None):
+    """Require a fresh transition to the exact planned field value; an already-matching
+    value is not evidence that this command entered anything.
+    """
+    if value_matched_before is not False:
+        return False
+    return focused_control_value_matches(target, expected, desktop_factory)
+
+
+def _unique_vertical_scroll_control(root):
+    """Return the sole visible vertical UIA scroll container, or None on ambiguity."""
+    matches = []
+    for control in ([root] + root.descendants()[:1500]):
+        try:
+            if not control.is_visible():
+                continue
+            pattern = control.iface_scroll
+            if bool(pattern.CurrentVerticallyScrollable):
+                matches.append((control, pattern))
+        except Exception:
+            continue
+    return matches[0] if len(matches) == 1 else None
+
+
+def scroll_unique_accessibility_area(amount, desktop_factory=None):
+    """Scroll only the one visible UIA vertical scroll container; never guess by pointer."""
+    if not isinstance(amount, int) or isinstance(amount, bool) or amount == 0 or abs(amount) > 20:
+        raise ValueError("Scroll amount is outside the approved range.")
+    _active_window()
+    if desktop_factory is None:
+        from pywinauto import Desktop
+        desktop_factory = Desktop
+    root = desktop_factory(backend="uia").get_active()
+    match = _unique_vertical_scroll_control(root)
+    if match is None:
+        raise RuntimeError("Scroll blocked: exactly one visible vertical UIA scroll area is required.")
+    _control, pattern = match
+    # UIA ScrollAmount: 2 = small decrement, 4 = small increment.
+    direction = 4 if amount < 0 else 2
+    for _ in range(min(abs(amount), 5)):
+        pattern.Scroll(0, direction)
+    return "Scrolled the unique visible Windows UIA area."
+
+
+def capture_active_window_accessibility_state(desktop_factory=None):
+    """Capture safe UIA labels and scrollability metadata; never captures field values or page content."""
+    import time
+    try:
+        _, title, _ = _active_window()
+        if desktop_factory is None:
+            from pywinauto import Desktop
+            desktop_factory = Desktop
+        root = desktop_factory(backend="uia").get_active()
+        labels = []
+        scrollable_count = 0
+        for control in ([root] + root.descendants()[:1500]):
+            try:
+                if not control.is_visible():
+                    continue
+                info = control.element_info
+                name = str(getattr(info, "name", "") or "").strip()
+                if name and not _has_sensitive_ocr_label(name):
+                    labels.append(" ".join(name.split())[:200])
+                try:
+                    if bool(control.iface_scroll.CurrentVerticallyScrollable):
+                        scrollable_count += 1
+                except Exception:
+                    pass
+            except Exception:
+                continue
+        return {"title": title[:240], "labels": tuple(labels[:1500]),
+                "scrollable_count": scrollable_count,
+                "observed_at_epoch_ms": int(time.time() * 1000)}
+    except Exception:
+        return None
+
+def windows_send_context_preflight(recipient, message, desktop_factory=None):
+    """Require one exact visible recipient and one exact non-password composer value.
+
+    Message text is inspected only in memory for this pre-dispatch check; it is never
+    returned, logged, or persisted by this helper.
+    """
+    if (not isinstance(recipient, str) or not recipient.strip() or len(recipient) > 160 or
+            not isinstance(message, str) or not message.strip() or len(message) > 2000 or
+            _has_sensitive_ocr_label(recipient) or _has_sensitive_ocr_label(message)):
+        return False
+    try:
+        if desktop_factory is None:
+            from pywinauto import Desktop
+            desktop_factory = Desktop
+        root = desktop_factory(backend="uia").get_active()
+        controls = [root] + root.descendants()[:1500]
+        wanted_recipient = " ".join(recipient.casefold().split())
+        recipient_matches = []
+        message_fields = []
+        for control in controls:
+            try:
+                if not control.is_visible():
+                    continue
+                info = control.element_info
+                name = " ".join(str(getattr(info, "name", "") or "").casefold().split())
+                control_type = str(getattr(info, "control_type", "") or "")
+                if name == wanted_recipient and control_type in {"Text", "ListItem", "Button", "TabItem"}:
+                    recipient_matches.append(control)
+                if control_type not in {"Edit", "Document"}:
+                    continue
+                try:
+                    if bool(info.element.CurrentIsPassword):
+                        continue
+                except Exception:
+                    pass
+                try:
+                    value = control.get_value()
+                except Exception:
+                    value = control.window_text()
+                if isinstance(value, str) and value == message:
+                    message_fields.append(control)
+            except Exception:
+                continue
+        return len(recipient_matches) == 1 and len(message_fields) == 1
+    except Exception:
+        return False
+
+
 def click_unique_text(label):
     """Click one exact visible UI Automation control; ambiguity never falls back to coordinates."""
     if _has_sensitive_ocr_label(str(label)):
@@ -208,6 +408,60 @@ def paste_text_preserving_clipboard(text, pyautogui, clipboard, delay_seconds=0.
     return "Text pasted; previous clipboard restored."
 
 
+def capture_active_window_state():
+    """Capture a bounded, non-sensitive foreground-window identity for postcondition checks."""
+    import time
+    try:
+        import pygetwindow
+        active = pygetwindow.getActiveWindow()
+        if not active:
+            return None
+        title = str(active.title or "").strip()
+        if not title or _SENSITIVE_WINDOW.search(title):
+            return None
+        return {"title": title[:240], "observed_at_epoch_ms": int(time.time() * 1000)}
+    except Exception:
+        return None
+
+
+def windows_open_app_postcondition(app_name, before, after):
+    """Require a fresh foreground window whose title identifies the requested app."""
+    if not isinstance(app_name, str) or not app_name.strip():
+        return False
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return False
+    before_time = before.get("observed_at_epoch_ms")
+    after_time = after.get("observed_at_epoch_ms")
+    title = after.get("title")
+    if (not isinstance(before_time, int) or isinstance(before_time, bool) or
+            not isinstance(after_time, int) or isinstance(after_time, bool) or
+            after_time <= before_time or not isinstance(title, str) or not title.strip() or
+            _SENSITIVE_WINDOW.search(title)):
+        return False
+    aliases = {
+        "edge": ("edge", "microsoft edge"),
+        "chrome": ("chrome", "google chrome"),
+        "powershell": ("powershell", "windows powershell"),
+        "terminal": ("terminal", "windows terminal"),
+        "task manager": ("task manager",),
+        "notepad": ("notepad",),
+        "calculator": ("calculator",),
+        "paint": ("paint",),
+        "settings": ("settings",),
+    }
+    wanted = " ".join(app_name.casefold().split())
+    candidates = aliases.get(wanted, (wanted,))
+    actual_tokens = re.findall(r"[a-z0-9]+", title.casefold())
+    for candidate in candidates:
+        candidate_tokens = re.findall(r"[a-z0-9]+", candidate.casefold())
+        if candidate_tokens and any(
+            actual_tokens[index:index + len(candidate_tokens)] == candidate_tokens
+            for index in range(len(actual_tokens) - len(candidate_tokens) + 1)
+        ):
+            return True
+    return False
+
+
 def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=None,
                    text_clicker=None, ocr_reader=None, akkps_handler=None, focus_guard=None, browser_handler=None, workspace_handler=None):
     kind = action["kind"]
@@ -237,6 +491,8 @@ def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=N
             unsafe_focus = focus_guard() if focus_guard else focused_control_is_sensitive()
             if unsafe_focus:
                 return False, "Keyboard input blocked: the focused control is sensitive or could not be verified as safe."
+        if kind == "type" and action.get("target") and not focused_control_matches_target(action.get("target")):
+            return False, "Text entry blocked: the focused edit field does not match the exact planned target."
         if kind == "key_press":
             pyautogui.hotkey(*action["chord"].split("+"))
             return True, "Keyboard shortcut " + action["chord"] + " completed."
@@ -274,8 +530,8 @@ def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=N
             pyautogui.hotkey("alt", "left")
             return True, "Back shortcut sent."
         if kind == "scroll":
-            pyautogui.scroll(action["amount"])
-            return True, "Scroll completed."
+            message = scroll_unique_accessibility_area(action["amount"])
+            return True, message
         if kind == "click_text":
             label = action["text"]
             message = text_clicker(label) if text_clicker else click_unique_text(label)

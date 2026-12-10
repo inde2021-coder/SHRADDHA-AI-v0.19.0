@@ -1,0 +1,149 @@
+package `in`.shraddha.ai.operator
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.text.InputType
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
+
+/**
+ * User-controlled, short-lived one-time secret entry.
+ * The user approves locally, then switches to the named app; no value is persisted or uploaded.
+ */
+class SecureFieldEntryActivity : Activity() {
+    private lateinit var packageInput: EditText
+    private lateinit var targetLabel: EditText
+    private lateinit var secretInput: EditText
+    private lateinit var status: TextView
+    private var pendingSecret: CharArray? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 24, 24, 24)
+        }
+        root.addView(TextView(this).apply {
+            text = "ONE-TIME SECURE FIELD ENTRY"
+            textSize = 20f
+        })
+        root.addView(TextView(this).apply {
+            text = "Target app का package ID और sensitive field का exact label दें। Fill arm करने के बाद Shraddha AI को target app में वापस लाएँ। अगले 2 मिनट में केवल उसी app की matching password/OTP field में एक बार entry होगी। Secret AI, cloud, workflow या logs में नहीं जाएगा।"
+            textSize = 14f
+        })
+        packageInput = EditText(this).apply {
+            hint = "Target app package (जैसे com.example.app)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setText(intent.getStringExtra(EXTRA_PACKAGE).orEmpty())
+            importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        root.addView(packageInput, LinearLayout.LayoutParams(-1, -2))
+        targetLabel = EditText(this).apply {
+            hint = "Field का exact label / hint (Password / OTP)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        root.addView(targetLabel, LinearLayout.LayoutParams(-1, -2))
+        secretInput = EditText(this).apply {
+            hint = "Password / OTP — केवल इस बार"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        root.addView(secretInput, LinearLayout.LayoutParams(-1, -2))
+        status = TextView(this).apply {
+            text = "Secret भरें और Arm & switch दबाएँ।"
+            textSize = 14f
+        }
+        root.addView(status)
+        root.addView(action("Arm & switch to target app") { requestArm() })
+        root.addView(action("Close") { clearInputs(); finish() })
+        setContentView(ScrollView(this).apply { addView(root) })
+    }
+
+    private fun requestArm() {
+        val packageName = packageInput.text?.toString()?.trim().orEmpty()
+        val target = targetLabel.text?.toString()?.trim().orEmpty()
+        if (!packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) ||
+            packageName == applicationContext.packageName) {
+            status.text = "Installed target app का valid package ID दें; Shraddha AI को target न चुनें।"
+            return
+        }
+        if (!`in`.shraddha.ai.accessibility.SensitiveFieldEntryPolicy.isValidTargetLabel(target)) {
+            status.text = "Sensitive field का exact label लिखें।"
+            return
+        }
+        val installed = runCatching {
+            @Suppress("DEPRECATION")
+            packageManager.getApplicationInfo(packageName, 0)
+        }.isSuccess
+        if (!installed) {
+            status.text = "यह app इस device पर installed नहीं मिला। कोई secret arm नहीं किया गया।"
+            return
+        }
+        val secret = secretInput.text?.toString()?.toCharArray() ?: charArrayOf()
+        secretInput.text?.clear()
+        pendingSecret?.fill(0.toChar())
+        pendingSecret = secret
+        if (secret.isEmpty() || secret.size > 512) {
+            secret.fill(0.toChar())
+            pendingSecret = null
+            status.text = "Secret खाली है या निर्धारित सीमा से बड़ा है।"
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("One-time secret entry approve करें?")
+            .setMessage("App: $packageName\nField: $target\nValidity: 2 minutes\n\nआपके approve करने के बाद target app खोलें। केवल exact matching sensitive field में एक बार भरने की कोशिश होगी।")
+            .setNegativeButton("Cancel") { _, _ ->
+                secret.fill(0.toChar())
+                pendingSecret = null
+                status.text = "रद्द किया गया। Secret discard कर दिया गया।"
+            }
+            .setPositiveButton("Approve & arm once") { _, _ ->
+                val armed = ShraddhaAccessibilityService.armSensitiveFieldOnce(target, secret, packageName)
+                pendingSecret = null
+                if (armed) {
+                    status.text = "One-time entry 2 मिनट के लिए arm हो गई। अब target app खोलें; matching field न मिलने पर कोई दूसरा field नहीं भरा जाएगा।"
+                    clearInputs()
+                    moveTaskToBack(true)
+                } else {
+                    status.text = "Accessibility service उपलब्ध नहीं या request invalid है। Secret discard कर दिया गया।"
+                }
+            }
+            .setOnCancelListener {
+                secret.fill(0.toChar())
+                pendingSecret = null
+                status.text = "रद्द किया गया। Secret discard कर दिया गया।"
+            }
+            .show()
+    }
+
+    private fun action(label: String, click: () -> Unit) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        setOnClickListener { click() }
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    private fun clearInputs() {
+        secretInput.text?.clear()
+        targetLabel.text?.clear()
+    }
+
+    override fun onDestroy() {
+        pendingSecret?.fill(0.toChar())
+        pendingSecret = null
+        clearInputs()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val EXTRA_PACKAGE = "target_package_name"
+    }
+}

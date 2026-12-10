@@ -121,6 +121,57 @@ class OperatorSafetyPolicyTest {
             ).risk)
     }
 
+    @Test fun dictatedMessageBodyWordsDoNotCreateUnrelatedDestructiveConfirmation() {
+        assertEquals(OperatorSafetyPolicy.Risk.LOW,
+            OperatorSafetyPolicy.assess(
+                "CLICK_TEXT", "Send", "", "Please delete the old draft and send the final copy",
+                explicitlyAuthorizedByUser = true, requiredContextText = "Rahul"
+            ).risk)
+        assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
+            OperatorSafetyPolicy.assess(
+                "CLICK_TEXT", "Delete", "", "Please delete the old draft",
+                explicitlyAuthorizedByUser = true, requiredContextText = "Rahul"
+            ).risk)
+    }
+
+    @Test fun clearlyAuthorizedOneToOneSendButtonVariantsDoNotAskForRedundantApproval() {
+        listOf("Send message now", "Send now", "अभी भेजें").forEach { label ->
+            assertEquals(label, OperatorSafetyPolicy.Risk.LOW,
+                OperatorSafetyPolicy.assess(
+                    "CLICK_TEXT", label, "", "Hello Rahul",
+                    explicitlyAuthorizedByUser = true, requiredContextText = "Rahul"
+                ).risk)
+        }
+        assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
+            OperatorSafetyPolicy.assess(
+                "CLICK_TEXT", "Send message now to all", "", "Hello",
+                explicitlyAuthorizedByUser = true, requiredContextText = "Rahul"
+            ).risk)
+    }
+
+    @Test fun explicitlyRequestedLikeOnOneUniquePostDoesNotNeedRedundantApproval() {
+        assertEquals(OperatorSafetyPolicy.Risk.LOW,
+            OperatorSafetyPolicy.assess(
+                "CLICK_TEXT", "Like", "", "Unlike",
+                explicitlyAuthorizedByUser = true, requiredContextText = "Reel by Rahul: sunset"
+            ).risk)
+        assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
+            OperatorSafetyPolicy.assess(
+                "CLICK_TEXT", "Like", "", "Unlike",
+                explicitlyAuthorizedByUser = true, requiredContextText = ""
+            ).risk)
+        assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
+            OperatorSafetyPolicy.assess(
+                "CLICK_TEXT", "Like", "", "Unlike",
+                explicitlyAuthorizedByUser = true, requiredContextText = "Everyone's feed"
+            ).risk)
+        assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
+            OperatorSafetyPolicy.assess(
+                "CLICK_TEXT", "Like", "", "Like",
+                explicitlyAuthorizedByUser = true, requiredContextText = "Reel by Rahul: sunset"
+            ).risk)
+    }
+
     @Test fun requiresApprovalForPublicShareFollowAndCommentActions() {
         listOf("share", "follow", "comment").forEach { action ->
             assertEquals(action, OperatorSafetyPolicy.Risk.CONFIRM,
@@ -140,7 +191,8 @@ class OperatorSafetyPolicyTest {
         assertEquals(OperatorSafetyPolicy.Risk.BLOCK, OperatorSafetyPolicy.assess("TYPE", "Verification Code", "").risk)
     }
     @Test fun rejectsMultipleRecipientsAcrossEnglishHindiAndMarathi() {
-        listOf("Rahul and Sita", "Rahul, Sita", "सर्वांना", "राम और सीता", "सर्वांना टीम").forEach { recipient ->
+        listOf("Rahul and Sita", "Rahul, Sita", "Rahul / Sita", "Rahul & Sita",
+            "राम और सीता", "राम आणि सीता", "सर्वांना", "सर्वांना टीम").forEach { recipient ->
             assertEquals(recipient, OperatorSafetyPolicy.Risk.CONFIRM,
                 OperatorSafetyPolicy.assess("CLICK_TEXT", "Send", "", "Hello",
                     explicitlyAuthorizedByUser = true, requiredContextText = recipient).risk)

@@ -2,7 +2,7 @@ import math
 import unittest
 import time
 
-from pc_companion.protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_approval_summary, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
+from pc_companion.protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_approval_summary, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery, remote_action_requires_local_approval
 
 
 class ProtocolTests(unittest.TestCase):
@@ -12,6 +12,29 @@ class ProtocolTests(unittest.TestCase):
         self.assertFalse(valid_pairing_ids("short", "b" * 24))
         self.assertFalse(valid_pairing_ids("a" * 24, "not-a-device-id"))
         self.assertFalse(valid_pairing_ids(None, "b" * 24))
+
+    def test_local_approval_policy_only_skips_explicit_verified_one_to_one_send(self):
+        from pc_companion.protocol import remote_action_requires_local_approval
+        direct_send = {
+            "kind": "click_text", "text": "Send",
+            "explicitlyAuthorizedByUser": True,
+            "requiredContextText": "Rahul",
+            "expectedMessageText": "I will reach in ten minutes",
+            "expectedVisibleText": "I will reach in ten minutes",
+        }
+        self.assertFalse(remote_action_requires_local_approval(direct_send, False))
+        self.assertTrue(remote_action_requires_local_approval(direct_send, True))
+        for invalid in (
+            {**direct_send, "requiredContextText": "Everyone"},
+            {**direct_send, "explicitlyAuthorizedByUser": False},
+            {**direct_send, "expectedVisibleText": "Sent"},
+            {**direct_send, "requiredContextText": "Rahul and Sita"},
+            {**direct_send, "requiredContextText": "राधा आणि मोहन"},
+            {**direct_send, "requiredContextText": "Rahul / Sita"},
+        ):
+            self.assertTrue(remote_action_requires_local_approval(invalid, False))
+        self.assertTrue(remote_action_requires_local_approval({"kind": "click_text", "text": "Delete"}, False))
+        self.assertFalse(remote_action_requires_local_approval({"kind": "open_app", "appName": "Notepad"}, False))
 
     def test_remote_action_result_payload_binds_exact_envelope_kind(self):
         from pc_companion.protocol import remote_action_result_kind_matches
@@ -80,11 +103,33 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsNone(validate_remote_action({"kind": "swipe", "x1": 0, "y1": 0, "x2": 2, "y2": 1}))
 
     def test_text_is_bounded(self):
-        self.assertIsNotNone(validate_remote_action({"kind": "type", "text": "hello"}))
-        self.assertIsNotNone(validate_remote_action({"kind": "type", "text": "shipping updates"}))
-        self.assertIsNotNone(validate_remote_action({"kind": "type", "text": "shopping list"}))
-        self.assertIsNone(validate_remote_action({"kind": "type", "text": "x" * 2001}))
+        self.assertIsNotNone(validate_remote_action({"kind": "type", "target": "Message", "text": "hello"}))
+        self.assertIsNotNone(validate_remote_action({"kind": "type", "target": "Search", "text": "shipping updates"}))
+        self.assertIsNotNone(validate_remote_action({"kind": "type", "target": "Search", "text": "shopping list"}))
+        self.assertIsNone(validate_remote_action({"kind": "type", "target": "Message", "text": "x" * 2001}))
         self.assertIsNone(validate_remote_action({"kind": "click_text", "text": "x" * 121}))
+        self.assertEqual(
+            validate_remote_action({"kind": "click_text", "text": "Search", "expectedVisibleText": "Search results"}),
+            {"kind": "click_text", "text": "Search", "expectedVisibleText": "Search results"},
+        )
+        self.assertIsNone(validate_remote_action({"kind": "type", "text": "hello"}))
+        self.assertIsNone(validate_remote_action({"kind": "type", "target": "Password", "text": "hello"}))
+
+    def test_click_text_send_metadata_is_validated_and_preserved(self):
+        action = {
+            "kind": "click_text", "text": "Send",
+            "expectedVisibleText": "Namaste",
+            "requiredContextText": "Rahul",
+            "expectedMessageText": "Namaste",
+            "explicitlyAuthorizedByUser": True,
+        }
+        self.assertEqual(validate_remote_action(action), action)
+        self.assertIsNone(validate_remote_action({
+            **action, "requiredContextText": "Everyone"
+        } | {"unexpected": "field"}))
+        self.assertIsNone(validate_remote_action({
+            **action, "expectedMessageText": "password 123456"
+        }))
 
     def test_type_rejects_password_otp_pin_and_cvv_content(self):
         for text in (
@@ -112,7 +157,7 @@ class ProtocolTests(unittest.TestCase):
             "p a s s w o r d example",
             "U P I PIN 1234"
         ):
-            self.assertIsNone(validate_remote_action({"kind": "type", "text": text}))
+            self.assertIsNone(validate_remote_action({"kind": "type", "target": "Message", "text": text}))
 
     def test_open_app_rejects_paths_and_shell_fragments(self):
         self.assertIsNotNone(validate_remote_action({"kind": "open_app", "appName": "Notepad"}))
@@ -182,9 +227,15 @@ class ProtocolTests(unittest.TestCase):
                          {"kind": "key_press", "chord": "enter"})
         self.assertIsNone(validate_remote_action({"kind": "key_press", "chord": "ctrl+alt+delete"}))
 
-    def test_scroll_is_bounded(self):
+    def test_scroll_is_bounded_and_can_require_a_visible_postcondition(self):
         self.assertEqual(validate_remote_action({"kind": "scroll", "amount": -5}), {"kind": "scroll", "amount": -5})
+        self.assertEqual(
+            validate_remote_action({"kind": "scroll", "amount": -3, "expectedVisibleText": "Next results"}),
+            {"kind": "scroll", "amount": -3, "expectedVisibleText": "Next results"}
+        )
         self.assertIsNone(validate_remote_action({"kind": "scroll", "amount": 1000}))
+        self.assertIsNone(validate_remote_action({"kind": "scroll", "amount": -3, "expectedVisibleText": "OTP"}))
+        self.assertIsNone(validate_remote_action({"kind": "scroll", "amount": -3, "unexpected": "field"}))
 
     def test_android_direct_action_payload_is_accepted(self):
         action = {"kind": "tap", "x": 0.5, "y": 0.5}
@@ -202,7 +253,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(validate_remote_action_envelope({"kind": "ocr"}, "ocr"), {"kind": "ocr"})
 
     def test_click_text_requires_bounded_exact_label(self):
-        self.assertEqual(validate_remote_action({"kind": "click_text", "text": "Save"}), {"kind": "click_text", "text": "Save"})
+        self.assertEqual(validate_remote_action({"kind": "click_text", "text": "Save", "explicitlyAuthorizedByUser": False}), {"kind": "click_text", "text": "Save", "explicitlyAuthorizedByUser": False})
         self.assertIsNone(validate_remote_action({"kind": "click_text", "text": " "}))
         self.assertIsNone(validate_remote_action({"kind": "click_text", "text": "x" * 121}))
 
@@ -228,10 +279,41 @@ class ProtocolTests(unittest.TestCase):
                              {"kind": "power", "operation": operation})
         self.assertIsNone(validate_remote_action({"kind": "power", "operation": "format_disk"}))
 
+    def test_extended_destructive_and_public_action_labels_require_approval(self):
+        for label in ("Delete chat", "Transfer now", "Publish post", "Share with group",
+                      "पोस्ट करें", "संदेश हटाएं", "खाता हटाओ"):
+            with self.subTest(label=label):
+                self.assertTrue(remote_action_requires_local_approval(
+                    {"kind":"click_text","text":label}, False
+                ))
+
+    def test_money_transfer_labels_always_require_local_approval(self):
+        for label in ("send money", "send payment", "money transfer", "पैसे भेजें", "पैसे भेजो", "राशि भेजें"):
+            with self.subTest(label=label):
+                self.assertTrue(remote_action_requires_local_approval(
+                    {"kind":"click_text","text":label,"explicitlyAuthorizedByUser":True,
+                     "requiredContextText":"Rahul","expectedMessageText":"Namaste",
+                     "expectedVisibleText":"Namaste"}, False
+                ))
+
+    def test_hindi_send_button_variants_require_local_approval(self):
+        for label in ("भेजिए", "भेज दो", "भेज दीजिए", "भेज देना", "सेंड मैसेज"):
+            with self.subTest(label=label):
+                self.assertFalse(remote_action_requires_local_approval(
+                    {"kind":"click_text","text":label,"explicitlyAuthorizedByUser":True,
+                     "requiredContextText":"Rahul","expectedMessageText":"Namaste",
+                     "expectedVisibleText":"Namaste"}, False
+                ))
+                self.assertTrue(remote_action_requires_local_approval(
+                    {"kind":"click_text","text":label,"explicitlyAuthorizedByUser":False,
+                     "requiredContextText":"Rahul","expectedMessageText":"Namaste",
+                     "expectedVisibleText":"Namaste"}, False
+                ))
+
     def test_remote_action_approval_summary_shows_exact_validated_operation(self):
         summary = remote_action_approval_summary(
             "0123456789abcdef01234567",
-            {"kind": "type", "text": "Send this exact approved text"}
+            {"kind": "type", "target": "Message", "text": "Send this exact approved text"}
         )
         self.assertIn("0123456789abcdef01234567", summary)
         self.assertIn('"kind": "type"', summary)

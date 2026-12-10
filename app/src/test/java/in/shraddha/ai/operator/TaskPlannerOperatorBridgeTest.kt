@@ -48,6 +48,31 @@ class TaskPlannerOperatorBridgeTest {
         assertEquals(2, completed.audit.count { it.event == "ACTION_VERIFIED" })
     }
 
+    @Test fun explicitWindowsAppLaunchUsesRemoteVerificationWithoutAndroidForegroundResolver() {
+        val executed = mutableListOf<String>()
+        val bridge = TaskPlannerOperatorBridge(
+            executeVerified = { step, _ ->
+                executed += step.preferredPlatform.toString() + ":" + step.target
+                true
+            }
+            // Deliberately omit Android screen capture/package resolvers. A Windows action
+            // must be verified by the registered Windows adapter, not the phone screen.
+        )
+        bridge.createPlan("windows-open-app", "Open Notepad on Windows PC", listOf(
+            PlannedOperatorAction(
+                "open-notepad", "Open Notepad on Windows",
+                OperatorStep(
+                    OperatorActionType.OPEN_APP,
+                    target = "Notepad",
+                    preferredPlatform = UniversalCommandPlatform.WINDOWS_COMPANION
+                )
+            )
+        ))
+        val completed = bridge.start()
+        assertEquals(listOf("WINDOWS_COMPANION:Notepad"), executed)
+        assertEquals(WorkflowStatus.COMPLETED, completed.workflow.status)
+    }
+
     @Test fun sensitiveActionWaitsForApprovalAndDeclineNeverExecutes() {
         val executed = mutableListOf<String>()
         val bridge = TaskPlannerOperatorBridge(executeVerified = { step, _ -> executed += step.target; true })

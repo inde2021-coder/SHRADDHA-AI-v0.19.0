@@ -78,7 +78,7 @@ class UniversalCommandAdapterRegistry {
     }
 
     fun executeDetailed(step: OperatorStep, confirmed: Boolean): UniversalCommandDispatchResult {
-        val report = discover(step.action)
+        val report = discover(step.action, step.preferredPlatform)
         if (!report.supported) {
             val status = if (report.reason.startsWith("Multiple adapters")) UniversalCommandDispatchStatus.AMBIGUOUS
                 else UniversalCommandDispatchStatus.UNSUPPORTED

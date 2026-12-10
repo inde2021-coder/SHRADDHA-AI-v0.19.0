@@ -50,9 +50,12 @@ import com.Lia.assistant.ui.components.NovaButtonType
 import com.Lia.assistant.ui.components.NovaGlassCard
 import com.Lia.assistant.ui.components.NovaTextField
 import com.Lia.assistant.ui.components.NovaTopBar
+import com.Lia.assistant.ui.screens.phone.PairedPhoneVoiceCallCard
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import `in`.shraddha.ai.link.DeviceLinkManager
+import `in`.shraddha.ai.future.WellbeingCheckInStore
+import `in`.shraddha.ai.future.WellbeingSettingsProposalHandoff
 import `in`.shraddha.ai.operator.CommandExecutionJournal
 import `in`.shraddha.ai.operator.CommandExecutionJournalStartup
 import `in`.shraddha.ai.operator.CommandStepState
@@ -106,6 +109,7 @@ fun DeviceCenterScreen(navController: NavController) {
     var taskDescription by remember { mutableStateOf("") }
     var taskSteps by remember { mutableStateOf("") }
     var incomingTask by remember { mutableStateOf<IncomingTaskHandoff?>(null) }
+    var showWellbeingShareConfirmation by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val pcCommandJournal = remember(context) { CommandExecutionJournal(context.applicationContext) }
     var pcWorkflowActive by remember { mutableStateOf(false) }
@@ -155,6 +159,9 @@ fun DeviceCenterScreen(navController: NavController) {
                             translationOutput = message.optString("translation").take(20000)
                             status = "Windows PC से offline translation प्राप्त हुआ।"
                         } else status = "Offline translation नहीं हुआ: " + message.optString("error").take(400)
+                    }
+                    "wellbeing_settings_proposal" -> {
+                        status = "Paired device ने wellbeing settings भेजी हैं। स्वीकार करने से पहले विवरण देखें।"
                     }
                     "task_handoff" -> {
                         val task = message.optJSONObject("task")
@@ -262,6 +269,8 @@ fun DeviceCenterScreen(navController: NavController) {
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        PairedPhoneVoiceCallCard()
+
         NovaTopBar(
             title = "PC CONTROL CENTER",
             navigationIcon = {
@@ -401,6 +410,13 @@ fun DeviceCenterScreen(navController: NavController) {
                 Text(
                     if (peerTrusted) "Secure link verified" else "पहले दोनों devices पर एक जैसा security fingerprint verify करें।",
                     color = if (peerTrusted) Color(0xFF58D6A5) else colors.textSecondary, fontSize = 11.sp
+                )
+                NovaButton(
+                    text = "Share wellbeing check-in settings",
+                    onClick = { showWellbeingShareConfirmation = true },
+                    enabled = connected && peer.online && peerTrusted,
+                    modifier = Modifier.fillMaxWidth(),
+                    type = NovaButtonType.SECONDARY
                 )
                 NovaButton(
                     text = "Request PC Control",
@@ -660,6 +676,68 @@ fun DeviceCenterScreen(navController: NavController) {
                     val sent = DeviceLinkManager.respondTaskHandoff(task.fromDeviceId, task.taskId, false, "Declined by user")
                     status = if (sent) "Task handoff declined." else "Task decline response नहीं भेजा जा सका।"
                     incomingTask = null
+                }) { Text("Decline") }
+            }
+        )
+    }
+
+    if (showWellbeingShareConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showWellbeingShareConfirmation = false },
+            title = { Text("Share wellbeing settings?") },
+            text = {
+                Text("यह encrypted link से इस paired device को आपके saved primary/alternate phone numbers और reminder timing भेजेगा। आपकी local opt-in consent और SIM caller-device selection share नहीं होंगे। दूसरी तरफ settings लागू करने से पहले अलग approval माँगा जाएगा।")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val sent = selectedPeer?.let { DeviceLinkManager.sendWellbeingSettingsProposal(it.id) } == true
+                    status = if (sent) "Encrypted wellbeing settings proposal भेजा गया; receiver की local approval बाकी है।"
+                        else "Settings proposal नहीं भेजा गया। Primary number, secure pairing और connection जाँचें।"
+                    showWellbeingShareConfirmation = false
+                }) { Text("Share securely") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showWellbeingShareConfirmation = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    WellbeingSettingsProposalHandoff.pendingProposal.value?.let { proposal ->
+        AlertDialog(
+            onDismissRequest = { WellbeingSettingsProposalHandoff.clear() },
+            title = { Text("Review wellbeing settings") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Paired device: ${proposal.sourceDeviceId}")
+                    Text("Primary: ${proposal.primaryNumber}")
+                    Text("Alternate: ${proposal.alternateNumber.ifBlank { "Not provided" }}")
+                    Text("Inactivity threshold: ${proposal.thresholdHours} hours")
+                    Text("Quiet hours: ${proposal.quietStartMinutes / 60}:${(proposal.quietStartMinutes % 60).toString().padStart(2, '0')}–${proposal.quietEndMinutes / 60}:${(proposal.quietEndMinutes % 60).toString().padStart(2, '0')}")
+                    Text("Approve करने पर केवल number/timing update होंगे। यह phone की existing enable/disable consent और SIM caller selection नहीं बदलेगा। कोई call अपने-आप नहीं लगेगी।")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val store = WellbeingCheckInStore(context.applicationContext)
+                    val current = store.settings()
+                    val accepted = store.configure(
+                        enabled = current.enabled,
+                        primaryNumber = proposal.primaryNumber,
+                        alternateNumber = proposal.alternateNumber,
+                        callerDeviceId = current.callerDeviceId,
+                        thresholdHours = proposal.thresholdHours,
+                        quietStartMinutes = proposal.quietStartMinutes,
+                        quietEndMinutes = proposal.quietEndMinutes
+                    )
+                    status = if (accepted) "Wellbeing settings update saved locally; caller consent unchanged."
+                        else "Settings update rejected. Existing local settings were kept."
+                    WellbeingSettingsProposalHandoff.clear()
+                }) { Text("Approve settings") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    status = "Wellbeing settings proposal declined."
+                    WellbeingSettingsProposalHandoff.clear()
                 }) { Text("Decline") }
             }
         )

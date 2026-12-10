@@ -108,9 +108,9 @@ def validate_remote_action(action):
     # commands, paths or future protocol fields that this version does not understand.
     allowed_fields = {
         "tap": {"kind", "x", "y"},
-        "swipe": {"kind", "x1", "y1", "x2", "y2"},
-        "type": {"kind", "text"},
-        "click_text": {"kind", "text"},
+        "swipe": {"kind", "x1", "y1", "x2", "y2", "expectedVisibleText"},
+        "type": {"kind", "text", "target"},
+        "click_text": {"kind", "text", "expectedVisibleText", "requiredContextText", "expectedMessageText", "explicitlyAuthorizedByUser"},
         "open_app": {"kind", "appName"},
         "open_file": {"kind", "path"},
         "find_file": {"kind", "name"},
@@ -118,9 +118,9 @@ def validate_remote_action(action):
         "move_file": {"kind", "source", "destination"},
         "list_folder": {"kind", "folder"},
         "open_folder": {"kind", "path"},
-        "home": {"kind"},
-        "back": {"kind"},
-        "scroll": {"kind", "amount"},
+        "home": {"kind", "expectedVisibleText"},
+        "back": {"kind", "expectedVisibleText"},
+        "scroll": {"kind", "amount", "expectedVisibleText"},
         "key_press": {"kind", "chord"},
         "hardware_status": {"kind"},
         "set_volume": {"kind", "percent"},
@@ -151,15 +151,42 @@ def validate_remote_action(action):
         keys = ("x1", "y1", "x2", "y2")
         if not all(_normalized(action.get(key)) for key in keys):
             return None
+        expected = action.get("expectedVisibleText", "")
+        if not isinstance(expected, str) or len(expected) > 120 or (expected and _contains_secret_text(expected)):
+            return None
         clean.update({key: float(action[key]) for key in keys})
-    elif kind in {"type", "click_text"}:
+        if expected.strip():
+            clean["expectedVisibleText"] = expected.strip()
+    elif kind == "type":
+        text, target = action.get("text"), action.get("target")
+        if not isinstance(text, str) or not text.strip() or len(text) > 2000 or _contains_secret_text(text):
+            return None
+        if not isinstance(target, str) or not target.strip() or len(target.strip()) > 120 or _contains_secret_text(target):
+            return None
+        clean.update(text=text, target=target.strip())
+    elif kind == "click_text":
         text = action.get("text")
-        limit = 2000 if kind == "type" else 120
-        if not isinstance(text, str) or not text.strip() or len(text) > limit:
+        expected = action.get("expectedVisibleText", "")
+        if not isinstance(text, str) or not text.strip() or len(text) > 120 or _contains_secret_text(text):
             return None
-        if kind == "type" and _contains_secret_text(text):
+        if not isinstance(expected, str) or len(expected) > 120 or (expected and _contains_secret_text(expected)):
             return None
-        clean["text"] = text
+        clean["text"] = text.strip()
+        if expected:
+            clean["expectedVisibleText"] = expected.strip()
+        recipient = action.get("requiredContextText", "")
+        message = action.get("expectedMessageText", "")
+        explicitly_authorized = action.get("explicitlyAuthorizedByUser", False)
+        if (not isinstance(recipient, str) or len(recipient) > 160 or (recipient and _contains_secret_text(recipient)) or
+                not isinstance(message, str) or len(message) > 2000 or (message and _contains_secret_text(message)) or
+                not isinstance(explicitly_authorized, bool)):
+            return None
+        if recipient.strip():
+            clean["requiredContextText"] = recipient.strip()
+        if message:
+            clean["expectedMessageText"] = message
+        if "explicitlyAuthorizedByUser" in action:
+            clean["explicitlyAuthorizedByUser"] = explicitly_authorized
     elif kind == "open_app":
         name = action.get("appName")
         if not isinstance(name, str) or not name.strip() or len(name) > 80:
@@ -390,9 +417,20 @@ def validate_remote_action(action):
             return None
     elif kind == "scroll":
         amount = action.get("amount", 5)
+        expected = action.get("expectedVisibleText", "")
         if not isinstance(amount, int) or isinstance(amount, bool) or not -20 <= amount <= 20 or amount == 0:
             return None
+        if not isinstance(expected, str) or len(expected) > 120 or (expected and _contains_secret_text(expected)):
+            return None
         clean["amount"] = amount
+        if expected.strip():
+            clean["expectedVisibleText"] = expected.strip()
+    elif kind in {"back", "home"}:
+        expected = action.get("expectedVisibleText", "")
+        if not isinstance(expected, str) or len(expected) > 120 or (expected and _contains_secret_text(expected)):
+            return None
+        if expected.strip():
+            clean["expectedVisibleText"] = expected.strip()
     return clean
 
 
@@ -464,6 +502,59 @@ def valid_remote_action_evidence(evidence, action_id, action_kind):
         if not isinstance(value, str) or len(value) > 160:
             return False
     return True
+
+
+def remote_action_requires_local_approval(action, requested_confirmation=False):
+    """Enforce PC-local approval for high-impact actions even if a client omits the flag.
+
+    A dictated one-to-one Send can avoid a second prompt only when the authenticated
+    Android planner supplies an exact recipient, exact message, and explicit intent.
+    The Windows UIA verifier still rechecks the unique recipient before dispatch.
+    """
+    if requested_confirmation is True:
+        return True
+    if not isinstance(action, dict):
+        return True
+    kind = action.get("kind")
+    if kind in {
+        "power", "copy_file", "move_file", "workspace_create",
+        "akkps_workflow", "set_brightness",
+    }:
+        return True
+    if kind != "click_text":
+        return False
+    label = str(action.get("text", "")).strip().casefold()
+    high_impact = {
+        "delete", "remove", "pay", "pay now", "transfer", "purchase", "buy",
+        "send money", "send payment", "money transfer", "पैसे भेजें", "पैसे भेजो", "राशि भेजें",
+        "publish", "post", "share", "forward", "follow", "unfollow",
+        "comment", "like", "submit", "confirm", "भुगतान", "हटाएं",
+        "हटाओ", "मिटाओ", "लाइक", "शेयर", "फॉलो", "कमेंट", "टिप्पणी",
+        "खरीदें", "खरीदो", "पोस्ट करें", "प्रकाशित करें", "ट्रांसफर",
+    }
+    is_send_label = bool(re.fullmatch(
+        r"(?iu)(?:send(?:\s+(?:the\s+)?message)?(?:\s+now)?|"
+        r"send\s+to\s+.+|भेज(?:ें|ो|िए|ना| दो| दीजिए| देना)?|सेंड(?:\s+मैसेज)?)",
+        label,
+    ))
+    if any(term in label for term in high_impact):
+        return True
+    if is_send_label:
+        recipient = str(action.get("requiredContextText", "")).strip()
+        message = str(action.get("expectedMessageText", "")).strip()
+        expected = str(action.get("expectedVisibleText", "")).strip()
+        explicitly_authorized = action.get("explicitlyAuthorizedByUser") is True
+        multi_recipient = bool(re.search(
+            r"(?i)(?:\b(?:all|everyone|group|broadcast|team|and|or)\b|"
+            r"सभी|सबको|ग्रुप|समूह|सर्व|और|आणि|[,/&;+])",
+            recipient,
+        ))
+        return not (
+            explicitly_authorized and recipient and len(recipient) <= 160
+            and message and expected == message and len(message) <= 2000
+            and not multi_recipient
+        )
+    return label in high_impact
 
 
 def remote_action_requires_uncertain_recovery(action_kind, operation):

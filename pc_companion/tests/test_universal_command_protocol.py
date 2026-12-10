@@ -1,10 +1,13 @@
 import unittest
+import json
 import tempfile
+import time
 from pathlib import Path
 
 from pc_companion.universal_command_protocol import (
     BrowserProtocolClient, CommandEvidence, CommandRequest, CommandResponse,
     browser_click_postcondition, browser_social_postcondition, browser_social_evidence,
+    has_fresh_matched_evidence,
 )
 
 
@@ -35,7 +38,7 @@ class UniversalCommandProtocolTests(unittest.TestCase):
     def evidence(self, matched=True):
         return CommandEvidence(
             source="fresh_browser_dom_snapshot",
-            observedAtEpochMs=1764650000000,
+            observedAtEpochMs=time.time_ns() // 1_000_000,
             packageOrOrigin="https://example.com",
             postcondition="details heading visible after click",
             matched=matched,
@@ -48,6 +51,14 @@ class UniversalCommandProtocolTests(unittest.TestCase):
         )
         self.assertIsNone(
             browser_click_postcondition("link", "https://example.com/a", "https://example.com/a")
+        )
+
+    def test_browser_button_navigation_is_a_valid_postcondition(self):
+        self.assertEqual(
+            browser_click_postcondition(
+                "button", "https://example.com/form", "https://example.com/complete"
+            ),
+            "browser navigated after exact button activation",
         )
 
     def test_browser_button_requires_new_pressed_state(self):
@@ -100,11 +111,88 @@ class UniversalCommandProtocolTests(unittest.TestCase):
             "browser_cmd_0001", "VERIFIED", "ok", ()
         ).may_report_success())
 
+    def test_fresh_evidence_rejects_invalid_or_future_dispatch_timestamps(self):
+        now = time.time_ns() // 1_000_000
+        evidence = CommandEvidence(
+            source="fresh_browser_dom_snapshot",
+            observedAtEpochMs=now,
+            packageOrOrigin="https://example.com",
+            postcondition="target state changed",
+            matched=True,
+        )
+        self.assertTrue(has_fresh_matched_evidence(evidence, now - 1, now))
+        self.assertFalse(has_fresh_matched_evidence(evidence, True, now))
+        self.assertFalse(has_fresh_matched_evidence(evidence, 0, now))
+        self.assertFalse(has_fresh_matched_evidence(evidence, now + 10_000, now))
+        self.assertFalse(has_fresh_matched_evidence(evidence, now - 1, True))
+        self.assertFalse(has_fresh_matched_evidence(evidence, now - 1, 0))
+
     def test_mutation_requires_per_action_confirmation(self):
         client = self.client()
         calls = []
         response = client.execute(
             self.request(), lambda req: calls.append("dispatch") or True,
+            lambda req: self.evidence(), user_confirmed=False,
+        )
+        self.assertEqual(response.outcome, "REJECTED")
+        self.assertEqual(calls, [])
+
+    def test_send_without_unique_recipient_proof_is_rejected_even_if_flag_is_false(self):
+        client = self.client()
+        calls = []
+        request = self.request(
+            action="SEND", requiresUserConfirmation=False,
+            payload='{"recipient":"Rahul","message":"Namaste","explicitlyAuthorizedByUser":true}',
+        )
+        response = client.execute(
+            request, lambda req: calls.append("dispatch") or True,
+            lambda req: self.evidence(), user_confirmed=False,
+        )
+        self.assertEqual(response.outcome, "REJECTED")
+        self.assertEqual(calls, [])
+
+    def test_send_broadcast_is_rejected_without_confirmation(self):
+        client = self.client()
+        calls = []
+        request = self.request(
+            action="SEND", requiresUserConfirmation=False,
+            payload='{"recipient":"Everyone","message":"Namaste","explicitlyAuthorizedByUser":true,"recipientUnique":true,"broadcast":true}',
+        )
+        response = client.execute(
+            request, lambda req: calls.append("dispatch") or True,
+            lambda req: self.evidence(), user_confirmed=False,
+        )
+        self.assertEqual(response.outcome, "REJECTED")
+        self.assertEqual(calls, [])
+
+    def test_generic_windows_hindi_send_click_requires_local_approval(self):
+        client = self.client()
+        for label in ("भेजिए", "भेज दो", "भेज दीजिए", "सेंड मैसेज"):
+            with self.subTest(label=label):
+                calls = []
+                request = self.request(
+                    action="CLICK", requiresUserConfirmation=False,
+                    payload=json.dumps({"kind":"click_text","text":label,
+                        "explicitlyAuthorizedByUser":True,"requiredContextText":"Rahul",
+                        "expectedMessageText":"Namaste","expectedVisibleText":"Namaste"}),
+                )
+                response = client.execute(
+                    request, lambda req: calls.append("dispatch") or True,
+                    lambda req: self.evidence(), user_confirmed=False,
+                )
+                self.assertEqual(response.outcome, "REJECTED")
+                self.assertEqual(calls, [])
+
+    def test_generic_endpoint_requires_local_approval_for_send_without_pre_dispatch_verifier(self):
+        client = self.client()
+        calls = []
+        request = self.request(
+            action="SEND",
+            requiresUserConfirmation=False,
+            payload='{"recipient":"Rahul","message":"मैं 10 मिनट में पहुँच रहा हूँ","explicitlyAuthorizedByUser":true,"recipientUnique":true}',
+        )
+        response = client.execute(
+            request, lambda req: calls.append(req.action) or True,
             lambda req: self.evidence(), user_confirmed=False,
         )
         self.assertEqual(response.outcome, "REJECTED")

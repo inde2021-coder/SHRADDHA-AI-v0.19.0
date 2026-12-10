@@ -90,17 +90,23 @@ object OperatorPostconditionPolicy {
     private fun isSocialTarget(target: String): Boolean =
         isLikeTarget(target) || isFollowTarget(target) || isShareTarget(target) || isCommentTarget(target)
 
+    private fun containsTargetToken(target: String, tokens: Set<String>): Boolean =
+        tokens.any { token ->
+            Regex("(^|[^\\p{L}\\p{N}])" + Regex.escape(token) + "([^\\p{L}\\p{N}]|$)")
+                .containsMatchIn(target)
+        }
+
     private fun isLikeTarget(target: String) =
-        target in setOf("like", "like button", "लाइक", "पसंद")
+        containsTargetToken(target, setOf("like", "liked", "liking", "लाइक", "पसंद"))
 
     private fun isFollowTarget(target: String) =
-        target in setOf("follow", "follow button", "फॉलो", "अनुसरण")
+        containsTargetToken(target, setOf("follow", "following", "unfollow", "फॉलो", "अनुसरण"))
 
     private fun isShareTarget(target: String) =
-        target in setOf("share", "share button", "शेयर", "साझा करें")
+        containsTargetToken(target, setOf("share", "shared", "sharing", "शेयर", "साझा"))
 
     private fun isCommentTarget(target: String) =
-        target in setOf("comment", "comment button", "कमेंट", "टिप्पणी")
+        containsTargetToken(target, setOf("comment", "comments", "reply", "कमेंट", "टिप्पणी", "जवाब"))
 
     private fun isExpectedLikeState(value: String): Boolean {
         val state = normalize(value)

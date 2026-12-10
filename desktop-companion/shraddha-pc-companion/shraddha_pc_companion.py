@@ -27,7 +27,9 @@ import urllib.request
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
-from pc_companion.universal_command_endpoint import UniversalCommandEndpoint
+from pc_companion.universal_command_endpoint import (
+    UniversalCommandEndpoint, legacy_pc_action_to_request,
+)
 from pc_companion.universal_command_protocol import CommandEvidence, CommandRequest, CommandResponse
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -168,6 +170,13 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
         legacy_action = json.loads(request.payload)
         if not isinstance(legacy_action, dict):
             raise ValueError("Shared command payload must be an action object")
+        if str(message.get("actionKind", "")) != str(legacy_action.get("kind", "")):
+            raise ValueError("Shared command action-kind binding mismatch")
+        expected_request = legacy_pc_action_to_request(
+            action_id, legacy_action, target="windows.desktop"
+        )
+        if expected_request["action"] != request.action:
+            raise ValueError("Shared command action/payload semantic mismatch")
         normalized.update({"type": "remote_action", "actionId": action_id,
                            "action": legacy_action, "universalCommandRequest": payload,
                            "requiresPerActionApproval": True})
@@ -2478,8 +2487,18 @@ async def run_once(args) -> None:
                             ))
                             return not failed
                         async def verify_shared(_request):
-                            title = await asyncio.to_thread(capture_active_window_title)
-                            return verify_windows_command_postcondition(_request, title)
+                            # App launch is asynchronous. Re-observe the foreground window
+                            # for a bounded period instead of checking only the instant that
+                            # CreateProcess returned; never infer success from the launch request.
+                            deadline = asyncio.get_running_loop().time() + 10.0
+                            while True:
+                                title = await asyncio.to_thread(capture_active_window_title)
+                                evidence = verify_windows_command_postcondition(_request, title)
+                                if evidence:
+                                    return evidence
+                                if asyncio.get_running_loop().time() >= deadline:
+                                    return ()
+                                await asyncio.sleep(0.25)
                         protocol_response = await command_endpoint.handle_async(
                             shared_request, dispatch_shared, verify_shared,
                             user_confirmed=bool(locally_confirmed)
@@ -2761,22 +2780,72 @@ async def run_once(args) -> None:
 
 async def run(args) -> None:
     attempt = 0
+    presence_task = (
+        asyncio.create_task(proactive_presence_monitor(args), name="shraddha-proactive-presence")
+        if args.proactive_presence else None
+    )
+    try:
+        while True:
+            try:
+                await run_once(args)
+                if args.control_phone or args.voice_control_phone: return
+                attempt = 0
+                print('Relay disconnected. Reconnecting automatically…')
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                if args.no_auto_reconnect: raise
+                print('Relay connection interrupted:', str(exc)[:200])
+            if args.no_auto_reconnect: return
+            delay = reconnect_delay(attempt)
+            attempt += 1
+            print(f'Retrying secure relay in {delay:.0f}s. Press Ctrl+C to stop.')
+            await asyncio.sleep(delay)
+    finally:
+        if presence_task:
+            presence_task.cancel()
+            try:
+                await presence_task
+            except asyncio.CancelledError:
+                pass
+
+async def proactive_presence_monitor(args) -> None:
+    """Run local, opt-in presence checks without inspecting private user content."""
+    from proactive_presence import (PresenceStore, default_state_path, is_quiet_hours, show_presence_notification,
+                                    windows_fullscreen_focus, windows_idle_seconds)
+
+    store = PresenceStore(default_state_path())
+    store.configure(True)
+    print(
+        "Shraddha proactive presence is ON (local idle timing only; no keys, titles, "
+        "screens, camera, or microphone are collected)."
+    )
     while True:
-        try:
-            await run_once(args)
-            if args.control_phone or args.voice_control_phone: return
-            attempt = 0
-            print('Relay disconnected. Reconnecting automatically…')
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            if args.no_auto_reconnect: raise
-            print('Relay connection interrupted:', str(exc)[:200])
-        if args.no_auto_reconnect: return
-        delay = reconnect_delay(attempt)
-        attempt += 1
-        print(f'Retrying secure relay in {delay:.0f}s. Press Ctrl+C to stop.')
-        await asyncio.sleep(delay)
+        idle_seconds = await asyncio.to_thread(windows_idle_seconds)
+        quiet = is_quiet_hours(
+            start=args.presence_quiet_start,
+            end=args.presence_quiet_end,
+        )
+        decision = store.evaluate(
+            idle_seconds=idle_seconds,
+            away_after_seconds=args.presence_away_after_seconds,
+            long_absence_seconds=args.presence_long_absence_hours * 3600,
+            cooldown_seconds=args.presence_cooldown_seconds,
+            daily_limit=args.presence_daily_limit,
+            quiet_hours=quiet,
+            focus_suppressed=(
+                args.presence_focus_suppressed
+                or await asyncio.to_thread(windows_fullscreen_focus)
+            ),
+        )
+        if decision.should_notify:
+            if decision.reason == "long_absence_return":
+                message = "Welcome back. It has been a while—take a moment to settle in."
+            else:
+                message = "Welcome back. Your PC is active again."
+            await asyncio.to_thread(show_presence_notification, message)
+        await asyncio.sleep(args.presence_poll_seconds)
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Consent-gated Shraddha AI Windows PC companion")
@@ -2810,7 +2879,47 @@ def main() -> int:
     parser.add_argument("--browser-workspace", action="store_true", help="Open the general user-controlled HTTPS browser workspace instead of starting the paired relay")
     parser.add_argument("--browser-start-url", default="https://github.com", help="Initial public HTTPS page for --browser-workspace")
     parser.add_argument("--forget-pairing", action="store_true", help="Delete saved PC pairing from Windows Credential Manager and exit")
+    parser.add_argument("--proactive-presence", action="store_true", help="Opt in to local idle/return reminders; asks for confirmation and stores only coarse timestamps")
+    parser.add_argument("--disable-proactive-presence", action="store_true", help="Disable and pause saved local proactive-presence settings")
+    parser.add_argument("--clear-presence-data", action="store_true", help="Erase locally stored proactive-presence state and opt out")
+    parser.add_argument("--presence-away-after-seconds", type=int, default=120, help="Idle duration before marking the PC away (minimum 60)")
+    parser.add_argument("--presence-long-absence-hours", type=int, default=48, help="Classify a return as long absence after this many hours")
+    parser.add_argument("--presence-poll-seconds", type=int, default=30, help="Local idle polling interval (10–300 seconds)")
+    parser.add_argument("--presence-cooldown-seconds", type=int, default=3600, help="Minimum time between proactive reminders")
+    parser.add_argument("--presence-daily-limit", type=int, default=3, help="Maximum proactive reminders per local day")
+    parser.add_argument("--presence-quiet-start", default="22:00", help="Local quiet-hours start in 24-hour HH:MM format")
+    parser.add_argument("--presence-quiet-end", default="08:00", help="Local quiet-hours end in 24-hour HH:MM format")
+    parser.add_argument("--presence-focus-suppressed", action="store_true", help="Suppress all proactive reminders for this run (manual focus mode)")
     args = parser.parse_args()
+    if args.disable_proactive_presence or args.clear_presence_data:
+        from proactive_presence import PresenceStore, default_state_path
+        store = PresenceStore(default_state_path())
+        if args.clear_presence_data:
+            store.clear()
+            print("Proactive-presence data erased and opt-in disabled.")
+        else:
+            store.configure(False)
+            print("Proactive presence disabled.")
+        return 0
+    if args.proactive_presence:
+        from proactive_presence import is_quiet_hours
+        if args.presence_away_after_seconds < 60 or args.presence_long_absence_hours < 1:
+            parser.error("Presence thresholds must be at least 60 seconds and 1 hour.")
+        if not 10 <= args.presence_poll_seconds <= 300:
+            parser.error("Presence polling interval must be between 10 and 300 seconds.")
+        if args.presence_cooldown_seconds < 0 or not 1 <= args.presence_daily_limit <= 24:
+            parser.error("Presence cooldown must be non-negative and daily limit must be 1–24.")
+        try:
+            is_quiet_hours(start=args.presence_quiet_start, end=args.presence_quiet_end)
+        except ValueError as exc:
+            parser.error(str(exc))
+        if not confirm(
+            "Enable local proactive presence reminders? Only coarse idle timestamps and "
+            "notification counters are stored; no keystrokes, window titles, screen, "
+            "camera, microphone, or cloud upload are used."
+        ):
+            args.proactive_presence = False
+            print("Proactive presence remains off.")
     if args.browser_workspace:
         try:
             from urllib.parse import urlsplit

@@ -26,7 +26,8 @@ object UniversalServiceRoutes {
         OperatorActionType.BACK,
         OperatorActionType.SCROLL_FORWARD,
         OperatorActionType.SCROLL_BACKWARD,
-        OperatorActionType.OPEN_APP
+        OperatorActionType.OPEN_APP,
+        OperatorActionType.SELECT_FILE
     )
 
     val all: List<UniversalServiceRoute> = listOf(
@@ -37,7 +38,12 @@ object UniversalServiceRoutes {
         UniversalServiceRoute(UniversalService.FACEBOOK,
             setOf("com.facebook.katana"), commonUi),
         UniversalServiceRoute(UniversalService.EMAIL,
-            setOf("com.google.android.gm", "com.microsoft.office.outlook"), commonUi),
+            setOf(
+                "com.google.android.gm",
+                "com.microsoft.office.outlook",
+                "com.samsung.android.email.provider",
+                "com.android.email"
+            ), commonUi),
         UniversalServiceRoute(UniversalService.BROWSER,
             setOf("com.android.chrome", "com.microsoft.emmx", "org.mozilla.firefox"), commonUi)
     )
@@ -56,14 +62,24 @@ object UniversalServiceRoutes {
         return route
     }
 
+    private fun containsAnyToken(target: String, tokens: Set<String>): Boolean =
+        tokens.any { token -> Regex("(^|[^\\p{L}\\p{N}])" + Regex.escape(token) + "([^\\p{L}\\p{N}]|$)")
+            .containsMatchIn(target) }
+
     private fun isSocialMutation(target: String): Boolean =
-        target in setOf("like", "like button", "लाइक", "पसंद",
-            "follow", "follow button", "फॉलो", "अनुसरण",
-            "comment", "comment button", "कमेंट", "टिप्पणी",
-            "share", "share button", "शेयर", "साझा करें")
+        containsAnyToken(target, setOf(
+            "like", "liked", "liking", "follow", "following", "unfollow",
+            "comment", "reply", "share", "लाइक", "पसंद", "फॉलो", "अनुसरण",
+            "कमेंट", "टिप्पणी", "जवाब", "शेयर", "साझा"
+        ))
 
     private fun isSendTarget(target: String): Boolean =
-        target == "send" || target.contains("send") || target.contains("भेज") || target.contains("सेंड")
+        containsAnyToken(target, setOf("send", "sent", "submit", "भेज", "भेजें", "भेजो", "सेंड"))
+
+    fun isExternalMutationTarget(target: String): Boolean {
+        val normalized = target.trim().lowercase(Locale.ROOT)
+        return isSocialMutation(normalized) || isSendTarget(normalized)
+    }
 }
 
 /** A concrete per-service adapter delegates only after validating the live foreground package. */
@@ -111,7 +127,10 @@ object UniversalCommandProtocol {
     const val MAX_COMMAND_ID_LENGTH = 128
     const val MAX_EVIDENCE_ITEMS = 64
 
-    enum class Action { OPEN, CLICK, TYPE, SCROLL, BACK, SEND, LIKE, FOLLOW, COMMENT, SHARE, SELECT_FILE, CANCEL }
+    enum class Action {
+        OPEN, CLICK, TYPE, SCROLL, BACK, HOME, SWIPE, KEY_PRESS, READ, CREATE,
+        DESKTOP_ACTION, SEND, LIKE, FOLLOW, COMMENT, SHARE, SELECT_FILE, CANCEL
+    }
     enum class Outcome { ACCEPTED, EXECUTED_UNVERIFIED, VERIFIED, REJECTED, UNKNOWN }
 
     data class Request(
@@ -210,6 +229,10 @@ object UniversalCommandProtocol {
                 if (rawEvidence.size > MAX_EVIDENCE_ITEMS) return null
                 val evidence = rawEvidence.map { raw ->
                     val item = raw as? Map<*, *> ?: return null
+                    // Evidence is part of the trust boundary: reject unknown nested fields too.
+                    if (item.keys.any { it !in setOf(
+                            "source", "observedAtEpochMs", "packageOrOrigin", "postcondition", "matched"
+                        ) }) return null
                     Evidence(
                         source = item["source"] as? String ?: return null,
                         observedAtEpochMs = item["observedAtEpochMs"] as? Long
@@ -245,6 +268,38 @@ object UniversalCommandProtocol {
 }
 
 
+/**
+ * Maps legacy desktop action names to the shared v1 protocol without changing their meaning.
+ * Payloads retain the exact allow-listed action kind; unsupported kinds fail closed.
+ */
+object UniversalCommandActionMapping {
+    fun matchesLegacyKind(kind: String, action: UniversalCommandProtocol.Action): Boolean =
+        fromLegacyKind(kind) == action
+
+    fun fromLegacyKind(kind: String): UniversalCommandProtocol.Action? = when (kind) {
+        "open_app", "browser_workspace", "browser_open", "open_file", "file_open",
+        "folder_open" -> UniversalCommandProtocol.Action.OPEN
+        "click_text", "tap", "double_click", "right_click", "ocr_click",
+        "ocr_double_click", "ocr_right_click" -> UniversalCommandProtocol.Action.CLICK
+        "type", "browser_fill" -> UniversalCommandProtocol.Action.TYPE
+        "scroll" -> UniversalCommandProtocol.Action.SCROLL
+        "back" -> UniversalCommandProtocol.Action.BACK
+        "home" -> UniversalCommandProtocol.Action.HOME
+        "swipe", "ocr_drag" -> UniversalCommandProtocol.Action.SWIPE
+        "key_press" -> UniversalCommandProtocol.Action.KEY_PRESS
+        "browser_read", "browser_extract", "ocr", "screenshot", "file_list",
+        "file_read", "file_search", "workspace_list", "workspace_read",
+        "find_file", "list_folder" -> UniversalCommandProtocol.Action.READ
+        "workspace_create", "file_write", "folder_create" -> UniversalCommandProtocol.Action.CREATE
+        "select_file" -> UniversalCommandProtocol.Action.SELECT_FILE
+        "copy_file", "move_file", "file_manage", "media_control", "system_control",
+        "hardware_status", "set_volume", "set_brightness", "power", "offline_chat",
+        "code_assistant", "clipboard_transform", "browser_choice" ->
+            UniversalCommandProtocol.Action.DESKTOP_ACTION
+        else -> null
+    }
+}
+
 /** Selects one exact service adapter at runtime; no duplicate registry routes. */
 class UniversalServiceAdapterSet(
     foregroundPackage: () -> String?,
@@ -265,13 +320,7 @@ class UniversalServiceAdapterSet(
         val route = UniversalServiceRoutes.forPackage(packageName)
         if (route == null) {
             // Social and send mutations must never fall through to a generic app adapter.
-            val target = step.target.trim().lowercase(Locale.ROOT)
-            val mutation = target in setOf("like", "like button", "लाइक", "पसंद",
-                "follow", "follow button", "फॉलो", "अनुसरण",
-                "comment", "comment button", "कमेंट", "टिप्पणी",
-                "share", "share button", "शेयर", "साझा करें") ||
-                target.contains("send") || target.contains("भेज") || target.contains("सेंड")
-            if (mutation) return false
+            if (UniversalServiceRoutes.isExternalMutationTarget(step.target)) return false
             return runCatching { executeGenericAndroid(step, confirmed) }.getOrDefault(false)
         }
         val expectedId = when (route.service) {

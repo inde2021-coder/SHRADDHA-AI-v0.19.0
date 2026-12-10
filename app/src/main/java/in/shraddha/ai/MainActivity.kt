@@ -45,6 +45,7 @@ import `in`.shraddha.ai.brain.LocalBrainCoordinator
 import `in`.shraddha.ai.brain.OfflineFirstRoutingPolicy
 import `in`.shraddha.ai.brain.LocalKnowledgeBase
 import `in`.shraddha.ai.link.DeviceLinkManager
+import `in`.shraddha.ai.future.WellbeingCheckInStore
 import `in`.shraddha.ai.overlay.ShraddhaOverlayService
 import `in`.shraddha.ai.screen.ScreenShareService
 import `in`.shraddha.ai.vision.RemoteCameraService
@@ -182,12 +183,26 @@ class MainActivity : AppCompatActivity() {
         handleVoicePcAction(intent)
     }
 
+    private fun recordWellbeingActivity() {
+        runCatching {
+            val now = System.currentTimeMillis()
+            WellbeingCheckInStore(applicationContext).recordActivity(now)
+            DeviceLinkManager.broadcastPresenceActivity(now)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        recordWellbeingActivity()
         activeOrb?.setReducedMotion(NovaPreferences.getBoolean(this, NovaPreferences.Keys.REDUCED_MOTION, false))
         activeOrb?.setOrbStyle(NovaOrbStyle.fromString(NovaPreferences.getString(this, NovaPreferences.Keys.ORB_STYLE, NovaOrbStyle.NOVA.name)))
         // Returning from Android Settings must refresh the live permission snapshot.
         if (currentPage == "permissions" && ::pageRoot.isInitialized) showPage("permissions")
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        recordWellbeingActivity()
     }
 
     override fun onNewIntent(intent: Intent) {

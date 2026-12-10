@@ -47,6 +47,9 @@ object OperatorSafetyPolicy {
         requiredContextText: String = ""
     ): Decision {
         val all = normalize("$action $target $value $expectedVisibleText")
+        // Message/body text is data, not an instruction to perform another side effect.
+        // Classify destructive intent from the action and its target control only.
+        val intent = normalize("$action $target")
         val tokens = all.split(Regex("[^\\p{L}\\p{N}]+"))
         if (secretPattern.containsMatchIn(all) || genericCodePattern.containsMatchIn(all) ||
             "code" in tokens || containsSeparatedSecretLabel(all)) {
@@ -61,12 +64,14 @@ object OperatorSafetyPolicy {
         if (normalizedAction in setOf("long_click", "long press", "long_press")) {
             return Decision(Risk.CONFIRM, "Long press context menu खोल सकता है या item action बदल सकता है; पहले स्पष्ट पुष्टि आवश्यक है।")
         }
-        val exactSendControl = normalizedTarget in setOf("send", "send message", "भेजें", "भेजो", "सेंड")
+        val exactSendControl = normalizedTarget in setOf(
+            "send", "send message", "send now", "send message now",
+            "भेजें", "भेजो", "अभी भेजें", "सेंड", "अभी सेंड करें"
+        )
         val normalizedRecipient = normalize(requiredContextText).trim()
         val broadcastOrGroupContext = Regex(
-            """(?i)(?:\b(?:all|everyone|everybody|group|broadcast|team)\b|सभी|सबको|ग्रुप|समूह|सर्व|सर्वांना|गट|टीम)"""
-        ).containsMatchIn(normalizedRecipient) ||
-            Regex("""(?i)(?:\s+and\s+|\s*&\s*|,\s*|\s+और\s+)""").containsMatchIn(normalizedRecipient)
+            """(?iu)(?:\b(?:all|everyone|everybody|group|broadcast|team|and|or)\b|सभी|सबको|ग्रुप|समूह|सर्व|सर्वांना|गट|टीम|आणि|और|[,/&;+])"""
+        ).containsMatchIn(normalizedRecipient)
         val verifiedSendIntent = normalizedAction in setOf("click_text", "click", "tap") &&
             exactSendControl &&
             explicitlyAuthorizedByUser &&
@@ -76,11 +81,23 @@ object OperatorSafetyPolicy {
             !broadcastOrGroupContext &&
             !secretPattern.containsMatchIn(normalizedRecipient) &&
             !genericCodePattern.containsMatchIn(normalizedRecipient)
+        val exactLikeControl = normalizedTarget in setOf("like", "like button", "लाइक", "पसंद")
+        val verifiedLikeIntent = normalizedAction in setOf("click_text", "click", "tap") &&
+            exactLikeControl &&
+            explicitlyAuthorizedByUser &&
+            normalize(expectedVisibleText).trim() in setOf("unlike", "liked", "पसंद किया", "पसंद किया गया") &&
+            normalizedRecipient.isNotBlank() &&
+            requiredContextText.length <= 160 &&
+            !broadcastOrGroupContext &&
+            !secretPattern.containsMatchIn(normalizedRecipient) &&
+            !genericCodePattern.containsMatchIn(normalizedRecipient)
         val hasUngatedDestructiveAction = destructiveWords.any { word ->
-            all.contains(word) && !(word == "send" && verifiedSendIntent)
+            intent.contains(word) &&
+                !(word == "send" && verifiedSendIntent) &&
+                !(word in setOf("like", "लाइक") && verifiedLikeIntent)
         }
         if (hasUngatedDestructiveAction) return Decision(Risk.CONFIRM, "इस कार्रवाई से संदेश, भुगतान, खरीद, प्रकाशन या डेटा हट सकता है; स्पष्ट पुष्टि आवश्यक है।")
-        if (all.contains("accessibility settings") || all.contains("unknown sources") || all.contains("install apk")) return Decision(Risk.BLOCK, "सुरक्षा सेटिंग/अनजान APK की अनुमति AI स्वयं नहीं बदलेगा।")
+        if (intent.contains("accessibility settings") || intent.contains("unknown sources") || intent.contains("install apk")) return Decision(Risk.BLOCK, "सुरक्षा सेटिंग/अनजान APK की अनुमति AI स्वयं नहीं बदलेगा।")
         return Decision(Risk.LOW, "सामान्य कार्रवाई")
     }
 }

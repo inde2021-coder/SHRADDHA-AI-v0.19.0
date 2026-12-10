@@ -73,6 +73,148 @@ class UniversalVisibleTaskPlannerTest {
         val bad = """{"steps":[{"action":"DELETE","target":"file"}]}"""
         assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(bad, "delete file", snapshot).error)
     }
+    @Test fun windowsPlansUseOnlyVerifiedAppLaunchClickAndExactFieldEntry() {
+        val windowsScreen = ScreenSnapshot(
+            packageName = "windows.desktop",
+            activityName = "WindowsCompanion",
+            capturedAt = 2L,
+            // The phone has no desktop accessibility tree; exact target resolution
+            // is intentionally deferred to the paired Windows UIA verifier.
+            elements = emptyList()
+        )
+        val open = """{"steps":[{"action":"OPEN_APP","target":"Notepad"}]}"""
+        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
+            open, "Open Notepad on my Windows PC", windowsScreen
+        )
+        assertNull(accepted.error)
+        assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, accepted.steps.single().preferredPlatform)
+
+        val click = """{"steps":[{"action":"CLICK_TEXT","target":"Save","expectedVisibleText":"Saved"}]}"""
+        val clicked = UniversalVisibleTaskPlanner.parseAndValidate(
+            click, "Click Save on my Windows PC", windowsScreen
+        )
+        assertNull(clicked.error)
+        assertEquals(OperatorActionType.CLICK_TEXT, clicked.steps.single().action)
+        assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, clicked.steps.single().preferredPlatform)
+
+        val type = """{"steps":[{"action":"TYPE_TEXT","target":"Search","value":"weather"}]}"""
+        val typed = UniversalVisibleTaskPlanner.parseAndValidate(
+            type, "Type weather in Search on my Windows PC", windowsScreen
+        )
+        assertNull(typed.error)
+        assertEquals(OperatorActionType.TYPE_TEXT, typed.steps.single().action)
+        assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, typed.steps.single().preferredPlatform)
+    }
+
+    @Test fun windowsBackNavigationRequiresAnExplicitCommandAndFreshPcPostcondition() {
+        val windowsScreen = ScreenSnapshot(
+            packageName = "windows.desktop",
+            activityName = "WindowsCompanion",
+            capturedAt = 2L,
+            elements = emptyList()
+        )
+        val plan = """{"steps":[{"action":"BACK","expectedVisibleText":"Previous page"}]}"""
+        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "Go back on my Windows PC", windowsScreen
+        )
+        assertNull(accepted.error)
+        assertEquals(OperatorActionType.BACK, accepted.steps.single().action)
+        assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, accepted.steps.single().preferredPlatform)
+        assertTrue(accepted.steps.single().requiresRuntimeTargetResolution)
+
+        val missingProof = """{"steps":[{"action":"BACK"}]}"""
+        assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(
+            missingProof, "Go back on my Windows PC", windowsScreen
+        ).error)
+    }
+
+
+    @Test fun windowsHomeRequiresAnExplicitCommandAndDesktopPostcondition() {
+        val windowsScreen = ScreenSnapshot(
+            packageName = "windows.desktop",
+            activityName = "WindowsCompanion",
+            capturedAt = 2L,
+            elements = emptyList()
+        )
+        val plan = """{"steps":[{"action":"HOME","expectedVisibleText":"Recycle Bin"}]}"""
+        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "Show desktop on my Windows PC", windowsScreen
+        )
+        assertNull(accepted.error)
+        assertEquals(OperatorActionType.HOME, accepted.steps.single().action)
+        assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, accepted.steps.single().preferredPlatform)
+
+        val missingProof = """{"steps":[{"action":"HOME"}]}"""
+        assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(
+            missingProof, "Show desktop on my Windows PC", windowsScreen
+        ).error)
+    }
+
+    @Test fun windowsSwipeRequiresAnExplicitDirectionAndPcPostcondition() {
+        val windowsScreen = ScreenSnapshot(
+            packageName = "windows.desktop",
+            activityName = "WindowsCompanion",
+            capturedAt = 2L,
+            elements = emptyList()
+        )
+        val plan = """{"steps":[{"action":"SWIPE_LEFT","expectedVisibleText":"Next page"}]}"""
+        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "Swipe left on my Windows PC", windowsScreen
+        )
+        assertNull(accepted.error)
+        assertEquals(OperatorActionType.SWIPE_LEFT, accepted.steps.single().action)
+        assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, accepted.steps.single().preferredPlatform)
+
+        val missingProof = """{"steps":[{"action":"SWIPE_LEFT"}]}"""
+        assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(
+            missingProof, "Swipe left on my Windows PC", windowsScreen
+        ).error)
+    }
+
+    @Test fun windowsPostconditionsAreCheckedOnPcNotTheUnrelatedPhoneSnapshot() {
+        // The Android phone screen is not the Windows desktop's before-state.
+        // A coincidentally visible "Saved" label on the phone must not block a
+        // PC click whose independent before/after proof is collected by Windows UIA.
+        val phoneWithSameLabel = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "phone-saved", "Saved", "", "TextView", Rect(0,100,100,140),
+            false, false, false, false
+        ))
+        val plan = """{"steps":[{"action":"CLICK_TEXT","target":"Save","expectedVisibleText":"Saved"}]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "Click Save on my Windows PC", phoneWithSameLabel
+        )
+        assertNull(result.error)
+        assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, result.steps.single().preferredPlatform)
+    }
+
+    @Test fun windowsScrollUsesPcUiAutomationNotThePhoneAccessibilityTree() {
+        val phoneScreen = snapshot.copy(
+            elements = snapshot.elements.map { it.copy(scrollable = false) }
+        )
+        val plan = """{"steps":[{"action":"SCROLL_FORWARD","expectedVisibleText":"Next results"}]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "Scroll down on my Windows PC", phoneScreen
+        )
+        assertNull(result.error)
+        assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, result.steps.single().preferredPlatform)
+        assertTrue(result.steps.single().requiresRuntimeTargetResolution)
+    }
+
+    @Test fun explicitPcLanguageSelectsWindowsWhileOtherCommandsStayOnAndroid() {
+        assertEquals(
+            UniversalCommandPlatform.WINDOWS_COMPANION,
+            UniversalVisibleTaskPlanner.preferredPlatformForCommand("Open Notepad on my Windows PC")
+        )
+        assertEquals(
+            UniversalCommandPlatform.WINDOWS_COMPANION,
+            UniversalVisibleTaskPlanner.preferredPlatformForCommand("कंप्यूटर पर Chrome खोलो")
+        )
+        assertEquals(
+            UniversalCommandPlatform.ANDROID_ACCESSIBILITY,
+            UniversalVisibleTaskPlanner.preferredPlatformForCommand("WhatsApp पर संदेश भेजो")
+        )
+    }
+
     @Test fun acceptsThirtyTwoSequentialUniversalOperatorStepsAndRejectsThirtyThree() {
         val scrollableSnapshot = snapshot.copy(elements = snapshot.elements + ScreenElement(
             "feed", "Feed", "", "RecyclerView", Rect(0,100,300,500),
@@ -111,6 +253,56 @@ class UniversalVisibleTaskPlannerTest {
         assertNull(result.error)
         assertTrue(result.steps.last().explicitlyAuthorizedByUser)
         assertEquals("Rahul", result.steps.last().requiredContextText)
+    }
+
+    @Test fun doesNotMatchAContactNameInsideALongerDifferentName() {
+        val messagingScreen = snapshot.copy(packageName = "com.whatsapp", elements = snapshot.elements + ScreenElement(
+            "rahul", "Rahul", "", "TextView", Rect(0,100,100,140), true, false, false, false
+        ))
+        val plan = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Rahul","expectedVisibleText":"Message"},
+            {"action":"TYPE_TEXT","target":"Message","value":"Hello"},
+            {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"Hello"}
+        ]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "WhatsApp पर Rahulendra को Hello भेजो", messagingScreen
+        )
+        assertNotNull(result.error)
+    }
+
+    @Test fun rejectsMultipleRecipientsInTheCommandEvenWhenThePlanSelectsOnlyOne() {
+        val messagingScreen = snapshot.copy(packageName = "com.whatsapp", elements = snapshot.elements + ScreenElement(
+            "rahul", "Rahul", "", "TextView", Rect(0,100,100,140), true, false, false, false
+        ))
+        val plan = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Rahul","expectedVisibleText":"Message"},
+            {"action":"TYPE_TEXT","target":"Message","value":"I will reach in 10 minutes"},
+            {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"I will reach in 10 minutes"}
+        ]}"""
+        listOf(
+            "WhatsApp पर Rahul और Sita को I will reach in 10 minutes भेजो",
+            "WhatsApp पर Rahul and Sita को I will reach in 10 minutes भेजो",
+            "WhatsApp पर Rahul / Sita को I will reach in 10 minutes भेजो",
+            "WhatsApp पर Sita को Rahul and Sita के group में I will reach in 10 minutes भेजो"
+        ).forEach { command ->
+            assertNotNull(command, UniversalVisibleTaskPlanner.parseAndValidate(plan, command, messagingScreen).error)
+        }
+    }
+
+    @Test fun messageBodyConjunctionDoesNotLookLikeMultipleRecipients() {
+        val messagingScreen = snapshot.copy(packageName = "com.whatsapp", elements = snapshot.elements + ScreenElement(
+            "rahul", "Rahul", "", "TextView", Rect(0,100,100,140), true, false, false, false
+        ))
+        val plan = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Rahul","expectedVisibleText":"Message"},
+            {"action":"TYPE_TEXT","target":"Message","value":"Hello and welcome"},
+            {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"Hello and welcome"}
+        ]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "WhatsApp पर Rahul को Hello and welcome भेजो and then open Instagram", messagingScreen
+        )
+        assertNull(result.error)
+        assertTrue(result.steps.last().explicitlyAuthorizedByUser)
     }
 
     @Test fun emailSendRequiresTheExactNamedRecipientAndBody() {
@@ -228,11 +420,12 @@ class UniversalVisibleTaskPlannerTest {
     @Test fun namedSocialActionsCannotRunInAnotherForegroundApp() {
         val instagramScreen = snapshot.copy(
             packageName = "com.facebook.katana",
-            elements = snapshot.elements + ScreenElement(
-                "like", "Like", "", "Button", Rect(0,100,100,140), true, false, false, false
+            elements = snapshot.elements + listOf(
+                ScreenElement("like", "Like", "", "Button", Rect(0,100,100,140), true, false, false, false),
+                ScreenElement("post_context", "Reel by @alice", "", "TextView", Rect(0,150,240,190), false, false, false, false)
             )
         )
-        val directLike = """{"steps":[{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}]}"""
+        val directLike = """{"steps":[{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike","requiredContextText":"Reel by @alice"}]}"""
         assertNotNull(
             UniversalVisibleTaskPlanner.parseAndValidate(
                 directLike, "Instagram पर इस post को like करो", instagramScreen
@@ -240,11 +433,11 @@ class UniversalVisibleTaskPlannerTest {
         )
         val opensInstagramFirst = """{"steps":[
             {"action":"OPEN_APP","target":"Instagram"},
-            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike","requiredContextText":"Reel by @alice"}
         ]}"""
         assertNull(
             UniversalVisibleTaskPlanner.parseAndValidate(
-                opensInstagramFirst, "Instagram पर इस post को like करो", instagramScreen
+                opensInstagramFirst, "Instagram खोलो और इस post को like करो", instagramScreen
             ).error
         )
     }
@@ -340,10 +533,15 @@ class UniversalVisibleTaskPlannerTest {
         val withLike = snapshot.copy(packageName = "com.instagram.android", elements = snapshot.elements + ScreenElement(
             "like", "Like", "", "Button", Rect(0,100,100,140), true, false, false, false
         ))
-        val valid = """{"steps":[{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}]}"""
-        assertNull(
-            UniversalVisibleTaskPlanner.parseAndValidate(valid, "like the first reel", withLike).error
-        )
+        val withContext = withLike.copy(elements = withLike.elements + ScreenElement(
+            "reel_context", "Reel by Rahul: sunset", "", "TextView", Rect(0, 10, 300, 60),
+            false, false, false, false
+        ))
+        val valid = """{"steps":[{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike","requiredContextText":"Reel by Rahul: sunset"}]}"""
+        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(valid, "like the first reel", withContext)
+        assertNull(accepted.error)
+        assertTrue(accepted.steps.single().explicitlyAuthorizedByUser)
+        assertEquals("Reel by Rahul: sunset", accepted.steps.single().requiredContextText)
         assertNotNull(
             UniversalVisibleTaskPlanner.parseAndValidate(valid, "open the first reel", withLike).error
         )
@@ -466,6 +664,63 @@ class UniversalVisibleTaskPlannerTest {
         assertNotNull(
             UniversalVisibleTaskPlanner.parseAndValidate(scroll, "don't scroll down", scrollable).error
         )
+    }
+
+    @Test fun likesExactlyTheRequestedReelsAndBindsAUniqueContextForEachOne() {
+        val feed = snapshot.copy(
+            packageName = "com.instagram.android",
+            elements = snapshot.elements + listOf(
+                ScreenElement("like", "Like", "", "Button", Rect(0, 100, 100, 140), true, false, false, false),
+                ScreenElement("reel_one", "Reel one by Rahul", "", "TextView", Rect(0, 10, 300, 60), false, false, false, false),
+                ScreenElement("feed", "Feed", "", "RecyclerView", Rect(0, 150, 300, 600), false, false, true, false)
+            )
+        )
+        val plan = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike","requiredContextText":"Reel one by Rahul"},
+            {"action":"SCROLL_FORWARD","expectedVisibleText":"Reel two by Sita"},
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike","requiredContextText":"Reel two by Sita"},
+            {"action":"SCROLL_FORWARD","expectedVisibleText":"Reel three by Aman"},
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike","requiredContextText":"Reel three by Aman"}
+        ]}"""
+        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "Like the first 3 Reels on Instagram", feed
+        )
+        assertNull(accepted.error)
+        val likes = accepted.steps.filter { it.action == OperatorActionType.CLICK_TEXT }
+        assertEquals(3, likes.size)
+        assertTrue(likes.all { it.explicitlyAuthorizedByUser && it.requiredContextText.isNotBlank() })
+        assertEquals(
+            listOf("Reel one by Rahul", "Reel two by Sita", "Reel three by Aman"),
+            likes.map { it.requiredContextText }
+        )
+    }
+
+    @Test fun rejectsLikeBatchWithWrongCountMissingContextOrNoFeedAdvance() {
+        val feed = snapshot.copy(
+            packageName = "com.instagram.android",
+            elements = snapshot.elements + listOf(
+                ScreenElement("like", "Like", "", "Button", Rect(0, 100, 100, 140), true, false, false, false),
+                ScreenElement("reel_one", "Reel one by Rahul", "", "TextView", Rect(0, 10, 300, 60), false, false, false, false),
+                ScreenElement("feed", "Feed", "", "RecyclerView", Rect(0, 150, 300, 600), false, false, true, false)
+            )
+        )
+        val underCount = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike","requiredContextText":"Reel one by Rahul"}
+        ]}"""
+        assertTrue(UniversalVisibleTaskPlanner.parseAndValidate(
+            underCount, "Like the first 3 Reels on Instagram", feed
+        ).error.orEmpty().contains("plan में 1 Like actions"))
+        val missingContext = """{"steps":[{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}]}"""
+        assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(
+            missingContext, "Like the first Reel on Instagram", feed
+        ).error)
+        val noAdvance = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike","requiredContextText":"Reel one by Rahul"},
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike","requiredContextText":"Reel two by Sita"}
+        ]}"""
+        assertTrue(UniversalVisibleTaskPlanner.parseAndValidate(
+            noAdvance, "Like the first 2 Reels on Instagram", feed
+        ).error.orEmpty().contains("feed को आगे बढ़ाना"))
     }
 
     @Test fun rejectsNegatedSendAndLikeEvenWhenThePlanOtherwiseLooksValid() {

@@ -59,7 +59,8 @@ class OperatorEngine(
         emit(OperatorEvent(OperatorTaskState.CANCELLED, "काम उपयोगकर्ता ने रोक दिया।"))
     }
 
-    private fun awaitResumeOrCancel(): Boolean {
+    /** Shared cooperative gate for platform adapters: wait before the next step, abort on Cancel. */
+    fun awaitResumeOrCancel(): Boolean {
         pauseLock.lock()
         try {
             while (paused && !cancelled) {

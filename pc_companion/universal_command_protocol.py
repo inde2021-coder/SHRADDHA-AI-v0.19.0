@@ -15,18 +15,89 @@ import re
 import sqlite3
 from typing import Callable
 from urllib.parse import urlsplit
+import time
+
+try:
+    from .protocol import remote_action_requires_local_approval
+except ImportError:  # Running agent.py directly from the companion folder.
+    from protocol import remote_action_requires_local_approval
 
 PROTOCOL_VERSION = 1
 MAX_COMMAND_ID_LENGTH = 128
 MAX_EVIDENCE_ITEMS = 64
 ACTIONS = {
-    "OPEN", "CLICK", "TYPE", "SCROLL", "BACK", "SEND", "LIKE", "FOLLOW",
-    "COMMENT", "SHARE", "SELECT_FILE", "CANCEL",
+    "OPEN", "CLICK", "TYPE", "SCROLL", "BACK", "HOME", "SWIPE", "KEY_PRESS",
+    "READ", "CREATE", "DESKTOP_ACTION", "SEND", "LIKE", "FOLLOW", "COMMENT",
+    "SHARE", "SELECT_FILE", "CANCEL",
 }
 OUTCOMES = {
     "ACCEPTED", "EXECUTED_UNVERIFIED", "VERIFIED", "REJECTED", "UNKNOWN",
 }
-_MUTATIONS = {"SEND", "LIKE", "FOLLOW", "COMMENT", "SHARE", "TYPE", "CLICK", "SELECT_FILE"}
+_MUTATIONS = {"SEND", "LIKE", "FOLLOW", "COMMENT", "SHARE", "TYPE", "CLICK",
+              "SELECT_FILE", "SWIPE", "KEY_PRESS", "CREATE", "DESKTOP_ACTION"}
+
+def send_is_explicitly_authorized(request):
+    """Permit a no-prompt SEND only for a user-dictated one-to-one message.
+
+    This is a second, platform-independent guard; the Android planner's policy is
+    not treated as a substitute for validating the wire payload at the receiver.
+    """
+    if request.action != "SEND" or request.requiresUserConfirmation is not False:
+        return False
+    try:
+        payload = json.loads(request.payload)
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return False
+    if not isinstance(payload, dict):
+        return False
+    recipient = payload.get("recipient")
+    message = payload.get("message")
+    return (
+        payload.get("explicitlyAuthorizedByUser") is True
+        and payload.get("recipientUnique") is True
+        and isinstance(recipient, str) and bool(recipient.strip()) and len(recipient) <= 256
+        and isinstance(message, str) and bool(message.strip()) and len(message) <= 4000
+        and payload.get("broadcast") is not True
+        and payload.get("group") is not True
+        and type(payload.get("recipientCount", 1)) is int
+        and payload.get("recipientCount", 1) == 1
+    )
+
+
+def request_confirmation_is_satisfied(request, user_confirmed):
+    # The authenticated caller's flag is not enough for high-impact actions:
+    # independently classify the semantic payload at the receiving PC.
+    if request.requiresUserConfirmation is True:
+        return user_confirmed is True
+    if request.action in {"SEND", "CREATE", "DESKTOP_ACTION", "LIKE", "FOLLOW", "COMMENT", "SHARE"}:
+        # The generic Windows/browser endpoint has no pre-dispatch recipient
+        # verifier. A one-to-one SEND may bypass prompts only in a platform
+        # adapter that performs its own fresh unique-recipient check (Android's
+        # OperatorEngine does); this generic receiver stays fail-closed.
+        return user_confirmed is True
+    if request.action == "CLICK":
+        try:
+            payload = json.loads(request.payload)
+        except (TypeError, ValueError, json.JSONDecodeError):
+            return user_confirmed is True
+        if not isinstance(payload, dict):
+            return user_confirmed is True
+        kind = payload.get("kind")
+        if kind == "click_text":
+            label = str(payload.get("text", "")).strip().casefold()
+            if re.fullmatch(
+                r"(?iu)(?:send(?:\s+(?:the\s+)?message)?(?:\s+now)?|"
+                r"send\s+to\s+.+|भेज(?:ें|ो|िए|ना| दो| दीजिए| देना)?|सेंड(?:\s+मैसेज)?)",
+                label,
+            ):
+                return user_confirmed is True
+            if remote_action_requires_local_approval(payload, False):
+                return user_confirmed is True
+            return True
+        # Coordinate clicks and unknown click payloads have no semantic label
+        # to prove that the target is harmless, so require local approval.
+        return user_confirmed is True
+    return True
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
 
@@ -99,6 +170,37 @@ class CommandEvidence:
         )
 
 
+def has_fresh_matched_evidence(evidence, dispatched_at_ms, now_ms=None):
+    """Accept only bounded, correctly ordered timestamps for matched observations."""
+    if (not isinstance(dispatched_at_ms, int) or isinstance(dispatched_at_ms, bool)
+            or dispatched_at_ms <= 0):
+        return False
+    if now_ms is not None and (
+            not isinstance(now_ms, int) or isinstance(now_ms, bool) or now_ms <= 0):
+        return False
+    if isinstance(evidence, CommandEvidence):
+        items = (evidence,)
+    elif isinstance(evidence, (list, tuple)):
+        items = evidence
+    else:
+        return False
+    if not 0 < len(items) <= MAX_EVIDENCE_ITEMS:
+        return False
+    now = time.time_ns() // 1_000_000 if now_ms is None else now_ms
+    # Reject an impossible dispatch clock and observations outside the bounded
+    # post-dispatch window. A small future allowance accommodates clock skew.
+    if dispatched_at_ms > now + 5_000:
+        return False
+    return all(
+        isinstance(item, CommandEvidence)
+        and item.valid()
+        and item.matched
+        and item.observedAtEpochMs >= dispatched_at_ms
+        and item.observedAtEpochMs <= now + 5_000
+        for item in items
+    )
+
+
 @dataclass(frozen=True)
 class CommandResponse:
     commandId: str
@@ -167,6 +269,8 @@ def browser_click_postcondition(role, before_url, after_url, before_pressed=None
     """Return evidence only for a semantic browser state transition."""
     if role == "link" and after_url != before_url:
         return "browser navigated after exact link activation"
+    if role == "button" and after_url != before_url:
+        return "browser navigated after exact button activation"
     if role == "button" and after_pressed == "true" and before_pressed != "true":
         return "button aria-pressed changed to true after activation"
     return None
@@ -368,13 +472,14 @@ class BrowserProtocolClient:
                                    "uncertain_prior_attempt_do_not_retry")
 
         # Claim is committed before invoking any external browser side effect.
-        if request.action in _MUTATIONS and (
-            request.requiresUserConfirmation is not True or user_confirmed is not True
-        ):
+        # SEND has an additional receiver-side one-to-one authorization check;
+        # a caller cannot bypass it merely by clearing the confirmation flag.
+        if not request_confirmation_is_satisfied(request, user_confirmed):
             response = CommandResponse(request.commandId, "REJECTED",
                                        "explicit_user_confirmation_required")
         else:
             try:
+                dispatched_at_ms = time.time_ns() // 1_000_000
                 acknowledged = dispatch(request)
                 if acknowledged is not True:
                     response = CommandResponse(request.commandId, "EXECUTED_UNVERIFIED",
@@ -385,11 +490,7 @@ class BrowserProtocolClient:
                         evidence = (evidence,)
                     elif not isinstance(evidence, (list, tuple)):
                         evidence = ()
-                    matched = (
-                        0 < len(evidence) <= MAX_EVIDENCE_ITEMS
-                        and all(isinstance(item, CommandEvidence) and item.valid() and item.matched
-                                for item in evidence)
-                    )
+                    matched = has_fresh_matched_evidence(evidence, dispatched_at_ms)
                     response = CommandResponse(
                         request.commandId, "VERIFIED" if matched else "EXECUTED_UNVERIFIED",
                         "fresh_postcondition_matched" if matched else "postcondition_not_verified",

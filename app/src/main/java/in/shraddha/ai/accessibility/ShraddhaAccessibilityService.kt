@@ -24,9 +24,46 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         active = this
     }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) { /* Screen content is not uploaded or logged. */ }
+    @Volatile private var pendingSensitiveEntry: PendingSensitiveEntry? = null
+
+    private data class PendingSensitiveEntry(
+        val packageName: String,
+        val targetLabel: String,
+        val secret: CharArray,
+        val expiresAt: Long
+    )
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // Only an explicitly armed, short-lived, one-time secret can be entered.
+        // Never read, log, copy, or transmit the event's text.
+        val pending = pendingSensitiveEntry ?: return
+        if (System.currentTimeMillis() > pending.expiresAt) {
+            clearPendingSensitiveEntry()
+            return
+        }
+        val eventPackage = event?.packageName?.toString().orEmpty()
+        val activePackage = rootInActiveWindow?.packageName?.toString().orEmpty()
+        if (!SensitiveFieldEntryPolicy.shouldAttempt(
+                eventPackage, activePackage, pending.packageName,
+                pending.expiresAt, System.currentTimeMillis()
+            )) return
+        if (fillSensitiveFieldOnce(pending.targetLabel, pending.secret.copyOf(), pending.packageName)) {
+            clearPendingSensitiveEntry()
+        }
+    }
+
+    private fun clearPendingSensitiveEntry() {
+        val pending = pendingSensitiveEntry
+        pendingSensitiveEntry = null
+        pending?.secret?.fill(0.toChar())
+    }
+
     override fun onInterrupt() { }
-    override fun onDestroy() { if (active === this) active = null; super.onDestroy() }
+    override fun onDestroy() {
+        clearPendingSensitiveEntry()
+        if (active === this) active = null
+        super.onDestroy()
+    }
 
     private fun isSensitiveNode(node: AccessibilityNodeInfo): Boolean {
         if (node.isPassword) return true
@@ -468,8 +505,97 @@ class ShraddhaAccessibilityService : AccessibilityService() {
         })
     }
 
+    /**
+     * Fill exactly one uniquely-labelled sensitive field in the named foreground app.
+     * The secret is never read back, logged, or sent to a model.
+     */
+    private fun fillSensitiveFieldOnce(target: String, secret: CharArray, expectedPackage: String): Boolean {
+        val wanted = target.trim()
+        if (!SensitiveFieldEntryPolicy.isValidTargetLabel(wanted) ||
+            !SensitiveFieldEntryPolicy.isValidPackageName(expectedPackage) ||
+            !SensitiveFieldEntryPolicy.isValidSecretLength(secret.size)) {
+            secret.fill(0.toChar())
+            return false
+        }
+        return try {
+            val root = rootInActiveWindow ?: return false
+            if (root.packageName?.toString() != expectedPackage) return false
+            val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
+            val candidates = mutableListOf<AccessibilityNodeInfo>()
+            queue.add(root)
+            var visited = 0
+            while (queue.isNotEmpty() && visited < 500) {
+                val node = queue.removeFirst()
+                visited++
+                if (node.isVisibleToUser && node.isEnabled && node.isEditable &&
+                    (node.isPassword || isSensitiveNode(node))) {
+                    val labels = mutableListOf<String>()
+                    var ancestor: AccessibilityNodeInfo? = node
+                    repeat(4) {
+                        val parent = ancestor ?: return@repeat
+                        labels += listOfNotNull(
+                            parent.hintText?.toString(),
+                            parent.contentDescription?.toString(),
+                            parent.viewIdResourceName
+                        )
+                        for (index in 0 until parent.childCount) {
+                            val sibling = parent.getChild(index) ?: continue
+                            labels += listOfNotNull(
+                                sibling.text?.toString(),
+                                sibling.contentDescription?.toString(),
+                                sibling.hintText?.toString(),
+                                sibling.viewIdResourceName
+                            )
+                        }
+                        ancestor = parent.parent
+                    }
+                    if (labels.any { it.isNotBlank() && it.trim().equals(wanted, ignoreCase = true) }) {
+                        candidates += node
+                    }
+                }
+                for (index in 0 until node.childCount) node.getChild(index)?.let(queue::addLast)
+            }
+            if (queue.isNotEmpty() || candidates.size != 1) return false
+            val value = String(secret)
+            val args = Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+            }
+            try {
+                candidates.single().performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            } finally {
+                args.clear()
+            }
+        } finally {
+            secret.fill(0.toChar())
+        }
+    }
+
     companion object {
         @Volatile private var active: ShraddhaAccessibilityService? = null
+        fun armSensitiveFieldOnce(target: String, secret: CharArray, expectedPackage: String): Boolean {
+            val service = active
+            val wanted = target.trim()
+            if (service == null ||
+                !SensitiveFieldEntryPolicy.isValidTargetLabel(wanted) ||
+                !SensitiveFieldEntryPolicy.isValidPackageName(expectedPackage) ||
+                !SensitiveFieldEntryPolicy.isValidSecretLength(secret.size)) {
+                secret.fill(0.toChar())
+                return false
+            }
+            service.clearPendingSensitiveEntry()
+            val expiresAt = System.currentTimeMillis() + 120_000L
+            service.pendingSensitiveEntry = PendingSensitiveEntry(
+                expectedPackage, wanted, secret.copyOf(), expiresAt
+            )
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                if (service.pendingSensitiveEntry?.expiresAt == expiresAt) {
+                    service.clearPendingSensitiveEntry()
+                }
+            }, 120_000L)
+            secret.fill(0.toChar())
+            return true
+        }
+
         suspend fun captureOcrTargets(): List<ScreenOcrEngine.OcrLine>? = suspendCancellableCoroutine { continuation ->
             val service = active
             if (service == null) {

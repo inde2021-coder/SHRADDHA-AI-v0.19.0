@@ -11,10 +11,78 @@ from typing import Callable
 import json
 import os
 import inspect
+import time
 
-from pc_companion.universal_command_protocol import (
-    BrowserProtocolClient, CommandEvidence, CommandRequest, CommandResponse,
-)
+try:
+    from .universal_command_protocol import (
+        BrowserProtocolClient, CommandEvidence, CommandRequest, CommandResponse,
+        has_fresh_matched_evidence, request_confirmation_is_satisfied,
+    )
+except ImportError:  # Running agent.py directly from the companion folder.
+    from universal_command_protocol import (
+        BrowserProtocolClient, CommandEvidence, CommandRequest, CommandResponse,
+        has_fresh_matched_evidence, request_confirmation_is_satisfied,
+    )
+
+def windows_accessibility_command_response(command_id: str, action_ok: bool,
+                                           evidence: dict | None, dispatched_at_ms: int,
+                                           now_ms: int | None = None,
+                                           action_kind: str | None = None) -> dict:
+    """Build the strict v1 response for generic Windows UIA actions.
+
+    A successful local dispatch is not completion: only a fresh, matched UIA
+    postcondition bound to this action may produce VERIFIED. AKKPS browser-DOM
+    evidence uses its separate contract and must not be passed here.
+    """
+    if not isinstance(command_id, str) or not command_id or len(command_id) > 128:
+        raise ValueError("invalid_command_id")
+    if type(action_ok) is not bool:
+        raise ValueError("invalid_action_status")
+    items = ()
+    expected_postconditions = {
+        "open_app": "APP_LAUNCH_CONFIRMED",
+        "click_text": "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_CLICK_TEXT",
+        "scroll": "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_SCROLL",
+        "back": "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_BACK",
+        "home": "WINDOWS_DESKTOP_SHOWN_WITH_EXPECTED_TEXT",
+        "swipe": "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_SWIPE",
+        "type": "EXACT_TEXT_PRESENT_IN_PLANNED_EDIT_FIELD",
+    }
+    binding_matches = (
+        isinstance(action_kind, str) and action_kind in expected_postconditions
+        and evidence.get("action_id") == command_id
+        and evidence.get("action_kind") == action_kind
+        and evidence.get("target_application") == "windows.desktop"
+        and evidence.get("kind") == expected_postconditions.get(action_kind)
+    ) if isinstance(evidence, dict) else False
+    if (action_ok and isinstance(evidence, dict)
+            and evidence.get("source") == "windows_accessibility" and binding_matches):
+        title = evidence.get("target_window")
+        postcondition = evidence.get("kind")
+        observed = evidence.get("observed_at_epoch_ms")
+        if (isinstance(title, str) and title.strip()
+                and isinstance(postcondition, str) and postcondition.strip()
+                and isinstance(observed, int) and not isinstance(observed, bool)):
+            try:
+                candidate = CommandEvidence(
+                    source="windows_accessibility",
+                    observedAtEpochMs=observed,
+                    packageOrOrigin=title[:512],
+                    postcondition=postcondition[:256],
+                    matched=True,
+                )
+                if has_fresh_matched_evidence((candidate,), dispatched_at_ms, now_ms):
+                    items = (candidate,)
+            except (TypeError, ValueError):
+                items = ()
+    if items:
+        response = CommandResponse(command_id, "VERIFIED", "fresh_windows_accessibility_postcondition", items)
+    elif action_ok:
+        response = CommandResponse(command_id, "EXECUTED_UNVERIFIED", "windows_action_postcondition_not_verified")
+    else:
+        response = CommandResponse(command_id, "REJECTED", "windows_action_rejected")
+    return response.to_wire()
+
 
 class UniversalCommandEndpoint:
     """Durable endpoint boundary; callers provide platform dispatch and verifier."""
@@ -64,15 +132,15 @@ class UniversalCommandEndpoint:
                                            "uncertain_prior_attempt_do_not_retry")
             return response.to_wire()
 
-        if user_confirmed is not True or (
-            request.action in {"SEND", "LIKE", "FOLLOW", "COMMENT", "SHARE",
-                               "TYPE", "CLICK", "SELECT_FILE"}
-            and request.requiresUserConfirmation is not True
-        ):
+        # Mirror the receiver-side authorization gate used by BrowserProtocolClient.
+        # In particular, clearing the confirmation flag cannot authorize an arbitrary
+        # SEND: the payload must prove explicit, unique, one-to-one user intent.
+        if not request_confirmation_is_satisfied(request, user_confirmed):
             response = CommandResponse(request.commandId, "REJECTED",
                                        "explicit_user_confirmation_required")
         else:
             try:
+                dispatched_at_ms = time.time_ns() // 1_000_000
                 dispatched = dispatch(request)
                 if inspect.isawaitable(dispatched):
                     dispatched = await dispatched
@@ -87,11 +155,7 @@ class UniversalCommandEndpoint:
                         evidence = (evidence,)
                     elif not isinstance(evidence, (list, tuple)):
                         evidence = ()
-                    matched = (
-                        0 < len(evidence) <= 64
-                        and all(isinstance(item, CommandEvidence) and item.valid() and item.matched
-                                for item in evidence)
-                    )
+                    matched = has_fresh_matched_evidence(evidence, dispatched_at_ms)
                     response = CommandResponse(
                         request.commandId, "VERIFIED" if matched else "EXECUTED_UNVERIFIED",
                         "fresh_postcondition_matched" if matched else "postcondition_not_verified",
@@ -111,17 +175,65 @@ class UniversalCommandEndpoint:
         return response.to_wire()
 
 
-def legacy_pc_action_to_request(action_id: str, action: dict, target: str = "windows.desktop") -> dict:
+def parse_shared_pc_action(payload: dict, action_id: str, action_kind: str):
+    """Decode and bind the authenticated v1 envelope to one allowlisted PC action."""
+    request = CommandRequest.from_wire(payload)
+    if (request.commandId != action_id or request.idempotencyKey != action_id or
+            request.target != "windows.desktop"):
+        raise ValueError("shared_command_correlation_or_target_mismatch")
+    try:
+        action_payload = json.loads(request.payload)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("shared_action_payload_invalid") from exc
+    try:
+        from .protocol import validate_remote_action_envelope
+    except ImportError:  # Running agent.py directly from the companion folder.
+        from protocol import validate_remote_action_envelope
+    action = validate_remote_action_envelope(action_payload, action_kind)
+    if not action or action.get("kind") != action_kind:
+        raise ValueError("shared_action_kind_mismatch")
+    normalized = legacy_pc_action_to_request(
+        action_id, action,
+        requires_user_confirmation=request.requiresUserConfirmation
+    )
+    if request.action != normalized["action"]:
+        raise ValueError("shared_protocol_semantic_mismatch")
+    return request, action
+
+
+def legacy_pc_action_to_request(
+    action_id: str, action: dict, target: str = "windows.desktop",
+    requires_user_confirmation: bool = True,
+) -> dict:
     """Normalize a paired-PC action into the common v1 request envelope."""
     if not isinstance(action, dict):
         raise ValueError("action_must_be_object")
     kind = action.get("kind")
+    # Only map actions with a genuinely equivalent v1 semantic. Never disguise
+    # a swipe, key press, read/extract, home, or workspace mutation as CLICK/TYPE;
+    # those need dedicated protocol actions and platform-specific postconditions.
     mapping = {
-        "open_app": "OPEN", "click_text": "CLICK", "tap": "CLICK",
-        "swipe": "CLICK", "key_press": "CLICK", "type": "TYPE", "scroll": "SCROLL",
-        "back": "BACK", "home": "BACK", "browser_workspace": "OPEN",
-        "browser_read": "CLICK", "browser_extract": "CLICK", "browser_fill": "TYPE",
-        "workspace_list": "CLICK", "workspace_read": "CLICK", "workspace_create": "TYPE",
+        "open_app": "OPEN", "browser_workspace": "OPEN", "browser_open": "OPEN",
+        "open_file": "OPEN", "file_open": "OPEN", "open_folder": "OPEN", "akkps_open": "OPEN",
+        "akkps_runner": "OPEN", "akkps_module": "OPEN", "click_text": "CLICK",
+        "tap": "CLICK", "double_click": "CLICK", "right_click": "CLICK",
+        "ocr_click": "CLICK", "ocr_double_click": "CLICK", "ocr_right_click": "CLICK",
+        "type": "TYPE", "browser_fill": "TYPE", "scroll": "SCROLL",
+        "back": "BACK", "home": "HOME", "swipe": "SWIPE", "ocr_drag": "SWIPE",
+        "key_press": "KEY_PRESS", "browser_read": "READ", "browser_extract": "READ",
+        "ocr": "READ", "screenshot": "READ", "file_list": "READ", "file_read": "READ",
+        "file_search": "READ", "workspace_list": "READ", "workspace_read": "READ",
+        "folder_open": "OPEN", "find_file": "READ", "list_folder": "READ",
+        "akkps_inspect": "READ", "hardware_status": "READ", "web_search": "READ",
+        "select_file": "SELECT_FILE", "workspace_create": "CREATE",
+        "file_write": "CREATE", "folder_create": "CREATE",
+        "copy_file": "DESKTOP_ACTION", "move_file": "DESKTOP_ACTION",
+        "file_manage": "DESKTOP_ACTION", "media_control": "DESKTOP_ACTION",
+        "system_control": "DESKTOP_ACTION", "akkps_workflow": "DESKTOP_ACTION",
+        "set_volume": "DESKTOP_ACTION", "set_brightness": "DESKTOP_ACTION",
+        "power": "DESKTOP_ACTION", "offline_chat": "DESKTOP_ACTION",
+        "code_assistant": "DESKTOP_ACTION", "clipboard_transform": "DESKTOP_ACTION",
+        "browser_choice": "DESKTOP_ACTION",
     }
     protocol_action = mapping.get(kind)
     if protocol_action is None:
@@ -134,7 +246,7 @@ def legacy_pc_action_to_request(action_id: str, action: dict, target: str = "win
         "target": target,
         "action": protocol_action,
         "payload": payload,
-        "requiresUserConfirmation": True,
+        "requiresUserConfirmation": requires_user_confirmation,
     }
     CommandRequest.from_wire(request)
     return request

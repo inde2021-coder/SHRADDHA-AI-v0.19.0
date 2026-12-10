@@ -16,6 +16,9 @@ import `in`.shraddha.ai.future.Risk
 import `in`.shraddha.ai.future.LocalAuditTrail
 import `in`.shraddha.ai.future.ShraddhaIntegrationHub
 import `in`.shraddha.ai.future.WorkflowStatus
+import `in`.shraddha.ai.future.WellbeingCheckInStore
+import `in`.shraddha.ai.link.DeviceLinkManager
+import `in`.shraddha.ai.link.DeviceCredentialStore
 import com.Lia.assistant.data.AssistantBrand
 import com.Lia.assistant.data.NovaPreferences
 import com.Lia.assistant.data.VoiceGatewaySettings
@@ -56,6 +59,100 @@ class OperatorActivity : Activity() {
     private fun clearActiveEngine(engine: OperatorEngine) {
         if (activeUniversalEngine === engine) activeUniversalEngine = null
     }
+
+    private fun openWellbeingCheckInSettings() {
+        val store = WellbeingCheckInStore(applicationContext)
+        val current = store.settings()
+        val deviceId = runCatching {
+            DeviceCredentialStore(applicationContext).loadResult().getOrNull()?.deviceId.orEmpty()
+        }.getOrDefault("")
+        val enabled = Switch(this).apply {
+            text = "मैं 48 घंटे की निष्क्रियता के बाद check-in reminder की अनुमति देता/देती हूँ"
+            isChecked = current.enabled
+            setTextColor(Color.WHITE)
+            textSize = 14f
+        }
+        fun input(hint: String, value: String): EditText = EditText(this).apply {
+            this.hint = hint
+            setText(value)
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(0xFF8DB5C8.toInt())
+        }
+        val primary = input("प्राथमिक फोन नंबर (+91…)", current.primaryNumber)
+        val alternate = input("वैकल्पिक नंबर (वैकल्पिक)", current.alternateNumber)
+        val threshold = input("निष्क्रियता घंटे (24–720)", current.thresholdHours.toString()).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        }
+        val device = input("इस फोन की caller device ID", current.callerDeviceId.ifBlank { deviceId }).apply {
+            isFocusable = false
+            isClickable = false
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dpWellbeing(20), dpWellbeing(8), dpWellbeing(20), dpWellbeing(8))
+            addView(enabled)
+            addView(primary)
+            addView(alternate)
+            addView(threshold)
+            addView(TextView(this@OperatorActivity).apply {
+                text = "SIM कॉल केवल इस चुने हुए फोन पर notification से खुलेगी। कॉल अपने-आप नहीं लगेगी; notification दबाकर dialer में स्वयं पुष्टि करनी होगी। कोई call log, contact या microphone data नहीं पढ़ा जाता।"
+                setTextColor(0xFFB7D0DC.toInt())
+                textSize = 12f
+                setPadding(0, dpWellbeing(8), 0, dpWellbeing(8))
+            })
+            addView(device)
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("श्रद्धा AI • Wellbeing Check-in")
+            .setView(content)
+            .setNegativeButton("रद्द करें", null)
+            .setNeutralButton(if (current.enabled) "बंद करें" else null) { _, _ ->
+                store.configure(false, current.primaryNumber, current.alternateNumber, "", current.thresholdHours,
+                    current.quietStartMinutes, current.quietEndMinutes)
+                Toast.makeText(this, "Wellbeing reminders बंद कर दिए गए।", Toast.LENGTH_SHORT).show()
+            }
+            .setPositiveButton("सहमति के साथ Save", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val hours = threshold.text.toString().toIntOrNull() ?: -1
+                        val callerId = if (enabled.isChecked) deviceId else ""
+                        if (enabled.isChecked && android.os.Build.VERSION.SDK_INT >= 33 &&
+                            androidx.core.content.ContextCompat.checkSelfPermission(
+                                this, android.Manifest.permission.POST_NOTIFICATIONS
+                            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                        ) {
+                            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4815)
+                            Toast.makeText(this, "Reminder notification की अनुमति दें, फिर Save दबाएँ।", Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        if (enabled.isChecked && deviceId.isBlank()) {
+                            threshold.error = "पहले इस फोन को paired device बनाइए"
+                            return@setOnClickListener
+                        }
+                        val ok = store.configure(
+                            enabled = enabled.isChecked,
+                            primaryNumber = primary.text.toString(),
+                            alternateNumber = alternate.text.toString(),
+                            callerDeviceId = callerId,
+                            thresholdHours = hours,
+                            quietStartMinutes = current.quietStartMinutes,
+                            quietEndMinutes = current.quietEndMinutes
+                        )
+                        if (!ok) {
+                            threshold.error = "24–720 घंटे और सही फोन नंबर दर्ज करें"
+                            return@setOnClickListener
+                        }
+                        Toast.makeText(this, if (enabled.isChecked) "सहमति सुरक्षित; केवल इसी फोन पर reminder आएगा।" else "Settings सुरक्षित।", Toast.LENGTH_LONG).show()
+                        dialog.dismiss()
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun dpWellbeing(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -225,6 +322,12 @@ class OperatorActivity : Activity() {
         row(toolsCard,
             "AI Form Autofill" to { startActivity(android.content.Intent(this, FormAutofillActivity::class.java)) },
             "File Access" to { startActivity(android.content.Intent(this, `in`.shraddha.ai.operator.files.FileAccessActivity::class.java)) })
+        toolsCard.addView(chip("💚 48-hour Wellbeing Check-in • Consent settings", false) {
+            openWellbeingCheckInSettings()
+        }, LinearLayout.LayoutParams(-1, dp(48)))
+        toolsCard.addView(chip("🔐 Password / OTP • One-time approved entry", false) {
+            startActivity(android.content.Intent(this, SecureFieldEntryActivity::class.java))
+        }, LinearLayout.LayoutParams(-1, dp(48)))
         toolsCard.addView(chip("SMS / WhatsApp • Voice Message", true) {
             startActivity(android.content.Intent(this, com.Lia.assistant.action.MessageComposeActivity::class.java))
         }, LinearLayout.LayoutParams(-1, dp(48)))
@@ -280,6 +383,7 @@ class OperatorActivity : Activity() {
                     register(AndroidAccessibilityCommandAdapter { step, confirmed ->
                         serviceAdapters.execute(step, confirmed)
                     })
+                    register(WindowsCompanionCommandAdapter())
                 }
                 val brain = `in`.shraddha.ai.future.MainBrain(
                     executeVerified = { step, confirmed -> adapterRegistry.execute(step, confirmed) },
@@ -313,6 +417,8 @@ class OperatorActivity : Activity() {
                         val machineVerified = selected.recovery == `in`.shraddha.ai.operator.OperatorActionJournal.Recovery.VERIFIED_COMPLETE ||
                             selected.recovery == `in`.shraddha.ai.operator.OperatorActionJournal.Recovery.MANUALLY_VERIFIED
                         val journalUnreadable = selected.action == "journal_unreadable"
+                        val windowsAction = selected.packageName == "windows.desktop" ||
+                            selected.action.startsWith("WINDOWS_")
                         android.app.AlertDialog.Builder(this@OperatorActivity)
                             .setTitle(when {
                                 journalUnreadable -> "Secure journal unavailable"
@@ -323,35 +429,38 @@ class OperatorActivity : Activity() {
                                 when {
                                     journalUnreadable -> "Encrypted action journal नहीं पढ़ी जा सकी। पुराना action सुरक्षित रूप से verify नहीं हो सकता। कोई workflow resume या action replay नहीं होगा। App data reset करने से पहले recovery पर सहायता लें।"
                                     machineVerified -> "पिछला action स्क्रीन के प्रमाण से पूरा मिला। केवल उसके बाद के बाकी steps चलेंगे; पूरा workflow दोबारा नहीं चलेगा। संवेदनशील steps पर फिर अनुमति माँगी जाएगी।"
-                                    else -> "Shraddha AI इस action का परिणाम अपने आप प्रमाणित नहीं कर सकी। पहले ${selected.packageName} ऐप खोलकर जाँचें कि पिछला action पूरा हुआ या नहीं। यदि पूरा हुआ है तभी यहाँ लौटकर पुष्टि करें। अनिश्चित होने पर Cancel चुनें।"
+                                    windowsAction -> "Windows PC पर पिछली कार्रवाई स्वयं जाँचें। PC की स्क्रीन पर देखें कि अपेक्षित बदलाव हुआ है या नहीं। यदि हुआ है तभी 'PC जाँच लिया; जारी करें' दबाएँ। Shraddha AI action को दोबारा नहीं चलाएगी। अनिश्चित होने पर Cancel चुनें।"
+                                    else -> "पहले ${selected.packageName} ऐप में पिछली कार्रवाई जाँचें। यदि कार्रवाई पूरी हो गई है तो 'मैंने जाँच लिया; जारी करें' चुनें। यदि कार्रवाई बिल्कुल नहीं हुई तो सुरक्षित retry चुनें। अनिश्चित होने पर Cancel करें।"
                                 }
                             )
                             .setNegativeButton("रद्द करें") { _, _ -> clearActiveEngine(engine) }
-                            .setNeutralButton(if (machineVerified || journalUnreadable) null else "ऐप खोलकर स्क्रीन verify करें") { _, _ ->
+                            .setNeutralButton(
+                                if (machineVerified || journalUnreadable) null
+                                else if (windowsAction) "PC पर कार्रवाई नहीं हुई; सुरक्षित retry"
+                                else "ऐप पर कार्रवाई नहीं हुई; सुरक्षित retry"
+                            ) { _, _ ->
                                 clearActiveEngine(engine)
                                 if (!machineVerified && !journalUnreadable) {
-                                    val launchIntent = packageManager.getLaunchIntentForPackage(selected.packageName)
-                                    if (launchIntent == null) {
-                                        Toast.makeText(this@OperatorActivity, "Target app नहीं खुल सका। आप उसे manually खोलकर जाँच सकते हैं।", Toast.LENGTH_LONG).show()
-                                    } else {
-                                        log.text = "Target app खोला जा रहा है। स्क्रीन जाँच पूरी होने के बाद Shraddha AI में लौटकर Interrupted Action फिर खोलें।"
-                                        startActivity(launchIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                                        Thread {
-                                            repeat(16) {
-                                                val visible = runCatching {
-                                                    `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.captureVisibleScreen()
-                                                }.getOrNull()
-                                                if (visible?.packageName == selected.packageName) {
-                                                    brain.reviewInterruptedWorkflows()
-                                                    return@Thread
-                                                }
-                                                Thread.sleep(500)
+                                    Thread {
+                                        try {
+                                            val queued = brain.retryInterruptedWorkflow(
+                                                selected.workflowId,
+                                                manuallyConfirmedNotExecuted = true
+                                            )
+                                            val result = if (queued != null) brain.startNextWorkflow() else null
+                                            postOperatorUi {
+                                                if (result != null) showMainBrainResult(brain, result)
+                                                else log.text = "सुरक्षित retry नहीं हुआ। कोई नया action execute नहीं किया गया.\\n" + log.text.take(4500)
                                             }
-                                        }.start()
-                                    }
+                                        } catch (error: Exception) {
+                                            postOperatorUi {
+                                                log.text = "सुरक्षित retry शुरू नहीं हुआ: ${error.localizedMessage ?: "Recovery error"}\\n" + log.text.take(4500)
+                                            }
+                                        }
+                                    }.start()
                                 }
                             }
-                            .setPositiveButton(if (journalUnreadable) "ठीक है" else if (machineVerified) "जारी करें" else "मैंने जाँच लिया; जारी करें") { _, _ ->
+                            .setPositiveButton(if (journalUnreadable) "ठीक है" else if (machineVerified) "जारी करें" else if (windowsAction) "PC action पूरा हुआ; आगे बढ़ें" else "मैंने जाँच लिया; जारी करें") { _, _ ->
                                 if (journalUnreadable) {
                                     clearActiveEngine(engine)
                                     log.text = "Secure journal unreadable है। कोई action execute या resume नहीं किया गया।\n" + log.text.take(4500)
@@ -889,17 +998,18 @@ class OperatorActivity : Activity() {
                         .put("scrollable", element.scrollable))
                 }
         }
-        val system = """You are Shraddha AI's Universal Command Planner. Convert one new Hindi/English/Hinglish user command into a short, ordered plan for the CURRENT visible Android UI.
-Return JSON only: {"steps":[{"action":"OPEN_APP|CLICK_TEXT|TYPE_TEXT|SELECT_FILE|BACK|HOME|SCROLL_FORWARD|SCROLL_BACKWARD","target":"exact visible label, app name, or editable field label","value":"literal user-provided text only","expectedVisibleText":"observable postcondition text"}]}.
+        val system = """You are Shraddha AI's Universal Command Planner. Convert one new Hindi/English/Hinglish user command into a short, ordered plan for the CURRENT target UI. Android commands use the observed Android screen; explicitly named Windows commands may use only the PC companion's independently verified app launch, exact UIA text click, exact focused-field text entry, and bounded scroll with fresh UIA postcondition.
+Return JSON only: {"steps":[{"action":"OPEN_APP|CLICK_TEXT|LONG_CLICK|TYPE_TEXT|SELECT_FILE|BACK|HOME|SCROLL_FORWARD|SCROLL_BACKWARD|SWIPE_UP|SWIPE_DOWN|SWIPE_LEFT|SWIPE_RIGHT","target":"exact visible label, app name, or editable field label","value":"literal user-provided text only","expectedVisibleText":"observable postcondition text"}]}.
 Rules:
-- Use only the eight listed actions. Never invent an API, hidden endpoint, coordinate, shell command, password, OTP, PIN, or field value.
+- Use only the listed actions. Never invent an API, hidden endpoint, coordinate, shell command, password, OTP, PIN, or field value.
+- For an explicitly named Windows PC/Desktop target, use only OPEN_APP, CLICK_TEXT, TYPE_TEXT, SCROLL_FORWARD, and SCROLL_BACKWARD. Windows CLICK_TEXT must target one exact visible UI Automation control and include a postcondition that is absent before the click and appears in a fresh same-window accessibility snapshot. Windows TYPE_TEXT must target the exact focused, non-sensitive editable control and use only literal text from the user's command; the companion must read back the exact value from that same control. Windows scroll must be bounded and include exact text absent before and visible after in a fresh same-window UIA snapshot. The Windows companion resolves the live scrollable target; do not use the phone's accessibility tree. Never plan BACK/HOME/swipe/file selection or Android Accessibility actions for a PC target.
 - OPEN_APP target must be the app explicitly named by the user.
 - CLICK_TEXT targets must be exact visible labels now, or a label that will be re-observed after a prior app/navigation transition. Never use coordinates.
 - TYPE_TEXT target must be a visible editable field now, or one expected after a prior transition. Its value must be copied exactly from the user's command; do not infer personal data.
 - SELECT_FILE target must be the exact file name explicitly mentioned by the user; the file picker adapter re-observes the live picker and never guesses another file.
-- SCROLL_BACKWARD may be used only when the visible page is scrollable; it is re-observed after dispatch.
+- SCROLL_BACKWARD may be used for Android or Windows only when the visible page has exactly one verifiable scrollable area; it is re-observed after dispatch.
 - Prefer a short sequence (maximum 16 steps). The executor re-observes the screen and re-resolves each target before dispatch.
-- Every CLICK_TEXT, BACK, HOME, SCROLL_FORWARD and SCROLL_BACKWARD step must include exact expectedVisibleText that is absent before the step and visible after it. OPEN_APP is verified by the requested app's foreground package identity; TYPE_TEXT by the same field's exact read-back; SELECT_FILE by the exact attachment after returning to the caller app.
+- Every Android CLICK_TEXT, LONG_CLICK, BACK, HOME, SCROLL_FORWARD, SCROLL_BACKWARD and SWIPE_* step must include exact expectedVisibleText that is absent before the step and visible after it. Windows CLICK_TEXT and SCROLL_* are verified by a fresh same-window UIA state change; Windows TYPE_TEXT by exact read-back from the same focused field. OPEN_APP is verified by the requested app's foreground identity; SELECT_FILE by the exact attachment after returning to the caller app.
 - For recipient selection use the newly shown composer/recipient context, not the recipient name already visible. For Like use the resulting Unlike/Liked state; follow use Following; comment use the exact comment; send use the exact message body.
 - Never send, share, comment, follow/unfollow, publish, delete, pay, purchase, or submit unless the user explicitly requested that exact side effect. Share/comment/follow, destructive, payment and publish/submit actions must pass the runtime step-specific confirmation gate; a clear single-recipient Send may execute without a second confirmation only after exact recipient + exact message verification.
 - A Send step is allowed only when the command explicitly says send, the exact recipient is explicitly named and selected in a prior CLICK_TEXT step, the exact message is typed in a prior TYPE_TEXT step, and the final target is the exact visible Send button. Set expectedVisibleText to the exact message body. No mass messaging.
@@ -976,8 +1086,35 @@ Rules:
                     }
                 )
                 if (!registerActiveEngine(engine)) return@Thread
+                // Route each action through the exact foreground service adapter before
+                // reaching Accessibility. Unsupported or mismatched provider routes fail closed.
+                val serviceAdapters = UniversalServiceAdapterSet(
+                    foregroundPackage = {
+                        `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
+                            .captureVisibleScreen()?.packageName
+                    },
+                    executeVerified = engine::execute,
+                    executeGenericAndroid = engine::execute
+                )
+                val adapterRegistry = UniversalCommandAdapterRegistry().apply {
+                    register(AndroidAccessibilityCommandAdapter { step, confirmed ->
+                        serviceAdapters.execute(step, confirmed)
+                    })
+                    val windowsDelegate = WindowsCompanionCommandAdapter()
+                    register(object : UniversalCommandAdapter {
+                        override val id = windowsDelegate.id
+                        override val platform = windowsDelegate.platform
+                        override val supportedActions = windowsDelegate.supportedActions
+                        override fun execute(step: OperatorStep, confirmed: Boolean): Boolean {
+                            // Pause takes effect between actions; an in-flight PC action is
+                            // allowed to finish and must still return its own verification.
+                            if (!engine.awaitResumeOrCancel()) return false
+                            return windowsDelegate.execute(step, confirmed)
+                        }
+                    })
+                }
                 val brain = `in`.shraddha.ai.future.MainBrain(
-                    executeVerified = { step, confirmed -> engine.execute(step, confirmed) },
+                    executeVerified = { step, confirmed -> adapterRegistry.execute(step, confirmed) },
                     audit = { event, outcome, detail ->
                         LocalAuditTrail(this@OperatorActivity).append("universal_brain_$event", outcome, detail)
                     },
@@ -1140,6 +1277,24 @@ Rules:
             }
         }.start()
     }
+    private fun recordWellbeingActivity() {
+        runCatching {
+            val now = System.currentTimeMillis()
+            WellbeingCheckInStore(applicationContext).recordActivity(now)
+            DeviceLinkManager.broadcastPresenceActivity(now)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        recordWellbeingActivity()
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        recordWellbeingActivity()
+    }
+
     override fun onDestroy() {
         // Activity teardown must not leave an accessibility operator acting on
         // another app after its controlling screen has disappeared.

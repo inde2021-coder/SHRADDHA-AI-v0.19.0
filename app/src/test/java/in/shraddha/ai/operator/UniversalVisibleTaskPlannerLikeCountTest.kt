@@ -12,7 +12,9 @@ class UniversalVisibleTaskPlannerLikeCountTest {
         capturedAt = 1L,
         elements = listOf(
             ScreenElement("like", "Like", "", "Button", Rect(0, 100, 100, 140), true, false, false, false),
-            ScreenElement("feed", "Reels feed", "", "RecyclerView", Rect(0, 150, 300, 600), false, false, true, false)
+            ScreenElement("feed", "Reels feed", "", "RecyclerView", Rect(0, 150, 300, 600), false, false, true, false),
+            ScreenElement("reel_context", "Reel: Wedding reception", "", "TextView", Rect(0, 160, 300, 190), false, false, false, false),
+            ScreenElement("reel1", "Reel 1", "", "TextView", Rect(0, 160, 180, 190), false, false, false, false)
         )
     )
 
@@ -20,7 +22,7 @@ class UniversalVisibleTaskPlannerLikeCountTest {
         val steps = (1..count).flatMap { index ->
             buildList {
                 if (index > 1) add("""{"action":"SCROLL_FORWARD","expectedVisibleText":"Next reel"}""")
-                add("""{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}""")
+                add("""{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike","requiredContextText":"Reel $index"}""")
             }
         }.joinToString(",")
         return """{"steps":[$steps]}"""
@@ -33,6 +35,15 @@ class UniversalVisibleTaskPlannerLikeCountTest {
             instagramFeed
         )
         assertNull(result.error)
+    }
+
+    @Test fun rejectsLikeWithoutExactVisibleContext() {
+        val noContext = """{"steps":[{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(
+                noContext, "Instagram पर इस Reel को Like करो", instagramFeed
+            ).error
+        )
     }
 
     @Test fun rejectsTooFewOrTooManyLikeActions() {

@@ -27,11 +27,17 @@ import pyperclip
 import websocket
 from PIL import Image, ImageTk
 
-from actions import execute_action
-from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_workflow_result_matches, remote_action_approval_summary, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
+from actions import execute_action, capture_active_window_state, capture_active_window_accessibility_state, windows_open_app_postcondition, focused_control_matches_target, focused_control_value_matches, focused_control_value_snapshot_matches, focused_control_value_transition_verified, windows_send_context_preflight
+from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_workflow_result_matches, remote_action_approval_summary, remote_action_requires_local_approval, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
 from reconnect import reconnect_delay_ms
+try:
+    from .universal_command_endpoint import UniversalCommandEndpoint, legacy_pc_action_to_request, parse_shared_pc_action, windows_accessibility_command_response
+    from .universal_command_protocol import CommandEvidence, CommandResponse
+except ImportError:  # Running agent.py directly from the companion folder.
+    from universal_command_endpoint import UniversalCommandEndpoint, legacy_pc_action_to_request, parse_shared_pc_action, windows_accessibility_command_response
+    from universal_command_protocol import CommandEvidence, CommandResponse
 try:
     from .control_session import control_grant_is_valid
 except ImportError:  # Running agent.py directly from the companion folder.
@@ -114,6 +120,10 @@ class PcCompanionApp:
         self.pending_remote_plans = {}
         self.active_remote_plan_peers = {}
         self.remote_workflow_journal = RemoteWorkflowJournal(CONFIG_PATH.parent / "remote-workflows.json")
+        # The same durable v1 endpoint is used by the live paired-PC action path.
+        self.universal_command_endpoint = UniversalCommandEndpoint(
+            CONFIG_PATH.parent / "universal-command-endpoint.sqlite3"
+        )
         self.recovered_remote_workflows = self.remote_workflow_journal.recover()
         self.seen_translation_requests = {}
         self.translation_runtime = None
@@ -975,9 +985,9 @@ class PcCompanionApp:
                 aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|remote_action|{action_id}".encode("utf-8")
                 plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
                 payload = json.loads(plain.decode("utf-8"))
-                action = validate_remote_action_envelope(payload, action_kind)
-                if not action or action.get("kind") != action_kind:
-                    raise ValueError("Action payload or action-kind binding is invalid.")
+                wire_request, action = parse_shared_pc_action(
+                    payload, action_id, action_kind
+                )
             except Exception as exc:
                 self.status_var.set(f"Encrypted action rejected: {str(exc)[:140]}")
                 return
@@ -1009,17 +1019,26 @@ class PcCompanionApp:
                     self._send_e2e_message(peer_id, "remote_action_result",
                                            {"ok": False, "result": message[:240]}, action_id, action_kind)
                 return
-            approved = messagebox.askyesno(
-                "Shraddha AI • Approve this exact PC action",
-                approval_summary + "\\n\\nApprove only this single action? A separate approval is required for every command."
+            local_approval_required = remote_action_requires_local_approval(
+                action, wire_request.requiresUserConfirmation
             )
+            approved = True
+            if local_approval_required:
+                approved = messagebox.askyesno(
+                    "Shraddha AI • Approve this exact PC action",
+                    approval_summary + "\\n\\nApprove only this single action?"
+                )
             if not approved:
                 self.status_var.set("Remote action rejected by the local Windows user.")
                 self._send_e2e_message(peer_id, "remote_action_result",
                                        {"ok": False, "result": "Rejected by local Windows user."},
                                        action_id, action_kind)
                 return
-            self._execute(action, peer_id, action_id)
+            self._execute(
+                action, peer_id, action_id,
+                requires_confirmation=local_approval_required,
+                user_confirmed=local_approval_required
+            )
         elif kind == "remote_action":
             self.status_var.set("Blocked plaintext remote action. E2E encryption is mandatory.")
         elif kind == "control_result":
@@ -1816,12 +1835,103 @@ class PcCompanionApp:
                                    {"ok": False, "result": "Rejected by local Windows user."},
                                    action_id, action_kind)
             return
-        self._execute(action, peer_id, action_id)
+        self._execute(action, peer_id, action_id, requires_confirmation=True, user_confirmed=True)
 
-    def _execute(self, action, peer_id=None, action_id=None):
+    def _execute(self, action, peer_id=None, action_id=None, requires_confirmation=True, user_confirmed=False):
+        # All authenticated remote actions pass through the shared v1 protocol,
+        # durable idempotency journal and evidence gate. Local-only calls retain
+        # the existing direct executor.
+        if not peer_id or not action_id:
+            return self._execute_core(action, peer_id, action_id)
+        try:
+            request = legacy_pc_action_to_request(
+                action_id, action, requires_user_confirmation=requires_confirmation
+            )
+            execution = {}
+
+            def dispatch(_request):
+                ok, message, evidence = self._execute_core(action, None, action_id)
+                execution.update(ok=ok, message=message, evidence=evidence)
+                return ok is True
+
+            def verify(_request):
+                candidate = execution.get("evidence")
+                if not isinstance(candidate, dict):
+                    return None
+                observed = candidate.get("observed_at_epoch_ms")
+                source = candidate.get("source")
+                origin = candidate.get("target_application") or candidate.get("target_window")
+                postcondition = candidate.get("kind")
+                if (not isinstance(observed, int) or isinstance(observed, bool) or observed <= 0 or
+                        not isinstance(source, str) or not source.strip() or
+                        not isinstance(origin, str) or not origin.strip() or
+                        not isinstance(postcondition, str) or not postcondition.strip()):
+                    return None
+                return CommandEvidence(
+                    source=source[:80],
+                    observedAtEpochMs=observed,
+                    packageOrOrigin=origin[:512],
+                    postcondition=postcondition[:256],
+                    matched=True,
+                )
+
+            wire_response = self.universal_command_endpoint.handle(
+                request, dispatch, verify, user_confirmed=user_confirmed
+            )
+            response = CommandResponse.from_wire(wire_response)
+            result_payload = response.to_wire()
+            result_payload.update({
+                "ok": response.may_report_success(),
+                "result": str(execution.get("message") or response.reason)[:12000],
+                "action_kind": str(action.get("kind", ""))[:32],
+            })
+            if (isinstance(execution.get("evidence"), dict) and
+                    execution["evidence"].get("contract_version") == 1):
+                # Keep the shared v1 evidence array intact; AKKPS-specific evidence
+                # has its own separately validated envelope.
+                result_payload["targetEvidence"] = execution["evidence"]
+            if action.get("kind") == "akkps_workflow":
+                result_payload["operation"] = str(action.get("operation", ""))[:64]
+            sent = self._send_e2e_message(
+                peer_id, "remote_action_result", result_payload,
+                action_id, str(action.get("kind", ""))[:32]
+            )
+            if response.outcome == "VERIFIED":
+                self.status_var.set(
+                    "Windows action verified by fresh target-state evidence." if sent else
+                    "Action verified, but the encrypted result could not be delivered."
+                )
+            elif response.outcome == "EXECUTED_UNVERIFIED":
+                self.status_var.set(
+                    "Windows action was dispatched but target-state verification is unavailable; result is not marked complete."
+                )
+            elif response.outcome == "UNKNOWN":
+                self.status_var.set(
+                    "Windows action outcome is uncertain. Inspect the target app; do not resend automatically."
+                )
+            else:
+                self.status_var.set("Windows action rejected by the shared command safety protocol.")
+            return response
+        except Exception as exc:
+            message = f"Shared command endpoint failed closed: {str(exc)[:160]}"
+            self.status_var.set(message)
+            self._send_e2e_message(
+                peer_id, "remote_action_result",
+                {
+                    "protocolVersion": 1, "commandId": action_id,
+                    "outcome": "REJECTED", "reason": "shared_endpoint_rejected",
+                    "evidence": [], "ok": False, "result": message[:240],
+                    "action_kind": str(action.get("kind", ""))[:32],
+                },
+                action_id, str(action.get("kind", ""))[:32]
+            )
+            return None
+
+    def _execute_core(self, action, peer_id=None, action_id=None):
         ok = False
         message = "Action failed."
         evidence = None
+        dispatched_at_ms = int(time.time() * 1000)
         try:
             if action.get("kind") in {"hardware_status", "set_volume", "set_brightness", "power"}:
                 ok, result = execute_hardware_action(
@@ -1902,10 +2012,120 @@ class PcCompanionApp:
                         evidence = candidate_evidence
                 message = json.dumps(result, ensure_ascii=False)[:12000]
             else:
-                ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds(), akkps_handler=self._run_akkps_action, browser_handler=self._handle_browser_action, workspace_handler=self._run_workspace_action)
+                action_kind = action.get("kind")
+                before_window = capture_active_window_state() if action_kind == "open_app" else None
+                before_ui = capture_active_window_accessibility_state() if action_kind in {"click_text", "scroll", "back", "swipe", "home"} and action.get("expectedVisibleText") else None
+                dispatched_at_ms = int(time.time() * 1000)
+                type_value_matched_before = (
+                    focused_control_value_snapshot_matches(action.get("target", ""), action.get("text", ""))
+                    if action_kind == "type" and focused_control_matches_target(action.get("target", ""))
+                    else None
+                )
+                if action_kind == "type" and not focused_control_matches_target(action.get("target", "")):
+                    ok, message = False, "Text entry blocked: the exact planned edit field is not focused."
+                elif action_kind == "scroll" and (
+                    before_ui is None or before_ui.get("scrollable_count") != 1
+                ):
+                    ok, message = False, "Scroll blocked: exactly one visible vertical UIA scroll area is required."
+                elif action_kind == "click_text" and str(action.get("text", "")).strip().casefold() in {
+                    "send", "send message", "send now", "भेजें", "भेजो", "सेंड", "सेंड मैसेज"
+                }:
+                    recipient = action.get("requiredContextText", "")
+                    expected_message = action.get("expectedMessageText", "")
+                    explicitly_authorized = action.get("explicitlyAuthorizedByUser") is True
+                    if (not explicitly_authorized or not recipient or not expected_message or
+                            expected_message != action.get("expectedVisibleText", "") or
+                            len(expected_message) > 120 or
+                            not windows_send_context_preflight(recipient, expected_message)):
+                        ok, message = False, "Send blocked: the exact one-to-one recipient and exact composed message were not uniquely verified in Windows UI Automation."
+                    else:
+                        ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds(), akkps_handler=self._run_akkps_action, browser_handler=self._handle_browser_action, workspace_handler=self._run_workspace_action)
+                else:
+                    ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds(), akkps_handler=self._run_akkps_action, browser_handler=self._handle_browser_action, workspace_handler=self._run_workspace_action)
+                if ok and action_kind in {"click_text", "scroll", "back", "swipe", "home"} and before_ui is not None:
+                    expected = " ".join(str(action.get("expectedVisibleText", "")).casefold().split())
+                    before_labels = " ".join(before_ui.get("labels", ())).casefold()
+                    if expected and expected not in before_labels:
+                        deadline = time.monotonic() + 4.0
+                        while time.monotonic() < deadline:
+                            after_ui = capture_active_window_accessibility_state()
+                            after_labels = " ".join(after_ui.get("labels", ())).casefold() if after_ui else ""
+                            after_title = str(after_ui.get("title", "")).strip().casefold() if after_ui else ""
+                            same_window = bool(after_ui and (
+                                after_title in {"program manager", "desktop"}
+                                if action_kind == "home"
+                                else after_ui.get("title") == before_ui.get("title")
+                            ))
+                            if (after_ui and same_window and
+                                    (action_kind != "scroll" or after_ui.get("scrollable_count") == 1) and
+                                    expected in after_labels):
+                                evidence = {
+                                    "source": "windows_accessibility",
+                            "action_id": action_id,
+                            "action_kind": action_kind,
+                                    "observed_at_epoch_ms": after_ui["observed_at_epoch_ms"],
+                                    "target_application": "windows.desktop",
+                                    "target_window": after_ui["title"],
+                                    "kind": (
+                                        "WINDOWS_DESKTOP_SHOWN_WITH_EXPECTED_TEXT"
+                                        if action_kind == "home"
+                                        else "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_" + action_kind.upper()
+                                    ),
+                                }
+                                break
+                            time.sleep(0.15)
+                if ok and action_kind == "type" and focused_control_value_transition_verified(
+                    action.get("target", ""), action.get("text", ""), type_value_matched_before
+                ):
+                    evidence = {
+                        "source": "windows_accessibility",
+                            "action_id": action_id,
+                            "action_kind": action_kind,
+                        "observed_at_epoch_ms": int(time.time() * 1000),
+                        "target_application": "windows.desktop",
+                        "target_window": (capture_active_window_state() or {}).get("title", "Windows desktop"),
+                        "kind": "EXACT_TEXT_PRESENT_IN_PLANNED_EDIT_FIELD",
+                    }
+                if ok and action_kind == "open_app" and before_window is not None:
+                    import time
+                    deadline = time.monotonic() + 5.0
+                    after_window = None
+                    while time.monotonic() < deadline:
+                        candidate = capture_active_window_state()
+                        if windows_open_app_postcondition(action.get("appName", ""), before_window, candidate):
+                            after_window = candidate
+                            break
+                        time.sleep(0.15)
+                    if after_window is not None:
+                        evidence = {
+                            "source": "windows_accessibility",
+                            "action_id": action_id,
+                            "action_kind": action_kind,
+                            "observed_at_epoch_ms": after_window["observed_at_epoch_ms"],
+                            "target_application": "windows.desktop",
+                            "target_window": after_window["title"],
+                            "kind": "APP_LAUNCH_CONFIRMED",
+                        }
             self.status_var.set(message)
             if peer_id and action_id:
                 result_payload = {"ok": bool(ok), "result": str(message)[:12000]}
+                if not str(action.get("kind", "")).startswith("akkps_"):
+                    if isinstance(evidence, dict):
+                        # Bind the fresh UIA observation to this exact authenticated command.
+                        # The verifier rejects missing or mismatched correlation metadata.
+                        evidence = {
+                            **evidence,
+                            "action_id": action_id,
+                            "action_kind": str(action.get("kind", "")),
+                        }
+                    strict_response = windows_accessibility_command_response(
+                        action_id, bool(ok), evidence, dispatched_at_ms,
+                        action_kind=action.get("kind")
+                    )
+                    result_payload.update(strict_response)
+                    # The shared protocol response is authoritative. A transport/local
+                    # dispatch acknowledgement cannot override an unverified outcome.
+                    result_payload["ok"] = strict_response.get("outcome") == "VERIFIED"
                 if action.get("kind") == "akkps_workflow":
                     result_payload["operation"] = str(action.get("operation", ""))[:64]
                     if isinstance(result, dict):
@@ -1923,6 +2143,7 @@ class PcCompanionApp:
                     self.status_var.set("Action finished, but encrypted result could not be delivered.")
             if not ok and "fail-safe" in message.lower():
                 self.disconnect(emergency=True)
+            return bool(ok), str(message), evidence
         except Exception as exc:
             message = f"Action failed: {str(exc)[:160]}"
             self.status_var.set(message)
@@ -1947,6 +2168,7 @@ class PcCompanionApp:
                     result_payload["operation"] = str(action.get("operation", ""))[:64]
                 self._send_e2e_message(peer_id, "remote_action_result",
                                        result_payload, action_id, action.get("kind", ""))
+            return False, message, None
 
     def _run_akkps_workflow(self, action):
         """Run one allow-listed AKKPS page workflow after per-action Windows approval."""

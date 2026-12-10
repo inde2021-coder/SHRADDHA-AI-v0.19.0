@@ -15,6 +15,7 @@ on:
       - feat/interactive-kids-learning-tools
       - feat/natural-language-windows-workflows
       - feature/universal-command-journal-v1
+      - sandbox/qa-2026-12-10-integration
     paths:
       - "app/**"
       - "pc_companion/**"
@@ -96,6 +97,12 @@ jobs:
             voice:
               - 'voice-engine/**'
             validation:
+              - 'app/**'
+              - 'gradle/**'
+              - 'gradlew'
+              - 'build.gradle*'
+              - 'settings.gradle*'
+              - 'gradle.properties'
               - '.github/workflows/android-ci.yml'
 
   android:
@@ -143,7 +150,7 @@ jobs:
 
   android-emulator:
     name: Android emulator instrumentation and launch validation
-    if: needs.changes.outputs.validation == 'true'
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.validation == 'true'
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -266,7 +273,7 @@ jobs:
         working-directory: desktop-companion/shraddha-pc-companion
         run: python -m py_compile shraddha_pc_companion.py
       - name: Build Windows PC companion EXE
-        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name ShraddhaAI-Desktop-Companion --collect-all keyring --collect-all cryptography --hidden-import pyautogui --hidden-import pygetwindow --hidden-import pywinauto --hidden-import mss --hidden-import PIL --hidden-import pytesseract --hidden-import pyperclip --hidden-import sounddevice --hidden-import vosk --hidden-import cv2 --hidden-import numpy --hidden-import screen_brightness_control desktop-companion/shraddha-pc-companion/shraddha_pc_companion.py
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name ShraddhaAI-Desktop-Companion --collect-all keyring --collect-all cryptography --collect-all winotify --hidden-import pyautogui --hidden-import pygetwindow --hidden-import pywinauto --hidden-import mss --hidden-import PIL --hidden-import pytesseract --hidden-import pyperclip --hidden-import sounddevice --hidden-import vosk --hidden-import cv2 --hidden-import numpy --hidden-import screen_brightness_control desktop-companion/shraddha-pc-companion/shraddha_pc_companion.py
       - name: Upload Windows PC companion EXE
         uses: actions/upload-artifact@v6
         with:

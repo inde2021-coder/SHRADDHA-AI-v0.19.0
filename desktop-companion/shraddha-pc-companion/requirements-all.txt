@@ -5,3 +5,4 @@
 -r requirements-voice.txt
 -r requirements-qr.txt
 -r requirements-browser.txt
+-r requirements-presence.txt

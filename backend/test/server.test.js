@@ -73,7 +73,7 @@ before(async () => {
   baseUrl = `http://127.0.0.1:${port}`;
   child = spawn(process.execPath, ['server.js'], {
     cwd: new URL('..', import.meta.url),
-    env: { ...process.env, TRUST_PROXY: 'true', PORT: String(port), GATEWAY_TOKEN: TOKEN, EDESY_STREAM_TOKEN: 'e'.repeat(40), OPENAI_API_KEY: 'sk-test-openai-key-1234567890', EDESY_API_KEY: '', EDESY_STREAM_URL: '', PUBLIC_ORIGIN: '', CALL_TRANSCRIPTS_ENABLED: 'false', SHRADDHA_CALL_AGENT_NAME: '', FIREBASE_SERVICE_ACCOUNT_JSON: '', FIREBASE_SERVICE_ACCOUNT_BASE64: '', CALL_HISTORY_ENCRYPTION_KEY: '', TWILIO_ACCOUNT_SID: '', TWILIO_AUTH_TOKEN: '', TWILIO_SMS_FROM: '', TWILIO_WHATSAPP_FROM: '' },
+    env: { ...process.env, TRUST_PROXY: 'true', PORT: String(port), GATEWAY_TOKEN: TOKEN, EDESY_STREAM_TOKEN: 'e'.repeat(40), OPENAI_API_KEY: 'sk-test-openai-key-1234567890', EDESY_API_KEY: '', EDESY_STREAM_URL: '', PUBLIC_ORIGIN: '', CALL_TRANSCRIPTS_ENABLED: 'false', SHRADDHA_CALL_AGENT_NAME: '', FIREBASE_SERVICE_ACCOUNT_JSON: '', FIREBASE_SERVICE_ACCOUNT_BASE64: '', CALL_HISTORY_ENCRYPTION_KEY: '', TWILIO_ACCOUNT_SID: '', TWILIO_AUTH_TOKEN: '', TWILIO_SMS_FROM: '', TWILIO_WHATSAPP_FROM: '', TURN_SHARED_SECRET: 't'.repeat(40), TURN_URLS: 'turn:turn.example.com:3478?transport=udp', TURN_CREDENTIAL_TTL_SECONDS: '600' },
     stdio: 'ignore'
   });
   const deadline = Date.now() + 10_000;
@@ -262,6 +262,38 @@ test('device session creates scoped random credentials and a six-digit pairing c
   assert.match(body.deviceToken, /^[A-Za-z0-9_-]{40,}$/);
   assert.match(body.pairingCode, /^\d{6}$/);
   assert.equal(body.expiresInSeconds, 300);
+});
+
+test('paired device ICE endpoint authenticates devices and returns short-lived TURN credentials', async () => {
+  const created = await fetch(`${baseUrl}/api/device/session`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.250' },
+    body: JSON.stringify({ deviceName: 'ICE Owner' })
+  });
+  const device = await created.json();
+  assert.equal(created.status, 201);
+
+  const endpoint = `${baseUrl}/api/device/ice-servers?sessionId=${encodeURIComponent(device.sessionId)}&deviceId=${encodeURIComponent(device.deviceId)}`;
+  const denied = await fetch(endpoint);
+  assert.equal(denied.status, 401);
+  const wrongToken = await fetch(endpoint, { headers: { authorization: 'Bearer incorrect-token' } });
+  assert.equal(wrongToken.status, 401);
+
+  const response = await fetch(endpoint, { headers: { authorization: `Bearer ${device.deviceToken}` } });
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.relayAvailable, true);
+  assert.equal(body.iceServers.length, 2);
+  assert.deepEqual(body.iceServers[0].urls, ['stun:stun.l.google.com:19302']);
+  assert.deepEqual(body.iceServers[1].urls, ['turn:turn.example.com:3478?transport=udp']);
+  assert.match(body.iceServers[1].username, /^\d{10}:[a-f0-9]{24}$/);
+  assert.ok(body.expiresAt > Math.floor(Date.now() / 1000));
+  assert.equal(JSON.stringify(body).includes('t'.repeat(40)), false);
+
+  const invalidId = await fetch(`${baseUrl}/api/device/ice-servers?sessionId=invalid&deviceId=${device.deviceId}`, {
+    headers: { authorization: `Bearer ${device.deviceToken}` }
+  });
+  assert.equal(invalidId.status, 400);
 });
 
 test('end-to-end key offers and fingerprint confirmations are forwarded only to the addressed peer', async () => {
@@ -906,6 +938,132 @@ test('paired-PC translation requests and replies require a matching pending requ
     assert.equal(unsolicitedForwarded, false, 'unsolicited translation replies must be blocked');
   } finally {
     const closes = [phoneSocket, pcSocket].map(socket => {
+      if (socket.readyState === WebSocket.CLOSED) return Promise.resolve();
+      if (socket.readyState === WebSocket.CONNECTING) { socket.terminate(); return Promise.resolve(); }
+      return new Promise(resolve => { socket.once('close', resolve); socket.close(); });
+    });
+    await Promise.all(closes);
+  }
+});
+
+test('paired-device presence heartbeats are encrypted and rate limited', async () => {
+  const ownerResponse = await fetch(`${baseUrl}/api/device/session`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.231' },
+    body: JSON.stringify({ deviceName: 'Presence Phone' })
+  });
+  const owner = await ownerResponse.json();
+  const memberResponse = await fetch(`${baseUrl}/api/device/join`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.232' },
+    body: JSON.stringify({ deviceName: 'Presence PC', pairingCode: owner.pairingCode })
+  });
+  const member = await memberResponse.json();
+  const wsBase = baseUrl.replace(/^http/, 'ws');
+  const connect = pair => new WebSocket(`${wsBase}/ws?sessionId=${encodeURIComponent(pair.sessionId)}&deviceId=${encodeURIComponent(pair.deviceId)}`, {
+    headers: { authorization: `Bearer ${pair.deviceToken}` }
+  });
+  const phoneSocket = connect(owner), pcSocket = connect(member);
+  try {
+    await Promise.all([once(phoneSocket, 'open'), once(pcSocket, 'open')]);
+    const ciphertext = Buffer.alloc(32, 21).toString('base64').replace(/=+$/, '');
+    const nonce = Buffer.alloc(12, 21).toString('base64').replace(/=+$/, '');
+    const heartbeatPromise = nextWsMessage(pcSocket, data => {
+      try { const msg = JSON.parse(data.toString()); return msg.type === 'e2e_message' && msg.messageKind === 'presence_activity'; }
+      catch { return false; }
+    });
+    phoneSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: member.deviceId, messageKind: 'presence_activity',
+      nonce, ciphertext
+    }));
+    const [heartbeat] = await heartbeatPromise;
+    const forwarded = JSON.parse(heartbeat.toString());
+    assert.equal(forwarded.fromDeviceId, owner.deviceId);
+    assert.equal(forwarded.ciphertext, ciphertext);
+    assert.equal(forwarded.messageKind, 'presence_activity');
+
+    let duplicateForwarded = false;
+    const onDuplicate = data => {
+      try { if (JSON.parse(data.toString()).messageKind === 'presence_activity') duplicateForwarded = true; } catch {}
+    };
+    pcSocket.on('message', onDuplicate);
+    phoneSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: member.deviceId, messageKind: 'presence_activity',
+      nonce, ciphertext
+    }));
+    await new Promise(resolve => setTimeout(resolve, 150));
+    pcSocket.off('message', onDuplicate);
+    assert.equal(duplicateForwarded, false, 'presence heartbeats must be rate limited');
+  } finally {
+    const closes = [phoneSocket, pcSocket].map(socket => {
+      if (socket.readyState === WebSocket.CLOSED) return Promise.resolve();
+      if (socket.readyState === WebSocket.CONNECTING) { socket.terminate(); return Promise.resolve(); }
+      return new Promise(resolve => { socket.once('close', resolve); socket.close(); });
+    });
+    await Promise.all(closes);
+  }
+});
+
+test('wellbeing settings proposals are E2E relayed with request validation and per-peer rate limiting', async () => {
+  const ownerResponse = await fetch(`${baseUrl}/api/device/session`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.241' },
+    body: JSON.stringify({ deviceName: 'Wellbeing Settings Sender' })
+  });
+  const owner = await ownerResponse.json();
+  const memberResponse = await fetch(`${baseUrl}/api/device/join`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.242' },
+    body: JSON.stringify({ deviceName: 'Wellbeing Settings Receiver', pairingCode: owner.pairingCode })
+  });
+  const member = await memberResponse.json();
+  const wsBase = baseUrl.replace(/^http/, 'ws');
+  const connect = pair => new WebSocket(`${wsBase}/ws?sessionId=${encodeURIComponent(pair.sessionId)}&deviceId=${encodeURIComponent(pair.deviceId)}`, {
+    headers: { authorization: `Bearer ${pair.deviceToken}` }
+  });
+  const senderSocket = connect(owner), receiverSocket = connect(member);
+  try {
+    await Promise.all([once(senderSocket, 'open'), once(receiverSocket, 'open')]);
+    const ciphertext = Buffer.alloc(32, 31).toString('base64').replace(/=+$/, '');
+    const nonce = Buffer.alloc(12, 31).toString('base64').replace(/=+$/, '');
+    let invalidForwarded = false;
+    const onInvalid = data => {
+      try { if (JSON.parse(data.toString()).messageKind === 'wellbeing_settings_proposal') invalidForwarded = true; } catch {}
+    };
+    receiverSocket.on('message', onInvalid);
+    senderSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: member.deviceId, messageKind: 'wellbeing_settings_proposal',
+      requestId: 'bad', nonce, ciphertext
+    }));
+    await new Promise(resolve => setTimeout(resolve, 100));
+    receiverSocket.off('message', onInvalid);
+    assert.equal(invalidForwarded, false, 'malformed proposal IDs must be rejected');
+
+    const requestId = 'wellbeingproposal_123456';
+    const proposalPromise = nextWsMessage(receiverSocket, data => {
+      try {
+        const msg = JSON.parse(data.toString());
+        return msg.type === 'e2e_message' && msg.messageKind === 'wellbeing_settings_proposal';
+      } catch { return false; }
+    });
+    const envelope = {
+      type: 'e2e_message', targetDeviceId: member.deviceId, messageKind: 'wellbeing_settings_proposal',
+      requestId, nonce, ciphertext
+    };
+    senderSocket.send(JSON.stringify(envelope));
+    const [proposal] = await proposalPromise;
+    const forwarded = JSON.parse(proposal.toString());
+    assert.equal(forwarded.fromDeviceId, owner.deviceId);
+    assert.equal(forwarded.requestId, requestId);
+    assert.equal(forwarded.ciphertext, ciphertext);
+
+    let duplicateForwarded = false;
+    const onDuplicate = data => {
+      try { if (JSON.parse(data.toString()).messageKind === 'wellbeing_settings_proposal') duplicateForwarded = true; } catch {}
+    };
+    receiverSocket.on('message', onDuplicate);
+    senderSocket.send(JSON.stringify(envelope));
+    await new Promise(resolve => setTimeout(resolve, 150));
+    receiverSocket.off('message', onDuplicate);
+    assert.equal(duplicateForwarded, false, 'settings proposals must be rate limited per peer');
+  } finally {
+    const closes = [senderSocket, receiverSocket].map(socket => {
       if (socket.readyState === WebSocket.CLOSED) return Promise.resolve();
       if (socket.readyState === WebSocket.CONNECTING) { socket.terminate(); return Promise.resolve(); }
       return new Promise(resolve => { socket.once('close', resolve); socket.close(); });

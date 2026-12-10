@@ -473,12 +473,33 @@ class MainBrain(
         if (userCommand.isBlank() || userCommand.length > 3000) {
             return MainBrainExecutionResult.Failed(workflowId, "Natural command is empty or too long.", scheduler.snapshot())
         }
-        val snapshot = `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.captureVisibleScreen()
-            ?: return MainBrainExecutionResult.Failed(
-                workflowId, "Live Accessibility screen is unavailable; no action was planned.", scheduler.snapshot()
+        val requestedPlatform = `in`.shraddha.ai.operator.UniversalVisibleTaskPlanner
+            .preferredPlatformForCommand(userCommand)
+        val snapshot = if (requestedPlatform == `in`.shraddha.ai.operator.UniversalCommandPlatform.WINDOWS_COMPANION) {
+            // A Windows-only plan is validated against its explicit command, not the unrelated
+            // phone screen. The paired-PC adapter independently verifies the app launch.
+            `in`.shraddha.ai.operator.ScreenSnapshot(
+                packageName = "windows.desktop",
+                activityName = "WindowsCompanion",
+                capturedAt = System.currentTimeMillis(),
+                elements = emptyList()
             )
+        } else {
+            `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.captureVisibleScreen()
+                ?: return MainBrainExecutionResult.Failed(
+                    workflowId, "Live Accessibility screen is unavailable; no action was planned.", scheduler.snapshot()
+                )
+        }
+        val boundFollowUp = `in`.shraddha.ai.operator.CommandFollowUpPlanBinder.bind(
+            userCommand, plannerJson
+        )
+        if (boundFollowUp.error != null) {
+            return MainBrainExecutionResult.Failed(
+                workflowId, boundFollowUp.error, scheduler.snapshot()
+            )
+        }
         val parsed = `in`.shraddha.ai.operator.UniversalVisibleTaskPlanner.parseAndValidate(
-            plannerJson, userCommand, snapshot
+            boundFollowUp.plannerJson, boundFollowUp.validationCommand, snapshot
         )
         if (parsed.error != null || parsed.steps.isEmpty()) {
             audit("universal_command", "plan_rejected",
@@ -494,6 +515,7 @@ class MainBrain(
                 value = visibleStep.value,
                 expectedVisibleText = visibleStep.expectedVisibleText,
                 explicitlyAuthorizedByUser = visibleStep.explicitlyAuthorizedByUser,
+                preferredPlatform = visibleStep.preferredPlatform,
                 requiredContextText = visibleStep.requiredContextText,
                 expectedMessageText = if (visibleStep.action == OperatorActionType.CLICK_TEXT &&
                     visibleStep.target.trim().lowercase(java.util.Locale.ROOT).let { it in setOf("send", "send message", "भेजें", "भेजो", "सेंड") || it.contains("send") || it.contains("भेज") || it.contains("सेंड") }) {
@@ -637,7 +659,12 @@ class MainBrain(
                 // Both journals are committed before a side effect: the action journal
                 // captures live-screen evidence; the command journal claims this exact
                 // step so a repeated natural-language request cannot dispatch it twice.
-                val actionReady = actionJournal?.begin(workflowId, action) ?: (appContext == null)
+                val isWindowsAction = action.step.preferredPlatform ==
+                    `in`.shraddha.ai.operator.UniversalCommandPlatform.WINDOWS_COMPANION
+                // Windows postconditions are collected by the paired PC UIA verifier, not
+                // by the phone's unrelated Accessibility snapshot.
+                val actionReady = if (isWindowsAction) true
+                    else actionJournal?.begin(workflowId, action) ?: (appContext == null)
                 val commandRecord = universalCommandJournals[workflowId]
                 val commandReady = actionReady && (commandRecord?.let { (journal, planId) ->
                     journal.markRunning(planId, action.id) != null
@@ -645,19 +672,60 @@ class MainBrain(
                 actionReady && commandReady
             },
             afterExecute = { workflowId, action, verified ->
-                val actionSaved = actionJournal?.finish(workflowId, action, verified) ?: (appContext == null)
+                val isWindowsAction = action.step.preferredPlatform ==
+                    `in`.shraddha.ai.operator.UniversalCommandPlatform.WINDOWS_COMPANION
+                // A Windows step is considered journaled only when the PC adapter returned
+                // its independently VERIFIED result; the command journal persists that result.
+                val actionSaved = if (isWindowsAction) verified
+                    else actionJournal?.finish(workflowId, action, verified) ?: (appContext == null)
                 val commandRecord = universalCommandJournals[workflowId]
                 val commandSaved = commandRecord?.let { (journal, planId) ->
                     journal.finishAfterDispatch(planId, action.id, verified) != null
                 } ?: true
-                if (verified && actionSaved && commandSaved &&
-                    action.step.action == OperatorActionType.SELECT_FILE &&
-                    action.step.target.isNotBlank()) {
-                    `in`.shraddha.ai.operator.CommandFollowUpContextRuntime.remember(
-                        `in`.shraddha.ai.operator.CommandReferenceType.FILE,
-                        action.step.target,
-                        action.step.target
-                    )
+                if (verified && actionSaved && commandSaved) {
+                    when (action.step.action) {
+                        OperatorActionType.SELECT_FILE -> if (action.step.target.isNotBlank()) {
+                            `in`.shraddha.ai.operator.CommandFollowUpContextRuntime.remember(
+                                `in`.shraddha.ai.operator.CommandReferenceType.FILE,
+                                action.step.target,
+                                action.step.target
+                            )
+                        }
+                        OperatorActionType.OPEN_APP -> {
+                            // Remember an app only after the bridge has verified it became
+                            // foreground. A planner label alone is never a selected reference.
+                            if (action.step.preferredPlatform != `in`.shraddha.ai.operator.UniversalCommandPlatform.WINDOWS_COMPANION) {
+                                val foreground = `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
+                                    .captureVisibleScreen()?.packageName.orEmpty()
+                                if (foreground.isNotBlank()) {
+                                    `in`.shraddha.ai.operator.CommandFollowUpContextRuntime.remember(
+                                        `in`.shraddha.ai.operator.CommandReferenceType.APP,
+                                        foreground,
+                                        action.step.target
+                                    )
+                                }
+                            }
+                        }
+                        OperatorActionType.CLICK_TEXT -> {
+                            val target = action.step.target.lowercase(java.util.Locale.ROOT)
+                            val isSend = listOf("send", "send message", "भेजें", "भेजो", "सेंड").any {
+                                target == it || target.contains(it)
+                            }
+                            val recipient = action.step.requiredContextText.trim()
+                            if (isSend && recipient.isNotBlank()) {
+                                val packageName = `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
+                                    .captureVisibleScreen()?.packageName.orEmpty()
+                                if (packageName.isNotBlank()) {
+                                    `in`.shraddha.ai.operator.CommandFollowUpContextRuntime.remember(
+                                        `in`.shraddha.ai.operator.CommandReferenceType.CONTACT,
+                                        "$packageName:$recipient",
+                                        recipient
+                                    )
+                                }
+                            }
+                        }
+                        else -> Unit
+                    }
                 }
                 actionSaved && commandSaved
             },
@@ -730,22 +798,57 @@ class MainBrain(
         val recovery: OperatorActionJournal.Recovery
     )
 
-    /** Reconcile interrupted Operator actions after process restart; this method never replays. */
+    /** Reconcile interrupted Android and Windows actions after process restart; never replays. */
     @Synchronized
     fun reviewInterruptedWorkflows(): List<InterruptedWorkflowReview> {
-        val journal = actionJournal ?: return emptyList()
+        val commandJournal = appContext?.let { context ->
+            runCatching { `in`.shraddha.ai.operator.CommandExecutionJournal(context) }.getOrNull()
+        }
         return scheduler.snapshot()
             .filter { it.state == SharedTaskScheduler.State.FAILED }
             .mapNotNull { snapshot ->
+                val request = decodeRequest(snapshot.task.payload)
+                val capability = "u_" + snapshot.task.id
+                val commandPlanId = commandJournal?.findPlanIdByCapability(capability)
+                val commandPlan = commandPlanId?.let { commandJournal.get(it) }
+                val unresolvedCommandStep = commandPlan?.steps?.firstOrNull {
+                    it.state in setOf(
+                        `in`.shraddha.ai.operator.CommandStepState.RUNNING,
+                        `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN
+                    )
+                }
+                val windowsAction = unresolvedCommandStep?.let { unresolved ->
+                    request?.actions?.firstOrNull { it.id == unresolved.id }
+                }?.takeIf {
+                    it.step.preferredPlatform ==
+                        `in`.shraddha.ai.operator.UniversalCommandPlatform.WINDOWS_COMPANION
+                }
+                if (windowsAction != null && unresolvedCommandStep != null) {
+                    audit("operator_recovery", "windows_manual_review_required",
+                        "workflow=" + snapshot.task.id + "; step=" + unresolvedCommandStep.id)
+                    return@mapNotNull InterruptedWorkflowReview(
+                        snapshot.task.id, snapshot.task.title, unresolvedCommandStep.id,
+                        "WINDOWS_" + windowsAction.step.action.name, "windows.desktop",
+                        OperatorActionJournal.Recovery.REVIEW_REQUIRED
+                    )
+                }
+
+                val journal = actionJournal ?: return@mapNotNull null
                 val entry = journal.getResult(snapshot.task.id).getOrElse { error ->
                     audit("operator_recovery", "journal_unreadable",
-                        "workflow=" + snapshot.task.id + "; reason=" + (error.javaClass.simpleName))
+                        "workflow=" + snapshot.task.id + "; reason=" + error.javaClass.simpleName)
                     return@mapNotNull InterruptedWorkflowReview(
                         snapshot.task.id, snapshot.task.title, "unknown",
                         "journal_unreadable", "unknown (encrypted journal unavailable)",
                         OperatorActionJournal.Recovery.REVIEW_REQUIRED
                     )
                 } ?: return@mapNotNull null
+                if (entry.state == "MANUALLY_NOT_EXECUTED") {
+                    return@mapNotNull InterruptedWorkflowReview(
+                        snapshot.task.id, snapshot.task.title, entry.stepId,
+                        entry.action, entry.packageName, OperatorActionJournal.Recovery.REVIEW_REQUIRED
+                    )
+                }
                 if (entry.state !in setOf("EXECUTING", "FAILED")) return@mapNotNull null
                 val recovery = journal.reconcileInterrupted(snapshot.task.id)
                 audit("operator_recovery", recovery.name.lowercase(),
@@ -755,44 +858,79 @@ class MainBrain(
             }
     }
 
-    /** Enqueue only steps after a journal-verified or explicitly user-attested action; never replays it. */
+    /** Enqueue only steps after independently verified or explicitly user-attested completion; never replays. */
     @Synchronized
     fun resumeInterruptedWorkflow(workflowId: String, manuallyVerified: Boolean = false): SharedTaskScheduler.Snapshot? {
-        val journal = actionJournal ?: return null
         val original = scheduler.get(workflowId) ?: return null
         if (original.state != SharedTaskScheduler.State.FAILED) return null
-        if (manuallyVerified && !journal.markManuallyVerified(workflowId)) return null
-        val recovery = journal.reconcileInterrupted(workflowId)
-        if (recovery !in setOf(
-                OperatorActionJournal.Recovery.VERIFIED_COMPLETE,
-                OperatorActionJournal.Recovery.MANUALLY_VERIFIED
-            )) return null
-        val entry = journal.getResult(workflowId).getOrNull() ?: return null
         val request = decodeRequest(original.task.payload) ?: return null
-        // Universal commands also have a command-level journal. Reconcile its uncertain
-        // side effect only after the independent screen journal above has verified the
-        // interrupted step; then carry the same durable plan into the resumed workflow.
-        val commandJournal = appContext?.let { context -> `in`.shraddha.ai.operator.CommandExecutionJournal(context) }
+        val commandJournal = appContext?.let { context ->
+            runCatching { `in`.shraddha.ai.operator.CommandExecutionJournal(context) }.getOrNull()
+        }
         val commandCapability = "u_" + workflowId
         val commandPlanId = commandJournal?.findPlanIdByCapability(commandCapability)
-        if (commandPlanId != null) {
-            if (!`in`.shraddha.ai.operator.CommandExecutionJournalStartup.isReady()) return null
+        val commandPlan = commandPlanId?.let { commandJournal.get(it) }
+        val unresolvedCommandStep = commandPlan?.steps?.firstOrNull {
+            it.state in setOf(
+                `in`.shraddha.ai.operator.CommandStepState.RUNNING,
+                `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN
+            )
+        }
+        val windowsAction = unresolvedCommandStep?.let { unresolved ->
+            request.actions.firstOrNull { it.id == unresolved.id }
+        }?.takeIf {
+            it.step.preferredPlatform ==
+                `in`.shraddha.ai.operator.UniversalCommandPlatform.WINDOWS_COMPANION
+        }
+
+        val completedStepId: String
+        val recoveryEvidence: String
+        if (windowsAction != null && unresolvedCommandStep != null) {
+            // Android screen evidence cannot attest to a Windows desktop action.
+            // Require the user to inspect the PC and explicitly confirm before resuming.
+            if (!manuallyVerified || commandJournal == null ||
+                !`in`.shraddha.ai.operator.CommandExecutionJournalStartup.isReady()) return null
             val reconciled = commandJournal.reconcileForCapability(
                 commandCapability,
-                entry.stepId,
+                unresolvedCommandStep.id,
                 `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED,
-                "operator_screen_journal_verified"
+                "user_manually_verified_pc"
             ) ?: return null
             if (reconciled.state != `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED) return null
+            completedStepId = unresolvedCommandStep.id
+            recoveryEvidence = "user_manually_verified_pc"
+        } else {
+            val journal = actionJournal ?: return null
+            if (manuallyVerified && !journal.markManuallyVerified(workflowId)) return null
+            val recovery = journal.reconcileInterrupted(workflowId)
+            if (recovery !in setOf(
+                    OperatorActionJournal.Recovery.VERIFIED_COMPLETE,
+                    OperatorActionJournal.Recovery.MANUALLY_VERIFIED
+                )) return null
+            val entry = journal.getResult(workflowId).getOrNull() ?: return null
+            if (commandPlanId != null && commandJournal != null) {
+                if (!`in`.shraddha.ai.operator.CommandExecutionJournalStartup.isReady()) return null
+                val reconciled = commandJournal.reconcileForCapability(
+                    commandCapability,
+                    entry.stepId,
+                    `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED,
+                    "operator_screen_journal_verified"
+                ) ?: return null
+                if (reconciled.state != `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED) return null
+            }
+            completedStepId = entry.stepId
+            recoveryEvidence = "operator_screen_journal_verified"
         }
-        val completedIndex = request.actions.indexOfFirst { it.id == entry.stepId }
+
+        val completedIndex = request.actions.indexOfFirst { it.id == completedStepId }
         if (completedIndex < 0) return null
         val remaining = request.actions.drop(completedIndex + 1)
         if (remaining.isEmpty()) {
             val completed = scheduler.completeInterrupted(workflowId, verified = true)
-            journal.clear(workflowId)
+            actionJournal?.clear(workflowId)
             audit("operator_recovery", "workflow_completed_from_journal",
-                "workflow=" + workflowId + "; last_step=" + entry.stepId)
+                "workflow=" + workflowId + "; last_step=" + completedStepId +
+                    "; evidence=" + recoveryEvidence)
             return completed
         }
         val remainingIds = remaining.map { it.id }.toSet()
@@ -809,8 +947,120 @@ class MainBrain(
             universalCommandJournals[resumed.id] = commandJournal to commandPlanId
         }
         audit("operator_recovery", "resume_enqueued",
-            "original=" + workflowId + "; verified_step=" + entry.stepId + "; remaining=" + safeRemaining.size)
+            "original=" + workflowId + "; verified_step=" + completedStepId +
+                "; remaining=" + safeRemaining.size + "; evidence=" + recoveryEvidence)
         return enqueueOperatorWorkflow(resumed)
+    }
+
+    /**
+     * Retry an interrupted Android or Windows step only after the user inspected
+     * the target and explicitly attested that the previous attempt did not take effect.
+     */
+    @Synchronized
+    fun retryInterruptedWorkflow(
+        workflowId: String,
+        manuallyConfirmedNotExecuted: Boolean = false
+    ): SharedTaskScheduler.Snapshot? {
+        if (!manuallyConfirmedNotExecuted ||
+            !`in`.shraddha.ai.operator.CommandExecutionJournalStartup.isReady()) return null
+        val original = scheduler.get(workflowId) ?: return null
+        if (original.state != SharedTaskScheduler.State.FAILED) return null
+        val request = decodeRequest(original.task.payload) ?: return null
+        val commandJournal = appContext?.let { context ->
+            runCatching { `in`.shraddha.ai.operator.CommandExecutionJournal(context) }.getOrNull()
+        }
+        if (appContext != null && commandJournal == null) return null
+        val capability = "u_" + workflowId
+        val planIdResult = commandJournal?.let {
+            runCatching { it.findPlanIdByCapability(capability) }
+        }
+        if (planIdResult?.isFailure == true) return null
+        val commandPlanId = planIdResult?.getOrNull()
+        val commandPlanResult = if (commandPlanId != null && commandJournal != null) {
+            runCatching { commandJournal.get(commandPlanId) }
+        } else null
+        if (commandPlanResult?.isFailure == true) return null
+        val commandPlan = commandPlanResult?.getOrNull()
+        val unresolved = commandPlan?.steps?.firstOrNull {
+            it.state in setOf(
+                `in`.shraddha.ai.operator.CommandStepState.RUNNING,
+                `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN
+            )
+        }
+        val windowsAction = unresolved?.let { pending ->
+            request.actions.firstOrNull { it.id == pending.id }
+        }?.takeIf {
+            it.step.preferredPlatform ==
+                `in`.shraddha.ai.operator.UniversalCommandPlatform.WINDOWS_COMPANION
+        }
+
+        val retryStepId: String
+        if (windowsAction != null && unresolved != null) {
+            if (commandJournal == null || commandPlanId == null) return null
+            val reconciled = commandJournal.reconcileForCapability(
+                capability,
+                unresolved.id,
+                `in`.shraddha.ai.operator.CommandStepState.FAILED,
+                "user_verified_not_executed_on_pc"
+            ) ?: return null
+            if (reconciled.state != `in`.shraddha.ai.operator.CommandStepState.FAILED) return null
+            retryStepId = unresolved.id
+        } else {
+            val journal = actionJournal ?: return null
+            val entry = journal.getResult(workflowId).getOrNull() ?: return null
+            if (entry.state !in setOf("EXECUTING", "FAILED", "MANUALLY_NOT_EXECUTED")) return null
+            val action = request.actions.firstOrNull { it.id == entry.stepId } ?: return null
+            if (action.step.preferredPlatform ==
+                `in`.shraddha.ai.operator.UniversalCommandPlatform.WINDOWS_COMPANION) return null
+            if (commandPlanId != null && commandJournal != null) {
+                val commandStep = commandPlan?.steps?.firstOrNull { it.id == entry.stepId } ?: return null
+                when (commandStep.state) {
+                    `in`.shraddha.ai.operator.CommandStepState.RUNNING,
+                    `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN -> {
+                        val reconciled = commandJournal.reconcileForCapability(
+                            capability,
+                            entry.stepId,
+                            `in`.shraddha.ai.operator.CommandStepState.FAILED,
+                            "user_verified_not_executed_on_android"
+                        ) ?: return null
+                        if (reconciled.state != `in`.shraddha.ai.operator.CommandStepState.FAILED) return null
+                    }
+                    `in`.shraddha.ai.operator.CommandStepState.FAILED,
+                    `in`.shraddha.ai.operator.CommandStepState.PENDING -> Unit
+                    else -> return null
+                }
+            }
+            if (!journal.markManuallyNotExecuted(workflowId)) return null
+            retryStepId = entry.stepId
+        }
+
+        val retryIndex = request.actions.indexOfFirst { it.id == retryStepId }
+        if (retryIndex < 0) return null
+        val retrySteps = request.actions.drop(retryIndex)
+        val retryIds = retrySteps.map { it.id }.toSet()
+        val safeRetrySteps = retrySteps.map { step ->
+            step.copy(dependsOn = step.dependsOn.intersect(retryIds))
+        }
+        val resumed = WorkflowRequest(
+            id = "retry_" + UUID.randomUUID().toString().replace("-", ""),
+            title = request.title.take(110) + " (verified retry)",
+            actions = safeRetrySteps,
+            priority = request.priority
+        )
+        if (commandPlanId != null && commandJournal != null) {
+            universalCommandJournals[resumed.id] = commandJournal to commandPlanId
+        }
+        val queued = runCatching { enqueueOperatorWorkflow(resumed) }.getOrNull()
+        if (queued == null) {
+            universalCommandJournals.remove(resumed.id)
+            return null
+        }
+        if (windowsAction == null) actionJournal?.clear(workflowId)
+        audit("operator_recovery", "manual_retry_authorized",
+            "original=" + workflowId + "; step=" + retryStepId +
+                "; platform=" + (if (windowsAction != null) "windows" else "android") +
+                "; remaining=" + safeRetrySteps.size)
+        return queued
     }
 
     @Synchronized
@@ -834,7 +1084,17 @@ class MainBrain(
         val dependencies = JSONArray().apply { request.dependsOn.sorted().forEach { put(it) } }
         val actions = JSONArray().apply {
             request.actions.forEach { action ->
-                put(JSONObject()
+                val stepJson = JSONObject()
+                    .put("action", action.step.action.name)
+                    .put("target", action.step.target)
+                    .put("value", action.step.value)
+                    .put("expectedVisibleText", action.step.expectedVisibleText)
+                    .put("requiresConfirmation", action.step.requiresConfirmation)
+                    .put("explicitlyAuthorizedByUser", action.step.explicitlyAuthorizedByUser)
+                    .put("requiredContextText", action.step.requiredContextText.take(160))
+                    .put("expectedMessageText", action.step.expectedMessageText.take(2000))
+                    .put("preferredPlatform", action.step.preferredPlatform?.name.orEmpty())
+                val actionJson = JSONObject()
                     .put("id", action.id)
                     .put("title", action.title)
                     .put("priority", action.priority)
@@ -842,15 +1102,8 @@ class MainBrain(
                     .put("risk", action.risk.name)
                     .put("requiresApproval", action.requiresApproval)
                     .put("dependsOn", JSONArray().apply { action.dependsOn.sorted().forEach { put(it) } })
-                    .put("step", JSONObject()
-                        .put("action", action.step.action.name)
-                        .put("target", action.step.target)
-                        .put("value", action.step.value)
-                        .put("expectedVisibleText", action.step.expectedVisibleText)
-                        .put("requiresConfirmation", action.step.requiresConfirmation)
-                        .put("explicitlyAuthorizedByUser", action.step.explicitlyAuthorizedByUser)
-                        .put("requiredContextText", action.step.requiredContextText.take(160))
-                        .put("expectedMessageText", action.step.expectedMessageText.take(2000))))
+                    .put("step", stepJson)
+                put(actionJson)
             }
         }
         return JSONObject().put("id", request.id).put("title", request.title)
@@ -877,7 +1130,9 @@ class MainBrain(
                     requiresConfirmation = step.optBoolean("requiresConfirmation"),
                     explicitlyAuthorizedByUser = step.optBoolean("explicitlyAuthorizedByUser"),
                     requiredContextText = step.optString("requiredContextText").take(160),
-                    expectedMessageText = step.optString("expectedMessageText").take(2000)
+                    expectedMessageText = step.optString("expectedMessageText").take(2000),
+                    preferredPlatform = step.optString("preferredPlatform").takeIf { it.isNotBlank() }
+                        ?.let { `in`.shraddha.ai.operator.UniversalCommandPlatform.valueOf(it) }
                 ),
                 dependsOn = (0 until actionDependencies.length()).map { actionDependencies.getString(it) }.toSet(),
                 priority = item.optInt("priority", 3),

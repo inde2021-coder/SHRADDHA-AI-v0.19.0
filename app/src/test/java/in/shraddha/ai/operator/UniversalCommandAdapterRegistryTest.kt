@@ -60,6 +60,86 @@ class UniversalCommandAdapterRegistryTest {
         assertTrue(report.alternative.contains("ANDROID_ACCESSIBILITY"))
     }
 
+    @Test fun explicitPlatformSelectionResolvesAndroidAndWindowsOpenAppWithoutAmbiguity() {
+        val registry = UniversalCommandAdapterRegistry()
+        val android = FakeAdapter("android_open", setOf(OperatorActionType.OPEN_APP), true)
+        val windows = FakeAdapter(
+            "windows_open", setOf(OperatorActionType.OPEN_APP), true,
+            UniversalCommandPlatform.WINDOWS_COMPANION
+        )
+        registry.register(android)
+        registry.register(windows)
+
+        val windowsStep = OperatorStep(
+            OperatorActionType.OPEN_APP, target = "Notepad",
+            preferredPlatform = UniversalCommandPlatform.WINDOWS_COMPANION
+        )
+        assertTrue(registry.execute(windowsStep, false))
+        assertEquals(0, android.calls)
+        assertEquals(1, windows.calls)
+
+        val androidStep = windowsStep.copy(
+            preferredPlatform = UniversalCommandPlatform.ANDROID_ACCESSIBILITY
+        )
+        assertTrue(registry.execute(androidStep, false))
+        assertEquals(1, android.calls)
+        assertEquals(1, windows.calls)
+    }
+
+    @Test fun windowsAdapterRoutesBackOnlyWithARequiredPostcondition() {
+        val observed = mutableListOf<OperatorStep>()
+        val adapter = WindowsCompanionCommandAdapter { step, confirmed ->
+            observed += step
+            confirmed
+        }
+        val step = OperatorStep(
+            action = OperatorActionType.BACK,
+            expectedVisibleText = "Previous page",
+            preferredPlatform = UniversalCommandPlatform.WINDOWS_COMPANION
+        )
+        assertTrue(adapter.execute(step, true))
+        assertEquals(OperatorActionType.BACK, observed.single().action)
+        assertFalse(adapter.execute(step.copy(expectedVisibleText = ""), true))
+        assertEquals(1, observed.size)
+    }
+
+
+    @Test fun windowsAdapterRoutesHomeOnlyWithDesktopPostcondition() {
+        val observed = mutableListOf<OperatorActionType>()
+        val adapter = WindowsCompanionCommandAdapter { step, confirmed ->
+            observed += step.action
+            confirmed
+        }
+        assertTrue(adapter.execute(
+            OperatorStep(OperatorActionType.HOME, expectedVisibleText = "Recycle Bin"), true
+        ))
+        assertEquals(listOf(OperatorActionType.HOME), observed)
+        assertFalse(adapter.execute(OperatorStep(OperatorActionType.HOME), true))
+        assertEquals(1, observed.size)
+    }
+
+    @Test fun windowsAdapterRoutesFourSwipeDirectionsOnlyWithPostconditions() {
+        val observed = mutableListOf<OperatorActionType>()
+        val adapter = WindowsCompanionCommandAdapter { step, confirmed ->
+            observed += step.action
+            confirmed
+        }
+        val directions = listOf(
+            OperatorActionType.SWIPE_UP, OperatorActionType.SWIPE_DOWN,
+            OperatorActionType.SWIPE_LEFT, OperatorActionType.SWIPE_RIGHT
+        )
+        directions.forEach { action ->
+            assertTrue(adapter.execute(
+                OperatorStep(action, expectedVisibleText = "New content"), true
+            ))
+        }
+        assertEquals(directions, observed)
+        assertFalse(adapter.execute(
+            OperatorStep(OperatorActionType.SWIPE_LEFT), true
+        ))
+        assertEquals(4, observed.size)
+    }
+
     @Test fun adapterFailureIsNotReportedAsSuccessOrSafeToRetry() {
         val registry = UniversalCommandAdapterRegistry()
         registry.register(FakeAdapter("android_test", setOf(OperatorActionType.CLICK_TEXT), false))

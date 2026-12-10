@@ -1,0 +1,182 @@
+name: Android signed release bundle
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Exact app release version (must match app/build.gradle.kts)"
+        required: true
+        type: string
+      artifact_name:
+        description: "Published APK filename"
+        required: true
+        default: "shraddha-ai-release.apk"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shraddha-android-release
+  cancel-in-progress: false
+
+jobs:
+  signed-release:
+    # Configure this GitHub Environment with required reviewers before use.
+    environment: android-production-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout protected source
+        uses: actions/checkout@v4
+
+      - name: Validate release inputs and protected configuration
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          ARTIFACT_NAME: ${{ inputs.artifact_name }}
+          ROOT_KEY_ID: ${{ vars.SHRADDHA_RELEASE_ROOT_KEY_ID }}
+          ROOT_PUBLIC_KEY_B64: ${{ vars.SHRADDHA_RELEASE_ROOT_PUBLIC_KEY_B64 }}
+          MANIFEST_URL: ${{ vars.SHRADDHA_RELEASE_MANIFEST_URL }}
+          SIGNING_KEY_ID: ${{ vars.SHRADDHA_RELEASE_SIGNING_KEY_ID }}
+          SIGNING_PUBLIC_KEY_B64: ${{ vars.SHRADDHA_RELEASE_SIGNING_PUBLIC_KEY_B64 }}
+          ROTATION_SIGNATURE_B64: ${{ vars.SHRADDHA_RELEASE_SIGNING_KEY_ROTATION_SIGNATURE_B64 }}
+          SIGNING_PRIVATE_KEY_B64: ${{ secrets.SHRADDHA_RELEASE_SIGNING_PRIVATE_KEY_B64 }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]
+          [[ "$ARTIFACT_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.apk$ ]]
+          [[ "$ARTIFACT_NAME" != *..* ]]
+          [[ -n "$ROOT_KEY_ID" && -n "$ROOT_PUBLIC_KEY_B64" && -n "$MANIFEST_URL" ]]
+          [[ "$ROOT_KEY_ID" =~ ^[A-Za-z0-9._-]{1,64}$ ]]
+          [[ "$SIGNING_KEY_ID" =~ ^[A-Za-z0-9._-]{1,64}$ ]]
+          [[ "$SIGNING_KEY_ID" != "$ROOT_KEY_ID" ]]
+          [[ -n "$SIGNING_PRIVATE_KEY_B64" && -n "$SIGNING_PUBLIC_KEY_B64" && -n "$ROTATION_SIGNATURE_B64" ]]
+          [[ ${#ROOT_PUBLIC_KEY_B64} -le 8192 && ${#SIGNING_PUBLIC_KEY_B64} -le 8192 && ${#ROTATION_SIGNATURE_B64} -le 1024 ]]
+          [[ -n "$KEYSTORE_B64" && -n "$STORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]]
+          python3 - "$RELEASE_VERSION" <<'PY'
+          import pathlib, re, sys
+          text = pathlib.Path("app/build.gradle.kts").read_text()
+          match = re.search(r'versionName\s*=\s*"([^"]+)"', text)
+          if not match or match.group(1) != sys.argv[1]:
+              raise SystemExit("Dispatch version must exactly match app/build.gradle.kts versionName.")
+          PY
+          python3 - "$MANIFEST_URL" <<'PY'
+          import sys, urllib.parse
+          u = urllib.parse.urlparse(sys.argv[1])
+          if u.scheme != "https" or not u.netloc or u.username or u.password or u.fragment or not u.path:
+              raise SystemExit("Manifest URL must be an absolute HTTPS URL without credentials or fragment.")
+          PY
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare protected signing inputs
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SIGNING_PRIVATE_KEY_B64: ${{ secrets.SHRADDHA_RELEASE_SIGNING_PRIVATE_KEY_B64 }}
+          SIGNING_PUBLIC_KEY_B64: ${{ vars.SHRADDHA_RELEASE_SIGNING_PUBLIC_KEY_B64 }}
+          ROTATION_SIGNATURE_B64: ${{ vars.SHRADDHA_RELEASE_SIGNING_KEY_ROTATION_SIGNATURE_B64 }}
+          SIGNING_KEY_ID: ${{ vars.SHRADDHA_RELEASE_SIGNING_KEY_ID }}
+          ROOT_PUBLIC_KEY_B64: ${{ vars.SHRADDHA_RELEASE_ROOT_PUBLIC_KEY_B64 }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/shraddha-release"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/shraddha-release/release.keystore"
+          printf '%s' "$SIGNING_PRIVATE_KEY_B64" | base64 --decode > "$RUNNER_TEMP/shraddha-release/release-signing.pem"
+          printf '%s' "$ROOT_PUBLIC_KEY_B64" | base64 --decode > "$RUNNER_TEMP/shraddha-release/root-public.der"
+          printf '%s' "$SIGNING_PUBLIC_KEY_B64" | base64 --decode > "$RUNNER_TEMP/shraddha-release/release-public.der"
+          printf '%s' "$ROTATION_SIGNATURE_B64" | base64 --decode > "$RUNNER_TEMP/shraddha-release/release-rotation-signature.bin"
+          openssl pkey -in "$RUNNER_TEMP/shraddha-release/release-signing.pem" -check -noout
+          openssl rsa -pubin -inform DER -in "$RUNNER_TEMP/shraddha-release/root-public.der" -pubout -out "$RUNNER_TEMP/shraddha-release/root-public.pem"
+          ROOT_BITS="$(openssl rsa -pubin -inform DER -in "$RUNNER_TEMP/shraddha-release/root-public.der" -text -noout | sed -n '1s/.*(\([0-9][0-9]*\) bit).*/\1/p')"
+          RELEASE_BITS="$(openssl rsa -pubin -inform DER -in "$RUNNER_TEMP/shraddha-release/release-public.der" -text -noout | sed -n '1s/.*(\([0-9][0-9]*\) bit).*/\1/p')"
+          [[ "$ROOT_BITS" =~ ^[0-9]+$ && "$ROOT_BITS" -ge 2048 ]]
+          [[ "$RELEASE_BITS" =~ ^[0-9]+$ && "$RELEASE_BITS" -ge 2048 ]]
+          openssl pkey -in "$RUNNER_TEMP/shraddha-release/release-signing.pem" -pubout -outform DER > "$RUNNER_TEMP/shraddha-release/release-derived-public.der"
+          cmp "$RUNNER_TEMP/shraddha-release/release-public.der" "$RUNNER_TEMP/shraddha-release/release-derived-public.der"
+          printf 'SHRADDHA-RELEASE-KEY-ROTATION\\n%s\\n%s' "$SIGNING_KEY_ID" "$SIGNING_PUBLIC_KEY_B64" > "$RUNNER_TEMP/shraddha-release/rotation-payload.txt"
+          openssl dgst -sha256 -verify "$RUNNER_TEMP/shraddha-release/root-public.pem" \\
+            -signature "$RUNNER_TEMP/shraddha-release/release-rotation-signature.bin" \\
+            "$RUNNER_TEMP/shraddha-release/rotation-payload.txt"
+          chmod 600 "$RUNNER_TEMP/shraddha-release/"*
+
+      - name: Build signed Android release
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/shraddha-release/release.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          SHRADDHA_RELEASE_ROOT_KEY_ID: ${{ vars.SHRADDHA_RELEASE_ROOT_KEY_ID }}
+          SHRADDHA_RELEASE_ROOT_PUBLIC_KEY_B64: ${{ vars.SHRADDHA_RELEASE_ROOT_PUBLIC_KEY_B64 }}
+          SHRADDHA_RELEASE_SIGNING_KEY_ID: ${{ vars.SHRADDHA_RELEASE_SIGNING_KEY_ID }}
+          SHRADDHA_RELEASE_SIGNING_PUBLIC_KEY_B64: ${{ vars.SHRADDHA_RELEASE_SIGNING_PUBLIC_KEY_B64 }}
+          SHRADDHA_RELEASE_SIGNING_KEY_ROTATION_SIGNATURE_B64: ${{ vars.SHRADDHA_RELEASE_SIGNING_KEY_ROTATION_SIGNATURE_B64 }}
+          SHRADDHA_RELEASE_MANIFEST_URL: ${{ vars.SHRADDHA_RELEASE_MANIFEST_URL }}
+        run: ./gradlew --no-daemon :app:assembleRelease
+
+      - name: Sign exact manifest payload and create release bundle
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          ARTIFACT_NAME: ${{ inputs.artifact_name }}
+          SIGNING_KEY_ID: ${{ vars.SHRADDHA_RELEASE_SIGNING_KEY_ID }}
+          MANIFEST_URL: ${{ vars.SHRADDHA_RELEASE_MANIFEST_URL }}
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          mkdir -p release-bundle
+          cp "$APK" "release-bundle/$ARTIFACT_NAME"
+          SHA256="$(sha256sum "release-bundle/$ARTIFACT_NAME" | cut -d' ' -f1)"
+          printf '%s' "in.shraddha.ai
+          $RELEASE_VERSION
+          $ARTIFACT_NAME
+          $SHA256
+          $SIGNING_KEY_ID" > "$RUNNER_TEMP/shraddha-release/manifest-payload.txt"
+          openssl dgst -sha256 -sign "$RUNNER_TEMP/shraddha-release/release-signing.pem" \
+            -out "$RUNNER_TEMP/shraddha-release/manifest-signature.bin" \
+            "$RUNNER_TEMP/shraddha-release/manifest-payload.txt"
+          SIGNATURE="$(base64 -w0 "$RUNNER_TEMP/shraddha-release/manifest-signature.bin")"
+          python3 - "$RELEASE_VERSION" "$ARTIFACT_NAME" "$SHA256" "$SIGNING_KEY_ID" "$SIGNATURE" <<'PY'
+          import json, pathlib, sys
+          version, artifact, digest, key_id, signature = sys.argv[1:]
+          data = {
+              "version": version,
+              "artifactName": artifact,
+              "sha256": digest,
+              "signingKeyId": key_id,
+              "signatureBase64": signature,
+          }
+          pathlib.Path("release-bundle/manifest.json").write_text(
+              json.dumps(data, separators=(",", ":")) + "\n", encoding="utf-8"
+          )
+          PY
+          cp "$RUNNER_TEMP/shraddha-release/manifest-payload.txt" release-bundle/manifest-payload.txt
+          printf '%s\n' "$MANIFEST_URL" > release-bundle/PUBLISH-TO-CONFIGURED-HTTPS-ORIGIN.txt
+          rm -f "$RUNNER_TEMP/shraddha-release/release-signing.pem" "$RUNNER_TEMP/shraddha-release/manifest-signature.bin"
+
+      - name: Upload signed release bundle for controlled publishing
+        uses: actions/upload-artifact@v4
+        with:
+          name: shraddha-android-release-${{ inputs.version }}
+          path: release-bundle/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Remove temporary signing material
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/shraddha-release"

@@ -1,10 +1,15 @@
 package `in`.shraddha.ai.link
 
 import `in`.shraddha.ai.operator.UniversalCommandProtocol
+import `in`.shraddha.ai.operator.UniversalCommandActionMapping
+import `in`.shraddha.ai.future.WellbeingCheckInPolicy
+import `in`.shraddha.ai.future.WellbeingCheckInStore
+import `in`.shraddha.ai.future.WellbeingSettingsProposalHandoff
 
 import android.content.Context
 import android.util.Base64
 import android.os.Handler
+import android.net.Uri
 import android.os.Looper
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.ConcurrentHashMap
@@ -104,6 +109,15 @@ object DeviceLinkManager {
     @Volatile var sessionId: String? = null; private set
     @Volatile var deviceId: String? = null; private set
     @Volatile private var deviceToken: String? = null
+    data class IceServerConfig(val urls: List<String>, val username: String? = null, val credential: String? = null)
+    private val directStunFallback = listOf(IceServerConfig(listOf("stun:stun.l.google.com:19302")))
+    @Volatile private var cachedIceServers: List<IceServerConfig> = directStunFallback
+    @Volatile private var iceServersExpiresAtSeconds: Long = 0L
+    @Volatile var turnRelayAvailable: Boolean = false
+        private set
+    fun currentIceServers(): List<IceServerConfig> =
+        if (iceServersExpiresAtSeconds > 0L && iceServersExpiresAtSeconds <= System.currentTimeMillis() / 1000L + 15L) directStunFallback
+        else cachedIceServers
     @Volatile var onStatus: ((String) -> Unit)? = null
     @Volatile var onRemoteAction: ((String, JSONObject) -> Unit)? = null
     @Volatile var onRemoteActionWithId: ((String, String, JSONObject) -> Unit)? = null
@@ -111,6 +125,7 @@ object DeviceLinkManager {
     @Volatile var onCameraFrame: ((String, ByteArray) -> Unit)? = null
     @Volatile var onPeerMessage: ((JSONObject) -> Unit)? = null
     @Volatile var onFileTransferMessage: ((JSONObject) -> Unit)? = null
+    @Volatile var onVoiceCallSignal: ((String, String, JSONObject) -> Unit)? = null
     @Volatile var onRemoteActionResult: ((String, String, String) -> Unit)? = null
     @Volatile var onRemoteActionEvidenceResultWithId: ((String, String, String, Boolean, String, RemoteActionEvidenceContract.Evidence?) -> Unit)? = null
     @Volatile var onRemoteActionResultWithId: ((String, String, String, Boolean, String) -> Unit)? = null
@@ -132,6 +147,7 @@ object DeviceLinkManager {
 
     data class PairedDeviceSnapshot(val id: String, val name: String, val online: Boolean, val platform: String)
     private val pairedDeviceSnapshots = ConcurrentHashMap<String, PairedDeviceSnapshot>()
+    private val lastPresenceBroadcastAt = ConcurrentHashMap<String, AtomicLong>()
     fun pairedDevices(): List<PairedDeviceSnapshot> = pairedDeviceSnapshots.values.sortedBy { it.name.lowercase() }
 
     private val nextVisualFrameSequence = ConcurrentHashMap<String, AtomicLong>()
@@ -235,7 +251,13 @@ object DeviceLinkManager {
         val url = "$wsBase/ws?sessionId=${pair.sessionId}&deviceId=${pair.deviceId}"
         val request = Request.Builder().url(url).header("Authorization", "Bearer ${pair.token}").build()
         socket = client.newWebSocket(request, object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) { reconnectAttempts = 0; reconnectPending = false; onStatus?.invoke("Secure relay connected"); if (completionDelivered.compareAndSet(false, true)) done(Result.success(pair)) }
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                reconnectAttempts = 0
+                reconnectPending = false
+                onStatus?.invoke("Secure relay connected")
+                refreshIceServers(baseUrl, pair)
+                if (completionDelivered.compareAndSet(false, true)) done(Result.success(pair))
+            }
             override fun onMessage(webSocket: WebSocket, text: String) {
                 try {
                     val msg = JSONObject(text)
@@ -258,6 +280,9 @@ object DeviceLinkManager {
                                 "clipboard_payload" -> msg.optString("requestId")
                                 "data_share_payload" -> msg.optString("requestId") + "|" + msg.optString("category")
                                 "task_handoff", "task_handoff_response", "translation_request", "translation_response" -> msg.optString("requestId")
+                                "voice_call_signal" -> msg.optString("requestId")
+                                "presence_activity" -> ""
+                                "wellbeing_settings_proposal" -> msg.optString("requestId")
                                 else -> ""
                             }
                             val aad = "$sessionId|$peerId|$deviceId|$kind|$correlation".toByteArray(Charsets.UTF_8)
@@ -272,6 +297,77 @@ object DeviceLinkManager {
                                 plain.fill(0)
                             }
                             when (kind) {
+                                "voice_call_signal" -> {
+                                    val callId = payload.optString("callId")
+                                    val signalType = payload.optString("signalType")
+                                    val createdAt = payload.optLong("createdAt", 0L)
+                                    val allowedSignals = setOf(
+                                        "voice_call_invite", "voice_call_accept", "voice_call_reject",
+                                        "voice_call_busy", "voice_call_offer", "voice_call_answer",
+                                        "voice_call_ice", "voice_call_end"
+                                    )
+                                    if (!callId.matches(Regex("[A-Za-z0-9_-]{16,64}")) ||
+                                        callId != msg.optString("requestId") ||
+                                        signalType !in allowedSignals ||
+                                        createdAt <= 0L ||
+                                        System.currentTimeMillis() - createdAt !in -60_000L..45_000L) {
+                                        onStatus?.invoke("Malformed or expired encrypted voice-call signal blocked.")
+                                        return
+                                    }
+                                    val data = payload.optJSONObject("data") ?: JSONObject()
+                                    if (data.toString().length > 90_000 ||
+                                        (signalType in setOf("voice_call_offer", "voice_call_answer") &&
+                                            data.optString("sdp").let { it.isBlank() || it.length > 80_000 }) ||
+                                        (signalType == "voice_call_ice" &&
+                                            (data.optString("candidate").length > 4096 ||
+                                                data.optString("sdpMLineIndex").toIntOrNull()?.let { it !in 0..65535 } != false))) {
+                                        onStatus?.invoke("Oversized or malformed encrypted voice-call payload blocked.")
+                                        return
+                                    }
+                                    data.put("_callId", callId).put("callId", callId).put("createdAt", createdAt)
+                                    onVoiceCallSignal?.invoke(peerId, signalType, data)
+                                }
+                                "presence_activity" -> {
+                                    val observedAt = payload.optLong("observedAt", 0L)
+                                    val now = System.currentTimeMillis()
+                                    if (!WellbeingCheckInPolicy.isValidDeviceId(peerId) ||
+                                        observedAt <= 0L || observedAt > now + 60_000L ||
+                                        observedAt < now - 120_000L) {
+                                        onStatus?.invoke("Stale or malformed paired-device activity update blocked.")
+                                        return
+                                    }
+                                    val context = appContext ?: return
+                                    val accepted = WellbeingCheckInStore(context).recordPeerActivity(peerId, observedAt)
+                                    if (accepted) {
+                                        onPeerMessage?.invoke(
+                                            JSONObject().put("type", "presence_activity")
+                                                .put("fromDeviceId", peerId).put("observedAt", observedAt)
+                                        )
+                                    }
+                                }
+                                "wellbeing_settings_proposal" -> {
+                                    val requestId = msg.optString("requestId")
+                                    val createdAt = payload.optLong("createdAt", 0L)
+                                    val proposal = WellbeingSettingsProposalHandoff.Proposal(
+                                        sourceDeviceId = peerId,
+                                        proposalId = requestId,
+                                        primaryNumber = payload.optString("primaryNumber"),
+                                        alternateNumber = payload.optString("alternateNumber"),
+                                        thresholdHours = payload.optInt("thresholdHours", -1),
+                                        quietStartMinutes = payload.optInt("quietStartMinutes", -1),
+                                        quietEndMinutes = payload.optInt("quietEndMinutes", -1),
+                                        createdAt = createdAt
+                                    )
+                                    if (!requestId.matches(Regex("[A-Za-z0-9_-]{16,64}")) ||
+                                        !WellbeingSettingsProposalHandoff.offer(proposal)) {
+                                        onStatus?.invoke("Invalid or expired wellbeing settings proposal blocked.")
+                                        return
+                                    }
+                                    onPeerMessage?.invoke(
+                                        JSONObject().put("type", "wellbeing_settings_proposal")
+                                            .put("fromDeviceId", peerId)
+                                    )
+                                }
                                 "remote_action" -> {
                                     if (!payload.has("protocolVersion")) {
                                         onStatus?.invoke("Legacy remote action blocked: shared protocol v1 is required.")
@@ -293,10 +389,17 @@ object DeviceLinkManager {
                                             onStatus?.invoke("Malformed shared command request blocked.")
                                             return
                                         }
-                                        runCatching { JSONObject(request.payload) }.getOrNull() ?: run {
+                                        val decodedAction = runCatching { JSONObject(request.payload) }.getOrNull() ?: run {
                                             onStatus?.invoke("Malformed shared command payload blocked.")
                                             return
                                         }
+                                        if (!UniversalCommandActionMapping.matchesLegacyKind(
+                                                decodedAction.optString("kind"), request.action
+                                            )) {
+                                            onStatus?.invoke("Shared command action/payload semantic mismatch blocked.")
+                                            return
+                                        }
+                                        decodedAction
                                     }
                                     val actionFields = linkedMapOf<String, Any?>()
                                     val keys = actionPayload.keys()
@@ -492,6 +595,8 @@ object DeviceLinkManager {
                             val revokedId = msg.optString("deviceId")
                             peerKeys.remove(revokedId)?.key?.fill(0)
                             pairedDeviceSnapshots.remove(revokedId)
+                            lastPresenceBroadcastAt.remove(revokedId)
+                            appContext?.let { runCatching { WellbeingCheckInStore(it).removePeerActivity(revokedId) } }
                             clearVisualFrameState(revokedId)
                             if (revokedId.isNotBlank() && revokedId == deviceId) {
                                 appContext?.let { runCatching { DeviceCredentialStore(it).clear() } }
@@ -608,6 +713,44 @@ object DeviceLinkManager {
             override fun onFailure(call: Call, e: java.io.IOException) { callback(Result.failure(e)) }
             override fun onResponse(call: Call, response: Response) {
                 response.use { val raw = it.body?.string().orEmpty(); if (!it.isSuccessful) callback(Result.failure(IllegalStateException(runCatching { JSONObject(raw).optString("error", "HTTP ${it.code}") }.getOrDefault("HTTP ${it.code}")))) else callback(runCatching { JSONObject(raw) }) }
+            }
+        })
+    }
+
+    private fun refreshIceServers(baseUrl: String, pair: PairResult) {
+        val safeBase = runCatching { normalizedRelayBaseUrl(baseUrl) }.getOrNull() ?: return
+        val url = "$safeBase/api/device/ice-servers?sessionId=${Uri.encode(pair.sessionId)}&deviceId=${Uri.encode(pair.deviceId)}"
+        val request = Request.Builder().url(url).header("Authorization", "Bearer ${pair.token}").get().build()
+        requestClient.newCall(request).enqueue(object : Callback {
+            override fun onFailure(call: Call, error: java.io.IOException) = Unit
+            override fun onResponse(call: Call, response: Response) {
+                response.use {
+                    if (!it.isSuccessful) return
+                    val raw = it.body?.string().orEmpty()
+                    val parsed = runCatching { JSONObject(raw) }.getOrNull() ?: return
+                    val array = parsed.optJSONArray("iceServers") ?: return
+                    if (array.length() !in 1..9) return
+                    val servers = mutableListOf<IceServerConfig>()
+                    for (index in 0 until array.length()) {
+                        val item = array.optJSONObject(index) ?: continue
+                        val rawUrls = item.opt("urls")
+                        val urls = when (rawUrls) {
+                            is String -> listOf(rawUrls)
+                            is JSONArray -> (0 until rawUrls.length()).mapNotNull { rawUrls.optString(it).takeIf(String::isNotBlank) }
+                            else -> emptyList()
+                        }.filter { value -> value.length <= 512 && value.matches(Regex("^(stun|stuns|turn|turns):[^\\s]+$")) }.distinct().take(8)
+                        if (urls.isEmpty()) continue
+                        val username = item.optString("username").takeIf(String::isNotBlank)
+                        val credential = item.optString("credential").takeIf(String::isNotBlank)
+                        if (urls.any { it.startsWith("turn:") || it.startsWith("turns:") } &&
+                            (username == null || credential == null || username.length > 256 || credential.length > 512)) continue
+                        servers += IceServerConfig(urls, username, credential)
+                    }
+                    if (servers.isEmpty()) return
+                    cachedIceServers = servers
+                    iceServersExpiresAtSeconds = parsed.optLong("expiresAt", 0L).coerceAtLeast(0L)
+                    turnRelayAvailable = parsed.optBoolean("relayAvailable", false) && servers.any { server -> server.urls.any { it.startsWith("turn:") || it.startsWith("turns:") } }
+                }
             }
         })
     }
@@ -952,6 +1095,35 @@ object DeviceLinkManager {
         peerKeys[peerId]?.let { it.localConfirmed && it.remoteConfirmed } == true
 
     fun sendSignal(targetDeviceId: String, signal: JSONObject): Boolean = socket?.send(JSONObject().put("type", "signal").put("targetDeviceId", targetDeviceId).put("signal", signal).toString()) == true
+    /** Sends a bounded voice-call control message only over the mutually verified E2E peer channel. */
+    fun sendVoiceCallSignal(
+        targetDeviceId: String,
+        signalType: String,
+        callId: String,
+        data: JSONObject = JSONObject()
+    ): Boolean {
+        val allowedSignals = setOf(
+            "voice_call_invite", "voice_call_accept", "voice_call_reject",
+            "voice_call_busy", "voice_call_offer", "voice_call_answer",
+            "voice_call_ice", "voice_call_end"
+        )
+        if (targetDeviceId.isBlank() || !isE2ETrusted(targetDeviceId) ||
+            signalType !in allowedSignals ||
+            !callId.matches(Regex("[A-Za-z0-9_-]{16,64}")) ||
+            data.toString().length > 90_000) return false
+        if (signalType in setOf("voice_call_offer", "voice_call_answer") &&
+            data.optString("sdp").let { it.isBlank() || it.length > 80_000 }) return false
+        if (signalType == "voice_call_ice" &&
+            (data.optString("candidate").isBlank() || data.optString("candidate").length > 4096 ||
+                data.optString("sdpMLineIndex").toIntOrNull() !in 0..65535)) return false
+        val envelope = JSONObject()
+            .put("callId", callId)
+            .put("signalType", signalType)
+            .put("createdAt", System.currentTimeMillis())
+            .put("data", JSONObject(data.toString()))
+        return sendEncryptedPeerMessage(targetDeviceId, "voice_call_signal", envelope, callId)
+    }
+
     fun requestRemoteControl(targetDeviceId: String, minutes: Int = 5): Boolean = socket?.send(JSONObject().put("type", "control_request").put("targetDeviceId", targetDeviceId).put("minutes", minutes.coerceIn(1, 5)).toString()) == true
     fun respondRemoteControl(requesterDeviceId: String, approved: Boolean, minutes: Int = 5): Boolean = socket?.send(JSONObject().put("type", "control_response").put("requesterDeviceId", requesterDeviceId).put("approved", approved).put("minutes", minutes.coerceIn(1, 5)).toString()) == true
     private fun policyValue(value: Any?): Any? = when (value) {
@@ -976,7 +1148,10 @@ object DeviceLinkManager {
 
     /** Send a restricted remote action with a caller-owned correlation ID. Register the
      * matching result listener before calling this method to avoid a fast-response race. */
-    fun sendActionWithId(targetDeviceId: String, actionId: String, action: JSONObject): Boolean {
+    fun sendActionWithId(
+        targetDeviceId: String, actionId: String, action: JSONObject,
+        requiresUserConfirmation: Boolean = true
+    ): Boolean {
         if (targetDeviceId.isBlank() || !actionId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
         val kind = action.optString("kind").trim()
         if (kind.isBlank() || kind.length > 64) return false
@@ -988,23 +1163,14 @@ object DeviceLinkManager {
             actionFields[key] = if (value == JSONObject.NULL) null else value
         }
         if (!RemoteActionRequestPolicy.isValid(actionFields)) return false
-        val protocolAction = when (kind) {
-            "open_app" -> UniversalCommandProtocol.Action.OPEN
-            "type" -> UniversalCommandProtocol.Action.TYPE
-            "scroll" -> UniversalCommandProtocol.Action.SCROLL
-            "back", "home" -> UniversalCommandProtocol.Action.BACK
-            "tap", "swipe", "click_text", "browser_workspace", "browser_read",
-            "browser_extract", "browser_fill", "workspace_list", "workspace_read",
-            "workspace_create" -> UniversalCommandProtocol.Action.CLICK
-            else -> return false
-        }
+        val protocolAction = UniversalCommandActionMapping.fromLegacyKind(kind) ?: return false
         val request = UniversalCommandProtocol.Request(
             commandId = actionId,
             idempotencyKey = actionId,
             target = "windows.desktop",
             action = protocolAction,
             payload = action.toString(),
-            requiresUserConfirmation = true
+            requiresUserConfirmation = requiresUserConfirmation
         )
         if (!request.isValid()) return false
         return sendEncryptedPeerMessage(
@@ -1020,7 +1186,8 @@ object DeviceLinkManager {
     fun sendActionAndAwaitResult(
         targetDeviceId: String,
         action: JSONObject,
-        timeoutMs: Long = 45000
+        timeoutMs: Long = 45000,
+        requiresUserConfirmation: Boolean = true
     ): RemoteActionResult? {
         if (Looper.myLooper() == Looper.getMainLooper()) return null
         if (targetDeviceId.isBlank() || timeoutMs !in 1L..60000L) return null
@@ -1030,7 +1197,7 @@ object DeviceLinkManager {
         val pending = PendingRemoteAction(targetDeviceId, actionKind)
         if (pendingRemoteActions.putIfAbsent(actionId, pending) != null) return null
         try {
-            if (!sendActionWithId(targetDeviceId, actionId, action)) return null
+            if (!sendActionWithId(targetDeviceId, actionId, action, requiresUserConfirmation)) return null
             if (!pending.completed.await(timeoutMs, TimeUnit.MILLISECONDS)) {
                 val decision = RemoteActionResultPolicy.uncertainTimeout()
                 return RemoteActionResult(
@@ -1099,11 +1266,49 @@ object DeviceLinkManager {
         val message = JSONObject().put("type", "e2e_message").put("targetDeviceId", targetDeviceId)
             .put("messageKind", kind).put("nonce", sealed.nonce).put("ciphertext", sealed.ciphertext)
         if (kind == "file_transfer_chunk") message.put("transferId", correlationId).put("index", index)
-        if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response" || kind == "translation_request" || kind == "translation_response") message.put("requestId", correlationId)
+        if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response" || kind == "translation_request" || kind == "translation_response" || kind == "wellbeing_settings_proposal") message.put("requestId", correlationId)
         if (kind == "data_share_payload") message.put("requestId", correlationId).put("category", category.orEmpty())
         if (kind == "remote_action" || kind == "remote_action_result") message.put("actionId", correlationId).put("actionKind", actionKind.ifBlank { payload.optString("kind", "unknown") })
         return socket?.send(message.toString()) == true
     }
+        /** Broadcast only a coarse activity timestamp to online, mutually verified paired devices. */
+    /** Share destinations and timing only; the receiver must separately approve them locally. */
+    fun sendWellbeingSettingsProposal(targetDeviceId: String): Boolean {
+        if (!WellbeingCheckInPolicy.isValidDeviceId(targetDeviceId) || !isE2ETrusted(targetDeviceId)) return false
+        val context = appContext ?: return false
+        val settings = WellbeingCheckInStore(context).settings()
+        if (!WellbeingCheckInPolicy.validPhoneNumber(settings.primaryNumber) ||
+            (settings.alternateNumber.isNotBlank() && !WellbeingCheckInPolicy.validPhoneNumber(settings.alternateNumber))) {
+            onStatus?.invoke("पहले Wellbeing settings में valid primary number save करें.")
+            return false
+        }
+        val now = System.currentTimeMillis()
+        val payload = JSONObject()
+            .put("createdAt", now)
+            .put("primaryNumber", settings.primaryNumber)
+            .put("alternateNumber", settings.alternateNumber)
+            .put("thresholdHours", settings.thresholdHours)
+            .put("quietStartMinutes", settings.quietStartMinutes)
+            .put("quietEndMinutes", settings.quietEndMinutes)
+        val requestId = UUID.randomUUID().toString().replace("-", "")
+        return sendEncryptedPeerMessage(targetDeviceId, "wellbeing_settings_proposal", payload, requestId)
+    }
+
+    fun broadcastPresenceActivity(observedAt: Long = System.currentTimeMillis()): Int {
+        val now = System.currentTimeMillis()
+        if (observedAt <= 0L || observedAt > now + 60_000L || observedAt < now - 120_000L) return 0
+        val payload = JSONObject().put("observedAt", observedAt)
+        return pairedDeviceSnapshots.values.count { peer ->
+            if (!peer.online) return@count false
+            val clock = lastPresenceBroadcastAt.computeIfAbsent(peer.id) { AtomicLong(0L) }
+            val previous = clock.get()
+            if (now - previous < 30_000L || !clock.compareAndSet(previous, now)) return@count false
+            val sent = sendEncryptedPeerMessage(peer.id, "presence_activity", payload, "")
+            if (!sent) clock.compareAndSet(now, previous)
+            sent
+        }
+    }
+
     fun revokePairedDevice(targetDeviceId: String): Boolean = socket?.send(JSONObject().put("type", "revoke_device").put("targetDeviceId", targetDeviceId).toString()) == true
     fun leavePairedSession(): Boolean = socket?.send(JSONObject().put("type", "leave_session").toString()) == true
     @Deprecated("An actionId and mutually verified E2E peer key are required")
@@ -1219,5 +1424,8 @@ object DeviceLinkManager {
         sessionId = null
         deviceId = null
         deviceToken = null
+        cachedIceServers = directStunFallback
+        iceServersExpiresAtSeconds = 0L
+        turnRelayAvailable = false
     }
 }

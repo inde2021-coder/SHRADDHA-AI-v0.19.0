@@ -179,6 +179,19 @@ class FileAccessActivity : Activity() {
                 selectedName = if (unique.size == 1) {
                     queryDisplayName(unique.single()) ?: unique.single().lastPathSegment?.substringAfterLast('/') ?: "selected_file"
                 } else unique.size.toString() + " files selected"
+                // A fresh picker selection replaces any previous file follow-up reference.
+                // Keep only a single explicit selection; never let a multi-file batch
+                // accidentally satisfy a later "same file" command.
+                `in`.shraddha.ai.operator.CommandFollowUpContextRuntime.clear(
+                    `in`.shraddha.ai.operator.CommandReferenceType.FILE
+                )
+                if (unique.size == 1) {
+                    `in`.shraddha.ai.operator.CommandFollowUpContextRuntime.remember(
+                        `in`.shraddha.ai.operator.CommandReferenceType.FILE,
+                        unique.single().toString(),
+                        selectedName
+                    )
+                }
                 selectedMime = if (unique.size == 1) contentResolver.getType(unique.single()) ?: "*/*" else "*/*"
                 filename.setText(selectedName)
                 val selectedLabels = unique.map { queryDisplayName(it) ?: "Unknown file" }

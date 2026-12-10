@@ -33,6 +33,13 @@ android {
         versionCode = 22
         versionName = "0.19.2"
         buildConfigField("String", "FIREBASE_API_KEY", "\"${firebaseConfigValue("FIREBASE_API_KEY").ifBlank { "AIzaSyA84S0TYemtRmhz81XmepCCsxkALjFM-rw" }}\"")
+        // Public trust configuration only; private release keys remain outside the repository.
+        buildConfigField("String", "RELEASE_ROOT_KEY_ID", "\"${firebaseConfigValue("SHRADDHA_RELEASE_ROOT_KEY_ID")}\"")
+        buildConfigField("String", "RELEASE_ROOT_PUBLIC_KEY_B64", "\"${firebaseConfigValue("SHRADDHA_RELEASE_ROOT_PUBLIC_KEY_B64")}\"")
+        buildConfigField("String", "RELEASE_SIGNING_KEY_ID", "\"${firebaseConfigValue("SHRADDHA_RELEASE_SIGNING_KEY_ID")}\"")
+        buildConfigField("String", "RELEASE_SIGNING_PUBLIC_KEY_B64", "\"${firebaseConfigValue("SHRADDHA_RELEASE_SIGNING_PUBLIC_KEY_B64")}\"")
+        buildConfigField("String", "RELEASE_SIGNING_KEY_ROTATION_SIGNATURE_B64", "\"${firebaseConfigValue("SHRADDHA_RELEASE_SIGNING_KEY_ROTATION_SIGNATURE_B64")}\"")
+        buildConfigField("String", "RELEASE_MANIFEST_URL", "\"${firebaseConfigValue("SHRADDHA_RELEASE_MANIFEST_URL")}\"")
         buildConfigField("String", "FIREBASE_APP_ID", "\"${firebaseConfigValue("FIREBASE_APP_ID").ifBlank { "1:478972450737:android:84ee734a71e245cb3ccf90" }}\"")
         buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${firebaseConfigValue("FIREBASE_PROJECT_ID").ifBlank { "shraddha-ai-1d3bf" }}\"")
         buildConfigField("String", "FIREBASE_SENDER_ID", "\"${firebaseConfigValue("FIREBASE_SENDER_ID").ifBlank { "478972450737" }}\"")
@@ -145,6 +152,8 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("com.google.mlkit:face-detection:16.1.7")
     implementation("com.google.android.gms:play-services-tasks:18.2.0")
+    // Prefixed WebRTC API avoids collisions with other bundled org.webrtc namespaces.
+    implementation("io.github.webrtc-sdk:android-prefixed:150.7871.10")
     // Java API and native runtime for consent-gated local biometric ONNX models.
     // Keep the Java JNI bridge paired with its own libonnxruntime.so.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.31.1")

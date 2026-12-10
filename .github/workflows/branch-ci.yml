@@ -42,3 +42,5 @@ jobs:
           python-version: "3.12"
       - name: Test satellite model pack manifest and download safety
         run: python -m unittest discover -s pc_companion/tests -p 'test_satellite_model_pack.py' -v
+      - name: Test universal Windows and browser command protocol
+        run: python -m unittest discover -s pc_companion/tests -p 'test_universal_command*.py' -v

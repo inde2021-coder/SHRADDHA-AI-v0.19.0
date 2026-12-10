@@ -12,7 +12,8 @@ data class UniversalVisibleStep(
     val expectedVisibleText: String = "",
     val explicitlyAuthorizedByUser: Boolean = false,
     val requiresRuntimeTargetResolution: Boolean = false,
-    val requiredContextText: String = ""
+    val requiredContextText: String = "",
+    val preferredPlatform: UniversalCommandPlatform = UniversalCommandPlatform.ANDROID_ACCESSIBILITY
 )
 
 /** Validates model output against observed UI evidence and the literal user command. */
@@ -54,7 +55,11 @@ object UniversalVisibleTaskPlanner {
             }
         }
 
-        val serviceRequirement = explicitServiceRequirement(userCommand)
+        val preferredPlatform = preferredPlatformForCommand(userCommand)
+
+        val serviceRequirement = if (preferredPlatform == UniversalCommandPlatform.WINDOWS_COMPANION) {
+            null
+        } else explicitServiceRequirement(userCommand)
         if (serviceRequirement != null) {
             val plannedAppLaunches = (0 until array.length()).mapNotNull { index ->
                 array.optJSONObject(index)?.takeIf { it.optString("action") == "OPEN_APP" }
@@ -82,16 +87,36 @@ object UniversalVisibleTaskPlanner {
             val target = item.optString("target").trim()
             val value = item.optString("value")
             val expected = item.optString("expectedVisibleText").trim()
-            if (target.length > 120 || value.length > 1000 || expected.length > 120) {
+            val requestedContext = item.optString("requiredContextText").trim()
+            if (target.length > 120 || value.length > 1000 || expected.length > 120 || requestedContext.length > 160) {
                 return Result(error = "Step $index की सीमा पार हुई।")
             }
-            if (!screenMayHaveChanged && expected.isNotBlank() && snapshot.elements.any { element ->
+            if (preferredPlatform != UniversalCommandPlatform.WINDOWS_COMPANION &&
+                !screenMayHaveChanged && expected.isNotBlank() && snapshot.elements.any { element ->
                     element.text.contains(expected, true) || element.description.contains(expected, true) ||
                         element.hintText.contains(expected, true)
                 }) return Result(error = "Step $index का expected result पहले से स्क्रीन पर है; verification अनुमानित नहीं होगा।")
 
+            if (preferredPlatform == UniversalCommandPlatform.WINDOWS_COMPANION &&
+                action !in setOf(
+                    OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT,
+                    OperatorActionType.TYPE_TEXT, OperatorActionType.BACK, OperatorActionType.HOME, OperatorActionType.SCROLL_FORWARD,
+                    OperatorActionType.SCROLL_BACKWARD, OperatorActionType.SWIPE_UP,
+                    OperatorActionType.SWIPE_DOWN, OperatorActionType.SWIPE_LEFT,
+                    OperatorActionType.SWIPE_RIGHT
+                )) {
+                return Result(error = "Windows PC पर इस action के लिए अभी independently verified adapter उपलब्ध नहीं है; इसे Android या supported browser route पर चलाएँ।")
+            }
             var explicitlyAuthorized = false
-            var deferredTarget = false
+            // Windows navigation must resolve against a fresh PC UIA snapshot,
+            // never against the unrelated Android phone snapshot.
+            var deferredTarget = preferredPlatform == UniversalCommandPlatform.WINDOWS_COMPANION &&
+                action in setOf(
+                    OperatorActionType.BACK, OperatorActionType.HOME,
+                    OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD,
+                    OperatorActionType.SWIPE_UP, OperatorActionType.SWIPE_DOWN,
+                    OperatorActionType.SWIPE_LEFT, OperatorActionType.SWIPE_RIGHT
+                )
             var requiredContext = ""
             when (action) {
                 OperatorActionType.OPEN_APP -> {
@@ -123,12 +148,14 @@ object UniversalVisibleTaskPlanner {
                         !isSafeNavigationTarget(target) && !explicitlyActionTarget) {
                         return Result(error = "Step $index का target user command के scope में नहीं है; अतिरिक्त कार्रवाई रोकी गई।")
                     }
-                    if (matches.size != 1 && !screenMayHaveChanged) {
+                    if (preferredPlatform != UniversalCommandPlatform.WINDOWS_COMPANION &&
+                        matches.size != 1 && !screenMayHaveChanged) {
                         return Result(error = "Step $index का clickable target स्क्रीन पर exact और unique नहीं है।")
                     }
-                    // After any prior action that can change the screen, even a target that
-                    // existed in the old snapshot must be re-resolved from the live UI.
-                    deferredTarget = screenMayHaveChanged || matches.size != 1
+                    // Windows targets are resolved again by the companion's live UIA tree;
+                    // the phone has no authority to supply or guess desktop coordinates.
+                    deferredTarget = preferredPlatform == UniversalCommandPlatform.WINDOWS_COMPANION ||
+                        screenMayHaveChanged || matches.size != 1
                     if (value.isNotEmpty()) return Result(error = "Click step में अतिरिक्त value स्वीकार नहीं है।")
                     if (isLikeTarget(target)) {
                         val explicitLike = listOf("like", "लाइक", "पसंद").any {
@@ -139,8 +166,19 @@ object UniversalVisibleTaskPlanner {
                         if (!explicitLike || !verifiedLikedState) {
                             return Result(error = "Like action के लिए explicit user intent और Unlike/Liked postcondition आवश्यक है।")
                         }
+                        requiredContext = requestedContext
+                        if (requiredContext.isBlank()) {
+                            return Result(error = "Like के लिए उसी Reel/Post का exact visible context देना आवश्यक है; बिना target पहचान के Like नहीं होगा।")
+                        }
+                        if (!screenMayHaveChanged &&
+                            !OperatorPostconditionPolicy.hasUniqueVisibleContext(snapshot, requiredContext)) {
+                            return Result(error = "Like target का post context स्क्रीन पर exact और unique नहीं है।")
+                        }
+                        explicitlyAuthorized = true
                     }
-                    if (isHighImpactTarget(target)) {
+                    // Like has its own explicit-intent, unique-post-context and Unlike-state verifier above.
+                    // Do not route it through the generic destructive-action branch a second time.
+                    if (isHighImpactTarget(target) && !isLikeTarget(target)) {
                         val isSendButton = isSendTarget(target)
                         if (isSendButton) {
                             requiredContext = explicitSendRecipient(userCommand, steps, expected).orEmpty()
@@ -187,11 +225,13 @@ object UniversalVisibleTaskPlanner {
                             .any { it.isNotBlank() && it.trim().equals(target, true) }
                     }
                     if (target.isBlank()) return Result(error = "Step $index का editable field target खाली है।")
-                    if (matches.size != 1 && !screenMayHaveChanged) {
+                    if (preferredPlatform != UniversalCommandPlatform.WINDOWS_COMPANION &&
+                        matches.size != 1 && !screenMayHaveChanged) {
                         return Result(error = "Step $index का editable field exact और unique नहीं है।")
                     }
-                    // Never reuse a stale editable target after a screen transition.
-                    deferredTarget = screenMayHaveChanged || matches.size != 1
+                    // Windows resolves the exact focused Edit control on the PC itself.
+                    deferredTarget = preferredPlatform == UniversalCommandPlatform.WINDOWS_COMPANION ||
+                        screenMayHaveChanged || matches.size != 1
                     if (value.isBlank() || !userCommand.contains(value, ignoreCase = true)) {
                         return Result(error = "Step $index का typed value user command में नहीं मिला; अनुमानित data रोका गया।")
                     }
@@ -205,7 +245,7 @@ object UniversalVisibleTaskPlanner {
                     }
                     val navigationVerbs = when (action) {
                         OperatorActionType.BACK -> listOf("back", "go back", "वापस", "पीछे जाए")
-                        OperatorActionType.HOME -> listOf("home", "होम", "मुख्य स्क्रीन", "होम स्क्रीन")
+                        OperatorActionType.HOME -> listOf("home", "show desktop", "desktop दिखाओ", "डेस्कटॉप दिखाओ", "डेस्कटॉप पर जाओ", "होम", "मुख्य स्क्रीन", "होम स्क्रीन")
                         OperatorActionType.SCROLL_FORWARD -> listOf("scroll down", "scroll forward", "नीचे स्क्रॉल", "आगे स्क्रॉल")
                         OperatorActionType.SCROLL_BACKWARD -> listOf("scroll up", "scroll back", "ऊपर स्क्रॉल", "पीछे स्क्रॉल")
                         OperatorActionType.SWIPE_UP -> listOf("swipe up", "ऊपर स्वाइप", "स्वाइप ऊपर")
@@ -229,10 +269,16 @@ object UniversalVisibleTaskPlanner {
                         return Result(error = "हर navigation step के लिए नई स्क्रीन पर दिखने वाला exact postcondition text आवश्यक है।")
                     }
                     if (action in setOf(OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD)) {
-                        deferredTarget = screenMayHaveChanged
-                        if (!screenMayHaveChanged && snapshot.elements.count { it.scrollable } != 1) {
+                        deferredTarget = preferredPlatform == UniversalCommandPlatform.WINDOWS_COMPANION ||
+                            screenMayHaveChanged
+                        if (preferredPlatform != UniversalCommandPlatform.WINDOWS_COMPANION &&
+                            !screenMayHaveChanged && snapshot.elements.count { it.scrollable } != 1) {
                             return Result(error = "वर्तमान स्क्रीन पर एक unique scrollable area नहीं मिला; scroll अनुमान से नहीं किया जाएगा।")
                         }
+                    } else if (preferredPlatform == UniversalCommandPlatform.WINDOWS_COMPANION) {
+                        // Navigation is resolved and verified against the paired PC's own UIA tree,
+                        // never against the unrelated Android phone snapshot.
+                        deferredTarget = true
                     } else if (action in setOf(
                             OperatorActionType.SWIPE_UP, OperatorActionType.SWIPE_DOWN,
                             OperatorActionType.SWIPE_LEFT, OperatorActionType.SWIPE_RIGHT
@@ -248,7 +294,8 @@ object UniversalVisibleTaskPlanner {
                 expectedVisibleText = expected,
                 explicitlyAuthorizedByUser = explicitlyAuthorized,
                 requiresRuntimeTargetResolution = deferredTarget,
-                requiredContextText = requiredContext
+                requiredContextText = requiredContext,
+                preferredPlatform = preferredPlatform
             )
             if (action in setOf(
                     OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT,
@@ -273,6 +320,15 @@ object UniversalVisibleTaskPlanner {
             }
         }
         return Result(steps = steps)
+    }
+
+    /** The PC route is selected only when the user's own command names a desktop/PC target. */
+    fun preferredPlatformForCommand(command: String): UniversalCommandPlatform {
+        val explicitPcTarget = Regex(
+            "(?iu)(?:\\b(?:windows|pc|computer|desktop|laptop)\\b|पीसी|कंप्यूटर|डेस्कटॉप|लैपटॉप)"
+        ).containsMatchIn(command)
+        return if (explicitPcTarget) UniversalCommandPlatform.WINDOWS_COMPANION
+        else UniversalCommandPlatform.ANDROID_ACCESSIBILITY
     }
 
     /**
@@ -388,7 +444,11 @@ object UniversalVisibleTaskPlanner {
         previous: List<UniversalVisibleStep>,
         expectedMessage: String
     ): String? {
-        val navigationLabels = setOf("chats", "chat", "search", "messages", "message", "contacts", "खोज", "चैट", "संदेश", "संपर्क")
+        val navigationLabels = setOf(
+            "chats", "chat", "search", "messages", "message", "contacts", "contact",
+            "new chat", "start chat", "compose", "inbox", "back", "close", "cancel",
+            "खोज", "चैट", "संदेश", "संपर्क", "नई चैट", "नया चैट", "संदेश लिखें"
+        )
         val messageIndex = previous.indexOfLast {
             it.action == OperatorActionType.TYPE_TEXT &&
                 it.value == expectedMessage && expectedMessage.isNotBlank()
@@ -416,8 +476,33 @@ object UniversalVisibleTaskPlanner {
             it.action == OperatorActionType.TYPE_TEXT && it.value.isNotBlank() &&
                 it.value == expected && command.contains(it.value, ignoreCase = true)
         }
-        val explicitRecipientWasSelected = explicitSendRecipient(command, previous, expected) != null
+        val recipient = explicitSendRecipient(command, previous, expected)
+        val explicitRecipientWasSelected = recipient != null &&
+            isOneToOneRecipientIntent(command, recipient, expected)
         return messageWasTyped && explicitRecipientWasSelected
+    }
+
+    /** Reject recipient conjunctions/separators in the command, but ignore the dictated message body. */
+    private fun isOneToOneRecipientIntent(command: String, recipient: String, expectedMessage: String): Boolean {
+        if (recipient.isBlank() || expectedMessage.isBlank()) return false
+        val withoutMessage = command.replace(expectedMessage, " ", ignoreCase = true)
+        val index = withoutMessage.indexOf(recipient, ignoreCase = true)
+        if (index < 0) return false
+        val before = withoutMessage.substring(maxOf(0, index - 48), index)
+        val after = withoutMessage.substring(
+            index + recipient.length,
+            minOf(withoutMessage.length, index + recipient.length + 48)
+        )
+        val connectorBefore = Regex(
+            """(?iu)(?:\b(?:and|or)\b|[,/&;+]|और|आणि)\s*$"""
+        ).containsMatchIn(before)
+        val connectorAfter = Regex(
+            """(?iu)^\s*(?:(?:and|or)\b|[,/&;+]|और|आणि)\s*[\p{L}\p{M}\p{N}]"""
+        ).containsMatchIn(after)
+        val groupContext = Regex(
+            """(?iu)(?:\b(?:all|everyone|everybody|group|broadcast|team)\b|सर्वांना|सबको|सभी|ग्रुप|समूह)"""
+        ).containsMatchIn(before.takeLast(32) + " " + after.take(32))
+        return !connectorBefore && !connectorAfter && !groupContext
     }
 
     private fun hasNegatedIntent(command: String, verbs: List<String>): Boolean {
@@ -443,6 +528,11 @@ object UniversalVisibleTaskPlanner {
         return false
     }
 
-    private fun containsMention(command: String, target: String): Boolean =
-        target.isNotBlank() && command.contains(target, ignoreCase = true)
+    private fun containsMention(command: String, target: String): Boolean {
+        if (target.isBlank()) return false
+        val exactToken = Regex(
+            """(?iu)(?<![\p{L}\p{M}\p{N}_])${Regex.escape(target)}(?![\p{L}\p{M}\p{N}_])"""
+        )
+        return exactToken.containsMatchIn(command)
+    }
 }

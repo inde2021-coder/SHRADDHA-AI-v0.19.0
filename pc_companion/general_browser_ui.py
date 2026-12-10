@@ -305,6 +305,7 @@ class GeneralBrowserWindow:
             role = "button"
             if count == 0:
                 matches = self.page.get_by_role("link", name=label, exact=True)
+                role = "link"
                 count = matches.count()
                 if count != 1:
                     raise RuntimeError("The exact label must match exactly one visible button or link.")
@@ -315,12 +316,6 @@ class GeneralBrowserWindow:
 
             before_url = self.page.url
             before_pressed = None
-            # Keep only a local digest of visible text; page content itself is
-            # never added to the command, journal or diagnostic output.
-            import hashlib
-            before_visible_digest = hashlib.sha256(
-                self.page.locator("body").inner_text(timeout=10000).encode("utf-8", errors="replace")
-            ).hexdigest()
             if role == "button":
                 before_pressed = matches.first.get_attribute("aria-pressed")
             link_target = matches.first.get_attribute("href") if role == "link" else None
@@ -346,12 +341,6 @@ class GeneralBrowserWindow:
                 condition = browser_click_postcondition(
                     role, before_url, after_url, before_pressed, after_pressed
                 )
-                if condition is None and after_url == before_url:
-                    after_visible_digest = hashlib.sha256(
-                        self.page.locator("body").inner_text(timeout=10000).encode("utf-8", errors="replace")
-                    ).hexdigest()
-                    if after_visible_digest != before_visible_digest:
-                        condition = "visible page text changed after exact confirmed control activation"
                 if condition is None:
                     return ()
                 parsed = urlsplit(after_url)

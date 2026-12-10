@@ -202,7 +202,10 @@ class TaskPlannerOperatorBridge(
 
     private fun dispatchReadySteps(initial: ShraddhaIntegrationHub.Session): ShraddhaIntegrationHub.Session {
         var session = initial
-        val requiresAppTransitionGuard = actions.values.any { it.step.action == OperatorActionType.OPEN_APP }
+        val requiresAppTransitionGuard = actions.values.any {
+            it.step.action == OperatorActionType.OPEN_APP &&
+                it.step.preferredPlatform != UniversalCommandPlatform.WINDOWS_COMPANION
+        }
         if (requiresAppTransitionGuard &&
             (captureFreshSnapshot == null || resolveAppPackage == null || awaitForegroundPackage == null)) {
             return hub.failCurrentStep("Multi-app execution requires fresh screen capture, exact package resolution and foreground verification adapters.")
@@ -237,7 +240,8 @@ class TaskPlannerOperatorBridge(
                 return hub.failCurrentStep("Sensitive action reached execution without step-specific approval")
             }
             var appAlreadyForeground = false
-            if (requiresAppTransitionGuard) {
+            if (requiresAppTransitionGuard &&
+                action.step.preferredPlatform != UniversalCommandPlatform.WINDOWS_COMPANION) {
                 if (action.step.action == OperatorActionType.OPEN_APP) {
                     val targetPackage = runCatching { resolveAppPackage?.invoke(action.step.target) }
                         .getOrNull()?.takeIf { it.isNotBlank() }
@@ -279,7 +283,9 @@ class TaskPlannerOperatorBridge(
             } else {
                 runCatching { executeVerified(action.step, approvalGranted) }.getOrElse { false }
             }
-            if (executed && requiresAppTransitionGuard && action.step.action == OperatorActionType.OPEN_APP) {
+            if (executed && requiresAppTransitionGuard &&
+                action.step.action == OperatorActionType.OPEN_APP &&
+                action.step.preferredPlatform != UniversalCommandPlatform.WINDOWS_COMPANION) {
                 val targetPackage = runCatching { resolveAppPackage?.invoke(action.step.target) }.getOrNull()
                 val foregroundReady = targetPackage != null &&
                     runCatching { awaitForegroundPackage?.invoke(targetPackage, FOREGROUND_TIMEOUT_MS) == true }.getOrDefault(false)
