@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from pc_companion.actions import capture_active_window_state, windows_open_app_postcondition, execute_action, focused_control_is_sensitive, redact_ocr_text, _SENSITIVE_WINDOW, paste_text_preserving_clipboard
+from pc_companion.actions import capture_active_window_state, windows_open_app_postcondition, execute_action, focused_control_is_sensitive, redact_ocr_text, _SENSITIVE_WINDOW, paste_text_preserving_clipboard, windows_send_context_preflight
 
 
 class FakeGui:
@@ -52,6 +52,49 @@ class ActionTests(unittest.TestCase):
         self.active_window.start()
         self.addCleanup(self.active_window.stop)
 
+
+    def test_windows_send_preflight_requires_one_exact_recipient_and_composed_message(self):
+        from types import SimpleNamespace
+
+        class FakeControl:
+            def __init__(self, name, control_type, value="", is_password=False):
+                self._value = value
+                self.element_info = SimpleNamespace(
+                    name=name, control_type=control_type,
+                    element=SimpleNamespace(CurrentIsPassword=is_password)
+                )
+            def is_visible(self):
+                return True
+            def get_value(self):
+                return self._value
+            def window_text(self):
+                return self._value
+
+        def factory(controls):
+            class FakeRoot:
+                def descendants(self):
+                    return controls
+            class FakeDesktop:
+                def __init__(self, **_kwargs):
+                    pass
+                def get_active(self):
+                    return FakeRoot()
+            return FakeDesktop
+
+        recipient = FakeControl("Rahul", "Text")
+        composer = FakeControl("Message", "Edit", "Namaste")
+        self.assertTrue(windows_send_context_preflight(
+            "Rahul", "Namaste", factory([recipient, composer])
+        ))
+        self.assertFalse(windows_send_context_preflight(
+            "Rahul", "Different message", factory([recipient, composer])
+        ))
+        self.assertFalse(windows_send_context_preflight(
+            "Rahul", "Namaste", factory([recipient, composer, FakeControl("Rahul", "Text")])
+        ))
+        self.assertFalse(windows_send_context_preflight(
+            "Rahul", "Namaste", factory([recipient, FakeControl("Message", "Edit", "Namaste", True)])
+        ))
 
     def test_approved_typing_restores_previous_clipboard(self):
         self.clipboard.value = "user's previous clipboard"
