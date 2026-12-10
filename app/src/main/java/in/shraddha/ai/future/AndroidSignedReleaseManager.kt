@@ -71,12 +71,17 @@ class AndroidSignedReleaseManager(
         }
         require(!manifest.artifactName.contains("..")) { "Unsafe release artifact name." }
         require(manifest.sha256.matches(Regex("[A-Fa-f0-9]{64}"))) { "Invalid release SHA-256." }
-        require(artifact.isFile && !Files.isSymbolicLink(artifact.toPath()) && artifact.length() in 1..maxArtifactBytes) {
+        if (Files.isSymbolicLink(artifact.toPath())) {
+            throw SecurityException("Release artifact must not be a symbolic link.")
+        }
+        require(artifact.isFile && artifact.length() in 1..maxArtifactBytes) {
             "Release artifact must be a bounded regular file."
         }
         // Refresh the encrypted trust store for every verification. A manager that
         // was created before an emergency revocation must not keep stale authority.
-        val activeKeys = liveTrustStore?.releaseSigningKeys() ?: pinnedKeys
+        // Never wipe the caller-owned pinned key bytes when no live store is present.
+        // The live store already returns defensive copies; both paths are now locally owned.
+        val activeKeys = liveTrustStore?.releaseSigningKeys() ?: pinnedKeys.mapValues { it.value.copyOf() }
         val keyBytes = activeKeys[manifest.signingKeyId] ?: run {
             activeKeys.values.forEach { it.fill(0) }
             throw SecurityException("Release signing key is not currently trusted (possibly revoked).")
