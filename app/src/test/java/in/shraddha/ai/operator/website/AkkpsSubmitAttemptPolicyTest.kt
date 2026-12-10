@@ -26,4 +26,20 @@ class AkkpsSubmitAttemptPolicyTest {
         assertTrue(AkkpsSubmitAttemptPolicy.canStart(false, values, manualReviewRequired = false))
     }
 
+    @Test fun acceptsDocumentedUpperBoundsButRejectsOneBeyond() {
+        val maxValues = (1..100).map { "field-$it" to "v".repeat(1_000) }
+        assertTrue(AkkpsSubmitAttemptPolicy.canStart(false, maxValues))
+        assertFalse(AkkpsSubmitAttemptPolicy.canStart(false, maxValues + ("overflow" to "v")))
+        assertFalse(AkkpsSubmitAttemptPolicy.canStart(false, listOf("k" to "v".repeat(1_001))))
+        assertTrue(AkkpsSubmitAttemptPolicy.canStart(false, listOf("k".repeat(160) to "v")))
+        assertFalse(AkkpsSubmitAttemptPolicy.canStart(false, listOf("k".repeat(161) to "v")))
+    }
+
+    @Test fun pendingVerificationAndManualReviewBothFailClosed() {
+        val values = listOf("Plot ID" to "P-17")
+        assertFalse(AkkpsSubmitAttemptPolicy.canStart(true, values, manualReviewRequired = true))
+        assertFalse(AkkpsSubmitAttemptPolicy.canStart(true, values, manualReviewRequired = false))
+        assertFalse(AkkpsSubmitAttemptPolicy.canStart(false, values, manualReviewRequired = true))
+    }
+
 }
