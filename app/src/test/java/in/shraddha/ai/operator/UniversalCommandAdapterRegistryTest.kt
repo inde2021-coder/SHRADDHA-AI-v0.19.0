@@ -60,6 +60,32 @@ class UniversalCommandAdapterRegistryTest {
         assertTrue(report.alternative.contains("ANDROID_ACCESSIBILITY"))
     }
 
+    @Test fun explicitPlatformSelectionResolvesAndroidAndWindowsOpenAppWithoutAmbiguity() {
+        val registry = UniversalCommandAdapterRegistry()
+        val android = FakeAdapter("android_open", setOf(OperatorActionType.OPEN_APP), true)
+        val windows = FakeAdapter(
+            "windows_open", setOf(OperatorActionType.OPEN_APP), true,
+            UniversalCommandPlatform.WINDOWS_COMPANION
+        )
+        registry.register(android)
+        registry.register(windows)
+
+        val windowsStep = OperatorStep(
+            OperatorActionType.OPEN_APP, target = "Notepad",
+            preferredPlatform = UniversalCommandPlatform.WINDOWS_COMPANION
+        )
+        assertTrue(registry.execute(windowsStep, false))
+        assertEquals(0, android.calls)
+        assertEquals(1, windows.calls)
+
+        val androidStep = windowsStep.copy(
+            preferredPlatform = UniversalCommandPlatform.ANDROID_ACCESSIBILITY
+        )
+        assertTrue(registry.execute(androidStep, false))
+        assertEquals(1, android.calls)
+        assertEquals(1, windows.calls)
+    }
+
     @Test fun adapterFailureIsNotReportedAsSuccessOrSafeToRetry() {
         val registry = UniversalCommandAdapterRegistry()
         registry.register(FakeAdapter("android_test", setOf(OperatorActionType.CLICK_TEXT), false))

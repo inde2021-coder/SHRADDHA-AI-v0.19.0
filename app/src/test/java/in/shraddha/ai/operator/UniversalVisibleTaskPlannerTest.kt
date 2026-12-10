@@ -73,6 +73,21 @@ class UniversalVisibleTaskPlannerTest {
         val bad = """{"steps":[{"action":"DELETE","target":"file"}]}"""
         assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(bad, "delete file", snapshot).error)
     }
+    @Test fun explicitPcLanguageSelectsWindowsWhileOtherCommandsStayOnAndroid() {
+        assertEquals(
+            UniversalCommandPlatform.WINDOWS_COMPANION,
+            UniversalVisibleTaskPlanner.preferredPlatformForCommand("Open Notepad on my Windows PC")
+        )
+        assertEquals(
+            UniversalCommandPlatform.WINDOWS_COMPANION,
+            UniversalVisibleTaskPlanner.preferredPlatformForCommand("कंप्यूटर पर Chrome खोलो")
+        )
+        assertEquals(
+            UniversalCommandPlatform.ANDROID_ACCESSIBILITY,
+            UniversalVisibleTaskPlanner.preferredPlatformForCommand("WhatsApp पर संदेश भेजो")
+        )
+    }
+
     @Test fun acceptsThirtyTwoSequentialUniversalOperatorStepsAndRejectsThirtyThree() {
         val scrollableSnapshot = snapshot.copy(elements = snapshot.elements + ScreenElement(
             "feed", "Feed", "", "RecyclerView", Rect(0,100,300,500),
