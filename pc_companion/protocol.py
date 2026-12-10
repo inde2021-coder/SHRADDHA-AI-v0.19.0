@@ -499,7 +499,7 @@ def remote_action_requires_local_approval(action, requested_confirmation=False):
         r"send\s+to\s+.+|भेज(?:ें|ो|िए|ना| दो| दीजिए| देना)?|सेंड(?:\s+मैसेज)?)",
         label,
     ))
-    if label in high_impact or any(label.startswith(term + " ") for term in high_impact):
+    if any(term in label for term in high_impact):
         return True
     if is_send_label:
         recipient = str(action.get("requiredContextText", "")).strip()
