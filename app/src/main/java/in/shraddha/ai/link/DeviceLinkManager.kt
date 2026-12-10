@@ -282,7 +282,7 @@ object DeviceLinkManager {
                                 "task_handoff", "task_handoff_response", "translation_request", "translation_response" -> msg.optString("requestId")
                                 "voice_call_signal" -> msg.optString("requestId")
                                 "presence_activity" -> ""
-                                "wellbeing_settings_proposal" -> msg.optString("requestId")
+                                "wellbeing_settings_proposal", "remote_workflow_control", "remote_workflow_control_result" -> msg.optString("requestId")
                                 else -> ""
                             }
                             val aad = "$sessionId|$peerId|$deviceId|$kind|$correlation".toByteArray(Charsets.UTF_8)
@@ -344,6 +344,25 @@ object DeviceLinkManager {
                                                 .put("fromDeviceId", peerId).put("observedAt", observedAt)
                                         )
                                     }
+                                }
+                                "remote_workflow_control_result" -> {
+                                    val requestId = msg.optString("requestId")
+                                    val createdAt = payload.optLong("createdAt", 0L)
+                                    if (!requestId.matches(Regex("[A-Za-z0-9_-]{16,64}")) ||
+                                        createdAt <= 0L || System.currentTimeMillis() - createdAt !in -60_000L..120_000L ||
+                                        payload.optString("command") !in setOf("pause", "resume", "cancel", "retry") ||
+                                        payload.optString("status") !in setOf("accepted", "rejected")) {
+                                        onStatus?.invoke("Malformed or expired Windows workflow-control response blocked.")
+                                        return
+                                    }
+                                    onPeerMessage?.invoke(
+                                        JSONObject().put("type", "remote_workflow_control_result")
+                                            .put("fromDeviceId", peerId)
+                                            .put("requestId", requestId)
+                                            .put("command", payload.optString("command"))
+                                            .put("status", payload.optString("status"))
+                                            .put("message", payload.optString("message").take(240))
+                                    )
                                 }
                                 "wellbeing_settings_proposal" -> {
                                     val requestId = msg.optString("requestId")
@@ -1148,6 +1167,19 @@ object DeviceLinkManager {
     fun sendAction(targetDeviceId: String, action: JSONObject): Boolean {
         val actionId = java.util.UUID.randomUUID().toString().replace("-", "")
         return sendActionWithId(targetDeviceId, actionId, action)
+    }
+
+    /** Send a control request for the active Windows workflow over the mutually trusted E2E channel. */
+    fun sendRemoteWorkflowControl(targetDeviceId: String, command: String, workflowId: String = ""): String? {
+        val allowed = setOf("pause", "resume", "cancel", "retry")
+        if (targetDeviceId.isBlank() || command !in allowed || !isE2ETrusted(targetDeviceId)) return null
+        if (workflowId.isNotBlank() && !workflowId.matches(Regex("[A-Za-z0-9_-]{8,80}"))) return null
+        val requestId = UUID.randomUUID().toString().replace("-", "")
+        val payload = JSONObject()
+            .put("command", command)
+            .put("workflowId", workflowId)
+            .put("createdAt", System.currentTimeMillis())
+        return if (sendEncryptedPeerMessage(targetDeviceId, "remote_workflow_control", payload, requestId)) requestId else null
     }
 
     /** Send a restricted remote action with a caller-owned correlation ID. Register the
