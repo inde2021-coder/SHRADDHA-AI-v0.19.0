@@ -106,6 +106,22 @@ class UniversalVisibleTaskPlannerTest {
         assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, typed.steps.single().preferredPlatform)
     }
 
+    @Test fun windowsPostconditionsAreCheckedOnPcNotTheUnrelatedPhoneSnapshot() {
+        // The Android phone screen is not the Windows desktop's before-state.
+        // A coincidentally visible "Saved" label on the phone must not block a
+        // PC click whose independent before/after proof is collected by Windows UIA.
+        val phoneWithSameLabel = snapshot.copy(elements = snapshot.elements + ScreenElement(
+            "phone-saved", "Saved", "", "TextView", Rect(0,100,100,140),
+            false, false, false, false
+        ))
+        val plan = """{"steps":[{"action":"CLICK_TEXT","target":"Save","expectedVisibleText":"Saved"}]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "Click Save on my Windows PC", phoneWithSameLabel
+        )
+        assertNull(result.error)
+        assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, result.steps.single().preferredPlatform)
+    }
+
     @Test fun explicitPcLanguageSelectsWindowsWhileOtherCommandsStayOnAndroid() {
         assertEquals(
             UniversalCommandPlatform.WINDOWS_COMPANION,
