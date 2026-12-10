@@ -189,36 +189,14 @@ class ActionTests(unittest.TestCase):
         self.assertFalse(focused_control_matches_target("Password", factory(FakeControl("Password"))))
 
     def test_windows_type_verification_requires_a_new_value_transition(self):
-        from types import SimpleNamespace
         from pc_companion.actions import focused_control_value_transition_verified
 
-        class FakeControl:
-            def __init__(self, value):
-                self._value = value
-                self.element_info = SimpleNamespace(
-                    name="Search", automation_id="", class_name="Edit", control_type="Edit",
-                    element=SimpleNamespace(CurrentIsPassword=False)
-                )
-            def has_keyboard_focus(self): return True
-            def parent(self): return None
-            def children(self): return []
-            def get_value(self): return self._value
-
-        class FakeRoot:
-            def __init__(self, control): self.control = control
-            def has_keyboard_focus(self): return False
-            def descendants(self): return [self.control]
-
-        def factory(value):
-            class FakeDesktop:
-                def __init__(self, **_kwargs): pass
-                def get_active(self): return FakeRoot(FakeControl(value))
-            return FakeDesktop
-
-        self.assertFalse(focused_control_value_transition_verified("Search", "weather", True, factory("weather")))
-        self.assertFalse(focused_control_value_transition_verified("Search", "weather", None, factory("weather")))
-        self.assertTrue(focused_control_value_transition_verified("Search", "weather", False, factory("weather")))
-        self.assertFalse(focused_control_value_transition_verified("Search", "weather", False, factory("different")))
+        with patch("pc_companion.actions.focused_control_value_matches", return_value=True):
+            self.assertFalse(focused_control_value_transition_verified("Search", "weather", True))
+            self.assertFalse(focused_control_value_transition_verified("Search", "weather", None))
+            self.assertTrue(focused_control_value_transition_verified("Search", "weather", False))
+        with patch("pc_companion.actions.focused_control_value_matches", return_value=False):
+            self.assertFalse(focused_control_value_transition_verified("Search", "weather", False))
 
     def test_windows_type_pre_dispatch_snapshot_is_unknown_when_unreadable(self):
         from types import SimpleNamespace
