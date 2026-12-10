@@ -61,7 +61,10 @@ object OperatorSafetyPolicy {
         if (normalizedAction in setOf("long_click", "long press", "long_press")) {
             return Decision(Risk.CONFIRM, "Long press context menu खोल सकता है या item action बदल सकता है; पहले स्पष्ट पुष्टि आवश्यक है।")
         }
-        val exactSendControl = normalizedTarget in setOf("send", "send message", "भेजें", "भेजो", "सेंड")
+        val exactSendControl = normalizedTarget in setOf(
+            "send", "send message", "send now", "send message now",
+            "भेजें", "भेजो", "अभी भेजें", "सेंड", "अभी सेंड करें"
+        )
         val normalizedRecipient = normalize(requiredContextText).trim()
         val broadcastOrGroupContext = Regex(
             """(?i)(?:\b(?:all|everyone|everybody|group|broadcast|team)\b|सभी|सबको|ग्रुप|समूह|सर्व|सर्वांना|गट|टीम)"""
