@@ -35,6 +35,18 @@ class WindowsCompanionCommandAdapter(
                     .put("kind", "scroll")
                     .put("amount", -3)
                     .put("expectedVisibleText", step.expectedVisibleText)
+                OperatorActionType.SWIPE_UP -> org.json.JSONObject().put("kind", "swipe")
+                    .put("x1", 0.5).put("y1", 0.78).put("x2", 0.5).put("y2", 0.22)
+                    .put("expectedVisibleText", step.expectedVisibleText)
+                OperatorActionType.SWIPE_DOWN -> org.json.JSONObject().put("kind", "swipe")
+                    .put("x1", 0.5).put("y1", 0.22).put("x2", 0.5).put("y2", 0.78)
+                    .put("expectedVisibleText", step.expectedVisibleText)
+                OperatorActionType.SWIPE_LEFT -> org.json.JSONObject().put("kind", "swipe")
+                    .put("x1", 0.78).put("y1", 0.5).put("x2", 0.22).put("y2", 0.5)
+                    .put("expectedVisibleText", step.expectedVisibleText)
+                OperatorActionType.SWIPE_RIGHT -> org.json.JSONObject().put("kind", "swipe")
+                    .put("x1", 0.22).put("y1", 0.5).put("x2", 0.78).put("y2", 0.5)
+                    .put("expectedVisibleText", step.expectedVisibleText)
                 OperatorActionType.BACK -> org.json.JSONObject()
                     .put("kind", "back")
                     .put("expectedVisibleText", step.expectedVisibleText)
@@ -59,7 +71,8 @@ class WindowsCompanionCommandAdapter(
     override val supportedActions: Set<OperatorActionType> = setOf(
         OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT, OperatorActionType.TYPE_TEXT,
         OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD,
-        OperatorActionType.BACK
+        OperatorActionType.BACK, OperatorActionType.SWIPE_UP, OperatorActionType.SWIPE_DOWN,
+        OperatorActionType.SWIPE_LEFT, OperatorActionType.SWIPE_RIGHT
     )
 
     private val verifiedAppTargets = setOf(
@@ -75,7 +88,9 @@ class WindowsCompanionCommandAdapter(
             (step.target.isBlank() || step.expectedVisibleText.isBlank())) return false
         if (step.action == OperatorActionType.TYPE_TEXT &&
             (step.target.isBlank() || step.value.isBlank())) return false
-        if (step.action in setOf(OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD, OperatorActionType.BACK) &&
+        if (step.action in setOf(OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD, OperatorActionType.BACK,
+            OperatorActionType.SWIPE_UP, OperatorActionType.SWIPE_DOWN,
+            OperatorActionType.SWIPE_LEFT, OperatorActionType.SWIPE_RIGHT) &&
             step.expectedVisibleText.isBlank()) return false
         return runCatching { executeVerified(step, confirmed) }.getOrDefault(false)
     }
