@@ -33,11 +33,11 @@ from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
 from reconnect import reconnect_delay_ms
 try:
-    from .universal_command_endpoint import UniversalCommandEndpoint, legacy_pc_action_to_request
-    from .universal_command_protocol import CommandEvidence, CommandResponse, CommandRequest
+    from .universal_command_endpoint import UniversalCommandEndpoint, legacy_pc_action_to_request, parse_shared_pc_action
+    from .universal_command_protocol import CommandEvidence, CommandResponse
 except ImportError:  # Running agent.py directly from the companion folder.
-    from universal_command_endpoint import UniversalCommandEndpoint, legacy_pc_action_to_request
-    from universal_command_protocol import CommandEvidence, CommandResponse, CommandRequest
+    from universal_command_endpoint import UniversalCommandEndpoint, legacy_pc_action_to_request, parse_shared_pc_action
+    from universal_command_protocol import CommandEvidence, CommandResponse
 try:
     from .control_session import control_grant_is_valid
 except ImportError:  # Running agent.py directly from the companion folder.
@@ -985,21 +985,9 @@ class PcCompanionApp:
                 aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|remote_action|{action_id}".encode("utf-8")
                 plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
                 payload = json.loads(plain.decode("utf-8"))
-                wire_request = CommandRequest.from_wire(payload)
-                if (wire_request.commandId != action_id or
-                        wire_request.idempotencyKey != action_id or
-                        wire_request.target != "windows.desktop"):
-                    raise ValueError("Shared command ID, idempotency key or target binding is invalid.")
-                action_payload = json.loads(wire_request.payload)
-                action = validate_remote_action_envelope(action_payload, action_kind)
-                if not action or action.get("kind") != action_kind:
-                    raise ValueError("Action payload or action-kind binding is invalid.")
-                normalized_request = legacy_pc_action_to_request(
-                    action_id, action,
-                    requires_user_confirmation=wire_request.requiresUserConfirmation
+                wire_request, action = parse_shared_pc_action(
+                    payload, action_id, action_kind
                 )
-                if wire_request.action != normalized_request["action"]:
-                    raise ValueError("Shared protocol action does not match the validated desktop action.")
             except Exception as exc:
                 self.status_var.set(f"Encrypted action rejected: {str(exc)[:140]}")
                 return

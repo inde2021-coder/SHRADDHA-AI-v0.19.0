@@ -125,6 +125,35 @@ class UniversalCommandEndpointTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             legacy_pc_action_to_request("remote_action_0002", {"kind": "not_a_real_action"})
 
+    def test_shared_v1_envelope_decodes_to_the_exact_bound_pc_action(self):
+        action_id = "0123456789abcdef01234567"
+        action = {"kind": "open_app", "appName": "Notepad"}
+        request = legacy_pc_action_to_request(
+            action_id, action, requires_user_confirmation=False
+        )
+        parsed_request, parsed_action = parse_shared_pc_action(
+            request, action_id, "open_app"
+        )
+        self.assertEqual(parsed_request.commandId, action_id)
+        self.assertEqual(parsed_action, action)
+        self.assertFalse(parsed_request.requiresUserConfirmation)
+
+    def test_shared_v1_envelope_rejects_wrong_correlation_target_and_semantic_action(self):
+        action_id = "0123456789abcdef01234567"
+        request = legacy_pc_action_to_request(
+            action_id, {"kind": "open_app", "appName": "Notepad"}
+        )
+        with self.assertRaises(ValueError):
+            parse_shared_pc_action(request, "1123456789abcdef01234567", "open_app")
+        wrong_target = dict(request, target="android.phone")
+        with self.assertRaises(ValueError):
+            parse_shared_pc_action(wrong_target, action_id, "open_app")
+        wrong_action = dict(request, action="CLICK")
+        with self.assertRaises(ValueError):
+            parse_shared_pc_action(wrong_action, action_id, "open_app")
+        with self.assertRaises(ValueError):
+            parse_shared_pc_action(request, action_id, "browser_read")
+
     def test_unknown_legacy_action_fails_closed_without_semantic_aliasing(self):
         with self.assertRaises(ValueError):
             legacy_pc_action_to_request("remote_action_0004", {"kind": "not_a_real_action"})

@@ -115,6 +115,32 @@ class UniversalCommandEndpoint:
         return response.to_wire()
 
 
+def parse_shared_pc_action(payload: dict, action_id: str, action_kind: str):
+    """Decode and bind the authenticated v1 envelope to one allowlisted PC action."""
+    request = CommandRequest.from_wire(payload)
+    if (request.commandId != action_id or request.idempotencyKey != action_id or
+            request.target != "windows.desktop"):
+        raise ValueError("shared_command_correlation_or_target_mismatch")
+    try:
+        action_payload = json.loads(request.payload)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("shared_action_payload_invalid") from exc
+    try:
+        from .protocol import validate_remote_action_envelope
+    except ImportError:  # Running agent.py directly from the companion folder.
+        from protocol import validate_remote_action_envelope
+    action = validate_remote_action_envelope(action_payload, action_kind)
+    if not action or action.get("kind") != action_kind:
+        raise ValueError("shared_action_kind_mismatch")
+    normalized = legacy_pc_action_to_request(
+        action_id, action,
+        requires_user_confirmation=request.requiresUserConfirmation
+    )
+    if request.action != normalized["action"]:
+        raise ValueError("shared_protocol_semantic_mismatch")
+    return request, action
+
+
 def legacy_pc_action_to_request(
     action_id: str, action: dict, target: str = "windows.desktop",
     requires_user_confirmation: bool = True,
