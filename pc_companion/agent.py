@@ -48,6 +48,10 @@ try:
 except ImportError:
     from workflow_journal import RemoteWorkflowJournal
 try:
+    from .remote_workflow_control import validate_remote_workflow_control
+except ImportError:
+    from remote_workflow_control import validate_remote_workflow_control
+try:
     from .language_lab import LanguageLabDialog
 except ImportError:  # Running agent.py directly from the companion folder.
     from language_lab import LanguageLabDialog
@@ -1137,15 +1141,9 @@ class PcCompanionApp:
             payload = json.loads(plain.decode("utf-8"))
             if not isinstance(payload, dict):
                 raise ValueError("control payload must be an object")
-            command = payload.get("command")
-            workflow_id = payload.get("workflowId", "")
-            created_at = payload.get("createdAt")
-            now_ms = int(time.time() * 1000)
-            if (command not in {"pause", "resume", "cancel", "retry"} or
-                    not isinstance(workflow_id, str) or len(workflow_id) > 80 or
-                    isinstance(created_at, bool) or not isinstance(created_at, int) or
-                    created_at <= 0 or not -60_000 <= now_ms - created_at <= 120_000):
-                raise ValueError("expired or unsupported workflow control")
+            command, workflow_id = validate_remote_workflow_control(
+                request_id, payload, int(time.time() * 1000)
+            )
         except Exception as exc:
             self.status_var.set(f"Rejected Android workflow control: {str(exc)[:120]}")
             return
