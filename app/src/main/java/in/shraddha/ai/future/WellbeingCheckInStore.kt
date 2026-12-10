@@ -71,7 +71,34 @@ class WellbeingCheckInStore(context: Context) {
         }
     }
 
-    fun lastActivityAt(): Long = prefs.getLong("last_activity_at", 0L)
+    fun localActivityAt(): Long = prefs.getLong("last_activity_at", 0L)
+
+    /** Store only a bounded, coarse timestamp from a mutually verified paired device. */
+    fun recordPeerActivity(peerDeviceId: String, observedAt: Long = System.currentTimeMillis()): Boolean {
+        if (!WellbeingCheckInPolicy.isValidDeviceId(peerDeviceId)) return false
+        val now = System.currentTimeMillis()
+        if (observedAt <= 0L || observedAt > now + 60_000L || observedAt < now - 120_000L) return false
+        val key = "peer_activity_$peerDeviceId"
+        val previous = prefs.getLong(key, 0L)
+        if (observedAt < previous) return false
+        prefs.edit().putLong(key, observedAt).apply()
+        return true
+    }
+
+    fun removePeerActivity(peerDeviceId: String) {
+        if (WellbeingCheckInPolicy.isValidDeviceId(peerDeviceId)) {
+            prefs.edit().remove("peer_activity_$peerDeviceId").apply()
+        }
+    }
+
+    /** Latest activity on this phone or any paired phone that has reported recently. */
+    fun lastActivityAt(): Long {
+        var latest = localActivityAt()
+        prefs.all.forEach { (key, value) ->
+            if (key.startsWith("peer_activity_") && value is Long && value > latest) latest = value
+        }
+        return latest
+    }
 
     fun shouldPrompt(now: Long = System.currentTimeMillis()): Boolean {
         val s = settings()
