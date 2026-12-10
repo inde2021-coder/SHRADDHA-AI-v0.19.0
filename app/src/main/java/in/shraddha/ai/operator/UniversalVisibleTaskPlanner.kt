@@ -12,7 +12,8 @@ data class UniversalVisibleStep(
     val expectedVisibleText: String = "",
     val explicitlyAuthorizedByUser: Boolean = false,
     val requiresRuntimeTargetResolution: Boolean = false,
-    val requiredContextText: String = ""
+    val requiredContextText: String = "",
+    val preferredPlatform: UniversalCommandPlatform = UniversalCommandPlatform.ANDROID_ACCESSIBILITY
 )
 
 /** Validates model output against observed UI evidence and the literal user command. */
@@ -53,6 +54,8 @@ object UniversalVisibleTaskPlanner {
                 return Result(error = "हर अतिरिक्त app के लिए उसका नाम और स्पष्ट transition command आवश्यक है।")
             }
         }
+
+        val preferredPlatform = preferredPlatformForCommand(userCommand)
 
         val serviceRequirement = explicitServiceRequirement(userCommand)
         if (serviceRequirement != null) {
@@ -248,7 +251,8 @@ object UniversalVisibleTaskPlanner {
                 expectedVisibleText = expected,
                 explicitlyAuthorizedByUser = explicitlyAuthorized,
                 requiresRuntimeTargetResolution = deferredTarget,
-                requiredContextText = requiredContext
+                requiredContextText = requiredContext,
+                preferredPlatform = preferredPlatform
             )
             if (action in setOf(
                     OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT,
@@ -273,6 +277,15 @@ object UniversalVisibleTaskPlanner {
             }
         }
         return Result(steps = steps)
+    }
+
+    /** The PC route is selected only when the user's own command names a desktop/PC target. */
+    fun preferredPlatformForCommand(command: String): UniversalCommandPlatform {
+        val explicitPcTarget = Regex(
+            "(?iu)(?:\\b(?:windows|pc|computer|desktop|laptop)\\b|पीसी|कंप्यूटर|डेस्कटॉप|लैपटॉप)"
+        ).containsMatchIn(command)
+        return if (explicitPcTarget) UniversalCommandPlatform.WINDOWS_COMPANION
+        else UniversalCommandPlatform.ANDROID_ACCESSIBILITY
     }
 
     /**

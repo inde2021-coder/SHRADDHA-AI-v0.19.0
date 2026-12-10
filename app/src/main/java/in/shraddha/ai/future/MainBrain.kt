@@ -494,6 +494,7 @@ class MainBrain(
                 value = visibleStep.value,
                 expectedVisibleText = visibleStep.expectedVisibleText,
                 explicitlyAuthorizedByUser = visibleStep.explicitlyAuthorizedByUser,
+                preferredPlatform = visibleStep.preferredPlatform,
                 requiredContextText = visibleStep.requiredContextText,
                 expectedMessageText = if (visibleStep.action == OperatorActionType.CLICK_TEXT &&
                     visibleStep.target.trim().lowercase(java.util.Locale.ROOT).let { it in setOf("send", "send message", "भेजें", "भेजो", "सेंड") || it.contains("send") || it.contains("भेज") || it.contains("सेंड") }) {
@@ -850,7 +851,8 @@ class MainBrain(
                         .put("requiresConfirmation", action.step.requiresConfirmation)
                         .put("explicitlyAuthorizedByUser", action.step.explicitlyAuthorizedByUser)
                         .put("requiredContextText", action.step.requiredContextText.take(160))
-                        .put("expectedMessageText", action.step.expectedMessageText.take(2000))))
+                        .put("expectedMessageText", action.step.expectedMessageText.take(2000))
+                        .put("preferredPlatform", action.step.preferredPlatform?.name.orEmpty()))
             }
         }
         return JSONObject().put("id", request.id).put("title", request.title)
@@ -877,7 +879,9 @@ class MainBrain(
                     requiresConfirmation = step.optBoolean("requiresConfirmation"),
                     explicitlyAuthorizedByUser = step.optBoolean("explicitlyAuthorizedByUser"),
                     requiredContextText = step.optString("requiredContextText").take(160),
-                    expectedMessageText = step.optString("expectedMessageText").take(2000)
+                    expectedMessageText = step.optString("expectedMessageText").take(2000),
+                    preferredPlatform = step.optString("preferredPlatform").takeIf { it.isNotBlank() }
+                        ?.let { `in`.shraddha.ai.operator.UniversalCommandPlatform.valueOf(it) }
                 ),
                 dependsOn = (0 until actionDependencies.length()).map { actionDependencies.getString(it) }.toSet(),
                 priority = item.optInt("priority", 3),

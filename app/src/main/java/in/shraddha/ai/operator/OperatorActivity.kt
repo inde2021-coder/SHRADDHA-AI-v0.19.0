@@ -383,6 +383,21 @@ class OperatorActivity : Activity() {
                     register(AndroidAccessibilityCommandAdapter { step, confirmed ->
                         serviceAdapters.execute(step, confirmed)
                     })
+                    register(WindowsCompanionCommandAdapter { step ->
+                        val eligible = DeviceLinkManager.pairedDevices().filter {
+                            it.online && it.platform.contains("windows", ignoreCase = true) &&
+                                DeviceLinkManager.isE2ETrusted(it.id)
+                        }
+                        if (eligible.size != 1) false else {
+                            val action = org.json.JSONObject()
+                                .put("kind", "open_app")
+                                .put("appName", step.target)
+                            val result = DeviceLinkManager.sendActionAndAwaitResult(
+                                eligible.single().id, action, timeoutMs = 45_000L
+                            )
+                            result?.ok == true && result.outcome == "VERIFIED"
+                        }
+                    })
                 }
                 val brain = `in`.shraddha.ai.future.MainBrain(
                     executeVerified = { step, confirmed -> adapterRegistry.execute(step, confirmed) },
