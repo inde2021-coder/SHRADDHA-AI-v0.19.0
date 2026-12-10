@@ -24,9 +24,8 @@ class WellbeingSettingsUiInstrumentedTest {
                     View.FIND_VIEWS_WITH_TEXT
                 )
                 assertTrue("Operator UI must expose wellbeing settings", matches.isNotEmpty())
-                matches.first().performClick()
+                assertTrue("Consent settings action must be clickable", matches.first().performClick())
             }
-            assertTrue("Consent settings action must be clickable", matches.first().performClick())
             val deadline = android.os.SystemClock.uptimeMillis() + 4_000L
             var titleVisible = false
             while (!titleVisible && android.os.SystemClock.uptimeMillis() < deadline) {
