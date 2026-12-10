@@ -69,9 +69,11 @@ def request_confirmation_is_satisfied(request, user_confirmed):
     # independently classify the semantic payload at the receiving PC.
     if request.requiresUserConfirmation is True:
         return user_confirmed is True
-    if request.action == "SEND":
-        return send_is_explicitly_authorized(request)
-    if request.action in {"CREATE", "DESKTOP_ACTION", "LIKE", "FOLLOW", "COMMENT", "SHARE"}:
+    if request.action in {"SEND", "CREATE", "DESKTOP_ACTION", "LIKE", "FOLLOW", "COMMENT", "SHARE"}:
+        # The generic Windows/browser endpoint has no pre-dispatch recipient
+        # verifier. A one-to-one SEND may bypass prompts only in a platform
+        # adapter that performs its own fresh unique-recipient check (Android's
+        # OperatorEngine does); this generic receiver stays fail-closed.
         return user_confirmed is True
     if request.action == "CLICK":
         try:
@@ -81,13 +83,17 @@ def request_confirmation_is_satisfied(request, user_confirmed):
         if not isinstance(payload, dict):
             return user_confirmed is True
         kind = payload.get("kind")
-        # Coordinate/gesture clicks have no semantic label to prove that the
-        # target is harmless, so require local approval.
-        if kind in {"tap", "double_click", "right_click", "ocr_click",
-                    "ocr_double_click", "ocr_right_click"}:
-            return user_confirmed is True
-        if remote_action_requires_local_approval(payload, False):
-            return user_confirmed is True
+        if kind == "click_text":
+            label = str(payload.get("text", "")).strip().casefold()
+            if label in {"send", "send message", "send now", "send message now",
+                         "भेजें", "भेजो", "सेंड"}:
+                return user_confirmed is True
+            if remote_action_requires_local_approval(payload, False):
+                return user_confirmed is True
+            return True
+        # Coordinate clicks and unknown click payloads have no semantic label
+        # to prove that the target is harmless, so require local approval.
+        return user_confirmed is True
     return True
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
