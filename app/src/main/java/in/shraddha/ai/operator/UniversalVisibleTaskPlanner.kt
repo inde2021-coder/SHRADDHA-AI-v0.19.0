@@ -100,7 +100,7 @@ object UniversalVisibleTaskPlanner {
             if (preferredPlatform == UniversalCommandPlatform.WINDOWS_COMPANION &&
                 action !in setOf(
                     OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT,
-                    OperatorActionType.TYPE_TEXT, OperatorActionType.BACK, OperatorActionType.SCROLL_FORWARD,
+                    OperatorActionType.TYPE_TEXT, OperatorActionType.BACK, OperatorActionType.HOME, OperatorActionType.SCROLL_FORWARD,
                     OperatorActionType.SCROLL_BACKWARD, OperatorActionType.SWIPE_UP,
                     OperatorActionType.SWIPE_DOWN, OperatorActionType.SWIPE_LEFT,
                     OperatorActionType.SWIPE_RIGHT
