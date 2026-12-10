@@ -269,9 +269,16 @@ class ShraddhaWebRtcVoiceCallEngine(
             @Suppress("DEPRECATION")
             audioManager.requestAudioFocus(null, AudioManager.STREAM_VOICE_CALL, AudioManager.AUDIOFOCUS_GAIN)
         }
-        val iceServers = listOf(
-            PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer()
-        )
+        val iceServers = DeviceLinkManager.currentIceServers().flatMap { config ->
+            config.urls.map { url ->
+                PeerConnection.IceServer.builder(url)
+                    .setUsername(config.username.orEmpty())
+                    .setPassword(config.credential.orEmpty())
+                    .createIceServer()
+            }
+        }.ifEmpty {
+            listOf(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())
+        }
         val config = PeerConnection.RTCConfiguration(iceServers).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
             bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
