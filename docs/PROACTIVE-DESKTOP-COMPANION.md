@@ -49,7 +49,6 @@ Make the Windows Shraddha companion notice a user's return after a meaningful ab
 - Android chat handoff is not yet implemented.
 - Encrypted `presence_activity` messages carry only an activity timestamp between mutually verified paired devices. The receiver rejects stale/future timestamps.
 - Android app resume/user interaction and the Windows companion's local activity send the coarse heartbeat.
-- On Android, paired devices can send an encrypted wellbeing-settings proposal to another mutually verified online Android peer. The receiving phone shows a local approval prompt; approval updates destination/timing only and preserves that phone’s own caller identity and enabled/disabled consent. Proposals are in-memory and expire after two minutes; the receiving app must be running to receive and review them.
 - Android Operator Tools now exposes a local consent settings dialog for the SIM check-in: primary/alternate numbers, 24–720 hour threshold, explicit opt-in, selected caller phone and a disable control. The system notification opens the dialer only; the user chooses the SIM and confirms the call. No unattended carrier call is made.
 
 ## Remaining acceptance work
@@ -58,7 +57,7 @@ Make the Windows Shraddha companion notice a user's return after a meaningful ab
 - Integrate meeting detection and dynamic focus-mode suppression; full-screen bounds suppression and a per-run manual focus-suppression flag are now implemented.
 - Add a persistent Windows settings UI and global pause/snooze controls; the native Windows toast is implemented but still needs physical-PC delivery validation.
 - Validate non-blocking Windows toast delivery and approved encrypted Android chat handoff on physical devices.
-- Android devices exchange encrypted activity timestamps with mutually verified peers. Encrypted settings proposals and explicit local approval are implemented, but automatic primary/backup caller election and cross-device duplicate-call prevention are not implemented. Do not enable unattended failover until a server-backed atomic lease/claim protocol and background liveness semantics are designed and tested. Each phone still opens its own system dialer and requires the user to choose the SIM and confirm the call.
+- Android devices exchange encrypted activity timestamps with mutually verified peers; only coarse timestamps are retained locally, and the latest timestamp across this phone and its paired peers is used by the 48-hour policy. Automatic primary/backup caller election and cross-device duplicate-call prevention are not implemented. Do not enable unattended failover until a server-backed atomic lease/claim protocol and background liveness semantics are designed and tested. Each phone still opens its own system dialer and requires the user to choose the SIM and confirm the call. Encrypted settings proposals are not yet wired into the paired-device UI.
 - Run the full Windows + Android CI matrix and validate on the target PC and Android 15 phone.
 - Normal third-party Android apps cannot inject arbitrary AI-generated audio into a carrier SIM call uplink through public Android APIs. AI voice inside a normal SIM call remains unimplemented; it requires OEM/system-level call-audio support or a separately validated device-specific approach. No external telephony provider is used.
 
