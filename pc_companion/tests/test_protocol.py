@@ -211,9 +211,15 @@ class ProtocolTests(unittest.TestCase):
                          {"kind": "key_press", "chord": "enter"})
         self.assertIsNone(validate_remote_action({"kind": "key_press", "chord": "ctrl+alt+delete"}))
 
-    def test_scroll_is_bounded(self):
+    def test_scroll_is_bounded_and_can_require_a_visible_postcondition(self):
         self.assertEqual(validate_remote_action({"kind": "scroll", "amount": -5}), {"kind": "scroll", "amount": -5})
+        self.assertEqual(
+            validate_remote_action({"kind": "scroll", "amount": -3, "expectedVisibleText": "Next results"}),
+            {"kind": "scroll", "amount": -3, "expectedVisibleText": "Next results"}
+        )
         self.assertIsNone(validate_remote_action({"kind": "scroll", "amount": 1000}))
+        self.assertIsNone(validate_remote_action({"kind": "scroll", "amount": -3, "expectedVisibleText": "OTP"}))
+        self.assertIsNone(validate_remote_action({"kind": "scroll", "amount": -3, "unexpected": "field"}))
 
     def test_android_direct_action_payload_is_accepted(self):
         action = {"kind": "tap", "x": 0.5, "y": 0.5}
