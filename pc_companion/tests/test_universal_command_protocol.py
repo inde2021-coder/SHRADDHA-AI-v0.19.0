@@ -51,6 +51,14 @@ class UniversalCommandProtocolTests(unittest.TestCase):
             browser_click_postcondition("link", "https://example.com/a", "https://example.com/a")
         )
 
+    def test_browser_button_navigation_is_a_valid_postcondition(self):
+        self.assertEqual(
+            browser_click_postcondition(
+                "button", "https://example.com/form", "https://example.com/complete"
+            ),
+            "browser navigated after exact button activation",
+        )
+
     def test_browser_button_requires_new_pressed_state(self):
         self.assertEqual(
             browser_click_postcondition("button", "https://example.com", "https://example.com",
