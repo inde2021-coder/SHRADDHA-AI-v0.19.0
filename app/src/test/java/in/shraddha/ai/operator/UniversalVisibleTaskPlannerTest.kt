@@ -150,6 +150,27 @@ class UniversalVisibleTaskPlannerTest {
         ).error)
     }
 
+    @Test fun windowsHomeRequiresAnExplicitCommandAndDesktopPostcondition() {
+        val windowsScreen = ScreenSnapshot(
+            packageName = "windows.desktop",
+            activityName = "WindowsCompanion",
+            capturedAt = 2L,
+            elements = emptyList()
+        )
+        val plan = """{"steps":[{"action":"HOME","expectedVisibleText":"Recycle Bin"}]}"""
+        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "Show desktop on my Windows PC", windowsScreen
+        )
+        assertNull(accepted.error)
+        assertEquals(OperatorActionType.HOME, accepted.steps.single().action)
+        assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, accepted.steps.single().preferredPlatform)
+
+        val missingProof = """{"steps":[{"action":"HOME"}]}"""
+        assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(
+            missingProof, "Show desktop on my Windows PC", windowsScreen
+        ).error)
+    }
+
     @Test fun windowsSwipeRequiresAnExplicitDirectionAndPcPostcondition() {
         val windowsScreen = ScreenSnapshot(
             packageName = "windows.desktop",
