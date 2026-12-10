@@ -56,14 +56,19 @@ object UniversalServiceRoutes {
         return route
     }
 
+    private fun containsAnyToken(target: String, tokens: Set<String>): Boolean =
+        tokens.any { token -> Regex("(^|[^\\p{L}\\p{N}])" + Regex.escape(token) + "([^\\p{L}\\p{N}]|$)")
+            .containsMatchIn(target) }
+
     private fun isSocialMutation(target: String): Boolean =
-        target in setOf("like", "like button", "लाइक", "पसंद",
-            "follow", "follow button", "फॉलो", "अनुसरण",
-            "comment", "comment button", "कमेंट", "टिप्पणी",
-            "share", "share button", "शेयर", "साझा करें")
+        containsAnyToken(target, setOf(
+            "like", "liked", "liking", "follow", "following", "unfollow",
+            "comment", "reply", "share", "लाइक", "पसंद", "फॉलो", "अनुसरण",
+            "कमेंट", "टिप्पणी", "जवाब", "शेयर", "साझा"
+        ))
 
     private fun isSendTarget(target: String): Boolean =
-        target == "send" || target.contains("send") || target.contains("भेज") || target.contains("सेंड")
+        containsAnyToken(target, setOf("send", "sent", "submit", "भेज", "भेजें", "भेजो", "सेंड"))
 }
 
 /** A concrete per-service adapter delegates only after validating the live foreground package. */
