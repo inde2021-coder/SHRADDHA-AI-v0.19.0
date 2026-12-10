@@ -69,6 +69,11 @@ object UniversalServiceRoutes {
 
     private fun isSendTarget(target: String): Boolean =
         containsAnyToken(target, setOf("send", "sent", "submit", "भेज", "भेजें", "भेजो", "सेंड"))
+
+    fun isExternalMutationTarget(target: String): Boolean {
+        val normalized = target.trim().lowercase(Locale.ROOT)
+        return isSocialMutation(normalized) || isSendTarget(normalized)
+    }
 }
 
 /** A concrete per-service adapter delegates only after validating the live foreground package. */
@@ -270,13 +275,7 @@ class UniversalServiceAdapterSet(
         val route = UniversalServiceRoutes.forPackage(packageName)
         if (route == null) {
             // Social and send mutations must never fall through to a generic app adapter.
-            val target = step.target.trim().lowercase(Locale.ROOT)
-            val mutation = target in setOf("like", "like button", "लाइक", "पसंद",
-                "follow", "follow button", "फॉलो", "अनुसरण",
-                "comment", "comment button", "कमेंट", "टिप्पणी",
-                "share", "share button", "शेयर", "साझा करें") ||
-                target.contains("send") || target.contains("भेज") || target.contains("सेंड")
-            if (mutation) return false
+            if (UniversalServiceRoutes.isExternalMutationTarget(step.target)) return false
             return runCatching { executeGenericAndroid(step, confirmed) }.getOrDefault(false)
         }
         val expectedId = when (route.service) {
