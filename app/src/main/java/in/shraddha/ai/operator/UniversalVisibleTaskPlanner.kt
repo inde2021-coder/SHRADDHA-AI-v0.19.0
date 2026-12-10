@@ -451,13 +451,21 @@ object UniversalVisibleTaskPlanner {
         val withoutMessage = command.replace(expectedMessage, " ", ignoreCase = true)
         val index = withoutMessage.indexOf(recipient, ignoreCase = true)
         if (index < 0) return false
-        val start = maxOf(0, index - 48)
-        val end = minOf(withoutMessage.length, index + recipient.length + 64)
-        val recipientContext = withoutMessage.substring(start, end)
-        val multipleRecipientCue = Regex(
-            """(?iu)(?:\b(?:and|or|all|everyone|everybody|group|broadcast|team)\b|[,/&;+]|और|आणि|सर्वांना|सबको|सभी|ग्रुप|समूह)"""
+        val before = withoutMessage.substring(maxOf(0, index - 48), index)
+        val after = withoutMessage.substring(
+            index + recipient.length,
+            minOf(withoutMessage.length, index + recipient.length + 48)
         )
-        return !multipleRecipientCue.containsMatchIn(recipientContext)
+        val connectorBefore = Regex(
+            """(?iu)(?:\b(?:and|or)\b|[,/&;+]|और|आणि)\s*$"""
+        ).containsMatchIn(before)
+        val connectorAfter = Regex(
+            """(?iu)^\s*(?:(?:and|or)\b|[,/&;+]|और|आणि)\s*[\p{L}\p{M}\p{N}]"""
+        ).containsMatchIn(after)
+        val groupContext = Regex(
+            """(?iu)(?:\b(?:all|everyone|everybody|group|broadcast|team)\b|सर्वांना|सबको|सभी|ग्रुप|समूह)"""
+        ).containsMatchIn(before.takeLast(32) + " " + after.take(32))
+        return !connectorBefore && !connectorAfter && !groupContext
     }
 
     private fun hasNegatedIntent(command: String, verbs: List<String>): Boolean {
