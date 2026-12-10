@@ -1002,6 +1002,76 @@ test('paired-device presence heartbeats are encrypted and rate limited', async (
   }
 });
 
+test('wellbeing settings proposals are E2E relayed with request validation and per-peer rate limiting', async () => {
+  const ownerResponse = await fetch(`${baseUrl}/api/device/session`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.241' },
+    body: JSON.stringify({ deviceName: 'Wellbeing Settings Sender' })
+  });
+  const owner = await ownerResponse.json();
+  const memberResponse = await fetch(`${baseUrl}/api/device/join`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.242' },
+    body: JSON.stringify({ deviceName: 'Wellbeing Settings Receiver', pairingCode: owner.pairingCode })
+  });
+  const member = await memberResponse.json();
+  const wsBase = baseUrl.replace(/^http/, 'ws');
+  const connect = pair => new WebSocket(`${wsBase}/ws?sessionId=${encodeURIComponent(pair.sessionId)}&deviceId=${encodeURIComponent(pair.deviceId)}`, {
+    headers: { authorization: `Bearer ${pair.deviceToken}` }
+  });
+  const senderSocket = connect(owner), receiverSocket = connect(member);
+  try {
+    await Promise.all([once(senderSocket, 'open'), once(receiverSocket, 'open')]);
+    const ciphertext = Buffer.alloc(32, 31).toString('base64').replace(/=+$/, '');
+    const nonce = Buffer.alloc(12, 31).toString('base64').replace(/=+$/, '');
+    let invalidForwarded = false;
+    const onInvalid = data => {
+      try { if (JSON.parse(data.toString()).messageKind === 'wellbeing_settings_proposal') invalidForwarded = true; } catch {}
+    };
+    receiverSocket.on('message', onInvalid);
+    senderSocket.send(JSON.stringify({
+      type: 'e2e_message', targetDeviceId: member.deviceId, messageKind: 'wellbeing_settings_proposal',
+      requestId: 'bad', nonce, ciphertext
+    }));
+    await new Promise(resolve => setTimeout(resolve, 100));
+    receiverSocket.off('message', onInvalid);
+    assert.equal(invalidForwarded, false, 'malformed proposal IDs must be rejected');
+
+    const requestId = 'wellbeingproposal_123456';
+    const proposalPromise = nextWsMessage(receiverSocket, data => {
+      try {
+        const msg = JSON.parse(data.toString());
+        return msg.type === 'e2e_message' && msg.messageKind === 'wellbeing_settings_proposal';
+      } catch { return false; }
+    });
+    const envelope = {
+      type: 'e2e_message', targetDeviceId: member.deviceId, messageKind: 'wellbeing_settings_proposal',
+      requestId, nonce, ciphertext
+    };
+    senderSocket.send(JSON.stringify(envelope));
+    const [proposal] = await proposalPromise;
+    const forwarded = JSON.parse(proposal.toString());
+    assert.equal(forwarded.fromDeviceId, owner.deviceId);
+    assert.equal(forwarded.requestId, requestId);
+    assert.equal(forwarded.ciphertext, ciphertext);
+
+    let duplicateForwarded = false;
+    const onDuplicate = data => {
+      try { if (JSON.parse(data.toString()).messageKind === 'wellbeing_settings_proposal') duplicateForwarded = true; } catch {}
+    };
+    receiverSocket.on('message', onDuplicate);
+    senderSocket.send(JSON.stringify(envelope));
+    await new Promise(resolve => setTimeout(resolve, 150));
+    receiverSocket.off('message', onDuplicate);
+    assert.equal(duplicateForwarded, false, 'settings proposals must be rate limited per peer');
+  } finally {
+    const closes = [senderSocket, receiverSocket].map(socket => {
+      if (socket.readyState === WebSocket.CLOSED) return Promise.resolve();
+      if (socket.readyState === WebSocket.CONNECTING) { socket.terminate(); return Promise.resolve(); }
+      return new Promise(resolve => { socket.once('close', resolve); socket.close(); });
+    });
+    await Promise.all(closes);
+  }
+});
+
 test('task handoffs and responses are relayed only as E2E ciphertext', async () => {
   const ownerResponse = await fetch(`${baseUrl}/api/device/session`, {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.211' },
