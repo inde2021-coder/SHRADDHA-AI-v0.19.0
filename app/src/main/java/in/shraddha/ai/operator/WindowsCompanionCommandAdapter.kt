@@ -1,9 +1,10 @@
 package `in`.shraddha.ai.operator
 
 /**
- * Narrow Windows adapter: it advertises only the operation that currently has an
- * independent Windows-side verifier. Other desktop actions remain unsupported rather
- * than being marked successful from a transport acknowledgement.
+ * Windows adapter advertises only app launch, exact UIA text click, and exact focused-field
+ * text entry, each backed by an independent companion-side postcondition verifier.
+ * Other desktop actions remain unsupported rather than being marked successful from a
+ * transport acknowledgement.
  */
 class WindowsCompanionCommandAdapter(
     private val executeVerified: (OperatorStep, Boolean) -> Boolean
