@@ -251,8 +251,15 @@ def windows_open_app_postcondition(app_name, before, after):
     }
     wanted = " ".join(app_name.casefold().split())
     candidates = aliases.get(wanted, (wanted,))
-    actual = " ".join(title.casefold().split())
-    return any(candidate in actual for candidate in candidates)
+    actual_tokens = re.findall(r"[a-z0-9]+", title.casefold())
+    for candidate in candidates:
+        candidate_tokens = re.findall(r"[a-z0-9]+", candidate.casefold())
+        if candidate_tokens and any(
+            actual_tokens[index:index + len(candidate_tokens)] == candidate_tokens
+            for index in range(len(actual_tokens) - len(candidate_tokens) + 1)
+        ):
+            return True
+    return False
 
 
 def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=None,

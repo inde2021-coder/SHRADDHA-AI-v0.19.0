@@ -38,6 +38,9 @@ class ActionTests(unittest.TestCase):
         self.assertFalse(windows_open_app_postcondition(
             "Notepad", before, {"title": "Password Manager", "observed_at_epoch_ms": 1100}
         ))
+        self.assertFalse(windows_open_app_postcondition(
+            "Edge", before, {"title": "Knowledge Base", "observed_at_epoch_ms": 1100}
+        ))
 
 
     def setUp(self):
