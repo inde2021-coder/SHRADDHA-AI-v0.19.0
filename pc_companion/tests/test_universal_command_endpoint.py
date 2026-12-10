@@ -6,6 +6,7 @@ from pathlib import Path
 
 from pc_companion.universal_command_endpoint import (
     UniversalCommandEndpoint, legacy_pc_action_to_request, parse_shared_pc_action,
+    windows_accessibility_command_response,
 )
 from pc_companion.universal_command_protocol import CommandEvidence
 
@@ -25,6 +26,38 @@ class UniversalCommandEndpointTests(unittest.TestCase):
             "action": "CLICK", "payload": "{\"kind\":\"click_text\",\"label\":\"Open\"}",
             "requiresUserConfirmation": True,
         }
+
+    def test_windows_uia_response_requires_fresh_action_bound_postcondition(self):
+        dispatched = time.time_ns() // 1_000_000
+        fresh = {
+            "source": "windows_accessibility",
+            "observed_at_epoch_ms": dispatched + 2,
+            "target_window": "Notepad",
+            "kind": "APP_LAUNCH_CONFIRMED",
+        }
+        verified = windows_accessibility_command_response(
+            "windows_action_0001", True, fresh, dispatched, dispatched + 3
+        )
+        self.assertEqual(verified["outcome"], "VERIFIED")
+        self.assertEqual(verified["evidence"][0]["packageOrOrigin"], "Notepad")
+        self.assertTrue(verified["evidence"][0]["matched"])
+
+        missing = windows_accessibility_command_response(
+            "windows_action_0002", True, None, dispatched, dispatched + 3
+        )
+        self.assertEqual(missing["outcome"], "EXECUTED_UNVERIFIED")
+        self.assertEqual(missing["evidence"], [])
+
+        stale = dict(fresh, observed_at_epoch_ms=dispatched - 1)
+        rejected_evidence = windows_accessibility_command_response(
+            "windows_action_0003", True, stale, dispatched, dispatched + 3
+        )
+        self.assertEqual(rejected_evidence["outcome"], "EXECUTED_UNVERIFIED")
+
+        failed = windows_accessibility_command_response(
+            "windows_action_0004", False, fresh, dispatched, dispatched + 3
+        )
+        self.assertEqual(failed["outcome"], "REJECTED")
 
     def test_common_wire_contract_requires_fresh_verification(self):
         calls = []
