@@ -280,6 +280,54 @@ def capture_active_window_accessibility_state(desktop_factory=None):
     except Exception:
         return None
 
+def windows_send_context_preflight(recipient, message, desktop_factory=None):
+    """Require one exact visible recipient and one exact non-password composer value.
+
+    Message text is inspected only in memory for this pre-dispatch check; it is never
+    returned, logged, or persisted by this helper.
+    """
+    if (not isinstance(recipient, str) or not recipient.strip() or len(recipient) > 160 or
+            not isinstance(message, str) or not message.strip() or len(message) > 2000 or
+            _has_sensitive_ocr_label(recipient) or _has_sensitive_ocr_label(message)):
+        return False
+    try:
+        if desktop_factory is None:
+            from pywinauto import Desktop
+            desktop_factory = Desktop
+        root = desktop_factory(backend="uia").get_active()
+        controls = [root] + root.descendants()[:1500]
+        wanted_recipient = " ".join(recipient.casefold().split())
+        recipient_matches = []
+        message_fields = []
+        for control in controls:
+            try:
+                if not control.is_visible():
+                    continue
+                info = control.element_info
+                name = " ".join(str(getattr(info, "name", "") or "").casefold().split())
+                control_type = str(getattr(info, "control_type", "") or "")
+                if name == wanted_recipient and control_type in {"Text", "ListItem", "Button", "TabItem"}:
+                    recipient_matches.append(control)
+                if control_type not in {"Edit", "Document"}:
+                    continue
+                try:
+                    if bool(info.element.CurrentIsPassword):
+                        continue
+                except Exception:
+                    pass
+                try:
+                    value = control.get_value()
+                except Exception:
+                    value = control.window_text()
+                if isinstance(value, str) and value == message:
+                    message_fields.append(control)
+            except Exception:
+                continue
+        return len(recipient_matches) == 1 and len(message_fields) == 1
+    except Exception:
+        return False
+
+
 def click_unique_text(label):
     """Click one exact visible UI Automation control; ambiguity never falls back to coordinates."""
     if _has_sensitive_ocr_label(str(label)):
