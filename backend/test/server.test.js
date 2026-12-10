@@ -267,7 +267,7 @@ test('device session creates scoped random credentials and a six-digit pairing c
 test('paired device ICE endpoint authenticates devices and returns short-lived TURN credentials', async () => {
   const created = await fetch(`${baseUrl}/api/device/session`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.250' },
     body: JSON.stringify({ deviceName: 'ICE Owner' })
   });
   const device = await created.json();
