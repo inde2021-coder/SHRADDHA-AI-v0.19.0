@@ -115,6 +115,22 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsNone(validate_remote_action({"kind": "type", "text": "hello"}))
         self.assertIsNone(validate_remote_action({"kind": "type", "target": "Password", "text": "hello"}))
 
+    def test_click_text_send_metadata_is_validated_and_preserved(self):
+        action = {
+            "kind": "click_text", "text": "Send",
+            "expectedVisibleText": "Namaste",
+            "requiredContextText": "Rahul",
+            "expectedMessageText": "Namaste",
+            "explicitlyAuthorizedByUser": True,
+        }
+        self.assertEqual(validate_remote_action(action), action)
+        self.assertIsNone(validate_remote_action({
+            **action, "requiredContextText": "Everyone"
+        } | {"unexpected": "field"}))
+        self.assertIsNone(validate_remote_action({
+            **action, "expectedMessageText": "password 123456"
+        }))
+
     def test_type_rejects_password_otp_pin_and_cvv_content(self):
         for text in (
             "Password: example123",
