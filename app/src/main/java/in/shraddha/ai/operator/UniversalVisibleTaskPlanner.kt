@@ -237,7 +237,7 @@ object UniversalVisibleTaskPlanner {
                     }
                     val navigationVerbs = when (action) {
                         OperatorActionType.BACK -> listOf("back", "go back", "वापस", "पीछे जाए")
-                        OperatorActionType.HOME -> listOf("home", "होम", "मुख्य स्क्रीन", "होम स्क्रीन")
+                        OperatorActionType.HOME -> listOf("home", "show desktop", "desktop दिखाओ", "डेस्कटॉप दिखाओ", "डेस्कटॉप पर जाओ", "होम", "मुख्य स्क्रीन", "होम स्क्रीन")
                         OperatorActionType.SCROLL_FORWARD -> listOf("scroll down", "scroll forward", "नीचे स्क्रॉल", "आगे स्क्रॉल")
                         OperatorActionType.SCROLL_BACKWARD -> listOf("scroll up", "scroll back", "ऊपर स्क्रॉल", "पीछे स्क्रॉल")
                         OperatorActionType.SWIPE_UP -> listOf("swipe up", "ऊपर स्वाइप", "स्वाइप ऊपर")
