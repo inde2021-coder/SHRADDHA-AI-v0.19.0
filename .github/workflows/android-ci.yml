@@ -96,6 +96,12 @@ jobs:
             voice:
               - 'voice-engine/**'
             validation:
+              - 'app/**'
+              - 'gradle/**'
+              - 'gradlew'
+              - 'build.gradle*'
+              - 'settings.gradle*'
+              - 'gradle.properties'
               - '.github/workflows/android-ci.yml'
 
   android:
@@ -143,7 +149,7 @@ jobs:
 
   android-emulator:
     name: Android emulator instrumentation and launch validation
-    if: needs.changes.outputs.validation == 'true'
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.validation == 'true'
     needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 45
