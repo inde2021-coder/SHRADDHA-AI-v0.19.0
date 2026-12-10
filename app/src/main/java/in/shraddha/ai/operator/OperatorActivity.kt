@@ -1079,8 +1079,23 @@ Rules:
                     }
                 )
                 if (!registerActiveEngine(engine)) return@Thread
+                // Route each action through the exact foreground service adapter before
+                // reaching Accessibility. Unsupported or mismatched provider routes fail closed.
+                val serviceAdapters = UniversalServiceAdapterSet(
+                    foregroundPackage = {
+                        `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
+                            .captureVisibleScreen()?.packageName
+                    },
+                    executeVerified = engine::execute,
+                    executeGenericAndroid = engine::execute
+                )
+                val adapterRegistry = UniversalCommandAdapterRegistry().apply {
+                    register(AndroidAccessibilityCommandAdapter { step, confirmed ->
+                        serviceAdapters.execute(step, confirmed)
+                    })
+                }
                 val brain = `in`.shraddha.ai.future.MainBrain(
-                    executeVerified = { step, confirmed -> engine.execute(step, confirmed) },
+                    executeVerified = { step, confirmed -> adapterRegistry.execute(step, confirmed) },
                     audit = { event, outcome, detail ->
                         LocalAuditTrail(this@OperatorActivity).append("universal_brain_$event", outcome, detail)
                     },
