@@ -180,6 +180,16 @@ def focused_control_value_matches(target, expected, desktop_factory=None):
         return False
 
 
+
+def focused_control_value_transition_verified(target, expected, value_matched_before, desktop_factory=None):
+    """Require a fresh transition to the exact planned field value; an already-matching
+    value is not evidence that this command entered anything.
+    """
+    if value_matched_before is not False:
+        return False
+    return focused_control_value_matches(target, expected, desktop_factory)
+
+
 def capture_active_window_accessibility_state(desktop_factory=None):
     """Capture visible, non-sensitive UIA labels only; never captures field values or page content."""
     import time
