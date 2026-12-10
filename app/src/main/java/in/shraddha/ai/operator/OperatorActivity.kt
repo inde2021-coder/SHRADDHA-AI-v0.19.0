@@ -60,6 +60,7 @@ class OperatorActivity : Activity() {
     }
 
     private fun openWellbeingCheckInSettings() {
+        runCatching { DeviceLinkManager.initialize(applicationContext) }
         val store = WellbeingCheckInStore(applicationContext)
         val current = store.settings()
         val deviceId = DeviceLinkManager.deviceId.orEmpty()
