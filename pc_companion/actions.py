@@ -128,6 +128,83 @@ def focused_control_is_sensitive(desktop_factory=None):
         return True
 
 
+
+def focused_control_matches_target(target, desktop_factory=None):
+    """Require one safe focused Edit control whose UIA name/automation id matches the planned field."""
+    if not isinstance(target, str) or not target.strip() or _has_sensitive_ocr_label(target):
+        return False
+    try:
+        if focused_control_is_sensitive(desktop_factory):
+            return False
+        if desktop_factory is None:
+            from pywinauto import Desktop
+            desktop_factory = Desktop
+        root = desktop_factory(backend="uia").get_active()
+        controls = [root] + root.descendants()[:1500]
+        focused = [control for control in controls if control.has_keyboard_focus()]
+        if len(focused) != 1:
+            return False
+        info = focused[0].element_info
+        if str(getattr(info, "control_type", "")).casefold() != "edit":
+            return False
+        wanted = " ".join(target.casefold().split())
+        labels = {
+            " ".join(str(getattr(info, key, "") or "").casefold().split())
+            for key in ("name", "automation_id")
+        }
+        return wanted in labels
+    except Exception:
+        return False
+
+
+def focused_control_value_matches(target, expected, desktop_factory=None):
+    """Compare the live focused Edit value in memory; never return or persist the value."""
+    if not isinstance(expected, str) or not expected or not focused_control_matches_target(target, desktop_factory):
+        return False
+    try:
+        if desktop_factory is None:
+            from pywinauto import Desktop
+            desktop_factory = Desktop
+        root = desktop_factory(backend="uia").get_active()
+        controls = [root] + root.descendants()[:1500]
+        focused = [control for control in controls if control.has_keyboard_focus()]
+        if len(focused) != 1:
+            return False
+        control = focused[0]
+        try:
+            actual = control.get_value()
+        except Exception:
+            actual = control.window_text()
+        return isinstance(actual, str) and actual == expected
+    except Exception:
+        return False
+
+
+def capture_active_window_accessibility_state(desktop_factory=None):
+    """Capture visible, non-sensitive UIA labels only; never captures field values or page content."""
+    import time
+    try:
+        _, title, _ = _active_window()
+        if desktop_factory is None:
+            from pywinauto import Desktop
+            desktop_factory = Desktop
+        root = desktop_factory(backend="uia").get_active()
+        labels = []
+        for control in ([root] + root.descendants()[:1500]):
+            try:
+                if not control.is_visible():
+                    continue
+                info = control.element_info
+                name = str(getattr(info, "name", "") or "").strip()
+                if name and not _has_sensitive_ocr_label(name):
+                    labels.append(" ".join(name.split())[:200])
+            except Exception:
+                continue
+        return {"title": title[:240], "labels": tuple(labels[:1500]),
+                "observed_at_epoch_ms": int(time.time() * 1000)}
+    except Exception:
+        return None
+
 def click_unique_text(label):
     """Click one exact visible UI Automation control; ambiguity never falls back to coordinates."""
     if _has_sensitive_ocr_label(str(label)):
@@ -291,6 +368,8 @@ def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=N
             unsafe_focus = focus_guard() if focus_guard else focused_control_is_sensitive()
             if unsafe_focus:
                 return False, "Keyboard input blocked: the focused control is sensitive or could not be verified as safe."
+        if kind == "type" and action.get("target") and not focused_control_matches_target(action.get("target")):
+            return False, "Text entry blocked: the focused edit field does not match the exact planned target."
         if kind == "key_press":
             pyautogui.hotkey(*action["chord"].split("+"))
             return True, "Keyboard shortcut " + action["chord"] + " completed."
