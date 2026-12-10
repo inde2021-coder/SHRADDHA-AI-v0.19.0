@@ -11,9 +11,11 @@ from typing import Callable
 import json
 import os
 import inspect
+import time
 
 from pc_companion.universal_command_protocol import (
     BrowserProtocolClient, CommandEvidence, CommandRequest, CommandResponse,
+    has_fresh_matched_evidence,
 )
 
 class UniversalCommandEndpoint:
@@ -72,6 +74,7 @@ class UniversalCommandEndpoint:
                                        "explicit_user_confirmation_required")
         else:
             try:
+                dispatched_at_ms = time.time_ns() // 1_000_000
                 dispatched = dispatch(request)
                 if inspect.isawaitable(dispatched):
                     dispatched = await dispatched
@@ -86,11 +89,7 @@ class UniversalCommandEndpoint:
                         evidence = (evidence,)
                     elif not isinstance(evidence, (list, tuple)):
                         evidence = ()
-                    matched = (
-                        0 < len(evidence) <= 64
-                        and all(isinstance(item, CommandEvidence) and item.valid() and item.matched
-                                for item in evidence)
-                    )
+                    matched = has_fresh_matched_evidence(evidence, dispatched_at_ms)
                     response = CommandResponse(
                         request.commandId, "VERIFIED" if matched else "EXECUTED_UNVERIFIED",
                         "fresh_postcondition_matched" if matched else "postcondition_not_verified",
