@@ -434,9 +434,31 @@ class OperatorActivity : Activity() {
                                 }
                             )
                             .setNegativeButton("रद्द करें") { _, _ -> clearActiveEngine(engine) }
-                            .setNeutralButton(if (machineVerified || journalUnreadable || windowsAction) null else "ऐप खोलकर स्क्रीन verify करें") { _, _ ->
+                            .setNeutralButton(
+                                if (machineVerified || journalUnreadable) null
+                                else if (windowsAction) "PC पर कार्रवाई नहीं हुई; सुरक्षित retry"
+                                else "ऐप खोलकर स्क्रीन verify करें"
+                            ) { _, _ ->
                                 clearActiveEngine(engine)
-                                if (!machineVerified && !journalUnreadable && !windowsAction) {
+                                if (windowsAction) {
+                                    Thread {
+                                        try {
+                                            val queued = brain.retryInterruptedWorkflow(
+                                                selected.workflowId,
+                                                manuallyConfirmedNotExecuted = true
+                                            )
+                                            val result = if (queued != null) brain.startNextWorkflow() else null
+                                            postOperatorUi {
+                                                if (result != null) showMainBrainResult(brain, result)
+                                                else log.text = "PC action retry नहीं हुआ। कोई नया action execute नहीं किया गया।\\n" + log.text.take(4500)
+                                            }
+                                        } catch (error: Exception) {
+                                            postOperatorUi {
+                                                log.text = "PC retry सुरक्षित रूप से शुरू नहीं हुआ: ${error.localizedMessage ?: "Recovery error"}\\n" + log.text.take(4500)
+                                            }
+                                        }
+                                    }.start()
+                                } else if (!machineVerified && !journalUnreadable) {
                                     val launchIntent = packageManager.getLaunchIntentForPackage(selected.packageName)
                                     if (launchIntent == null) {
                                         Toast.makeText(this@OperatorActivity, "Target app नहीं खुल सका। आप उसे manually खोलकर जाँच सकते हैं।", Toast.LENGTH_LONG).show()
@@ -458,7 +480,7 @@ class OperatorActivity : Activity() {
                                     }
                                 }
                             }
-                            .setPositiveButton(if (journalUnreadable) "ठीक है" else if (machineVerified) "जारी करें" else if (windowsAction) "PC जाँच लिया; जारी करें" else "मैंने जाँच लिया; जारी करें") { _, _ ->
+                            .setPositiveButton(if (journalUnreadable) "ठीक है" else if (machineVerified) "जारी करें" else if (windowsAction) "PC action पूरा हुआ; आगे बढ़ें" else "मैंने जाँच लिया; जारी करें") { _, _ ->
                                 if (journalUnreadable) {
                                     clearActiveEngine(engine)
                                     log.text = "Secure journal unreadable है। कोई action execute या resume नहीं किया गया।\n" + log.text.take(4500)
