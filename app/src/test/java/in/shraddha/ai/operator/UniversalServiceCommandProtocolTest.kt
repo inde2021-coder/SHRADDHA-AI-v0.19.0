@@ -15,6 +15,27 @@ class UniversalServiceCommandProtocolTest {
         assertNull(UniversalServiceRoutes.forPackage("com.fake.whatsapp"))
     }
 
+    @Test fun exactNamedFileSelectionRoutesThroughSupportedForegroundServices() {
+        val file = OperatorStep(
+            OperatorActionType.SELECT_FILE,
+            target = "invoice.pdf",
+            expectedVisibleText = "invoice.pdf"
+        )
+        assertEquals(UniversalService.WHATSAPP,
+            UniversalServiceRoutes.forActionTarget("com.whatsapp", file)?.service)
+        assertEquals(UniversalService.EMAIL,
+            UniversalServiceRoutes.forActionTarget("com.google.android.gm", file)?.service)
+        assertEquals(UniversalService.EMAIL,
+            UniversalServiceRoutes.forActionTarget("com.microsoft.office.outlook", file)?.service)
+        assertEquals(UniversalService.INSTAGRAM,
+            UniversalServiceRoutes.forActionTarget("com.instagram.android", file)?.service)
+        assertEquals(UniversalService.FACEBOOK,
+            UniversalServiceRoutes.forActionTarget("com.facebook.katana", file)?.service)
+        assertEquals(UniversalService.BROWSER,
+            UniversalServiceRoutes.forActionTarget("com.android.chrome", file)?.service)
+        assertNull(UniversalServiceRoutes.forActionTarget("com.fake.whatsapp", file))
+    }
+
     @Test fun allSocialMutationsRouteOnlyToFacebookAndInstagram() {
         for (label in listOf("Like", "Follow", "Comment", "Share")) {
             val social = OperatorStep(OperatorActionType.CLICK_TEXT, target = label)
