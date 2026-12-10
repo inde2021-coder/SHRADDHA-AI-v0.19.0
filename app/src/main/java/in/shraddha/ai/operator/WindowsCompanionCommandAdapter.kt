@@ -35,6 +35,9 @@ class WindowsCompanionCommandAdapter(
                     .put("kind", "scroll")
                     .put("amount", -3)
                     .put("expectedVisibleText", step.expectedVisibleText)
+                OperatorActionType.BACK -> org.json.JSONObject()
+                    .put("kind", "back")
+                    .put("expectedVisibleText", step.expectedVisibleText)
                 OperatorActionType.SCROLL_BACKWARD -> org.json.JSONObject()
                     .put("kind", "scroll")
                     .put("amount", 3)
@@ -55,7 +58,8 @@ class WindowsCompanionCommandAdapter(
     override val platform: UniversalCommandPlatform = UniversalCommandPlatform.WINDOWS_COMPANION
     override val supportedActions: Set<OperatorActionType> = setOf(
         OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT, OperatorActionType.TYPE_TEXT,
-        OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD
+        OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD,
+        OperatorActionType.BACK
     )
 
     private val verifiedAppTargets = setOf(
@@ -71,7 +75,7 @@ class WindowsCompanionCommandAdapter(
             (step.target.isBlank() || step.expectedVisibleText.isBlank())) return false
         if (step.action == OperatorActionType.TYPE_TEXT &&
             (step.target.isBlank() || step.value.isBlank())) return false
-        if (step.action in setOf(OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD) &&
+        if (step.action in setOf(OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD, OperatorActionType.BACK) &&
             step.expectedVisibleText.isBlank()) return false
         return runCatching { executeVerified(step, confirmed) }.getOrDefault(false)
     }
