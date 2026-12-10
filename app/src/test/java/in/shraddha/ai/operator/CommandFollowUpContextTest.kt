@@ -76,6 +76,15 @@ class CommandFollowUpContextTest {
         )
     }
 
+    @Test fun fileAndApplicationFollowUpsWithAlternateHindiSpellingsAreRecognized() {
+        val context = CommandFollowUpContext(nowMillis = { 50_000L })
+        context.rememberExplicitSelection(CommandReferenceType.FILE, "f-1", "invoice.pdf")
+        context.rememberExplicitSelection(CommandReferenceType.APP, "com.android.chrome", "Chrome")
+        assertTrue(context.resolve("उसी फ़ाइल को खोलो", CommandReferenceType.FILE) is CommandReferenceResolution.Resolved)
+        assertTrue(context.resolve("वही ऐप खोलो", CommandReferenceType.APP) is CommandReferenceResolution.Resolved)
+        assertTrue(context.resolve("open the same application", CommandReferenceType.APP) is CommandReferenceResolution.Resolved)
+    }
+
     @Test fun invalidSelectionsAndOversizedCommandsFailClosed() {
         val context = CommandFollowUpContext(nowMillis = { 5_000L })
         assertFalse(context.rememberExplicitSelection(CommandReferenceType.FILE, " ", "file"))
