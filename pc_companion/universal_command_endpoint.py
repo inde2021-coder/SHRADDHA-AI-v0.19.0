@@ -26,7 +26,8 @@ except ImportError:  # Running agent.py directly from the companion folder.
 
 def windows_accessibility_command_response(command_id: str, action_ok: bool,
                                            evidence: dict | None, dispatched_at_ms: int,
-                                           now_ms: int | None = None) -> dict:
+                                           now_ms: int | None = None,
+                                           action_kind: str | None = None) -> dict:
     """Build the strict v1 response for generic Windows UIA actions.
 
     A successful local dispatch is not completion: only a fresh, matched UIA
@@ -38,11 +39,27 @@ def windows_accessibility_command_response(command_id: str, action_ok: bool,
     if type(action_ok) is not bool:
         raise ValueError("invalid_action_status")
     items = ()
-    if action_ok and isinstance(evidence, dict) and evidence.get("source") == "windows_accessibility":
+    expected_postconditions = {
+        "open_app": "APP_LAUNCH_CONFIRMED",
+        "click_text": "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_CLICK_TEXT",
+        "scroll": "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_SCROLL",
+        "type": "EXACT_TEXT_PRESENT_IN_PLANNED_EDIT_FIELD",
+    }
+    binding_matches = (
+        isinstance(action_kind, str) and action_kind in expected_postconditions
+        and evidence.get("action_id") == command_id
+        and evidence.get("action_kind") == action_kind
+        and evidence.get("target_application") == "windows.desktop"
+        and evidence.get("kind") == expected_postconditions.get(action_kind)
+    ) if isinstance(evidence, dict) else False
+    if (action_ok and isinstance(evidence, dict)
+            and evidence.get("source") == "windows_accessibility" and binding_matches):
         title = evidence.get("target_window")
         postcondition = evidence.get("kind")
         observed = evidence.get("observed_at_epoch_ms")
-        if isinstance(title, str) and title.strip() and isinstance(postcondition, str) and postcondition.strip():
+        if (isinstance(title, str) and title.strip()
+                and isinstance(postcondition, str) and postcondition.strip()
+                and isinstance(observed, int) and not isinstance(observed, bool)):
             try:
                 candidate = CommandEvidence(
                     source="windows_accessibility",
