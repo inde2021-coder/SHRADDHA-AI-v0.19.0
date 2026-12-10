@@ -73,6 +73,7 @@ class CommandFollowUpPlanBinderTest {
             activityName = "ConversationList",
             capturedAt = 100L,
             elements = listOf(
+                ScreenElement("chats", "Chats", "", "Button", Rect(0, 0, 100, 40), true, false, false, false),
                 ScreenElement("rahul", "Chat with Rahul", "", "TextView", Rect(0, 0, 100, 40), true, false, false, false),
                 ScreenElement("message", "", "", "EditText", Rect(0, 50, 200, 90), false, true, false, false, hintText = "Message"),
                 ScreenElement("send", "Send", "", "Button", Rect(210, 50, 260, 90), true, false, false, false)
