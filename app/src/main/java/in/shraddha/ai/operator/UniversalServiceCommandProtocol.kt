@@ -258,6 +258,35 @@ object UniversalCommandProtocol {
 }
 
 
+/**
+ * Maps legacy desktop action names to the shared v1 protocol without changing their meaning.
+ * Payloads retain the exact allow-listed action kind; unsupported kinds fail closed.
+ */
+object UniversalCommandActionMapping {
+    fun fromLegacyKind(kind: String): UniversalCommandProtocol.Action? = when (kind) {
+        "open_app", "browser_workspace", "browser_open", "open_file", "file_open",
+        "folder_open" -> UniversalCommandProtocol.Action.OPEN
+        "click_text", "tap", "double_click", "right_click", "ocr_click",
+        "ocr_double_click", "ocr_right_click" -> UniversalCommandProtocol.Action.CLICK
+        "type", "browser_fill" -> UniversalCommandProtocol.Action.TYPE
+        "scroll" -> UniversalCommandProtocol.Action.SCROLL
+        "back" -> UniversalCommandProtocol.Action.BACK
+        "home" -> UniversalCommandProtocol.Action.HOME
+        "swipe", "ocr_drag" -> UniversalCommandProtocol.Action.SWIPE
+        "key_press" -> UniversalCommandProtocol.Action.KEY_PRESS
+        "browser_read", "browser_extract", "ocr", "screenshot", "file_list",
+        "file_read", "file_search", "workspace_list", "workspace_read",
+        "find_file", "list_folder" -> UniversalCommandProtocol.Action.READ
+        "workspace_create", "file_write", "folder_create" -> UniversalCommandProtocol.Action.CREATE
+        "select_file" -> UniversalCommandProtocol.Action.SELECT_FILE
+        "copy_file", "move_file", "file_manage", "media_control", "system_control",
+        "hardware_status", "set_volume", "set_brightness", "power", "offline_chat",
+        "code_assistant", "clipboard_transform", "browser_choice" ->
+            UniversalCommandProtocol.Action.DESKTOP_ACTION
+        else -> null
+    }
+}
+
 /** Selects one exact service adapter at runtime; no duplicate registry routes. */
 class UniversalServiceAdapterSet(
     foregroundPackage: () -> String?,

@@ -1152,16 +1152,7 @@ object DeviceLinkManager {
             actionFields[key] = if (value == JSONObject.NULL) null else value
         }
         if (!RemoteActionRequestPolicy.isValid(actionFields)) return false
-        val protocolAction = when (kind) {
-            "open_app" -> UniversalCommandProtocol.Action.OPEN
-            "type" -> UniversalCommandProtocol.Action.TYPE
-            "scroll" -> UniversalCommandProtocol.Action.SCROLL
-            "back", "home" -> UniversalCommandProtocol.Action.BACK
-            "tap", "swipe", "click_text", "browser_workspace", "browser_read",
-            "browser_extract", "browser_fill", "workspace_list", "workspace_read",
-            "workspace_create" -> UniversalCommandProtocol.Action.CLICK
-            else -> return false
-        }
+        val protocolAction = UniversalCommandActionMapping.fromLegacyKind(kind) ?: return false
         val request = UniversalCommandProtocol.Request(
             commandId = actionId,
             idempotencyKey = actionId,

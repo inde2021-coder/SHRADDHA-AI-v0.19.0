@@ -242,6 +242,21 @@ class UniversalServiceCommandProtocolTest {
         }
     }
 
+    @Test fun legacyDesktopActionsKeepTheirExactSharedProtocolSemantics() {
+        val expected = mapOf(
+            "open_app" to "OPEN", "click_text" to "CLICK", "tap" to "CLICK",
+            "type" to "TYPE", "scroll" to "SCROLL", "back" to "BACK",
+            "home" to "HOME", "swipe" to "SWIPE", "key_press" to "KEY_PRESS",
+            "browser_read" to "READ", "browser_extract" to "READ",
+            "workspace_create" to "CREATE", "file_manage" to "DESKTOP_ACTION"
+        )
+        expected.forEach { (legacy, protocol) ->
+            assertEquals(legacy, protocol,
+                UniversalCommandActionMapping.fromLegacyKind(legacy)?.name)
+        }
+        assertNull(UniversalCommandActionMapping.fromLegacyKind("unknown_action"))
+    }
+
     @Test fun androidWireResponseRoundTripsEvidenceAndRejectsUnknownFields() {
         val response = UniversalCommandProtocol.Response(
             commandId = "shared_cmd_2", outcome = UniversalCommandProtocol.Outcome.VERIFIED,
