@@ -12,10 +12,9 @@ import android.provider.Settings
 object CompanionPermissionGuide {
     fun isServiceEnabled(enabledServices: String?, componentName: String): Boolean {
         if (componentName.isBlank()) return false
-        val shortName = componentName.replace('/', '/')
         return enabledServices.orEmpty().split(':').any { entry ->
             entry.trim().equals(componentName, ignoreCase = true) ||
-                entry.trim().equals(shortName, ignoreCase = true)
+                false
         }
     }
 
