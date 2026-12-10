@@ -225,7 +225,7 @@ fun PairedPhoneVoiceCallCard() {
                 fontSize = 11.sp
             )
             Text(
-                "गोपनीयता: Direct peer-to-peer कॉल में दूसरे फोन को आपका public network IP दिख सकता है। TURN relay अभी configure नहीं है।",
+                "नेटवर्क: उपलब्ध होने पर सुरक्षित server-configured TURN relay इस्तेमाल होगा; अन्यथा direct STUN/P2P connection बनेगा। Direct mode में दूसरे फोन को आपका public network IP दिख सकता है। TURN hosting और bandwidth पर खर्च हो सकता है।",
                 color = colors.textSecondary,
                 fontSize = 11.sp
             )
