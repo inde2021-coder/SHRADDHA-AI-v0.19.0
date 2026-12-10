@@ -87,7 +87,8 @@ object UniversalVisibleTaskPlanner {
             val target = item.optString("target").trim()
             val value = item.optString("value")
             val expected = item.optString("expectedVisibleText").trim()
-            if (target.length > 120 || value.length > 1000 || expected.length > 120) {
+            val requestedContext = item.optString("requiredContextText").trim()
+            if (target.length > 120 || value.length > 1000 || expected.length > 120 || requestedContext.length > 160) {
                 return Result(error = "Step $index की सीमा पार हुई।")
             }
             if (!screenMayHaveChanged && expected.isNotBlank() && snapshot.elements.any { element ->
@@ -153,6 +154,15 @@ object UniversalVisibleTaskPlanner {
                         if (!explicitLike || !verifiedLikedState) {
                             return Result(error = "Like action के लिए explicit user intent और Unlike/Liked postcondition आवश्यक है।")
                         }
+                        requiredContext = requestedContext
+                        if (requiredContext.isBlank()) {
+                            return Result(error = "Like के लिए उसी Reel/Post का exact visible context देना आवश्यक है; बिना target पहचान के Like नहीं होगा।")
+                        }
+                        if (!screenMayHaveChanged &&
+                            !OperatorPostconditionPolicy.hasUniqueVisibleContext(snapshot, requiredContext)) {
+                            return Result(error = "Like target का post context स्क्रीन पर exact और unique नहीं है।")
+                        }
+                        explicitlyAuthorized = true
                     }
                     if (isHighImpactTarget(target)) {
                         val isSendButton = isSendTarget(target)
