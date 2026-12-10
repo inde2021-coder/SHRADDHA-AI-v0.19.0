@@ -57,7 +57,7 @@ class CommandFollowUpPlanBinderTest {
         context.rememberExplicitSelection(CommandReferenceType.CONTACT, "com.whatsapp:Rahul", "Rahul")
         val result = CommandFollowUpPlanBinder.bind(
             "उसे यह संदेश भेजो: मैं पहुँच रहा हूँ",
-            """{"steps":[{"action":"CLICK_TEXT","target":"Chats","expectedVisibleText":"Chats"},{"action":"CLICK_TEXT","target":"Search","expectedVisibleText":"Search contacts"},{"action":"CLICK_TEXT","target":"Ravi","expectedVisibleText":"Chat with Ravi"},{"action":"TYPE_TEXT","target":"Message","value":"मैं पहुँच रहा हूँ","expectedVisibleText":"मैं पहुँच रहा हूँ"},{"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"मैं पहुँच रहा हूँ"}]}"""
+            """{"steps":[{"action":"CLICK_TEXT","target":"Chats","expectedVisibleText":"Chat list opened"},{"action":"CLICK_TEXT","target":"Search","expectedVisibleText":"Contact search opened"},{"action":"CLICK_TEXT","target":"Ravi","expectedVisibleText":"Chat with Ravi"},{"action":"TYPE_TEXT","target":"Message","value":"मैं पहुँच रहा हूँ","expectedVisibleText":"मैं पहुँच रहा हूँ"},{"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"मैं पहुँच रहा हूँ"}]}"""
         ) { command, type -> context.resolve(command, type) }
         assertNull(result.error)
         assertTrue(result.validationCommand.contains("Rahul"))
@@ -74,9 +74,7 @@ class CommandFollowUpPlanBinderTest {
             capturedAt = 100L,
             elements = listOf(
                 ScreenElement("chats", "Chats", "", "Button", Rect(0, 0, 100, 40), true, true, false, false),
-                ScreenElement("rahul", "Chat with Rahul", "", "TextView", Rect(0, 0, 100, 40), true, true, false, false),
-                ScreenElement("message", "", "", "EditText", Rect(0, 50, 200, 90), false, true, false, false, hintText = "Message"),
-                ScreenElement("send", "Send", "", "Button", Rect(210, 50, 260, 90), true, true, false, false)
+                ScreenElement("search", "Search", "", "Button", Rect(110, 0, 200, 40), true, true, false, false)
             )
         )
         val validated = UniversalVisibleTaskPlanner.parseAndValidate(
