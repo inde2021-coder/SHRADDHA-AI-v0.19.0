@@ -24,6 +24,46 @@ except ImportError:  # Running agent.py directly from the companion folder.
         has_fresh_matched_evidence, request_confirmation_is_satisfied,
     )
 
+def windows_accessibility_command_response(command_id: str, action_ok: bool,
+                                           evidence: dict | None, dispatched_at_ms: int,
+                                           now_ms: int | None = None) -> dict:
+    """Build the strict v1 response for generic Windows UIA actions.
+
+    A successful local dispatch is not completion: only a fresh, matched UIA
+    postcondition bound to this action may produce VERIFIED. AKKPS browser-DOM
+    evidence uses its separate contract and must not be passed here.
+    """
+    if not isinstance(command_id, str) or not command_id or len(command_id) > 128:
+        raise ValueError("invalid_command_id")
+    if type(action_ok) is not bool:
+        raise ValueError("invalid_action_status")
+    items = ()
+    if action_ok and isinstance(evidence, dict) and evidence.get("source") == "windows_accessibility":
+        title = evidence.get("target_window")
+        postcondition = evidence.get("kind")
+        observed = evidence.get("observed_at_epoch_ms")
+        if isinstance(title, str) and title.strip() and isinstance(postcondition, str) and postcondition.strip():
+            try:
+                candidate = CommandEvidence(
+                    source="windows_accessibility",
+                    observedAtEpochMs=observed,
+                    packageOrOrigin=title[:512],
+                    postcondition=postcondition[:256],
+                    matched=True,
+                )
+                if has_fresh_matched_evidence((candidate,), dispatched_at_ms, now_ms):
+                    items = (candidate,)
+            except (TypeError, ValueError):
+                items = ()
+    if items:
+        response = CommandResponse(command_id, "VERIFIED", "fresh_windows_accessibility_postcondition", items)
+    elif action_ok:
+        response = CommandResponse(command_id, "EXECUTED_UNVERIFIED", "windows_action_postcondition_not_verified")
+    else:
+        response = CommandResponse(command_id, "REJECTED", "windows_action_rejected")
+    return response.to_wire()
+
+
 class UniversalCommandEndpoint:
     """Durable endpoint boundary; callers provide platform dispatch and verifier."""
 
