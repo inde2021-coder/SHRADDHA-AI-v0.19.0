@@ -150,6 +150,21 @@ class UniversalVisibleTaskPlannerTest {
         assertEquals("Rahul", result.steps.last().requiredContextText)
     }
 
+    @Test fun doesNotMatchAContactNameInsideALongerDifferentName() {
+        val messagingScreen = snapshot.copy(packageName = "com.whatsapp", elements = snapshot.elements + ScreenElement(
+            "rahul", "Rahul", "", "TextView", Rect(0,100,100,140), true, false, false, false
+        ))
+        val plan = """{"steps":[
+            {"action":"CLICK_TEXT","target":"Rahul","expectedVisibleText":"Message"},
+            {"action":"TYPE_TEXT","target":"Message","value":"Hello"},
+            {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"Hello"}
+        ]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "WhatsApp पर Rahulendra को Hello भेजो", messagingScreen
+        )
+        assertNotNull(result.error)
+    }
+
     @Test fun rejectsMultipleRecipientsInTheCommandEvenWhenThePlanSelectsOnlyOne() {
         val messagingScreen = snapshot.copy(packageName = "com.whatsapp", elements = snapshot.elements + ScreenElement(
             "rahul", "Rahul", "", "TextView", Rect(0,100,100,140), true, false, false, false
