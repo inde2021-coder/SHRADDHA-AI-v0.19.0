@@ -33,10 +33,10 @@ from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
 from reconnect import reconnect_delay_ms
 try:
-    from .universal_command_endpoint import UniversalCommandEndpoint, legacy_pc_action_to_request, parse_shared_pc_action
+    from .universal_command_endpoint import UniversalCommandEndpoint, legacy_pc_action_to_request, parse_shared_pc_action, windows_accessibility_command_response
     from .universal_command_protocol import CommandEvidence, CommandResponse
 except ImportError:  # Running agent.py directly from the companion folder.
-    from universal_command_endpoint import UniversalCommandEndpoint, legacy_pc_action_to_request, parse_shared_pc_action
+    from universal_command_endpoint import UniversalCommandEndpoint, legacy_pc_action_to_request, parse_shared_pc_action, windows_accessibility_command_response
     from universal_command_protocol import CommandEvidence, CommandResponse
 try:
     from .control_session import control_grant_is_valid
@@ -1931,6 +1931,7 @@ class PcCompanionApp:
         ok = False
         message = "Action failed."
         evidence = None
+        dispatched_at_ms = int(time.time() * 1000)
         try:
             if action.get("kind") in {"hardware_status", "set_volume", "set_brightness", "power"}:
                 ok, result = execute_hardware_action(
@@ -2014,6 +2015,7 @@ class PcCompanionApp:
                 action_kind = action.get("kind")
                 before_window = capture_active_window_state() if action_kind == "open_app" else None
                 before_ui = capture_active_window_accessibility_state() if action_kind == "click_text" and action.get("expectedVisibleText") else None
+                dispatched_at_ms = int(time.time() * 1000)
                 if action_kind == "type" and not focused_control_matches_target(action.get("target", "")):
                     ok, message = False, "Text entry blocked: the exact planned edit field is not focused."
                 else:
@@ -2065,6 +2067,14 @@ class PcCompanionApp:
             self.status_var.set(message)
             if peer_id and action_id:
                 result_payload = {"ok": bool(ok), "result": str(message)[:12000]}
+                if not str(action.get("kind", "")).startswith("akkps_"):
+                    strict_response = windows_accessibility_command_response(
+                        action_id, bool(ok), evidence, dispatched_at_ms
+                    )
+                    result_payload.update(strict_response)
+                    # The shared protocol response is authoritative. A transport/local
+                    # dispatch acknowledgement cannot override an unverified outcome.
+                    result_payload["ok"] = strict_response.get("outcome") == "VERIFIED"
                 if action.get("kind") == "akkps_workflow":
                     result_payload["operation"] = str(action.get("operation", ""))[:64]
                     if isinstance(result, dict):
