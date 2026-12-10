@@ -21,6 +21,12 @@ object WellbeingCheckInPolicy {
         return Decision.READY
     }
 
+    fun isAuthorizedCallerDevice(configuredDeviceId: String, localDeviceId: String): Boolean {
+        return configuredDeviceId.matches(Regex("[A-Za-z0-9_-]{8,100}")) &&
+            localDeviceId.matches(Regex("[A-Za-z0-9_-]{8,100}")) &&
+            configuredDeviceId == localDeviceId
+    }
+
     fun validPhoneNumber(value: String): Boolean {
         val candidate = value.trim()
         if (!candidate.matches(Regex("""\+?[0-9\s().-]+"""))) return false
