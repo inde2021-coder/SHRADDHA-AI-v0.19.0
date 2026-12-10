@@ -114,12 +114,13 @@ def legacy_pc_action_to_request(action_id: str, action: dict, target: str = "win
     if not isinstance(action, dict):
         raise ValueError("action_must_be_object")
     kind = action.get("kind")
+    # Only map actions with a genuinely equivalent v1 semantic. Never disguise
+    # a swipe, key press, read/extract, home, or workspace mutation as CLICK/TYPE;
+    # those need dedicated protocol actions and platform-specific postconditions.
     mapping = {
         "open_app": "OPEN", "click_text": "CLICK", "tap": "CLICK",
-        "swipe": "CLICK", "key_press": "CLICK", "type": "TYPE", "scroll": "SCROLL",
-        "back": "BACK", "home": "BACK", "browser_workspace": "OPEN",
-        "browser_read": "CLICK", "browser_extract": "CLICK", "browser_fill": "TYPE",
-        "workspace_list": "CLICK", "workspace_read": "CLICK", "workspace_create": "TYPE",
+        "type": "TYPE", "scroll": "SCROLL", "back": "BACK",
+        "browser_workspace": "OPEN", "browser_fill": "TYPE",
     }
     protocol_action = mapping.get(kind)
     if protocol_action is None:

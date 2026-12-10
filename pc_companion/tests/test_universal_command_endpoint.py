@@ -91,6 +91,28 @@ class UniversalCommandEndpointTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             legacy_pc_action_to_request("remote_action_0002", {"kind": "file_write"})
 
+    def test_legacy_action_normalization_never_relabels_different_semantics(self):
+        # These actions must not be smuggled through CLICK/TYPE/BACK aliases.
+        for kind in (
+            "swipe", "key_press", "home", "browser_read", "browser_extract",
+            "workspace_list", "workspace_read", "workspace_create",
+        ):
+            with self.subTest(kind=kind), self.assertRaises(ValueError):
+                legacy_pc_action_to_request("remote_action_0004", {"kind": kind})
+
+    def test_legacy_action_normalization_keeps_exact_semantic_mapping(self):
+        expected = {
+            "open_app": "OPEN", "click_text": "CLICK", "tap": "CLICK",
+            "type": "TYPE", "scroll": "SCROLL", "back": "BACK",
+            "browser_workspace": "OPEN", "browser_fill": "TYPE",
+        }
+        for kind, action in expected.items():
+            with self.subTest(kind=kind):
+                request = legacy_pc_action_to_request(
+                    "remote_action_0005", {"kind": kind}
+                )
+                self.assertEqual(request["action"], action)
+
     def test_async_live_transport_endpoint_awaits_dispatch_and_verification(self):
         async def scenario():
             order = []
