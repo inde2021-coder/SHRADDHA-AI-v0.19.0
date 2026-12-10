@@ -7,6 +7,7 @@ from pathlib import Path
 from pc_companion.universal_command_protocol import (
     BrowserProtocolClient, CommandEvidence, CommandRequest, CommandResponse,
     browser_click_postcondition, browser_social_postcondition, browser_social_evidence,
+    has_fresh_matched_evidence,
 )
 
 
@@ -109,6 +110,22 @@ class UniversalCommandProtocolTests(unittest.TestCase):
         self.assertFalse(CommandResponse(
             "browser_cmd_0001", "VERIFIED", "ok", ()
         ).may_report_success())
+
+    def test_fresh_evidence_rejects_invalid_or_future_dispatch_timestamps(self):
+        now = time.time_ns() // 1_000_000
+        evidence = CommandEvidence(
+            source="fresh_browser_dom_snapshot",
+            observedAtEpochMs=now,
+            packageOrOrigin="https://example.com",
+            postcondition="target state changed",
+            matched=True,
+        )
+        self.assertTrue(has_fresh_matched_evidence(evidence, now - 1, now))
+        self.assertFalse(has_fresh_matched_evidence(evidence, True, now))
+        self.assertFalse(has_fresh_matched_evidence(evidence, 0, now))
+        self.assertFalse(has_fresh_matched_evidence(evidence, now + 10_000, now))
+        self.assertFalse(has_fresh_matched_evidence(evidence, now - 1, True))
+        self.assertFalse(has_fresh_matched_evidence(evidence, now - 1, 0))
 
     def test_mutation_requires_per_action_confirmation(self):
         client = self.client()
