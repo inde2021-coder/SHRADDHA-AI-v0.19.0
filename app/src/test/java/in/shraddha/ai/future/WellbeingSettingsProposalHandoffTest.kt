@@ -11,6 +11,7 @@ class WellbeingSettingsProposalHandoffTest {
         createdAt: Long = System.currentTimeMillis()
     ) = WellbeingSettingsProposalHandoff.Proposal(
         sourceDeviceId = source,
+        proposalId = "proposal_${System.nanoTime()}",
         primaryNumber = "+919876543210",
         alternateNumber = "",
         thresholdHours = 48,
@@ -37,6 +38,16 @@ class WellbeingSettingsProposalHandoffTest {
                 proposal(createdAt = System.currentTimeMillis() - 120_001L)
             )
         )
+        assertNull(WellbeingSettingsProposalHandoff.pendingProposal.value)
+    }
+
+    @Test
+    fun rejectsReplayedProposalId() {
+        WellbeingSettingsProposalHandoff.clear()
+        val first = proposal().copy(proposalId = "proposal_replay_12345")
+        assertTrue(WellbeingSettingsProposalHandoff.offer(first))
+        WellbeingSettingsProposalHandoff.clear()
+        assertFalse(WellbeingSettingsProposalHandoff.offer(first))
         assertNull(WellbeingSettingsProposalHandoff.pendingProposal.value)
     }
 
