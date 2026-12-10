@@ -70,7 +70,10 @@ class UniversalCommandEndpointTests(unittest.TestCase):
 
     def test_mutation_cannot_bypass_local_approval_by_clearing_wire_flag(self):
         calls = []
-        request = self.request() | {"requiresUserConfirmation": False}
+        request = self.request() | {
+            "requiresUserConfirmation": False,
+            "payload": '{"kind":"click_text","text":"Delete"}',
+        }
         response = self.endpoint.handle(
             request, lambda req: calls.append("dispatch") or True,
             lambda req: None, user_confirmed=False,
@@ -81,7 +84,10 @@ class UniversalCommandEndpointTests(unittest.TestCase):
     def test_async_mutation_cannot_bypass_local_approval_by_clearing_wire_flag(self):
         async def scenario():
             calls = []
-            request = self.request() | {"requiresUserConfirmation": False}
+            request = self.request() | {
+                "requiresUserConfirmation": False,
+                "payload": '{"kind":"click_text","text":"Delete"}',
+            }
             response = await self.endpoint.handle_async(
                 request, lambda req: calls.append("dispatch") or True,
                 lambda req: None, user_confirmed=False,
@@ -89,6 +95,49 @@ class UniversalCommandEndpointTests(unittest.TestCase):
             self.assertEqual(response["outcome"], "REJECTED")
             self.assertEqual(calls, [])
         asyncio.run(scenario())
+
+    def test_low_risk_text_entry_does_not_need_a_redundant_local_prompt(self):
+        request = self.request() | {
+            "action": "TYPE", "requiresUserConfirmation": False,
+            "payload": '{"kind":"type","text":"weather in Jabalpur"}',
+        }
+        response = self.endpoint.handle(
+            request, lambda req: True,
+            lambda req: CommandEvidence(
+                "windows_ui_snapshot", time.time_ns() // 1_000_000,
+                "windows.desktop", "requested search text is present", True,
+            ), user_confirmed=False,
+        )
+        self.assertEqual(response["outcome"], "VERIFIED")
+
+    def test_coordinate_click_requires_local_approval_without_semantic_target(self):
+        request = self.request() | {
+            "requiresUserConfirmation": False,
+            "payload": '{"kind":"tap","x":0.5,"y":0.5}',
+        }
+        calls = []
+        response = self.endpoint.handle(
+            request, lambda req: calls.append("dispatch") or True,
+            lambda req: None, user_confirmed=False,
+        )
+        self.assertEqual(response["outcome"], "REJECTED")
+        self.assertEqual(calls, [])
+
+    def test_explicitly_authorized_send_click_can_skip_redundant_prompt(self):
+        request = self.request() | {
+            "requiresUserConfirmation": False,
+            "payload": '{"kind":"click_text","text":"Send","explicitlyAuthorizedByUser":true,'
+                       '"requiredContextText":"Rahul","expectedMessageText":"Namaste",'
+                       '"expectedVisibleText":"Namaste"}',
+        }
+        response = self.endpoint.handle(
+            request, lambda req: True,
+            lambda req: CommandEvidence(
+                "windows_message_state", time.time_ns() // 1_000_000,
+                "windows.desktop", "exact message visible in Sent state", True,
+            ), user_confirmed=False,
+        )
+        self.assertEqual(response["outcome"], "VERIFIED")
 
     def test_send_without_unique_recipient_proof_is_rejected(self):
         calls = []
