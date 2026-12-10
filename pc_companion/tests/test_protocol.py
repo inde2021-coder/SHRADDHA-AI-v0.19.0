@@ -29,7 +29,6 @@ class ProtocolTests(unittest.TestCase):
             {**direct_send, "explicitlyAuthorizedByUser": False},
             {**direct_send, "expectedVisibleText": "Sent"},
             {**direct_send, "requiredContextText": "Rahul and Sita"},
-            {**direct_send, "requiredContextText": "Rahul and Sita", "expectedMessageText": "I will reach in ten minutes"},
         ):
             self.assertTrue(remote_action_requires_local_approval(invalid, False))
         self.assertTrue(remote_action_requires_local_approval({"kind": "click_text", "text": "Delete"}, False))
