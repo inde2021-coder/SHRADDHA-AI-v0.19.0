@@ -123,21 +123,20 @@ class UniversalCommandEndpointTests(unittest.TestCase):
         self.assertEqual(response["outcome"], "REJECTED")
         self.assertEqual(calls, [])
 
-    def test_explicitly_authorized_send_click_can_skip_redundant_prompt(self):
+    def test_generic_windows_send_click_requires_local_approval_even_with_intent_metadata(self):
         request = self.request() | {
             "requiresUserConfirmation": False,
             "payload": '{"kind":"click_text","text":"Send","explicitlyAuthorizedByUser":true,'
                        '"requiredContextText":"Rahul","expectedMessageText":"Namaste",'
                        '"expectedVisibleText":"Namaste"}',
         }
+        calls = []
         response = self.endpoint.handle(
-            request, lambda req: True,
-            lambda req: CommandEvidence(
-                "windows_message_state", time.time_ns() // 1_000_000,
-                "windows.desktop", "exact message visible in Sent state", True,
-            ), user_confirmed=False,
+            request, lambda req: calls.append("dispatch") or True,
+            lambda req: None, user_confirmed=False,
         )
-        self.assertEqual(response["outcome"], "VERIFIED")
+        self.assertEqual(response["outcome"], "REJECTED")
+        self.assertEqual(calls, [])
 
     def test_send_without_unique_recipient_proof_is_rejected(self):
         calls = []
