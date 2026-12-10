@@ -162,7 +162,7 @@ class UniversalCommandEndpointTests(unittest.TestCase):
 
     def test_sync_endpoint_rejects_evidence_captured_before_dispatch(self):
         stale = CommandEvidence(
-            "windows_ui_snapshot", time.time_ns() // 1_000_000,
+            "windows_ui_snapshot", 1,
             "windows.desktop", "target state changed", True,
         )
         response = self.endpoint.handle(
