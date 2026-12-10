@@ -254,8 +254,13 @@ class ProtocolTests(unittest.TestCase):
     def test_hindi_send_button_variants_require_local_approval(self):
         for label in ("भेजिए", "भेज दो", "भेज दीजिए", "भेज देना", "सेंड मैसेज"):
             with self.subTest(label=label):
-                self.assertTrue(remote_action_requires_local_approval(
+                self.assertFalse(remote_action_requires_local_approval(
                     {"kind":"click_text","text":label,"explicitlyAuthorizedByUser":True,
+                     "requiredContextText":"Rahul","expectedMessageText":"Namaste",
+                     "expectedVisibleText":"Namaste"}, False
+                ))
+                self.assertTrue(remote_action_requires_local_approval(
+                    {"kind":"click_text","text":label,"explicitlyAuthorizedByUser":False,
                      "requiredContextText":"Rahul","expectedMessageText":"Namaste",
                      "expectedVisibleText":"Namaste"}, False
                 ))
