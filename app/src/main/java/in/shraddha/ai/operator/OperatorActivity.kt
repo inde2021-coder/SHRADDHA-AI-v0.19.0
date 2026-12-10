@@ -430,17 +430,17 @@ class OperatorActivity : Activity() {
                                     journalUnreadable -> "Encrypted action journal नहीं पढ़ी जा सकी। पुराना action सुरक्षित रूप से verify नहीं हो सकता। कोई workflow resume या action replay नहीं होगा। App data reset करने से पहले recovery पर सहायता लें।"
                                     machineVerified -> "पिछला action स्क्रीन के प्रमाण से पूरा मिला। केवल उसके बाद के बाकी steps चलेंगे; पूरा workflow दोबारा नहीं चलेगा। संवेदनशील steps पर फिर अनुमति माँगी जाएगी।"
                                     windowsAction -> "Windows PC पर पिछली कार्रवाई स्वयं जाँचें। PC की स्क्रीन पर देखें कि अपेक्षित बदलाव हुआ है या नहीं। यदि हुआ है तभी 'PC जाँच लिया; जारी करें' दबाएँ। Shraddha AI action को दोबारा नहीं चलाएगी। अनिश्चित होने पर Cancel चुनें।"
-                                    else -> "Shraddha AI इस action का परिणाम अपने आप प्रमाणित नहीं कर सकी। पहले ${selected.packageName} ऐप खोलकर जाँचें कि पिछला action पूरा हुआ या नहीं। यदि पूरा हुआ है तभी यहाँ लौटकर पुष्टि करें। अनिश्चित होने पर Cancel चुनें।"
+                                    else -> "पहले ${selected.packageName} ऐप में पिछली कार्रवाई जाँचें। यदि कार्रवाई पूरी हो गई है तो 'मैंने जाँच लिया; जारी करें' चुनें। यदि कार्रवाई बिल्कुल नहीं हुई तो सुरक्षित retry चुनें। अनिश्चित होने पर Cancel करें।"
                                 }
                             )
                             .setNegativeButton("रद्द करें") { _, _ -> clearActiveEngine(engine) }
                             .setNeutralButton(
                                 if (machineVerified || journalUnreadable) null
                                 else if (windowsAction) "PC पर कार्रवाई नहीं हुई; सुरक्षित retry"
-                                else "ऐप खोलकर स्क्रीन verify करें"
+                                else "ऐप पर कार्रवाई नहीं हुई; सुरक्षित retry"
                             ) { _, _ ->
                                 clearActiveEngine(engine)
-                                if (windowsAction) {
+                                if (!machineVerified && !journalUnreadable) {
                                     Thread {
                                         try {
                                             val queued = brain.retryInterruptedWorkflow(
@@ -450,34 +450,14 @@ class OperatorActivity : Activity() {
                                             val result = if (queued != null) brain.startNextWorkflow() else null
                                             postOperatorUi {
                                                 if (result != null) showMainBrainResult(brain, result)
-                                                else log.text = "PC action retry नहीं हुआ। कोई नया action execute नहीं किया गया।\\n" + log.text.take(4500)
+                                                else log.text = "सुरक्षित retry नहीं हुआ। कोई नया action execute नहीं किया गया.\\n" + log.text.take(4500)
                                             }
                                         } catch (error: Exception) {
                                             postOperatorUi {
-                                                log.text = "PC retry सुरक्षित रूप से शुरू नहीं हुआ: ${error.localizedMessage ?: "Recovery error"}\\n" + log.text.take(4500)
+                                                log.text = "सुरक्षित retry शुरू नहीं हुआ: ${error.localizedMessage ?: "Recovery error"}\\n" + log.text.take(4500)
                                             }
                                         }
                                     }.start()
-                                } else if (!machineVerified && !journalUnreadable) {
-                                    val launchIntent = packageManager.getLaunchIntentForPackage(selected.packageName)
-                                    if (launchIntent == null) {
-                                        Toast.makeText(this@OperatorActivity, "Target app नहीं खुल सका। आप उसे manually खोलकर जाँच सकते हैं।", Toast.LENGTH_LONG).show()
-                                    } else {
-                                        log.text = "Target app खोला जा रहा है। स्क्रीन जाँच पूरी होने के बाद Shraddha AI में लौटकर Interrupted Action फिर खोलें।"
-                                        startActivity(launchIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                                        Thread {
-                                            repeat(16) {
-                                                val visible = runCatching {
-                                                    `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService.captureVisibleScreen()
-                                                }.getOrNull()
-                                                if (visible?.packageName == selected.packageName) {
-                                                    brain.reviewInterruptedWorkflows()
-                                                    return@Thread
-                                                }
-                                                Thread.sleep(500)
-                                            }
-                                        }.start()
-                                    }
                                 }
                             }
                             .setPositiveButton(if (journalUnreadable) "ठीक है" else if (machineVerified) "जारी करें" else if (windowsAction) "PC action पूरा हुआ; आगे बढ़ें" else "मैंने जाँच लिया; जारी करें") { _, _ ->
