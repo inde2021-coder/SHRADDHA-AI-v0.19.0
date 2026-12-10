@@ -491,6 +491,11 @@ object UniversalVisibleTaskPlanner {
         return false
     }
 
-    private fun containsMention(command: String, target: String): Boolean =
-        target.isNotBlank() && command.contains(target, ignoreCase = true)
+    private fun containsMention(command: String, target: String): Boolean {
+        if (target.isBlank()) return false
+        val exactToken = Regex(
+            """(?iu)(?<![\p{L}\p{M}\p{N}_])${Regex.escape(target)}(?![\p{L}\p{M}\p{N}_])"""
+        )
+        return exactToken.containsMatchIn(command)
+    }
 }
