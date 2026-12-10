@@ -21,7 +21,7 @@ try:
 except ImportError:  # Running agent.py directly from the companion folder.
     from universal_command_protocol import (
         BrowserProtocolClient, CommandEvidence, CommandRequest, CommandResponse,
-        has_fresh_matched_evidence,
+        has_fresh_matched_evidence, request_confirmation_is_satisfied,
     )
 
 class UniversalCommandEndpoint:
