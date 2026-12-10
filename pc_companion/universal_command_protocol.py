@@ -30,6 +30,40 @@ OUTCOMES = {
 }
 _MUTATIONS = {"SEND", "LIKE", "FOLLOW", "COMMENT", "SHARE", "TYPE", "CLICK",
               "SELECT_FILE", "SWIPE", "KEY_PRESS", "CREATE", "DESKTOP_ACTION"}
+
+def send_is_explicitly_authorized(request):
+    """Permit a no-prompt SEND only for a user-dictated one-to-one message.
+
+    This is a second, platform-independent guard; the Android planner's policy is
+    not treated as a substitute for validating the wire payload at the receiver.
+    """
+    if request.action != "SEND" or request.requiresUserConfirmation is not False:
+        return False
+    try:
+        payload = json.loads(request.payload)
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return False
+    if not isinstance(payload, dict):
+        return False
+    recipient = payload.get("recipient")
+    message = payload.get("message")
+    return (
+        payload.get("explicitlyAuthorizedByUser") is True
+        and payload.get("recipientUnique") is True
+        and isinstance(recipient, str) and bool(recipient.strip()) and len(recipient) <= 256
+        and isinstance(message, str) and bool(message.strip()) and len(message) <= 4000
+        and payload.get("broadcast") is not True
+        and payload.get("group") is not True
+        and payload.get("recipientCount", 1) == 1
+    )
+
+
+def request_confirmation_is_satisfied(request, user_confirmed):
+    if request.requiresUserConfirmation is True:
+        return user_confirmed is True
+    if request.action == "SEND":
+        return send_is_explicitly_authorized(request)
+    return True
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
 
@@ -394,12 +428,9 @@ class BrowserProtocolClient:
                                    "uncertain_prior_attempt_do_not_retry")
 
         # Claim is committed before invoking any external browser side effect.
-        # The authenticated Android planner has already applied the shared
-        # OperatorSafetyPolicy. A false flag means that exact action was explicitly
-        # authorized by the user and is not a confirmation-required operation (for
-        # example, a dictated one-to-one Send to a unique verified recipient).
-        # High-impact actions must arrive with requiresUserConfirmation=True.
-        if request.requiresUserConfirmation is True and user_confirmed is not True:
+        # SEND has an additional receiver-side one-to-one authorization check;
+        # a caller cannot bypass it merely by clearing the confirmation flag.
+        if not request_confirmation_is_satisfied(request, user_confirmed):
             response = CommandResponse(request.commandId, "REJECTED",
                                        "explicit_user_confirmation_required")
         else:
