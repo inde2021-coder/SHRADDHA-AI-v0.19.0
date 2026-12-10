@@ -33,6 +33,12 @@ from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
 from reconnect import reconnect_delay_ms
 try:
+    from .universal_command_endpoint import UniversalCommandEndpoint, legacy_pc_action_to_request
+    from .universal_command_protocol import CommandEvidence, CommandResponse
+except ImportError:  # Running agent.py directly from the companion folder.
+    from universal_command_endpoint import UniversalCommandEndpoint, legacy_pc_action_to_request
+    from universal_command_protocol import CommandEvidence, CommandResponse
+try:
     from .control_session import control_grant_is_valid
 except ImportError:  # Running agent.py directly from the companion folder.
     from control_session import control_grant_is_valid
@@ -114,6 +120,10 @@ class PcCompanionApp:
         self.pending_remote_plans = {}
         self.active_remote_plan_peers = {}
         self.remote_workflow_journal = RemoteWorkflowJournal(CONFIG_PATH.parent / "remote-workflows.json")
+        # The same durable v1 endpoint is used by the live paired-PC action path.
+        self.universal_command_endpoint = UniversalCommandEndpoint(
+            CONFIG_PATH.parent / "universal-command-endpoint.sqlite3"
+        )
         self.recovered_remote_workflows = self.remote_workflow_journal.recover()
         self.seen_translation_requests = {}
         self.translation_runtime = None
@@ -1819,6 +1829,89 @@ class PcCompanionApp:
         self._execute(action, peer_id, action_id)
 
     def _execute(self, action, peer_id=None, action_id=None):
+        # All authenticated remote actions pass through the shared v1 protocol,
+        # durable idempotency journal and evidence gate. Local-only calls retain
+        # the existing direct executor.
+        if not peer_id or not action_id:
+            return self._execute_core(action, peer_id, action_id)
+        try:
+            request = legacy_pc_action_to_request(action_id, action)
+            execution = {}
+
+            def dispatch(_request):
+                ok, message, evidence = self._execute_core(action)
+                execution.update(ok=ok, message=message, evidence=evidence)
+                return ok is True
+
+            def verify(_request):
+                candidate = execution.get("evidence")
+                if not isinstance(candidate, dict):
+                    return None
+                observed = candidate.get("observed_at_epoch_ms")
+                source = candidate.get("source")
+                origin = candidate.get("target_application") or candidate.get("target_window")
+                postcondition = candidate.get("kind")
+                if (not isinstance(observed, int) or isinstance(observed, bool) or observed <= 0 or
+                        not isinstance(source, str) or not source.strip() or
+                        not isinstance(origin, str) or not origin.strip() or
+                        not isinstance(postcondition, str) or not postcondition.strip()):
+                    return None
+                return CommandEvidence(
+                    source=source[:80],
+                    observedAtEpochMs=observed,
+                    packageOrOrigin=origin[:512],
+                    postcondition=postcondition[:256],
+                    matched=True,
+                )
+
+            wire_response = self.universal_command_endpoint.handle(
+                request, dispatch, verify, user_confirmed=True
+            )
+            response = CommandResponse.from_wire(wire_response)
+            result_payload = response.to_wire()
+            result_payload.update({
+                "ok": response.may_report_success(),
+                "result": str(execution.get("message") or response.reason)[:12000],
+                "action_kind": str(action.get("kind", ""))[:32],
+            })
+            if isinstance(execution.get("evidence"), dict):
+                result_payload["evidence"] = execution["evidence"]
+            sent = self._send_e2e_message(
+                peer_id, "remote_action_result", result_payload,
+                action_id, str(action.get("kind", ""))[:32]
+            )
+            if response.outcome == "VERIFIED":
+                self.status_var.set(
+                    "Windows action verified by fresh target-state evidence." if sent else
+                    "Action verified, but the encrypted result could not be delivered."
+                )
+            elif response.outcome == "EXECUTED_UNVERIFIED":
+                self.status_var.set(
+                    "Windows action was dispatched but target-state verification is unavailable; result is not marked complete."
+                )
+            elif response.outcome == "UNKNOWN":
+                self.status_var.set(
+                    "Windows action outcome is uncertain. Inspect the target app; do not resend automatically."
+                )
+            else:
+                self.status_var.set("Windows action rejected by the shared command safety protocol.")
+            return response
+        except Exception as exc:
+            message = f"Shared command endpoint failed closed: {str(exc)[:160]}"
+            self.status_var.set(message)
+            self._send_e2e_message(
+                peer_id, "remote_action_result",
+                {
+                    "protocolVersion": 1, "commandId": action_id,
+                    "outcome": "REJECTED", "reason": "shared_endpoint_rejected",
+                    "evidence": [], "ok": False, "result": message[:240],
+                    "action_kind": str(action.get("kind", ""))[:32],
+                },
+                action_id, str(action.get("kind", ""))[:32]
+            )
+            return None
+
+    def _execute_core(self, action, peer_id=None, action_id=None):
         ok = False
         message = "Action failed."
         evidence = None
@@ -1923,6 +2016,7 @@ class PcCompanionApp:
                     self.status_var.set("Action finished, but encrypted result could not be delivered.")
             if not ok and "fail-safe" in message.lower():
                 self.disconnect(emergency=True)
+            return bool(ok), str(message), evidence
         except Exception as exc:
             message = f"Action failed: {str(exc)[:160]}"
             self.status_var.set(message)
@@ -1947,6 +2041,7 @@ class PcCompanionApp:
                     result_payload["operation"] = str(action.get("operation", ""))[:64]
                 self._send_e2e_message(peer_id, "remote_action_result",
                                        result_payload, action_id, action.get("kind", ""))
+            return False, message, None
 
     def _run_akkps_workflow(self, action):
         """Run one allow-listed AKKPS page workflow after per-action Windows approval."""

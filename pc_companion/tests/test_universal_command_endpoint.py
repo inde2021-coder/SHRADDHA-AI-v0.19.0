@@ -122,7 +122,10 @@ class UniversalCommandEndpointTests(unittest.TestCase):
             "browser_fill": "TYPE", "browser_read": "READ",
             "browser_extract": "READ", "workspace_list": "READ",
             "workspace_read": "READ", "workspace_create": "CREATE",
-            "file_manage": "DESKTOP_ACTION", "hardware_status": "DESKTOP_ACTION",
+            "file_manage": "DESKTOP_ACTION", "hardware_status": "READ",
+            "akkps_open": "OPEN", "akkps_runner": "OPEN",
+            "akkps_module": "OPEN", "akkps_inspect": "READ",
+            "akkps_workflow": "DESKTOP_ACTION", "web_search": "READ",
         }
         for kind, action in expected.items():
             with self.subTest(kind=kind):

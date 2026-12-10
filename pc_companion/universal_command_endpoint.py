@@ -119,7 +119,8 @@ def legacy_pc_action_to_request(action_id: str, action: dict, target: str = "win
     # those need dedicated protocol actions and platform-specific postconditions.
     mapping = {
         "open_app": "OPEN", "browser_workspace": "OPEN", "browser_open": "OPEN",
-        "open_file": "OPEN", "file_open": "OPEN", "click_text": "CLICK",
+        "open_file": "OPEN", "file_open": "OPEN", "akkps_open": "OPEN",
+        "akkps_runner": "OPEN", "akkps_module": "OPEN", "click_text": "CLICK",
         "tap": "CLICK", "double_click": "CLICK", "right_click": "CLICK",
         "ocr_click": "CLICK", "ocr_double_click": "CLICK", "ocr_right_click": "CLICK",
         "type": "TYPE", "browser_fill": "TYPE", "scroll": "SCROLL",
@@ -128,11 +129,12 @@ def legacy_pc_action_to_request(action_id: str, action: dict, target: str = "win
         "ocr": "READ", "screenshot": "READ", "file_list": "READ", "file_read": "READ",
         "file_search": "READ", "workspace_list": "READ", "workspace_read": "READ",
         "folder_open": "OPEN", "find_file": "READ", "list_folder": "READ",
+        "akkps_inspect": "READ", "hardware_status": "READ", "web_search": "READ",
         "select_file": "SELECT_FILE", "workspace_create": "CREATE",
         "file_write": "CREATE", "folder_create": "CREATE",
         "copy_file": "DESKTOP_ACTION", "move_file": "DESKTOP_ACTION",
         "file_manage": "DESKTOP_ACTION", "media_control": "DESKTOP_ACTION",
-        "system_control": "DESKTOP_ACTION", "hardware_status": "DESKTOP_ACTION",
+        "system_control": "DESKTOP_ACTION", "akkps_workflow": "DESKTOP_ACTION",
         "set_volume": "DESKTOP_ACTION", "set_brightness": "DESKTOP_ACTION",
         "power": "DESKTOP_ACTION", "offline_chat": "DESKTOP_ACTION",
         "code_assistant": "DESKTOP_ACTION", "clipboard_transform": "DESKTOP_ACTION",
