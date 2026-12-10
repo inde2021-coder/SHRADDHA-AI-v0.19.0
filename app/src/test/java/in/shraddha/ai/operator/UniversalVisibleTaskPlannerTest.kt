@@ -150,6 +150,27 @@ class UniversalVisibleTaskPlannerTest {
         ).error)
     }
 
+    @Test fun windowsSwipeRequiresAnExplicitDirectionAndPcPostcondition() {
+        val windowsScreen = ScreenSnapshot(
+            packageName = "windows.desktop",
+            activityName = "WindowsCompanion",
+            capturedAt = 2L,
+            elements = emptyList()
+        )
+        val plan = """{"steps":[{"action":"SWIPE_LEFT","expectedVisibleText":"Next page"}]}"""
+        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "Swipe left on my Windows PC", windowsScreen
+        )
+        assertNull(accepted.error)
+        assertEquals(OperatorActionType.SWIPE_LEFT, accepted.steps.single().action)
+        assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, accepted.steps.single().preferredPlatform)
+
+        val missingProof = """{"steps":[{"action":"SWIPE_LEFT"}]}"""
+        assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(
+            missingProof, "Swipe left on my Windows PC", windowsScreen
+        ).error)
+    }
+
     @Test fun windowsPostconditionsAreCheckedOnPcNotTheUnrelatedPhoneSnapshot() {
         // The Android phone screen is not the Windows desktop's before-state.
         // A coincidentally visible "Saved" label on the phone must not block a
