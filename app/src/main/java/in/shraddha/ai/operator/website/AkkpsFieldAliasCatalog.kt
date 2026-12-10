@@ -96,7 +96,7 @@ object AkkpsFieldAliasCatalog {
         "village block number" to "villageBlockNumber", "गाँव ब्लॉक नंबर" to "villageBlockNumber",
         "signer farmer" to "signerFarmer", "किसान हस्ताक्षरकर्ता" to "signerFarmer",
         "signed date" to "signedDate", "हस्ताक्षर की तारीख" to "signedDate",
-        "witness" to "witness", "गवाह" to "witness",
+        "witness" to "witness", "witness optional" to "witness", "गवाह" to "witness",
         "aadhaar front" to "aadhaarFront", "aadhaar back" to "aadhaarBack",
         "farmer signature" to "farmerSignature", "agreement front" to "agreementFront",
         "agreement back" to "agreementBack", "land deed page 1" to "landDeedPage1",
