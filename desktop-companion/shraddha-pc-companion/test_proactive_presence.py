@@ -80,6 +80,16 @@ class PresenceStoreTests(unittest.TestCase):
         decision = self.store.evaluate(idle_seconds=0, long_absence_seconds=48 * 3600)
         self.assertEqual(decision.reason, "long_absence_return")
 
+    def test_disable_and_reenable_discards_opted_out_absence(self):
+        self.store.configure(True)
+        self.store.evaluate(idle_seconds=130)
+        self.clock.value += 3 * 86400
+        self.store.configure(False)
+        self.store.configure(True)
+        decision = self.store.evaluate(idle_seconds=0, long_absence_seconds=48 * 3600)
+        self.assertFalse(decision.should_notify)
+        self.assertEqual(decision.reason, "no_return_transition")
+
     def test_clear_disables_and_resets_state(self):
         self.store.configure(True)
         self.store.clear()
