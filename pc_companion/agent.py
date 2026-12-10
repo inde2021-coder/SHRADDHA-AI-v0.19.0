@@ -2053,7 +2053,11 @@ class PcCompanionApp:
                                     "observed_at_epoch_ms": after_ui["observed_at_epoch_ms"],
                                     "target_application": "windows.desktop",
                                     "target_window": after_ui["title"],
-                                    "kind": "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_" + action_kind.upper(),
+                                    "kind": (
+                                        "WINDOWS_DESKTOP_SHOWN_WITH_EXPECTED_TEXT"
+                                        if action_kind == "home"
+                                        else "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_" + action_kind.upper()
+                                    ),
                                 }
                                 break
                             time.sleep(0.15)
