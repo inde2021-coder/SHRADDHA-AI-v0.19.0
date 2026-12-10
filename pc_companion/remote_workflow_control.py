@@ -14,7 +14,7 @@ def validate_remote_workflow_control(request_id, payload, now_ms):
     command = payload.get("command")
     workflow_id = payload.get("workflowId", "")
     created_at = payload.get("createdAt")
-    if command not in CONTROL_COMMANDS:
+    if not isinstance(command, str) or command not in CONTROL_COMMANDS:
         raise ValueError("unsupported_control")
     if not isinstance(workflow_id, str) or (
         workflow_id and _WORKFLOW_ID.fullmatch(workflow_id) is None
