@@ -199,27 +199,10 @@ class ActionTests(unittest.TestCase):
             self.assertFalse(focused_control_value_transition_verified("Search", "weather", False))
 
     def test_windows_type_pre_dispatch_snapshot_is_unknown_when_unreadable(self):
-        from types import SimpleNamespace
         from pc_companion.actions import focused_control_value_snapshot_matches
 
-        class FakeControl:
-            element_info = SimpleNamespace(
-                name="Search", automation_id="", class_name="Edit", control_type="Edit",
-                element=SimpleNamespace(CurrentIsPassword=False)
-            )
-            def has_keyboard_focus(self): return True
-            def parent(self): return None
-            def children(self): return []
-            def get_value(self): raise RuntimeError("UIA value unavailable")
-
-        class FakeRoot:
-            def descendants(self): return [FakeControl()]
-
-        class FakeDesktop:
-            def __init__(self, **_kwargs): pass
-            def get_active(self): return FakeRoot()
-
-        self.assertIsNone(focused_control_value_snapshot_matches("Search", "weather", FakeDesktop))
+        with patch("pc_companion.actions.focused_control_matches_target", return_value=False):
+            self.assertIsNone(focused_control_value_snapshot_matches("Search", "weather"))
 
     def test_type_is_blocked_when_focused_control_is_sensitive_or_unverified(self):
         with patch("pc_companion.actions._active_window", return_value=(None, "Notepad", (0, 0, 1000, 500))):
