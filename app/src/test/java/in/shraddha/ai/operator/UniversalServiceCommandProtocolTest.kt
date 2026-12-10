@@ -105,6 +105,42 @@ class UniversalServiceCommandProtocolTest {
         assertEquals(1, genericCalls)
     }
 
+    @Test fun naturalLanguageMutationTargetsCannotBypassProviderRouting() {
+        var foreground = "com.whatsapp"
+        val adapters = UniversalServiceAdapterSet(
+            foregroundPackage = { foreground },
+            executeVerified = { _, _ -> true },
+            executeGenericAndroid = { _, _ -> true },
+        )
+        assertFalse(adapters.execute(
+            OperatorStep(OperatorActionType.CLICK_TEXT, target = "Like this post"), true
+        ))
+        foreground = "com.instagram.android"
+        assertTrue(adapters.execute(
+            OperatorStep(OperatorActionType.CLICK_TEXT, target = "Like this post"), true
+        ))
+        foreground = "com.android.chrome"
+        assertFalse(adapters.execute(
+            OperatorStep(OperatorActionType.CLICK_TEXT, target = "Send this message"), true
+        ))
+    }
+
+    @Test fun unknownAppsCannotFallThroughForNaturalLanguageSocialMutations() {
+        var genericCalls = 0
+        val adapters = UniversalServiceAdapterSet(
+            foregroundPackage = { "com.example.unknown" },
+            executeVerified = { _, _ -> fail("Unknown app must not use provider adapter"); false },
+            executeGenericAndroid = { _, _ -> genericCalls++; true },
+        )
+        assertFalse(adapters.execute(
+            OperatorStep(OperatorActionType.CLICK_TEXT, target = "Please share this post"), true
+        ))
+        assertFalse(adapters.execute(
+            OperatorStep(OperatorActionType.CLICK_TEXT, target = "इस पोस्ट को लाइक करें"), true
+        ))
+        assertEquals(0, genericCalls)
+    }
+
     @Test fun sharedProtocolRejectsInvalidAndOversizedRequests() {
         val valid = UniversalCommandProtocol.Request(
             commandId = "cmd-1", idempotencyKey = "idem-1", target = "com.whatsapp",
