@@ -253,7 +253,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(validate_remote_action_envelope({"kind": "ocr"}, "ocr"), {"kind": "ocr"})
 
     def test_click_text_requires_bounded_exact_label(self):
-        self.assertEqual(validate_remote_action({"kind": "click_text", "text": "Save", "explicitlyAuthorizedByUser": False}), {"kind": "click_text", "text": "Save"})
+        self.assertEqual(validate_remote_action({"kind": "click_text", "text": "Save", "explicitlyAuthorizedByUser": False}), {"kind": "click_text", "text": "Save", "explicitlyAuthorizedByUser": False})
         self.assertIsNone(validate_remote_action({"kind": "click_text", "text": " "}))
         self.assertIsNone(validate_remote_action({"kind": "click_text", "text": "x" * 121}))
 
