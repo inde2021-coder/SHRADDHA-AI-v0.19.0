@@ -16,7 +16,7 @@ import time
 try:
     from .universal_command_protocol import (
         BrowserProtocolClient, CommandEvidence, CommandRequest, CommandResponse,
-        has_fresh_matched_evidence,
+        has_fresh_matched_evidence, request_confirmation_is_satisfied,
     )
 except ImportError:  # Running agent.py directly from the companion folder.
     from universal_command_protocol import (
@@ -72,10 +72,10 @@ class UniversalCommandEndpoint:
                                            "uncertain_prior_attempt_do_not_retry")
             return response.to_wire()
 
-        # Keep this gate aligned with BrowserProtocolClient: the paired Android
-        # planner applies OperatorSafetyPolicy before dispatch and marks only genuinely
-        # high-impact/ambiguous actions as requiring a separate confirmation.
-        if request.requiresUserConfirmation is True and user_confirmed is not True:
+        # Mirror the receiver-side authorization gate used by BrowserProtocolClient.
+        # In particular, clearing the confirmation flag cannot authorize an arbitrary
+        # SEND: the payload must prove explicit, unique, one-to-one user intent.
+        if not request_confirmation_is_satisfied(request, user_confirmed):
             response = CommandResponse(request.commandId, "REJECTED",
                                        "explicit_user_confirmation_required")
         else:
