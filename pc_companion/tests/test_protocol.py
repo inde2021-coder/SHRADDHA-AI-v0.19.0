@@ -251,6 +251,14 @@ class ProtocolTests(unittest.TestCase):
                              {"kind": "power", "operation": operation})
         self.assertIsNone(validate_remote_action({"kind": "power", "operation": "format_disk"}))
 
+    def test_extended_destructive_and_public_action_labels_require_approval(self):
+        for label in ("Delete chat", "Transfer now", "Publish post", "Share with group",
+                      "पोस्ट करें", "संदेश हटाएं", "खाता हटाओ"):
+            with self.subTest(label=label):
+                self.assertTrue(remote_action_requires_local_approval(
+                    {"kind":"click_text","text":label}, False
+                ))
+
     def test_money_transfer_labels_always_require_local_approval(self):
         for label in ("send money", "send payment", "money transfer", "पैसे भेजें", "पैसे भेजो", "राशि भेजें"):
             with self.subTest(label=label):
