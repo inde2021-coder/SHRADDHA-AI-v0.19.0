@@ -147,7 +147,7 @@ class UniversalCommandProtocolTests(unittest.TestCase):
         self.assertEqual(response.outcome, "REJECTED")
         self.assertEqual(calls, [])
 
-    def test_explicitly_authorized_one_to_one_send_does_not_need_redundant_confirmation(self):
+    def test_generic_endpoint_requires_local_approval_for_send_without_pre_dispatch_verifier(self):
         client = self.client()
         calls = []
         request = self.request(
@@ -159,8 +159,8 @@ class UniversalCommandProtocolTests(unittest.TestCase):
             request, lambda req: calls.append(req.action) or True,
             lambda req: self.evidence(), user_confirmed=False,
         )
-        self.assertEqual(response.outcome, "VERIFIED")
-        self.assertEqual(calls, ["SEND"])
+        self.assertEqual(response.outcome, "REJECTED")
+        self.assertEqual(calls, [])
 
     def test_success_requires_verifier_evidence_after_dispatch(self):
         client = self.client()
