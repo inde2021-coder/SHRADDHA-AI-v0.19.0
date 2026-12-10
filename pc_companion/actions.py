@@ -213,8 +213,43 @@ def focused_control_value_transition_verified(target, expected, value_matched_be
     return focused_control_value_matches(target, expected, desktop_factory)
 
 
+def _unique_vertical_scroll_control(root):
+    """Return the sole visible vertical UIA scroll container, or None on ambiguity."""
+    matches = []
+    for control in ([root] + root.descendants()[:1500]):
+        try:
+            if not control.is_visible():
+                continue
+            pattern = control.iface_scroll
+            if bool(pattern.CurrentVerticallyScrollable):
+                matches.append((control, pattern))
+        except Exception:
+            continue
+    return matches[0] if len(matches) == 1 else None
+
+
+def scroll_unique_accessibility_area(amount, desktop_factory=None):
+    """Scroll only the one visible UIA vertical scroll container; never guess by pointer."""
+    if not isinstance(amount, int) or isinstance(amount, bool) or amount == 0 or abs(amount) > 20:
+        raise ValueError("Scroll amount is outside the approved range.")
+    _active_window()
+    if desktop_factory is None:
+        from pywinauto import Desktop
+        desktop_factory = Desktop
+    root = desktop_factory(backend="uia").get_active()
+    match = _unique_vertical_scroll_control(root)
+    if match is None:
+        raise RuntimeError("Scroll blocked: exactly one visible vertical UIA scroll area is required.")
+    _control, pattern = match
+    # UIA ScrollAmount: 2 = small decrement, 4 = small increment.
+    direction = 4 if amount < 0 else 2
+    for _ in range(min(abs(amount), 5)):
+        pattern.Scroll(0, direction)
+    return "Scrolled the unique visible Windows UIA area."
+
+
 def capture_active_window_accessibility_state(desktop_factory=None):
-    """Capture visible, non-sensitive UIA labels only; never captures field values or page content."""
+    """Capture safe UIA labels and scrollability metadata; never captures field values or page content."""
     import time
     try:
         _, title, _ = _active_window()
@@ -223,6 +258,7 @@ def capture_active_window_accessibility_state(desktop_factory=None):
             desktop_factory = Desktop
         root = desktop_factory(backend="uia").get_active()
         labels = []
+        scrollable_count = 0
         for control in ([root] + root.descendants()[:1500]):
             try:
                 if not control.is_visible():
@@ -231,9 +267,15 @@ def capture_active_window_accessibility_state(desktop_factory=None):
                 name = str(getattr(info, "name", "") or "").strip()
                 if name and not _has_sensitive_ocr_label(name):
                     labels.append(" ".join(name.split())[:200])
+                try:
+                    if bool(control.iface_scroll.CurrentVerticallyScrollable):
+                        scrollable_count += 1
+                except Exception:
+                    pass
             except Exception:
                 continue
         return {"title": title[:240], "labels": tuple(labels[:1500]),
+                "scrollable_count": scrollable_count,
                 "observed_at_epoch_ms": int(time.time() * 1000)}
     except Exception:
         return None
@@ -440,8 +482,8 @@ def execute_action(action, pyautogui, clipboard, open_shortcut, monitor_bounds=N
             pyautogui.hotkey("alt", "left")
             return True, "Back shortcut sent."
         if kind == "scroll":
-            pyautogui.scroll(action["amount"])
-            return True, "Scroll completed."
+            message = scroll_unique_accessibility_area(action["amount"])
+            return True, message
         if kind == "click_text":
             label = action["text"]
             message = text_clicker(label) if text_clicker else click_unique_text(label)
