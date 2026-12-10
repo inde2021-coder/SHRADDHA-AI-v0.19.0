@@ -67,7 +67,8 @@ class UniversalCommandEndpoint:
             return response.to_wire()
 
         if request.action in {"SEND", "LIKE", "FOLLOW", "COMMENT", "SHARE",
-                               "TYPE", "CLICK", "SELECT_FILE"} and (
+                               "TYPE", "CLICK", "SELECT_FILE", "SWIPE", "KEY_PRESS",
+                               "CREATE", "DESKTOP_ACTION"} and (
             request.requiresUserConfirmation is not True or user_confirmed is not True
         ):
             response = CommandResponse(request.commandId, "REJECTED",

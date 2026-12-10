@@ -132,14 +132,15 @@ class UniversalCommandEndpointTests(unittest.TestCase):
 
     def test_async_endpoint_requires_confirmation_for_mutating_actions(self):
         async def scenario():
-            request = self.request() | {"action": "CLICK"}
-            calls = []
-            response = await self.endpoint.handle_async(
-                request, lambda req: calls.append("dispatch") or True,
-                lambda req: None, user_confirmed=False
-            )
-            self.assertEqual(response["outcome"], "REJECTED")
-            self.assertEqual(calls, [])
+            for action in ("CLICK", "SWIPE", "KEY_PRESS", "CREATE", "DESKTOP_ACTION"):
+                request = self.request() | {"action": action}
+                calls = []
+                response = await self.endpoint.handle_async(
+                    request, lambda req: calls.append("dispatch") or True,
+                    lambda req: None, user_confirmed=False
+                )
+                self.assertEqual(response["outcome"], "REJECTED", action)
+                self.assertEqual(calls, [], action)
         asyncio.run(scenario())
 
     def test_async_endpoint_allows_read_only_open_without_extra_confirmation(self):
