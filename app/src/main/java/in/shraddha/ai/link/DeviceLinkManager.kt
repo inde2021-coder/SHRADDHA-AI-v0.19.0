@@ -1148,7 +1148,10 @@ object DeviceLinkManager {
 
     /** Send a restricted remote action with a caller-owned correlation ID. Register the
      * matching result listener before calling this method to avoid a fast-response race. */
-    fun sendActionWithId(targetDeviceId: String, actionId: String, action: JSONObject): Boolean {
+    fun sendActionWithId(
+        targetDeviceId: String, actionId: String, action: JSONObject,
+        requiresUserConfirmation: Boolean = true
+    ): Boolean {
         if (targetDeviceId.isBlank() || !actionId.matches(Regex("[A-Za-z0-9_-]{12,64}"))) return false
         val kind = action.optString("kind").trim()
         if (kind.isBlank() || kind.length > 64) return false
@@ -1167,7 +1170,7 @@ object DeviceLinkManager {
             target = "windows.desktop",
             action = protocolAction,
             payload = action.toString(),
-            requiresUserConfirmation = true
+            requiresUserConfirmation = requiresUserConfirmation
         )
         if (!request.isValid()) return false
         return sendEncryptedPeerMessage(
@@ -1183,7 +1186,8 @@ object DeviceLinkManager {
     fun sendActionAndAwaitResult(
         targetDeviceId: String,
         action: JSONObject,
-        timeoutMs: Long = 45000
+        timeoutMs: Long = 45000,
+        requiresUserConfirmation: Boolean = true
     ): RemoteActionResult? {
         if (Looper.myLooper() == Looper.getMainLooper()) return null
         if (targetDeviceId.isBlank() || timeoutMs !in 1L..60000L) return null
@@ -1193,7 +1197,7 @@ object DeviceLinkManager {
         val pending = PendingRemoteAction(targetDeviceId, actionKind)
         if (pendingRemoteActions.putIfAbsent(actionId, pending) != null) return null
         try {
-            if (!sendActionWithId(targetDeviceId, actionId, action)) return null
+            if (!sendActionWithId(targetDeviceId, actionId, action, requiresUserConfirmation)) return null
             if (!pending.completed.await(timeoutMs, TimeUnit.MILLISECONDS)) {
                 val decision = RemoteActionResultPolicy.uncertainTimeout()
                 return RemoteActionResult(

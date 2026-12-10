@@ -498,7 +498,7 @@ def remote_action_requires_local_approval(action, requested_confirmation=False):
         expected = str(action.get("expectedVisibleText", "")).strip()
         explicitly_authorized = action.get("explicitlyAuthorizedByUser") is True
         multi_recipient = bool(re.search(
-            r"(?i)(?:\\b(?:all|everyone|group|broadcast|team)\\b|सभी|सबको|ग्रुप|समूह|सर्व|,| और )",
+            r"(?i)(?:\b(?:all|everyone|group|broadcast|team)\b|सभी|सबको|ग्रुप|समूह|सर्व|,| और )",
             recipient,
         ))
         return not (

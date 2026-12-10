@@ -13,6 +13,27 @@ class ProtocolTests(unittest.TestCase):
         self.assertFalse(valid_pairing_ids("a" * 24, "not-a-device-id"))
         self.assertFalse(valid_pairing_ids(None, "b" * 24))
 
+    def test_local_approval_policy_only_skips_explicit_verified_one_to_one_send(self):
+        from pc_companion.protocol import remote_action_requires_local_approval
+        direct_send = {
+            "kind": "click_text", "text": "Send",
+            "explicitlyAuthorizedByUser": True,
+            "requiredContextText": "Rahul",
+            "expectedMessageText": "I will reach in ten minutes",
+            "expectedVisibleText": "I will reach in ten minutes",
+        }
+        self.assertFalse(remote_action_requires_local_approval(direct_send, False))
+        self.assertTrue(remote_action_requires_local_approval(direct_send, True))
+        for invalid in (
+            {**direct_send, "requiredContextText": "Everyone"},
+            {**direct_send, "explicitlyAuthorizedByUser": False},
+            {**direct_send, "expectedVisibleText": "Sent"},
+            {**direct_send, "requiredContextText": "Rahul and Sita"},
+        ):
+            self.assertTrue(remote_action_requires_local_approval(invalid, False))
+        self.assertTrue(remote_action_requires_local_approval({"kind": "click_text", "text": "Delete"}, False))
+        self.assertFalse(remote_action_requires_local_approval({"kind": "open_app", "appName": "Notepad"}, False))
+
     def test_remote_action_result_payload_binds_exact_envelope_kind(self):
         from pc_companion.protocol import remote_action_result_kind_matches
         self.assertTrue(remote_action_result_kind_matches({"action_kind": "akkps_workflow"}, "akkps_workflow"))

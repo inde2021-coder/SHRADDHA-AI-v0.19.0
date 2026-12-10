@@ -35,6 +35,18 @@ class WindowsCompanionCommandAdapterTest {
         assertEquals(1, calls)
     }
 
+    @Test fun forwardsWhetherTheUniversalPlannerRequiredConfirmation() {
+        var confirmationRequired: Boolean? = null
+        val adapter = WindowsCompanionCommandAdapter { _, confirmed ->
+            confirmationRequired = confirmed
+            true
+        }
+        assertTrue(adapter.execute(OperatorStep(OperatorActionType.OPEN_APP, target = "Notepad"), false))
+        assertEquals(false, confirmationRequired)
+        assertTrue(adapter.execute(OperatorStep(OperatorActionType.OPEN_APP, target = "Notepad"), true))
+        assertEquals(true, confirmationRequired)
+    }
+
     @Test fun windowsAdapterNeverUpgradesAnUnverifiedRemoteResult() {
         val adapter = WindowsCompanionCommandAdapter { false }
         assertFalse(adapter.execute(OperatorStep(OperatorActionType.OPEN_APP, target = "Chrome"), false))
