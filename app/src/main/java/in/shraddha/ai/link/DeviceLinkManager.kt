@@ -1,6 +1,8 @@
 package `in`.shraddha.ai.link
 
 import `in`.shraddha.ai.operator.UniversalCommandProtocol
+import `in`.shraddha.ai.future.WellbeingCheckInPolicy
+import `in`.shraddha.ai.future.WellbeingCheckInStore
 
 import android.content.Context
 import android.util.Base64
@@ -559,6 +561,7 @@ object DeviceLinkManager {
                             val revokedId = msg.optString("deviceId")
                             peerKeys.remove(revokedId)?.key?.fill(0)
                             pairedDeviceSnapshots.remove(revokedId)
+                            appContext?.let { runCatching { WellbeingCheckInStore(it).removePeerActivity(revokedId) } }
                             clearVisualFrameState(revokedId)
                             if (revokedId.isNotBlank() && revokedId == deviceId) {
                                 appContext?.let { runCatching { DeviceCredentialStore(it).clear() } }
