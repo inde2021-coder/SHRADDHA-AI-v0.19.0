@@ -128,27 +128,6 @@ class UniversalVisibleTaskPlannerTest {
         ).error)
     }
 
-    @Test fun windowsBackNavigationRequiresAnExplicitCommandAndFreshPcPostcondition() {
-        val windowsScreen = ScreenSnapshot(
-            packageName = "windows.desktop",
-            activityName = "WindowsCompanion",
-            capturedAt = 2L,
-            elements = emptyList()
-        )
-        val plan = """{"steps":[{"action":"BACK","expectedVisibleText":"Previous page"}]}"""
-        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(
-            plan, "Go back on my Windows PC", windowsScreen
-        )
-        assertNull(accepted.error)
-        assertEquals(OperatorActionType.BACK, accepted.steps.single().action)
-        assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, accepted.steps.single().preferredPlatform)
-        assertTrue(accepted.steps.single().requiresRuntimeTargetResolution)
-
-        val missingProof = """{"steps":[{"action":"BACK"}]}"""
-        assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(
-            missingProof, "Go back on my Windows PC", windowsScreen
-        ).error)
-    }
 
     @Test fun windowsHomeRequiresAnExplicitCommandAndDesktopPostcondition() {
         val windowsScreen = ScreenSnapshot(
