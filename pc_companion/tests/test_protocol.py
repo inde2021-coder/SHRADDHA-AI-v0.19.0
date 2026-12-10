@@ -103,11 +103,17 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsNone(validate_remote_action({"kind": "swipe", "x1": 0, "y1": 0, "x2": 2, "y2": 1}))
 
     def test_text_is_bounded(self):
-        self.assertIsNotNone(validate_remote_action({"kind": "type", "text": "hello"}))
-        self.assertIsNotNone(validate_remote_action({"kind": "type", "text": "shipping updates"}))
-        self.assertIsNotNone(validate_remote_action({"kind": "type", "text": "shopping list"}))
-        self.assertIsNone(validate_remote_action({"kind": "type", "text": "x" * 2001}))
+        self.assertIsNotNone(validate_remote_action({"kind": "type", "target": "Message", "text": "hello"}))
+        self.assertIsNotNone(validate_remote_action({"kind": "type", "target": "Search", "text": "shipping updates"}))
+        self.assertIsNotNone(validate_remote_action({"kind": "type", "target": "Search", "text": "shopping list"}))
+        self.assertIsNone(validate_remote_action({"kind": "type", "target": "Message", "text": "x" * 2001}))
         self.assertIsNone(validate_remote_action({"kind": "click_text", "text": "x" * 121}))
+        self.assertEqual(
+            validate_remote_action({"kind": "click_text", "text": "Search", "expectedVisibleText": "Search results"}),
+            {"kind": "click_text", "text": "Search", "expectedVisibleText": "Search results"},
+        )
+        self.assertIsNone(validate_remote_action({"kind": "type", "text": "hello"}))
+        self.assertIsNone(validate_remote_action({"kind": "type", "target": "Password", "text": "hello"}))
 
     def test_type_rejects_password_otp_pin_and_cvv_content(self):
         for text in (
@@ -135,7 +141,7 @@ class ProtocolTests(unittest.TestCase):
             "p a s s w o r d example",
             "U P I PIN 1234"
         ):
-            self.assertIsNone(validate_remote_action({"kind": "type", "text": text}))
+            self.assertIsNone(validate_remote_action({"kind": "type", "target": "Message", "text": text}))
 
     def test_open_app_rejects_paths_and_shell_fragments(self):
         self.assertIsNotNone(validate_remote_action({"kind": "open_app", "appName": "Notepad"}))
@@ -285,7 +291,7 @@ class ProtocolTests(unittest.TestCase):
     def test_remote_action_approval_summary_shows_exact_validated_operation(self):
         summary = remote_action_approval_summary(
             "0123456789abcdef01234567",
-            {"kind": "type", "text": "Send this exact approved text"}
+            {"kind": "type", "target": "Message", "text": "Send this exact approved text"}
         )
         self.assertIn("0123456789abcdef01234567", summary)
         self.assertIn('"kind": "type"', summary)
