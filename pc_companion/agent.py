@@ -2037,9 +2037,11 @@ class PcCompanionApp:
                         while time.monotonic() < deadline:
                             after_ui = capture_active_window_accessibility_state()
                             after_labels = " ".join(after_ui.get("labels", ())).casefold() if after_ui else ""
+                            after_title = str(after_ui.get("title", "")).strip().casefold() if after_ui else ""
                             same_window = bool(after_ui and (
-                                after_ui.get("title") == before_ui.get("title") or
-                                (action_kind == "home" and str(after_ui.get("title", "")).strip().casefold() in {"program manager", "desktop"})
+                                after_title in {"program manager", "desktop"}
+                                if action_kind == "home"
+                                else after_ui.get("title") == before_ui.get("title")
                             ))
                             if (after_ui and same_window and
                                     (action_kind != "scroll" or after_ui.get("scrollable_count") == 1) and
