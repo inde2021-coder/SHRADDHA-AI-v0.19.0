@@ -409,8 +409,8 @@ object UniversalVisibleTaskPlanner {
     ): String? {
         val navigationLabels = setOf(
             "chats", "chat", "search", "messages", "message", "contacts", "contact",
-            "new chat", "start chat", "compose", "inbox", "खोज", "चैट", "संदेश",
-            "संपर्क", "नई चैट", "नया चैट", "संदेश लिखें"
+            "new chat", "start chat", "compose", "inbox", "back", "close", "cancel",
+            "खोज", "चैट", "संदेश", "संपर्क", "नई चैट", "नया चैट", "संदेश लिखें"
         )
         val messageIndex = previous.indexOfLast {
             it.action == OperatorActionType.TYPE_TEXT &&

@@ -138,5 +138,5 @@ object CommandFollowUpPlanBinder {
             normalized.startsWith("खोज ")
     }
 
-    private val SEND_TARGET = Regex("""(?iu)(?:send|भेजें|भेजो|सेंड)""")
+    private val SEND_TARGET = Regex("""(?iu)(?<![\\p{L}\\p{N}])(?:send|भेजें|भेजो|सेंड)(?![\\p{L}\\p{N}])""")
 }
