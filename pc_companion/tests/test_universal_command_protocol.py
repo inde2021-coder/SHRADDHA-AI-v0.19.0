@@ -1,5 +1,6 @@
 import unittest
 import tempfile
+import time
 from pathlib import Path
 
 from pc_companion.universal_command_protocol import (
@@ -35,7 +36,7 @@ class UniversalCommandProtocolTests(unittest.TestCase):
     def evidence(self, matched=True):
         return CommandEvidence(
             source="fresh_browser_dom_snapshot",
-            observedAtEpochMs=1764650000000,
+            observedAtEpochMs=time.time_ns() // 1_000_000,
             packageOrOrigin="https://example.com",
             postcondition="details heading visible after click",
             matched=matched,
