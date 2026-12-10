@@ -235,6 +235,63 @@ class ActionTests(unittest.TestCase):
                 from pc_companion.actions import click_unique_text
                 click_unique_text("Show password")
 
+    def test_windows_scroll_requires_one_visible_vertical_uia_area(self):
+        from pc_companion.actions import scroll_unique_accessibility_area
+
+        class Pattern:
+            def __init__(self, scrollable=True):
+                self.CurrentVerticallyScrollable = scrollable
+                self.calls = []
+            def Scroll(self, horizontal, vertical):
+                self.calls.append((horizontal, vertical))
+
+        class Control:
+            def __init__(self, pattern, visible=True):
+                self.iface_scroll = pattern
+                self.visible = visible
+            def is_visible(self):
+                return self.visible
+
+        class Root:
+            def __init__(self, children):
+                self.children = children
+            def descendants(self):
+                return self.children
+
+        class Desktop:
+            def __init__(self, root):
+                self.root = root
+            def get_active(self):
+                return self.root
+
+        pattern = Pattern()
+        root = Root([Control(pattern)])
+        factory = lambda **_kwargs: Desktop(root)
+        with patch("pc_companion.actions._active_window",
+                   return_value=(None, "Test Window", (0, 0, 1000, 500))):
+            result = scroll_unique_accessibility_area(-3, desktop_factory=factory)
+        self.assertIn("unique visible Windows UIA area", result)
+        self.assertEqual(pattern.calls, [(0, 4), (0, 4), (0, 4)])
+
+        hidden = Root([Control(Pattern(), visible=False)])
+        with patch("pc_companion.actions._active_window",
+                   return_value=(None, "Test Window", (0, 0, 1000, 500))):
+            with self.assertRaisesRegex(RuntimeError, "exactly one visible vertical UIA"):
+                scroll_unique_accessibility_area(2, desktop_factory=lambda **_kwargs: Desktop(hidden))
+
+        ambiguous = Root([Control(Pattern()), Control(Pattern())])
+        with patch("pc_companion.actions._active_window",
+                   return_value=(None, "Test Window", (0, 0, 1000, 500))):
+            with self.assertRaisesRegex(RuntimeError, "exactly one visible vertical UIA"):
+                scroll_unique_accessibility_area(2, desktop_factory=lambda **_kwargs: Desktop(ambiguous))
+
+    def test_windows_scroll_rejects_invalid_or_unbounded_amounts(self):
+        from pc_companion.actions import scroll_unique_accessibility_area
+        for amount in (0, 21, -21, True, 1.5):
+            with self.subTest(amount=amount):
+                with self.assertRaisesRegex(ValueError, "outside the approved range"):
+                    scroll_unique_accessibility_area(amount, desktop_factory=lambda **_kwargs: None)
+
     def test_scroll_is_executed_as_a_bounded_gesture(self):
         with patch("pc_companion.actions.scroll_unique_accessibility_area",
                    return_value="Scroll completed in the unique visible area.") as scroll:
