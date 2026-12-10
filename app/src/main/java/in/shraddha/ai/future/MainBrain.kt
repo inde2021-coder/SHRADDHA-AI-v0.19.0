@@ -664,14 +664,32 @@ class MainBrain(
                 val commandSaved = commandRecord?.let { (journal, planId) ->
                     journal.finishAfterDispatch(planId, action.id, verified) != null
                 } ?: true
-                if (verified && actionSaved && commandSaved &&
-                    action.step.action == OperatorActionType.SELECT_FILE &&
-                    action.step.target.isNotBlank()) {
-                    `in`.shraddha.ai.operator.CommandFollowUpContextRuntime.remember(
-                        `in`.shraddha.ai.operator.CommandReferenceType.FILE,
-                        action.step.target,
-                        action.step.target
-                    )
+                if (verified && actionSaved && commandSaved) {
+                    when (action.step.action) {
+                        OperatorActionType.SELECT_FILE -> if (action.step.target.isNotBlank()) {
+                            `in`.shraddha.ai.operator.CommandFollowUpContextRuntime.remember(
+                                `in`.shraddha.ai.operator.CommandReferenceType.FILE,
+                                action.step.target,
+                                action.step.target
+                            )
+                        }
+                        OperatorActionType.OPEN_APP -> {
+                            // Remember an app only after the bridge has verified it became
+                            // foreground. A planner label alone is never a selected reference.
+                            if (action.step.preferredPlatform != `in`.shraddha.ai.operator.UniversalCommandPlatform.WINDOWS_COMPANION) {
+                                val foreground = `in`.shraddha.ai.accessibility.ShraddhaAccessibilityService
+                                    .captureVisibleScreen()?.packageName.orEmpty()
+                                if (foreground.isNotBlank()) {
+                                    `in`.shraddha.ai.operator.CommandFollowUpContextRuntime.remember(
+                                        `in`.shraddha.ai.operator.CommandReferenceType.APP,
+                                        foreground,
+                                        action.step.target
+                                    )
+                                }
+                            }
+                        }
+                        else -> Unit
+                    }
                 }
                 actionSaved && commandSaved
             },
