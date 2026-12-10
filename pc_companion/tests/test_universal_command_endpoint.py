@@ -68,6 +68,28 @@ class UniversalCommandEndpointTests(unittest.TestCase):
         self.assertEqual(response["outcome"], "REJECTED")
         self.assertEqual(calls, [])
 
+    def test_mutation_cannot_bypass_local_approval_by_clearing_wire_flag(self):
+        calls = []
+        request = self.request() | {"requiresUserConfirmation": False}
+        response = self.endpoint.handle(
+            request, lambda req: calls.append("dispatch") or True,
+            lambda req: None, user_confirmed=False,
+        )
+        self.assertEqual(response["outcome"], "REJECTED")
+        self.assertEqual(calls, [])
+
+    def test_async_mutation_cannot_bypass_local_approval_by_clearing_wire_flag(self):
+        async def scenario():
+            calls = []
+            request = self.request() | {"requiresUserConfirmation": False}
+            response = await self.endpoint.handle_async(
+                request, lambda req: calls.append("dispatch") or True,
+                lambda req: None, user_confirmed=False,
+            )
+            self.assertEqual(response["outcome"], "REJECTED")
+            self.assertEqual(calls, [])
+        asyncio.run(scenario())
+
     def test_send_without_unique_recipient_proof_is_rejected(self):
         calls = []
         request = self.request() | {
