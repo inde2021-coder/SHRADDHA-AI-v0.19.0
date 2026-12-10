@@ -276,6 +276,7 @@ object DeviceLinkManager {
                                 "data_share_payload" -> msg.optString("requestId") + "|" + msg.optString("category")
                                 "task_handoff", "task_handoff_response", "translation_request", "translation_response" -> msg.optString("requestId")
                                 "voice_call_signal" -> msg.optString("requestId")
+                                "presence_activity" -> ""
                                 else -> ""
                             }
                             val aad = "$sessionId|$peerId|$deviceId|$kind|$correlation".toByteArray(Charsets.UTF_8)
@@ -319,6 +320,24 @@ object DeviceLinkManager {
                                     }
                                     data.put("_callId", callId).put("callId", callId).put("createdAt", createdAt)
                                     onVoiceCallSignal?.invoke(peerId, signalType, data)
+                                }
+                                "presence_activity" -> {
+                                    val observedAt = payload.optLong("observedAt", 0L)
+                                    val now = System.currentTimeMillis()
+                                    if (!WellbeingCheckInPolicy.isValidDeviceId(peerId) ||
+                                        observedAt <= 0L || observedAt > now + 60_000L ||
+                                        observedAt < now - 120_000L) {
+                                        onStatus?.invoke("Stale or malformed paired-device activity update blocked.")
+                                        return
+                                    }
+                                    val context = appContext ?: return
+                                    val accepted = WellbeingCheckInStore(context).recordPeerActivity(peerId, observedAt)
+                                    if (accepted) {
+                                        onPeerMessage?.invoke(
+                                            JSONObject().put("type", "presence_activity")
+                                                .put("fromDeviceId", peerId).put("observedAt", observedAt)
+                                        )
+                                    }
                                 }
                                 "remote_action" -> {
                                     if (!payload.has("protocolVersion")) {
@@ -1219,6 +1238,16 @@ object DeviceLinkManager {
         if (kind == "remote_action" || kind == "remote_action_result") message.put("actionId", correlationId).put("actionKind", actionKind.ifBlank { payload.optString("kind", "unknown") })
         return socket?.send(message.toString()) == true
     }
+        /** Broadcast only a coarse activity timestamp to online, mutually verified paired devices. */
+    fun broadcastPresenceActivity(observedAt: Long = System.currentTimeMillis()): Int {
+        val now = System.currentTimeMillis()
+        if (observedAt <= 0L || observedAt > now + 60_000L || observedAt < now - 120_000L) return 0
+        val payload = JSONObject().put("observedAt", observedAt)
+        return pairedDeviceSnapshots.values.count { peer ->
+            peer.online && sendEncryptedPeerMessage(peer.id, "presence_activity", payload, "")
+        }
+    }
+
     fun revokePairedDevice(targetDeviceId: String): Boolean = socket?.send(JSONObject().put("type", "revoke_device").put("targetDeviceId", targetDeviceId).toString()) == true
     fun leavePairedSession(): Boolean = socket?.send(JSONObject().put("type", "leave_session").toString()) == true
     @Deprecated("An actionId and mutually verified E2E peer key are required")
