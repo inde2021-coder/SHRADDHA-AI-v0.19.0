@@ -355,13 +355,15 @@ object DeviceLinkManager {
                                         onStatus?.invoke("Malformed or expired Windows workflow-control response blocked.")
                                         return
                                     }
+                                    val controlMessage = payload.optString("message").take(240)
+                                    onStatus?.invoke("Windows ${payload.optString("command")}: ${payload.optString("status")} — $controlMessage")
                                     onPeerMessage?.invoke(
                                         JSONObject().put("type", "remote_workflow_control_result")
                                             .put("fromDeviceId", peerId)
                                             .put("requestId", requestId)
                                             .put("command", payload.optString("command"))
                                             .put("status", payload.optString("status"))
-                                            .put("message", payload.optString("message").take(240))
+                                            .put("message", controlMessage)
                                     )
                                 }
                                 "wellbeing_settings_proposal" -> {
