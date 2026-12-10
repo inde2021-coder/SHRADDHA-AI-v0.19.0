@@ -1231,6 +1231,20 @@ Rules:
             }
         }.start()
     }
+    private fun recordWellbeingActivity() {
+        runCatching { WellbeingCheckInStore(applicationContext).recordActivity() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        recordWellbeingActivity()
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        recordWellbeingActivity()
+    }
+
     override fun onDestroy() {
         // Activity teardown must not leave an accessibility operator acting on
         // another app after its controlling screen has disappeared.
