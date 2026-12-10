@@ -36,6 +36,15 @@ class UniversalVisibleTaskPlannerLikeCountTest {
         assertNull(result.error)
     }
 
+    @Test fun rejectsLikeWithoutExactVisibleContext() {
+        val noContext = """{"steps":[{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}]}"""
+        assertNotNull(
+            UniversalVisibleTaskPlanner.parseAndValidate(
+                noContext, "Instagram पर इस Reel को Like करो", instagramFeed
+            ).error
+        )
+    }
+
     @Test fun rejectsTooFewOrTooManyLikeActions() {
         val command = "Instagram पर पहली 3 Reels Like करो"
         assertNotNull(UniversalVisibleTaskPlanner.parseAndValidate(likePlan(2), command, instagramFeed).error)
