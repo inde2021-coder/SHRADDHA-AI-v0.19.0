@@ -13,6 +13,7 @@ class UniversalVisibleTaskPlannerLikeCountTest {
         elements = listOf(
             ScreenElement("like", "Like", "", "Button", Rect(0, 100, 100, 140), true, false, false, false),
             ScreenElement("feed", "Reels feed", "", "RecyclerView", Rect(0, 150, 300, 600), false, false, true, false),
+            ScreenElement("reel_context", "Reel: Wedding reception", "", "TextView", Rect(0, 160, 300, 190), false, false, false, false),
             ScreenElement("reel1", "Reel 1", "", "TextView", Rect(0, 160, 180, 190), false, false, false, false)
         )
     )
