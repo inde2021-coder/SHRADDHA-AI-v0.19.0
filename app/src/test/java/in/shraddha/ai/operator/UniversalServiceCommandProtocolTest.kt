@@ -73,6 +73,38 @@ class UniversalServiceCommandProtocolTest {
         assertEquals(0, calls)
     }
 
+    @Test fun adapterSetRoutesThroughExactForegroundProviderAndRejectsMismatchedSend() {
+        var foreground = "com.whatsapp"
+        var verifiedCalls = 0
+        var genericCalls = 0
+        val adapters = UniversalServiceAdapterSet(
+            foregroundPackage = { foreground },
+            executeVerified = { _, _ -> verifiedCalls++; true },
+            executeGenericAndroid = { _, _ -> genericCalls++; true },
+        )
+        assertTrue(adapters.execute(OperatorStep(OperatorActionType.CLICK_TEXT, target = "Send"), true))
+        assertEquals(1, verifiedCalls)
+        assertEquals(0, genericCalls)
+
+        foreground = "com.android.chrome"
+        assertFalse(adapters.execute(OperatorStep(OperatorActionType.CLICK_TEXT, target = "Send"), true))
+        assertEquals(1, verifiedCalls)
+        assertEquals(0, genericCalls)
+    }
+
+    @Test fun unknownAppsMayUseGenericAndroidForNavigationButNeverExternalMutations() {
+        var genericCalls = 0
+        val adapters = UniversalServiceAdapterSet(
+            foregroundPackage = { "com.example.unknown" },
+            executeVerified = { _, _ -> fail("Unknown app must not use a provider adapter"); false },
+            executeGenericAndroid = { _, _ -> genericCalls++; true },
+        )
+        assertTrue(adapters.execute(OperatorStep(OperatorActionType.CLICK_TEXT, target = "Open settings"), false))
+        assertEquals(1, genericCalls)
+        assertFalse(adapters.execute(OperatorStep(OperatorActionType.CLICK_TEXT, target = "Send"), true))
+        assertEquals(1, genericCalls)
+    }
+
     @Test fun sharedProtocolRejectsInvalidAndOversizedRequests() {
         val valid = UniversalCommandProtocol.Request(
             commandId = "cmd-1", idempotencyKey = "idem-1", target = "com.whatsapp",
