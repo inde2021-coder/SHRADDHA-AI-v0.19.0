@@ -110,7 +110,7 @@ def validate_remote_action(action):
         "tap": {"kind", "x", "y"},
         "swipe": {"kind", "x1", "y1", "x2", "y2", "expectedVisibleText"},
         "type": {"kind", "text", "target"},
-        "click_text": {"kind", "text", "expectedVisibleText"},
+        "click_text": {"kind", "text", "expectedVisibleText", "requiredContextText", "expectedMessageText", "explicitlyAuthorizedByUser"},
         "open_app": {"kind", "appName"},
         "open_file": {"kind", "path"},
         "find_file": {"kind", "name"},
@@ -174,6 +174,18 @@ def validate_remote_action(action):
         clean["text"] = text.strip()
         if expected:
             clean["expectedVisibleText"] = expected.strip()
+        recipient = action.get("requiredContextText", "")
+        message = action.get("expectedMessageText", "")
+        explicitly_authorized = action.get("explicitlyAuthorizedByUser", False)
+        if (not isinstance(recipient, str) or len(recipient) > 160 or (recipient and _contains_secret_text(recipient)) or
+                not isinstance(message, str) or len(message) > 2000 or (message and _contains_secret_text(message)) or
+                not isinstance(explicitly_authorized, bool)):
+            return None
+        if recipient.strip():
+            clean["requiredContextText"] = recipient.strip()
+        if message:
+            clean["expectedMessageText"] = message
+        clean["explicitlyAuthorizedByUser"] = explicitly_authorized
     elif kind == "open_app":
         name = action.get("appName")
         if not isinstance(name, str) or not name.strip() or len(name) > 80:
