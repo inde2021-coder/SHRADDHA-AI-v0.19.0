@@ -355,11 +355,12 @@ class UniversalVisibleTaskPlannerTest {
     @Test fun namedSocialActionsCannotRunInAnotherForegroundApp() {
         val instagramScreen = snapshot.copy(
             packageName = "com.facebook.katana",
-            elements = snapshot.elements + ScreenElement(
-                "like", "Like", "", "Button", Rect(0,100,100,140), true, false, false, false
+            elements = snapshot.elements + listOf(
+                ScreenElement("like", "Like", "", "Button", Rect(0,100,100,140), true, false, false, false),
+                ScreenElement("post_context", "Reel by @alice", "", "TextView", Rect(0,150,240,190), false, false, false, false)
             )
         )
-        val directLike = """{"steps":[{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}]}"""
+        val directLike = """{"steps":[{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike","requiredContextText":"Reel by @alice"}]}"""
         assertNotNull(
             UniversalVisibleTaskPlanner.parseAndValidate(
                 directLike, "Instagram पर इस post को like करो", instagramScreen
@@ -367,7 +368,7 @@ class UniversalVisibleTaskPlannerTest {
         )
         val opensInstagramFirst = """{"steps":[
             {"action":"OPEN_APP","target":"Instagram"},
-            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}
+            {"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike","requiredContextText":"Reel by @alice"}
         ]}"""
         assertNull(
             UniversalVisibleTaskPlanner.parseAndValidate(
