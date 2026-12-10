@@ -23,8 +23,12 @@ class WellbeingCheckInWorker(context: Context, params: WorkerParameters) : Worke
         val settings = store.settings()
         if (!settings.enabled) return Result.success()
         val localDeviceId = DeviceLinkManager.deviceId.orEmpty()
-        if (settings.callerDeviceId.isNotBlank() && settings.callerDeviceId != localDeviceId) return Result.success()
         if (localDeviceId.isBlank()) return Result.retry()
+        // Exactly one user-selected SIM caller is permitted. A blank or stale selection
+        // must never cause every paired phone to independently offer a check-in.
+        if (!WellbeingCheckInPolicy.isAuthorizedCallerDevice(settings.callerDeviceId, localDeviceId)) {
+            return Result.success()
+        }
         val hasTelephony = applicationContext.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
         if (!hasTelephony) return Result.success()
         if (!store.shouldPrompt()) return Result.success()
