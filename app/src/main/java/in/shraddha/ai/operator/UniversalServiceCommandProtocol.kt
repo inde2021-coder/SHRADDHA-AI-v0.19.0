@@ -263,6 +263,9 @@ object UniversalCommandProtocol {
  * Payloads retain the exact allow-listed action kind; unsupported kinds fail closed.
  */
 object UniversalCommandActionMapping {
+    fun matchesLegacyKind(kind: String, action: UniversalCommandProtocol.Action): Boolean =
+        fromLegacyKind(kind) == action
+
     fun fromLegacyKind(kind: String): UniversalCommandProtocol.Action? = when (kind) {
         "open_app", "browser_workspace", "browser_open", "open_file", "file_open",
         "folder_open" -> UniversalCommandProtocol.Action.OPEN

@@ -388,10 +388,17 @@ object DeviceLinkManager {
                                             onStatus?.invoke("Malformed shared command request blocked.")
                                             return
                                         }
-                                        runCatching { JSONObject(request.payload) }.getOrNull() ?: run {
+                                        val decodedAction = runCatching { JSONObject(request.payload) }.getOrNull() ?: run {
                                             onStatus?.invoke("Malformed shared command payload blocked.")
                                             return
                                         }
+                                        if (!UniversalCommandActionMapping.matchesLegacyKind(
+                                                decodedAction.optString("kind"), request.action
+                                            )) {
+                                            onStatus?.invoke("Shared command action/payload semantic mismatch blocked.")
+                                            return
+                                        }
+                                        decodedAction
                                     }
                                     val actionFields = linkedMapOf<String, Any?>()
                                     val keys = actionPayload.keys()

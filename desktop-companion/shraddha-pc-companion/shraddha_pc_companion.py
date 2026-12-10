@@ -27,7 +27,9 @@ import urllib.request
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
-from pc_companion.universal_command_endpoint import UniversalCommandEndpoint
+from pc_companion.universal_command_endpoint import (
+    UniversalCommandEndpoint, legacy_pc_action_to_request,
+)
 from pc_companion.universal_command_protocol import CommandEvidence, CommandRequest, CommandResponse
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -168,6 +170,13 @@ def decrypt_e2e_message(message: dict, peer_keys: dict, session_id: str, local_i
         legacy_action = json.loads(request.payload)
         if not isinstance(legacy_action, dict):
             raise ValueError("Shared command payload must be an action object")
+        if str(message.get("actionKind", "")) != str(legacy_action.get("kind", "")):
+            raise ValueError("Shared command action-kind binding mismatch")
+        expected_request = legacy_pc_action_to_request(
+            action_id, legacy_action, target="windows.desktop"
+        )
+        if expected_request["action"] != request.action:
+            raise ValueError("Shared command action/payload semantic mismatch")
         normalized.update({"type": "remote_action", "actionId": action_id,
                            "action": legacy_action, "universalCommandRequest": payload,
                            "requiresPerActionApproval": True})

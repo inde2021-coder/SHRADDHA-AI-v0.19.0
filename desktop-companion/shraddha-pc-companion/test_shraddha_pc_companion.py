@@ -363,6 +363,34 @@ class DeviceE2ECryptoTests(unittest.TestCase):
         self.assertEqual(decoded["universalCommandRequest"], request)
 
 
+    def test_shared_v1_remote_action_rejects_protocol_payload_semantic_mismatch(self):
+        import base64, json
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from shraddha_pc_companion import decrypt_e2e_message, e2e_associated_data
+        from pc_companion.universal_command_endpoint import legacy_pc_action_to_request
+
+        key = b"m" * 32
+        action_id = "0123456789abcdef0123456789abcdef"
+        request = legacy_pc_action_to_request(
+            action_id, {"kind": "swipe", "x1": 0.5, "y1": 0.8, "x2": 0.5, "y2": 0.2},
+            target="windows.desktop"
+        )
+        request["action"] = "CLICK"
+        nonce = b"n" * 12
+        aad = e2e_associated_data("session-1", "android-1", "windows-1", "remote_action", action_id)
+        ciphertext = AESGCM(key).encrypt(nonce, json.dumps(request).encode(), aad)
+        envelope = {
+            "fromDeviceId": "android-1", "messageKind": "remote_action",
+            "actionId": action_id, "actionKind": "swipe",
+            "nonce": base64.b64encode(nonce).decode(),
+            "ciphertext": base64.b64encode(ciphertext).decode(),
+        }
+        with self.assertRaises(ValueError):
+            decrypt_e2e_message(
+                envelope, {"android-1": {"key": key, "local_confirmed": True, "remote_confirmed": True}},
+                "session-1", "windows-1"
+            )
+
     def test_legacy_remote_action_payload_without_shared_protocol_is_rejected(self):
         import base64, json
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM

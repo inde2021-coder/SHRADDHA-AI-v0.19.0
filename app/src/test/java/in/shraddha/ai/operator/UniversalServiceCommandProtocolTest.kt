@@ -255,6 +255,12 @@ class UniversalServiceCommandProtocolTest {
                 UniversalCommandActionMapping.fromLegacyKind(legacy)?.name)
         }
         assertNull(UniversalCommandActionMapping.fromLegacyKind("unknown_action"))
+        assertTrue(UniversalCommandActionMapping.matchesLegacyKind(
+            "swipe", UniversalCommandProtocol.Action.SWIPE
+        ))
+        assertFalse(UniversalCommandActionMapping.matchesLegacyKind(
+            "swipe", UniversalCommandProtocol.Action.CLICK
+        ))
     }
 
     @Test fun androidWireResponseRoundTripsEvidenceAndRejectsUnknownFields() {
