@@ -2023,6 +2023,10 @@ class PcCompanionApp:
                 )
                 if action_kind == "type" and not focused_control_matches_target(action.get("target", "")):
                     ok, message = False, "Text entry blocked: the exact planned edit field is not focused."
+                elif action_kind == "scroll" and (
+                    before_ui is None or before_ui.get("scrollable_count") != 1
+                ):
+                    ok, message = False, "Scroll blocked: exactly one visible vertical UIA scroll area is required."
                 else:
                     ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds(), akkps_handler=self._run_akkps_action, browser_handler=self._handle_browser_action, workspace_handler=self._run_workspace_action)
                 if ok and action_kind in {"click_text", "scroll"} and before_ui is not None:
@@ -2033,7 +2037,9 @@ class PcCompanionApp:
                         while time.monotonic() < deadline:
                             after_ui = capture_active_window_accessibility_state()
                             after_labels = " ".join(after_ui.get("labels", ())).casefold() if after_ui else ""
-                            if after_ui and after_ui.get("title") == before_ui.get("title") and expected in after_labels:
+                            if (after_ui and after_ui.get("title") == before_ui.get("title") and
+                                    (action_kind != "scroll" or after_ui.get("scrollable_count") == 1) and
+                                    expected in after_labels):
                                 evidence = {
                                     "source": "windows_accessibility",
                             "action_id": action_id,
