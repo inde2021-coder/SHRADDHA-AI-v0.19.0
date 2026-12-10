@@ -44,6 +44,41 @@ def windows_idle_seconds() -> Optional[float]:
 
 
 
+
+def windows_fullscreen_focus() -> bool:
+    """Detect a foreground window covering the full display without reading its title."""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class RECT(ctypes.Structure):
+            _fields_ = [
+                ("left", wintypes.LONG), ("top", wintypes.LONG),
+                ("right", wintypes.LONG), ("bottom", wintypes.LONG),
+            ]
+
+        user32 = ctypes.windll.user32
+        hwnd = user32.GetForegroundWindow()
+        if not hwnd:
+            return False
+        rect = RECT()
+        if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+            return False
+        screen_width = int(user32.GetSystemMetrics(0))
+        screen_height = int(user32.GetSystemMetrics(1))
+        if screen_width <= 0 or screen_height <= 0:
+            return False
+        return (
+            int(rect.left) <= 8 and int(rect.top) <= 8
+            and int(rect.right) >= screen_width - 8
+            and int(rect.bottom) >= screen_height - 8
+        )
+    except (AttributeError, OSError, TypeError, ValueError):
+        return False
+
+
 def is_quiet_hours(
     *, start: str = "22:00", end: str = "08:00", now: Optional[time.struct_time] = None
 ) -> bool:
