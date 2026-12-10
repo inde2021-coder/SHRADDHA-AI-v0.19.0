@@ -224,6 +224,24 @@ class UniversalServiceCommandProtocolTest {
         assertEquals(request, UniversalCommandProtocol.Request.fromWire(wire))
     }
 
+    @Test fun androidWireContractAcceptsDesktopActionSemanticsWithoutAliasing() {
+        val actionNames = listOf("HOME", "SWIPE", "KEY_PRESS", "READ", "CREATE", "DESKTOP_ACTION")
+        for (name in actionNames) {
+            val wire = mapOf(
+                "protocolVersion" to 1,
+                "commandId" to "shared_cmd_3",
+                "idempotencyKey" to "shared_cmd_3",
+                "target" to "windows.desktop",
+                "action" to name,
+                "payload" to "{}",
+                "requiresUserConfirmation" to true
+            )
+            val decoded = UniversalCommandProtocol.Request.fromWire(wire)
+            assertNotNull("Action $name must be recognized by Android", decoded)
+            assertEquals(name, decoded?.action?.name)
+        }
+    }
+
     @Test fun androidWireResponseRoundTripsEvidenceAndRejectsUnknownFields() {
         val response = UniversalCommandProtocol.Response(
             commandId = "shared_cmd_2", outcome = UniversalCommandProtocol.Outcome.VERIFIED,

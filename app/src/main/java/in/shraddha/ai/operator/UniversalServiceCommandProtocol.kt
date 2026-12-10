@@ -121,7 +121,10 @@ object UniversalCommandProtocol {
     const val MAX_COMMAND_ID_LENGTH = 128
     const val MAX_EVIDENCE_ITEMS = 64
 
-    enum class Action { OPEN, CLICK, TYPE, SCROLL, BACK, SEND, LIKE, FOLLOW, COMMENT, SHARE, SELECT_FILE, CANCEL }
+    enum class Action {
+        OPEN, CLICK, TYPE, SCROLL, BACK, HOME, SWIPE, KEY_PRESS, READ, CREATE,
+        DESKTOP_ACTION, SEND, LIKE, FOLLOW, COMMENT, SHARE, SELECT_FILE, CANCEL
+    }
     enum class Outcome { ACCEPTED, EXECUTED_UNVERIFIED, VERIFIED, REJECTED, UNKNOWN }
 
     data class Request(

@@ -91,20 +91,20 @@ class UniversalCommandEndpointTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             legacy_pc_action_to_request("remote_action_0002", {"kind": "file_write"})
 
-    def test_legacy_action_normalization_never_relabels_different_semantics(self):
-        # These actions must not be smuggled through CLICK/TYPE/BACK aliases.
-        for kind in (
-            "swipe", "key_press", "home", "browser_read", "browser_extract",
-            "workspace_list", "workspace_read", "workspace_create",
-        ):
-            with self.subTest(kind=kind), self.assertRaises(ValueError):
-                legacy_pc_action_to_request("remote_action_0004", {"kind": kind})
+    def test_unknown_legacy_action_fails_closed_without_semantic_aliasing(self):
+        with self.assertRaises(ValueError):
+            legacy_pc_action_to_request("remote_action_0004", {"kind": "not_a_real_action"})
 
     def test_legacy_action_normalization_keeps_exact_semantic_mapping(self):
         expected = {
             "open_app": "OPEN", "click_text": "CLICK", "tap": "CLICK",
             "type": "TYPE", "scroll": "SCROLL", "back": "BACK",
-            "browser_workspace": "OPEN", "browser_fill": "TYPE",
+            "home": "HOME", "swipe": "SWIPE", "key_press": "KEY_PRESS",
+            "browser_workspace": "OPEN", "browser_open": "OPEN",
+            "browser_fill": "TYPE", "browser_read": "READ",
+            "browser_extract": "READ", "workspace_list": "READ",
+            "workspace_read": "READ", "workspace_create": "CREATE",
+            "file_manage": "DESKTOP_ACTION", "hardware_status": "DESKTOP_ACTION",
         }
         for kind, action in expected.items():
             with self.subTest(kind=kind):
