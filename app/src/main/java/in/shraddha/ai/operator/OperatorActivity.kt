@@ -310,6 +310,40 @@ class OperatorActivity : Activity() {
                     runOperatorStep(OperatorStep(type))
                 }.show()
             })
+        controls.addView(chip("♿ Accessibility अनुमति सेट करें / जाँचें", true) {
+            if (`in`.shraddha.ai.accessibility.CompanionPermissionGuide.isAccessibilityEnabled(this)) {
+                Toast.makeText(this, "Accessibility पहले से चालू है।", Toast.LENGTH_SHORT).show()
+                log.text = `in`.shraddha.ai.accessibility.CompanionPermissionGuide.statusMessage(this) + "\n" + log.text.take(4500)
+            } else {
+                startActivity(`in`.shraddha.ai.accessibility.CompanionPermissionGuide.accessibilitySettingsIntent())
+            }
+        }, LinearLayout.LayoutParams(-1, dp(46)))
+        controls.addView(chip("🎙 Voice / Notification permissions माँगें", true) {
+            val missing = `in`.shraddha.ai.accessibility.CompanionPermissionGuide
+                .requestVoiceAndNotificationPermissions(this)
+            Toast.makeText(
+                this,
+                if (missing.isEmpty()) "Voice और Notification permissions पहले से उपलब्ध हैं।"
+                else "Android permission prompt में आवश्यक अनुमति चुनें।",
+                Toast.LENGTH_LONG
+            ).show()
+        }, LinearLayout.LayoutParams(-1, dp(46)))
+        controls.addView(chip("📷 Camera permission माँगें", true) {
+            val granted = `in`.shraddha.ai.accessibility.CompanionPermissionGuide
+                .requestCameraPermission(this)
+            Toast.makeText(
+                this,
+                if (granted) "Camera permission पहले से उपलब्ध है।"
+                else "Camera permission prompt Android पर दिखेगा।",
+                Toast.LENGTH_LONG
+            ).show()
+        }, LinearLayout.LayoutParams(-1, dp(46)))
+        row(controls,
+            "PC Workflow Pause" to { sendWindowsWorkflowControl("pause") },
+            "PC Workflow Resume" to { sendWindowsWorkflowControl("resume") })
+        row(controls,
+            "PC Workflow Cancel" to { sendWindowsWorkflowControl("cancel") },
+            "PC Workflow Retry" to { sendWindowsWorkflowControl("retry") })
         page.addView(controls)
 
         val toolsCard = card("AUTOMATION TOOLS", "सीखे हुए ऐप, फ़ॉर्म और फ़ाइल वर्कफ़्लो")
@@ -1231,6 +1265,32 @@ Rules:
         setPadding(18, 10, 18, 10)
         setOnClickListener { click() }; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 }
     }
+    private fun sendWindowsWorkflowControl(command: String) {
+        val peers = DeviceLinkManager.pairedDevices().filter { it.online }
+        if (peers.isEmpty()) {
+            Toast.makeText(this, "कोई online paired Companion उपलब्ध नहीं है।", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = peers.map { "${it.name} • ${it.platform} • ${it.id.take(8)}" }.toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Windows Companion चुनें")
+            .setItems(labels) { _, which ->
+                val peer = peers.getOrNull(which) ?: return@setItems
+                val requestId = DeviceLinkManager.sendRemoteWorkflowControl(peer.id, command)
+                if (requestId != null) {
+                    Toast.makeText(
+                        this,
+                        "Windows को $command request भेजी गई। Response आने तक action दोबारा न भेजें।",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } else {
+                    Toast.makeText(this, "Request नहीं भेजी गई। Secure pairing और connection जाँचें।", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("रद्द करें", null)
+            .show()
+    }
+
     /** Single-step UI actions use the same durable Main Brain queue as multi-step workflows. */
     private fun runOperatorStep(step: OperatorStep) {
         if (step.action == OperatorActionType.TYPE_TEXT && step.target.isBlank()) {
@@ -1288,6 +1348,10 @@ Rules:
     override fun onResume() {
         super.onResume()
         recordWellbeingActivity()
+        if (::log.isInitialized) {
+            val permissionStatus = `in`.shraddha.ai.accessibility.CompanionPermissionGuide.statusMessage(this)
+            log.text = permissionStatus + "\n" + log.text.take(4500)
+        }
     }
 
     override fun onUserInteraction() {

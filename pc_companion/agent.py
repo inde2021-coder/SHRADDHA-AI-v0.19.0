@@ -48,6 +48,10 @@ try:
 except ImportError:
     from workflow_journal import RemoteWorkflowJournal
 try:
+    from .remote_workflow_control import validate_remote_workflow_control
+except ImportError:
+    from remote_workflow_control import validate_remote_workflow_control
+try:
     from .language_lab import LanguageLabDialog
 except ImportError:  # Running agent.py directly from the companion folder.
     from language_lab import LanguageLabDialog
@@ -119,6 +123,7 @@ class PcCompanionApp:
         self.seen_remote_actions = {}
         self.pending_remote_plans = {}
         self.active_remote_plan_peers = {}
+        self.seen_remote_workflow_controls = {}
         self.remote_workflow_journal = RemoteWorkflowJournal(CONFIG_PATH.parent / "remote-workflows.json")
         # The same durable v1 endpoint is used by the live paired-PC action path.
         self.universal_command_endpoint = UniversalCommandEndpoint(
@@ -897,6 +902,9 @@ class PcCompanionApp:
             if message_kind == "remote_action_result":
                 self._handle_phone_remote_action_result(msg, peer_id, action_id, action_kind)
                 return
+            if message_kind == "remote_workflow_control":
+                self._handle_remote_workflow_control_message(msg, peer_id)
+                return
             if message_kind == "translation_request":
                 request_id = str(msg.get("requestId", ""))
                 if not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", request_id):
@@ -1113,6 +1121,96 @@ class PcCompanionApp:
     def _current_remote_plan(self):
         peer_id = self.remote_target_var.get().strip()
         return peer_id, self.active_remote_plan_peers.get(peer_id)
+
+    def _handle_remote_workflow_control_message(self, msg, peer_id):
+        request_id = str(msg.get("requestId", ""))
+        if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", request_id):
+            self.status_var.set("Blocked malformed Android workflow-control request ID.")
+            return
+        with self.e2e_lock:
+            state = self.peer_keys.get(peer_id)
+            if not state or not state["local_confirmed"] or not state["remote_confirmed"]:
+                state = None
+            key = bytes(state["key"]) if state else None
+        if key is None:
+            self.status_var.set("Blocked workflow control: Android peer is not mutually verified.")
+            return
+        try:
+            aad = f"{self.config.get('sessionId', '')}|{peer_id}|{self.config.get('deviceId', '')}|remote_workflow_control|{request_id}".encode("utf-8")
+            plain = DeviceE2ECrypto.decrypt(key, msg.get("nonce", ""), msg.get("ciphertext", ""), aad)
+            payload = json.loads(plain.decode("utf-8"))
+            if not isinstance(payload, dict):
+                raise ValueError("control payload must be an object")
+            command, workflow_id = validate_remote_workflow_control(
+                request_id, payload, int(time.time() * 1000)
+            )
+        except Exception as exc:
+            self.status_var.set(f"Rejected Android workflow control: {str(exc)[:120]}")
+            return
+        if not self.remote_var.get() or not control_grant_is_valid(
+                peer_id, self.control_grant_peer, self.control_grant_until, time.time()):
+            self.status_var.set("Blocked workflow control: Windows user approval is not active for this Android device.")
+            return
+        replay_key = (peer_id, request_id)
+        with self.e2e_lock:
+            if replay_key in self.seen_remote_workflow_controls:
+                return
+            self.seen_remote_workflow_controls[replay_key] = time.time()
+            if len(self.seen_remote_workflow_controls) > 4096:
+                oldest = next(iter(self.seen_remote_workflow_controls))
+                self.seen_remote_workflow_controls.pop(oldest, None)
+        self._invoke_on_ui_thread(
+            lambda: self._apply_remote_workflow_control(peer_id, request_id, command, workflow_id)
+        )
+
+    def _apply_remote_workflow_control(self, peer_id, request_id, command, workflow_id):
+        plan = self.active_remote_plan_peers.get(peer_id)
+        accepted = False
+        message = "No active Windows workflow exists for this Android device."
+        try:
+            if plan is not None and (not workflow_id or workflow_id == plan.get("workflow_id")):
+                if command == "pause" and not plan.get("cancelled"):
+                    if not plan.get("in_flight_action_id"):
+                        self.remote_workflow_journal.checkpoint(
+                            plan["workflow_id"], peer_id, "paused", plan["next_index"], plan["total"], False
+                        )
+                        plan["paused"] = True
+                        plan["pause_requested"] = False
+                    else:
+                        plan["pause_requested"] = True
+                    accepted = True
+                    message = "Pause accepted; the in-flight action may finish, then no next step will start."
+                elif command == "resume" and plan.get("paused") and not plan.get("cancelled"):
+                    self.remote_workflow_journal.checkpoint(
+                        plan["workflow_id"], peer_id, "running", plan["next_index"], plan["total"], False
+                    )
+                    plan["paused"] = False
+                    plan["pause_requested"] = False
+                    accepted = True
+                    message = "Workflow resumed from its next unstarted step."
+                    self._send_next_remote_plan_step(plan)
+                elif command == "cancel" and not plan.get("cancelled"):
+                    if not plan.get("in_flight_action_id"):
+                        self.remote_workflow_journal.checkpoint(
+                            plan["workflow_id"], peer_id, "cancelled", plan["next_index"], plan["total"], False
+                        )
+                        self.active_remote_plan_peers.pop(peer_id, None)
+                    plan["cancelled"] = True
+                    accepted = True
+                    message = "Cancel accepted; no later step will be sent after the current in-flight action."
+                elif command == "retry":
+                    message = "Retry blocked. Inspect Windows and reconcile the uncertain step in Recovery first; no action was replayed."
+            elif plan is not None:
+                message = "Workflow ID does not match the active Windows workflow."
+        except Exception as exc:
+            accepted = False
+            message = "Control was not applied because its durable checkpoint failed: " + str(exc)[:120]
+        response = {
+            "command": command, "status": "accepted" if accepted else "rejected",
+            "message": message[:240], "createdAt": int(time.time() * 1000)
+        }
+        self._send_e2e_message(peer_id, "remote_workflow_control_result", response, request_id)
+        self.status_var.set("Android workflow control: " + message)
 
     def pause_remote_workflow(self):
         peer_id, plan = self._current_remote_plan()
@@ -1783,7 +1881,7 @@ class PcCompanionApp:
             "type": "e2e_message", "targetDeviceId": target_id, "messageKind": kind,
             "nonce": nonce, "ciphertext": ciphertext
         }
-        if kind in {"translation_response"}:
+        if kind in {"translation_response", "remote_workflow_control_result"}:
             envelope["requestId"] = action_id
         else:
             envelope["actionId"] = action_id

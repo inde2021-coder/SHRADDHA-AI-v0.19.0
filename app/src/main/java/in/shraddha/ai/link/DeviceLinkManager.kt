@@ -282,7 +282,7 @@ object DeviceLinkManager {
                                 "task_handoff", "task_handoff_response", "translation_request", "translation_response" -> msg.optString("requestId")
                                 "voice_call_signal" -> msg.optString("requestId")
                                 "presence_activity" -> ""
-                                "wellbeing_settings_proposal" -> msg.optString("requestId")
+                                "wellbeing_settings_proposal", "remote_workflow_control", "remote_workflow_control_result" -> msg.optString("requestId")
                                 else -> ""
                             }
                             val aad = "$sessionId|$peerId|$deviceId|$kind|$correlation".toByteArray(Charsets.UTF_8)
@@ -344,6 +344,27 @@ object DeviceLinkManager {
                                                 .put("fromDeviceId", peerId).put("observedAt", observedAt)
                                         )
                                     }
+                                }
+                                "remote_workflow_control_result" -> {
+                                    val requestId = msg.optString("requestId")
+                                    val createdAt = payload.optLong("createdAt", 0L)
+                                    if (!requestId.matches(Regex("[A-Za-z0-9_-]{16,64}")) ||
+                                        createdAt <= 0L || System.currentTimeMillis() - createdAt !in -60_000L..120_000L ||
+                                        payload.optString("command") !in setOf("pause", "resume", "cancel", "retry") ||
+                                        payload.optString("status") !in setOf("accepted", "rejected")) {
+                                        onStatus?.invoke("Malformed or expired Windows workflow-control response blocked.")
+                                        return
+                                    }
+                                    val controlMessage = payload.optString("message").take(240)
+                                    onStatus?.invoke("Windows ${payload.optString("command")}: ${payload.optString("status")} — $controlMessage")
+                                    onPeerMessage?.invoke(
+                                        JSONObject().put("type", "remote_workflow_control_result")
+                                            .put("fromDeviceId", peerId)
+                                            .put("requestId", requestId)
+                                            .put("command", payload.optString("command"))
+                                            .put("status", payload.optString("status"))
+                                            .put("message", controlMessage)
+                                    )
                                 }
                                 "wellbeing_settings_proposal" -> {
                                     val requestId = msg.optString("requestId")
@@ -673,21 +694,25 @@ object DeviceLinkManager {
                 else onScreenFrame?.invoke(envelope.sourceDeviceId, jpeg)
             }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (socket === webSocket) {
+                val wasCurrentConnection = socket === webSocket
+                if (wasCurrentConnection) {
                     socket = null
                     clearAllPeerE2EState()
+                    onStatus?.invoke("Relay error: ${t.message ?: "connection failed"}")
+                    scheduleReconnect(baseUrl, pair)
                 }
-                onStatus?.invoke("Relay error: ${t.message ?: "connection failed"}")
                 if (completionDelivered.compareAndSet(false, true)) done(Result.failure(t))
-                scheduleReconnect(baseUrl, pair)
             }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                if (socket === webSocket) {
+                val wasCurrentConnection = socket === webSocket
+                if (wasCurrentConnection) {
                     socket = null
                     clearAllPeerE2EState()
+                    onStatus?.invoke("Disconnected: $reason")
+                    // A normal close can still be an unexpected relay/network disconnect.
+                    // Explicit user disconnect clears sessionId first, so this guard is safe.
+                    if (sessionId == pair.sessionId) scheduleReconnect(baseUrl, pair)
                 }
-                onStatus?.invoke("Disconnected: $reason")
-                if (code != 1000) scheduleReconnect(baseUrl, pair)
             }
         })
     }
@@ -695,8 +720,8 @@ object DeviceLinkManager {
     private fun scheduleReconnect(baseUrl: String, pair: PairResult) {
         if (sessionId != pair.sessionId || reconnectPending) return
         reconnectPending = true
-        val delaySeconds = (1 shl reconnectAttempts.coerceIn(0, 5)).coerceAtMost(60)
-        reconnectAttempts = (reconnectAttempts + 1).coerceAtMost(6)
+        val delaySeconds = CompanionReconnectPolicy.delaySeconds(reconnectAttempts)
+        reconnectAttempts = CompanionReconnectPolicy.nextAttempt(reconnectAttempts)
         onStatus?.invoke("Reconnecting securely in ${delaySeconds}s…")
         reconnectHandler.postDelayed({
             reconnectPending = false
@@ -1146,6 +1171,19 @@ object DeviceLinkManager {
         return sendActionWithId(targetDeviceId, actionId, action)
     }
 
+    /** Send a control request for the active Windows workflow over the mutually trusted E2E channel. */
+    fun sendRemoteWorkflowControl(targetDeviceId: String, command: String, workflowId: String = ""): String? {
+        val allowed = setOf("pause", "resume", "cancel", "retry")
+        if (targetDeviceId.isBlank() || command !in allowed || !isE2ETrusted(targetDeviceId)) return null
+        if (workflowId.isNotBlank() && !workflowId.matches(Regex("[A-Za-z0-9_-]{8,80}"))) return null
+        val requestId = UUID.randomUUID().toString().replace("-", "")
+        val payload = JSONObject()
+            .put("command", command)
+            .put("workflowId", workflowId)
+            .put("createdAt", System.currentTimeMillis())
+        return if (sendEncryptedPeerMessage(targetDeviceId, "remote_workflow_control", payload, requestId)) requestId else null
+    }
+
     /** Send a restricted remote action with a caller-owned correlation ID. Register the
      * matching result listener before calling this method to avoid a fast-response race. */
     fun sendActionWithId(
@@ -1266,7 +1304,7 @@ object DeviceLinkManager {
         val message = JSONObject().put("type", "e2e_message").put("targetDeviceId", targetDeviceId)
             .put("messageKind", kind).put("nonce", sealed.nonce).put("ciphertext", sealed.ciphertext)
         if (kind == "file_transfer_chunk") message.put("transferId", correlationId).put("index", index)
-        if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response" || kind == "translation_request" || kind == "translation_response" || kind == "wellbeing_settings_proposal") message.put("requestId", correlationId)
+        if (kind == "clipboard_payload" || kind == "task_handoff" || kind == "task_handoff_response" || kind == "translation_request" || kind == "translation_response" || kind == "wellbeing_settings_proposal" || kind == "remote_workflow_control" || kind == "remote_workflow_control_result") message.put("requestId", correlationId)
         if (kind == "data_share_payload") message.put("requestId", correlationId).put("category", category.orEmpty())
         if (kind == "remote_action" || kind == "remote_action_result") message.put("actionId", correlationId).put("actionKind", actionKind.ifBlank { payload.optString("kind", "unknown") })
         return socket?.send(message.toString()) == true
