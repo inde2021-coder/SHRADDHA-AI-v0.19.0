@@ -318,6 +318,12 @@ class OperatorActivity : Activity() {
                 startActivity(`in`.shraddha.ai.accessibility.CompanionPermissionGuide.accessibilitySettingsIntent())
             }
         }, LinearLayout.LayoutParams(-1, dp(46)))
+        row(controls,
+            "PC Workflow Pause" to { sendWindowsWorkflowControl("pause") },
+            "PC Workflow Resume" to { sendWindowsWorkflowControl("resume") })
+        row(controls,
+            "PC Workflow Cancel" to { sendWindowsWorkflowControl("cancel") },
+            "PC Workflow Retry" to { sendWindowsWorkflowControl("retry") })
         page.addView(controls)
 
         val toolsCard = card("AUTOMATION TOOLS", "सीखे हुए ऐप, फ़ॉर्म और फ़ाइल वर्कफ़्लो")
@@ -1239,6 +1245,32 @@ Rules:
         setPadding(18, 10, 18, 10)
         setOnClickListener { click() }; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 }
     }
+    private fun sendWindowsWorkflowControl(command: String) {
+        val peers = DeviceLinkManager.pairedDevices().filter { it.online }
+        if (peers.isEmpty()) {
+            Toast.makeText(this, "कोई online paired Companion उपलब्ध नहीं है।", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = peers.map { "${it.name} • ${it.platform} • ${it.id.take(8)}" }.toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Windows Companion चुनें")
+            .setItems(labels) { _, which ->
+                val peer = peers.getOrNull(which) ?: return@setItems
+                val requestId = DeviceLinkManager.sendRemoteWorkflowControl(peer.id, command)
+                if (requestId != null) {
+                    Toast.makeText(
+                        this,
+                        "Windows को $command request भेजी गई। Response आने तक action दोबारा न भेजें।",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } else {
+                    Toast.makeText(this, "Request नहीं भेजी गई। Secure pairing और connection जाँचें।", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("रद्द करें", null)
+            .show()
+    }
+
     /** Single-step UI actions use the same durable Main Brain queue as multi-step workflows. */
     private fun runOperatorStep(step: OperatorStep) {
         if (step.action == OperatorActionType.TYPE_TEXT && step.target.isBlank()) {
