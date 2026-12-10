@@ -11,6 +11,8 @@ class UniversalServiceCommandProtocolTest {
         assertEquals(UniversalService.FACEBOOK, UniversalServiceRoutes.forPackage("com.facebook.katana")?.service)
         assertEquals(UniversalService.EMAIL, UniversalServiceRoutes.forPackage("com.google.android.gm")?.service)
         assertEquals(UniversalService.EMAIL, UniversalServiceRoutes.forPackage("com.microsoft.office.outlook")?.service)
+        assertEquals(UniversalService.EMAIL, UniversalServiceRoutes.forPackage("com.samsung.android.email.provider")?.service)
+        assertEquals(UniversalService.EMAIL, UniversalServiceRoutes.forPackage("com.android.email")?.service)
         assertEquals(UniversalService.BROWSER, UniversalServiceRoutes.forPackage("com.android.chrome")?.service)
         assertNull(UniversalServiceRoutes.forPackage("com.fake.whatsapp"))
     }
@@ -73,6 +75,10 @@ class UniversalServiceCommandProtocolTest {
             UniversalServiceRoutes.forActionTarget("com.whatsapp", send)?.service)
         assertEquals(UniversalService.EMAIL,
             UniversalServiceRoutes.forActionTarget("com.google.android.gm", send)?.service)
+        assertEquals(UniversalService.EMAIL,
+            UniversalServiceRoutes.forActionTarget("com.samsung.android.email.provider", send)?.service)
+        assertEquals(UniversalService.EMAIL,
+            UniversalServiceRoutes.forActionTarget("com.android.email", send)?.service)
     }
 
     @Test fun adapterRechecksForegroundPackageImmediatelyBeforeDelegation() {
