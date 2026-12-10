@@ -50,6 +50,7 @@ import com.Lia.assistant.ui.components.NovaButtonType
 import com.Lia.assistant.ui.components.NovaGlassCard
 import com.Lia.assistant.ui.components.NovaTextField
 import com.Lia.assistant.ui.components.NovaTopBar
+import com.Lia.assistant.ui.screens.phone.PairedPhoneVoiceCallCard
 import com.Lia.assistant.ui.theme.LocalNovaColors
 import com.Lia.assistant.ui.theme.nightSky
 import `in`.shraddha.ai.link.DeviceLinkManager
@@ -262,6 +263,8 @@ fun DeviceCenterScreen(navController: NavController) {
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        PairedPhoneVoiceCallCard()
+
         NovaTopBar(
             title = "PC CONTROL CENTER",
             navigationIcon = {
