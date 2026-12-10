@@ -1167,39 +1167,44 @@ class PcCompanionApp:
         plan = self.active_remote_plan_peers.get(peer_id)
         accepted = False
         message = "No active Windows workflow exists for this Android device."
-        if plan is not None and (not workflow_id or workflow_id == plan.get("workflow_id")):
-            if command == "pause" and not plan.get("cancelled"):
-                plan["pause_requested"] = True
-                if not plan.get("in_flight_action_id"):
-                    plan["paused"] = True
+        try:
+            if plan is not None and (not workflow_id or workflow_id == plan.get("workflow_id")):
+                if command == "pause" and not plan.get("cancelled"):
+                    if not plan.get("in_flight_action_id"):
+                        self.remote_workflow_journal.checkpoint(
+                            plan["workflow_id"], peer_id, "paused", plan["next_index"], plan["total"], False
+                        )
+                        plan["paused"] = True
+                        plan["pause_requested"] = False
+                    else:
+                        plan["pause_requested"] = True
+                    accepted = True
+                    message = "Pause accepted; the in-flight action may finish, then no next step will start."
+                elif command == "resume" and plan.get("paused") and not plan.get("cancelled"):
+                    self.remote_workflow_journal.checkpoint(
+                        plan["workflow_id"], peer_id, "running", plan["next_index"], plan["total"], False
+                    )
+                    plan["paused"] = False
                     plan["pause_requested"] = False
-                    self.remote_workflow_journal.checkpoint(
-                        plan["workflow_id"], peer_id, "paused", plan["next_index"], plan["total"], False
-                    )
-                accepted = True
-                message = "Pause accepted; the current in-flight action may finish, then no next step will start."
-            elif command == "resume" and plan.get("paused") and not plan.get("cancelled"):
-                plan["paused"] = False
-                plan["pause_requested"] = False
-                self.remote_workflow_journal.checkpoint(
-                    plan["workflow_id"], peer_id, "running", plan["next_index"], plan["total"], False
-                )
-                accepted = True
-                message = "Workflow resumed from its next unstarted step."
-                self._send_next_remote_plan_step(plan)
-            elif command == "cancel" and not plan.get("cancelled"):
-                plan["cancelled"] = True
-                if not plan.get("in_flight_action_id"):
-                    self.active_remote_plan_peers.pop(peer_id, None)
-                    self.remote_workflow_journal.checkpoint(
-                        plan["workflow_id"], peer_id, "cancelled", plan["next_index"], plan["total"], False
-                    )
-                accepted = True
-                message = "Cancel accepted; no later step will be sent after the current in-flight action."
-            elif command == "retry":
-                message = "Retry blocked. Reconcile the uncertain step in Recovery after inspecting Windows; actions are never replayed automatically."
-        elif plan is not None:
-            message = "Workflow ID does not match the active Windows workflow."
+                    accepted = True
+                    message = "Workflow resumed from its next unstarted step."
+                    self._send_next_remote_plan_step(plan)
+                elif command == "cancel" and not plan.get("cancelled"):
+                    if not plan.get("in_flight_action_id"):
+                        self.remote_workflow_journal.checkpoint(
+                            plan["workflow_id"], peer_id, "cancelled", plan["next_index"], plan["total"], False
+                        )
+                        self.active_remote_plan_peers.pop(peer_id, None)
+                    plan["cancelled"] = True
+                    accepted = True
+                    message = "Cancel accepted; no later step will be sent after the current in-flight action."
+                elif command == "retry":
+                    message = "Retry blocked. Inspect Windows and reconcile the uncertain step in Recovery first; no action was replayed."
+            elif plan is not None:
+                message = "Workflow ID does not match the active Windows workflow."
+        except Exception as exc:
+            accepted = False
+            message = "Control was not applied because its durable checkpoint failed: " + str(exc)[:120]
         response = {
             "command": command, "status": "accepted" if accepted else "rejected",
             "message": message[:240], "createdAt": int(time.time() * 1000)
