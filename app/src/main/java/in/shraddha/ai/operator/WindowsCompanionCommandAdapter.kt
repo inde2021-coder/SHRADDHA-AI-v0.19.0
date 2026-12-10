@@ -8,6 +8,21 @@ package `in`.shraddha.ai.operator
 class WindowsCompanionCommandAdapter(
     private val executeVerified: (OperatorStep) -> Boolean
 ) : UniversalCommandAdapter {
+    constructor() : this({ step ->
+        val eligible = `in`.shraddha.ai.link.DeviceLinkManager.pairedDevices().filter {
+            it.online && it.platform.contains("windows", ignoreCase = true) &&
+                `in`.shraddha.ai.link.DeviceLinkManager.isE2ETrusted(it.id)
+        }
+        if (eligible.size != 1) false else {
+            val action = org.json.JSONObject()
+                .put("kind", "open_app")
+                .put("appName", step.target)
+            val result = `in`.shraddha.ai.link.DeviceLinkManager.sendActionAndAwaitResult(
+                eligible.single().id, action, timeoutMs = 45_000L
+            )
+            result?.ok == true && result.outcome == "VERIFIED"
+        }
+    })
     override val id: String = "windows_companion"
     override val platform: UniversalCommandPlatform = UniversalCommandPlatform.WINDOWS_COMPANION
     override val supportedActions: Set<OperatorActionType> = setOf(OperatorActionType.OPEN_APP)
