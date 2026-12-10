@@ -5,7 +5,7 @@ package `in`.shraddha.ai.operator
  * independent Windows-side verifier. Other desktop actions remain unsupported rather
  * than being marked successful from a transport acknowledgement.
  */
-class WindowsCompanionCommandAdapter private constructor(
+class WindowsCompanionCommandAdapter(
     private val executeVerified: (OperatorStep, Boolean) -> Boolean
 ) : UniversalCommandAdapter {
     constructor(executeVerified: (OperatorStep) -> Boolean) : this({ step, _ ->
