@@ -5,6 +5,7 @@ import `in`.shraddha.ai.operator.UniversalCommandProtocol
 import android.content.Context
 import android.util.Base64
 import android.os.Handler
+import android.net.Uri
 import android.os.Looper
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.ConcurrentHashMap
@@ -104,6 +105,15 @@ object DeviceLinkManager {
     @Volatile var sessionId: String? = null; private set
     @Volatile var deviceId: String? = null; private set
     @Volatile private var deviceToken: String? = null
+    data class IceServerConfig(val urls: List<String>, val username: String? = null, val credential: String? = null)
+    private val directStunFallback = listOf(IceServerConfig(listOf("stun:stun.l.google.com:19302")))
+    @Volatile private var cachedIceServers: List<IceServerConfig> = directStunFallback
+    @Volatile private var iceServersExpiresAtSeconds: Long = 0L
+    @Volatile var turnRelayAvailable: Boolean = false
+        private set
+    fun currentIceServers(): List<IceServerConfig> =
+        if (iceServersExpiresAtSeconds > 0L && iceServersExpiresAtSeconds <= System.currentTimeMillis() / 1000L + 15L) directStunFallback
+        else cachedIceServers
     @Volatile var onStatus: ((String) -> Unit)? = null
     @Volatile var onRemoteAction: ((String, JSONObject) -> Unit)? = null
     @Volatile var onRemoteActionWithId: ((String, String, JSONObject) -> Unit)? = null
@@ -236,7 +246,13 @@ object DeviceLinkManager {
         val url = "$wsBase/ws?sessionId=${pair.sessionId}&deviceId=${pair.deviceId}"
         val request = Request.Builder().url(url).header("Authorization", "Bearer ${pair.token}").build()
         socket = client.newWebSocket(request, object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) { reconnectAttempts = 0; reconnectPending = false; onStatus?.invoke("Secure relay connected"); if (completionDelivered.compareAndSet(false, true)) done(Result.success(pair)) }
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                reconnectAttempts = 0
+                reconnectPending = false
+                onStatus?.invoke("Secure relay connected")
+                refreshIceServers(baseUrl, pair)
+                if (completionDelivered.compareAndSet(false, true)) done(Result.success(pair))
+            }
             override fun onMessage(webSocket: WebSocket, text: String) {
                 try {
                     val msg = JSONObject(text)
@@ -640,6 +656,44 @@ object DeviceLinkManager {
             override fun onFailure(call: Call, e: java.io.IOException) { callback(Result.failure(e)) }
             override fun onResponse(call: Call, response: Response) {
                 response.use { val raw = it.body?.string().orEmpty(); if (!it.isSuccessful) callback(Result.failure(IllegalStateException(runCatching { JSONObject(raw).optString("error", "HTTP ${it.code}") }.getOrDefault("HTTP ${it.code}")))) else callback(runCatching { JSONObject(raw) }) }
+            }
+        })
+    }
+
+    private fun refreshIceServers(baseUrl: String, pair: PairResult) {
+        val safeBase = runCatching { normalizedRelayBaseUrl(baseUrl) }.getOrNull() ?: return
+        val url = "$safeBase/api/device/ice-servers?sessionId=${Uri.encode(pair.sessionId)}&deviceId=${Uri.encode(pair.deviceId)}"
+        val request = Request.Builder().url(url).header("Authorization", "Bearer ${pair.token}").get().build()
+        requestClient.newCall(request).enqueue(object : Callback {
+            override fun onFailure(call: Call, error: java.io.IOException) = Unit
+            override fun onResponse(call: Call, response: Response) {
+                response.use {
+                    if (!it.isSuccessful) return
+                    val raw = it.body?.string().orEmpty()
+                    val parsed = runCatching { JSONObject(raw) }.getOrNull() ?: return
+                    val array = parsed.optJSONArray("iceServers") ?: return
+                    if (array.length() !in 1..9) return
+                    val servers = mutableListOf<IceServerConfig>()
+                    for (index in 0 until array.length()) {
+                        val item = array.optJSONObject(index) ?: continue
+                        val rawUrls = item.opt("urls")
+                        val urls = when (rawUrls) {
+                            is String -> listOf(rawUrls)
+                            is JSONArray -> (0 until rawUrls.length()).mapNotNull { rawUrls.optString(it).takeIf(String::isNotBlank) }
+                            else -> emptyList()
+                        }.filter { value -> value.length <= 512 && value.matches(Regex("^(stun|stuns|turn|turns):[^\\s]+$")) }.distinct().take(8)
+                        if (urls.isEmpty()) continue
+                        val username = item.optString("username").takeIf(String::isNotBlank)
+                        val credential = item.optString("credential").takeIf(String::isNotBlank)
+                        if (urls.any { it.startsWith("turn:") || it.startsWith("turns:") } &&
+                            (username == null || credential == null || username.length > 256 || credential.length > 512)) continue
+                        servers += IceServerConfig(urls, username, credential)
+                    }
+                    if (servers.isEmpty()) return
+                    cachedIceServers = servers
+                    iceServersExpiresAtSeconds = parsed.optLong("expiresAt", 0L).coerceAtLeast(0L)
+                    turnRelayAvailable = parsed.optBoolean("relayAvailable", false) && servers.any { server -> server.urls.any { it.startsWith("turn:") || it.startsWith("turns:") } }
+                }
             }
         })
     }
@@ -1280,5 +1334,8 @@ object DeviceLinkManager {
         sessionId = null
         deviceId = null
         deviceToken = null
+        cachedIceServers = directStunFallback
+        iceServersExpiresAtSeconds = 0L
+        turnRelayAvailable = false
     }
 }
