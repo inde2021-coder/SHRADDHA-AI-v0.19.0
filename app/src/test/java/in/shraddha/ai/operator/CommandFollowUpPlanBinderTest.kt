@@ -57,7 +57,7 @@ class CommandFollowUpPlanBinderTest {
         context.rememberExplicitSelection(CommandReferenceType.CONTACT, "com.whatsapp:Rahul", "Rahul")
         val result = CommandFollowUpPlanBinder.bind(
             "उसे यह संदेश भेजो: मैं पहुँच रहा हूँ",
-            """{"steps":[{"action":"CLICK_TEXT","target":"Chats","expectedVisibleText":"Chats"},{"action":"CLICK_TEXT","target":"Search","expectedVisibleText":"Search contacts"},{"action":"CLICK_TEXT","target":"Ravi old","expectedVisibleText":"Chat with Ravi"},{"action":"TYPE_TEXT","target":"Message","value":"मैं पहुँच रहा हूँ","expectedVisibleText":"मैं पहुँच रहा हूँ"},{"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"मैं पहुँच रहा हूँ"}]}"""
+            """{"steps":[{"action":"CLICK_TEXT","target":"Chats","expectedVisibleText":"Chats"},{"action":"CLICK_TEXT","target":"Search","expectedVisibleText":"Search contacts"},{"action":"CLICK_TEXT","target":"Ravi","expectedVisibleText":"Chat with Ravi"},{"action":"TYPE_TEXT","target":"Message","value":"मैं पहुँच रहा हूँ","expectedVisibleText":"मैं पहुँच रहा हूँ"},{"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"मैं पहुँच रहा हूँ"}]}"""
         ) { command, type -> context.resolve(command, type) }
         assertNull(result.error)
         assertTrue(result.validationCommand.contains("Rahul"))
