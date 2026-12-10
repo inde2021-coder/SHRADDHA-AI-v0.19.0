@@ -118,7 +118,7 @@ def validate_remote_action(action):
         "move_file": {"kind", "source", "destination"},
         "list_folder": {"kind", "folder"},
         "open_folder": {"kind", "path"},
-        "home": {"kind"},
+        "home": {"kind", "expectedVisibleText"}, 
         "back": {"kind", "expectedVisibleText"},
         "scroll": {"kind", "amount", "expectedVisibleText"},
         "key_press": {"kind", "chord"},
@@ -412,7 +412,7 @@ def validate_remote_action(action):
         clean["amount"] = amount
         if expected.strip():
             clean["expectedVisibleText"] = expected.strip()
-    elif kind == "back":
+    elif kind in {"back", "home"}:
         expected = action.get("expectedVisibleText", "")
         if not isinstance(expected, str) or len(expected) > 120 or (expected and _contains_secret_text(expected)):
             return None
