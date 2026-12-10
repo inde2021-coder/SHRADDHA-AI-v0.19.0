@@ -181,6 +181,29 @@ def focused_control_value_matches(target, expected, desktop_factory=None):
 
 
 
+def focused_control_value_snapshot_matches(target, expected, desktop_factory=None):
+    """Return True/False for a readable safe field, or None when its state is unknown."""
+    if not isinstance(expected, str) or not expected or not focused_control_matches_target(target, desktop_factory):
+        return None
+    try:
+        if desktop_factory is None:
+            from pywinauto import Desktop
+            desktop_factory = Desktop
+        root = desktop_factory(backend="uia").get_active()
+        controls = [root] + root.descendants()[:1500]
+        focused = [control for control in controls if control.has_keyboard_focus()]
+        if len(focused) != 1:
+            return None
+        control = focused[0]
+        try:
+            actual = control.get_value()
+        except Exception:
+            actual = control.window_text()
+        return actual == expected if isinstance(actual, str) else None
+    except Exception:
+        return None
+
+
 def focused_control_value_transition_verified(target, expected, value_matched_before, desktop_factory=None):
     """Require a fresh transition to the exact planned field value; an already-matching
     value is not evidence that this command entered anything.
