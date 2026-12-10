@@ -39,6 +39,13 @@ class WellbeingCheckInPolicyTest {
             WellbeingCheckInPolicy.evaluate(true, 10_000L, 9_000L))
     }
 
+    @Test fun onlyExplicitlySelectedCallerDeviceMayPrompt() {
+        assertTrue(WellbeingCheckInPolicy.isAuthorizedCallerDevice("phone_A123456", "phone_A123456"))
+        assertFalse(WellbeingCheckInPolicy.isAuthorizedCallerDevice("", "phone_A123456"))
+        assertFalse(WellbeingCheckInPolicy.isAuthorizedCallerDevice("phone_A123456", "phone_B123456"))
+        assertFalse(WellbeingCheckInPolicy.isAuthorizedCallerDevice("bad", "bad"))
+    }
+
     @Test fun validatesPrimaryAndAlternateNumbersWithoutGuessing() {
         assertTrue(WellbeingCheckInPolicy.validPhoneNumber("+919876543210"))
         assertFalse(WellbeingCheckInPolicy.validPhoneNumber("123"))
