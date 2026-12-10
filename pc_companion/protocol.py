@@ -120,7 +120,7 @@ def validate_remote_action(action):
         "open_folder": {"kind", "path"},
         "home": {"kind"},
         "back": {"kind"},
-        "scroll": {"kind", "amount"},
+        "scroll": {"kind", "amount", "expectedVisibleText"},
         "key_press": {"kind", "chord"},
         "hardware_status": {"kind"},
         "set_volume": {"kind", "percent"},
@@ -399,9 +399,14 @@ def validate_remote_action(action):
             return None
     elif kind == "scroll":
         amount = action.get("amount", 5)
+        expected = action.get("expectedVisibleText", "")
         if not isinstance(amount, int) or isinstance(amount, bool) or not -20 <= amount <= 20 or amount == 0:
             return None
+        if not isinstance(expected, str) or len(expected) > 120 or (expected and _contains_secret_text(expected)):
+            return None
         clean["amount"] = amount
+        if expected.strip():
+            clean["expectedVisibleText"] = expected.strip()
     return clean
 
 
