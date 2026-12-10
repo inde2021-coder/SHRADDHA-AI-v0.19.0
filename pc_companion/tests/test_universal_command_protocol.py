@@ -147,6 +147,23 @@ class UniversalCommandProtocolTests(unittest.TestCase):
         self.assertEqual(response.outcome, "REJECTED")
         self.assertEqual(calls, [])
 
+    def test_generic_windows_hindi_send_click_requires_local_approval(self):
+        for label in ("भेजिए", "भेज दो", "भेज दीजिए", "सेंड मैसेज"):
+            with self.subTest(label=label):
+                request = self.request() | {
+                    "requiresUserConfirmation": False,
+                    "payload": json.dumps({"kind":"click_text","text":label,
+                        "explicitlyAuthorizedByUser":True,"requiredContextText":"Rahul",
+                        "expectedMessageText":"Namaste","expectedVisibleText":"Namaste"}),
+                }
+                calls = []
+                response = self.endpoint.handle(
+                    request, lambda req: calls.append("dispatch") or True,
+                    lambda req: None, user_confirmed=False,
+                )
+                self.assertEqual(response["outcome"], "REJECTED")
+                self.assertEqual(calls, [])
+
     def test_generic_endpoint_requires_local_approval_for_send_without_pre_dispatch_verifier(self):
         client = self.client()
         calls = []
