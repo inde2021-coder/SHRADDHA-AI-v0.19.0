@@ -2087,6 +2087,14 @@ class PcCompanionApp:
             if peer_id and action_id:
                 result_payload = {"ok": bool(ok), "result": str(message)[:12000]}
                 if not str(action.get("kind", "")).startswith("akkps_"):
+                    if isinstance(evidence, dict):
+                        # Bind the fresh UIA observation to this exact authenticated command.
+                        # The verifier rejects missing or mismatched correlation metadata.
+                        evidence = {
+                            **evidence,
+                            "action_id": action_id,
+                            "action_kind": str(action.get("kind", "")),
+                        }
                     strict_response = windows_accessibility_command_response(
                         action_id, bool(ok), evidence, dispatched_at_ms,
                         action_kind=action.get("kind")
