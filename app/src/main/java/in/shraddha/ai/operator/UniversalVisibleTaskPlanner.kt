@@ -108,7 +108,15 @@ object UniversalVisibleTaskPlanner {
                 return Result(error = "Windows PC पर इस action के लिए अभी independently verified adapter उपलब्ध नहीं है; इसे Android या supported browser route पर चलाएँ।")
             }
             var explicitlyAuthorized = false
-            var deferredTarget = false
+            // Windows navigation must resolve against a fresh PC UIA snapshot,
+            // never against the unrelated Android phone snapshot.
+            var deferredTarget = preferredPlatform == UniversalCommandPlatform.WINDOWS_COMPANION &&
+                action in setOf(
+                    OperatorActionType.BACK, OperatorActionType.HOME,
+                    OperatorActionType.SCROLL_FORWARD, OperatorActionType.SCROLL_BACKWARD,
+                    OperatorActionType.SWIPE_UP, OperatorActionType.SWIPE_DOWN,
+                    OperatorActionType.SWIPE_LEFT, OperatorActionType.SWIPE_RIGHT
+                )
             var requiredContext = ""
             when (action) {
                 OperatorActionType.OPEN_APP -> {
