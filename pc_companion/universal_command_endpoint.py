@@ -43,6 +43,7 @@ def windows_accessibility_command_response(command_id: str, action_ok: bool,
         "open_app": "APP_LAUNCH_CONFIRMED",
         "click_text": "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_CLICK_TEXT",
         "scroll": "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_SCROLL",
+        "back": "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_BACK",
         "type": "EXACT_TEXT_PRESENT_IN_PLANNED_EDIT_FIELD",
     }
     binding_matches = (
