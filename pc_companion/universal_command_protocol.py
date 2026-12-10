@@ -54,6 +54,7 @@ def send_is_explicitly_authorized(request):
         and isinstance(message, str) and bool(message.strip()) and len(message) <= 4000
         and payload.get("broadcast") is not True
         and payload.get("group") is not True
+        and type(payload.get("recipientCount", 1)) is int
         and payload.get("recipientCount", 1) == 1
     )
 
