@@ -1,3 +1,5 @@
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -114,6 +116,25 @@ class PresenceStoreTests(unittest.TestCase):
             with self.subTest(value=value):
                 with self.assertRaises(ValueError):
                     is_quiet_hours(start=value, now=now)
+
+    def test_companion_cli_exposes_proactive_presence_controls(self):
+        script = Path(__file__).with_name("shraddha_pc_companion.py")
+        result = subprocess.run(
+            [sys.executable, str(script), "--help"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for option in (
+            "--proactive-presence",
+            "--disable-proactive-presence",
+            "--clear-presence-data",
+            "--presence-quiet-start",
+            "--presence-focus-suppressed",
+        ):
+            self.assertIn(option, result.stdout)
 
     def test_fullscreen_adapter_is_safe_off_windows(self):
         if __import__("os").name != "nt":
