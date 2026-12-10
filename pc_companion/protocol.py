@@ -118,7 +118,7 @@ def validate_remote_action(action):
         "move_file": {"kind", "source", "destination"},
         "list_folder": {"kind", "folder"},
         "open_folder": {"kind", "path"},
-        "home": {"kind", "expectedVisibleText"}, 
+        "home": {"kind", "expectedVisibleText"},
         "back": {"kind", "expectedVisibleText"},
         "scroll": {"kind", "amount", "expectedVisibleText"},
         "key_press": {"kind", "chord"},
