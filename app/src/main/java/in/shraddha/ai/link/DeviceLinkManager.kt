@@ -699,8 +699,8 @@ object DeviceLinkManager {
     private fun scheduleReconnect(baseUrl: String, pair: PairResult) {
         if (sessionId != pair.sessionId || reconnectPending) return
         reconnectPending = true
-        val delaySeconds = (1 shl reconnectAttempts.coerceIn(0, 5)).coerceAtMost(60)
-        reconnectAttempts = (reconnectAttempts + 1).coerceAtMost(6)
+        val delaySeconds = CompanionReconnectPolicy.delaySeconds(reconnectAttempts)
+        reconnectAttempts = CompanionReconnectPolicy.nextAttempt(reconnectAttempts)
         onStatus?.invoke("Reconnecting securely in ${delaySeconds}s…")
         reconnectHandler.postDelayed({
             reconnectPending = false
