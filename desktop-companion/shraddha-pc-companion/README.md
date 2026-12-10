@@ -235,7 +235,7 @@ py shraddha_pc_companion.py --proactive-presence
 
 The monitor reads only Windows' coarse last-input idle duration. It does not collect keystrokes, typed text, window titles, screen contents, browsing history, camera or microphone data, and it does not upload presence history. The reminder is currently printed in the companion console; Windows toast and Android chat handoff are not yet implemented.
 
-Defaults: mark away after 2 minutes, classify a return as a long absence after 48 hours, poll every 30 seconds, quiet hours 22:00–08:00 local time, one reminder per hour at most, and no more than three reminders per local day. Override them with:
+Defaults: mark away after 2 minutes, classify a return as a long absence after 48 hours, poll every 30 seconds, quiet hours 22:00–08:00 local time, one reminder per hour at most, and no more than three reminders per local day. Fullscreen foreground windows are detected using window bounds only (no title/content reads) and suppress reminders; `--presence-focus-suppressed` manually suppresses all reminders for that run. Override them with:
 
 ```powershell
 py shraddha_pc_companion.py --proactive-presence --presence-away-after-seconds 120 --presence-long-absence-hours 48 --presence-poll-seconds 30 --presence-cooldown-seconds 3600 --presence-daily-limit 3 --presence-quiet-start 22:00 --presence-quiet-end 08:00
