@@ -108,7 +108,7 @@ def validate_remote_action(action):
     # commands, paths or future protocol fields that this version does not understand.
     allowed_fields = {
         "tap": {"kind", "x", "y"},
-        "swipe": {"kind", "x1", "y1", "x2", "y2"},
+        "swipe": {"kind", "x1", "y1", "x2", "y2", "expectedVisibleText"},
         "type": {"kind", "text", "target"},
         "click_text": {"kind", "text", "expectedVisibleText"},
         "open_app": {"kind", "appName"},
@@ -151,7 +151,12 @@ def validate_remote_action(action):
         keys = ("x1", "y1", "x2", "y2")
         if not all(_normalized(action.get(key)) for key in keys):
             return None
+        expected = action.get("expectedVisibleText", "")
+        if not isinstance(expected, str) or len(expected) > 120 or (expected and _contains_secret_text(expected)):
+            return None
         clean.update({key: float(action[key]) for key in keys})
+        if expected.strip():
+            clean["expectedVisibleText"] = expected.strip()
     elif kind == "type":
         text, target = action.get("text"), action.get("target")
         if not isinstance(text, str) or not text.strip() or len(text) > 2000 or _contains_secret_text(text):
