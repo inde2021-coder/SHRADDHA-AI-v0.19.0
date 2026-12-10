@@ -13,16 +13,22 @@ class WindowsCompanionCommandAdapterTest {
             true
         }
         assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, adapter.platform)
-        assertEquals(setOf(OperatorActionType.OPEN_APP), adapter.supportedActions)
+        assertEquals(setOf(
+            OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT, OperatorActionType.TYPE_TEXT
+        ), adapter.supportedActions)
         assertTrue(adapter.execute(OperatorStep(OperatorActionType.OPEN_APP, target = "Notepad"), false))
         assertEquals(1, calls)
         assertEquals("Notepad", received)
         assertFalse(adapter.execute(OperatorStep(OperatorActionType.OPEN_APP, target = "Unknown App"), false))
-        // Until Windows exposes a fresh UIA/OCR snapshot and matching postcondition
-        // verifier, every non-launch operation must remain unsupported on this route.
+        // UIA click and exact focused-field text entry are supported through
+        // the companion verifier; navigation gestures remain unavailable here.
+        assertTrue(adapter.execute(
+            OperatorStep(OperatorActionType.CLICK_TEXT, target = "Search", expectedVisibleText = "Search results"), false
+        ))
+        assertTrue(adapter.execute(
+            OperatorStep(OperatorActionType.TYPE_TEXT, target = "Search", value = "weather"), false
+        ))
         listOf(
-            OperatorStep(OperatorActionType.CLICK_TEXT, target = "Send"),
-            OperatorStep(OperatorActionType.TYPE_TEXT, target = "Message", value = "Hello"),
             OperatorStep(OperatorActionType.BACK),
             OperatorStep(OperatorActionType.HOME),
             OperatorStep(OperatorActionType.SCROLL_FORWARD),
