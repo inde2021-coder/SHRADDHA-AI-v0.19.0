@@ -149,6 +149,29 @@ class OperatorSafetyPolicyTest {
             ).risk)
     }
 
+    @Test fun explicitlyRequestedLikeOnOneUniquePostDoesNotNeedRedundantApproval() {
+        assertEquals(OperatorSafetyPolicy.Risk.LOW,
+            OperatorSafetyPolicy.assess(
+                "CLICK_TEXT", "Like", "", "Unlike",
+                explicitlyAuthorizedByUser = true, requiredContextText = "Reel by Rahul: sunset"
+            ).risk)
+        assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
+            OperatorSafetyPolicy.assess(
+                "CLICK_TEXT", "Like", "", "Unlike",
+                explicitlyAuthorizedByUser = true, requiredContextText = ""
+            ).risk)
+        assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
+            OperatorSafetyPolicy.assess(
+                "CLICK_TEXT", "Like", "", "Unlike",
+                explicitlyAuthorizedByUser = true, requiredContextText = "Everyone's feed"
+            ).risk)
+        assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
+            OperatorSafetyPolicy.assess(
+                "CLICK_TEXT", "Like", "", "Like",
+                explicitlyAuthorizedByUser = true, requiredContextText = "Reel by Rahul: sunset"
+            ).risk)
+    }
+
     @Test fun requiresApprovalForPublicShareFollowAndCommentActions() {
         listOf("share", "follow", "comment").forEach { action ->
             assertEquals(action, OperatorSafetyPolicy.Risk.CONFIRM,
