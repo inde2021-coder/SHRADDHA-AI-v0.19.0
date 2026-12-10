@@ -310,6 +310,14 @@ class OperatorActivity : Activity() {
                     runOperatorStep(OperatorStep(type))
                 }.show()
             })
+        controls.addView(chip("♿ Accessibility अनुमति सेट करें / जाँचें", true) {
+            if (`in`.shraddha.ai.accessibility.CompanionPermissionGuide.isAccessibilityEnabled(this)) {
+                Toast.makeText(this, "Accessibility पहले से चालू है।", Toast.LENGTH_SHORT).show()
+                log.text = `in`.shraddha.ai.accessibility.CompanionPermissionGuide.statusMessage(this) + "\\n" + log.text.take(4500)
+            } else {
+                startActivity(`in`.shraddha.ai.accessibility.CompanionPermissionGuide.accessibilitySettingsIntent())
+            }
+        }, LinearLayout.LayoutParams(-1, dp(46)))
         page.addView(controls)
 
         val toolsCard = card("AUTOMATION TOOLS", "सीखे हुए ऐप, फ़ॉर्म और फ़ाइल वर्कफ़्लो")
@@ -1288,6 +1296,10 @@ Rules:
     override fun onResume() {
         super.onResume()
         recordWellbeingActivity()
+        if (::log.isInitialized) {
+            val permissionStatus = `in`.shraddha.ai.accessibility.CompanionPermissionGuide.statusMessage(this)
+            log.text = permissionStatus + "\\n" + log.text.take(4500)
+        }
     }
 
     override fun onUserInteraction() {
