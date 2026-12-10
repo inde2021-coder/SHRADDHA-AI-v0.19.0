@@ -328,6 +328,16 @@ class OperatorActivity : Activity() {
                 Toast.LENGTH_LONG
             ).show()
         }, LinearLayout.LayoutParams(-1, dp(46)))
+        controls.addView(chip("📷 Camera permission माँगें", true) {
+            val granted = `in`.shraddha.ai.accessibility.CompanionPermissionGuide
+                .requestCameraPermission(this)
+            Toast.makeText(
+                this,
+                if (granted) "Camera permission पहले से उपलब्ध है।"
+                else "Camera permission prompt Android पर दिखेगा।",
+                Toast.LENGTH_LONG
+            ).show()
+        }, LinearLayout.LayoutParams(-1, dp(46)))
         row(controls,
             "PC Workflow Pause" to { sendWindowsWorkflowControl("pause") },
             "PC Workflow Resume" to { sendWindowsWorkflowControl("resume") })
