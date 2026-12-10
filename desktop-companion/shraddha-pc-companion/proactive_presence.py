@@ -108,7 +108,15 @@ class PresenceStore:
 
     def configure(self, enabled: bool) -> None:
         with self._connect() as db:
-            db.execute("UPDATE presence SET enabled=?, last_activity=CASE WHEN enabled=0 AND ?=1 THEN ? ELSE last_activity END WHERE id=1", (int(enabled), int(enabled), self.clock()))
+            # Re-enabling starts a fresh baseline; disabling discards any pending
+            # away transition so time spent opted out can never trigger a reminder.
+            db.execute(
+                "UPDATE presence SET enabled=?, "
+                "last_activity=CASE WHEN enabled=0 AND ?=1 THEN ? ELSE last_activity END, "
+                "away_since=CASE WHEN ?=0 OR (enabled=0 AND ?=1) THEN 0 ELSE away_since END "
+                "WHERE id=1",
+                (int(enabled), int(enabled), self.clock(), int(enabled), int(enabled)),
+            )
 
     def record_activity(self, at: Optional[float] = None) -> None:
         now = self.clock() if at is None else float(at)
