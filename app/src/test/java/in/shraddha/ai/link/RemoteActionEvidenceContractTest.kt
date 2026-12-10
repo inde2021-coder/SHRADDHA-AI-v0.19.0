@@ -64,6 +64,22 @@ class RemoteActionEvidenceContractTest {
         assertNotNull(visible)
     }
 
+    @Test fun parsesTargetEvidenceBesideTheSharedProtocolEvidenceArray() {
+        val payload = JSONObject()
+            .put("evidence", org.json.JSONArray().put(JSONObject().put("source", "windows_browser_dom")))
+            .put("targetEvidence", payload().getJSONObject("evidence"))
+        val parsed = RemoteActionEvidenceContract.parse(payload, "0123456789abcdef01234567", "akkps_workflow")
+        assertNotNull(parsed)
+        assertEquals("boundary-456", parsed?.recordId)
+    }
+
+    @Test fun rejectsMalformedTargetEvidenceWithoutTreatingProtocolEvidenceAsTargetProof() {
+        val payload = JSONObject()
+            .put("evidence", org.json.JSONArray().put(JSONObject().put("source", "windows_browser_dom")))
+            .put("targetEvidence", JSONObject().put("contract_version", 99))
+        assertNull(RemoteActionEvidenceContract.parse(payload, "0123456789abcdef01234567", "akkps_workflow"))
+    }
+
     @Test fun rejectsWrongActionCorrelationOrKind() {
         assertNull(RemoteActionEvidenceContract.parse(payload(), "1123456789abcdef01234567", "akkps_workflow"))
         assertNull(RemoteActionEvidenceContract.parse(payload(), "0123456789abcdef01234567", "other_action"))

@@ -43,7 +43,9 @@ object RemoteActionEvidenceContract {
         )
 
     fun parse(payload: JSONObject, expectedActionId: String, expectedActionKind: String): Evidence? {
-        val raw = payload.optJSONObject("evidence") ?: return null
+        val raw = payload.optJSONObject("targetEvidence")
+            ?: payload.optJSONObject("evidence")
+            ?: return null
         if (raw.optInt("contract_version", -1) != VERSION) return null
         val evidence = Evidence(
             actionId = raw.optString("action_id"),

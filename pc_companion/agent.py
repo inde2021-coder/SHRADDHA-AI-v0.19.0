@@ -1875,7 +1875,9 @@ class PcCompanionApp:
                 "action_kind": str(action.get("kind", ""))[:32],
             })
             if isinstance(execution.get("evidence"), dict):
-                result_payload["evidence"] = execution["evidence"]
+                # Keep the shared v1 evidence array intact; AKKPS-specific evidence
+                # has its own separately validated envelope.
+                result_payload["targetEvidence"] = execution["evidence"]
             if action.get("kind") == "akkps_workflow":
                 result_payload["operation"] = str(action.get("operation", ""))[:64]
             sent = self._send_e2e_message(
