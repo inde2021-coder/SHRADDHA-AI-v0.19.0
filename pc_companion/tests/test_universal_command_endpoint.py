@@ -105,6 +105,29 @@ class UniversalCommandEndpointTests(unittest.TestCase):
         )
         self.assertEqual(wrong_kind["outcome"], "EXECUTED_UNVERIFIED")
 
+    def test_swipe_action_requires_fresh_action_bound_postcondition(self):
+        dispatched = time.time_ns() // 1_000_000
+        fresh = {
+            "source": "windows_accessibility",
+            "action_id": "windows_swipe_0001",
+            "action_kind": "swipe",
+            "target_application": "windows.desktop",
+            "observed_at_epoch_ms": dispatched + 2,
+            "target_window": "Chrome",
+            "kind": "EXPECTED_VISIBLE_TEXT_APPEARED_AFTER_SWIPE",
+        }
+        verified = windows_accessibility_command_response(
+            "windows_swipe_0001", True, fresh, dispatched, dispatched + 3, "swipe"
+        )
+        self.assertEqual(verified["outcome"], "VERIFIED")
+
+        wrong_action = windows_accessibility_command_response(
+            "windows_swipe_0001", True,
+            fresh | {"action_kind": "scroll"},
+            dispatched, dispatched + 3, "swipe"
+        )
+        self.assertEqual(wrong_action["outcome"], "EXECUTED_UNVERIFIED")
+
     def test_common_wire_contract_requires_fresh_verification(self):
         calls = []
         response = self.endpoint.handle(
