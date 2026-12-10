@@ -122,6 +122,19 @@ class UniversalVisibleTaskPlannerTest {
         assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, result.steps.single().preferredPlatform)
     }
 
+    @Test fun windowsScrollUsesPcUiAutomationNotThePhoneAccessibilityTree() {
+        val phoneScreen = snapshot.copy(
+            elements = snapshot.elements.map { it.copy(scrollable = false) }
+        )
+        val plan = """{"steps":[{"action":"SCROLL_FORWARD","expectedVisibleText":"Next results"}]}"""
+        val result = UniversalVisibleTaskPlanner.parseAndValidate(
+            plan, "Scroll down on my Windows PC", phoneScreen
+        )
+        assertNull(result.error)
+        assertEquals(UniversalCommandPlatform.WINDOWS_COMPANION, result.steps.single().preferredPlatform)
+        assertTrue(result.steps.single().requiresRuntimeTargetResolution)
+    }
+
     @Test fun explicitPcLanguageSelectsWindowsWhileOtherCommandsStayOnAndroid() {
         assertEquals(
             UniversalCommandPlatform.WINDOWS_COMPANION,
