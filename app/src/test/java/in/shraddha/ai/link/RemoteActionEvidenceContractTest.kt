@@ -65,10 +65,10 @@ class RemoteActionEvidenceContractTest {
     }
 
     @Test fun parsesTargetEvidenceBesideTheSharedProtocolEvidenceArray() {
-        val payload = JSONObject()
+        val combined = JSONObject()
             .put("evidence", org.json.JSONArray().put(JSONObject().put("source", "windows_browser_dom")))
             .put("targetEvidence", payload().getJSONObject("evidence"))
-        val parsed = RemoteActionEvidenceContract.parse(payload, "0123456789abcdef01234567", "akkps_workflow")
+        val parsed = RemoteActionEvidenceContract.parse(combined, "0123456789abcdef01234567", "akkps_workflow")
         assertNotNull(parsed)
         assertEquals("boundary-456", parsed?.recordId)
     }
