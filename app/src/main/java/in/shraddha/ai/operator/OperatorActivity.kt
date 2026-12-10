@@ -87,7 +87,7 @@ class OperatorActivity : Activity() {
         }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(8))
+            setPadding(dpWellbeing(20), dpWellbeing(8), dpWellbeing(20), dpWellbeing(8))
             addView(enabled)
             addView(primary)
             addView(alternate)
@@ -96,7 +96,7 @@ class OperatorActivity : Activity() {
                 text = "SIM कॉल केवल इस चुने हुए फोन पर notification से खुलेगी। कॉल अपने-आप नहीं लगेगी; notification दबाकर dialer में स्वयं पुष्टि करनी होगी। कोई call log, contact या microphone data नहीं पढ़ा जाता।"
                 setTextColor(0xFFB7D0DC.toInt())
                 textSize = 12f
-                setPadding(0, dp(8), 0, dp(8))
+                setPadding(0, dpWellbeing(8), 0, dpWellbeing(8))
             })
             addView(device)
         }
@@ -149,7 +149,7 @@ class OperatorActivity : Activity() {
             }
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun dpWellbeing(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
