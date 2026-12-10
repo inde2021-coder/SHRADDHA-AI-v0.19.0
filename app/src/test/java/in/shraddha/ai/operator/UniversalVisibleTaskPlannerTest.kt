@@ -438,10 +438,15 @@ class UniversalVisibleTaskPlannerTest {
         val withLike = snapshot.copy(packageName = "com.instagram.android", elements = snapshot.elements + ScreenElement(
             "like", "Like", "", "Button", Rect(0,100,100,140), true, false, false, false
         ))
-        val valid = """{"steps":[{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike"}]}"""
-        assertNull(
-            UniversalVisibleTaskPlanner.parseAndValidate(valid, "like the first reel", withLike).error
-        )
+        val withContext = withLike.copy(elements = withLike.elements + ScreenElement(
+            "reel_context", "Reel by Rahul: sunset", "", "TextView", Rect(0, 10, 300, 60),
+            false, false, false, false
+        ))
+        val valid = """{"steps":[{"action":"CLICK_TEXT","target":"Like","expectedVisibleText":"Unlike","requiredContextText":"Reel by Rahul: sunset"}]}"""
+        val accepted = UniversalVisibleTaskPlanner.parseAndValidate(valid, "like the first reel", withContext)
+        assertNull(accepted.error)
+        assertTrue(accepted.steps.single().explicitlyAuthorizedByUser)
+        assertEquals("Reel by Rahul: sunset", accepted.steps.single().requiredContextText)
         assertNotNull(
             UniversalVisibleTaskPlanner.parseAndValidate(valid, "open the first reel", withLike).error
         )
