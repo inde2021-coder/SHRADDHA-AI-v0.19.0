@@ -798,16 +798,45 @@ class MainBrain(
         val recovery: OperatorActionJournal.Recovery
     )
 
-    /** Reconcile interrupted Operator actions after process restart; this method never replays. */
+    /** Reconcile interrupted Android and Windows actions after process restart; never replays. */
     @Synchronized
     fun reviewInterruptedWorkflows(): List<InterruptedWorkflowReview> {
-        val journal = actionJournal ?: return emptyList()
+        val commandJournal = appContext?.let { context ->
+            runCatching { `in`.shraddha.ai.operator.CommandExecutionJournal(context) }.getOrNull()
+        }
         return scheduler.snapshot()
             .filter { it.state == SharedTaskScheduler.State.FAILED }
             .mapNotNull { snapshot ->
+                val request = decodeRequest(snapshot.task.payload)
+                val capability = "u_" + snapshot.task.id
+                val commandPlanId = commandJournal?.findPlanIdByCapability(capability)
+                val commandPlan = commandPlanId?.let { commandJournal.get(it) }
+                val unresolvedCommandStep = commandPlan?.steps?.firstOrNull {
+                    it.state in setOf(
+                        `in`.shraddha.ai.operator.CommandStepState.RUNNING,
+                        `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN
+                    )
+                }
+                val windowsAction = unresolvedCommandStep?.let { unresolved ->
+                    request?.actions?.firstOrNull { it.id == unresolved.id }
+                }?.takeIf {
+                    it.step.preferredPlatform ==
+                        `in`.shraddha.ai.operator.UniversalCommandPlatform.WINDOWS_COMPANION
+                }
+                if (windowsAction != null && unresolvedCommandStep != null) {
+                    audit("operator_recovery", "windows_manual_review_required",
+                        "workflow=" + snapshot.task.id + "; step=" + unresolvedCommandStep.id)
+                    return@mapNotNull InterruptedWorkflowReview(
+                        snapshot.task.id, snapshot.task.title, unresolvedCommandStep.id,
+                        "WINDOWS_" + windowsAction.step.action.name, "windows.desktop",
+                        OperatorActionJournal.Recovery.REVIEW_REQUIRED
+                    )
+                }
+
+                val journal = actionJournal ?: return@mapNotNull null
                 val entry = journal.getResult(snapshot.task.id).getOrElse { error ->
                     audit("operator_recovery", "journal_unreadable",
-                        "workflow=" + snapshot.task.id + "; reason=" + (error.javaClass.simpleName))
+                        "workflow=" + snapshot.task.id + "; reason=" + error.javaClass.simpleName)
                     return@mapNotNull InterruptedWorkflowReview(
                         snapshot.task.id, snapshot.task.title, "unknown",
                         "journal_unreadable", "unknown (encrypted journal unavailable)",
@@ -823,44 +852,79 @@ class MainBrain(
             }
     }
 
-    /** Enqueue only steps after a journal-verified or explicitly user-attested action; never replays it. */
+    /** Enqueue only steps after independently verified or explicitly user-attested completion; never replays. */
     @Synchronized
     fun resumeInterruptedWorkflow(workflowId: String, manuallyVerified: Boolean = false): SharedTaskScheduler.Snapshot? {
-        val journal = actionJournal ?: return null
         val original = scheduler.get(workflowId) ?: return null
         if (original.state != SharedTaskScheduler.State.FAILED) return null
-        if (manuallyVerified && !journal.markManuallyVerified(workflowId)) return null
-        val recovery = journal.reconcileInterrupted(workflowId)
-        if (recovery !in setOf(
-                OperatorActionJournal.Recovery.VERIFIED_COMPLETE,
-                OperatorActionJournal.Recovery.MANUALLY_VERIFIED
-            )) return null
-        val entry = journal.getResult(workflowId).getOrNull() ?: return null
         val request = decodeRequest(original.task.payload) ?: return null
-        // Universal commands also have a command-level journal. Reconcile its uncertain
-        // side effect only after the independent screen journal above has verified the
-        // interrupted step; then carry the same durable plan into the resumed workflow.
-        val commandJournal = appContext?.let { context -> `in`.shraddha.ai.operator.CommandExecutionJournal(context) }
+        val commandJournal = appContext?.let { context ->
+            runCatching { `in`.shraddha.ai.operator.CommandExecutionJournal(context) }.getOrNull()
+        }
         val commandCapability = "u_" + workflowId
         val commandPlanId = commandJournal?.findPlanIdByCapability(commandCapability)
-        if (commandPlanId != null) {
-            if (!`in`.shraddha.ai.operator.CommandExecutionJournalStartup.isReady()) return null
+        val commandPlan = commandPlanId?.let { commandJournal.get(it) }
+        val unresolvedCommandStep = commandPlan?.steps?.firstOrNull {
+            it.state in setOf(
+                `in`.shraddha.ai.operator.CommandStepState.RUNNING,
+                `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN
+            )
+        }
+        val windowsAction = unresolvedCommandStep?.let { unresolved ->
+            request.actions.firstOrNull { it.id == unresolved.id }
+        }?.takeIf {
+            it.step.preferredPlatform ==
+                `in`.shraddha.ai.operator.UniversalCommandPlatform.WINDOWS_COMPANION
+        }
+
+        val completedStepId: String
+        val recoveryEvidence: String
+        if (windowsAction != null && unresolvedCommandStep != null) {
+            // Android screen evidence cannot attest to a Windows desktop action.
+            // Require the user to inspect the PC and explicitly confirm before resuming.
+            if (!manuallyVerified || commandJournal == null ||
+                !`in`.shraddha.ai.operator.CommandExecutionJournalStartup.isReady()) return null
             val reconciled = commandJournal.reconcileForCapability(
                 commandCapability,
-                entry.stepId,
+                unresolvedCommandStep.id,
                 `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED,
-                "operator_screen_journal_verified"
+                "user_manually_verified_pc"
             ) ?: return null
             if (reconciled.state != `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED) return null
+            completedStepId = unresolvedCommandStep.id
+            recoveryEvidence = "user_manually_verified_pc"
+        } else {
+            val journal = actionJournal ?: return null
+            if (manuallyVerified && !journal.markManuallyVerified(workflowId)) return null
+            val recovery = journal.reconcileInterrupted(workflowId)
+            if (recovery !in setOf(
+                    OperatorActionJournal.Recovery.VERIFIED_COMPLETE,
+                    OperatorActionJournal.Recovery.MANUALLY_VERIFIED
+                )) return null
+            val entry = journal.getResult(workflowId).getOrNull() ?: return null
+            if (commandPlanId != null && commandJournal != null) {
+                if (!`in`.shraddha.ai.operator.CommandExecutionJournalStartup.isReady()) return null
+                val reconciled = commandJournal.reconcileForCapability(
+                    commandCapability,
+                    entry.stepId,
+                    `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED,
+                    "operator_screen_journal_verified"
+                ) ?: return null
+                if (reconciled.state != `in`.shraddha.ai.operator.CommandStepState.SUCCEEDED) return null
+            }
+            completedStepId = entry.stepId
+            recoveryEvidence = "operator_screen_journal_verified"
         }
-        val completedIndex = request.actions.indexOfFirst { it.id == entry.stepId }
+
+        val completedIndex = request.actions.indexOfFirst { it.id == completedStepId }
         if (completedIndex < 0) return null
         val remaining = request.actions.drop(completedIndex + 1)
         if (remaining.isEmpty()) {
             val completed = scheduler.completeInterrupted(workflowId, verified = true)
-            journal.clear(workflowId)
+            actionJournal?.clear(workflowId)
             audit("operator_recovery", "workflow_completed_from_journal",
-                "workflow=" + workflowId + "; last_step=" + entry.stepId)
+                "workflow=" + workflowId + "; last_step=" + completedStepId +
+                    "; evidence=" + recoveryEvidence)
             return completed
         }
         val remainingIds = remaining.map { it.id }.toSet()
@@ -877,7 +941,8 @@ class MainBrain(
             universalCommandJournals[resumed.id] = commandJournal to commandPlanId
         }
         audit("operator_recovery", "resume_enqueued",
-            "original=" + workflowId + "; verified_step=" + entry.stepId + "; remaining=" + safeRemaining.size)
+            "original=" + workflowId + "; verified_step=" + completedStepId +
+                "; remaining=" + safeRemaining.size + "; evidence=" + recoveryEvidence)
         return enqueueOperatorWorkflow(resumed)
     }
 
