@@ -947,8 +947,8 @@ class MainBrain(
     }
 
     /**
-     * Retry an interrupted Windows step only after the user inspected the PC and
-     * explicitly attested that the previous attempt did not take effect.
+     * Retry an interrupted Android or Windows step only after the user inspected
+     * the target and explicitly attested that the previous attempt did not take effect.
      */
     @Synchronized
     fun retryInterruptedWorkflow(
@@ -962,29 +962,68 @@ class MainBrain(
         val request = decodeRequest(original.task.payload) ?: return null
         val commandJournal = appContext?.let { context ->
             runCatching { `in`.shraddha.ai.operator.CommandExecutionJournal(context) }.getOrNull()
-        } ?: return null
+        }
         val capability = "u_" + workflowId
-        val planId = commandJournal.findPlanIdByCapability(capability) ?: return null
-        val plan = commandJournal.get(planId) ?: return null
-        val uncertain = plan.steps.firstOrNull {
+        val commandPlanId = commandJournal?.let {
+            runCatching { it.findPlanIdByCapability(capability) }.getOrNull()
+        }
+        val commandPlan = if (commandPlanId != null && commandJournal != null) {
+            runCatching { commandJournal.get(commandPlanId) }.getOrNull()
+        } else null
+        val unresolved = commandPlan?.steps?.firstOrNull {
             it.state in setOf(
                 `in`.shraddha.ai.operator.CommandStepState.RUNNING,
                 `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN
             )
-        } ?: return null
-        val action = request.actions.firstOrNull { it.id == uncertain.id } ?: return null
-        if (action.step.preferredPlatform !=
-            `in`.shraddha.ai.operator.UniversalCommandPlatform.WINDOWS_COMPANION) return null
+        }
+        val windowsAction = unresolved?.let { pending ->
+            request.actions.firstOrNull { it.id == pending.id }
+        }?.takeIf {
+            it.step.preferredPlatform ==
+                `in`.shraddha.ai.operator.UniversalCommandPlatform.WINDOWS_COMPANION
+        }
 
-        val reconciled = commandJournal.reconcileForCapability(
-            capability,
-            uncertain.id,
-            `in`.shraddha.ai.operator.CommandStepState.FAILED,
-            "user_verified_not_executed_on_pc"
-        ) ?: return null
-        if (reconciled.state != `in`.shraddha.ai.operator.CommandStepState.FAILED) return null
+        val retryStepId: String
+        if (windowsAction != null && unresolved != null) {
+            if (commandJournal == null || commandPlanId == null) return null
+            val reconciled = commandJournal.reconcileForCapability(
+                capability,
+                unresolved.id,
+                `in`.shraddha.ai.operator.CommandStepState.FAILED,
+                "user_verified_not_executed_on_pc"
+            ) ?: return null
+            if (reconciled.state != `in`.shraddha.ai.operator.CommandStepState.FAILED) return null
+            retryStepId = unresolved.id
+        } else {
+            val journal = actionJournal ?: return null
+            val entry = journal.getResult(workflowId).getOrNull() ?: return null
+            if (entry.state !in setOf("EXECUTING", "FAILED")) return null
+            val action = request.actions.firstOrNull { it.id == entry.stepId } ?: return null
+            if (action.step.preferredPlatform ==
+                `in`.shraddha.ai.operator.UniversalCommandPlatform.WINDOWS_COMPANION) return null
+            if (commandPlanId != null && commandJournal != null) {
+                val commandStep = commandPlan?.steps?.firstOrNull { it.id == entry.stepId } ?: return null
+                when (commandStep.state) {
+                    `in`.shraddha.ai.operator.CommandStepState.RUNNING,
+                    `in`.shraddha.ai.operator.CommandStepState.UNCERTAIN -> {
+                        val reconciled = commandJournal.reconcileForCapability(
+                            capability,
+                            entry.stepId,
+                            `in`.shraddha.ai.operator.CommandStepState.FAILED,
+                            "user_verified_not_executed_on_android"
+                        ) ?: return null
+                        if (reconciled.state != `in`.shraddha.ai.operator.CommandStepState.FAILED) return null
+                    }
+                    `in`.shraddha.ai.operator.CommandStepState.FAILED,
+                    `in`.shraddha.ai.operator.CommandStepState.PENDING -> Unit
+                    else -> return null
+                }
+            }
+            if (!journal.markManuallyNotExecuted(workflowId)) return null
+            retryStepId = entry.stepId
+        }
 
-        val retryIndex = request.actions.indexOfFirst { it.id == uncertain.id }
+        val retryIndex = request.actions.indexOfFirst { it.id == retryStepId }
         if (retryIndex < 0) return null
         val retrySteps = request.actions.drop(retryIndex)
         val retryIds = retrySteps.map { it.id }.toSet()
@@ -997,10 +1036,20 @@ class MainBrain(
             actions = safeRetrySteps,
             priority = request.priority
         )
-        universalCommandJournals[resumed.id] = commandJournal to planId
-        audit("operator_recovery", "windows_retry_authorized",
-            "original=" + workflowId + "; step=" + uncertain.id + "; remaining=" + safeRetrySteps.size)
-        return enqueueOperatorWorkflow(resumed)
+        if (commandPlanId != null && commandJournal != null) {
+            universalCommandJournals[resumed.id] = commandJournal to commandPlanId
+        }
+        val queued = runCatching { enqueueOperatorWorkflow(resumed) }.getOrNull()
+        if (queued == null) {
+            universalCommandJournals.remove(resumed.id)
+            return null
+        }
+        if (windowsAction == null) actionJournal?.clear(workflowId)
+        audit("operator_recovery", "manual_retry_authorized",
+            "original=" + workflowId + "; step=" + retryStepId +
+                "; platform=" + if (windowsAction != null) "windows" else "android" +
+                "; remaining=" + safeRetrySteps.size)
+        return queued
     }
 
     @Synchronized
