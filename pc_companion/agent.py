@@ -27,7 +27,7 @@ import pyperclip
 import websocket
 from PIL import Image, ImageTk
 
-from actions import execute_action, capture_active_window_state, capture_active_window_accessibility_state, windows_open_app_postcondition, focused_control_matches_target, focused_control_value_matches, focused_control_value_transition_verified
+from actions import execute_action, capture_active_window_state, capture_active_window_accessibility_state, windows_open_app_postcondition, focused_control_matches_target, focused_control_value_matches, focused_control_value_snapshot_matches, focused_control_value_transition_verified
 from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_workflow_result_matches, remote_action_approval_summary, remote_action_requires_local_approval, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
@@ -2017,7 +2017,7 @@ class PcCompanionApp:
                 before_ui = capture_active_window_accessibility_state() if action_kind in {"click_text", "scroll"} and action.get("expectedVisibleText") else None
                 dispatched_at_ms = int(time.time() * 1000)
                 type_value_matched_before = (
-                    focused_control_value_matches(action.get("target", ""), action.get("text", ""))
+                    focused_control_value_snapshot_matches(action.get("target", ""), action.get("text", ""))
                     if action_kind == "type" and focused_control_matches_target(action.get("target", ""))
                     else None
                 )
