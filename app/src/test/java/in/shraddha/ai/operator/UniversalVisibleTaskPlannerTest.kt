@@ -372,7 +372,7 @@ class UniversalVisibleTaskPlannerTest {
         ]}"""
         assertNull(
             UniversalVisibleTaskPlanner.parseAndValidate(
-                opensInstagramFirst, "Instagram पर इस post को like करो", instagramScreen
+                opensInstagramFirst, "Instagram खोलो और इस post को like करो", instagramScreen
             ).error
         )
     }
