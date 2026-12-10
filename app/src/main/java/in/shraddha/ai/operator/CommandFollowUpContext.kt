@@ -90,7 +90,7 @@ class CommandFollowUpContext(
         private const val MAX_REFERENCES = 6
         private val FOLLOW_UP_PATTERNS = listOf(
             Regex("""(?<![\p{L}\p{N}])(?:it|that one|same one|same file|same app|same application|same person|same contact)(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE),
-            Regex("""(?<![\p{L}\p{N}])(?:उसे|उसको|उसी को|वही|उस वाली|उस वाले|पहले वाला|पहले वाली|उसी फाइल|उसी फ़ाइल|वही फाइल|वही फ़ाइल|उसी ऐप|वही ऐप|उसे|उसको|उसी को)(?![\p{L}\p{N}])""")
+            Regex("""(?<![\p{L}\p{N}])(?:उसे|उसको|उसी को|वही|उस वाली|उस वाले|पहले वाला|पहले वाली|उसी फाइल|उसी फ़ाइल|वही फाइल|वही फ़ाइल|उसी ऐप|वही ऐप)(?![\p{L}\p{N}])""")
         )
     }
 }

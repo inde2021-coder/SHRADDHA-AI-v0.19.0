@@ -32,11 +32,15 @@ object CommandFollowUpPlanBinder {
                         CommandReferenceType.CONTACT -> CONTACT_FOLLOW_UP.containsMatchIn(command)
                         else -> false
                     }
-                    if (phraseRequested) return Result(
-                        command, plannerJson,
-                        if (type == CommandReferenceType.FILE) "पिछली चुनी हुई file का reference उपलब्ध या valid नहीं है। File फिर से चुनें।"
-                        else -> "पिछली verified app का reference उपलब्ध या valid नहीं है। App का नाम बताएं।"
-                    )
+                    if (phraseRequested) {
+                        val message = when (type) {
+                            CommandReferenceType.FILE -> "पिछली चुनी हुई file का reference उपलब्ध या valid नहीं है। File फिर से चुनें।"
+                            CommandReferenceType.APP -> "पिछली verified app का reference उपलब्ध या valid नहीं है। App का नाम बताएं।"
+                            CommandReferenceType.CONTACT -> "पिछला verified contact उपलब्ध या valid नहीं है। Recipient का नाम फिर से बताएं।"
+                            else -> "Follow-up reference उपलब्ध नहीं है।"
+                        }
+                        return Result(command, plannerJson, message)
+                    }
                 }
                 CommandReferenceResolution.TypeMismatch ->
                     return Result(command, plannerJson, "Follow-up reference का type मेल नहीं खाता।")
@@ -89,4 +93,9 @@ object CommandFollowUpPlanBinder {
         """(?<![\p{L}\p{N}])(?:same app|same application|उसी ऐप|वही ऐप)(?![\p{L}\p{N}])""",
         RegexOption.IGNORE_CASE
     )
+    private val CONTACT_FOLLOW_UP = Regex(
+        """(?<![\p{L}\p{N}])(?:same person|same contact|उसे|उसको|उसी को)(?![\p{L}\p{N}])""",
+        RegexOption.IGNORE_CASE
+    )
+    private val SEND_TARGET = Regex("""(?iu)(?:send|भेजें|भेजो|सेंड)""")
 }
