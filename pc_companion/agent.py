@@ -2036,6 +2036,8 @@ class PcCompanionApp:
                             if after_ui and after_ui.get("title") == before_ui.get("title") and expected in after_labels:
                                 evidence = {
                                     "source": "windows_accessibility",
+                            "action_id": action_id,
+                            "action_kind": action_kind,
                                     "observed_at_epoch_ms": after_ui["observed_at_epoch_ms"],
                                     "target_application": "windows.desktop",
                                     "target_window": after_ui["title"],
@@ -2048,6 +2050,8 @@ class PcCompanionApp:
                 ):
                     evidence = {
                         "source": "windows_accessibility",
+                            "action_id": action_id,
+                            "action_kind": action_kind,
                         "observed_at_epoch_ms": int(time.time() * 1000),
                         "target_application": "windows.desktop",
                         "target_window": (capture_active_window_state() or {}).get("title", "Windows desktop"),
@@ -2066,6 +2070,8 @@ class PcCompanionApp:
                     if after_window is not None:
                         evidence = {
                             "source": "windows_accessibility",
+                            "action_id": action_id,
+                            "action_kind": action_kind,
                             "observed_at_epoch_ms": after_window["observed_at_epoch_ms"],
                             "target_application": "windows.desktop",
                             "target_window": after_window["title"],
@@ -2076,7 +2082,8 @@ class PcCompanionApp:
                 result_payload = {"ok": bool(ok), "result": str(message)[:12000]}
                 if not str(action.get("kind", "")).startswith("akkps_"):
                     strict_response = windows_accessibility_command_response(
-                        action_id, bool(ok), evidence, dispatched_at_ms
+                        action_id, bool(ok), evidence, dispatched_at_ms,
+                        action_kind=action.get("kind")
                     )
                     result_payload.update(strict_response)
                     # The shared protocol response is authoritative. A transport/local
