@@ -297,7 +297,7 @@ object DeviceLinkManager {
                                             data.optString("sdp").let { it.isBlank() || it.length > 80_000 }) ||
                                         (signalType == "voice_call_ice" &&
                                             (data.optString("candidate").length > 4096 ||
-                                                data.optString("sdpMLineIndex").toIntOrNull() !in 0..65535))) {
+                                                data.optString("sdpMLineIndex").toIntOrNull()?.let { it !in 0..65535 } != false))) {
                                         onStatus?.invoke("Oversized or malformed encrypted voice-call payload blocked.")
                                         return
                                     }
