@@ -51,6 +51,31 @@ class OperatorPostconditionPolicyTest {
         assertTrue(OperatorPostconditionPolicy.verify(step, before, after))
     }
 
+    @Test fun descriptiveLikeControlStillRequiresSameControlStateTransition() {
+        val before = snapshot(
+            element("Like this post", Rect(10, 100, 150, 150), clickable = true,
+                left = 10, top = 100, right = 150, bottom = 150),
+            element("Target post: sunset", Rect(0, 10, 300, 60))
+        )
+        val after = snapshot(
+            element("Unlike", Rect(10, 100, 150, 150), clickable = true,
+                left = 10, top = 100, right = 150, bottom = 150),
+            element("Target post: sunset", Rect(0, 10, 300, 60))
+        )
+        val step = OperatorStep(
+            OperatorActionType.CLICK_TEXT,
+            target = "Like this post",
+            expectedVisibleText = "Unlike",
+            requiredContextText = "Target post: sunset"
+        )
+        assertTrue(OperatorPostconditionPolicy.verify(step, before, after))
+        val unrelated = snapshot(
+            element("Unlike", Rect(10, 500, 150, 550), left = 10, top = 500, right = 150, bottom = 550),
+            element("Target post: sunset", Rect(0, 10, 300, 60))
+        )
+        assertFalse(OperatorPostconditionPolicy.verify(step, before, unrelated))
+    }
+
     @Test fun unrelatedLikedTextElsewhereCannotVerifyLikeAction() {
         val before = snapshot(element("Like", Rect(10, 100, 110, 150), clickable = true, left = 10, top = 100, right = 110, bottom = 150), element("Target post: sunset", Rect(0, 10, 300, 60)))
         val after = snapshot(element("Liked", Rect(10, 500, 110, 550), left = 10, top = 500, right = 110, bottom = 550), element("Target post: sunset", Rect(0, 10, 300, 60)))
