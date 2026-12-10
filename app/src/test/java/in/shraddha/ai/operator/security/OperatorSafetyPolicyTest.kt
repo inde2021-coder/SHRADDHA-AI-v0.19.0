@@ -168,7 +168,8 @@ class OperatorSafetyPolicyTest {
         assertEquals(OperatorSafetyPolicy.Risk.BLOCK, OperatorSafetyPolicy.assess("TYPE", "Verification Code", "").risk)
     }
     @Test fun rejectsMultipleRecipientsAcrossEnglishHindiAndMarathi() {
-        listOf("Rahul and Sita", "Rahul, Sita", "सर्वांना", "राम और सीता", "सर्वांना टीम").forEach { recipient ->
+        listOf("Rahul and Sita", "Rahul, Sita", "Rahul / Sita", "Rahul & Sita",
+            "राम और सीता", "राम आणि सीता", "सर्वांना", "सर्वांना टीम").forEach { recipient ->
             assertEquals(recipient, OperatorSafetyPolicy.Risk.CONFIRM,
                 OperatorSafetyPolicy.assess("CLICK_TEXT", "Send", "", "Hello",
                     explicitlyAuthorizedByUser = true, requiredContextText = recipient).risk)
