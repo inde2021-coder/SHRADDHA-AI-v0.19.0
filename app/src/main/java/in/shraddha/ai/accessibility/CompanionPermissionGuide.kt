@@ -47,6 +47,13 @@ object CompanionPermissionGuide {
         return missing
     }
 
+    /** Camera access is requested separately, only when the user enables a camera feature. */
+    fun requestCameraPermission(activity: Activity, requestCode: Int = 7313): Boolean {
+        if (activity.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) return true
+        activity.requestPermissions(arrayOf(Manifest.permission.CAMERA), requestCode)
+        return false
+    }
+
     fun statusMessage(context: Context): String =
         if (isAccessibilityEnabled(context)) {
             "Accessibility चालू है। Android स्क्रीन observation और UI actions उपलब्ध हैं।"
