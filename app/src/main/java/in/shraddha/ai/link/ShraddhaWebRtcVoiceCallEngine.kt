@@ -363,7 +363,7 @@ class ShraddhaWebRtcVoiceCallEngine(
     }
 
     private fun scheduleIceRestart(delayMs: Long) {
-        if (!isCaller || activeCallId == null || closed.get() || iceRestartRunnable != null) return
+        if (!isCaller || activeCallId == null || closed.get() || iceRestartRunnable != null || iceRestartTimeout != null) return
         val callId = activeCallId ?: return
         val retry = Runnable {
             iceRestartRunnable = null
@@ -375,6 +375,7 @@ class ShraddhaWebRtcVoiceCallEngine(
             iceRestartAttempts += 1
             createOffer(callId, iceRestart = true)
             val timeout = Runnable {
+                iceRestartTimeout = null
                 if (activeCallId == callId && isCaller &&
                     peerConnection?.iceConnectionState() !in setOf(
                         PeerConnection.IceConnectionState.CONNECTED,
