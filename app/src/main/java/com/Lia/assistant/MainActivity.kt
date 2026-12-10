@@ -70,7 +70,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun recordWellbeingActivity() {
-        runCatching { WellbeingCheckInStore(applicationContext).recordActivity() }
+        runCatching {
+            val now = System.currentTimeMillis()
+            WellbeingCheckInStore(applicationContext).recordActivity(now)
+            `in`.shraddha.ai.link.DeviceLinkManager.broadcastPresenceActivity(now)
+        }
     }
 
     override fun onResume() {
