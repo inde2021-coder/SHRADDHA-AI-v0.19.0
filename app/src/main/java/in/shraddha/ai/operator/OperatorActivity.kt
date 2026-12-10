@@ -1120,7 +1120,18 @@ Rules:
                     register(AndroidAccessibilityCommandAdapter { step, confirmed ->
                         serviceAdapters.execute(step, confirmed)
                     })
-                    register(WindowsCompanionCommandAdapter())
+                    val windowsDelegate = WindowsCompanionCommandAdapter()
+                    register(object : UniversalCommandAdapter {
+                        override val id = windowsDelegate.id
+                        override val platform = windowsDelegate.platform
+                        override val supportedActions = windowsDelegate.supportedActions
+                        override fun execute(step: OperatorStep, confirmed: Boolean): Boolean {
+                            // Pause takes effect between actions; an in-flight PC action is
+                            // allowed to finish and must still return its own verification.
+                            if (!engine.awaitResumeOrCancel()) return false
+                            return windowsDelegate.execute(step, confirmed)
+                        }
+                    })
                 }
                 val brain = `in`.shraddha.ai.future.MainBrain(
                     executeVerified = { step, confirmed -> adapterRegistry.execute(step, confirmed) },
