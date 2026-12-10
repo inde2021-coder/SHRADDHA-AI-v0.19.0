@@ -91,7 +91,8 @@ object UniversalVisibleTaskPlanner {
             if (target.length > 120 || value.length > 1000 || expected.length > 120 || requestedContext.length > 160) {
                 return Result(error = "Step $index की सीमा पार हुई।")
             }
-            if (!screenMayHaveChanged && expected.isNotBlank() && snapshot.elements.any { element ->
+            if (preferredPlatform != UniversalCommandPlatform.WINDOWS_COMPANION &&
+                !screenMayHaveChanged && expected.isNotBlank() && snapshot.elements.any { element ->
                     element.text.contains(expected, true) || element.description.contains(expected, true) ||
                         element.hintText.contains(expected, true)
                 }) return Result(error = "Step $index का expected result पहले से स्क्रीन पर है; verification अनुमानित नहीं होगा।")
