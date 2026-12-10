@@ -15,6 +15,7 @@ import re
 import sqlite3
 from typing import Callable
 from urllib.parse import urlsplit
+import time
 
 PROTOCOL_VERSION = 1
 MAX_COMMAND_ID_LENGTH = 128
@@ -97,6 +98,27 @@ class CommandEvidence:
             and len(self.postcondition) <= 256
             and type(self.matched) is bool
         )
+
+
+def has_fresh_matched_evidence(evidence, dispatched_at_ms, now_ms=None):
+    """Accept verification only when every matched observation is at/after dispatch."""
+    if isinstance(evidence, CommandEvidence):
+        items = (evidence,)
+    elif isinstance(evidence, (list, tuple)):
+        items = evidence
+    else:
+        return False
+    if not 0 < len(items) <= MAX_EVIDENCE_ITEMS:
+        return False
+    now = time.time_ns() // 1_000_000 if now_ms is None else now_ms
+    return all(
+        isinstance(item, CommandEvidence)
+        and item.valid()
+        and item.matched
+        and item.observedAtEpochMs >= dispatched_at_ms
+        and item.observedAtEpochMs <= now + 5_000
+        for item in items
+    )
 
 
 @dataclass(frozen=True)
@@ -375,6 +397,7 @@ class BrowserProtocolClient:
                                        "explicit_user_confirmation_required")
         else:
             try:
+                dispatched_at_ms = time.time_ns() // 1_000_000
                 acknowledged = dispatch(request)
                 if acknowledged is not True:
                     response = CommandResponse(request.commandId, "EXECUTED_UNVERIFIED",
@@ -385,11 +408,7 @@ class BrowserProtocolClient:
                         evidence = (evidence,)
                     elif not isinstance(evidence, (list, tuple)):
                         evidence = ()
-                    matched = (
-                        0 < len(evidence) <= MAX_EVIDENCE_ITEMS
-                        and all(isinstance(item, CommandEvidence) and item.valid() and item.matched
-                                for item in evidence)
-                    )
+                    matched = has_fresh_matched_evidence(evidence, dispatched_at_ms)
                     response = CommandResponse(
                         request.commandId, "VERIFIED" if matched else "EXECUTED_UNVERIFIED",
                         "fresh_postcondition_matched" if matched else "postcondition_not_verified",
