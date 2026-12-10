@@ -1,10 +1,13 @@
+import io
 import subprocess
 import sys
+import types
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
-from proactive_presence import PresenceStore, is_quiet_hours, windows_fullscreen_focus, windows_idle_seconds
+from proactive_presence import PresenceStore, is_quiet_hours, show_presence_notification, windows_fullscreen_focus, windows_idle_seconds
 
 
 class FakeClock:
@@ -116,6 +119,27 @@ class PresenceStoreTests(unittest.TestCase):
             with self.subTest(value=value):
                 with self.assertRaises(ValueError):
                     is_quiet_hours(start=value, now=now)
+
+    def test_presence_notification_uses_toast_when_available(self):
+        shown = {}
+        class FakeNotification:
+            def __init__(self, **kwargs):
+                shown.update(kwargs)
+            def show(self):
+                shown["displayed"] = True
+
+        fake_module = types.SimpleNamespace(Notification=FakeNotification)
+        with patch.dict(sys.modules, {"winotify": fake_module}):
+            self.assertEqual(show_presence_notification("Welcome back."), "toast")
+        self.assertTrue(shown["displayed"])
+        self.assertEqual(shown["title"], "Shraddha AI — Welcome back")
+
+    def test_presence_notification_falls_back_without_crashing(self):
+        stream = io.StringIO()
+        with patch.dict(sys.modules, {"winotify": None}):
+            with patch("sys.stdout", stream):
+                self.assertEqual(show_presence_notification("Welcome back."), "console")
+        self.assertIn("Welcome back.", stream.getvalue())
 
     def test_companion_cli_exposes_proactive_presence_controls(self):
         script = Path(__file__).with_name("shraddha_pc_companion.py")
