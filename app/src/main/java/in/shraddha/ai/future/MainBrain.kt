@@ -490,8 +490,16 @@ class MainBrain(
                     workflowId, "Live Accessibility screen is unavailable; no action was planned.", scheduler.snapshot()
                 )
         }
+        val boundFollowUp = `in`.shraddha.ai.operator.CommandFollowUpPlanBinder.bind(
+            userCommand, plannerJson
+        )
+        if (boundFollowUp.error != null) {
+            return MainBrainExecutionResult.Failed(
+                workflowId, boundFollowUp.error, scheduler.snapshot()
+            )
+        }
         val parsed = `in`.shraddha.ai.operator.UniversalVisibleTaskPlanner.parseAndValidate(
-            plannerJson, userCommand, snapshot
+            boundFollowUp.plannerJson, boundFollowUp.validationCommand, snapshot
         )
         if (parsed.error != null || parsed.steps.isEmpty()) {
             audit("universal_command", "plan_rejected",
