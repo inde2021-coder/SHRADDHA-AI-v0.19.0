@@ -14,7 +14,7 @@ import androidx.core.content.ContextCompat
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import com.Lia.assistant.MainActivity
-import `in`.shraddha.ai.link.DeviceLinkManager
+import `in`.shraddha.ai.link.DeviceCredentialStore
 
 /** Periodic, opt-in check-in. Android background restrictions are respected via a tap-to-call notification. */
 class WellbeingCheckInWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
@@ -22,8 +22,12 @@ class WellbeingCheckInWorker(context: Context, params: WorkerParameters) : Worke
         val store = WellbeingCheckInStore(applicationContext)
         val settings = store.settings()
         if (!settings.enabled) return Result.success()
-        val localDeviceId = DeviceLinkManager.deviceId.orEmpty()
-        if (localDeviceId.isBlank()) return Result.retry()
+        // WorkManager may start a fresh app process where DeviceLinkManager has not
+        // restored its in-memory session. Read only the encrypted, Keystore-backed device ID.
+        val localDeviceId = runCatching {
+            DeviceCredentialStore(applicationContext).loadResult().getOrNull()?.deviceId.orEmpty()
+        }.getOrDefault("")
+        if (localDeviceId.isBlank()) return Result.success()
         // Exactly one user-selected SIM caller is permitted. A blank or stale selection
         // must never cause every paired phone to independently offer a check-in.
         if (!WellbeingCheckInPolicy.isAuthorizedCallerDevice(settings.callerDeviceId, localDeviceId)) {
