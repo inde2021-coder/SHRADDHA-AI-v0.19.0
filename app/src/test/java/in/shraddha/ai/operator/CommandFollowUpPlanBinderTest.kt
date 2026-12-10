@@ -92,6 +92,18 @@ class CommandFollowUpPlanBinderTest {
         assertNotNull(result.error)
     }
 
+    @Test fun genericItDoesNotAccidentallyReuseAnUnrelatedAppReference() {
+        val context = CommandFollowUpContext(nowMillis = { 10_000L })
+        context.rememberExplicitSelection(CommandReferenceType.APP, "com.android.chrome", "Chrome")
+        val result = CommandFollowUpPlanBinder.bind("send it to Rahul", plan("OPEN_APP", "WhatsApp")) { command, type ->
+            context.resolve(command, type)
+        }
+        assertNull(result.error)
+        assertEquals("send it to Rahul", result.validationCommand)
+        assertEquals("WhatsApp", org.json.JSONObject(result.plannerJson)
+            .getJSONArray("steps").getJSONObject(0).getString("target"))
+    }
+
     @Test fun unrelatedCommandsDoNotConsumePriorReferences() {
         val context = CommandFollowUpContext(nowMillis = { 10_000L })
         context.rememberExplicitSelection(CommandReferenceType.FILE, "content://provider/42", "invoice.pdf")

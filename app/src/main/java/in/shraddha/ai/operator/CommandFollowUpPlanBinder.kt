@@ -23,7 +23,15 @@ object CommandFollowUpPlanBinder {
         val resolved = mutableListOf<ExplicitCommandReference>()
         for ((type, resolution) in references) {
             when (resolution) {
-                is CommandReferenceResolution.Resolved -> resolved += resolution.reference
+                is CommandReferenceResolution.Resolved -> {
+                    val phraseRequested = when (type) {
+                        CommandReferenceType.FILE -> FILE_FOLLOW_UP.containsMatchIn(command)
+                        CommandReferenceType.APP -> APP_FOLLOW_UP.containsMatchIn(command)
+                        CommandReferenceType.CONTACT -> CONTACT_FOLLOW_UP.containsMatchIn(command)
+                        else -> false
+                    }
+                    if (phraseRequested) resolved += resolution.reference
+                }
                 CommandReferenceResolution.NoReferenceRequested -> Unit
                 CommandReferenceResolution.MissingOrExpired -> {
                     val phraseRequested = when (type) {
