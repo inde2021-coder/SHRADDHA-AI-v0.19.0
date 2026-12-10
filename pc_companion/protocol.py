@@ -490,9 +490,15 @@ def remote_action_requires_local_approval(action, requested_confirmation=False):
         "delete", "remove", "pay", "pay now", "transfer", "purchase", "buy",
         "publish", "post", "share", "forward", "follow", "unfollow",
         "comment", "like", "submit", "confirm", "भुगतान", "हटाएं",
-        "हटाओ", "लाइक", "शेयर", "फॉलो", "कमेंट", "टिप्पणी",
+        "हटाओ", "मिटाओ", "लाइक", "शेयर", "फॉलो", "कमेंट", "टिप्पणी",
+        "खरीदें", "खरीदो", "पोस्ट करें", "प्रकाशित करें", "ट्रांसफर",
     }
-    if label in {"send", "send message", "send now", "send message now", "भेजें", "भेजो", "सेंड"}:
+    is_send_label = bool(re.fullmatch(
+        r"(?iu)(?:send(?:\s+(?:the\s+)?message)?(?:\s+now)?|"
+        r"send\s+to\s+.+|भेज(?:ें|ो|िए|ना| दो| दीजिए| देना)?|सेंड(?:\s+मैसेज)?)",
+        label,
+    ))
+    if is_send_label:
         recipient = str(action.get("requiredContextText", "")).strip()
         message = str(action.get("expectedMessageText", "")).strip()
         expected = str(action.get("expectedVisibleText", "")).strip()
