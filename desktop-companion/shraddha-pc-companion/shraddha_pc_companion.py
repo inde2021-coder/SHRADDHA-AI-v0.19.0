@@ -2792,7 +2792,8 @@ async def run(args) -> None:
 
 async def proactive_presence_monitor(args) -> None:
     """Run local, opt-in presence checks without inspecting private user content."""
-    from proactive_presence import (PresenceStore, default_state_path, is_quiet_hours,\n                                    windows_fullscreen_focus, windows_idle_seconds)
+    from proactive_presence import (PresenceStore, default_state_path, is_quiet_hours,
+                                    windows_fullscreen_focus, windows_idle_seconds)
 
     store = PresenceStore(default_state_path())
     store.configure(True)
