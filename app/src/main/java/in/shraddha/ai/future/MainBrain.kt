@@ -963,13 +963,18 @@ class MainBrain(
         val commandJournal = appContext?.let { context ->
             runCatching { `in`.shraddha.ai.operator.CommandExecutionJournal(context) }.getOrNull()
         }
+        if (appContext != null && commandJournal == null) return null
         val capability = "u_" + workflowId
-        val commandPlanId = commandJournal?.let {
-            runCatching { it.findPlanIdByCapability(capability) }.getOrNull()
+        val planIdResult = commandJournal?.let {
+            runCatching { it.findPlanIdByCapability(capability) }
         }
-        val commandPlan = if (commandPlanId != null && commandJournal != null) {
-            runCatching { commandJournal.get(commandPlanId) }.getOrNull()
+        if (planIdResult?.isFailure == true) return null
+        val commandPlanId = planIdResult?.getOrNull()
+        val commandPlanResult = if (commandPlanId != null && commandJournal != null) {
+            runCatching { commandJournal.get(commandPlanId) }
         } else null
+        if (commandPlanResult?.isFailure == true) return null
+        val commandPlan = commandPlanResult?.getOrNull()
         val unresolved = commandPlan?.steps?.firstOrNull {
             it.state in setOf(
                 `in`.shraddha.ai.operator.CommandStepState.RUNNING,
