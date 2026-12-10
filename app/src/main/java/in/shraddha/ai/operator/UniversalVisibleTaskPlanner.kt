@@ -96,8 +96,11 @@ object UniversalVisibleTaskPlanner {
                 }) return Result(error = "Step $index का expected result पहले से स्क्रीन पर है; verification अनुमानित नहीं होगा।")
 
             if (preferredPlatform == UniversalCommandPlatform.WINDOWS_COMPANION &&
-                action != OperatorActionType.OPEN_APP) {
-                return Result(error = "Windows PC पर अभी केवल independently verified app launch उपलब्ध है; बाकी desktop actions के लिए target-side verifier तैयार होने तक action नहीं चलेगा।")
+                action !in setOf(
+                    OperatorActionType.OPEN_APP, OperatorActionType.CLICK_TEXT,
+                    OperatorActionType.TYPE_TEXT
+                )) {
+                return Result(error = "Windows PC पर इस action के लिए अभी independently verified adapter उपलब्ध नहीं है; इसे Android या supported browser route पर चलाएँ।")
             }
             var explicitlyAuthorized = false
             var deferredTarget = false
