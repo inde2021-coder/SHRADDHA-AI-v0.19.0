@@ -162,7 +162,8 @@ class UniversalVisibleTaskPlannerTest {
         listOf(
             "WhatsApp पर Rahul और Sita को I will reach in 10 minutes भेजो",
             "WhatsApp पर Rahul and Sita को I will reach in 10 minutes भेजो",
-            "WhatsApp पर Rahul / Sita को I will reach in 10 minutes भेजो"
+            "WhatsApp पर Rahul / Sita को I will reach in 10 minutes भेजो",
+            "WhatsApp पर Sita को Rahul and Sita के group में I will reach in 10 minutes भेजो"
         ).forEach { command ->
             assertNotNull(command, UniversalVisibleTaskPlanner.parseAndValidate(plan, command, messagingScreen).error)
         }
@@ -178,7 +179,7 @@ class UniversalVisibleTaskPlannerTest {
             {"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"Hello and welcome"}
         ]}"""
         val result = UniversalVisibleTaskPlanner.parseAndValidate(
-            plan, "WhatsApp पर Rahul को Hello and welcome भेजो", messagingScreen
+            plan, "WhatsApp पर Rahul को Hello and welcome भेजो and then open Instagram", messagingScreen
         )
         assertNull(result.error)
         assertTrue(result.steps.last().explicitlyAuthorizedByUser)
