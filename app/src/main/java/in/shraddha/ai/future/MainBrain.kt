@@ -659,7 +659,12 @@ class MainBrain(
                 // Both journals are committed before a side effect: the action journal
                 // captures live-screen evidence; the command journal claims this exact
                 // step so a repeated natural-language request cannot dispatch it twice.
-                val actionReady = actionJournal?.begin(workflowId, action) ?: (appContext == null)
+                val isWindowsAction = action.step.preferredPlatform ==
+                    `in`.shraddha.ai.operator.UniversalCommandPlatform.WINDOWS_COMPANION
+                // Windows postconditions are collected by the paired PC UIA verifier, not
+                // by the phone's unrelated Accessibility snapshot.
+                val actionReady = if (isWindowsAction) true
+                    else actionJournal?.begin(workflowId, action) ?: (appContext == null)
                 val commandRecord = universalCommandJournals[workflowId]
                 val commandReady = actionReady && (commandRecord?.let { (journal, planId) ->
                     journal.markRunning(planId, action.id) != null
@@ -667,7 +672,12 @@ class MainBrain(
                 actionReady && commandReady
             },
             afterExecute = { workflowId, action, verified ->
-                val actionSaved = actionJournal?.finish(workflowId, action, verified) ?: (appContext == null)
+                val isWindowsAction = action.step.preferredPlatform ==
+                    `in`.shraddha.ai.operator.UniversalCommandPlatform.WINDOWS_COMPANION
+                // A Windows step is considered journaled only when the PC adapter returned
+                // its independently VERIFIED result; the command journal persists that result.
+                val actionSaved = if (isWindowsAction) verified
+                    else actionJournal?.finish(workflowId, action, verified) ?: (appContext == null)
                 val commandRecord = universalCommandJournals[workflowId]
                 val commandSaved = commandRecord?.let { (journal, planId) ->
                     journal.finishAfterDispatch(planId, action.id, verified) != null
