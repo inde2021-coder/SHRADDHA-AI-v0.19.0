@@ -17,6 +17,11 @@ from typing import Callable
 from urllib.parse import urlsplit
 import time
 
+try:
+    from .protocol import remote_action_requires_local_approval
+except ImportError:  # Running agent.py directly from the companion folder.
+    from protocol import remote_action_requires_local_approval
+
 PROTOCOL_VERSION = 1
 MAX_COMMAND_ID_LENGTH = 128
 MAX_EVIDENCE_ITEMS = 64
@@ -60,16 +65,29 @@ def send_is_explicitly_authorized(request):
 
 
 def request_confirmation_is_satisfied(request, user_confirmed):
-    # A SEND may bypass a redundant prompt only when its payload proves a
-    # user-dictated, uniquely resolved one-to-one message. Every other mutation
-    # needs an affirmative local approval, even if a remote caller clears the
-    # wire confirmation flag.
-    if request.action == "SEND":
-        if request.requiresUserConfirmation is True:
-            return user_confirmed is True
-        return send_is_explicitly_authorized(request)
-    if request.requiresUserConfirmation is True or request.action in _MUTATIONS:
+    # The authenticated caller's flag is not enough for high-impact actions:
+    # independently classify the semantic payload at the receiving PC.
+    if request.requiresUserConfirmation is True:
         return user_confirmed is True
+    if request.action == "SEND":
+        return send_is_explicitly_authorized(request)
+    if request.action in {"CREATE", "DESKTOP_ACTION", "LIKE", "FOLLOW", "COMMENT", "SHARE"}:
+        return user_confirmed is True
+    if request.action == "CLICK":
+        try:
+            payload = json.loads(request.payload)
+        except (TypeError, ValueError, json.JSONDecodeError):
+            return user_confirmed is True
+        if not isinstance(payload, dict):
+            return user_confirmed is True
+        kind = payload.get("kind")
+        # Coordinate/gesture clicks have no semantic label to prove that the
+        # target is harmless, so require local approval.
+        if kind in {"tap", "double_click", "right_click", "ocr_click",
+                    "ocr_double_click", "ocr_right_click"}:
+            return user_confirmed is True
+        if remote_action_requires_local_approval(payload, False):
+            return user_confirmed is True
     return True
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
