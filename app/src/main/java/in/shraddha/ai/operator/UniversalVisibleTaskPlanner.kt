@@ -267,6 +267,10 @@ object UniversalVisibleTaskPlanner {
                             !screenMayHaveChanged && snapshot.elements.count { it.scrollable } != 1) {
                             return Result(error = "वर्तमान स्क्रीन पर एक unique scrollable area नहीं मिला; scroll अनुमान से नहीं किया जाएगा।")
                         }
+                    } else if (preferredPlatform == UniversalCommandPlatform.WINDOWS_COMPANION) {
+                        // Navigation is resolved and verified against the paired PC's own UIA tree,
+                        // never against the unrelated Android phone snapshot.
+                        deferredTarget = true
                     } else if (action in setOf(
                             OperatorActionType.SWIPE_UP, OperatorActionType.SWIPE_DOWN,
                             OperatorActionType.SWIPE_LEFT, OperatorActionType.SWIPE_RIGHT
