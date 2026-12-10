@@ -45,6 +45,7 @@ import `in`.shraddha.ai.brain.LocalBrainCoordinator
 import `in`.shraddha.ai.brain.OfflineFirstRoutingPolicy
 import `in`.shraddha.ai.brain.LocalKnowledgeBase
 import `in`.shraddha.ai.link.DeviceLinkManager
+import `in`.shraddha.ai.future.WellbeingCheckInStore
 import `in`.shraddha.ai.overlay.ShraddhaOverlayService
 import `in`.shraddha.ai.screen.ScreenShareService
 import `in`.shraddha.ai.vision.RemoteCameraService
