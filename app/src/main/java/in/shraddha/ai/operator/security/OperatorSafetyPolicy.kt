@@ -47,6 +47,9 @@ object OperatorSafetyPolicy {
         requiredContextText: String = ""
     ): Decision {
         val all = normalize("$action $target $value $expectedVisibleText")
+        // Message/body text is data, not an instruction to perform another side effect.
+        // Classify destructive intent from the action and its target control only.
+        val intent = normalize("$action $target")
         val tokens = all.split(Regex("[^\\p{L}\\p{N}]+"))
         if (secretPattern.containsMatchIn(all) || genericCodePattern.containsMatchIn(all) ||
             "code" in tokens || containsSeparatedSecretLabel(all)) {
@@ -80,10 +83,10 @@ object OperatorSafetyPolicy {
             !secretPattern.containsMatchIn(normalizedRecipient) &&
             !genericCodePattern.containsMatchIn(normalizedRecipient)
         val hasUngatedDestructiveAction = destructiveWords.any { word ->
-            all.contains(word) && !(word == "send" && verifiedSendIntent)
+            intent.contains(word) && !(word == "send" && verifiedSendIntent)
         }
         if (hasUngatedDestructiveAction) return Decision(Risk.CONFIRM, "इस कार्रवाई से संदेश, भुगतान, खरीद, प्रकाशन या डेटा हट सकता है; स्पष्ट पुष्टि आवश्यक है।")
-        if (all.contains("accessibility settings") || all.contains("unknown sources") || all.contains("install apk")) return Decision(Risk.BLOCK, "सुरक्षा सेटिंग/अनजान APK की अनुमति AI स्वयं नहीं बदलेगा।")
+        if (intent.contains("accessibility settings") || intent.contains("unknown sources") || intent.contains("install apk")) return Decision(Risk.BLOCK, "सुरक्षा सेटिंग/अनजान APK की अनुमति AI स्वयं नहीं बदलेगा।")
         return Decision(Risk.LOW, "सामान्य कार्रवाई")
     }
 }

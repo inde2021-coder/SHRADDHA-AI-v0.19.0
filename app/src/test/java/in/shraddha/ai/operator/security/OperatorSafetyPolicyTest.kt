@@ -121,6 +121,19 @@ class OperatorSafetyPolicyTest {
             ).risk)
     }
 
+    @Test fun dictatedMessageBodyWordsDoNotCreateUnrelatedDestructiveConfirmation() {
+        assertEquals(OperatorSafetyPolicy.Risk.LOW,
+            OperatorSafetyPolicy.assess(
+                "CLICK_TEXT", "Send", "", "Please delete the old draft and send the final copy",
+                explicitlyAuthorizedByUser = true, requiredContextText = "Rahul"
+            ).risk)
+        assertEquals(OperatorSafetyPolicy.Risk.CONFIRM,
+            OperatorSafetyPolicy.assess(
+                "CLICK_TEXT", "Delete", "", "Please delete the old draft",
+                explicitlyAuthorizedByUser = true, requiredContextText = "Rahul"
+            ).risk)
+    }
+
     @Test fun clearlyAuthorizedOneToOneSendButtonVariantsDoNotAskForRedundantApproval() {
         listOf("Send message now", "Send now", "अभी भेजें").forEach { label ->
             assertEquals(label, OperatorSafetyPolicy.Risk.LOW,
