@@ -488,6 +488,7 @@ def remote_action_requires_local_approval(action, requested_confirmation=False):
     label = str(action.get("text", "")).strip().casefold()
     high_impact = {
         "delete", "remove", "pay", "pay now", "transfer", "purchase", "buy",
+        "send money", "send payment", "money transfer", "पैसे भेजें", "पैसे भेजो", "राशि भेजें",
         "publish", "post", "share", "forward", "follow", "unfollow",
         "comment", "like", "submit", "confirm", "भुगतान", "हटाएं",
         "हटाओ", "मिटाओ", "लाइक", "शेयर", "फॉलो", "कमेंट", "टिप्पणी",
