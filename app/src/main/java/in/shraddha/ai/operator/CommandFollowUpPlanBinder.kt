@@ -112,8 +112,9 @@ object CommandFollowUpPlanBinder {
                 if (reference.type == CommandReferenceType.CONTACT) {
                     // Only allow-listed navigation labels from the validated plan
                     // are added so the downstream planner can verify each UI step.
-                    val navigationLabels = steps.mapNotNull { step ->
-                        step.optString("target").takeIf(::isContactNavigationTarget)
+                    val navigationLabels = (0 until steps.length()).mapNotNull { index ->
+                        steps.optJSONObject(index)?.optString("target")
+                            ?.takeIf(::isContactNavigationTarget)
                     }.distinct()
                     navigationLabels.forEach { append(" ").append(it) }
                 }
