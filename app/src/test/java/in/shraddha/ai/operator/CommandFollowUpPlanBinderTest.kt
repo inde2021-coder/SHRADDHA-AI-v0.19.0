@@ -57,14 +57,16 @@ class CommandFollowUpPlanBinderTest {
         context.rememberExplicitSelection(CommandReferenceType.CONTACT, "com.whatsapp:Rahul", "Rahul")
         val result = CommandFollowUpPlanBinder.bind(
             "उसे यह संदेश भेजो: मैं पहुँच रहा हूँ",
-            """{"steps":[{"action":"CLICK_TEXT","target":"Ravi old","expectedVisibleText":"Chat with Ravi"},{"action":"TYPE_TEXT","target":"Message","value":"मैं पहुँच रहा हूँ","expectedVisibleText":"मैं पहुँच रहा हूँ"},{"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"मैं पहुँच रहा हूँ"}]}"""
+            """{"steps":[{"action":"CLICK_TEXT","target":"Chats","expectedVisibleText":"Chats"},{"action":"CLICK_TEXT","target":"Search","expectedVisibleText":"Search contacts"},{"action":"CLICK_TEXT","target":"Ravi old","expectedVisibleText":"Chat with Ravi"},{"action":"TYPE_TEXT","target":"Message","value":"मैं पहुँच रहा हूँ","expectedVisibleText":"मैं पहुँच रहा हूँ"},{"action":"CLICK_TEXT","target":"Send","expectedVisibleText":"मैं पहुँच रहा हूँ"}]}"""
         ) { command, type -> context.resolve(command, type) }
         assertNull(result.error)
         assertTrue(result.validationCommand.contains("Rahul"))
         val steps = org.json.JSONObject(result.plannerJson).getJSONArray("steps")
-        assertEquals("Rahul", steps.getJSONObject(0).getString("target"))
-        assertEquals("Chat with Rahul", steps.getJSONObject(0).getString("expectedVisibleText"))
-        assertEquals("Send", steps.getJSONObject(2).getString("target"))
+        assertEquals("Chats", steps.getJSONObject(0).getString("target"))
+        assertEquals("Search", steps.getJSONObject(1).getString("target"))
+        assertEquals("Rahul", steps.getJSONObject(2).getString("target"))
+        assertEquals("Chat with Rahul", steps.getJSONObject(2).getString("expectedVisibleText"))
+        assertEquals("Send", steps.getJSONObject(4).getString("target"))
 
         val liveScreen = ScreenSnapshot(
             packageName = "com.whatsapp",

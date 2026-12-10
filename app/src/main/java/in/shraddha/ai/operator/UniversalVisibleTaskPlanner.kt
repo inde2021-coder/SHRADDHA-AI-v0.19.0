@@ -407,7 +407,11 @@ object UniversalVisibleTaskPlanner {
         previous: List<UniversalVisibleStep>,
         expectedMessage: String
     ): String? {
-        val navigationLabels = setOf("chats", "chat", "search", "messages", "message", "contacts", "खोज", "चैट", "संदेश", "संपर्क")
+        val navigationLabels = setOf(
+            "chats", "chat", "search", "messages", "message", "contacts", "contact",
+            "new chat", "start chat", "compose", "inbox", "खोज", "चैट", "संदेश",
+            "संपर्क", "नई चैट", "नया चैट", "संदेश लिखें"
+        )
         val messageIndex = previous.indexOfLast {
             it.action == OperatorActionType.TYPE_TEXT &&
                 it.value == expectedMessage && expectedMessage.isNotBlank()

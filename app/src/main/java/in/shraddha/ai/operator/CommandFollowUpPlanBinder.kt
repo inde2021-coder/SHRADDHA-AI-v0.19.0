@@ -77,7 +77,10 @@ object CommandFollowUpPlanBinder {
             }
             if (reference.type == CommandReferenceType.CONTACT) {
                 val sendSteps = matches.filter { SEND_TARGET.containsMatchIn(it.optString("target")) }
-                val recipientSteps = matches.filterNot { SEND_TARGET.containsMatchIn(it.optString("target")) }
+                val recipientSteps = matches.filterNot {
+                    SEND_TARGET.containsMatchIn(it.optString("target")) ||
+                        isContactNavigationTarget(it.optString("target"))
+                }
                 if (sendSteps.size != 1 || recipientSteps.size != 1) return Result(
                     command, plannerJson,
                     "Same-contact follow-up के लिए एक unique recipient-selection step और एक Send step आवश्यक है।"
@@ -121,5 +124,19 @@ object CommandFollowUpPlanBinder {
         """(?<![\p{L}\p{N}])(?:same person|same contact|उसे|उसको|उसी को)(?![\p{L}\p{N}])""",
         RegexOption.IGNORE_CASE
     )
+    private fun isContactNavigationTarget(target: String): Boolean {
+        val normalized = target.lowercase(java.util.Locale.ROOT)
+            .replace(Regex("\\s+"), " ").trim()
+        val exact = setOf(
+            "chats", "chat", "search", "search contacts", "search people",
+            "messages", "message", "contacts", "contact", "new chat",
+            "start chat", "compose", "inbox", "back", "close", "cancel",
+            "खोज", "चैट", "संदेश", "संपर्क", "नई चैट", "नया चैट", "संदेश लिखें"
+        )
+        return normalized in exact ||
+            normalized.startsWith("search ") ||
+            normalized.startsWith("खोज ")
+    }
+
     private val SEND_TARGET = Regex("""(?iu)(?:send|भेजें|भेजो|सेंड)""")
 }
