@@ -115,6 +115,15 @@ class OperatorActivity : Activity() {
                     dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                         val hours = threshold.text.toString().toIntOrNull() ?: -1
                         val callerId = if (enabled.isChecked) deviceId else ""
+                        if (enabled.isChecked && android.os.Build.VERSION.SDK_INT >= 33 &&
+                            androidx.core.content.ContextCompat.checkSelfPermission(
+                                this, android.Manifest.permission.POST_NOTIFICATIONS
+                            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                        ) {
+                            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4815)
+                            Toast.makeText(this, "Reminder notification की अनुमति दें, फिर Save दबाएँ।", Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
                         if (enabled.isChecked && deviceId.isBlank()) {
                             threshold.error = "पहले इस फोन को paired device बनाइए"
                             return@setOnClickListener
