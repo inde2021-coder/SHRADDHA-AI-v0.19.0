@@ -256,12 +256,12 @@ class ReleaseKeyPinStore(
         var iv: ByteArray? = null
         var ciphertext: ByteArray? = null
         try {
-            val generatedIv = ByteArray(GCM_IV_BYTES).also(java.security.SecureRandom()::nextBytes)
-            iv = generatedIv
-            ciphertext = encrypt(key(), generatedIv, plain, REVOCATION_AAD)
+            val encrypted = encrypt(key(), plain, REVOCATION_AAD)
+            iv = encrypted.first
+            ciphertext = encrypted.second
             check(prefs.edit()
-                .putString(REVOCATION_IV, Base64.encodeToString(generatedIv, Base64.NO_WRAP))
-                .putString(REVOCATION_DATA, Base64.encodeToString(ciphertext, Base64.NO_WRAP))
+                .putString(REVOCATION_IV, Base64.encodeToString(encrypted.first, Base64.NO_WRAP))
+                .putString(REVOCATION_DATA, Base64.encodeToString(encrypted.second, Base64.NO_WRAP))
                 .commit()) { "Could not persist emergency release revocations." }
         } finally {
             plain.fill(0)
@@ -329,12 +329,12 @@ class ReleaseKeyPinStore(
         var iv: ByteArray? = null
         var ciphertext: ByteArray? = null
         try {
-            val generatedIv = ByteArray(GCM_IV_BYTES).also(java.security.SecureRandom()::nextBytes)
-            iv = generatedIv
-            ciphertext = encrypt(key(), generatedIv, plain)
+            val encrypted = encrypt(key(), plain)
+            iv = encrypted.first
+            ciphertext = encrypted.second
             check(prefs.edit()
-                .putString(PIN_IV, Base64.encodeToString(generatedIv, Base64.NO_WRAP))
-                .putString(PIN_DATA, Base64.encodeToString(ciphertext, Base64.NO_WRAP))
+                .putString(PIN_IV, Base64.encodeToString(encrypted.first, Base64.NO_WRAP))
+                .putString(PIN_DATA, Base64.encodeToString(encrypted.second, Base64.NO_WRAP))
                 .commit()) { "Could not persist release trust anchors." }
         } finally {
             plain.fill(0)
@@ -360,15 +360,27 @@ class ReleaseKeyPinStore(
         return generator.generateKey()
     }
 
+    /**
+     * Android Keystore enforces randomized encryption for this key. Let the provider
+     * generate the GCM IV, then persist that exact IV beside the ciphertext for decryption.
+     */
     private fun encrypt(
         key: SecretKey,
-        iv: ByteArray,
         plain: ByteArray,
         aad: ByteArray = AAD
-    ): ByteArray = Cipher.getInstance("AES/GCM/NoPadding").run {
-        init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
-        updateAAD(aad)
-        doFinal(plain)
+    ): Pair<ByteArray, ByteArray> {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        cipher.updateAAD(aad)
+        val ciphertext = cipher.doFinal(plain)
+        val generatedIv = cipher.iv?.copyOf()
+            ?: throw SecurityException("Android Keystore did not provide a GCM IV.")
+        if (generatedIv.size != GCM_IV_BYTES) {
+            generatedIv.fill(0)
+            ciphertext.fill(0)
+            throw SecurityException("Android Keystore returned an invalid GCM IV.")
+        }
+        return generatedIv to ciphertext
     }
 
     private fun decrypt(
