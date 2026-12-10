@@ -99,7 +99,7 @@ class UniversalCommandEndpointTests(unittest.TestCase):
     def test_low_risk_text_entry_does_not_need_a_redundant_local_prompt(self):
         request = self.request() | {
             "action": "TYPE", "requiresUserConfirmation": False,
-            "payload": '{"kind":"type","text":"weather in Jabalpur"}',
+            "payload": '{"kind":"type","target":"Search","text":"weather in Jabalpur"}',
         }
         response = self.endpoint.handle(
             request, lambda req: True,
