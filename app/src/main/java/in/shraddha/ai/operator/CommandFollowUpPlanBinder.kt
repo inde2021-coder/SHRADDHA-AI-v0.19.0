@@ -129,7 +129,7 @@ object CommandFollowUpPlanBinder {
                                 step.optString("target").equals(reference.displayLabel, ignoreCase = true)
                         }?.optString("expectedVisibleText")
                     }.singleOrNull()?.takeIf {
-                        it.contains(reference.displayLabel, ignoreCase = true)
+                        isContactSelectionPostcondition(it, reference.displayLabel)
                     }
                     if (!selectedRecipientPostcondition.isNullOrBlank()) {
                         append(" ").append(selectedRecipientPostcondition)
@@ -152,6 +152,22 @@ object CommandFollowUpPlanBinder {
         """(?<![\p{L}\p{N}])(?:same person|same contact|उसे|उसको|उसी को)(?![\p{L}\p{N}])""",
         RegexOption.IGNORE_CASE
     )
+    private fun isContactSelectionPostcondition(value: String, contact: String): Boolean {
+        val normalized = value.lowercase(java.util.Locale.ROOT)
+            .replace(Regex("\\s+"), " ").trim()
+        val name = contact.lowercase(java.util.Locale.ROOT)
+            .replace(Regex("\\s+"), " ").trim()
+        if (name.isBlank()) return false
+        return normalized in setOf(
+            "chat with $name",
+            "conversation with $name",
+            "message $name",
+            "$name chat",
+            "$name के साथ चैट",
+            "$name से चैट"
+        )
+    }
+
     private fun isContactNavigationTarget(target: String): Boolean {
         val normalized = target.lowercase(java.util.Locale.ROOT)
             .replace(Regex("\\s+"), " ").trim()
