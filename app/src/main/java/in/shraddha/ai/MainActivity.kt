@@ -182,12 +182,22 @@ class MainActivity : AppCompatActivity() {
         handleVoicePcAction(intent)
     }
 
+    private fun recordWellbeingActivity() {
+        runCatching { WellbeingCheckInStore(applicationContext).recordActivity() }
+    }
+
     override fun onResume() {
         super.onResume()
+        recordWellbeingActivity()
         activeOrb?.setReducedMotion(NovaPreferences.getBoolean(this, NovaPreferences.Keys.REDUCED_MOTION, false))
         activeOrb?.setOrbStyle(NovaOrbStyle.fromString(NovaPreferences.getString(this, NovaPreferences.Keys.ORB_STYLE, NovaOrbStyle.NOVA.name)))
         // Returning from Android Settings must refresh the live permission snapshot.
         if (currentPage == "permissions" && ::pageRoot.isInitialized) showPage("permissions")
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        recordWellbeingActivity()
     }
 
     override fun onNewIntent(intent: Intent) {
