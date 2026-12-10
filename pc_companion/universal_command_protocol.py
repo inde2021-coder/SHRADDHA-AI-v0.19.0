@@ -85,8 +85,11 @@ def request_confirmation_is_satisfied(request, user_confirmed):
         kind = payload.get("kind")
         if kind == "click_text":
             label = str(payload.get("text", "")).strip().casefold()
-            if label in {"send", "send message", "send now", "send message now",
-                         "भेजें", "भेजो", "सेंड"}:
+            if re.fullmatch(
+                r"(?iu)(?:send(?:\s+(?:the\s+)?message)?(?:\s+now)?|"
+                r"send\s+to\s+.+|भेज(?:ें|ो|िए|ना| दो| दीजिए| देना)?|सेंड(?:\s+मैसेज)?)",
+                label,
+            ):
                 return user_confirmed is True
             if remote_action_requires_local_approval(payload, False):
                 return user_confirmed is True
