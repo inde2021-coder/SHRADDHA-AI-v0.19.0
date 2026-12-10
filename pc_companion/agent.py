@@ -27,7 +27,7 @@ import pyperclip
 import websocket
 from PIL import Image, ImageTk
 
-from actions import execute_action, capture_active_window_state, windows_open_app_postcondition
+from actions import execute_action, capture_active_window_state, windows_open_app_postcondition, capture_active_window_accessibility_state, focused_control_matches_target, focused_control_value_matches
 from protocol import valid_pairing_ids, validate_remote_action, validate_remote_action_envelope, remote_action_result_kind_matches, valid_phone_remote_action_result, remote_workflow_result_matches, remote_action_approval_summary, remote_action_requires_local_approval, claim_remote_action_id, claim_remote_action_id_for_key_epoch, valid_remote_action_evidence, remote_action_requires_uncertain_recovery
 from e2e_crypto import DeviceE2ECrypto, visual_frame_aad
 from windows_hardware import get_hardware_status, execute_hardware_action
@@ -2011,9 +2011,40 @@ class PcCompanionApp:
                         evidence = candidate_evidence
                 message = json.dumps(result, ensure_ascii=False)[:12000]
             else:
-                before_window = capture_active_window_state() if action.get("kind") == "open_app" else None
-                ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds(), akkps_handler=self._run_akkps_action, browser_handler=self._handle_browser_action, workspace_handler=self._run_workspace_action)
-                if ok and action.get("kind") == "open_app" and before_window is not None:
+                action_kind = action.get("kind")
+                before_window = capture_active_window_state() if action_kind == "open_app" else None
+                before_ui = capture_active_window_accessibility_state() if action_kind == "click_text" and action.get("expectedVisibleText") else None
+                if action_kind == "type" and not focused_control_matches_target(action.get("target", "")):
+                    ok, message = False, "Text entry blocked: the exact planned edit field is not focused."
+                else:
+                    ok, message = execute_action(action, pyautogui, pyperclip, self._open_start_menu_shortcut, self._selected_monitor_bounds(), akkps_handler=self._run_akkps_action, browser_handler=self._handle_browser_action, workspace_handler=self._run_workspace_action)
+                if ok and action_kind == "click_text" and before_ui is not None:
+                    expected = " ".join(str(action.get("expectedVisibleText", "")).casefold().split())
+                    before_labels = " ".join(before_ui.get("labels", ())).casefold()
+                    if expected and expected not in before_labels:
+                        deadline = time.monotonic() + 4.0
+                        while time.monotonic() < deadline:
+                            after_ui = capture_active_window_accessibility_state()
+                            after_labels = " ".join(after_ui.get("labels", ())).casefold() if after_ui else ""
+                            if after_ui and after_ui.get("title") == before_ui.get("title") and expected in after_labels:
+                                evidence = {
+                                    "source": "windows_accessibility",
+                                    "observed_at_epoch_ms": after_ui["observed_at_epoch_ms"],
+                                    "target_application": "windows.desktop",
+                                    "target_window": after_ui["title"],
+                                    "kind": "EXPECTED_VISIBLE_TEXT_APPEARED",
+                                }
+                                break
+                            time.sleep(0.15)
+                if ok and action_kind == "type" and focused_control_value_matches(action.get("target", ""), action.get("text", "")):
+                    evidence = {
+                        "source": "windows_accessibility",
+                        "observed_at_epoch_ms": int(time.time() * 1000),
+                        "target_application": "windows.desktop",
+                        "target_window": (capture_active_window_state() or {}).get("title", "Windows desktop"),
+                        "kind": "EXACT_TEXT_PRESENT_IN_PLANNED_EDIT_FIELD",
+                    }
+                if ok and action_kind == "open_app" and before_window is not None:
                     import time
                     deadline = time.monotonic() + 5.0
                     after_window = None
