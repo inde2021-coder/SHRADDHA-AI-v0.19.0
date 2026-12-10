@@ -18,7 +18,20 @@ class WindowsCompanionCommandAdapterTest {
         assertEquals(1, calls)
         assertEquals("Notepad", received)
         assertFalse(adapter.execute(OperatorStep(OperatorActionType.OPEN_APP, target = "Unknown App"), false))
-        assertFalse(adapter.execute(OperatorStep(OperatorActionType.CLICK_TEXT, target = "Send"), true))
+        // Until Windows exposes a fresh UIA/OCR snapshot and matching postcondition
+        // verifier, every non-launch operation must remain unsupported on this route.
+        listOf(
+            OperatorStep(OperatorActionType.CLICK_TEXT, target = "Send"),
+            OperatorStep(OperatorActionType.TYPE_TEXT, target = "Message", value = "Hello"),
+            OperatorStep(OperatorActionType.BACK),
+            OperatorStep(OperatorActionType.HOME),
+            OperatorStep(OperatorActionType.SCROLL_FORWARD),
+            OperatorStep(OperatorActionType.SCROLL_BACKWARD),
+            OperatorStep(OperatorActionType.SWIPE_UP),
+            OperatorStep(OperatorActionType.LONG_CLICK, target = "More")
+        ).forEach { unsupported ->
+            assertFalse("Must not dispatch ${unsupported.action}", adapter.execute(unsupported, true))
+        }
         assertEquals(1, calls)
     }
 
